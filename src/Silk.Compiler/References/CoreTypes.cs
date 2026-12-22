@@ -18,6 +18,7 @@ internal sealed class CoreTypes
         ("System", "Convert"),
         ("System", "IFormatProvider"),
         ("System", "IFormattable"),
+        ("System", "ValueType"),
         ("System.Collections.Generic", "EqualityComparer`1"),
         ("System.Globalization", "CultureInfo"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
@@ -55,6 +56,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.IFormattable</c>.</summary>
     public MetadataTypeSymbol Formattable => _types[("System", "IFormattable")];
+
+    /// <summary>Gets <c>System.ValueType</c>.</summary>
+    public MetadataTypeSymbol ValueType => _types[("System", "ValueType")];
 
     /// <summary>Gets the definition of <c>System.Collections.Generic.EqualityComparer&lt;T&gt;</c>.</summary>
     public MetadataTypeSymbol EqualityComparer => _types[("System.Collections.Generic", "EqualityComparer`1")];

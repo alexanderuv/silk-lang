@@ -6,7 +6,8 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// A type the emitter defines: a TypeDef row, which owns the Field rows of its
-/// <paramref name="fields"/> and the MethodDef rows of its <paramref name="methods"/>.
+/// <paramref name="fields"/>, the MethodDef rows of its <paramref name="methods"/> and the
+/// Property rows of its <paramref name="properties"/>.
 /// </summary>
 /// <remarks>
 /// Definitions are told apart by identity, so <see cref="MetadataLayout"/> gives each
@@ -16,7 +17,8 @@ namespace Silk.Compiler.Emit;
 /// <param name="name">The type's name.</param>
 /// <param name="attributes">The type's attributes.</param>
 /// <param name="fields">The type's fields, in definition order.</param>
-/// <param name="methods">The type's methods, in definition order.</param>
+/// <param name="methods">The type's methods, in definition order, accessors included.</param>
+/// <param name="properties">The type's properties, in definition order.</param>
 /// <param name="baseType">The type it derives from, or a nil handle for none.</param>
 internal sealed class EmittedType(
     string @namespace,
@@ -24,6 +26,7 @@ internal sealed class EmittedType(
     TypeAttributes attributes,
     ImmutableArray<EmittedField> fields,
     ImmutableArray<EmittedMethod> methods,
+    ImmutableArray<EmittedProperty> properties,
     EntityHandle baseType = default)
 {
     /// <summary>The type's namespace, empty for none.</summary>
@@ -40,6 +43,9 @@ internal sealed class EmittedType(
 
     /// <summary>The type's methods, in definition order.</summary>
     public ImmutableArray<EmittedMethod> Methods { get; } = methods;
+
+    /// <summary>The type's properties, in definition order.</summary>
+    public ImmutableArray<EmittedProperty> Properties { get; } = properties;
 
     /// <summary>The type it derives from, or a nil handle for none.</summary>
     public EntityHandle BaseType { get; } = baseType;

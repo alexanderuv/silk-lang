@@ -1,0 +1,232 @@
+using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The symbols of the structs that a program declares, and the errors about struct forms and uses
+/// of structs that are invalid or not yet supported.
+/// </summary>
+public sealed class BinderStructTests
+{
+    private const string Declarations = """
+        struct Point(let X: Int, var Y: Int)
+        struct Holder(var P: System.Drawing.Point)
+        func MakeHolder() = Holder(System.Drawing.Point(1, 2))
+
+        """;
+
+    [Fact]
+    public void LetAndVarParameters_BecomeProperties_InOrder()
+    {
+        var program = AssertNoDiagnostics("namespace A.B\nstruct S(let X: Int, y: Long, var Z: String)\nstruct Empty\nfunc Main() { }");
+
+        Assert.Equal(["A.B.S", "A.B.Empty"], program.Structs.Select(static type => type.FullName));
+        var type = program.Structs[0];
+        Assert.True(type.IsValueType);
+        Assert.Equal(["X", "y", "Z"], type.Constructor.Parameters.Select(static parameter => parameter.Name));
+        Assert.Equal<TypeSymbol>([TypeSymbol.Int, TypeSymbol.Long, TypeSymbol.String], type.Constructor.Parameters.Select(static parameter => parameter.Type));
+        Assert.Equal<TypeSymbol>(type, type.Constructor.ReturnType);
+        Assert.Equal([("X", "get_X", null), ("Z", "get_Z", "set_Z")],
+            type.Properties.Select(static property => (property.Name, property.Getter.Name, property.Setter?.Name)));
+        Assert.Equal<PropertySymbol?>([type.Properties[0], null, type.Properties[1]], type.Constructor.Properties);
+        Assert.Empty(program.Structs[1].Constructor.Parameters);
+    }
+
+    [Fact]
+    public void PropertyRead_IsACallOfItsGetter()
+    {
+        var program = AssertNoDiagnostics("struct S(let X: Int)\nfunc Main() { let x = S(1).X }");
+
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(MainOf(program).Body.Statements));
+        var read = Assert.IsType<BoundCallExpression>(declaration.Initializer);
+        Assert.Same(program.Structs[0].Properties[0].Getter, read.Function);
+        Assert.Equal(ReceiverPassing.Address, read.ReceiverPassing);
+        var creation = Assert.IsType<BoundCallExpression>(read.Receiver);
+        Assert.Same(program.Structs[0].Constructor, creation.Function);
+        Assert.Null(creation.Receiver);
+    }
+
+    [Theory]
+    [InlineData("struct S\nstruct S(let X: Int)", "2:8")]
+    [InlineData("struct S(let X: Int)\nstruct Other\nstruct S", "3:8")]
+    public void StructDeclaredTwice_IsReportedAtTheSecond_AndNotAtItsUses(string declarations, string position)
+        => AssertErrors(
+            $$"""
+            {{declarations}}
+            struct Holder(let Held: S)
+            func F(s: S): S = s
+            func Main() {
+                let s: S = F(S(1, 2, 3))
+                Print(s.Z)
+                s.W()
+                S.X
+                let t = S
+                Holder(S("a"))
+            }
+            """,
+            $"SILK2003 {position}: A symbol named 'S' is already defined in this scope");
+
+    [Fact]
+    public void CallOfANameThatAFunctionAndTwoStructsHave_IsNotReported()
+        => AssertErrors(
+            "struct S\nstruct S\nfunc S(n: Int): Int = n\nfunc Main() { S(true) }",
+            "SILK2003 2:8: A symbol named 'S' is already defined in this scope");
+
+    [Fact]
+    public void StructDeclaredTwiceInANamespace_IsNotReportedAtAUseOfItsFullName()
+        => AssertErrors(
+            """
+            namespace A.B
+            struct S
+            struct S
+            func Main() {
+                let s: A.B.S = A.B.S(1)
+                A.B.S.X
+            }
+            """,
+            "SILK2003 3:8: A symbol named 'S' is already defined in this scope");
+
+    [Theory]
+    [InlineData("struct Box<T>(let V: T)", "1:11: A generic struct")]
+    [InlineData("struct Box : IDisposable", "1:14: An interface on a struct")]
+    [InlineData("struct Box { func F() { } }", "1:14: A method in a struct")]
+    [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
+    [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
+    [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
+    [InlineData("struct Box { struct F }", "1:14: A struct declaration in a struct")]
+    [InlineData("struct Box(let V: Int = 1)", "1:23: A default value of a constructor parameter")]
+    [InlineData("struct Box(vararg V: Int)", "1:12: A 'vararg' parameter")]
+    [InlineData("struct Box(private let V: Int)", "1:12: The modifier 'private'")]
+    [InlineData("internal struct Box", "1:1: The modifier 'internal'")]
+    [InlineData("local struct Box", "1:1: The modifier 'local'")]
+    [InlineData("struct Box(let V: Box)", "1:16: A struct that contains itself")]
+    [InlineData("struct Box(let V: System.Text.Json.Utf8JsonReader)", "1:19: A 'ref struct' type")]
+    public void FormThatIsNotYetSupported_IsReportedOnce(string declaration, string error)
+        => AssertErrors($"{declaration}\nfunc F(b: Box) {{ }}\nfunc Main() {{ }}", $"SILK2015 {error} is not yet supported by the compiler");
+
+    [Fact]
+    public void MemberThatIsNotYetSupported_IsNotReportedAgainAtItsUses()
+        => AssertErrors(
+            """
+            struct Box {
+                func F() { }
+                let P: Int = 1
+            }
+            func Main() {
+                Box().F()
+                Print(Box().P)
+            }
+            """,
+            "SILK2015 2:5: A method in a struct is not yet supported by the compiler",
+            "SILK2015 3:5: A property in a struct body is not yet supported by the compiler");
+
+    [Fact]
+    public void StructsThatContainEachOther_AreReportedAtEachProperty_ButNotOneThatOnlyLeadsToThem()
+        => AssertErrors(
+            """
+            struct Outer(let A: First)
+            struct First(let N: Int, let B: Second)
+            struct Second(let C: First, let D: Int)
+            func Main() { }
+            """,
+            "SILK2015 2:30: A struct that contains itself is not yet supported by the compiler",
+            "SILK2015 3:19: A struct that contains itself is not yet supported by the compiler");
+
+    [Fact]
+    public void PublicModifier_IsAccepted() => AssertNoDiagnostics("public struct S(public let X: Int)\nfunc Main() { }");
+
+    [Fact]
+    public void MutatingStructOrParameter_IsAnError()
+        => AssertErrors(
+            "mutating struct S(mutating var X: Int)\nfunc Main() { }",
+            "SILK2061 1:1: 'mutating' applies only to struct members",
+            "SILK2061 1:19: 'mutating' applies only to struct members");
+
+    [Fact]
+    public void ErroneousParameter_IsReportedOnlyWhereItIsDeclared()
+        => AssertErrors(
+            """
+            struct S(let A: Missing, let B: Unit, let A: Int)
+            func Main() {
+                let s = S(1, 2, 3)
+                Print(s.A)
+                s.A()
+                s.B.Length
+            }
+            """,
+            "SILK2014 1:17: The type 'Missing' could not be found",
+            "SILK2059 1:33: Parameter 'B' cannot have type 'Unit'",
+            "SILK2003 1:43: A symbol named 'A' is already defined in this scope");
+
+    [Theory]
+    [InlineData("Print(p)", "7: The text of a struct")]
+    [InlineData("let s = \"${p}\"", "12: The text of a struct")]
+    [InlineData("let s = \"\" + p", "14: The text of a struct")]
+    [InlineData("var s = \"\"; s += p", "18: The text of a struct")]
+    [InlineData("let a: Any = p", "14: Converting a struct to 'Any'")]
+    [InlineData("Print(true ? p : 1)", "14: Converting a struct to 'Any'")]
+    [InlineData("p == p", "3: Comparing structs with '=='")]
+    [InlineData("p != p", "3: Comparing structs with '!='")]
+    [InlineData("when p { p -> Print(1); else -> Print(2) }", "10: Comparing structs with '=='")]
+    [InlineData("p.ToString()", "3: The member 'ToString' of a struct")]
+    [InlineData("p.Copy()", "3: The member 'Copy' of a struct")]
+    [InlineData("p.Y = 1", "3: Assigning a property of a struct")]
+    [InlineData("p.Y += 1", "3: Assigning a property of a struct")]
+    [InlineData("p.Y++", "3: Assigning a property of a struct")]
+    [InlineData("var h = MakeHolder(); h.P.X = 1", "23: Changing a struct inside a struct")]
+    public void UseThatIsNotYetSupported_IsReported(string statement, string error)
+        => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", $"SILK2015 5:{error} is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("p === p", "SILK2020 5:3: Operator '===' cannot be applied to operands of type 'Point' and 'Point'")]
+    [InlineData("p < p", "SILK2020 5:3: Operator '<' cannot be applied to operands of type 'Point' and 'Point'")]
+    [InlineData("Int.TryParse(\"5\", &p.Y)", "SILK2093 5:20: '&' needs a variable, and a property is not one")]
+    [InlineData("p[0]", "SILK2090 5:2: A value of type 'Point' cannot be indexed")]
+    [InlineData("p.Y<Int>.Z", "SILK2096 5:3: 'Y' is a property and cannot have type arguments")]
+    public void InvalidUse_IsReported(string statement, string error)
+        => AssertErrors($"{Declarations}func Main() {{ let p = Point(1, 2)\n{statement} }}", error);
+
+    [Fact]
+    public void ConstructorAndFunctionsOfItsName_AreCandidatesTogether()
+        => AssertErrors(
+            """
+            struct P(let A: Int)
+            func P(text: String): P = P(1)
+            func Main() { P(true) }
+            """,
+            """
+            SILK2055 3:15: No overload of 'P' accepts these arguments
+            2:6: Candidate: P(text: String)
+            1:8: Candidate: P(A: Int)
+            """);
+
+    [Fact]
+    public void UnassignedStruct_CannotBeRead()
+        => AssertErrors("struct S(let X: Int)\nfunc Main() { let s: S\nPrint(s.X) }", "SILK2030 3:7: Variable 's' must be assigned before it is used");
+
+    /// <summary>
+    /// Asserts that <paramref name="source"/> has exactly the errors <paramref name="expected"/>, in
+    /// any order, each written <c>id line:column: message</c>, followed by its notes on lines of their own.
+    /// </summary>
+    private static void AssertErrors(string source, params string[] expected)
+    {
+        var (_, diagnostics, text) = Analyze(source);
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), diagnostics
+            .Select(diagnostic => string.Join('\n',
+            [
+                $"{diagnostic.Descriptor.Id} {PositionOf(diagnostic.Span.Start)}: {diagnostic.Message}",
+                .. diagnostic.Notes.Select(note => $"{PositionOf(note.Span.Start)}: {note.Message}"),
+            ]))
+            .Order(StringComparer.Ordinal));
+
+        string PositionOf(int offset)
+        {
+            var (line, column) = text.GetLineAndColumn(offset);
+            return $"{line}:{column}";
+        }
+    }
+}

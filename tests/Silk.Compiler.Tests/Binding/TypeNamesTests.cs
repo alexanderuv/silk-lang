@@ -36,6 +36,15 @@ public sealed class TypeNamesTests
         => Assert.Equal(("System.Int32", "Lib.Int"), TypeNames.Of(TypeSymbol.Int, Find("Lib", "Int")));
 
     [Fact]
+    public void StructOfTheProgram_HasTheNamespaceOfTheFile()
+    {
+        var item = Assert.Single(BinderTestHelper.AssertNoDiagnostics("namespace A.B\nstruct Item\nfunc Main() { }").Structs);
+
+        Assert.Equal(("A.B.Item", "Lib.Item"), TypeNames.Of(item, Find("Lib", "Item")));
+        Assert.Equal(("Item", "Version"), TypeNames.Of(item, Find("System", "Version")));
+    }
+
+    [Fact]
     public void ElementsOfArrays_CountAsTypesOfTheMessage()
     {
         var items = new ArrayTypeSymbol(Find("Lib", "Item"), ElementNullability.Nullable);

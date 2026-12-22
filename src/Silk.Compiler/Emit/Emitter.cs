@@ -64,15 +64,22 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             fields: [],
             programMethods.DrainToImmutable(),
+            properties: [],
             references.GetObject());
-        var layout = MetadataLayout.Create([programType]);
+        ImmutableArray<EmittedStruct> structs = [.. _program.Structs.Select(type => new EmittedStruct(type, references.GetValueType()))];
+        var layout = MetadataLayout.Create([programType, .. structs.Select(static type => type.Type)]);
 
-        // Bodies refer to methods by the handles the layout gave them.
+        // Signatures and bodies refer to types and methods by the handles the layout gave them.
+        foreach (var type in structs)
+            references.AddDefinition(type.Symbol, layout.GetHandle(type.Type));
         var context = new MethodBodyContext(
             metadata,
             new MethodBodyStreamEncoder(new BlobBuilder()),
             references,
-            methods.ToDictionary(static pair => pair.Key, pair => layout.GetCallTarget(pair.Value)),
+            methods
+                .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
+                .Concat(structs.SelectMany(type => type.GetCallTargets(layout)))
+                .ToDictionary(),
             stubs.ToDictionary(static pair => pair.Key, pair => layout.GetCallTarget(pair.Value)));
 
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
@@ -82,14 +89,19 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             if (stubs.TryGetValue(function.Symbol, out var stub))
             {
                 bodyOffsets[stub] = MethodBodyEmitter.EmitDefaultStub(context, function);
-                metadata.AddCustomAttribute(
-                    layout.GetHandle(stub),
-                    references.GetCompilerGeneratedConstructor(),
-                    metadata.GetOrAddBlob(AttributeValueWithoutArguments));
+                MarkAsGenerated(layout.GetHandle(stub));
             }
         }
 
-        layout.Write(metadata, references, method => bodyOffsets[method]);
+        foreach (var type in structs)
+        {
+            foreach (var (method, bodyOffset) in type.EmitBodies(context, layout))
+                bodyOffsets[method] = bodyOffset;
+            foreach (var member in type.GetGeneratedMembers(layout))
+                MarkAsGenerated(member);
+        }
+
+        layout.Write(metadata, references, interfaces: static _ => [], method => bodyOffsets[method]);
 
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.
@@ -97,6 +109,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
         var entryPoint = _program.MainFunction is { } main ? layout.GetHandle(methods[main.Symbol]) : default;
         return PEImageWriter.Write(metadata, context.Bodies.Builder, mvid, entryPoint);
+
+        void MarkAsGenerated(EntityHandle definition) => metadata.AddCustomAttribute(
+            definition, references.GetCompilerGeneratedConstructor(), metadata.GetOrAddBlob(AttributeValueWithoutArguments));
     }
 
     /// <summary>

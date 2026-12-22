@@ -52,7 +52,14 @@ internal sealed partial class Binder
         }
 
         if (IsImplicitConversion(type, targetType))
-            return new BoundConversionExpression(expression, targetType);
+        {
+            if (type is not StructSymbol)
+                return new BoundConversionExpression(expression, targetType);
+
+            // The object would lack the generated members, which its other uses need.
+            ReportUnsupported(expression.Syntax!.Span, $"Converting a struct to '{targetType.Name}'");
+            return new BoundErrorExpression(expression.Syntax);
+        }
 
         if (type.IsNumeric && targetType.IsNumeric)
         {

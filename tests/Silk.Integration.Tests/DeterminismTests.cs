@@ -25,6 +25,14 @@ public sealed class DeterminismTests
         }
         """;
 
+    private const string Structs = """
+        struct Line(var A: Point, let B: Point)
+        struct Point(let X: Int, var Y: Int)
+        func Main() {
+            Print(Line(Point(1, 2), Point(3, 4)).B.Y)
+        }
+        """;
+
     private static Guid ReadMvid(byte[] assembly)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -32,11 +40,13 @@ public sealed class DeterminismTests
         return reader.GetGuid(reader.GetModuleDefinition().Mvid);
     }
 
-    [Fact]
-    public void SameSource_ProducesByteIdenticalAssemblies()
+    [Theory]
+    [InlineData(Countdown)]
+    [InlineData(Structs)]
+    public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
-        var first = CompileToBytes(Countdown);
-        var second = CompileToBytes(Countdown);
+        var first = CompileToBytes(source);
+        var second = CompileToBytes(source);
 
         Assert.Equal(first, second);
     }

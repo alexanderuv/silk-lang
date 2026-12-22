@@ -121,12 +121,17 @@ internal sealed class BoundCallExpression(
         if (receiver is null)
             return ReceiverPassing.None;
 
-        if (!receiver.Type.IsValueType || function is not MetadataMethod method)
+        if (!receiver.Type.IsValueType)
             return ReceiverPassing.Reference;
 
-        return method.DeclaringType.IsValueType ? ReceiverPassing.Address
-            : method.IsVirtual ? ReceiverPassing.ConstrainedAddress
-            : ReceiverPassing.Boxed;
+        return function switch
+        {
+            AccessorSymbol => ReceiverPassing.Address,
+            MetadataMethod { DeclaringType.IsValueType: true } => ReceiverPassing.Address,
+            MetadataMethod { IsVirtual: true } => ReceiverPassing.ConstrainedAddress,
+            MetadataMethod => ReceiverPassing.Boxed,
+            _ => ReceiverPassing.Reference,
+        };
     }
 
     private static bool FillsLeadingParameters(IReadOnlyList<int>? parameterForArgument)

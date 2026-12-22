@@ -578,11 +578,11 @@ internal sealed partial class Binder
     {
         var typeNames = new TypeNames(candidates.SelectMany(TypesIn));
         return [.. candidates.Select(candidate => new DiagnosticNote(
-            candidate.Declaration?.Name.Span ?? name,
+            candidate.DeclaredAt ?? name,
             $"Candidate: {(candidate.CallKind == CallKind.Intrinsic ? "built-in " : "")}{SignatureWithNames(candidate, typeNames)}"))];
     }
 
-    private static TextSpan DeclarationSpan(FunctionSymbol function) => function.Declaration?.Name.Span ?? default;
+    private static TextSpan DeclarationSpan(FunctionSymbol function) => function.DeclaredAt ?? default;
 
     /// <summary>
     /// For each argument in source order, its name, or <see langword="null"/> for a
@@ -602,7 +602,12 @@ internal sealed partial class Binder
     /// <paramref name="typeNames"/> gives it.
     /// </summary>
     private static string NameOf(FunctionSymbol function, TypeNames typeNames)
-        => function is MetadataFunction dotNet ? dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)) : function.DisplayName;
+        => function switch
+        {
+            MetadataFunction dotNet => dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)),
+            ConstructorSymbol constructor => typeNames.Of(constructor.DeclaringType),
+            _ => function.DisplayName,
+        };
 
     /// <summary>Renders <c>F(Int, vararg String)</c>.</summary>
     private static string SignatureWithTypes(FunctionSymbol function)
@@ -616,10 +621,17 @@ internal sealed partial class Binder
     /// parameters, and the one that declares it.
     /// </summary>
     private static IEnumerable<TypeSymbol> TypesIn(FunctionSymbol function)
+        => function.Parameters.Select(static parameter => parameter.Type).Concat(DeclaringTypeOf(function));
+
+    /// <summary>
+    /// Gets the type that declares <paramref name="function"/>, or none for a top-level or built-in function.
+    /// </summary>
+    private static IEnumerable<TypeSymbol> DeclaringTypeOf(FunctionSymbol function) => function switch
     {
-        var types = function.Parameters.Select(static parameter => parameter.Type);
-        return function is MetadataFunction dotNet ? types.Append(dotNet.DeclaringType.SilkType) : types;
-    }
+        MetadataFunction dotNet => [dotNet.DeclaringType.SilkType],
+        ConstructorSymbol constructor => [constructor.DeclaringType],
+        _ => [],
+    };
 
     private static string VarargPrefix(ParameterSymbol parameter) => parameter.IsVararg ? "vararg " : "";
 

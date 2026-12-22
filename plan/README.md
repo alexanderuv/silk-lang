@@ -43,7 +43,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 | Subscript return-type syntax | V15 |
 | `stackalloc` syntax | V18 |
 
-## Current State (2026-12-21)
+## Current State (2026-12-22)
 
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
 - **Binder and emitter:** V1 (core primitives, operators and functions) and V2 (control flow) are complete:
@@ -81,8 +81,11 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
   - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
+- **V5 (structs)** is in progress.
+  - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration. The rest is still an error: changing a property, methods, default values, equality, and conversion to text or `Any`.
+  - A struct is a sealed .NET value type whose properties have private backing fields.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** the rest of V5 (structs). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

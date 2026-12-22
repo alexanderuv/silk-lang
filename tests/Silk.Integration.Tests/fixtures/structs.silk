@@ -1,0 +1,17 @@
+// Structs are declared after the code that uses them, created, copied and read.
+func Main() {
+    let line = Line(Start: Point(1, 2), End: Point(X: 4, Y: 6))
+    Print(line.Start.X)
+    Print("width ${line.End.X - line.Start.X}, height ${line.End.Y - line.Start.Y}")
+    Print(Higher(line).Y)
+
+    let first: Point
+    first = Point(1, 2)
+    Print(first.X + first.Y)
+}
+
+func Higher(line: Line): Point = line.Start.Y > line.End.Y ? line.Start : line.End
+
+struct Line(let Start: Point, let End: Point)
+
+struct Point(let X: Int, let Y: Int)

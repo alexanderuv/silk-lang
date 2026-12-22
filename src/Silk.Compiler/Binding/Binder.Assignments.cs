@@ -103,7 +103,10 @@ internal sealed partial class Binder
                 {
                     case null:
                         return null;
-                    case ValueMemberMeaning { Member: var assigned, Receiver: var receiver }:
+                    case ValueMemberMeaning { Member: PropertySymbol }:
+                        ReportUnsupported(member.MemberName.Span, "Assigning a property of a struct");
+                        return null;
+                    case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                         return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target);
@@ -198,6 +201,12 @@ internal sealed partial class Binder
         var setter = (member as MetadataProperty)?.Setter?.Method;
         if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true })
         {
+            if (IsReadFromStruct(receiver))
+            {
+                ReportUnsupported(syntax.Span, "Changing a struct inside a struct");
+                return false;
+            }
+
             if (FindReasonNotToChange(receiver) is { } whyFixed)
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, whyFixed);

@@ -12,7 +12,8 @@ namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
 /// <see cref="MetadataLayout"/> gives every type, field, method and parameter its
-/// definition handle before any row is written, and writes the rows at those handles.
+/// definition handle before any row is written, and writes the rows at those handles, with the
+/// properties and interfaces of each type.
 /// </summary>
 public sealed class MetadataLayoutTests
 {
@@ -35,9 +36,9 @@ public sealed class MetadataLayoutTests
         _reset = new EmittedMethod("Reset", Static, [], TypeSymbol.Unit);
         _scale = new EmittedMethod("Scale", Static, [new EmittedParameter("factor", TypeSymbol.Double)], TypeSymbol.Double);
         _first = new EmittedType("Shapes", "First", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
-            [_count, _name], [_add, _reset]);
+            [_count, _name], [_add, _reset], properties: []);
         _second = new EmittedType("Shapes", "Second", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed,
-            [_ratio], [_scale]);
+            [_ratio], [_scale], properties: []);
     }
 
     [Fact]
@@ -123,7 +124,7 @@ public sealed class MetadataLayoutTests
     {
         var area = new EmittedMethod("Area", MethodAttributes.Public | MethodAttributes.HideBySig,
             [new EmittedParameter("scale", TypeSymbol.Double)], TypeSymbol.Double);
-        var shape = new EmittedType("Shapes", "Shape", TypeAttributes.Public | TypeAttributes.Abstract, [], [area]);
+        var shape = new EmittedType("Shapes", "Shape", TypeAttributes.Public | TypeAttributes.Abstract, [], [area], properties: []);
         var layout = MetadataLayout.Create([shape]);
         using var pe = Write(layout);
         var reader = pe.GetMetadataReader();
@@ -135,9 +136,79 @@ public sealed class MetadataLayoutTests
     }
 
     [Fact]
+    public void Write_AddsThePropertiesOfEachType_WithTheirAccessors()
+    {
+        const MethodAttributes Accessor = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        var getX = new EmittedMethod("get_X", Accessor, [], TypeSymbol.Int);
+        var getY = new EmittedMethod("get_Y", Accessor, [], TypeSymbol.String);
+        var setY = new EmittedMethod("set_Y", Accessor, [new EmittedParameter("value", TypeSymbol.String)], TypeSymbol.Unit);
+        var getZ = new EmittedMethod("get_Z", Accessor | MethodAttributes.Static, [], TypeSymbol.Double);
+        var two = new EmittedType("Shapes", "Two", TypeAttributes.Public, [], [getX, getY, setY],
+            [new EmittedProperty("X", TypeSymbol.Int, getX, Setter: null), new EmittedProperty("Y", TypeSymbol.String, getY, setY)]);
+        var one = new EmittedType("Shapes", "One", TypeAttributes.Public, [], [getZ], [new EmittedProperty("Z", TypeSymbol.Double, getZ, Setter: null)]);
+
+        // A type without properties stands between those that have some.
+        var layout = MetadataLayout.Create([two, _first, one]);
+        using var pe = Write(layout);
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(["X", "Y"], PropertiesOf(two).Select(property => reader.GetString(property.Name)));
+        Assert.Empty(PropertiesOf(_first));
+        Assert.Equal(["Z"], PropertiesOf(one).Select(property => reader.GetString(property.Name)));
+
+        var (x, y, z) = (PropertiesOf(two)[0], PropertiesOf(two)[1], PropertiesOf(one)[0]);
+        Assert.Equal(layout.GetHandle(getX), x.GetAccessors().Getter);
+        Assert.True(x.GetAccessors().Setter.IsNil);
+        Assert.Equal(layout.GetHandle(getY), y.GetAccessors().Getter);
+        Assert.Equal(layout.GetHandle(setY), y.GetAccessors().Setter);
+        Assert.Equal(layout.GetHandle(getZ), z.GetAccessors().Getter);
+
+        var signature = y.DecodeSignature(new TypeNames(), genericContext: null);
+        Assert.Equal("String", signature.ReturnType);
+        Assert.True(signature.Header.IsInstance);
+        Assert.False(z.DecodeSignature(new TypeNames(), genericContext: null).Header.IsInstance);
+
+        PropertyDefinition[] PropertiesOf(EmittedType type)
+            => [.. reader.GetTypeDefinition(layout.GetHandle(type)).GetProperties().Select(reader.GetPropertyDefinition)];
+    }
+
+    [Fact]
+    public void Write_AddsTheInterfacesOfEachType_InTableOrder()
+    {
+        var layout = MetadataLayout.Create([_first, _second]);
+
+        // The table is sorted by the row of the interface, and these are given in the opposite order.
+        using var pe = Write(layout, (references, type) =>
+        {
+            EntityHandle[] rows = [references.GetType(TestReferences.Core.FormatProvider), references.GetType(TestReferences.Core.Formattable)];
+            return type == _first ? rows.Reverse() : [layout.GetHandle(_first)];
+        });
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(["IFormatProvider", "IFormattable"], InterfacesOf(_first)
+            .Select(type => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name)));
+        Assert.Equal([layout.GetHandle(_first)], InterfacesOf(_second));
+
+        IEnumerable<EntityHandle> InterfacesOf(EmittedType type)
+            => reader.GetTypeDefinition(layout.GetHandle(type)).GetInterfaceImplementations()
+                .Select(handle => reader.GetInterfaceImplementation(handle).Interface);
+    }
+
+    [Fact]
+    public void GetCreationTarget_PopsOnlyTheArguments_AndPushesTheNewValue()
+    {
+        var constructor = new EmittedMethod(".ctor", MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName,
+            [new EmittedParameter("x", TypeSymbol.Int)], TypeSymbol.Unit);
+        var layout = MetadataLayout.Create([new EmittedType("Shapes", "Shape", TypeAttributes.Public, [], [constructor], properties: [])]);
+
+        Assert.Equal(new CallTarget(layout.GetHandle(constructor), 1, ReturnsValue: true), layout.GetCreationTarget(constructor));
+        Assert.Equal(new CallTarget(layout.GetHandle(constructor), 2, ReturnsValue: false), layout.GetCallTarget(constructor));
+    }
+
+    [Fact]
     public void Create_RejectsAMemberDefinedTwice()
     {
-        var twice = new EmittedType("", "Twice", TypeAttributes.Public, [], [_reset, _reset]);
+        var twice = new EmittedType("", "Twice", TypeAttributes.Public, [], [_reset, _reset], properties: []);
 
         Assert.Throws<ArgumentException>(() => MetadataLayout.Create([twice]));
     }
@@ -146,19 +217,21 @@ public sealed class MetadataLayoutTests
     public void Write_RejectsABuilderThatAlreadyHasDefinitions()
     {
         var metadata = new MetadataBuilder();
-        MetadataLayout.Create([_first]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1);
+        MetadataLayout.Create([_first]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), interfaces: static _ => [], static _ => -1);
 
-        Assert.Throws<InvalidOperationException>(() => MetadataLayout.Create([_second]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1));
+        Assert.Throws<InvalidOperationException>(() => MetadataLayout.Create([_second]).Write(metadata, new MetadataReferences(metadata, TestReferences.Core), interfaces: static _ => [], static _ => -1));
     }
 
     /// <summary>
-    /// Writes <paramref name="layout"/>, with methods without bodies, into an image.
+    /// Writes <paramref name="layout"/>, with methods without bodies and the
+    /// <paramref name="interfaces"/> of each type, if given, into an image.
     /// </summary>
-    private static PEReader Write(MetadataLayout layout)
+    private static PEReader Write(MetadataLayout layout, Func<MetadataReferences, EmittedType, IEnumerable<EntityHandle>>? interfaces = null)
     {
         var metadata = new MetadataBuilder();
         metadata.AddModule(0, metadata.GetOrAddString("test.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
-        layout.Write(metadata, new MetadataReferences(metadata, TestReferences.Core), static _ => -1);
+        var references = new MetadataReferences(metadata, TestReferences.Core);
+        layout.Write(metadata, references, type => interfaces?.Invoke(references, type) ?? [], static _ => -1);
 
         var image = new BlobBuilder();
         new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: Characteristics.Dll), new MetadataRootBuilder(metadata), new BlobBuilder())

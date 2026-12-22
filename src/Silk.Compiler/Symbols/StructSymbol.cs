@@ -1,0 +1,77 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Symbols;
+
+/// <summary>
+/// A struct that the program declares.
+/// </summary>
+/// <remarks>
+/// The members refer to types, and any type may be declared later in the file, so a struct exists
+/// before its members do: <see cref="DefineMembers"/> adds them once every type name is known.
+/// </remarks>
+/// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
+/// <param name="name">The struct's name.</param>
+/// <param name="declaration">The declaration.</param>
+internal sealed class StructSymbol(string @namespace, string name, StructDeclaration declaration) : NamedTypeSymbol(@namespace, name)
+{
+    private ConstructorSymbol? _constructor;
+
+    /// <summary>Gets the syntax of the declaration.</summary>
+    public StructDeclaration Declaration { get; } = declaration;
+
+    /// <inheritdoc/>
+    public override bool IsValueType => true;
+
+    /// <summary>Gets the primary constructor, which a struct without a parameter list has too (rule 4.4.10).</summary>
+    public ConstructorSymbol Constructor => _constructor ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
+
+    /// <summary>
+    /// Gets the properties, in source order. Each is a <c>let</c> or <c>var</c> parameter of the
+    /// primary constructor.
+    /// </summary>
+    public ImmutableArray<PropertySymbol> Properties { get; private set; } = [];
+
+    /// <summary>
+    /// Gives the struct its members, once.
+    /// </summary>
+    /// <param name="parameters">The parameters of the primary constructor.</param>
+    /// <param name="properties">For each parameter, the property it becomes, or <see langword="null"/>.</param>
+    public void DefineMembers(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    {
+        Debug.Assert(_constructor is null, $"The members of '{Name}' are already defined.");
+        _constructor = new ConstructorSymbol(this, parameters, properties);
+        Properties = [.. properties.OfType<PropertySymbol>()];
+    }
+
+    /// <summary>
+    /// Finds the property <paramref name="name"/>.
+    /// </summary>
+    public PropertySymbol? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
+}
+
+/// <summary>
+/// The primary constructor of a <see cref="StructSymbol"/>. It is called by the name of the
+/// struct, and its <see cref="FunctionSymbol.ReturnType"/> is the struct.
+/// </summary>
+/// <param name="declaringType">The struct.</param>
+/// <param name="parameters">The parameters.</param>
+/// <param name="properties">For each parameter, the property that it gives a value, or <see langword="null"/>.</param>
+internal sealed class ConstructorSymbol(
+    StructSymbol declaringType, IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    : FunctionSymbol(declaringType.Name, parameters, declaringType)
+{
+    /// <summary>Gets the struct that the constructor creates.</summary>
+    public StructSymbol DeclaringType { get; } = declaringType;
+
+    /// <summary>
+    /// Gets, for each parameter, the property that it gives a value, or <see langword="null"/> for
+    /// a parameter that is not a member (rule 4.4.9).
+    /// </summary>
+    public ImmutableArray<PropertySymbol?> Properties { get; } = properties;
+
+    /// <inheritdoc/>
+    public override TextSpan? DeclaredAt => DeclaringType.Declaration.Name.Span;
+}

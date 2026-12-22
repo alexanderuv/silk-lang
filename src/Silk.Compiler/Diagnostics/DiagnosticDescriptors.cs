@@ -956,6 +956,13 @@ internal static class DiagnosticDescriptors
             title: "Variable of type Unit",
             messageFormat: "Variable '{0}' cannot have type 'Unit'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A top-level type with the name of the .NET class that holds top-level functions (rule 4.3.6).</summary>
+        public static readonly DiagnosticDescriptor TypeNamedProgram = new(
+            id: "SILK2099",
+            title: "Type named 'Program'",
+            messageFormat: "A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
