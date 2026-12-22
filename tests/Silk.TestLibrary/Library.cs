@@ -223,3 +223,9 @@ public interface IBranch : IRoot;
 
 /// <summary>An interface that has the members of those it extends.</summary>
 public interface ILeaf : IBranch;
+
+/// <summary>A class that does not inherit the static methods of its interfaces.</summary>
+public sealed class Leaf : ILeaf;
+
+/// <summary>A struct that does not inherit the static methods of its interfaces.</summary>
+public readonly struct LeafValue : ILeaf;

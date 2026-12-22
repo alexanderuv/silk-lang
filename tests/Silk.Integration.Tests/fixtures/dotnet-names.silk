@@ -1,0 +1,27 @@
+// What a name in an expression means: a variable, a function, a type or a namespace.
+import System.Text
+
+// A function takes the calls it fits, and the constructor of its name the others.
+func StringBuilder(n: Int): Int = n
+
+func Main() {
+    Print(StringBuilder(5))
+    Print(StringBuilder().Append("built"))
+
+    // Before a dot, a variable comes first, then a type, then a namespace.
+    let Math = "abc"
+    Print(Math.Length)
+    Print(Math.Max(1, 2))
+    let System = "a variable"
+    Print(System.Length)
+    Print(System.Text.StringBuilder("a full name"))
+
+    // The backticks around a name are not part of it.
+    let `class` = "a".PadLeft(`totalWidth`: 3)
+    Print(`class` == "a".PadLeft(totalWidth: 3))
+    let _width = `class`.Length
+    Print(`_width`)
+
+    // A primitive type has more than one name.
+    Print(Int32.MaxValue == Int.MaxValue && System.Int32.Parse("7") == 7)
+}

@@ -341,6 +341,24 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void MethodWithAModifierOrFeatureThatIsNotKnown_IsAnErrorAtItsName()
+    {
+        const string Error = "cannot be used from Silk because it uses a modifier or feature that this compiler does not know";
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            // void M(int modreq(Thing)) and void N(int)
+            Methods = [("M", [0x00, 0x01, 0x01, 0x1f, 0x08, 0x08]), ("N", [0x00, 0x01, 0x01, 0x08])],
+            RequiredFeature = ("N", "Future", false),
+        }.Build());
+
+        Assert.Equal(
+            [$"SILK2069 20: 'Thing.M' {Error}", $"SILK2069 32: 'Thing.N' {Error}"],
+            CompileWithErrors("func Main() { Thing.M(1); Thing.N(1) }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
     public void MethodWithATypeThatIsNotReferenced_IsAnErrorNamingItsAssembly()
     {
         // void M(T), T being the TypeRef in row 1; 0x12 is a class.

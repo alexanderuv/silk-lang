@@ -155,7 +155,7 @@ person?.Name          // Safe access (returns null if person is null)
 
 > **Rule 5.5.8:** Any keyword is a valid member name after `.` or `?.`, including in a key path, and needs no backticks: `token.class`. `Type.init` refers to a constructor. `Type.self` is the type's `System.Type` object; it works for any type, including a constructed type (`Box<Int>.self`) and a type parameter (`T.self`). `?.` needs a value on its left, not the name of a type or namespace.
 
-> **Rule 5.5.11:** A static member is used through its type, `Math.PI`, and an instance member through a value. A static member can also be used through a derived type. In a call, methods of the wrong kind are not candidates.
+> **Rule 5.5.11:** A static member is used through its type, `Math.PI`, and an instance member through a value. A static member can also be used through a derived type, except one of an interface through a class or struct that implements it ([rule 4.10.3](04-declarations.md#interface-members)). In a call, methods of the wrong kind are not candidates.
 
 ### Function Call (Precedence 16)
 

@@ -92,6 +92,14 @@ public sealed class StaticCallTests
         Print(ILeaf.Root())
         """, "IRoot\nIRoot\n");
 
+    [Theory]
+    [InlineData("Leaf.Root()", 6, "Leaf")]
+    [InlineData("Leaf().Root()", 8, "Leaf")]
+    [InlineData("LeafValue.Root()", 11, "LeafValue")]
+    [InlineData("LeafValue().Root()", 13, "LeafValue")]
+    public void StaticInterfaceMethod_IsNotAMemberOfATypeThatImplementsIt(string call, int column, string type)
+        => AssertError(call, $"SILK2065 2:{column}: The type '{type}' has no member named 'Root'");
+
     [Fact]
     public Task UnusableOverloads_AreNotCandidates() => AssertBodyRunsAsync("Print(Library.Mixed(\"x\"))", "string x\n");
 

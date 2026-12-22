@@ -20,6 +20,8 @@ public sealed class CompilationTests
     /// </summary>
     public static TheoryData<string, string> RunningFixtures { get; } = new()
     {
+        // The program that V4 is done when it runs: `Math` needs no import, and the import finds `StringBuilder`.
+        { "consuming-dotnet.silk", "max=7\n3\n" },
         // Each range bound and `when` subject is evaluated once, in source order.
         {
             "control-flow.silk",
@@ -96,7 +98,9 @@ public sealed class CompilationTests
 
             """
         },
+        { "dotnet-flow.silk", "5\n12 -1\n4 -1\nbi\n7 0\n3 1\ndone\n" },
         { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
+        { "dotnet-names.silk", "5\nbuilt\n3\n2\n10\na full name\ntrue\n3\ntrue\n" },
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
