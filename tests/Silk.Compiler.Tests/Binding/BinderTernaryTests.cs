@@ -67,13 +67,21 @@ public sealed class BinderTernaryTests
     public void ArgumentOfPrint_HasTheCommonTypeOfItsBranches(string argument)
         => Assert.Equal(TypeSymbol.Double, ArgumentOfPrint(argument).Type);
 
+    [Theory]
+    [InlineData("c ? (c ? 1.5f : n) : 2.5")]
+    [InlineData("c ? 2.5 : (c ? 1.5f : n)")]
+    [InlineData("if c { 2.5 } else if c { 1.5f } else { n }")]
+    [InlineData("when { c -> 2.5; else -> when { c -> 1.5f; else -> n } }")]
+    public void ArgumentOfPrint_IsAnAny_WhenANestedConditionalHasNoCommonType(string argument)
+        => Assert.Equal(TypeSymbol.Any, ArgumentOfPrint(argument).Type);
+
     [Fact]
     public void ArgumentOfPrint_KeepsItsType_WhenItIsNoConditional()
         => Assert.Equal(TypeSymbol.Int, ArgumentOfPrint("1 + 2").Type);
 
     private static BoundExpression ArgumentOfPrint(string argument)
     {
-        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"let c = true\nPrint({argument})")[^1]);
+        var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"let c = true\nlet n = 7\nPrint({argument})")[^1]);
         return Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Arguments);
     }
 
