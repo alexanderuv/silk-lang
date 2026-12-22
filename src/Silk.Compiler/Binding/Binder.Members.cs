@@ -154,7 +154,7 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(syntax))
             return null;
 
-        if (FindMember(type, syntax.Name) is (_, null))
+        if (HasMethod(type, syntax.Name))
         {
             var method = MethodsOf(type, syntax.Name).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
@@ -194,7 +194,7 @@ internal sealed partial class Binder
     /// </summary>
     private string NameBeforeDot(NamedType type, BindingContext context)
     {
-        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol)
+        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol or PropertySymbol)
             && LookUpType(type.Name) is { Types: [var only] }
             && only.Type == type.Type;
         return isFoundByItsName ? type.Name : type.FullName;

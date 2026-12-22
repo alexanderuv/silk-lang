@@ -331,6 +331,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
 
     /// <inheritdoc/>
+    protected internal override void VisitSelfExpression(BoundSelfExpression node) { }
+
+    /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node) => VisitOptional(node.Receiver);
 
     /// <inheritdoc/>

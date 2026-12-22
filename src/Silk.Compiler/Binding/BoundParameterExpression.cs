@@ -4,9 +4,7 @@ using Silk.Compiler.Syntax;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Represents a reference to a function parameter. Emitted as <c>ldarg</c>
-/// using the parameter's ordinal (all Silk functions are static, so there is
-/// no implicit <c>this</c> argument).
+/// Represents a reference to a function parameter.
 /// </summary>
 internal sealed class BoundParameterExpression(SyntaxNode syntax, ParameterSymbol parameter) : BoundExpression, ILoweredNode
 {

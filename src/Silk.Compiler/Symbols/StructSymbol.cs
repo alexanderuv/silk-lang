@@ -10,13 +10,15 @@ namespace Silk.Compiler.Symbols;
 /// </summary>
 /// <remarks>
 /// The members refer to types, and any type may be declared later in the file, so a struct exists
-/// before its members do: <see cref="DefineMembers"/> adds them once every type name is known.
+/// before its members do: <see cref="DefineMembers"/> and <see cref="AddMethod"/> add them once
+/// every type name is known.
 /// </remarks>
 /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
 /// <param name="name">The struct's name.</param>
 /// <param name="declaration">The declaration.</param>
 internal sealed class StructSymbol(string @namespace, string name, StructDeclaration declaration) : NamedTypeSymbol(@namespace, name)
 {
+    private readonly List<MethodSymbol> _methods = [];
     private ConstructorSymbol? _constructor;
 
     /// <summary>Gets the syntax of the declaration.</summary>
@@ -35,7 +37,7 @@ internal sealed class StructSymbol(string @namespace, string name, StructDeclara
     public ImmutableArray<PropertySymbol> Properties { get; private set; } = [];
 
     /// <summary>
-    /// Gives the struct its members, once.
+    /// Gives the struct its constructor and properties, once.
     /// </summary>
     /// <param name="parameters">The parameters of the primary constructor.</param>
     /// <param name="properties">For each parameter, the property it becomes, or <see langword="null"/>.</param>
@@ -47,9 +49,24 @@ internal sealed class StructSymbol(string @namespace, string name, StructDeclara
     }
 
     /// <summary>
+    /// Gets the methods that the body declares, in source order.
+    /// </summary>
+    public IReadOnlyList<MethodSymbol> Methods => _methods;
+
+    /// <summary>
+    /// Adds <paramref name="method"/> to the methods.
+    /// </summary>
+    public void AddMethod(MethodSymbol method) => _methods.Add(method);
+
+    /// <summary>
     /// Finds the property <paramref name="name"/>.
     /// </summary>
     public PropertySymbol? FindProperty(string name) => Properties.FirstOrDefault(property => property.Name == name);
+
+    /// <summary>
+    /// Finds the methods <paramref name="name"/>, in source order.
+    /// </summary>
+    public IEnumerable<MethodSymbol> FindMethods(string name) => _methods.Where(method => method.Name == name);
 }
 
 /// <summary>

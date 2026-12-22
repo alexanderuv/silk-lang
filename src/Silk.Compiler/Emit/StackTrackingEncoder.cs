@@ -91,7 +91,7 @@ internal sealed class StackTrackingEncoder(bool returnsValue)
             case ILOpCode.Volatile:
                 break;
             case ILOpCode.Neg or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Unbox_any or ILOpCode.Isinst or ILOpCode.Castclass
-                or ILOpCode.Ldfld or ILOpCode.Ldflda
+                or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Ldobj
                 or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_i1 or ILOpCode.Conv_u1 or ILOpCode.Conv_i2 or ILOpCode.Conv_u2
                 or ILOpCode.Conv_i4 or ILOpCode.Conv_u4 or ILOpCode.Conv_i8 or ILOpCode.Conv_u8 or ILOpCode.Conv_r4 or ILOpCode.Conv_r8 or ILOpCode.Conv_r_un:
                 Adjust(pop: 1, push: 1);

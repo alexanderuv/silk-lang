@@ -182,6 +182,9 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
     protected internal override BoundNode VisitParameterExpression(BoundParameterExpression node) => node;
 
     /// <inheritdoc/>
+    protected internal override BoundNode VisitSelfExpression(BoundSelfExpression node) => node;
+
+    /// <inheritdoc/>
     protected internal override BoundNode VisitFieldExpression(BoundFieldExpression node)
     {
         var receiver = RewriteOptional(node.Receiver);

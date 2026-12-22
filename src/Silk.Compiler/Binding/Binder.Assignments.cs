@@ -127,8 +127,9 @@ internal sealed partial class Binder
                         return element;
                 }
 
-            case SelfExpression:
-                BindUnsupportedExpression(target);
+            case SelfExpression self:
+                if (BindSelfExpression(self, context).Type != TypeSymbol.Error)
+                    ReportUnsupported(self.Span, "Assigning 'self'");
                 return null;
         }
 
@@ -152,6 +153,11 @@ internal sealed partial class Binder
                 return null;
             case ParameterSymbol parameter:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToParameter, identifier.Span, parameter.Name);
+                return null;
+            case PropertySymbol:
+                ReportUnsupported(identifier.Span, "Assigning a property of a struct");
+                return null;
+            case null or (FunctionSymbol and not MethodSymbol) when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
                 ReportNotAValue(meaning, identifier);

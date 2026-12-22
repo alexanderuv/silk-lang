@@ -36,6 +36,26 @@ public sealed class FlowAnalysisTests
         Assert.Equal([(4, 66), (5, 11)], diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)));
     }
 
+    // ---- Methods, and functions without a body ----
+
+    [Theory]
+    [InlineData("func F(): Int { Print(1) }", "SILK2010", 6)]
+    [InlineData("func F() { let a: Int; Print(a) }", "SILK2030", 30)]
+    [InlineData("func F() { let a: Int; a = 1; a = 2 }", "SILK2031", 31)]
+    [InlineData("func F(n: Int = if true { let a: Int; a } else { 1 }) { }", "SILK2030", 39)]
+    [InlineData("func F() { return; Print(1) }", "SILK2032", 20)]
+    public void Method_IsAnalyzed(string method, string id, int column)
+    {
+        var (_, diagnostics, text) = Analyze($"struct S {{\n{method}\n}}\nfunc Main() {{ }}");
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal((id, (2, column)), (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start)));
+    }
+
+    [Fact]
+    public void FunctionWithoutABody_IsNotReportedForAMissingReturn()
+        => AssertSingleError("func F(): Int\nfunc Main() { }", DiagnosticDescriptors.Binder.MissingBody, 1, 6);
+
     // ---- Variables passed by reference ----
 
     [Theory]

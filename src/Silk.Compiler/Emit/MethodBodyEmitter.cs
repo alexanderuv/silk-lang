@@ -38,9 +38,14 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     // a jump from inside an expression must restore
     private readonly Dictionary<LoopTarget, (LabelHandle Break, LabelHandle Continue, int StackDepth)> _loops = new();
 
-    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType)
+    // The index of the argument of the first parameter: argument 0 of an instance method is the
+    // address of the struct that it is called on
+    private readonly int _firstParameter;
+
+    private MethodBodyEmitter(MethodBodyContext context, TypeSymbol returnType, bool isInstance)
     {
         _context = context;
+        _firstParameter = isInstance ? 1 : 0;
         _il = new StackTrackingEncoder(TypeMapper.ReturnsValue(returnType));
     }
 
@@ -50,7 +55,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol is MethodSymbol);
         emitter.EmitBlockStatement(function.Body);
         return emitter.AddMethodBody();
     }
@@ -63,25 +68,26 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitDefaultStub(MethodBodyContext context, BoundFunction function)
     {
-        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType);
+        var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol is MethodSymbol);
         var il = emitter._il;
         var count = function.Parameters.Count;
+        var first = emitter._firstParameter;
         for (var i = 0; i < count; i++)
         {
             if (function.Defaults[i] is not { } value)
                 continue;
 
             var given = il.DefineLabel();
-            il.LoadArgument(count + DefaultStub.MaskOf(i));
+            il.LoadArgument(first + count + DefaultStub.MaskOf(i));
             il.LoadConstantI4(DefaultStub.MaskBit(i));
             il.OpCode(ILOpCode.And);
             il.Branch(ILOpCode.Brfalse, given);
             emitter.Visit(value);
-            il.StoreArgument(i);
+            il.StoreArgument(first + i);
             il.MarkLabel(given);
         }
 
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < first + count; i++)
             il.LoadArgument(i);
         il.Call(context.Functions[function.Symbol]);
         il.OpCode(ILOpCode.Ret);
@@ -97,7 +103,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitStoresToFields(MethodBodyContext context, ReadOnlySpan<FieldDefinitionHandle> fields)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, isInstance: true);
         var il = emitter._il;
         for (var i = 0; i < fields.Length; i++)
         {
@@ -106,7 +112,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
 
             // Argument 0 is the address of the struct.
             il.LoadArgument(0);
-            il.LoadArgument(i + 1);
+            il.LoadArgument(emitter._firstParameter + i);
             il.OpCode(ILOpCode.Stfld);
             il.Token(fields[i]);
         }
@@ -124,7 +130,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
     /// <returns>The offset of the body in the IL stream.</returns>
     public static int EmitReturnOfField(MethodBodyContext context, TypeSymbol type, FieldDefinitionHandle field)
     {
-        var emitter = new MethodBodyEmitter(context, type);
+        var emitter = new MethodBodyEmitter(context, type, isInstance: true);
         var il = emitter._il;
         il.LoadArgument(0);
         il.OpCode(ILOpCode.Ldfld);
@@ -291,9 +297,16 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node)
+        => _il.LoadArgument(_firstParameter + node.Parameter.Ordinal);
+
+    /// <summary>
+    /// Pushes a copy of the struct that the method is called on, which argument 0 is the address of.
+    /// </summary>
+    protected internal override void VisitSelfExpression(BoundSelfExpression node)
     {
-        // Functions are static, so argument 0 is the first parameter.
-        _il.LoadArgument(node.Parameter.Ordinal);
+        _il.LoadArgument(0);
+        _il.OpCode(ILOpCode.Ldobj);
+        _il.Token(_context.References.GetType(node.Type));
     }
 
     /// <summary>
@@ -916,7 +929,10 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         switch (place)
         {
             case BoundParameterExpression parameter:
-                _il.LoadArgumentAddress(parameter.Parameter.Ordinal);
+                _il.LoadArgumentAddress(_firstParameter + parameter.Parameter.Ordinal);
+                break;
+            case BoundSelfExpression:
+                _il.LoadArgument(0);
                 break;
             case BoundVariableExpression variable:
                 if (variable.Variable.IsReference)
@@ -999,6 +1015,7 @@ internal sealed class MethodBodyEmitter : LoweredTreeVisitor
         if (!_context.DefaultStubs.TryGetValue(call.Function, out var stub))
             throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for function '{call.Function.Name}'.");
 
+        EmitReceiver(call);
         var parameters = call.Function.Parameters;
         var arguments = call.Arguments;
         var masks = new int[DefaultStub.MaskCount(parameters.Count)];

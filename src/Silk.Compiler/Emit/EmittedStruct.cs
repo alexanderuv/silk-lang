@@ -7,7 +7,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The definitions of a struct that the program declares (runtime semantics, appendix A): its
-/// primary constructor, and for each property a private backing field and its accessors.
+/// primary constructor, for each property a private backing field and its accessors, and its methods.
 /// </summary>
 internal sealed class EmittedStruct
 {
@@ -20,8 +20,12 @@ internal sealed class EmittedStruct
     /// Creates the definitions of <paramref name="symbol"/>.
     /// </summary>
     /// <param name="symbol">The struct.</param>
+    /// <param name="methods">
+    /// The methods that the program declares and their stubs, whose bodies are emitted with those of
+    /// the functions.
+    /// </param>
     /// <param name="valueType"><c>System.ValueType</c>.</param>
-    public EmittedStruct(StructSymbol symbol, EntityHandle valueType)
+    public EmittedStruct(StructSymbol symbol, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
     {
         Symbol = symbol;
         _constructor = new EmittedMethod(
@@ -32,7 +36,7 @@ internal sealed class EmittedStruct
             symbol.Name,
             TypeAttributes.Public | TypeAttributes.SequentialLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             [.. _properties.Select(static property => property.Field)],
-            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method)],
+            [_constructor, .. GetAccessors().Select(static accessor => accessor.Method), .. methods],
             [.. _properties.Select(static property => property.Definition)],
             valueType);
     }
@@ -53,7 +57,7 @@ internal sealed class EmittedStruct
             .Append(new(Symbol.Constructor, layout.GetCreationTarget(_constructor)));
 
     /// <summary>
-    /// Emits the bodies of the methods.
+    /// Emits the bodies of the constructor and the accessors.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>

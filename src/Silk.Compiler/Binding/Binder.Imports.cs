@@ -201,6 +201,9 @@ internal sealed partial class Binder
     /// </summary>
     private enum LookupLevel
     {
+        /// <summary>The members of the struct that the code is in (rule 4.17.7).</summary>
+        Member,
+
         /// <summary>What the program declares, and the types of the file's own namespace.</summary>
         Program,
 

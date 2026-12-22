@@ -19,9 +19,9 @@ namespace Silk.Compiler.Emit;
 internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTypes core)
 {
     /// <summary>
-    /// The attributes of every emitted function.
+    /// The attributes of every emitted function and method.
     /// </summary>
-    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+    private const MethodAttributes FunctionAttributes = MethodAttributes.Public | MethodAttributes.HideBySig;
 
     /// <summary>
     /// The value blob of a custom attribute without arguments: the prolog and a count of
@@ -45,28 +45,21 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var metadata = new MetadataBuilder();
         var references = new MetadataReferences(metadata, _core);
 
-        // Every function is a static method of Program, followed by its $default stub
-        // when it has defaults.
+        // Every function is a static method of Program, and every method of a struct one of its
+        // type, followed by its $default stub when it has defaults.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
-        var programMethods = ImmutableArray.CreateBuilder<EmittedMethod>();
-        foreach (var function in _program.Functions)
-        {
-            var method = DefineMethod(function);
-            programMethods.Add(methods[function.Symbol] = method);
-            if (function.Symbol.HasDefaults)
-                programMethods.Add(stubs[function.Symbol] = DefaultStub.Define(method));
-        }
+        var functionsByStruct = _program.Functions.ToLookup(static function => (function.Symbol as MethodSymbol)?.DeclaringType);
 
         var programType = new EmittedType(
             _program.Namespace,
             BoundProgram.ClassName,
             TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
             fields: [],
-            programMethods.DrainToImmutable(),
+            DefineMethods(declaringType: null),
             properties: [],
             references.GetObject());
-        ImmutableArray<EmittedStruct> structs = [.. _program.Structs.Select(type => new EmittedStruct(type, references.GetValueType()))];
+        ImmutableArray<EmittedStruct> structs = [.. _program.Structs.Select(type => new EmittedStruct(type, DefineMethods(type), references.GetValueType()))];
         var layout = MetadataLayout.Create([programType, .. structs.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
@@ -110,6 +103,20 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var entryPoint = _program.MainFunction is { } main ? layout.GetHandle(methods[main.Symbol]) : default;
         return PEImageWriter.Write(metadata, context.Bodies.Builder, mvid, entryPoint);
 
+        ImmutableArray<EmittedMethod> DefineMethods(StructSymbol? declaringType)
+        {
+            var defined = ImmutableArray.CreateBuilder<EmittedMethod>();
+            foreach (var function in functionsByStruct[declaringType])
+            {
+                var method = DefineMethod(function);
+                defined.Add(methods[function.Symbol] = method);
+                if (function.Symbol.HasDefaults)
+                    defined.Add(stubs[function.Symbol] = DefaultStub.Define(method));
+            }
+
+            return defined.DrainToImmutable();
+        }
+
         void MarkAsGenerated(EntityHandle definition) => metadata.AddCustomAttribute(
             definition, references.GetCompilerGeneratedConstructor(), metadata.GetOrAddBlob(AttributeValueWithoutArguments));
     }
@@ -144,7 +151,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     private static EmittedMethod DefineMethod(BoundFunction function)
         => new(
             function.Symbol.Name,
-            FunctionAttributes,
+            function.Symbol is MethodSymbol ? FunctionAttributes : FunctionAttributes | MethodAttributes.Static,
             [.. function.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, function.DefaultConstants[i]))],
             function.Symbol.ReturnType);
 }

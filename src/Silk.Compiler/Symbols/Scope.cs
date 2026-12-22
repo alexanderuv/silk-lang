@@ -5,8 +5,8 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Base class for scopes in the symbol table. A scope keeps two namespaces: types, named
-/// in type positions such as annotations, and values (variables, parameters and
-/// functions), named in expressions. A name can mean a type and a value at once, and
+/// in type positions such as annotations, and values (variables, parameters, functions and
+/// properties), named in expressions. A name can mean a type and a value at once, and
 /// each lookup walks the scope chain in its own namespace only, so a value never hides a
 /// type of the same name, nor a type a value.
 /// </summary>

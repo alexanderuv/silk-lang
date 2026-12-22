@@ -140,6 +140,7 @@ public sealed class CompilationTests
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
+        { "struct-methods.silk", "3\n30\n4\n5\n6\n17\nfits 3\ntoo long\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
         { "variables.silk", "Silk\n" },
     };
@@ -391,6 +392,23 @@ public sealed class CompilationTests
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
+        {
+            "errors/struct-methods.silk",
+            [
+                $"{Binder.MemberNamedLikeItsType.Id} 1:18: A member cannot have the name of its type, 'Named'",
+                $"{Binder.ConstructorParameterUsedInMember.Id} 4:34: 'rate' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+                $"{Binder.DuplicateSymbol.Id} 5:10: A symbol named 'Count' is already defined in this scope",
+                $"{Binder.MethodClashesWithAccessor.Id} 6:10: Method 'get_Count' has the same signature as an accessor of property 'Count'",
+                $"{Binder.MissingBody.Id} 7:10: 'Reset' must have a body",
+                $"{Binder.DuplicateOverload.Id} 9:10: Function 'Add(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.MissingReturnValue.Id} 10:10: Function 'Next' must return a value of type 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 11:18: A 'ref' parameter is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 11:27: A 'vararg' parameter is not yet supported by the compiler",
+                $"{Binder.MissingBody.Id} 14:6: 'Forgotten' must have a body",
+                $"{Binder.SelfOutsideMember.Id} 17:11: 'self' can be used only in a member of a type",
+                $"{Binder.FunctionUsedAsValue.Id} 18:29: 'Counter.Add' is a method and must be called",
+            ]
+        },
         {
             "errors/structs.silk",
             [
