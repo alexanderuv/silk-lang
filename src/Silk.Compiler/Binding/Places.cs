@@ -162,8 +162,8 @@ internal static class Places
         => getter is MetadataMethod { IsReadOnly: false } ? new BoundBlockExpression(copy.Syntax, [], copy) : copy;
 
     /// <summary>
-    /// Gets whether two results of <see cref="StoreOwner"/> or <see cref="StoreReceiver"/> are the
-    /// same place, or the same property of one, whatever the locals in them hold.
+    /// Gets whether two results of <see cref="StoreReceiver"/> or <see cref="StoreArgument"/> are the
+    /// same place or value, whatever the locals in them hold.
     /// </summary>
     public static bool AreSame(BoundExpression? left, BoundExpression? right) => (left, right) switch
     {
@@ -174,7 +174,6 @@ internal static class Places
         (BoundLiteralExpression a, BoundLiteralExpression b) => a.Value.Equals(b.Value),
         (BoundFieldExpression a, BoundFieldExpression b) => a.Field == b.Field && AreSame(a.Receiver, b.Receiver),
         (BoundElementExpression a, BoundElementExpression b) => AreSame(a.Array, b.Array) && AreSame(a.Index, b.Index),
-        (BoundCallExpression a, BoundCallExpression b) => a.Function == b.Function && AreSame(a.Receiver, b.Receiver),
         _ => false,
     };
 

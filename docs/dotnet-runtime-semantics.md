@@ -749,7 +749,7 @@ F(&tmp[0].X, &tmp[n].Y)
 if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 ```
 
-Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. The compiler cannot see that two properties store the same value in other cases, and then the copy stored back last wins. An example is a property of an interface and the one of a class that implements it, which another class may implement differently. So are two values of a `readonly struct` that refer to one object.
+Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. The compiler cannot see that two properties store the same value in other cases, and then the copy stored back last wins. Two examples are a property of an interface and that of a class that implements it, which another class may implement differently, and two values of a `readonly struct` that refer to one object.
 
 **Inside the struct's body** there is no copy: a property without custom accessors is used through its backing field (rule 4.4.2.2). The difference shows in these cases:
 

@@ -221,9 +221,13 @@ internal sealed class PropertyCopies
             ? And(arrays, indexes)
             : null,
         ({ Type.IsValueType: false }, { Type.IsValueType: false }) => OperatorTable.CompareReferences(
-            _syntax, BinaryOperatorKind.ReferenceEquals, Places.Copy(left), Places.Copy(right)),
+            _syntax, BinaryOperatorKind.ReferenceEquals, CopyToCompare(left), CopyToCompare(right)),
         _ => null,
     };
+
+    private static BoundExpression CopyToCompare(BoundExpression reference) => reference is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
+        ? new BoundSelfExpression(self.Syntax, type, self.IsMutablePlace) { IsOnlyCompared = true }
+        : Places.Copy(reference);
 
     /// <summary>
     /// Compares two indexes, which are not known to be the same. Two constants never are.

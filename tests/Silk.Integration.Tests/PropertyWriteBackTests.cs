@@ -420,6 +420,40 @@ public sealed class PropertyWriteBackTests
         """, "2 1 0 0\n", WithLibrary);
 
     [Fact]
+    public Task FieldsOfSelfAndOfAnotherObject_ArePassedByReference_BeforeEveryPropertyIsAssigned() => AssertRunsAsync("""
+        class A {
+            var Area: Area = Area()
+            let N: Int
+            init() { N = 0 }
+            init(other: A) {
+                ByReference.GetBoth(&Area.X, &other.Area.Y)
+                N = 1
+            }
+        }
+        func Main() {
+            let a = A()
+            Print("${A(a).Area} | ${a.Area}")
+        }
+        """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
+
+    [Fact]
+    public void FieldOfAPropertyOfSelf_IsAnErrorBeforeThePropertyOrWhatItsAccessorsNeedIsAssigned() => AssertDiagnostics(WithLibrary, """
+        class A {
+            var Area: Area
+            init(other: A) { ByReference.GetBoth(&other.Area.X, &Area.Y); Area = Area() }
+        }
+        class B {
+            var Area: Area = Area()
+                get() { Print(N); return field }
+            let N: Int
+            init(other: B) { ByReference.GetBoth(&other.Area.X, &Area.Y); N = 1 }
+        }
+        func Main() { }
+        """,
+        "SILK2143 3:58: Property 'Area' must be assigned before it is used",
+        "SILK2144 9:58: 'Area' cannot be used until property 'N' is assigned");
+
+    [Fact]
     public void PropertyThatIsNotAssigned_IsReportedOnce() => AssertDiagnostics(WithLibrary, """
         class A {
             var Area: Area
