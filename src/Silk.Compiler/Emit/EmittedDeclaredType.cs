@@ -32,7 +32,8 @@ internal abstract class EmittedDeclaredType
     {
         _bound = type;
         _constructors = [.. type.Constructors.Select(constructor => DefineConstructor(constructor, type.Constructors))];
-        _properties = [.. type.Symbol.Properties.Select(DefineProperty)];
+        var isReadOnly = type.Symbol is StructSymbol { IsReadOnly: true };
+        _properties = [.. type.Symbol.Properties.Select(property => DefineProperty(property, isReadOnly))];
     }
 
     /// <summary>Gets the class or struct.</summary>
@@ -209,12 +210,16 @@ internal abstract class EmittedDeclaredType
             isParameterless ? DefineConstructor([], accessibility) : null);
     }
 
-    private static DefinedProperty DefineProperty(PropertySymbol property)
+    /// <summary>
+    /// The definitions of <paramref name="property"/>. Every field of a <c>readonly struct</c>, which its type
+    /// is if <paramref name="isInReadOnlyStruct"/>, must be read-only, that of a <c>var</c> included.
+    /// </summary>
+    private static DefinedProperty DefineProperty(PropertySymbol property, bool isInReadOnlyStruct)
     {
         var field = !property.HasBackingField ? null : new EmittedField(
             property.BackingField.Name,
             property.Type,
-            property.BackingField.IsReadOnly ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
+            isInReadOnlyStruct || property.BackingField.IsReadOnly ? FieldAttributes.Private | FieldAttributes.InitOnly : FieldAttributes.Private);
         var isInStruct = property.DeclaringType is StructSymbol;
         var definition = new EmittedProperty(
             property.Name,

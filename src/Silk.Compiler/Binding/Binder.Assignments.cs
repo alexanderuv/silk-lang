@@ -17,6 +17,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The reason that FindReasonNotToChange gives in an accessor, for which CheckCanChange has errors of its own.
+    private const string AccessorDoesNotChangeSelf = "the accessor is not 'mutating'";
+
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
@@ -154,7 +157,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the target <c>self</c>, which only <c>=</c> assigns, or reports why it cannot be (rule 4.4.4).
+    /// Binds the target <c>self</c>, which only <c>=</c> assigns, in a <c>mutating</c> member, or
+    /// reports why it cannot be (rule 4.4.4).
     /// </summary>
     private SelfTarget? BindSelfTarget(SelfExpression syntax, TextSpan @operator, BindingContext context, bool isRead)
     {
@@ -164,6 +168,12 @@ internal sealed partial class Binder
         if (self.Type is not StructSymbol type)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInClass, syntax.Span);
+            return null;
+        }
+
+        if (context.IsConstruction)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInConstruction, syntax.Span);
             return null;
         }
 
@@ -218,8 +228,10 @@ internal sealed partial class Binder
         if (isInitialized)
             return new MemberTarget(property.BackingField, receiver);
 
-        // An object can always change, except that a default value does not change 'self'.
-        return receiver is { Type.IsValueType: false } and not BoundSelfExpression
+        // An object can always change, except that a default value does not change 'self'. A setter that
+        // does not change its struct can be used on any (rule 4.4).
+        var changesReceiver = property.HasMutatingSetter || receiver is BoundSelfExpression { Type.IsValueType: false };
+        return !changesReceiver
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
             ? new MemberTarget(StorageOf(property, context), receiver)
             : null;
@@ -258,9 +270,11 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
                 return null;
             case BackingFieldSymbol { Property: var backed } field:
-                return TypeOf(backed, identifier.Span) == TypeSymbol.Error
-                    ? null
-                    : new MemberTarget(field, SelfAt(identifier, backed.DeclaringType, context));
+                var owner = SelfAt(identifier, backed.DeclaringType, context);
+                return TypeOf(backed, identifier.Span) != TypeSymbol.Error
+                    && CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, owner, context)
+                    ? new MemberTarget(field, owner)
+                    : null;
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
@@ -338,7 +352,13 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToChange(value, context) is { } reason)
         {
-            _diagnostics.Report(error, span, name, reason);
+            // What is wrong is then the accessor, not the use.
+            if (reason != AccessorDoesNotChangeSelf || context.Function is not AccessorSymbol accessor)
+                _diagnostics.Report(error, span, name, reason);
+            else if (accessor == accessor.Property.Getter)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.GetterChangesStruct, span, accessor.Property.Name);
+            else
+                _settersMissingMutating.Add(accessor);
             return false;
         }
 
@@ -410,7 +430,8 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
+            => (property is { DeclaringType: StructSymbol, HasSetter: true, HasMutatingSetter: false } ? null : FindReasonNotToChangeOwner(receiver, context))
+                ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
             => (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver, context)) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
@@ -431,13 +452,15 @@ internal sealed partial class Binder
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 
     /// <summary>
-    /// Gets why the code at <paramref name="context"/>, in a method, cannot change <c>self</c>, or
-    /// <see langword="null"/> if it is in the body of a <c>mutating</c> one, or of one of a class.
+    /// Gets why the code at <paramref name="context"/> cannot change <c>self</c>, or
+    /// <see langword="null"/> if it creates the value, or is in the body of a <c>mutating</c> member or
+    /// of any member of a class.
     /// </summary>
     private static string? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
         { DefaultOf: not null } => "a default value cannot change 'self'",
-        { Function: MethodSymbol { IsMutating: true } } or { EnclosingType: ClassSymbol } => null,
+        { Function.IsMutating: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol } => null,
+        { Function: AccessorSymbol } => AccessorDoesNotChangeSelf,
         { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };
 
@@ -494,7 +517,8 @@ internal sealed partial class Binder
     /// </summary>
     private static bool ChangesCopy(AssignmentTarget target) => target switch
     {
-        MemberTarget { Member: MetadataProperty { Setter.Method.IsReadOnly: true } } or IndexerTarget { Property.Setter.Method.IsReadOnly: true } => false,
+        MemberTarget { Member: MetadataProperty { Setter.Method.IsReadOnly: true } or PropertySymbol { HasMutatingSetter: false } }
+            or IndexerTarget { Property.Setter.Method.IsReadOnly: true } => false,
         MemberTarget { Receiver: { } receiver } => Places.IsCopyOfProperty(receiver),
         IndexerTarget { Receiver: var receiver } => Places.IsCopyOfProperty(receiver),
         _ => false,
@@ -579,7 +603,7 @@ internal sealed partial class Binder
     /// <param name="Variable">The local.</param>
     private sealed record VariableTarget(VariableSymbol Variable) : AssignmentTarget(Variable.Type);
 
-    /// <summary>The struct that a <c>mutating</c> method is called on.</summary>
+    /// <summary>The struct that a <c>mutating</c> member is called on.</summary>
     /// <param name="Struct">Its type.</param>
     private sealed record SelfTarget(StructSymbol Struct) : AssignmentTarget(Struct);
 

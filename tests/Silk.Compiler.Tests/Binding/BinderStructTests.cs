@@ -96,8 +96,7 @@ public sealed class BinderStructTests
     [InlineData("struct Box { func F(x: Int): Int where Int : Any = x }", "1:34: A constraint on a method")]
     [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]
     [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
-    [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
-    [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
+    [InlineData("struct Box { let F = \"a b\".Split(\" \") }", "1:18: An array property in a struct body")]
     [InlineData("struct Box { subscript(i: Int): Int { get() = i } }", "1:14: A subscript")]
     [InlineData("struct Box(vararg V: Int)", "1:12: A 'vararg' parameter")]
     [InlineData("local struct Box", "1:1: A 'local struct'")]
@@ -111,7 +110,7 @@ public sealed class BinderStructTests
             """
             struct Box {
                 func F<T>(x: T) { }
-                let P: Int = 1
+                var P = "a b".Split(" ")
                 func Use(): Int {
                     F(1)
                     P = P + self.P
@@ -125,7 +124,7 @@ public sealed class BinderStructTests
             }
             """,
             "SILK2015 2:11: A generic method is not yet supported by the compiler",
-            "SILK2015 3:5: A property in a struct body is not yet supported by the compiler");
+            "SILK2015 3:9: An array property in a struct body is not yet supported by the compiler");
 
     [Fact]
     public void StructsThatContainEachOther_AreReportedAtEachProperty_ButNotOneThatOnlyLeadsToThem()

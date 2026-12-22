@@ -8,8 +8,9 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// Rebuilds the places that hold structs, and those that a call passes the address of (see
 /// <see cref="BoundExpression.IsPlace"/>), so that one can be used more than once, or later than
-/// where it is written. A struct that a property holds is in no place, except in the body of the
-/// struct with the property: it is changed by changing a copy and storing that back (rule 4.4.2).
+/// where it is written. A struct that a property holds is in no place: it is changed by changing a
+/// copy and storing that back (rule 4.4.2). The exception is the body of the struct with the property,
+/// if that has no custom accessor (rule 4.4.2.2).
 /// </summary>
 internal static class Places
 {

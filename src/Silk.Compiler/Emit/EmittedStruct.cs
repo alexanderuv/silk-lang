@@ -18,7 +18,7 @@ internal sealed class EmittedStruct : EmittedDeclaredType
 
     private readonly StructSymbol _symbol;
 
-    // The constructor that Copy calls, if the struct has properties.
+    // The constructor that Copy calls, if there is a property that it can replace.
     private readonly EmittedMethod? _copyConstructor;
     private readonly EmittedMethod _equals;
     private readonly EmittedMethod _objectEquals;
@@ -87,7 +87,7 @@ internal sealed class EmittedStruct : EmittedDeclaredType
         if (_symbol.CopyConstructor is { } copyConstructor && _copyConstructor is not null)
             yield return (_copyConstructor, MethodBodyEmitter.EmitCopyConstructor(context, copyConstructor));
 
-        (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. _symbol.Properties.Select(property => (property.Type, context.BackingFields[property.BackingField]))];
+        (TypeSymbol Type, FieldDefinitionHandle Field)[] properties = [.. _symbol.StoredProperties.Select(property => (property.Type, context.BackingFields[property.BackingField]))];
         yield return (_equals, MethodBodyEmitter.EmitEquals(context, _symbol, properties));
         yield return (_objectEquals, MethodBodyEmitter.EmitEqualsWithObject(context, _symbol));
         if (_getHashCode is not null)

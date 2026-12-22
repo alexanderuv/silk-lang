@@ -51,20 +51,18 @@ internal sealed class StructCycles
     }
 
     /// <summary>
-    /// Gets the properties whose values are inside a value of <paramref name="type"/>: not that of a
-    /// <c>vararg</c> parameter, which holds an array, nor one with the name of an earlier one, which
-    /// has been reported.
+    /// Gets the properties whose values are inside a value of <paramref name="type"/>: those that are
+    /// stored, but not that of a <c>vararg</c> parameter, which holds an array, nor one with the name of
+    /// an earlier one, which has been reported.
     /// </summary>
     private static ImmutableArray<PropertySymbol> PartsOf(StructSymbol type)
-        => type.PrimaryConstructor is not { } constructor ? [] :
-        [
-            .. constructor.Parameters
-                .Zip(constructor.Properties)
-                .Where(static pair => !pair.First.IsVararg)
-                .Select(static pair => pair.Second)
-                .OfType<PropertySymbol>()
-                .DistinctBy(static property => property.Name),
-        ];
+    {
+        var arrays = type.PrimaryConstructor is not { } constructor ? [] : constructor.Parameters
+            .Zip(constructor.Properties)
+            .Where(static pair => pair.First.IsVararg)
+            .Select(static pair => pair.Second);
+        return [.. type.StoredProperties.Except(arrays.OfType<PropertySymbol>()).DistinctBy(static property => property.Name)];
+    }
 
     /// <summary>
     /// Finds the shortest path from the struct that declares <paramref name="property"/>, which is on

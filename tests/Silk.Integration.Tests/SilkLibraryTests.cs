@@ -24,6 +24,15 @@ public sealed class SilkLibraryTests : IDisposable
         public struct Pair(var A: Counter, let B: Counter)
         public struct Box(let W: Int = 3, let Corner: Point = Point(1, 2))
         public struct Empty
+        public struct Gauge(var Level: Int, private let Name: String = "g") {
+            var Percent: Int
+                get() = Level * 10
+                mutating set(value) { Level = value / 10 }
+            var Alarm: Int
+                get() = Level
+                set(value) { Print("$Name: alarm $value at $Level") }
+            init(text: String, more: Int) { self.init(Int.Parse(text) + more) }
+        }
         func Main() { }
         """);
 
@@ -136,4 +145,38 @@ public sealed class SilkLibraryTests : IDisposable
         """,
         "SILK2105 4:22: Cannot call 'mutating' method 'Counter.Add' because 'Holder.Up' is not 'mutating'; mark it 'mutating' to allow changes",
         "SILK2105 5:38: Cannot call 'mutating' method 'Counter.Add' because a default value cannot change 'self'");
+
+    /// <summary>
+    /// The metadata of a setter says whether it changes the struct, and that of <c>Copy</c> that it is hidden (rule 4.4.8).
+    /// </summary>
+    [Fact]
+    public Task SetterThatIsNotMutating_CanBeUsedOnAnyStruct() => AssertRunsAsync("""
+        import Shapes
+
+        class Holder(var Item: Gauge) {
+            let Fixed: Gauge = Gauge(9)
+        }
+        func Main() {
+            let g = Gauge("2", 1)
+            g.Alarm = 5
+            let h = Holder(g)
+            h.Item.Percent = 80
+            h.Item.Alarm = 6
+            h.Fixed.Alarm = 7
+            Print(h.Item)
+        }
+        """, "g: alarm 5 at 3\ng: alarm 6 at 8\ng: alarm 7 at 9\nGauge(Level=8, Name=g)\n", _shapes.Options);
+
+    [Fact]
+    public void MutatingSetterAndHiddenCopy_AreErrorsWhereTheyCannotBeUsed() => AssertDiagnostics(_shapes.Options, """
+        import Shapes
+
+        func Main() {
+            let g = Gauge(1)
+            g.Percent = 80
+            g.Copy(Level: 2)
+        }
+        """,
+        "SILK2087 5:7: Cannot change 'Percent' because 'g' is declared with 'let'; declare it with 'var' to allow changes",
+        "SILK2066 6:7: 'Copy' is private and cannot be used here");
 }

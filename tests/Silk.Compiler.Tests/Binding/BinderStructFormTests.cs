@@ -46,20 +46,37 @@ public sealed class BinderStructFormTests
         => AssertErrors($"struct S({parameter})\nfunc Main() {{ S(1) }}", $"SILK2109 1:10: {error}");
 
     [Theory]
-    [InlineData("open let P: Int = 1", "A property in a struct body", "SILK2109 2:1: 'open' does not apply to a property")]
-    [InlineData("mutating let P: Int = 1", "A property in a struct body", "SILK2109 2:1: 'mutating' does not apply to a property")]
-    [InlineData("override let P: Int = 1", "A property in a struct body", "SILK2109 2:1: 'override' does not apply to a property")]
-    [InlineData("mutating init(n: Int) { }", "An 'init' in a struct", "SILK2109 2:1: 'mutating' does not apply to a constructor")]
-    [InlineData("public init { }", "An 'init' in a struct", "SILK2109 2:1: 'public' does not apply to an 'init' block")]
-    [InlineData("const subscript(i: Int): Int { get() = 1 }", "A subscript", "SILK2109 2:1: 'const' does not apply to a subscript")]
-    // A property may be 'const' (rule 4.5.5).
-    [InlineData("const let P: Int = 1", "A property in a struct body")]
-    [InlineData("public let P: Int = 1", "A property in a struct body")]
-    [InlineData("private let P: Int = 1", "A property in a struct body")]
-    public void ModifierOfAMemberThatIsNotYetSupported_IsNotIgnored(string member, string description, params string[] errors)
+    [InlineData("open let P: Int = 1", "'open' does not apply to a property")]
+    [InlineData("sealed let P: Int = 1", "'sealed' does not apply to a property")]
+    [InlineData("mutating let P: Int = 1", "'mutating' does not apply to a property")]
+    [InlineData("override let P: Int = 1", "'override' does not apply to a property")]
+    [InlineData("mutating init(n: Int = 1) { }", "'mutating' does not apply to a constructor")]
+    [InlineData("public init { }", "'public' does not apply to an 'init' block")]
+    [InlineData("mutating init { }", "'mutating' does not apply to an 'init' block")]
+    public void ModifierWithoutAMeaning_OnAPropertyOrInit_IsAnError(string member, string error)
+        => AssertErrors($"struct S {{\n{member}\n}}\nfunc Main() {{ S() }}", $"SILK2109 2:1: {error}");
+
+    [Theory]
+    [InlineData("get", "mutating", "SILK2109 3:1: 'mutating' does not apply to a getter")]
+    [InlineData("get() = field", "mutating", "SILK2109 3:1: 'mutating' does not apply to a getter")]
+    [InlineData("get", "private", "SILK2109 3:1: 'private' does not apply to a getter")]
+    [InlineData("set", "override", "SILK2109 3:1: 'override' does not apply to a setter")]
+    [InlineData("set", "protected", "SILK2112 3:1: 'protected' applies only to members of a class")]
+    [InlineData("set", "mutating")]
+    [InlineData("set(v) { field = v }", "mutating")]
+    [InlineData("set(v) { field = v }", "private mutating")]
+    [InlineData("set(v) { field = v }", "mutating internal")]
+    public void ModifierOfAnAccessor_IsAVisibilityOrMutating_AndOnlyOnASetter(string accessor, string modifiers, params string[] errors)
+        => AssertErrors($"struct S {{\nvar P: Int = 1\n{modifiers} {accessor}\n}}\nfunc Main() {{ S() }}", errors);
+
+    [Fact]
+    public void ModifiersThatAreNotYetSupported_AreReportedOnce()
         => AssertErrors(
-            $"struct S {{\n{member}\n}}\nfunc Main() {{ S() }}",
-            [.. errors, $"SILK2015 2:1: {description} is not yet supported by the compiler"]);
+            "struct S {\nconst let P: Int = 1\nconst subscript(i: Int): Int { get() = 1 }\n}\nfunc Main() { S().P }",
+            "SILK2109 3:1: 'const' does not apply to a subscript",
+            "SILK2015 3:1: A subscript is not yet supported by the compiler",
+            // A property may be 'const' (rule 4.5.5).
+            "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler");
 
     [Theory]
     [InlineData("operator", "An 'operator' method")]
@@ -78,7 +95,7 @@ public sealed class BinderStructFormTests
             protected y: Int) {
             protected func F(): Int = 1
             protected let P: Int = 1
-            protected init(a: Int) { }
+            protected init(a: String) { self.init(1, 2) }
             protected subscript(i: Int): Int { get() = 1 }
             }
             func Main() { S(1, 2).F() }
@@ -86,20 +103,17 @@ public sealed class BinderStructFormTests
             "SILK2112 1:1: 'protected' applies only to members of a class",
             "SILK2112 2:1: 'protected' applies only to members of a class",
             "SILK2112 3:1: 'protected' applies only to members of a class",
-            "SILK2112 5:1: 'protected' applies only to members of a class",
-            "SILK2015 5:1: A property in a struct body is not yet supported by the compiler",
-            "SILK2112 6:1: 'protected' applies only to members of a class",
-            "SILK2015 6:1: An 'init' in a struct is not yet supported by the compiler",
             "SILK2112 7:1: 'protected' applies only to members of a class",
             "SILK2015 7:1: A subscript is not yet supported by the compiler",
-            "SILK2112 4:1: 'protected' applies only to members of a class");
+            "SILK2112 5:1: 'protected' applies only to members of a class",
+            "SILK2112 4:1: 'protected' applies only to members of a class",
+            "SILK2112 6:1: 'protected' applies only to members of a class");
 
     [Fact]
     public void OverrideInAStructWithInterfaces_IsNotReported()
         => AssertErrors(
             "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\nfunc Main() { S(1).F() }",
-            "SILK2015 1:33: An interface on a struct is not yet supported by the compiler",
-            "SILK2015 2:1: A property in a struct body is not yet supported by the compiler");
+            "SILK2015 1:33: An interface on a struct is not yet supported by the compiler");
 
     [Theory]
     [InlineData("struct S : Base(1)", "1:16")]
@@ -232,19 +246,6 @@ public sealed class BinderStructFormTests
     [InlineData("let x = when 1 { 1 -> { let b: Bad = Bad(1)\nstruct Bad(let X Int) }\nelse -> 2 }")]
     public void AbandonedStructThatEndsABlockWithAValue_IsAType_WhoseUsesReportNothing(string statement)
         => AssertOnlySyntaxErrors($"func Main() {{ {statement} }}");
-
-    [Fact]
-    public void CallThatAnInitMayAccept_ReportsNothing()
-        => AssertErrors(
-            """
-            struct S(let X: Int) { init(a: Int, b: Int) { }
-            func F(): S = S("a") }
-            func S(a: Bool): Int = 1
-            func Main() { S(1, 2); S("a"); S(text: "b"); S(1).Y; S(true).Y }
-            """,
-            "SILK2015 1:24: An 'init' in a struct is not yet supported by the compiler",
-            "SILK2065 4:51: The type 'S' has no member named 'Y'",
-            "SILK2065 4:62: The type 'Int' has no member named 'Y'");
 
     [Fact]
     public void UsesOfOperatorsAndSubscripts_ReportNothing()

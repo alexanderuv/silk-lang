@@ -60,7 +60,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the visibility of the property, method or nested type <paramref name="name"/> that
-    /// <paramref name="type"/> declares and that the code in <paramref name="scope"/> cannot use, or
+    /// <paramref name="type"/> has and that the code in <paramref name="scope"/> cannot use, or
     /// <see langword="null"/> if there is none.
     /// </summary>
     private Visibility? FindHiddenMember(DeclaredTypeSymbol type, string name, Scope scope)
@@ -69,7 +69,7 @@ internal sealed partial class Binder
             return nested.Visibility;
         if (type.FindProperty(name) is { } property && !IsVisible(property.Visibility, type, scope))
             return property.Visibility;
-        return type.Methods.FirstOrDefault(method => method.Name == name && !IsVisible(method, scope))?.Visibility;
+        return type.FindMethods(name).FirstOrDefault(method => !IsVisible(method, scope))?.Visibility;
     }
 
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)

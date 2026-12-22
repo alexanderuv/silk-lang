@@ -92,7 +92,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `p.Copy(Y: 5)` returns a copy with some properties replaced, without running the constructor.
   - Structs are values of `if`, `when` and the ternary, and subjects of `when`: `when p { Point(0, 0) -> "origin"; else -> "elsewhere" }`. .NET methods take them as `Object`: `String.Format("{0}", p)`.
   - A struct is a sealed .NET value type whose properties have private backing fields.
-  - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, `init`, a subscript, and a struct in a function.
+  - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, a subscript, and a struct in a function.
   - Every assembly is marked as one of Silk, and the members that do not change their struct as `readonly`. The structs of another Silk assembly therefore keep their `mutating` methods, with the same errors, and `Point()` does not create a zero value there.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** V6 (classes and properties). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).

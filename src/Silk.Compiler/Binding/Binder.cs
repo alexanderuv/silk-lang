@@ -98,16 +98,6 @@ internal sealed partial class Binder
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
         foreach (var type in _classesAndStructs)
             BindTypeMembers(type);
-        foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
-        {
-            var names = new TypeNames(path);
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.StructContainsItself,
-                property.DeclaredAt,
-                names.Of(property.DeclaringType),
-                string.Join(" -> ", path.Select(names.Of)));
-        }
-
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
@@ -128,7 +118,17 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
+        // Both infer the types of properties, which may use any declaration.
         ReportSetterClashes();
+        foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
+        {
+            var names = new TypeNames(path);
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.StructContainsItself,
+                property.DeclaredAt,
+                names.Of(property.DeclaringType),
+                string.Join(" -> ", path.Select(names.Of)));
+        }
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.

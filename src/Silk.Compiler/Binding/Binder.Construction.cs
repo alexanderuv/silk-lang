@@ -169,7 +169,7 @@ internal sealed partial class Binder
         var properties = _bodyProperties.GetValueOrDefault(type, []).ToDictionary(static property => DeclarationOf(property));
         foreach (var member in type.Declaration.Members)
         {
-            if (member is InitializerBlock block && type is ClassSymbol)
+            if (member is InitializerBlock block)
                 statements.Add(BindBlockOf(block.Body, CreateInitializerContext(type, "an 'init' block")));
             else if (member is PropertyDeclaration { Initializer: { } initializer } declaration && properties.TryGetValue(declaration, out var property))
                 statements.Add(BindStoreOfInitializer(property, initializer));
@@ -222,10 +222,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a constructor or initializer block that the parser
-    /// abandoned, or constructors in a struct, which are not supported. Each has been reported, and
-    /// which arguments create the type, and what is assigned then, is not known.
+    /// abandoned. It has been reported, and which arguments create the type, and what is assigned then,
+    /// is not known.
     /// </summary>
     private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(member => member is ErrorNode { Declaration: { Keyword: TokenKind.InitKeyword } }
-            || member is ConstructorDeclaration && type is StructSymbol);
+        => type.Declaration.Members.Any(static member => member is ErrorNode { Declaration: { Keyword: TokenKind.InitKeyword } });
 }

@@ -13,14 +13,14 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that the body of a class declares (section 4.8): their types, their initializers,
+/// The properties that the body of a class or struct declares (section 4.8): their types, their initializers,
 /// and the accessors that the program writes, where <c>field</c> is the backing field.
 /// </summary>
 internal sealed partial class Binder
 {
     private const string FieldName = "field";
 
-    // The properties that the body of each class declares, in source order, also those whose name is
+    // The properties that the body of each class and struct declares, in source order, also those whose name is
     // taken, whose initializers and accessors are still bound for their own errors.
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
     // The properties without an initializer that have an error which hides how they get their value.
@@ -30,6 +30,8 @@ internal sealed partial class Binder
     // The methods named like the setter of a property whose type is inferred, which is known only once
     // every declaration is.
     private readonly List<(MethodSymbol Method, PropertySymbol Property)> _possibleSetterClashes = [];
+    // The setters that change their struct and are not 'mutating'.
+    private readonly HashSet<AccessorSymbol> _settersMissingMutating = [];
 
     /// <summary>
     /// Declares the property <paramref name="syntax"/> in the body of <paramref name="type"/>, and
@@ -280,6 +282,13 @@ internal sealed partial class Binder
         _boundInitializers.Add(property, value);
         if (_inInferenceCycles.Contains(property))
             return TypeSymbol.Error;
+        if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true })
+        {
+            // Two of them would be compared by reference (rule 4.4.5).
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.DeclaredAt, "An array property in a struct body");
+            return TypeSymbol.Error;
+        }
+
         if (value.Type != TypeSymbol.Unit)
         {
             CheckShownType(_programDiagnostics, property.Name, property.Declaration?.Modifiers ?? [], property.DeclaringType, value.Type, property.DeclaredAt);
@@ -332,6 +341,9 @@ internal sealed partial class Binder
         }
 
         var body = BindFunctionBodyStatements(syntax, syntax.Body, context, out _);
+        if (_settersMissingMutating.Contains(accessor))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SetterMissingMutating, syntax.Keyword.Span, accessor.Property.Name);
+
         var parameters = accessor.Parameters;
         return new BoundFunction(accessor, parameters, body, new BoundExpression?[parameters.Count], new ConstantValue?[parameters.Count]);
     }

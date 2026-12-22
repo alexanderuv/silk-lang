@@ -1,0 +1,32 @@
+struct Meter(var Count: Int, private let Unit: String) {
+    var Double: Int
+        get() {
+            Count += 1
+            return Count * 2
+        }
+        set(value) { Count = value / 2 }
+    var Half: Int
+        get() = Count / 2
+        mutating set(value) { Count = value * 2 }
+    var Name: String = "meter"
+        mutating get
+    let Parts = "a b".Split(" ")
+    let Late: Int
+    init {
+        Report()
+        self = Meter(1, "m")
+    }
+    init(text: String) { Count = Int.Parse(text) }
+    func Report() { Print(Half) }
+    func Reset() { Half = 0 }
+    func Same(): Meter = Copy()
+}
+struct Nested { let Inside = Nested() }
+
+func Main() {
+    let meter = Meter(1, "m")
+    meter.Double = 4
+    meter.Half = 2
+    meter.Copy(Count: 2)
+    Print(meter.Parts)
+}

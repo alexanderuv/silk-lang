@@ -39,6 +39,39 @@ public sealed class FlowAnalysisTests
 
     // ---- Construction ----
 
+    /// <summary>
+    /// In a struct, code uses most properties through their backing fields, which are followed too.
+    /// </summary>
+    [Theory]
+    [InlineData("init { }", "SILK2138 3:5: Property 'A' must be assigned by an initializer or an 'init' block")]
+    [InlineData("init { Print(A); A = 1 }", "SILK2143 4:14: Property 'A' must be assigned before it is used")]
+    [InlineData("init { A += 1 }", "SILK2143 4:8: Property 'A' must be assigned before it is used")]
+    [InlineData("init { Up(); A = 1 }", "SILK2144 4:8: 'Up' cannot be used until property 'A' is assigned")]
+    [InlineData("init { let copy = self; A = 1 }", "SILK2144 4:19: 'self' cannot be used until property 'A' is assigned")]
+    [InlineData("init { Copy(); A = 1 }", "SILK2144 4:8: 'Copy' cannot be used until property 'A' is assigned")]
+    [InlineData("init { Twice = 2; A = 1 }", "SILK2144 4:8: 'Twice' cannot be used until property 'A' is assigned")]
+    [InlineData("init { P = 1; A = 1 }", "SILK2031 4:8: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { A = 1 }\ninit(b: Bool) { self.init(1); P = 2 }", "SILK2031 5:31: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { In.N += P; A = In.N; Up(); Twice += A }")]
+    public void PropertiesOfAStruct_AreAssignedBeforeItIsUsed(string members, params string[] errors)
+        => AssertErrors($$"""
+            struct Inner(var N: Int)
+            struct S(let P: Int, var In: Inner = Inner(1)) {
+            var A: Int
+            {{members}}
+            mutating func Up() { A++ }
+            var Twice: Int
+            get() = A * 2 mutating set(v) { A = v / 2 } }
+            func Main() { }
+            """, errors);
+
+    [Theory]
+    [InlineData("init() { }", "SILK2146 3:1: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { if b { return }; A = 1 }", "SILK2146 3:24: This constructor must assign property 'A' on every path")]
+    [InlineData("init(b: Bool) { A = 1; if b { return }; Up() }")]
+    public void ConstructorOfAStruct_AssignsEveryProperty(string constructor, params string[] errors)
+        => AssertErrors($"struct S {{\nvar A: Int\n{constructor}\nmutating func Up() {{ A++ }} }}\nfunc Main() {{ }}", errors);
+
     [Theory]
     [InlineData("init { }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]
     [InlineData("init { if true { A = 1 } }", "SILK2138 2:5: Property 'A' must be assigned by an initializer or an 'init' block")]

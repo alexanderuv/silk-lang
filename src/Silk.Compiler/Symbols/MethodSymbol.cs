@@ -13,8 +13,14 @@ namespace Silk.Compiler.Symbols;
 /// <param name="parameters">The method's parameters.</param>
 /// <param name="returnType">The return type.</param>
 /// <param name="declaration">The declaration, or <see langword="null"/> for a generated method.</param>
+/// <param name="visibility">The visibility of a generated method.</param>
 internal sealed class MethodSymbol(
-    DeclaredTypeSymbol declaringType, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, FunctionDeclaration? declaration = null)
+    DeclaredTypeSymbol declaringType,
+    string name,
+    IReadOnlyList<ParameterSymbol> parameters,
+    TypeSymbol returnType,
+    FunctionDeclaration? declaration = null,
+    Visibility visibility = Visibility.Public)
     : FunctionSymbol(name, parameters, returnType, intrinsic: null, declaration)
 {
     /// <summary>Gets the type that has the method.</summary>
@@ -24,7 +30,7 @@ internal sealed class MethodSymbol(
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
     /// <inheritdoc/>
-    public override Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType);
+    public override Visibility Visibility { get; } = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
 
     /// <inheritdoc/>
     public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
