@@ -125,6 +125,7 @@ public sealed class ReadOnlyReferenceTests
     [InlineData("ByReadOnlyReference.Mixed(third: ByReadOnlyReference.Missing().Field, second: 1, first: Next())", typeof(NullReferenceException))]
     [InlineData("ByReadOnlyReference.Mixed(third: Arrays.Numbers()[3], second: 1, first: Next())", typeof(IndexOutOfRangeException))]
     [InlineData("ByReadOnlyReference.Mixed(Arrays.Numbers()[3], 1, Next())", typeof(IndexOutOfRangeException))]
+    [InlineData("ByReadOnlyReference.Mixed(third: Unready.Spot.X, second: 1, first: Next())", typeof(TypeInitializationException))]
     public async Task VariableThatIsNotThere_FailsBeforeTheArgumentsAfterIt(string call, Type exception)
     {
         var result = await RunAsync($$"""

@@ -40,6 +40,11 @@ public sealed class StructTests
     [InlineData("Fields().Next.Spot.MoveTwice(T(1), T(2))", typeof(NullReferenceException))]
     [InlineData("Fields().Next.Spot.MoveTwice(second: T(1), first: T(2))", typeof(NullReferenceException))]
     [InlineData("Arrays.Cells()[T(0)][T(1)] += T(2)", null, "0\n1\n2\n")]
+    // The static constructor of the class whose static field it is in runs before them too.
+    [InlineData("Unready.Spot.MoveTwice(T(1), T(2))", typeof(TypeInitializationException))]
+    [InlineData("Unready.Spot.MoveTwice(second: T(1), first: T(2))", typeof(TypeInitializationException))]
+    [InlineData("Unready.Line.From.MoveTwice(second: T(1), first: T(2))", typeof(TypeInitializationException))]
+    [InlineData("Unready.Cells[T(1)] += T(2)", typeof(TypeInitializationException))]
     public async Task MissingStruct_FailsBeforeTheArgumentsRun(string statement, Type? exception = null, string output = "")
     {
         var result = await RunAsync($$"""

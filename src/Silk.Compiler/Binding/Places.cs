@@ -50,8 +50,9 @@ internal static class Places
     /// <summary>
     /// Stores <paramref name="receiver"/> as <see cref="StoreObject"/> does, for a call whose
     /// arguments run after the declarations and before the result is used. If the place of a
-    /// struct is one that may not be there, <paramref name="declarations"/> also read it, so that
-    /// this fails before the arguments run, as it does when they are evaluated in place.
+    /// struct is one that may not be there, or a static field, <paramref name="declarations"/> also
+    /// read it, so that this fails, or runs the static constructor, before the arguments run, as
+    /// it does when they are evaluated in place.
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
     /// <param name="receiver">An object or a struct.</param>
@@ -138,18 +139,18 @@ internal static class Places
 
     /// <summary>
     /// Returns <paramref name="stored"/>, a stored place, after adding to
-    /// <paramref name="declarations"/> a read of it if it may not be there.
+    /// <paramref name="declarations"/> a read of it if finding it may fail or run a static constructor.
     /// </summary>
     private static BoundExpression CheckPlace(SyntaxNode syntax, BoundExpression stored, List<BoundStatement> declarations)
     {
-        if (MayBeMissing(stored))
+        if (HasEffect(stored))
             declarations.Add(new BoundExpressionStatement(syntax, Copy(stored)));
         return stored;
 
-        static bool MayBeMissing(BoundExpression place) => place switch
+        static bool HasEffect(BoundExpression place) => place switch
         {
             BoundElementExpression => true,
-            BoundFieldExpression { Receiver: { } outer } => !outer.Type.IsValueType || MayBeMissing(outer),
+            BoundFieldExpression { Receiver: var outer } => outer is not { Type.IsValueType: true } || HasEffect(outer),
             _ => false,
         };
     }
