@@ -318,6 +318,18 @@ public sealed class BinderStructTests
             """);
 
     [Theory]
+    [InlineData("struct Main", "func Main() { }", "Main()", "Main()")]
+    [InlineData("struct Main", "func Main() { }\nfunc Main(n: Int) { }", "Main()", "Main()")]
+    [InlineData("struct Main(let N: Int)", "func Main(n: Int) { }", "Main(Int)", "Main(N: Int)")]
+    public void MainWithTheSignatureOfAStructsConstructor_IsOnlyADuplicate(string declaration, string functions, string function, string constructor)
+        => AssertErrors(
+            $"{declaration}\n{functions}",
+            $"""
+            SILK2054 2:6: Function '{function}' is already declared; overloads must differ in parameter types
+            1:8: Constructor '{constructor}'
+            """);
+
+    [Theory]
     [InlineData("let A: Int, let B: Int = C, let C: Int = 1", "1:35: The default value of 'B' can refer only to parameters declared before it, not to 'C'")]
     [InlineData("let A: Int, let B: Int = B", "1:35: The default value of 'B' can refer only to parameters declared before it, not to 'B'")]
     [InlineData("a: Int = b, b: Int = 1", "1:19: The default value of 'a' can refer only to parameters declared before it, not to 'b'")]

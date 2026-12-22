@@ -130,31 +130,22 @@ internal sealed partial class Binder
         // Pass 3: Bind the defaults of constructors and the function bodies, in declaration order.
         // A body may already have been bound to infer its return type for an earlier caller.
         var constructors = _structs.ConvertAll(BindConstructor);
-        List<BoundFunction> boundFunctions = [];
-        BoundFunction? mainFunction = null;
-
-        foreach (var symbol in _declaredFunctions)
-        {
-            var boundFunction = GetOrBindFunction(symbol);
-            boundFunctions.Add(boundFunction);
-
-            // Among overloads of Main, the first without parameters is the entry point;
-            // without one, the first Main is checked as the entry point and rejected. A method
-            // is never one.
-            if (symbol is { Name: "Main" } and not MethodSymbol && (mainFunction is null || (mainFunction.Symbol.Parameters.Count > 0 && symbol.Parameters.Count == 0)))
-            {
-                mainFunction = boundFunction;
-            }
-        }
-
+        var boundFunctions = _declaredFunctions.ConvertAll(GetOrBindFunction);
         ReportReturnTypeCycles();
+
+        // Among overloads of Main, the first without parameters is the entry point;
+        // without one, the first Main is checked as the entry point and rejected. It has no
+        // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
+        FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.Name.Value is "Main")];
+        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? mains.FirstOrDefault();
+        var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
         // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (_topLevelScope.LookupLocalValueCandidates("Main").IsEmpty)
+        else if (entryPoint is null && _topLevelScope.LookupLocalValueCandidates("Main").IsEmpty)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }

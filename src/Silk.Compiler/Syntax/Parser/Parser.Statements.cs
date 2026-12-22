@@ -188,12 +188,17 @@ internal sealed partial class Parser
     /// <summary>
     /// The kind of the first token from the current one that is not a modifier.
     /// </summary>
-    private TokenKind PeekPastModifiers()
+    private TokenKind PeekPastModifiers() => Peek(OffsetPastModifiers()).Kind;
+
+    /// <summary>
+    /// The offset of the first token from the current one that is not a modifier.
+    /// </summary>
+    private int OffsetPastModifiers()
     {
         var offset = 0;
         while (IsModifier(Peek(offset).Kind))
             offset++;
-        return Peek(offset).Kind;
+        return offset;
     }
 
     internal static bool IsDeclarationKeyword(TokenKind kind) =>
