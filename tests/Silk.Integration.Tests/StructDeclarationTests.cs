@@ -113,6 +113,15 @@ public sealed class StructDeclarationTests
         "SILK2029 5:8: A condition must be of type 'System.Boolean', not 'A.Bool'");
 
     [Fact]
+    public void ErrorAboutAStructNamedUnit_NamesTheBuiltInTypeInFull() => AssertDiagnostics("""
+        struct Unit(let N: Int)
+        func F() { return Unit(1) }
+        func Main(): Unit { return Unit(1) }
+        """,
+        "SILK2009 2:19: Cannot convert type 'Unit' to 'System.Void'",
+        "SILK2019 3:14: The entry point 'Main' must return 'System.Void' or 'Int', not 'Unit'");
+
+    [Fact]
     public Task Struct_HidesTheTypesOfImportedNamespaces() => AssertRunsAsync("""
         import System.Text
         struct StringBuilder(let N: Int)

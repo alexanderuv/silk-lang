@@ -36,6 +36,8 @@ internal sealed class TypeNames
         ArrayTypeSymbol array => array.NameOf(Of(array.ElementType)),
         _ when !_shared.Contains(type.Name) => type.Name,
         NamedTypeSymbol named => named.FullName,
+        // It has no value, but .NET has a name for it, which a program can write.
+        _ when type == TypeSymbol.Unit => "System.Void",
         PrimitiveTypeSymbol { HasValue: true } primitive when CoreTypes.GetMetadataName(primitive) is var (@namespace, name) => $"{@namespace}.{name}",
         _ => type.Name,
     };
