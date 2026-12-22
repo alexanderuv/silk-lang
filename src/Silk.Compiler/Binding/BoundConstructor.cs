@@ -32,7 +32,7 @@ internal sealed class BoundConstructor(
     /// <summary>
     /// Gets whether the constructor starts with <c>self.init(...)</c>, and so leaves it to another one to
     /// run the initializers and assign the properties (rule 4.6). It is also <see langword="true"/> for
-    /// one that should start with the call but does not, which has been reported.
+    /// one that has the call somewhere else, or that must delegate and has none, which has been reported.
     /// </summary>
     public bool Delegates { get; } = delegates;
 }

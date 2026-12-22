@@ -2,6 +2,7 @@ using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Tests.Lowering;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Analysis;
@@ -237,6 +238,21 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void AbandonedStatementInABlock_LeavesTheRestOfConstructionUnknown()
         => AssertOnlySyntaxErrors("class C {\nlet A: Int\ninit { let = 1 }\ninit { F() }\nfunc F() { } }\nfunc Main() { }");
+
+    // Code before the abandoned statement, and paths without it, are still followed.
+    [Theory]
+    [InlineData("init(b: Bool) { Print(A); A = 1; let = 1 }", "SILK2143 3:23")]
+    [InlineData("init(b: Bool) { F(); let = 1 }", "SILK2144 3:17")]
+    [InlineData("init(b: Bool) { if b { let = 1 } }", "SILK2146 3:1")]
+    [InlineData("init(b: Bool) { if b { return }; let = 1 }", "SILK2146 3:24")]
+    public void ConstructorWithAnAbandonedStatement_IsFollowedWhereItsOutcomeIsKnown(string constructor, string expected)
+    {
+        var source = $"class C {{\nlet A: Int\n{constructor}\nfunc F() {{ }} }}\nfunc Main() {{ }}";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
+        var (line, column) = SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start);
+        Assert.Equal(expected, $"{diagnostic.Descriptor.Id} {line}:{column}");
+    }
 
     // ---- Methods, and functions without a body ----
 

@@ -34,7 +34,9 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        if (type.PrimaryConstructor is not null && FindDelegation(syntax) is null && !MisplacesDelegation(syntax))
+        // A 'self.init(...)' that is not the first statement is reported itself, and code that the parser
+        // abandoned may have been the call.
+        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsDelegation(node)))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -78,14 +80,13 @@ internal sealed partial class Binder
         }
 
         var defaults = BindDefaultValues(constructor, [.. syntax.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var delegation = FindDelegation(syntax);
-        var body = BindBlockOf(syntax.Body, BindingContext.ForConstructor(constructor, DeclareParameters(constructor), delegation));
+        var body = BindBlockOf(syntax.Body, BindingContext.ForConstructor(constructor, DeclareParameters(constructor), FindDelegation(syntax)));
         return new BoundConstructor(
             constructor,
             defaults,
             ConstantsOf(defaults),
             body,
-            delegates: type.PrimaryConstructor is not null || delegation is not null || MisplacesDelegation(syntax));
+            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsDelegation));
     }
 
     /// <summary>
@@ -105,16 +106,10 @@ internal sealed partial class Binder
             && WithoutParentheses(target) is SelfExpression;
 
     /// <summary>
-    /// Gets whether <paramref name="constructor"/>, which does not start with <c>self.init(...)</c>, has
-    /// the call somewhere else, or has code that the parser abandoned and that may have been the call.
-    /// Either has an error of its own.
+    /// Gets whether <paramref name="syntax"/> or a node in it is one that <paramref name="isMatch"/> accepts.
     /// </summary>
-    private static bool MisplacesDelegation(ConstructorDeclaration constructor)
-    {
-        return Contains(constructor.Body);
-
-        static bool Contains(SyntaxNode syntax) => syntax is ErrorExpression || IsDelegation(syntax) || syntax.Children.Any(Contains);
-    }
+    private static bool Contains(SyntaxNode syntax, Func<SyntaxNode, bool> isMatch)
+        => isMatch(syntax) || syntax.Children.Any(child => Contains(child, isMatch));
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the <c>self.init(...)</c> that a constructor starts with, whose

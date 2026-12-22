@@ -272,15 +272,21 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(callee) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, callee.Name))
+        if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
-        // On another value than 'self', it may be a member of that name (rule 5.5.8).
-        if (callee.MemberName.Kind == TokenKind.InitKeyword && type.Type is DeclaredTypeSymbol && (IsDelegation(syntax) || !HasPublicMember(type, callee.Name)))
+        // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed.
+        var declared = type.Type as DeclaredTypeSymbol;
+        var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
+        if (IsDelegation(syntax)
+            || callee.MemberName.Kind == TokenKind.InitKeyword && declared is not null && !isFailedMember && !HasPublicMember(type, callee.Name))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
         }
+
+        if (isFailedMember)
+            return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));

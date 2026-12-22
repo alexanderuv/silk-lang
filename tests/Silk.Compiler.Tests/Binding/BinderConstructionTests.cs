@@ -204,6 +204,14 @@ public sealed class BinderConstructionTests
         AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
     }
 
+    [Fact]
+    public void DelegationThatIsNotTheFirstStatement_IsAnErrorAlsoBesideAMethodInitThatFailed()
+        => AssertErrors(
+            "class C(let A: Int) {\nfunc `init`<T>(n: Int) { }\nfunc F(c: C) { c.init(1); self.init(1) }\ninit(s: String) { Print(s); self.init(1) } }\nfunc Main() { }",
+            "SILK2015 2:12: A generic method is not yet supported by the compiler",
+            "SILK2150 3:32: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+            "SILK2150 4:34: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+
     /// <summary>
     /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
     /// </summary>
