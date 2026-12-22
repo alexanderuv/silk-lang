@@ -1,0 +1,35 @@
+// Which locals are assigned after calls of .NET members, and an argument that leaves the function.
+import System.Text
+
+func Parse(text: String): Int {
+    // The call assigns 'n' whatever it returns, so every later read is allowed.
+    let n: Int
+    if !Int.TryParse(text, &n) { return -1 }
+    return n
+}
+
+func Root(value: Double, stop: Bool): Double {
+    // The argument may leave the function before the call.
+    return Math.Sqrt(stop ? return -1.0 : value)
+}
+
+func Main() {
+    var n: Int
+    if Int.TryParse("5", &n) && n > 0 { Print(n) }
+    Print("${Parse("12")} ${Parse("x")}")
+    Print("${Root(16.0, false)} ${Root(16.0, true)}")
+
+    // Each branch assigns the object, so its members can be used after them.
+    let sb: StringBuilder
+    if n > 3 { sb = StringBuilder("big") } else { sb = StringBuilder() }
+    sb.Length--
+    Print(sb)
+
+    // A new 'let' in each round of a loop is assigned once.
+    for i in 1...2 {
+        let quotient: Int
+        let remainder: Int
+        quotient = Math.DivRem(7, i, &remainder)
+        Print("$quotient $remainder")
+    }
+}

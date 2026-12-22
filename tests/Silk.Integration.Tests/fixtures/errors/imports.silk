@@ -13,3 +13,4 @@ func Main() {
 import System.IO.Path
 namespace Late
 import System.IO.Enumeration.FileSystemName as Path
+namespace Later

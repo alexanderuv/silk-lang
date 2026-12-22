@@ -1,0 +1,9 @@
+import System.Text
+
+func Main() {
+    let sb = StringBuilder()
+    sb.Append("max=")
+    sb.Append(Math.Max(3, 7))
+    Print(sb.ToString())
+    Print("abc".Length)
+}
