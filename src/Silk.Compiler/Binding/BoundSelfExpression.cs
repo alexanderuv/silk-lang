@@ -10,7 +10,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 /// <param name="syntax">The <c>self</c>, or the name of the member.</param>
 /// <param name="type">The struct whose method the code is in.</param>
-internal sealed class BoundSelfExpression(SyntaxNode syntax, StructSymbol type) : BoundExpression, ILoweredNode
+/// <param name="isMutable">Whether the code may change it: the body of a <c>mutating</c> method.</param>
+internal sealed class BoundSelfExpression(SyntaxNode syntax, StructSymbol type, bool isMutable) : BoundExpression, ILoweredNode
 {
     public override SyntaxNode Syntax { get; } = syntax;
 
@@ -25,4 +26,7 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, StructSymbol type) 
 
     /// <inheritdoc/>
     public override bool IsPlace => true;
+
+    /// <inheritdoc/>
+    public override bool IsMutablePlace { get; } = isMutable;
 }

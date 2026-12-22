@@ -325,9 +325,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
     {
-        if (node.Field.IsConstant)
+        if (node.Field is MetadataField { IsConstant: true } field)
         {
-            if (node.Field.Constant is { } constant)
+            if (field.Constant is { } constant)
             {
                 EmitConstant(constant);
                 EmitConversionToNativeInteger(node.Type);
@@ -952,11 +952,11 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                     _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
             // The address of a `volatile` field is taken only for a `ref` or `out` parameter.
-            case BoundFieldExpression { Field: { IsConstant: false, IsReadOnly: false } field, Receiver: var receiver }:
+            case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol) and var field, Receiver: var receiver }:
                 if (receiver is not null)
                     EmitObjectOrAddress(receiver);
                 _il.OpCode(field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);
-                _il.Token(_context.References.GetFieldReference(field));
+                _il.Token(TokenOf(field));
                 break;
             case BoundElementExpression element:
                 Visit(element.Array);
@@ -977,13 +977,23 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits <paramref name="code"/>, which reads or writes <paramref name="field"/>.
     /// </summary>
-    private void EmitFieldAccess(MetadataField field, ILOpCode code)
+    private void EmitFieldAccess(IFieldSymbol field, ILOpCode code)
     {
         if (field.IsVolatile)
             _il.OpCode(ILOpCode.Volatile);
         _il.OpCode(code);
-        _il.Token(_context.References.GetFieldReference(field));
+        _il.Token(TokenOf(field));
     }
+
+    /// <summary>
+    /// Gets what an instruction that uses <paramref name="field"/> refers to.
+    /// </summary>
+    private EntityHandle TokenOf(IFieldSymbol field) => field switch
+    {
+        MetadataField referenced => _context.References.GetFieldReference(referenced),
+        BackingFieldSymbol declared => _context.BackingFields[declared],
+        _ => throw new UnreachableException($"Unexpected field '{field}'."),
+    };
 
     /// <summary>
     /// Emits <paramref name="opCode"/>, one of the <see cref="ElementInstructions"/> of <paramref name="type"/>.

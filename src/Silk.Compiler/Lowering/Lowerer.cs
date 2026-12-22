@@ -27,6 +27,8 @@ namespace Silk.Compiler.Lowering;
 /// them in parameter order, after storing in locals those that must run first;</item>
 /// <item>the receiver of a method that takes its address, unless it is a variable or field that
 /// the method may run on, into a local;</item>
+/// <item>a call of a <c>mutating</c> method on a struct read from a property of another struct
+/// into one on a copy, which is then stored back;</item>
 /// <item>an argument of an <c>in</c> parameter that has no address to pass into a local;</item>
 /// <item>the end of each function body into an explicit <c>return</c>, or, for a
 /// function that returns a value, an unreachable end.</item>
@@ -357,6 +359,9 @@ internal sealed class Lowerer : BoundTreeRewriter
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }
 
+        if (node is { Function: MethodSymbol { IsMutating: true }, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver))
+            return Visit(CallOnCopy(node, receiver));
+
         var call = (BoundCallExpression)base.VisitCallExpression(node);
         var declarations = new List<BoundStatement>();
         if (call.NeedsReceiverCopy)
@@ -367,6 +372,45 @@ internal sealed class Lowerer : BoundTreeRewriter
             call = StoreReferencedValues(call);
 
         return declarations.Count == 0 ? call : new BoundBlockExpression(node.Syntax, declarations, call);
+    }
+
+    /// <summary>
+    /// Returns a block that calls the <c>mutating</c> method of <paramref name="node"/>, not lowered
+    /// yet, on a copy of <paramref name="receiver"/>, which properties of other structs hold, and
+    /// stores the copy back: <c>p.A.F(x())</c> becomes
+    /// <c>{ let n = x(); var copy = p.A; let value = copy.F(n); p.A = copy; value }</c>. The
+    /// arguments run before the copy is read (rule 4.4.2.1).
+    /// </summary>
+    private static BoundBlockExpression CallOnCopy(BoundCallExpression node, BoundExpression receiver)
+    {
+        var syntax = node.Syntax;
+        List<BoundStatement> statements = [];
+        List<BoundStatement> stores = [];
+        receiver = Places.StoreOwner(syntax, receiver, statements);
+
+        // A variable stays in place if no argument that could change it runs after it.
+        var stored = node.Arguments.Count;
+        while (stored > 0 && node.Arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
+            stored--;
+        var arguments = node.Arguments.Select((argument, i) => (
+            Parameter: node.ParameterForArgument?[i] ?? i,
+            Value: i < stored ? Places.StoreArgument(syntax, argument, node.ParameterOf(i).Type, statements) : argument));
+
+        // The sort is stable, so the arguments of a vararg parameter keep their order.
+        (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];
+        var copy = Places.ReadCopies(syntax, receiver, statements, stores);
+        var call = new BoundCallExpression(
+            syntax,
+            node.Function,
+            [.. ordered.Select(static argument => argument.Value)],
+            [.. ordered.Select(static argument => argument.Parameter)],
+            copy);
+        if (call.Type == TypeSymbol.Unit)
+            return new BoundBlockExpression(syntax, [.. statements, new BoundExpressionStatement(syntax, call), .. stores], value: null);
+
+        var value = new VariableSymbol("<value>", call.Type);
+        return new BoundBlockExpression(
+            syntax, [.. statements, new BoundVariableDeclaration(syntax, value, call), .. stores], new BoundVariableExpression(syntax, value));
     }
 
     /// <summary>

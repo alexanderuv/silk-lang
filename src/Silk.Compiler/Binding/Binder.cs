@@ -1054,7 +1054,7 @@ internal sealed partial class Binder
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
-                return ReadMember(syntax, property, new BoundSelfExpression(syntax, property.DeclaringType));
+                return ReadMember(syntax, StorageOf(property, context), SelfAt(syntax, property.DeclaringType, context));
             case MethodSymbol method:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
@@ -1163,7 +1163,7 @@ internal sealed partial class Binder
         if (call.Function is MethodSymbol method)
         {
             // A method called by its name alone runs on the struct that the code around it is in.
-            receiver ??= new BoundSelfExpression(syntax.Callee, method.DeclaringType);
+            receiver ??= SelfAt(syntax.Callee, method.DeclaringType, context);
             if (method.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, method.DisplayName, syntax, receiver, context))
             {

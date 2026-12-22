@@ -4,7 +4,7 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// A property of a struct that the program declares, which holds its value in a backing field.
-/// Code outside the struct uses it through its accessors (rule 4.4.2.2).
+/// Code outside the struct uses it through its accessors, and code inside through the field (rule 4.4.2.2).
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
@@ -24,6 +24,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         Type = type;
         Getter = new AccessorSymbol(this, $"get_{name}", [], type);
         Setter = isMutable ? new AccessorSymbol(this, $"set_{name}", [new ParameterSymbol("value", type)], TypeSymbol.Unit) : null;
+        BackingField = new BackingFieldSymbol(this);
     }
 
     /// <summary>Gets the struct that declares the property.</summary>
@@ -49,6 +50,41 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>Gets the method that assigns the property, or <see langword="null"/> for a <c>let</c>.</summary>
     public AccessorSymbol? Setter { get; }
+
+    /// <summary>Gets the field that holds the value.</summary>
+    public BackingFieldSymbol BackingField { get; }
+}
+
+/// <summary>
+/// The private field that holds the value of a <see cref="PropertySymbol"/>. Code in the body of
+/// the struct uses the property through it, so that a struct in it is used in place.
+/// </summary>
+/// <param name="property">The property.</param>
+internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberSymbol, IFieldSymbol
+{
+    /// <summary>Gets the property whose value the field holds.</summary>
+    public PropertySymbol Property { get; } = property;
+
+    /// <summary>Gets the name of the field in .NET.</summary>
+    public override string Name => $"<{Property.Name}>k__BackingField";
+
+    /// <inheritdoc cref="ValueMemberSymbol.Type"/>
+    public override TypeSymbol Type => Property.Type;
+
+    /// <inheritdoc cref="ValueMemberSymbol.IsStatic"/>
+    public override bool IsStatic => false;
+
+    /// <inheritdoc/>
+    public override string KindName => "field";
+
+    /// <inheritdoc/>
+    public bool IsConstant => false;
+
+    /// <summary>Gets whether only the constructor assigns the field: the property is a <c>let</c>.</summary>
+    public bool IsReadOnly => Property.Setter is null;
+
+    /// <inheritdoc/>
+    public bool IsVolatile => false;
 }
 
 /// <summary>
