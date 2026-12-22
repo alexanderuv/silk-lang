@@ -155,6 +155,13 @@ public sealed class BinderStructOverrideTests
         "SILK2129 3:10: 'ReferenceEquals' would hide the inherited method 'Any.ReferenceEquals'");
 
     [Theory]
+    [InlineData("class S {\noverride", "SILK2015 2:1: The modifier 'override' is not yet supported by the compiler")]
+    [InlineData("struct S : I {\noverride", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    public void OverrideThatHidesAMethodOfAny_IsNotReportedAtItsUses_AfterAnotherError(string start, string error) => AssertErrors(
+        $"{start} func ReferenceEquals(a: Any, b: Any): Int = 1 }}\nfunc Main() {{ let n: Int = S.ReferenceEquals(1, 1)\nlet m: Int = S().ReferenceEquals(1, 1) }}",
+        error);
+
+    [Theory]
     [InlineData("Finalize")]
     [InlineData("MemberwiseClone")]
     [InlineData("ReferenceEquals")]

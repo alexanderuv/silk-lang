@@ -282,7 +282,7 @@ internal sealed partial class Binder
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
         var isValid = isNameFree && CheckOverride(method, declaration, replaced);
-        if (!isValid && (replaced is not null || HidesMethodOfAny(method)))
+        if (HidesMethodOfAny(method) || !isValid && replaced is not null)
         {
             // Whether a call means this method or the one that every type of the kind has is not known.
             DeclareFailedMember(type, method.Name);
