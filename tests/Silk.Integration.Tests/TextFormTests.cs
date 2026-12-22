@@ -247,6 +247,14 @@ public sealed class TextFormTests
     [InlineData("c ? f : c ? d : \"a\"", "0.1")]
     [InlineData("c ? c ? f : \"a\" : c ? f : d", "0.1")]
     [InlineData("!c ? c ? f : \"a\" : c ? f : d", "0.10000000149011612")]
+    [InlineData("c ? (c ? f : n) : d", "0.1")]
+    [InlineData("!c ? d : (c ? f : n)", "0.1")]
+    [InlineData("if c { if c { f } else { n } } else { d }", "0.1")]
+    [InlineData("if !c { d } else if c { f } else { n }", "0.1")]
+    [InlineData("when { !c -> d; else -> when { c -> f; else -> n } }", "0.1")]
+    [InlineData("!c ? d : !c ? d : c ? f : n", "0.1")]
+    [InlineData("!c ? (c ? f : n) : c ? f : d", "0.10000000149011612")]
+    [InlineData("c ? f : !c ? d : (c ? f : n)", "0.1")]
     public Task PrintOfAConditional_WithoutACommonType_PrintsABranchAsItsOwnType(string conditional, string expected) => AssertRunsAsync($$"""
         func Print(first: Int, second: Int) {}
         func Main() {
