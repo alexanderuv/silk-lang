@@ -55,7 +55,7 @@ internal sealed partial class Binder
             return new SettledValue(new BoundErrorExpression(syntax));
         }
 
-        var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use.ExpectedType);
+        var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use);
         return new FlexibleIf(syntax, condition, then, @else, type);
     }
 
@@ -79,7 +79,7 @@ internal sealed partial class Binder
         var condition = BindCondition(syntax.Condition, context);
         var whenTrue = BindBranch(syntax.WhenTrue, context, valueUse);
         var whenFalse = BindBranch(syntax.WhenFalse, context, valueUse);
-        var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use.ExpectedType);
+        var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use);
         return new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }
 
@@ -136,16 +136,17 @@ internal sealed partial class Binder
     /// an expected type that failed to bind gives the error type, reporting nothing more.
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
-    /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error. Branches
-    /// without a value give <c>Unit</c>, and mixing them with values is an error.
+    /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
+    /// <c>Any</c> where the use allows mixed branches. Branches without a value give <c>Unit</c>,
+    /// and mixing them with values is an error.
     /// </summary>
     /// <param name="keywordSpan">The construct's keyword, where incompatible types are reported.</param>
     /// <param name="construct">The construct's keyword, for diagnostics.</param>
     /// <param name="branches">The bound branches, in order.</param>
-    /// <param name="expectedType">The type the conditional's use expects, if any.</param>
+    /// <param name="use">How the conditional is used.</param>
     /// <returns>The branches' type, or the error type after reporting why they have none.</returns>
     private TypeSymbol UnifyBranches(
-        Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches, TypeSymbol? expectedType)
+        Text.TextSpan keywordSpan, string construct, IReadOnlyList<FlexibleValue> branches, ExpressionUse use)
     {
         if (branches.Any(b => b.Type == TypeSymbol.Error))
             return TypeSymbol.Error;
@@ -169,14 +170,17 @@ internal sealed partial class Binder
 
         // An expected type that failed to bind was reported where it is written, and
         // nothing converts to it or fails to.
-        if (expectedType == TypeSymbol.Error)
+        if (use.ExpectedType == TypeSymbol.Error)
             return TypeSymbol.Error;
 
-        if (expectedType is { HasValue: true })
+        if (use.ExpectedType is { HasValue: true } expectedType)
             return expectedType;
 
         if (CommonType(values) is { } type)
             return type;
+
+        if (use.AllowsMixedBranches)
+            return TypeSymbol.Any;
 
         var (first, other) = IncompatibleTypes(values);
         var (firstName, otherName) = TypeNames.Of(first, other);
@@ -203,30 +207,27 @@ internal sealed partial class Binder
             .FirstOrDefault(t => values.All(v => CanSettle(v, t)));
 
     /// <summary>
-    /// Finds two types that keep <paramref name="values"/> from having a common type (see
-    /// <see cref="CommonType"/>), in source order. Neither converts to the other: of a <c>Char</c>,
-    /// an <c>Int</c> and a <c>Double</c>, these are <c>Char</c> and <c>Double</c>, also where the
-    /// first two are the branches of a nested conditional, whose own type is <c>Int</c>.
+    /// Finds two types to name in the error about <paramref name="values"/> that have no common
+    /// type (see <see cref="CommonType"/>), in source order. Neither converts to the other: of a
+    /// <c>Char</c>, an <c>Int</c> and a <c>Double</c>, these are <c>Char</c> and <c>Double</c>, also
+    /// where the first two are the branches of a nested conditional, whose own type is <c>Int</c>.
     /// </summary>
     private (TypeSymbol First, TypeSymbol Other) IncompatibleTypes(IReadOnlyList<FlexibleValue> values)
     {
-        // A value that converts to the type of another, but not the other way around, is not the
-        // one to compare with: the other value is closer to what the common type would be.
-        var widest = values.First(v => !values.Any(other => Converts(v, other.Type) && !Converts(other, v.Type)));
+        // A value that converts to the type of another, whose type does not convert back, is not
+        // the one to compare with: the other is closer to what the common type would be.
+        var widest = values.First(v => !values.Any(other => CanSettle(v, other.Type) && !IsImplicitConversion(other.Type, v.Type)));
         var misfit = values.First(v => !CanSettle(v, widest.Type));
         var widestType = TypeThatCannotSettle(widest, misfit.Type);
         var misfitType = TypeThatCannotSettle(misfit, widest.Type);
         return values.First(v => v == widest || v == misfit) == widest ? (widestType, misfitType) : (misfitType, widestType);
-
-        // A nested conditional counts as converting when its own type does, even if a branch does
-        // not: that branch is then the misfit.
-        bool Converts(FlexibleValue value, TypeSymbol type) => CanSettle(value, type) || IsImplicitConversion(value.Type, type);
     }
 
     /// <summary>
     /// Gets the type that keeps <paramref name="value"/> from settling on <paramref name="type"/>:
-    /// its own, or that of a nested branch when only branches of other types do not convert. When
-    /// everything converts, as between arrays that convert to each other, it is the value's own type.
+    /// its own type if a branch of that type does not convert, and otherwise the type of the first
+    /// nested branch that does not. When everything converts, as between arrays that convert to
+    /// each other, it is the value's own type.
     /// </summary>
     private TypeSymbol TypeThatCannotSettle(FlexibleValue value, TypeSymbol type)
     {
@@ -241,7 +242,7 @@ internal sealed partial class Binder
     private IEnumerable<TypeSymbol> TypesThatCannotSettle(FlexibleValue value, TypeSymbol type) => value switch
     {
         SettledValue settled => CanConvert(settled.Expression, type) ? [] : [settled.Type],
-        FlexibleBlock block => block.Value is null ? [] : TypesThatCannotSettle(block.Value, type),
+        FlexibleBlock { Value: { } blockValue } => TypesThatCannotSettle(blockValue, type),
         _ => Branches(value).SelectMany(branch => TypesThatCannotSettle(branch, type)),
     };
 
@@ -313,12 +314,17 @@ internal sealed partial class Binder
     /// Builds the bound expression of <paramref name="value"/> with type
     /// <paramref name="type"/>, which it can settle on, converting each expression it
     /// ends in to <paramref name="type"/>. Something without a value of its own, such
-    /// as a branch that returns, keeps its own type.
+    /// as a branch that returns, keeps its own type. A conditional of a value type that
+    /// becomes an object settles on its own type first, because the object remembers it: a
+    /// <c>Float</c> branch of a <c>Double</c> conditional is boxed as a <c>Double</c>.
     /// </summary>
     private BoundExpression SettleOn(FlexibleValue value, TypeSymbol type)
     {
         if (!value.Type.HasValue)
             type = value.Type;
+
+        if (value is FlexibleIf or FlexibleWhen && value.Type.IsValueType && !type.IsValueType)
+            return BindConversion(Settle(value), type);
 
         return value switch
         {

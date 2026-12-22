@@ -57,8 +57,15 @@ public sealed class BinderTernaryTests
     [InlineData("c ? 1 : \"a\"")]
     [InlineData("if c { 1 } else { \"a\" }")]
     [InlineData("when { c -> 1; else -> \"a\" }")]
-    public void ArgumentOfPrint_IsAnAny_SoItsBranchesNeedNoCommonType(string argument)
+    public void ArgumentOfPrint_IsAnAny_WhenItsBranchesHaveNoCommonType(string argument)
         => Assert.Equal(TypeSymbol.Any, ArgumentOfPrint(argument).Type);
+
+    [Theory]
+    [InlineData("c ? 1.5f : 2.5")]
+    [InlineData("if c { 1.5f } else { 2.5 }")]
+    [InlineData("when { c -> 1.5f; else -> 2.5 }")]
+    public void ArgumentOfPrint_HasTheCommonTypeOfItsBranches(string argument)
+        => Assert.Equal(TypeSymbol.Double, ArgumentOfPrint(argument).Type);
 
     [Fact]
     public void ArgumentOfPrint_KeepsItsType_WhenItIsNoConditional()
@@ -68,6 +75,17 @@ public sealed class BinderTernaryTests
     {
         var statement = Assert.IsType<BoundExpressionStatement>(BindMainBody($"let c = true\nPrint({argument})")[^1]);
         return Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Arguments);
+    }
+
+    [Fact]
+    public void NestedTernary_BecomesAnObjectAsAValueOfItsOwnType()
+    {
+        var ternary = BindTernary("c ? x : c ? 1.5f : 2.5", "let c = true\nlet x: Any = 1");
+
+        Assert.Equal(TypeSymbol.Any, ternary.Type);
+        var conversion = Assert.IsType<BoundConversionExpression>(ternary.Else);
+        Assert.Equal(TypeSymbol.Any, conversion.Type);
+        Assert.Equal(TypeSymbol.Double, Assert.IsType<BoundIfExpression>(conversion.Operand).Type);
     }
 
     [Fact]
@@ -166,6 +184,10 @@ public sealed class BinderTernaryTests
     [InlineData("b ? u : (b ? 5 : c)", "? :", "UInt16", "Char")]
     [InlineData("when { b -> 5; !b -> u; else -> s }", "when", "UInt16", "Int16")]
     [InlineData("when { b -> 70000; !b -> u; else -> s }", "when", "Int", "UInt16")]
+    [InlineData("when { b -> s; !b -> c; b -> 5; else -> \"a\" }", "when", "Int", "String")]
+    // A branch without a value is not to blame.
+    [InlineData("b ? (b ? return : c) : d", "? :", "Char", "Double")]
+    [InlineData("b ? (b ? return : (b ? i : c)) : d", "? :", "Char", "Double")]
     public void IncompatibleBranchTypes_NamesTypesThatDoNotFit(string value, string construct, string first, string second)
     {
         var d = Assert.Single(Analyze($$"""

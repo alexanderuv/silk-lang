@@ -93,8 +93,9 @@ internal sealed partial class Binder
     /// to. Without a conditional argument, each argument has one type whatever the
     /// overload, so the arguments are bound first. A conditional argument is bound against
     /// the type of the parameter it fills, so its branches unify to it and its literals
-    /// adapt to it. With a single candidate, that parameter is known before the arguments
-    /// are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
+    /// adapt to it, except that of <c>Print</c>, which takes its own type (see
+    /// <see cref="ArgumentUses"/>). With a single candidate, that parameter is known before
+    /// the arguments are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
     /// are discarded, a conditional argument being tested against each candidate by a
     /// trial against its parameter's type, and then every argument is bound against the
     /// chosen overload. A call ambiguous between several overloads binds its arguments
@@ -145,7 +146,7 @@ internal sealed partial class Binder
         ImmutableArray<MetadataFunction> unusable,
         BindingContext context)
     {
-        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument, null, context))];
+        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument, ExpressionUse.Value, context))];
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
@@ -156,7 +157,7 @@ internal sealed partial class Binder
             // Bound against a type, a conditional takes it, and converts each branch to it;
             // the candidate fits only when every branch converts. A conditional that fails
             // to bind for another reason fits every candidate, as an erroneous argument does.
-            var trial = BindInTrial(arguments[argument], type, context).Value;
+            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), context).Value;
             return trial.Type == TypeSymbol.Error || CanSettle(trial, type);
         }
 
@@ -195,14 +196,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
-    /// <paramref name="function"/> it fills, or taking its own type when it fills none.
+    /// <paramref name="function"/> it fills, or taking its own type when it fills none or that of
+    /// <c>Print</c>, which has the type <c>Any</c> only to accept every value.
     /// </summary>
     private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
     {
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
-            ? ExpressionUse.Expecting(ArgumentType(function, function.Parameters[parameterForArgument[i]]))
+            ? UseFor(function.Parameters[parameterForArgument[i]])
             : ExpressionUse.Value)];
+
+        ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
+            ? ExpressionUse.Printed
+            : ExpressionUse.Expecting(ArgumentType(function, parameter));
     }
 
     /// <summary>
@@ -213,7 +219,7 @@ internal sealed partial class Binder
     private BoundExpression BindArgument(Argument argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
             ? Settle(BindFlexibleArgument(argument, use, context))
-            : BindInTrial(argument, IsConditional(argument) ? use.ExpectedType : null, context).Bound;
+            : BindInTrial(argument, IsConditional(argument) ? use : ExpressionUse.Value, context).Bound;
 
     /// <summary>
     /// Binds the value of an argument, without settling its type, or the variable after its <c>&amp;</c>.
@@ -231,13 +237,12 @@ internal sealed partial class Binder
         => argument.Ampersand is null && WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression;
 
     /// <summary>
-    /// Binds an argument in a trial, against <paramref name="expectedType"/>, or with its
-    /// own type when <see langword="null"/>, once per argument and type: an argument binds
-    /// the same wherever it is bound from.
+    /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
+    /// and use: an argument binds the same wherever it is bound from.
     /// </summary>
-    private ArgumentTrial BindInTrial(Argument argument, TypeSymbol? expectedType, BindingContext context)
+    private ArgumentTrial BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
     {
-        if (_argumentTrials.TryGetValue((argument, expectedType), out var trial))
+        if (_argumentTrials.TryGetValue((argument, use), out var trial))
             return trial;
 
         // A trial's diagnostics are discarded. A function body it binds to infer a return
@@ -245,11 +250,11 @@ internal sealed partial class Binder
         // ReportHeldInferenceDiagnostics).
         var diagnostics = _diagnostics;
         (_diagnostics, _trialDepth) = (new DiagnosticBag(), _trialDepth + 1);
-        var value = BindFlexibleArgument(argument, expectedType is null ? ExpressionUse.Value : ExpressionUse.Expecting(expectedType), context);
+        var value = BindFlexibleArgument(argument, use, context);
         trial = new ArgumentTrial(value, Settle(value));
         (_diagnostics, _trialDepth) = (diagnostics, _trialDepth - 1);
 
-        _argumentTrials.Add((argument, expectedType), trial);
+        _argumentTrials.Add((argument, use), trial);
         return trial;
     }
 

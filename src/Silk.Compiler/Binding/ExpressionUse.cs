@@ -22,7 +22,12 @@ namespace Silk.Compiler.Binding;
 /// Whether the expression is, or gives its value to, an expression statement, so that nothing
 /// sees the value even where <paramref name="IsValueUsed"/> says that there must be one.
 /// </param>
-internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false)
+/// <param name="AllowsMixedBranches">
+/// Whether the branches of a conditional need no common type. Without one, the conditional has
+/// type <c>Any</c>, and each branch keeps its own type until it is converted to that.
+/// </param>
+internal readonly record struct ExpressionUse(
+    bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false, bool AllowsMixedBranches = false)
 {
     /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
@@ -33,6 +38,12 @@ internal readonly record struct ExpressionUse(bool IsValueUsed, TypeSymbol? Expe
     /// Gets the use of a value that takes its own type, such as an operand.
     /// </summary>
     public static ExpressionUse Value => new(IsValueUsed: true, ExpectedType: null);
+
+    /// <summary>
+    /// Gets the use of the value that <c>Print</c> writes, which takes its own type. A
+    /// conditional whose branches have no common type is a value too (rule 3.12.3).
+    /// </summary>
+    public static ExpressionUse Printed => Value with { AllowsMixedBranches = true };
 
     /// <summary>
     /// Gets the use of a value converted to <paramref name="type"/>.

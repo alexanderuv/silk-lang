@@ -180,6 +180,11 @@ public sealed class NullabilityTests
         "SILK2034 9:19: The branches of '? :' have incompatible types 'Array<String>' and 'Array<String?>'");
 
     [Fact]
+    public void ArraysWithoutACommonType_AreNamedInTheError() => AssertErrors(
+        "let x = when { true -> Person().Parts(); false -> (true ? Legacy.Items() : \"a b\".Split(' ')); else -> \"a\" }",
+        "SILK2034 2:9: The branches of 'when' have incompatible types 'Array<String?>' and 'Array<String>'");
+
+    [Fact]
     public void ArrayThatMayHoldNulls_IsNotOneWithoutThem() => AssertErrors("""
         var words = "a b".Split(' ')
         words = Person().Parts()
