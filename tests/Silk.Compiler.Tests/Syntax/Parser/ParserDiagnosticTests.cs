@@ -56,7 +56,15 @@ public sealed class ParserDiagnosticTests
     [InlineData("func F(x: Int) { when (x) { 1 -> 2 3 -> 4 } }", "SILK1006", "Consecutive 'when' entries on a line must be separated by ';' or a newline")]
     // SILK1007 ExpectedName
     [InlineData("class { }", "SILK1007", "Expected class name")]
+    // A parameter must follow a comma, which cannot end the list
+    [InlineData("struct S(let X: Int,)", "SILK1007", "Expected parameter name")]
+    [InlineData("class C(let X: Int,)", "SILK1007", "Expected parameter name")]
+    [InlineData("func F(a: Int,) { }", "SILK1007", "Expected parameter name")]
+    [InlineData("struct S { func F(a: Int,) { } }", "SILK1007", "Expected parameter name")]
+    [InlineData("class C { init(a: Int,) { } }", "SILK1007", "Expected parameter name")]
+    [InlineData("class C { subscript(a: Int,): Int { get = 1 } }", "SILK1007", "Expected parameter name")]
     // SILK1008 ExpectedLabelName
+    [InlineData("func F() { self@ }", "SILK1008", "Expected label name after '@'")]
     [InlineData("func F() { return@ }", "SILK1008", "Expected label name after '@'")]
     // SILK1009 ExpectedKeyPathMember
     [InlineData("func F() = \\Foo.", "SILK1009", "Expected member name after '.' in key path")]
@@ -64,6 +72,8 @@ public sealed class ParserDiagnosticTests
     [InlineData("public 1", "SILK1013", "Expected declaration after modifiers")]
     // SILK1014 ExpectedMemberDeclaration
     [InlineData("class C { public 1 }", "SILK1014", "Expected member declaration")]
+    [InlineData("struct S { deinit { } }", "SILK1014", "Expected member declaration")]
+    [InlineData("struct S { public deinit { let x = 1 }\nfunc F() { } }", "SILK1014", "Expected member declaration")]
     // SILK1015 ExpectedLoopAfterLabel
     [InlineData("func F() { outer@ if }", "SILK1015", "Expected 'for', 'while', or 'do' after label, got 'if'")]
     // SILK1017 ExpectedTernaryBranch

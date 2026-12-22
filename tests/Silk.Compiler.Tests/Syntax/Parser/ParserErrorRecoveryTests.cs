@@ -799,7 +799,17 @@ public sealed class ParserErrorRecoveryTests
     {
         var source = "self";
         var expr = ParseExpression(source);
-        Assert.IsType<SelfExpression>(expr);
+        Assert.Null(Assert.IsType<SelfExpression>(expr).Label);
+    }
+
+    [Fact]
+    public void Parse_LabeledSelfExpression()
+    {
+        var access = Assert.IsType<MemberAccessExpression>(ParseExpression("self@Outer.name"));
+
+        var self = Assert.IsType<SelfExpression>(access.Target);
+        Assert.Equal("Outer", self.Label?.Value);
+        Assert.Equal("self@Outer".Length, self.Span.Length);
     }
 
     [Fact]

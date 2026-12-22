@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
@@ -28,29 +29,41 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares the names of the structs of <paramref name="unit"/>. Structs with the same name and
-    /// a different number of type parameters are different types (rule 8.0.2).
+    /// a different number of type parameters are different types (rule 8.0.2). Any other type, which
+    /// is not supported, and one that the parser abandoned are declared by their names alone.
     /// </summary>
     private void DeclareStructNames(CompilationUnit unit)
     {
         HashSet<(string Name, int Arity)> seen = [];
-        foreach (var declaration in unit.Declarations.OfType<StructDeclaration>())
+        foreach (var syntax in unit.Declarations)
         {
+            if (syntax is not StructDeclaration declaration)
+            {
+                if (NameOfType(syntax)?.Value is string failed)
+                    _declaredTypes[failed] = TypeSymbol.Error;
+                continue;
+            }
+
             var name = declaration.Name.Value as string ?? "";
             if (name == BoundProgram.ClassName)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.TypeNamedProgram, declaration.Name.Span);
 
-            TypeSymbol type = TypeSymbol.Error;
+            var @struct = new StructSymbol(
+                _namespace, name, declaration, _core.Object.GetRequiredMethod("GetType", isStatic: false));
+            var scope = new TypeScope(_topLevelScope);
+            _structs.Add(@struct);
+            _memberScopes.Add(@struct, scope);
+            DeclareFailedTypes(scope, declaration.Members);
+
+            // The members of a generic struct are still checked, as far as they do not depend on its
+            // type parameters.
+            TypeSymbol type = @struct;
             if (declaration.TypeParameters is { } typeParameters)
             {
                 ReportUnsupported(typeParameters.Span, "A generic struct");
-            }
-            else
-            {
-                var @struct = new StructSymbol(
-                    _namespace, name, declaration, _core.Object.GetRequiredMethod("GetType", isStatic: false));
-                _structs.Add(@struct);
-                _memberScopes.Add(@struct, new TypeScope(_topLevelScope));
-                type = @struct;
+                foreach (var typeParameter in typeParameters.Parameters)
+                    scope.TryDeclareType(typeParameter.Name.Value as string ?? "", TypeSymbol.Error);
+                type = TypeSymbol.Error;
             }
 
             if (!seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0)))
@@ -64,6 +77,50 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Declares in <paramref name="scope"/>, that of a struct's body or of a block, the types among
+    /// <paramref name="declarations"/>. No type can be declared there yet, and each is reported once,
+    /// so they are declared by their names alone and their uses report nothing more.
+    /// </summary>
+    private static void DeclareFailedTypes(Scope scope, IEnumerable<SyntaxNode> declarations)
+    {
+        foreach (var declaration in declarations)
+        {
+            if (NameOfType(declaration)?.Value is string name)
+                scope.TryDeclareType(name, TypeSymbol.Error);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="name"/>, used in <paramref name="scope"/>, is that of a type
+    /// declared in a struct or a function (see <see cref="DeclareFailedTypes"/>), or of a type
+    /// parameter of a struct. It hides any other type of the name.
+    /// </summary>
+    private static bool IsFailedType(string name, Scope scope) => scope.LookupType(name) == TypeSymbol.Error;
+
+    /// <summary>
+    /// Gets whether <paramref name="outer"/> is a struct of the program with a type
+    /// <paramref name="name"/> in its body, which has been reported.
+    /// </summary>
+    private bool IsFailedNestedType(NamedType outer, string name)
+        => outer.Type is StructSymbol @struct && IsFailedType(name, _memberScopes[@struct]);
+
+    /// <summary>
+    /// Gets the name of the type that <paramref name="syntax"/> declares, also if the parser
+    /// abandoned it, or <see langword="null"/> if it declares none.
+    /// </summary>
+    private static Token? NameOfType(SyntaxNode syntax) => syntax switch
+    {
+        ClassDeclaration type => type.Name,
+        StructDeclaration type => type.Name,
+        InterfaceDeclaration type => type.Name,
+        ObjectDeclaration type => type.Name,
+        EnumDeclaration type => type.Name,
+        ErrorNode { Declaration: { IsType: true } type } => type.Name,
+        ErrorExpression { Declaration: { IsType: true } type } => type.Name,
+        _ => null,
+    };
+
+    /// <summary>
     /// Binds the primary constructor of <paramref name="struct"/>, whose <c>let</c> and
     /// <c>var</c> parameters are its properties, declares its methods, and reports what is not yet
     /// supported in the declaration.
@@ -71,7 +128,8 @@ internal sealed partial class Binder
     private void BindStructMembers(StructSymbol @struct)
     {
         var declaration = @struct.Declaration;
-        CheckModifiers(declaration.Modifiers);
+        var listsTypes = ListsTypes(@struct);
+        CheckModifiers(declaration.Modifiers, ModifierTarget.Struct, listsTypes);
 
         List<ParameterSymbol> parameters = [];
         var properties = ImmutableArray.CreateBuilder<PropertySymbol?>();
@@ -79,8 +137,8 @@ internal sealed partial class Binder
         var scope = _memberScopes[@struct];
         foreach (var syntax in declaration.PrimaryConstructor?.Parameters ?? [])
         {
-            CheckModifiers(syntax.Modifiers);
-            var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen);
+            CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, listsTypes);
+            var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
             parameters.Add(parameter);
             if (!syntax.IsProperty)
             {
@@ -102,17 +160,39 @@ internal sealed partial class Binder
         @struct.DefineMembers(parameters, properties.DrainToImmutable());
 
         foreach (var baseType in declaration.DelegationSpecifiers)
-            ReportUnsupported(baseType.Span, "An interface on a struct");
-        foreach (var constraint in declaration.Constraints)
+        {
+            Token? noInterface = baseType switch
+            {
+                ConstructorDelegation constructor => constructor.OpenParen,
+                InterfaceDelegation @interface => @interface.ByKeyword,
+                _ => null,
+            };
+            if (noInterface is { Span: var span })
+                _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
+            else
+                ReportUnsupported(baseType.Span, "An interface on a struct");
+        }
+
+        // Those of a generic struct belong to what has been reported.
+        foreach (var constraint in declaration.TypeParameters is null ? declaration.Constraints : [])
             ReportUnsupported(constraint.Span, "A constraint on a struct");
 
         // Members that failed are declared first, so that their names mean them before any method.
         foreach (var member in declaration.Members.Where(static member => !IsMethod(member)))
         {
-            if (DescribeUnsupportedMember(member) is var (span, description))
+            if (NameOfType(member) is { } type)
             {
-                ReportUnsupported(span, description);
+                // The parser has reported one that it abandoned.
+                if (member is not ErrorNode)
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, type.Span, type.Value as string ?? "");
                 BindModifiers(member.Children.OfType<Modifier>());
+                continue;
+            }
+
+            if (DescribeUnsupportedMember(member) is var (target, span, description))
+            {
+                CheckModifiers(member.Children.OfType<Modifier>(), target, listsTypes);
+                ReportUnsupported(span, description);
             }
 
             if (NameOf(member) is { } name)
@@ -150,7 +230,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, StructSymbol type)
     {
-        CheckModifiers(declaration.Modifiers, isMethod: true);
+        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, ListsTypes(type));
         var method = (MethodSymbol)BindSignature(declaration, type);
         var span = declaration.Name.Span;
         if (method.Name == type.Name)
@@ -219,6 +299,11 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return mutating is null;
         }
+        else if (ListsTypes(type))
+        {
+            // It may implement a member of an interface (rule 4.9), and the interface has been reported.
+            return true;
+        }
         else if (_core.Object.Methods.FirstOrDefault(declared => IsNamed(declared, method.Name) && !declared.IsStatic) is not { } declared)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
@@ -282,7 +367,11 @@ internal sealed partial class Binder
     /// <param name="calledByName">The method that is called by its name alone, or <see langword="null"/>.</param>
     private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, FunctionSymbol? calledByName = null)
     {
-        if (context.ConstructorDefaultOf is { } parameter)
+        if (syntax is SelfExpression { Label: not null })
+        {
+            ReportUnsupported(syntax.Span, "A labeled 'self'");
+        }
+        else if (context.ConstructorDefaultOf is { } parameter)
         {
             ImmutableArray<DiagnosticNote> notes = calledByName is null ? [] :
             [
@@ -330,50 +419,148 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Describes a member in the body of a struct that is not supported yet, and where that is
-    /// reported, or returns <see langword="null"/> for one that is supported or that the parser has reported.
+    /// Gets whether <paramref name="type"/> lists types after a <c>:</c>. They have been reported and
+    /// are not bound, so what the struct converts to and inherits is not known.
     /// </summary>
-    private static (TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member) => member switch
+    private static bool ListsTypes(StructSymbol type) => type.Declaration.DelegationSpecifiers.Count > 0;
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares an <c>init</c>, which has been reported, so that
+    /// which arguments create it is not known.
+    /// </summary>
+    private static bool DeclaresInitializer(StructSymbol type)
+        => type.Declaration.Members.Any(static member => member is InitializerDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.InitKeyword } });
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares a subscript, which has been reported.
+    /// </summary>
+    private static bool DeclaresSubscript(StructSymbol type)
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.SubscriptKeyword } });
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct of the program that declares an
+    /// <c>operator</c> method, which has been reported.
+    /// </summary>
+    private static bool DeclaresOperators(TypeSymbol type)
+        => type is StructSymbol @struct && @struct.Declaration.Members.Any(static member => member switch
+        {
+            FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
+            ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
+            _ => false,
+        });
+
+    /// <summary>
+    /// Describes a member in the body of a struct that is not supported yet, what its modifiers are
+    /// on, and where that is reported, or returns <see langword="null"/> for one that is supported or
+    /// that the parser has reported.
+    /// </summary>
+    private static (ModifierTarget Target, TextSpan Span, string Description)? DescribeUnsupportedMember(SyntaxNode member) => member switch
     {
         ErrorNode => null,
-        FunctionDeclaration { TypeParameters: { } typeParameters } => (typeParameters.Span, "A generic method"),
+        FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
         FunctionDeclaration { Name.Value: "Equals" } method when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
-            => (method.Name.Span, "Overriding 'Equals'"),
+            => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration => null,
-        PropertyDeclaration => (member.Span, "A property in a struct body"),
-        InitializerDeclaration => (member.Span, "An 'init' in a struct"),
-        SubscriptDeclaration => (member.Span, "A subscript"),
-        _ => (member.Span, $"{Capitalize(member.DescriptionWithArticle)} in a struct"),
+        PropertyDeclaration => (ModifierTarget.Property, member.Span, "A property in a struct body"),
+        InitializerDeclaration => (ModifierTarget.Initializer, member.Span, "An 'init' in a struct"),
+        SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
+        _ => throw new UnreachableException($"The body of a struct has no {member.Description}."),
     };
 
     /// <summary>
-    /// Reports the modifiers of a struct, a constructor parameter or a method that it cannot have or
-    /// that do nothing yet. A declaration is <c>public</c> with and without that modifier until
-    /// there is visibility.
+    /// Reports the modifiers of a struct, a member or a constructor parameter that it cannot have
+    /// (rule 4.5.5) or that do nothing yet. A declaration is <c>public</c> with and without that
+    /// modifier until there is visibility.
     /// </summary>
-    private void CheckModifiers(ImmutableArray<Modifier> modifiers, bool isMethod = false)
+    /// <param name="modifiers">The modifiers.</param>
+    /// <param name="target">What they are on.</param>
+    /// <param name="listsTypes">Whether the struct lists types after a <c>:</c>.</param>
+    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, bool listsTypes)
     {
         foreach (var modifier in BindModifiers(modifiers))
         {
-            if (isMethod && modifier.Kind is (ModifierKind.Mutating or ModifierKind.Override))
-                continue;
-            if (modifier.Kind == ModifierKind.Mutating)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
-            else if (modifier.Kind != ModifierKind.Public)
-                ReportUnsupported(modifier.Span, $"The modifier '{_source.GetText(modifier.Span)}'");
+            var text = _source.GetText(modifier.Span);
+            switch (modifier.Kind, target)
+            {
+                case (ModifierKind.Public, not ModifierTarget.PlainParameter):
+                case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method):
+                case (ModifierKind.Const, ModifierTarget.Property):
+                // It may implement a member of an interface (rule 4.9), and the interface has been reported.
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when listsTypes:
+                    break;
+                case (ModifierKind.Mutating, ModifierTarget.Struct or ModifierTarget.PropertyParameter or ModifierTarget.PlainParameter):
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
+                    break;
+                case (ModifierKind.Protected, _):
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
+                    break;
+                case (ModifierKind.Private or ModifierKind.Internal, not ModifierTarget.PlainParameter):
+                    ReportUnsupported(modifier.Span, $"The modifier '{text}'");
+                    break;
+                case (ModifierKind.Local, ModifierTarget.Struct):
+                    ReportUnsupported(modifier.Span, "A 'local struct'");
+                    break;
+                case (ModifierKind.Operator or ModifierKind.Infix, ModifierTarget.Method):
+                    ReportUnsupported(modifier.Span, $"An '{text}' method");
+                    break;
+                default:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, target switch
+                    {
+                        ModifierTarget.Struct => "a struct",
+                        ModifierTarget.Method => "a method",
+                        // It applies to other properties.
+                        ModifierTarget.PropertyParameter when modifier.Kind == ModifierKind.Const => "a constructor parameter",
+                        ModifierTarget.Property or ModifierTarget.PropertyParameter => "a property",
+                        ModifierTarget.PlainParameter => "a constructor parameter without 'let' or 'var'",
+                        ModifierTarget.Initializer => "an 'init'",
+                        ModifierTarget.Subscript => "a subscript",
+                        _ => throw new UnreachableException($"Unexpected declaration '{target}'."),
+                    });
+                    break;
+            }
         }
     }
 
     /// <summary>
-    /// Finds the property of <paramref name="type"/> that is named <paramref name="name"/> at
-    /// <paramref name="span"/>, or reports that there is none that can be used.
+    /// The declarations of a struct that can have modifiers.
     /// </summary>
-    private PropertySymbol? FindProperty(StructSymbol type, string name, TextSpan span)
+    private enum ModifierTarget
+    {
+        /// <summary>The struct itself.</summary>
+        Struct,
+
+        /// <summary>A method.</summary>
+        Method,
+
+        /// <summary>A property in the body.</summary>
+        Property,
+
+        /// <summary>A constructor parameter with <c>let</c> or <c>var</c>, which is a property.</summary>
+        PropertyParameter,
+
+        /// <summary>A constructor parameter without <c>let</c> and <c>var</c>.</summary>
+        PlainParameter,
+
+        /// <summary>An <c>init</c>.</summary>
+        Initializer,
+
+        /// <summary>A subscript.</summary>
+        Subscript,
+    }
+
+    /// <summary>
+    /// Finds the property of <paramref name="type"/> that is named <paramref name="name"/> at
+    /// <paramref name="span"/>, or reports that there is none that can be used. It is used through
+    /// the type itself if <paramref name="isStatic"/>.
+    /// </summary>
+    private PropertySymbol? FindProperty(StructSymbol type, string name, TextSpan span, bool isStatic)
     {
         if (type.FindProperty(name) is { } property)
             return property;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
+        // A value may inherit it from an interface (rule 4.10.3), and the interface has been reported.
+        if (isStatic || !ListsTypes(type))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }
 
@@ -384,7 +571,7 @@ internal sealed partial class Binder
     {
         FunctionDeclaration function => function.Name.Value as string,
         PropertyDeclaration property => property.Name.Value as string,
-        ErrorNode error => error.Declaration?.NameText,
+        ErrorNode { Declaration: { IsType: false } declaration } => declaration.NameText,
         _ => null,
     };
 }

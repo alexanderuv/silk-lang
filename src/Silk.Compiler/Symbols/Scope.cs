@@ -51,7 +51,7 @@ internal abstract class Scope(Scope? parent = null)
     /// <paramref name="name"/>, which may differ from the type's own name (e.g. an alias).
     /// Returns false if a type of that name is already declared here.
     /// </summary>
-    protected bool TryDeclareType(string name, TypeSymbol type) => _types.TryAdd(name, type);
+    public bool TryDeclareType(string name, TypeSymbol type) => _types.TryAdd(name, type);
 
     /// <summary>
     /// Gets the value named <paramref name="name"/> in the innermost scope, starting from

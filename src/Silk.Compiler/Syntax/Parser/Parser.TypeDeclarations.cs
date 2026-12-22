@@ -67,7 +67,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(canDelegate: false);
+            delegationSpecifiers = ParseDelegationSpecifiers(ofStruct: true);
         }
 
         // Type constraints
@@ -80,7 +80,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers();
+            members = ParseTypeMembers(ofStruct: true);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -325,7 +325,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.CloseParen))
             return SeparatedList<PrimaryConstructorParameter>.Empty;
 
-        return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma, TokenKind.CloseParen);
+        return ParseSeparatedList(ParsePrimaryConstructorParameter, TokenKind.Comma);
     }
 
     /// <summary>
@@ -358,20 +358,23 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the base types after a <c>:</c>. Those of a class or object may delegate with
-    /// <c>by</c>, as <paramref name="canDelegate"/> says; those of a struct may not.
+    /// Parses the base types after a <c>:</c>. Those of a struct can only be interfaces, but
+    /// constructor arguments or a <c>by</c> on the line of the type are parsed, so that the binder
+    /// reports them and the rest of the struct is still checked. On a new line they start a statement.
     /// </summary>
-    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(bool canDelegate = true)
+    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(bool ofStruct = false)
     {
         return ParseSeparatedList(
-            () => ParseDelegationSpecifier(canDelegate),
+            () => ParseDelegationSpecifier(ofStruct),
             TokenKind.Comma,
             TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.EndOfFile);
     }
 
-    private DelegationSpecifier ParseDelegationSpecifier(bool canDelegate)
+    private DelegationSpecifier ParseDelegationSpecifier(bool ofStruct)
     {
         var type = ParseFullTypeSyntax();
+        if (ofStruct && IsAtStartOfLine())
+            return new InterfaceDelegation(type, null, null);
 
         // Check for constructor call: Type(args)
         if (Check(TokenKind.OpenParen))
@@ -385,7 +388,7 @@ internal sealed partial class Parser
         // Check for delegation: Type by expr, also with 'by' on a new line
         Token? byKeyword = null;
         Expression? delegateTarget = null;
-        if (canDelegate && Check(TokenKind.ByKeyword))
+        if (Check(TokenKind.ByKeyword))
         {
             byKeyword = Advance();
             delegateTarget = ParseConditionExpression();
@@ -396,16 +399,17 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
-    /// of tokens that starts no member is one error node with one diagnostic.
+    /// of tokens that starts no member is one error node with one diagnostic. The body of a
+    /// struct cannot have a <c>deinit</c>.
     /// </summary>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers()
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(bool ofStruct = false)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
 
         while (!IsAtBodyEnd)
         {
             members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(ParseTypeMember, RecoveryScope.TypeMember)
+                ? ParseDeclarationOrRecover(() => ParseTypeMember(ofStruct), RecoveryScope.TypeMember)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
 
@@ -415,7 +419,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a type member at a modifier or a member keyword.
     /// </summary>
-    private SyntaxNode ParseTypeMember()
+    private SyntaxNode ParseTypeMember(bool ofStruct)
     {
         var outer = EnterNested("type member");
         var modifiers = ParseModifiers();
@@ -425,7 +429,7 @@ internal sealed partial class Parser
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
             TokenKind.InitKeyword => ParseInitializerDeclaration(modifiers),
-            TokenKind.DeinitKeyword => ParseDeinitializerDeclaration(modifiers),
+            TokenKind.DeinitKeyword when !ofStruct => ParseDeinitializerDeclaration(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),

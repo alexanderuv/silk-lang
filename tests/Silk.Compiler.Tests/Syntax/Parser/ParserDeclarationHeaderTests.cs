@@ -94,14 +94,30 @@ public sealed class ParserDeclarationHeaderTests
         Assert.NotNull(type.OpenBrace);
     }
 
-    /// <summary>A struct has interfaces but does not delegate them.</summary>
+    /// <summary>
+    /// A struct can only list interfaces. What else is on the line of the type is parsed, for the
+    /// binder to report.
+    /// </summary>
     [Fact]
-    public void By_InAStructsHeader_IsAnError()
+    public void BaseTypesOfAStruct_AreParsedWithArgumentsAndBy_OnTheirLine()
     {
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("struct S(let x: I) : I by x")));
-        parser.Parse();
+        var type = Assert.IsType<StructDeclaration>(Assert.Single(Parse("struct S(let x: I) : I by x, B(1) { func F() { } }").Declarations));
 
-        Assert.Equal("Unexpected 'by'", Assert.Single(parser.Diagnostics).Message);
+        Assert.Collection(
+            type.DelegationSpecifiers,
+            static delegation => Assert.Equal(TokenKind.ByKeyword, Assert.IsType<InterfaceDelegation>(delegation).ByKeyword?.Kind),
+            static constructor => Assert.Single(Assert.IsType<ConstructorDelegation>(constructor).Arguments));
+        Assert.Single(type.Members);
+    }
+
+    [Theory]
+    [InlineData("by.x()")]
+    [InlineData("(1).ToString()")]
+    public void LineAfterTheBaseTypeOfAStruct_IsAStatement(string next)
+    {
+        var function = Assert.IsType<FunctionDeclaration>(Assert.Single(Parse($"func F() {{\nstruct S : I\n{next}\n}}").Declarations));
+
+        Assert.Equal(2, Assert.IsType<BlockFunctionBody>(function.Body).Block.Statements.Length);
     }
 
     [Theory]

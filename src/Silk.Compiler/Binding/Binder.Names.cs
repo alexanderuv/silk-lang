@@ -32,8 +32,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
     /// </summary>
-    private Meaning? FindTypeOrNamespace(string name)
-        => LookUpType(name)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
+    private Meaning? FindTypeOrNamespace(string name, Scope scope)
+        => LookUpType(name, scope)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
 
     /// <summary>
     /// Finds the public type <paramref name="name"/> nested in <paramref name="outer"/> or in a
@@ -41,7 +41,8 @@ internal sealed partial class Binder
     /// which comes first.
     /// </summary>
     private NamedType? FindNestedType(NamedType outer, string name)
-        => FindMember(outer, name) is var (declaring, member)
+        => IsFailedNestedType(outer, name) ? new NamedType(TypeSymbol.Error, null)
+            : FindMember(outer, name) is var (declaring, member)
             && member is { Kind: MetadataMemberKind.NestedType, IsPublic: true }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
@@ -151,7 +152,7 @@ internal sealed partial class Binder
         var value = context.Scope.LookupValue(name);
         if (syntax.TypeArguments is not null)
         {
-            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
+            if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
             {
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.UnexpectedTypeArguments,
@@ -175,7 +176,7 @@ internal sealed partial class Binder
             PropertySymbol property => property.Type,
             _ => null,
         };
-        var lookup = LookUpType(name);
+        var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
         if (valueType is not null
@@ -252,7 +253,7 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName);
             case NamedType type when FindNestedType(type, syntax.Name) is { } nested:
-                return !CheckTypeIsNotGeneric(syntax) ? null
+                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
@@ -303,9 +304,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
     /// <paramref name="undefined"/> says of a name, or that it is that of a type that is not public.
+    /// Nothing is reported in a struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
+        // The default value of a constructor parameter has no 'self' to use such a member of.
+        if (context is { EnclosingType: { } type, ConstructorDefaultOf: null } && ListsTypes(type))
+            return;
+
         if (IsInternalType(name))
             ReportInternalType(span, name);
         else
@@ -396,18 +402,24 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="syntax">The type.</param>
     /// <param name="names">The names, outermost first.</param>
-    private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names)
+    /// <param name="scope">The scope that the type is written in.</param>
+    private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
+        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
+
+        var lookup = LookUpType(parts[0], scope);
+        var (types, next) = FindTypeByName(parts, lookup);
+
+        // A declaration that failed has been reported.
+        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
+            return TypeSymbol.Error;
+
         if (names.Any(static name => name.TypeArguments is not null))
         {
             ReportUnsupported(syntax.Span, "A generic type");
             return TypeSymbol.Error;
         }
 
-        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
-
-        var lookup = LookUpType(parts[0]);
-        var (types, next) = FindTypeByName(parts, lookup);
         if (next < parts.Length)
         {
             // The first name may still mean several types, or one whose import failed.

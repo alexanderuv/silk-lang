@@ -99,12 +99,10 @@ public sealed class BinderStructTests
     [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
     [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
     [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
-    [InlineData("struct Box { struct F }", "1:14: A struct declaration in a struct")]
     [InlineData("struct Box(vararg V: Int)", "1:12: A 'vararg' parameter")]
     [InlineData("struct Box(private let V: Int)", "1:12: The modifier 'private'")]
     [InlineData("internal struct Box", "1:1: The modifier 'internal'")]
-    [InlineData("local struct Box", "1:1: The modifier 'local'")]
-    [InlineData("struct Box(let V: Box)", "1:16: A struct that contains itself")]
+    [InlineData("local struct Box", "1:1: A 'local struct'")]
     [InlineData("struct Box(let V: System.Text.Json.Utf8JsonReader)", "1:19: A 'ref struct' type")]
     public void FormThatIsNotYetSupported_IsReportedOnce(string declaration, string error)
         => AssertErrors($"{declaration}\nfunc F(b: Box) {{ }}\nfunc Main() {{ }}", $"SILK2015 {error} is not yet supported by the compiler");
@@ -140,8 +138,8 @@ public sealed class BinderStructTests
             struct Second(let C: First, let D: Int)
             func Main() { }
             """,
-            "SILK2015 2:30: A struct that contains itself is not yet supported by the compiler",
-            "SILK2015 3:19: A struct that contains itself is not yet supported by the compiler");
+            "SILK2108 2:30: Struct 'First' contains itself: First -> Second -> First; use a class for a recursive structure",
+            "SILK2108 3:19: Struct 'Second' contains itself: Second -> First -> Second; use a class for a recursive structure");
 
     [Fact]
     public void StructsInAndAroundACycle_AreReportedOnlyWhereTheyAreOnIt()
@@ -155,8 +153,51 @@ public sealed class BinderStructTests
             struct Leaf(let N: Int)
             func Main() { }
             """,
-            [.. new[] { "1:14", "2:14", "2:25", "3:14", "4:14", "5:14", "5:25" }
-                .Select(static position => $"SILK2015 {position}: A struct that contains itself is not yet supported by the compiler")]);
+            [.. new[]
+            {
+                "1:14: Struct 'A' contains itself: A -> B -> C -> A",
+                "2:14: Struct 'B' contains itself: B -> C -> A -> B",
+                "2:25: Struct 'B' contains itself: B -> C -> A -> B",
+                "3:14: Struct 'C' contains itself: C -> A -> B -> C",
+                "4:14: Struct 'D' contains itself: D -> E -> D",
+                "5:14: Struct 'E' contains itself: E -> D -> E",
+                "5:25: Struct 'E' contains itself: E -> E",
+            }.Select(static error => $"SILK2108 {error}; use a class for a recursive structure")]);
+
+    [Fact]
+    public void PathOfAStructThatContainsItself_IsTheShortest()
+        => AssertErrors(
+            """
+            struct A(let Long: B, let Short: C)
+            struct B(let Next: C)
+            struct C(let Next: B, let Back: A)
+            func Main() { }
+            """,
+            [.. new[]
+            {
+                "1:14: Struct 'A' contains itself: A -> B -> C -> A",
+                "1:27: Struct 'A' contains itself: A -> C -> A",
+                "2:14: Struct 'B' contains itself: B -> C -> B",
+                "3:14: Struct 'C' contains itself: C -> B -> C",
+                "3:27: Struct 'C' contains itself: C -> A -> C",
+            }.Select(static error => $"SILK2108 {error}; use a class for a recursive structure")]);
+
+    [Fact]
+    public void VarargParameterOfItsOwnStruct_IsNotACycle()
+        => AssertErrors(
+            "struct Tree(let Name: String, vararg let Children: Tree)\nfunc Main() { }",
+            "SILK2015 1:31: A 'vararg' parameter is not yet supported by the compiler");
+
+    [Fact]
+    public void SecondPropertyOfANameOnACycle_IsReportedOnlyAsADuplicate()
+        => AssertErrors(
+            "struct S(let X: S, let X: S)\nfunc Main() { }",
+            "SILK2003 1:24: A symbol named 'X' is already defined in this scope",
+            "SILK2108 1:14: Struct 'S' contains itself: S -> S; use a class for a recursive structure");
+
+    [Fact]
+    public void MethodOfAStruct_CanTakeAndReturnTheStruct()
+        => AssertNoDiagnostics("struct S(let X: Int) { func F(other: S = S(1)): S = other }\nfunc Main() { S(1).F().F(S(2)) }");
 
     [Fact]
     public void LongChainOfStructs_IsCheckedInLinearTime()

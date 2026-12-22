@@ -543,6 +543,11 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitSelfExpression(SelfExpression node)
     {
         Append("self");
+        if (node.Label.HasValue)
+        {
+            Append("@");
+            Append(node.Label.Value.Value?.ToString() ?? "");
+        }
 
         return null;
     }

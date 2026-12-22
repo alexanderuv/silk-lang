@@ -270,7 +270,12 @@ internal sealed partial class Parser
     private SelfExpression ParseSelfExpression()
     {
         var selfKeyword = Advance(); // self
-        return new SelfExpression(selfKeyword);
+        if (!Check(TokenKind.At))
+            return new SelfExpression(selfKeyword, null, null);
+
+        var atToken = Advance();
+        var label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
+        return new SelfExpression(selfKeyword, atToken, label);
     }
 
     private SuperExpression ParseSuperExpression()

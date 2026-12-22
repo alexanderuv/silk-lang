@@ -4,11 +4,11 @@ using Silk.Compiler.Lexer;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// The declaration an abandoned construct started, read from its tokens: the declaration
+/// The declaration or type member an abandoned construct started, read from its tokens: the declaration
 /// keyword after any modifiers, misplaced parameter modifiers included, and the name it
 /// declares if the parser got that far.
 /// </summary>
-/// <param name="Keyword">The declaration keyword, such as <c>func</c> or <c>let</c>.</param>
+/// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
 /// <param name="Name">The declared name, or <see langword="null"/> when no identifier follows the keyword.</param>
 internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name)
 {
@@ -25,7 +25,11 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
             i++;
         }
 
-        if (i == tokens.Length || !Parser.IsDeclarationKeyword(tokens[i].Kind))
+        if (i == tokens.Length)
+            return null;
+        if (tokens[i].Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
+            return new AbandonedDeclaration(tokens[i].Kind, null);
+        if (!Parser.IsDeclarationKeyword(tokens[i].Kind))
             return null;
 
         // An extension declares no name: the identifier after it is the type it extends.
@@ -35,6 +39,12 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
             : null;
         return new AbandonedDeclaration(keyword, name);
     }
+
+    /// <summary>
+    /// Gets whether the declaration declares a type.
+    /// </summary>
+    public bool IsType => Keyword is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword
+        or TokenKind.ObjectKeyword or TokenKind.EnumKeyword;
 
     /// <summary>
     /// Gets the declared name's text, or <see langword="null"/> when there is none.

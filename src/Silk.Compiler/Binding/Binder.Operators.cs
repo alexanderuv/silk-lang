@@ -18,10 +18,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that unary operator <paramref name="kind"/> cannot be applied to a value of
-    /// <paramref name="type"/>, which the operator table has none for.
+    /// <paramref name="type"/>, which the operator table has none for. A struct that declares
+    /// operators may have it, and they have been reported.
     /// </summary>
     private void ReportUnaryOperator(UnaryOperatorKind kind, TextSpan operatorSpan, TypeSymbol type)
     {
+        if (DeclaresOperators(type))
+            return;
+
         if (IsNativeInteger(type) && kind != UnaryOperatorKind.Not)
         {
             ReportUnsupported(operatorSpan, NativeIntegerOperator);

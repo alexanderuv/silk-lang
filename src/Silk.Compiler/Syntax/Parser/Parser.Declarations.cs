@@ -290,7 +290,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.CloseParen))
             return SeparatedList<Parameter>.Empty;
 
-        return ParseSeparatedList(ParseParameter, TokenKind.Comma, TokenKind.CloseParen);
+        return ParseSeparatedList(ParseParameter, TokenKind.Comma);
     }
 
     /// <summary>

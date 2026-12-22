@@ -1030,6 +1030,47 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
+        /// A property that makes the struct that declares it contain itself (rule 4.4.11).
+        /// Arguments: the struct, and the structs from it back to itself, joined with <c>-&gt;</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor StructContainsItself = new(
+            id: "SILK2108",
+            title: "Struct contains itself",
+            messageFormat: "Struct '{0}' contains itself: {1}; use a class for a recursive structure",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A modifier without a meaning on its declaration (rule 4.5.5). Arguments: the modifier, and
+        /// what it is on, such as <c>a struct</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ModifierDoesNotApply = new(
+            id: "SILK2109",
+            title: "Modifier does not apply",
+            messageFormat: "'{0}' does not apply to {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type declared in the body of a struct. Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor TypeInStruct = new(
+            id: "SILK2110",
+            title: "Type in a struct",
+            messageFormat: "A struct cannot contain the type '{0}'; only classes can have nested types",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Constructor arguments or a <c>by</c> after a type that a struct lists.</summary>
+        public static readonly DiagnosticDescriptor StructListsOnlyInterfaces = new(
+            id: "SILK2111",
+            title: "Struct with a base type",
+            messageFormat: "A struct can list only interfaces after ':'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>protected</c> on anything but a member of a class (rule 4.5.4).</summary>
+        public static readonly DiagnosticDescriptor ProtectedOutsideClass = new(
+            id: "SILK2112",
+            title: "'protected' outside a class",
+            messageFormat: "'protected' applies only to members of a class",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
         /// <c>self</c>, or a member called by its name alone, in the default value of a constructor
         /// parameter, where the object does not exist yet (rule 4.16.4). Argument: the parameter's name.
         /// </summary>

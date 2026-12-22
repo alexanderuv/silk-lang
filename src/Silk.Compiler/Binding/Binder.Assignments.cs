@@ -216,11 +216,11 @@ internal sealed partial class Binder
                 return BindPropertyTarget(identifier.Span, identifier, property, SelfAt(identifier, property.DeclaringType, context), context);
             case null or (FunctionSymbol and not MethodSymbol) when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
-            case null when FindTypeOrNamespace(identifier.Name) is { } meaning:
+            case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, identifier);
                 return null;
             case null:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);
                 return null;
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);
