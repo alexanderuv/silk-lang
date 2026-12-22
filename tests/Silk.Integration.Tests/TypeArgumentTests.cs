@@ -78,6 +78,7 @@ public sealed class TypeArgumentTests
     [InlineData("Nope<Int>.Foo()", "SILK2001 3:1: The name 'Nope' does not exist in the current context")]
     [InlineData("System.Nope<Int>()", "SILK2073 3:8: The namespace 'System' has no type named 'Nope'")]
     [InlineData("System.Text<Int>.StringBuilder()", "SILK2073 3:8: The namespace 'System' has no type named 'Text'")]
+    [InlineData("Lib.Concealed<Int>.Secret()", "SILK2073 3:5: The namespace 'Lib' has no type named 'Concealed'")]
     [InlineData("System<Int>.Guid()", "SILK2074 3:1: 'System' is a namespace and cannot be used as a value")]
     [InlineData("Math.Nope<Int>()", "SILK2065 3:6: The type 'Math' has no member named 'Nope'")]
     [InlineData("String.Trim<Int>()", "SILK2067 3:8: 'String.Trim' is not static; use it through a value of type 'String'")]
