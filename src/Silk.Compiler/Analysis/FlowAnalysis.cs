@@ -94,7 +94,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             {
                 var declaration = symbol.Declaration
                     ?? throw new UnreachableException($"Function '{symbol.Name}' has no declaration.");
-                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.Name, returnType.Name);
+                diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, declaration.Name.Span, symbol.DisplayName, returnType.Name);
             }
         }
 
@@ -329,6 +329,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <inheritdoc/>
     protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
+
+    /// <inheritdoc/>
+    protected internal override void VisitSelfExpression(BoundSelfExpression node) { }
 
     /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node) => VisitOptional(node.Receiver);

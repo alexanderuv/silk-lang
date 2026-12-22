@@ -18,35 +18,34 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Declares <paramref name="function"/> in the top-level scope, beside earlier overloads
-    /// of its name when their parameter types or modifiers differ. Reports and returns false
-    /// when the name is taken by an overload with the same ones. A built-in function's
+    /// Declares <paramref name="function"/> at the top level or as a member of its struct, beside
+    /// earlier overloads of its name when their parameter types or modifiers differ. Reports and
+    /// returns false when the name is taken by an overload with the same ones. A built-in function's
     /// name is free, since the built-in sits at an outer lookup level, and so is a type's,
     /// since types live in their own namespace.
     /// </summary>
     private bool TryDeclareFunction(FunctionSymbol function, FunctionDeclaration declaration)
     {
-        var existing = _topLevelScope.LookupLocalValueCandidates(function.Name);
-        if (existing.IsEmpty)
-            return _topLevelScope.TryDeclareValue(function);
-
-        foreach (var symbol in existing)
+        if (FindDuplicate(function) is not { } overload)
         {
-            var overload = (FunctionSymbol)symbol;
-            if (!HaveSameSignature(overload, function))
-                continue;
-
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.DuplicateOverload,
-                declaration.Name.Span,
-                notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
-                SignatureWithTypes(function));
-            return false;
+            ScopeOf(function).AddValueCandidate(function);
+            return true;
         }
 
-        _topLevelScope.AddValueCandidate(function);
-        return true;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.DuplicateOverload,
+            declaration.Name.Span,
+            notes: [new DiagnosticNote(DeclarationSpan(overload), $"Previous declaration of '{SignatureWithNames(overload, new TypeNames(TypesIn(overload)))}'")],
+            SignatureWithTypes(function));
+        return false;
     }
+
+    /// <summary>
+    /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
+    /// has the same name and signature.
+    /// </summary>
+    private FunctionSymbol? FindDuplicate(FunctionSymbol function)
+        => ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>().FirstOrDefault(other => HaveSameSignature(other, function));
 
     /// <summary>
     /// Gets whether two functions have the same CLR signature as far as overloading goes:
@@ -73,16 +72,22 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the program's top-level functions, if any, and then the built-ins.
+    /// first: the methods of the struct that the code is in, the program's top-level functions, and
+    /// then the built-ins, without the levels that have none.
     /// </summary>
     /// <remarks>
-    /// A local variable or parameter of the name is not a candidate, since no value can be
+    /// A local variable, parameter or property of the name is not a candidate, since no value can be
     /// called yet, so it hides no function: a level hides an outer one only through a
     /// candidate the call fits (see <see cref="ResolveOverload"/>).
     /// </remarks>
-    private List<FunctionLevel> LookupFunctionLevels(string name)
+    private List<FunctionLevel> LookupFunctionLevels(string name, BindingContext context)
     {
-        FunctionLevel[] levels = [new(LookupLevel.Program, FunctionsOf(_topLevelScope)), new(LookupLevel.BuiltIn, FunctionsOf(_globalScope))];
+        FunctionLevel[] levels =
+        [
+            new(LookupLevel.Member, context.SelfType is { } type ? FunctionsOf(_memberScopes[type]) : []),
+            new(LookupLevel.Program, FunctionsOf(_topLevelScope)),
+            new(LookupLevel.BuiltIn, FunctionsOf(_globalScope)),
+        ];
         return [.. levels.Where(static level => level.Functions.Any())];
 
         IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
@@ -606,6 +611,7 @@ internal sealed partial class Binder
         {
             MetadataFunction dotNet => dotNet.NameWith(typeNames.Of(dotNet.DeclaringType.SilkType)),
             ConstructorSymbol constructor => typeNames.Of(constructor.DeclaringType),
+            MethodSymbol method => $"{typeNames.Of(method.DeclaringType)}.{method.Name}",
             _ => function.DisplayName,
         };
 
@@ -613,7 +619,7 @@ internal sealed partial class Binder
     private static string SignatureWithTypes(FunctionSymbol function)
     {
         var typeNames = new TypeNames(TypesIn(function));
-        return $"{function.Name}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
+        return $"{NameOf(function, typeNames)}({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
     }
 
     /// <summary>
@@ -630,6 +636,7 @@ internal sealed partial class Binder
     {
         MetadataFunction dotNet => [dotNet.DeclaringType.SilkType],
         ConstructorSymbol constructor => [constructor.DeclaringType],
+        MethodSymbol method => [method.DeclaringType],
         _ => [],
     };
 

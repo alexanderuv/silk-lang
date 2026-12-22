@@ -151,10 +151,10 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(syntax))
+        if (isStatic && ReportTypeKeyword(syntax) || type.Type is StructSymbol declared && HasFailedMember(declared, syntax.Name))
             return null;
 
-        if (FindMember(type, syntax.Name) is (_, null))
+        if (HasMethod(type, syntax.Name))
         {
             var method = MethodsOf(type, syntax.Name).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
@@ -190,11 +190,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a name that leads to <paramref name="type"/> before a dot: its simple name, or its
-    /// full one where the simple name means a variable, another type or nothing.
+    /// full one where the simple name means a variable, parameter or property, another type or nothing.
     /// </summary>
     private string NameBeforeDot(NamedType type, BindingContext context)
     {
-        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol)
+        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol or PropertySymbol)
             && LookUpType(type.Name) is { Types: [var only] }
             && only.Type == type.Type;
         return isFoundByItsName ? type.Name : type.FullName;
@@ -267,7 +267,7 @@ internal sealed partial class Binder
         CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(callee))
+        if (isStatic && ReportTypeKeyword(callee) || type.Type is StructSymbol declared && HasFailedMember(declared, callee.Name))
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name);

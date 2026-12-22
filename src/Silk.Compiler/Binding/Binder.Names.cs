@@ -80,6 +80,9 @@ internal sealed partial class Binder
     /// </summary>
     private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name)
     {
+        if (type.Type is StructSymbol declared)
+            return [[.. declared.FindMethods(name)]];
+
         List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
         if (NumericConversion.Find(type.Type, name) is { } conversion)
             levels.Insert(0, [conversion]);
@@ -87,11 +90,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether the innermost public member <paramref name="name"/> of <paramref name="type"/> is a method.
+    /// </summary>
+    private static bool HasMethod(NamedType type, string name)
+        => type.Type is StructSymbol declared
+            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any()
+            : FindMember(type, name) is (_, null);
+
+    /// <summary>
     /// Gets whether <paramref name="type"/> has a public member <paramref name="name"/>.
     /// </summary>
     private static bool HasPublicMember(NamedType type, string name)
         => type.Type is StructSymbol declared
-            ? declared.FindProperty(name) is not null
+            ? declared.FindProperty(name) is not null || declared.FindMethods(name).Any()
             : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
 
     /// <summary>
@@ -130,7 +141,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
-    /// refers to: a variable or parameter, a type, or a namespace, in that order (rule 6.26.3).
+    /// refers to: a variable, parameter or property, a type, or a namespace, in that order (rule 6.26.3).
     /// The first that has the member, and it is public, is chosen, or, if none has it, the first
     /// there is, so that an error is about that one.
     /// </summary>
@@ -146,7 +157,12 @@ internal sealed partial class Binder
                     DiagnosticDescriptors.Binder.UnexpectedTypeArguments,
                     syntax.Identifier.Span,
                     name,
-                    value is ParameterSymbol ? "parameter" : "variable");
+                    value switch
+                    {
+                        ParameterSymbol => "parameter",
+                        PropertySymbol property => property.KindName,
+                        _ => "variable",
+                    });
             }
 
             return null;
@@ -156,6 +172,7 @@ internal sealed partial class Binder
         {
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
+            PropertySymbol property => property.Type,
             _ => null,
         };
         var lookup = LookUpType(name);

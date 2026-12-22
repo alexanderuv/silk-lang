@@ -14,6 +14,12 @@ namespace Silk.Compiler.Binding;
 internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, ImmutableStack<LoopTarget> Loops)
 {
     /// <summary>
+    /// Gets the struct that <c>self</c> is at this position, or <see langword="null"/> outside a
+    /// member of a type.
+    /// </summary>
+    public StructSymbol? SelfType => (Function as MethodSymbol)?.DeclaringType;
+
+    /// <summary>
     /// Gets the parameter whose default value this position is inside, or
     /// <see langword="null"/> in the body. A default is not part of the body: it cannot
     /// <c>return</c> from the function, and it sees only the parameters before its own.

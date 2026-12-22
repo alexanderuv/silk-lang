@@ -98,6 +98,8 @@ public sealed class LoweredTreeVisitorTests
 
         protected internal override void VisitParameterExpression(BoundParameterExpression node) { }
 
+        protected internal override void VisitSelfExpression(BoundSelfExpression node) { }
+
         protected internal override void VisitCallExpression(BoundCallExpression node) { }
 
         protected internal override void VisitUnaryExpression(BoundUnaryExpression node) { }

@@ -65,6 +65,9 @@ internal abstract class LoweredTreeVisitor
     /// <summary>Visits a reference to a parameter.</summary>
     protected internal abstract void VisitParameterExpression(BoundParameterExpression node);
 
+    /// <summary>Visits the struct that a method is called on.</summary>
+    protected internal abstract void VisitSelfExpression(BoundSelfExpression node);
+
     /// <summary>Visits a read of a .NET field or constant.</summary>
     protected internal abstract void VisitFieldExpression(BoundFieldExpression node);
 

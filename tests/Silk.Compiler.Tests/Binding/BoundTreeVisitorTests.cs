@@ -21,6 +21,9 @@ public sealed class BoundTreeVisitorTests
     /// which only the lowerer makes here.
     /// </summary>
     private const string EveryNodeProgram = """
+        struct Counter(let Count: Int) {
+            func Next(step: Int): Int = Count + step
+        }
         func Twice(n: Int): Int {
             return -(n * 2)
         }

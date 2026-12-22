@@ -132,8 +132,9 @@ internal sealed partial class Binder
             boundFunctions.Add(boundFunction);
 
             // Among overloads of Main, the first without parameters is the entry point;
-            // without one, the first Main is checked as the entry point and rejected.
-            if (symbol.Name == "Main" && (mainFunction is null || (mainFunction.Symbol.Parameters.Count > 0 && symbol.Parameters.Count == 0)))
+            // without one, the first Main is checked as the entry point and rejected. A method
+            // is never one.
+            if (symbol is { Name: "Main" } and not MethodSymbol && (mainFunction is null || (mainFunction.Symbol.Parameters.Count > 0 && symbol.Parameters.Count == 0)))
             {
                 mainFunction = boundFunction;
             }
@@ -169,23 +170,34 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
         }
 
+        var function = BindSignature(declaration, declaringType: null);
+        if (TryDeclareFunction(function, declaration))
+            _declaredFunctions.Add(function);
+    }
+
+    /// <summary>
+    /// Creates the symbol of a top-level function, or of a method of <paramref name="declaringType"/>,
+    /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
+    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead.
+    /// </summary>
+    private FunctionSymbol BindSignature(FunctionDeclaration declaration, StructSymbol? declaringType)
+    {
         var name = declaration.Name.Value as string ?? "";
+        var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
+        if (declaration.Body is null && !isAbstractMethod)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
+
         var parameters = BindParameters(declaration.Parameters);
 
         // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
         // without an annotation return Unit (rule 3.11).
-        var functionSymbol = declaration is { ReturnType: null, Body: ExpressionFunctionBody }
-            ? FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordReturnTypeCycle)
-            : new FunctionSymbol(
-                name: name,
-                parameters: parameters,
-                returnType: BindReturnType(declaration.ReturnType),
-                declaration: declaration);
+        if (declaration is { ReturnType: null, Body: ExpressionFunctionBody })
+            return FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordReturnTypeCycle, declaringType);
 
-        if (!TryDeclareFunction(functionSymbol, declaration))
-            return;
-
-        _declaredFunctions.Add(functionSymbol);
+        var returnType = BindReturnType(declaration.ReturnType);
+        return declaringType is null
+            ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
+            : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
     }
 
     /// <summary>
@@ -328,7 +340,7 @@ internal sealed partial class Binder
         var declaration = DeclarationOf(symbol);
         if (_nestingDepth + declaration.NestingDepth > Nesting.MaxDepth)
         {
-            _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.Name);
+            _programDiagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeInferenceTooDeep, declaration.Name.Span, symbol.DisplayName);
             return TypeSymbol.Error;
         }
 
@@ -408,7 +420,7 @@ internal sealed partial class Binder
                 : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred;
             _diagnostics.Report(descriptor, DeclarationOf(function).Name.Span,
                 [new DiagnosticNote(call.Syntax.Span, $"'{NameInCycle(function)}' calls '{NameInCycle(call.Callee)}' here")],
-                function.Name);
+                function.DisplayName);
         }
     }
 
@@ -417,7 +429,17 @@ internal sealed partial class Binder
     /// its signature with parameter types, such as <c>F(Int)</c>.
     /// </summary>
     private string NameInCycle(FunctionSymbol function)
-        => _topLevelScope.LookupLocalValueCandidates(function.Name).Length > 1 ? SignatureWithTypes(function) : function.Name;
+    {
+        var isOverloaded = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>().Skip(1).Any();
+        return isOverloaded ? SignatureWithTypes(function) : function.DisplayName;
+    }
+
+    /// <summary>
+    /// Gets the scope that <paramref name="function"/> is declared in, whose names its body sees:
+    /// that of the members of its struct, or the top level.
+    /// </summary>
+    private Scope ScopeOf(FunctionSymbol function)
+        => function is MethodSymbol method ? _memberScopes[method.DeclaringType] : _topLevelScope;
 
     /// <summary>
     /// Gets whether <paramref name="target"/> is <paramref name="start"/> or is called from
@@ -475,7 +497,7 @@ internal sealed partial class Binder
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
-        var scope = new FunctionScope(_topLevelScope);
+        var scope = new FunctionScope(ScopeOf(symbol));
         foreach (var parameter in symbol.Parameters)
             scope.TryDeclareValue(parameter);
         return scope;
@@ -502,7 +524,7 @@ internal sealed partial class Binder
             var value = BindConversion(bound, parameter.Type, () =>
             {
                 var (from, to) = TypeNames.Of(bound.Type, parameter.Type);
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, parameter.Name, symbol.Name, from, to);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueTypeMismatch, syntax.Span, parameter.Name, symbol.DisplayName, from, to);
             });
             defaults[i] = value;
         }
@@ -536,10 +558,11 @@ internal sealed partial class Binder
         else
         {
             // The body's top-level block shares the function scope with the parameters,
-            // so a local cannot shadow a parameter.
+            // so a local cannot shadow a parameter. A missing body has been reported, and what it
+            // would do is as unknown as what an abandoned statement does.
             body = declaration.Body is BlockFunctionBody blockBody
                 ? new BoundBlockStatement(blockBody.Block, BindStatements(blockBody.Block.Statements, context))
-                : new BoundBlockStatement(null, []);
+                : new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, isAbandonedStatement: true))]);
         }
 
         return body;
@@ -600,7 +623,7 @@ internal sealed partial class Binder
         // that body has no type to convert its value to.
         if (function.IsReturnTypeInferred)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred, syntax.Span, function.DisplayName);
             return new BoundErrorExpression(syntax);
         }
 
@@ -608,7 +631,7 @@ internal sealed partial class Binder
         {
             if (function.ReturnType != TypeSymbol.Unit && function.ReturnType != TypeSymbol.Error)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.Name, function.ReturnType.Name);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingReturnValue, syntax.Span, function.DisplayName, function.ReturnType.Name);
             }
 
             return new BoundReturnExpression(syntax, null);
@@ -744,6 +767,7 @@ internal sealed partial class Binder
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
+        SelfExpression self => BindSelfExpression(self, context),
         CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
         MemberAccessExpression member => CheckNotNull(BindMemberAccessExpression(member, context), use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
@@ -1017,6 +1041,13 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
+            case PropertySymbol property:
+                return ReadMember(syntax, property, new BoundSelfExpression(syntax, property.DeclaringType));
+            case MethodSymbol method:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
+                return new BoundErrorExpression(syntax);
+            case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
+                return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
@@ -1039,7 +1070,10 @@ internal sealed partial class Binder
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        var functions = LookupFunctionLevels(name);
+        if (context.SelfType is { } self && ReportUnknownMethod(self, name, nameSpan, syntax.Arguments.Count))
+            return new BoundErrorExpression(syntax);
+
+        var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
@@ -1058,8 +1092,8 @@ internal sealed partial class Binder
                 : new BoundErrorExpression(syntax);
         }
 
-        // Nothing that can be called has the name. A variable or parameter of it cannot be
-        // called; one whose type failed to bind has already been reported.
+        // Nothing that can be called has the name. A variable, parameter or property of it cannot
+        // be called; one whose type failed to bind has already been reported.
         switch (value)
         {
             case VariableSymbol variable when variable.Type != TypeSymbol.Error:
@@ -1068,7 +1102,12 @@ internal sealed partial class Binder
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
-            case VariableSymbol or ParameterSymbol:
+            case PropertySymbol property when property.Type != TypeSymbol.Error:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, property.Type.Name);
+                break;
+            case VariableSymbol or ParameterSymbol or PropertySymbol:
+                break;
+            case null when ReportNameOfNoMember(name, nameSpan, context):
                 break;
             case null when HasNamespace(name):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
@@ -1108,6 +1147,10 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
+
+        // A method called by its name alone runs on the struct that the code around it is in.
+        if (call.Function is MethodSymbol { DeclaringType: var self })
+            receiver ??= new BoundSelfExpression(syntax.Callee, self);
 
         ReportUsageNotices(call.Function, name);
         return new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);

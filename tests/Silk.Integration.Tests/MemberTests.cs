@@ -413,7 +413,7 @@ public sealed class MemberTests
     [InlineData("Print(Fields.Buffer().Values)", "SILK2069 2:23: 'Buffer.Values' cannot be used from Silk because it uses a pointer")]
     [InlineData("Library.Changed = 1", "SILK2068 2:9: 'Library.Changed' needs events, which is not yet supported by the compiler")]
     [InlineData("Print(System.Collections.Generic.Comparer.Default)", "SILK2068 2:43: 'Comparer.Default' needs generic types, which is not yet supported by the compiler")]
-    [InlineData("self = 1", "SILK2005 2:1: A 'self' expression is not yet supported by the compiler")]
+    [InlineData("self = 1", "SILK2101 2:1: 'self' can be used only in a member of a type")]
     [InlineData("Print(\"abc\"?[0])", "SILK2005 2:7: An index access is not yet supported by the compiler")]
     [InlineData("Traced()?[0] = 1", "SILK2005 2:1: An index access is not yet supported by the compiler")]
     [InlineData("Print(\"abc\"?.Length)", "SILK2005 2:7: A member access is not yet supported by the compiler")]

@@ -70,6 +70,29 @@ internal static class BinderTestHelper
         return diagnostic;
     }
 
+    /// <summary>
+    /// Asserts that <paramref name="source"/> has exactly the errors <paramref name="expected"/>, in
+    /// any order, each written <c>id line:column: message</c>, followed by its notes on lines of their own.
+    /// </summary>
+    public static void AssertErrors(string source, params string[] expected)
+    {
+        var (_, diagnostics, text) = Analyze(source);
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
+        Assert.Equal(expected.Order(StringComparer.Ordinal), diagnostics
+            .Select(diagnostic => string.Join('\n',
+            [
+                $"{diagnostic.Descriptor.Id} {PositionOf(diagnostic.Span.Start)}: {diagnostic.Message}",
+                .. diagnostic.Notes.Select(note => $"{PositionOf(note.Span.Start)}: {note.Message}"),
+            ]))
+            .Order(StringComparer.Ordinal));
+
+        string PositionOf(int offset)
+        {
+            var (line, column) = text.GetLineAndColumn(offset);
+            return $"{line}:{column}";
+        }
+    }
+
     public static BoundProgram AssertNoDiagnostics(string source)
     {
         var (program, diagnostics, _) = Analyze(source);

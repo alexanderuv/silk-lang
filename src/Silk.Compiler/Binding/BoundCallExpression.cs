@@ -126,7 +126,7 @@ internal sealed class BoundCallExpression(
 
         return function switch
         {
-            AccessorSymbol => ReceiverPassing.Address,
+            AccessorSymbol or MethodSymbol => ReceiverPassing.Address,
             MetadataMethod { DeclaringType.IsValueType: true } => ReceiverPassing.Address,
             MetadataMethod { IsVirtual: true } => ReceiverPassing.ConstrainedAddress,
             MetadataMethod => ReceiverPassing.Boxed,

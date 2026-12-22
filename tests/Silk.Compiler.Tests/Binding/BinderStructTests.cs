@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Silk.Compiler.Binding;
-using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -93,7 +92,12 @@ public sealed class BinderStructTests
     [Theory]
     [InlineData("struct Box<T>(let V: T)", "1:11: A generic struct")]
     [InlineData("struct Box : IDisposable", "1:14: An interface on a struct")]
-    [InlineData("struct Box { func F() { } }", "1:14: A method in a struct")]
+    [InlineData("struct Box { func F<T>(x: T): T = x }", "1:20: A generic method")]
+    [InlineData("struct Box { mutating func F() { } }", "1:14: A 'mutating' method")]
+    [InlineData("struct Box { private func F() { } }", "1:14: The modifier 'private'")]
+    [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]
+    [InlineData("struct Box { func F(n: ref Int) { } }", "1:24: A 'ref' parameter")]
+    [InlineData("struct Box { func ToString(): String = \"\" }", "1:19: A method named 'ToString' in a struct")]
     [InlineData("struct Box { let F: Int = 1 }", "1:14: A property in a struct body")]
     [InlineData("struct Box { init(a: Int) { } }", "1:14: An 'init' in a struct")]
     [InlineData("struct Box { subscript(i: Int): Int { get = i } }", "1:14: A subscript")]
@@ -113,15 +117,21 @@ public sealed class BinderStructTests
         => AssertErrors(
             """
             struct Box {
-                func F() { }
+                func F<T>(x: T) { }
                 let P: Int = 1
+                func Use(): Int {
+                    F(1)
+                    P = P + self.P
+                    P()
+                    return P
+                }
             }
             func Main() {
-                Box().F()
+                Box().F(1)
                 Print(Box().P)
             }
             """,
-            "SILK2015 2:5: A method in a struct is not yet supported by the compiler",
+            "SILK2015 2:11: A generic method is not yet supported by the compiler",
             "SILK2015 3:5: A property in a struct body is not yet supported by the compiler");
 
     [Fact]
@@ -254,27 +264,4 @@ public sealed class BinderStructTests
     [Fact]
     public void UnassignedStruct_CannotBeRead()
         => AssertErrors("struct S(let X: Int)\nfunc Main() { let s: S\nPrint(s.X) }", "SILK2030 3:7: Variable 's' must be assigned before it is used");
-
-    /// <summary>
-    /// Asserts that <paramref name="source"/> has exactly the errors <paramref name="expected"/>, in
-    /// any order, each written <c>id line:column: message</c>, followed by its notes on lines of their own.
-    /// </summary>
-    private static void AssertErrors(string source, params string[] expected)
-    {
-        var (_, diagnostics, text) = Analyze(source);
-        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity));
-        Assert.Equal(expected.Order(StringComparer.Ordinal), diagnostics
-            .Select(diagnostic => string.Join('\n',
-            [
-                $"{diagnostic.Descriptor.Id} {PositionOf(diagnostic.Span.Start)}: {diagnostic.Message}",
-                .. diagnostic.Notes.Select(note => $"{PositionOf(note.Span.Start)}: {note.Message}"),
-            ]))
-            .Order(StringComparer.Ordinal));
-
-        string PositionOf(int offset)
-        {
-            var (line, column) = text.GetLineAndColumn(offset);
-            return $"{line}:{column}";
-        }
-    }
 }

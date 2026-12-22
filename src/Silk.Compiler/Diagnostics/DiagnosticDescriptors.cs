@@ -963,6 +963,47 @@ internal static class DiagnosticDescriptors
             title: "Type named 'Program'",
             messageFormat: "A type cannot be named 'Program', which is the .NET class that holds top-level functions",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use, in a member, of a parameter of the primary constructor that is no property (rule
+        /// 4.4.9). Argument: the parameter's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorParameterUsedInMember = new(
+            id: "SILK2100",
+            title: "Constructor parameter used in a member",
+            messageFormat: "'{0}' is only a constructor parameter; declare it with 'let' or 'var' to use it in members",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>self</c> in a top-level function.</summary>
+        public static readonly DiagnosticDescriptor SelfOutsideMember = new(
+            id: "SILK2101",
+            title: "'self' outside a member",
+            messageFormat: "'self' can be used only in a member of a type",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A member with the name of its type (rule 4.4.7). Argument: the type's name.</summary>
+        public static readonly DiagnosticDescriptor MemberNamedLikeItsType = new(
+            id: "SILK2102",
+            title: "Member with the name of its type",
+            messageFormat: "A member cannot have the name of its type, '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A method with the .NET name and parameters of a generated accessor (rule 4.4.7).
+        /// Arguments: the method's name and the property's name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MethodClashesWithAccessor = new(
+            id: "SILK2103",
+            title: "Method with the signature of an accessor",
+            messageFormat: "Method '{0}' has the same signature as an accessor of property '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A function or method without a body (rule 4.15.2). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor MissingBody = new(
+            id: "SILK2104",
+            title: "Missing body",
+            messageFormat: "'{0}' must have a body",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

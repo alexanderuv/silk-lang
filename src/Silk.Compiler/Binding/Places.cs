@@ -122,6 +122,7 @@ internal static class Places
     {
         BoundVariableExpression variable => new BoundVariableExpression(variable.Syntax, variable.Variable),
         BoundParameterExpression parameter => new BoundParameterExpression(parameter.Syntax, parameter.Parameter),
+        BoundSelfExpression { Type: StructSymbol type } self => new BoundSelfExpression(self.Syntax, type),
         BoundFieldExpression field => new BoundFieldExpression(field.Syntax, field.Field, field.Receiver is { } receiver ? Copy(receiver) : null),
         BoundElementExpression element => new BoundElementExpression(element.Syntax, Copy(element.Array), Copy(element.Index)),
         BoundLiteralExpression literal => new BoundLiteralExpression(literal.Syntax, literal.Value),

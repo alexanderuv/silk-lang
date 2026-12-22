@@ -6,8 +6,9 @@ namespace Silk.Compiler.Symbols;
 
 /// <summary>
 /// Represents a function in the symbol table: one declared in the program or built in, or, as
-/// a <see cref="References.MetadataMethod"/>, a .NET method. The primary constructor of a struct and the
-/// accessors of its properties are a <see cref="ConstructorSymbol"/> and <see cref="AccessorSymbol"/>s.
+/// a <see cref="References.MetadataMethod"/>, a .NET method. The primary constructor of a struct, its
+/// methods and the accessors of its properties are a <see cref="ConstructorSymbol"/>,
+/// <see cref="MethodSymbol"/>s and <see cref="AccessorSymbol"/>s.
 /// </summary>
 internal class FunctionSymbol(
     string name,
@@ -53,7 +54,7 @@ internal class FunctionSymbol(
     /// Gets whether the return type is inferred from an expression body because the
     /// declaration has no return type annotation (spec 3.6).
     /// </summary>
-    public bool IsReturnTypeInferred { get; private init; }
+    public bool IsReturnTypeInferred { get; private set; }
 
     /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the
@@ -64,18 +65,23 @@ internal class FunctionSymbol(
     /// <param name="declaration">The declaration, whose expression body gives the return type.</param>
     /// <param name="inferReturnType">Binds the function's body and returns its type; called once.</param>
     /// <param name="recordCycle">Records a cycle: a read of the return type while it is being inferred.</param>
+    /// <param name="declaringType">The struct whose method it is, or <see langword="null"/> for a top-level function.</param>
     public static FunctionSymbol WithInferredReturnType(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
         FunctionDeclaration declaration,
         Func<FunctionSymbol, TypeSymbol> inferReturnType,
-        Action<FunctionSymbol> recordCycle)
-        => new(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
-        {
-            IsReturnTypeInferred = true,
-            _returnType = null,
-            _inference = new(inferReturnType, recordCycle),
-        };
+        Action<FunctionSymbol> recordCycle,
+        StructSymbol? declaringType = null)
+    {
+        var function = declaringType is null
+            ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
+            : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration);
+        function.IsReturnTypeInferred = true;
+        function._returnType = null;
+        function._inference = new(inferReturnType, recordCycle);
+        return function;
+    }
 
     private TypeSymbol InferReturnType()
     {

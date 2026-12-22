@@ -111,6 +111,60 @@ public sealed class EmitterStructTests
             ILReader.Instructions("struct S(let A: Int)\nfunc F(s: S = S(1)): Int = s.A\nfunc Main() { F() }"),
             "ldloca.s 0", "initobj S", "ldloc.0", "ldc.i4.1", "call F$default");
 
+    private const string Methods = """
+        struct S(let A: Int) {
+            func Add(n: Int): Int = A + n
+            func Pad(n: Int, by: Int = A, text: String = "a"): Int = Add(by)
+            func Me(): S = self
+        }
+        func Main() { S(1).Pad(2) }
+        """;
+
+    [Fact]
+    public void Method_IsAnInstanceMethodOfTheStruct_FollowedByItsStub() => Inspect(Methods, static reader =>
+        Assert.Equal(
+            [
+                ("Add", MethodAttributes.Public | MethodAttributes.HideBySig, "", "n"),
+                ("Pad", MethodAttributes.Public | MethodAttributes.HideBySig, "", "n, by, text"),
+                ("Pad$default", MethodAttributes.Public | MethodAttributes.HideBySig, "CompilerGeneratedAttribute", "n, by, text, $mask0"),
+                ("Me", MethodAttributes.Public | MethodAttributes.HideBySig, "", ""),
+            ],
+            FindType(reader, "S").GetMethods().Skip(2).Select(reader.GetMethodDefinition).Select(method => (
+                reader.GetString(method.Name),
+                method.Attributes,
+                AttributesOf(reader, method.GetCustomAttributes()),
+                string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name)))))));
+
+    [Fact]
+    public void Method_UsesItsStructThroughArgumentZero_AndItsParametersAfterIt()
+        => Assert.Equal(["ldarg.0", "call get_A", "ldarg.1", "add", "ret"], ILReader.Instructions(Methods, "Add"));
+
+    [Fact]
+    public void Self_AsAValue_IsACopy()
+        => Assert.Equal(["ldarg.0", "ldobj S", "ret"], ILReader.Instructions(Methods, "Me"));
+
+    [Fact]
+    public void StubOfAMethod_ComputesDefaultsFromTheStruct_ThenCallsTheMethodOnIt()
+        => Assert.Equal(
+            [
+                "ldarg.s 4", "ldc.i4.2", "and", "brfalse label", "ldarg.0", "call get_A", "starg.s 2",
+                "ldarg.s 4", "ldc.i4.4", "and", "brfalse label", "ldstr \"a\"", "starg.s 3",
+                "ldarg.0", "ldarg.1", "ldarg.2", "ldarg.3", "call Pad", "ret",
+            ],
+            ILReader.Instructions(Methods, "Pad$default"));
+
+    [Fact]
+    public void CallOmittingADefault_PassesTheReceiverToTheStub()
+        => ILReader.AssertContainsRun(
+            ILReader.Instructions(Methods),
+            "stloc.0", "ldloca.s 0", "ldc.i4.2", "ldc.i4.0", "ldnull", "ldc.i4.6", "call Pad$default");
+
+    [Fact]
+    public void AddressOfAParameterOfAMethod_CountsTheStruct()
+        => ILReader.AssertContainsRun(
+            ILReader.Instructions("struct S(let A: Int) { func F(n: Int, o: S): Int = o.A }\nfunc Main() { }", "F"),
+            "ldarga.s 2", "call get_A");
+
     private static void Inspect(string source, Action<MetadataReader> inspect)
     {
         using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));

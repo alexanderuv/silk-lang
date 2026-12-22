@@ -137,7 +137,7 @@ internal sealed partial class Binder
     /// <param name="bound">The operand once it is bound.</param>
     private static string? DescribeNonVariable(Expression operand, BoundExpression bound) => operand switch
     {
-        IdentifierExpression => null,
+        IdentifierExpression => bound is BoundCallExpression ? "a property" : null,
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",
         IndexExpression => bound is BoundElementExpression ? null : "a subscript",
         CallExpression => "the result of a call",
