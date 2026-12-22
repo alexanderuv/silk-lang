@@ -44,6 +44,7 @@ internal sealed partial class Binder
     private void DeclareTypeNames(IEnumerable<SyntaxNode> declarations, Dictionary<string, TypeSymbol> types, ClassSymbol? declaringType)
     {
         Scope enclosing = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
+        var memberPositions = declaringType is null ? [] : PositionsOfMembers(declaringType);
         HashSet<(string Name, int Arity)> seen = [];
         foreach (var syntax in declarations)
         {
@@ -79,7 +80,8 @@ internal sealed partial class Binder
                 type = TypeSymbol.Error;
             }
 
-            var isDuplicate = !seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0));
+            var isDuplicate = !seen.Add((name, declaration.TypeParameters?.Parameters.Count ?? 0))
+                || memberPositions.TryGetValue(name, out var member) && member < declaration.Name.Span.Start;
             CheckTypeName(declared, isDuplicate);
             if (declared is ClassSymbol outer)
             {
@@ -108,7 +110,7 @@ internal sealed partial class Binder
         Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
         DeclareTypeNames(type.Declaration.Members, types, type);
 
-        var memberNames = NamesOfMembers(type.Declaration).Select(static name => name.Value).ToHashSet();
+        var memberNames = NamesOfMembers(type.Declaration).ToHashSet(StringComparer.Ordinal);
         foreach (var name in type.NestedTypes.Select(static nested => nested.Name).Distinct())
         {
             var isMember = memberNames.Contains(name);
@@ -127,13 +129,14 @@ internal sealed partial class Binder
     /// (rules 4.3.6, 4.4.7 and 4.9.4).
     /// </summary>
     /// <param name="type">The type.</param>
-    /// <param name="isDuplicate">Whether an earlier type has the same name and number of type parameters.</param>
+    /// <param name="isDuplicate">
+    /// Whether an earlier type has the same name and number of type parameters, or an earlier property
+    /// or method the same name.
+    /// </param>
     private void CheckTypeName(DeclaredTypeSymbol type, bool isDuplicate)
     {
         var (name, span) = (type.Name, type.Declaration.Name.Span);
-        if (isDuplicate
-            || type.DeclaringType is { Declaration: var enclosing }
-            && NamesOfMembers(enclosing).Any(member => member.Value is string other && other == name && member.Span.Start < span.Start))
+        if (isDuplicate)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, name);
         }
@@ -153,29 +156,50 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names that the properties and methods of <paramref name="declaration"/> have, in source
-    /// order, without the members that the parser abandoned.
+    /// Gets where <paramref name="type"/> first declares each name of a property or method that is
+    /// supported. The others have been reported, and it does not matter which names they take.
     /// </summary>
-    private static IEnumerable<Token> NamesOfMembers(ClassOrStructDeclaration declaration)
+    private static Dictionary<string, int> PositionsOfMembers(ClassSymbol type)
+    {
+        Dictionary<string, int> positions = new(StringComparer.Ordinal);
+        foreach (var parameter in type.Declaration.PrimaryConstructor?.Parameters ?? [])
+        {
+            if (parameter.IsProperty)
+                Add(parameter.Name);
+        }
+
+        foreach (var member in type.Declaration.Members)
+        {
+            if (member is PropertyDeclaration property)
+                Add(property.Name);
+            else if (member is FunctionDeclaration method && DescribeUnsupportedMember(method, type) is null)
+                Add(method.Name);
+        }
+
+        return positions;
+
+        void Add(Token name) => positions.TryAdd(name.Value as string ?? "", name.Span.Start);
+    }
+
+    /// <summary>
+    /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
+    /// that have been reported.
+    /// </summary>
+    private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration)
         => (declaration.PrimaryConstructor?.Parameters ?? [])
             .Where(static parameter => parameter.IsProperty)
-            .Select(static parameter => parameter.Name)
-            .Concat(declaration.Members
-                .Select(static Token? (member) => member switch
-                {
-                    FunctionDeclaration method => method.Name,
-                    PropertyDeclaration property => property.Name,
-                    _ => null,
-                })
-                .OfType<Token>());
+            .Select(static parameter => parameter.Name.Value as string)
+            .Concat(declaration.Members.Select(NameOf))
+            .OfType<string>();
 
     /// <summary>
     /// Gets whether the body of <paramref name="type"/> declares a class or struct with the name
     /// <paramref name="member"/>, that of a property or method, before it.
     /// </summary>
     private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol type)
-        => type is ClassSymbol { NestedTypes: var nested }
-            && nested.Any(other => other.Declaration.Name.Span.Start < member.Span.Start && other.Name == member.Value as string);
+        => type is ClassSymbol @class
+            && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
+            && nested.Start < member.Span.Start;
 
     /// <summary>
     /// Declares in <paramref name="scope"/>, that of a struct or of a block, the types among

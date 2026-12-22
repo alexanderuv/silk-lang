@@ -311,6 +311,29 @@ public sealed class BinderStructTests
             {first}
             """);
 
+    [Theory]
+    [InlineData("func P(a: Int): Int = 1\nfunc P(b: Int): Int = 2\nclass P(let A: Int)", "2:6", "3:7", "1:6: Previous declaration of 'P(a: Int)'")]
+    [InlineData("func P(a: Int): Int = 1\nclass P(let A: Int)\nfunc P(b: Int): Int = 2", "2:7", "3:6", "1:6: Previous declaration of 'P(a: Int)'")]
+    [InlineData("class P(let A: Int)\nfunc P(a: Int): Int = 1\nfunc P(b: Int): Int = 2", "2:6", "3:6", "1:7: Constructor 'P(A: Int)'")]
+    public void EachLaterDuplicate_IsReportedAtItsDeclaration(string declarations, string second, string third, string first)
+        => AssertErrors(
+            $"{declarations}\nfunc Main() {{ P(1) }}",
+            $"SILK2054 {second}: Function 'P(Int)' is already declared; overloads must differ in parameter types\n{first}",
+            $"SILK2054 {third}: Function 'P(Int)' is already declared; overloads must differ in parameter types\n{first}");
+
+    [Fact]
+    public void FunctionBeforeTheConstructorThatDuplicatesIt_IsStillBound_AndItsUsesReportNothing()
+        => AssertErrors(
+            """
+            func P(a: Int): Int = ""
+            class P(let A: Int)
+            func P(): Int = 1
+            func Main() { let n: Int = P(1); let p: P = P(1); P(true ? 1 : 2) + 1; P(A: 1).A; P() + 1; P(1, 2) }
+            """,
+            "SILK2009 1:23: Cannot convert type 'String' to 'Int'",
+            "SILK2054 2:7: Function 'P(Int)' is already declared; overloads must differ in parameter types\n1:6: Previous declaration of 'P(a: Int)'",
+            "SILK2055 4:92: No overload of 'P' accepts these arguments\n1:6: Candidate: P(a: Int)\n3:6: Candidate: P()\n2:7: Candidate: P(A: Int)");
+
     [Fact]
     public void FunctionWithoutParameters_IsADuplicateOfAnImplicitConstructor()
         => AssertErrors(

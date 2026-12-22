@@ -267,6 +267,27 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 11:25: Cannot convert type 'String' to 'Int'",
             ]
         },
+        // Two members of a class with one name are reported at the second, and so are the names that no member can have.
+        {
+            "errors/class-taken-names.silk",
+            [
+                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'Owner' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 5:9: A symbol named 'Limit' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 6:10: A symbol named 'Balance' is already defined in this scope",
+                $"{Binder.DuplicateSymbol.Id} 8:9: A symbol named 'Close' is already defined in this scope",
+                $"{Binder.DuplicateOverload.Id} 10:10: Function 'Account.Add(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.MethodClashesWithAccessor.Id} 12:10: Method 'get_Limit' has the same signature as an accessor of property 'Limit'",
+                $"{Binder.MethodClashesWithAccessor.Id} 13:10: Method 'set_Limit' has the same signature as an accessor of property 'Limit'",
+                $"{Binder.MemberNamedLikeItsType.Id} 14:10: A member cannot have the name of its type, 'Account'",
+                $"{Binder.PropertyNamedLikeCommonMember.Id} 15:9: A property cannot be named 'ToString', because every class has a member with that name",
+                $"{Binder.DuplicateSymbol.Id} 16:11: A symbol named 'Limit' is already defined in this scope",
+                $"{Binder.MemberNamedLikeItsType.Id} 18:17: A member cannot have the name of its type, 'Entry'",
+                $"{Binder.PropertyNamedLikeCommonMember.Id} 18:33: A property cannot be named 'GetHashCode', because every class has a member with that name",
+                $"{Binder.DuplicateOverload.Id} 21:6: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.DuplicateOverload.Id} 22:7: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
+            ]
+        },
         // The other members of a class with a form that comes later are still checked. Uses of the form report nothing,
         // except those of the members that an extension block would add.
         {

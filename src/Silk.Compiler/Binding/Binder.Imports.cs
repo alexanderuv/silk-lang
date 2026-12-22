@@ -123,7 +123,26 @@ internal sealed partial class Binder
         while (known > 0 && (type = FindTypeToImport(names.AsSpan(..known))?.Any) is null && !HasNamespace(string.Join('.', names[..known])))
             known--;
 
-        if (type is not null)
+        if (type?.Type is DeclaredTypeSymbol declared)
+        {
+            // Its members are not bound yet.
+            if (declared.FindMethods(names[known]).Any() || NamesOfMembers(declared.Declaration).Contains(names[known]))
+            {
+                if (known == names.Length - 1)
+                {
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ImportOfMember, parts[known].Span, import.Name.FullName, type.Name);
+                    return;
+                }
+
+                known++;
+            }
+            else if (declared is ClassSymbol && ListsTypes(declared))
+            {
+                // The class may inherit the type from one that is reported.
+                return;
+            }
+        }
+        else if (type is not null)
         {
             var member = FindMember(type, names[known]);
             if (member?.Member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false } hidden)

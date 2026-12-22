@@ -156,6 +156,7 @@ public sealed class BinderNestedTypeTests
     [InlineData("Make(\"\")", "Bool")]
     [InlineData("Item(1)", "Item")]
     [InlineData("Item(\"\")", "Bool")]
+    [InlineData("Shared(1)", "Int8")]
     [InlineData("Own(1)", "Own")]
     [InlineData("Own(\"\")", "Bool")]
     [InlineData("Print(1)", "Int8")]
@@ -172,10 +173,12 @@ public sealed class BinderNestedTypeTests
             class Outer {
                 class Item(let N: Int)
                 class Own(let Text: String)
+                class Shared(let N: Int)
                 class Inner {
                     class Own(let N: Int)
                     func Make(value: Int): Int8 = 1
                     func Print(value: Int): Int8 = 1
+                    func Shared(value: Int): Int8 = 1
                     func Call() = {{call}}
                 }
             }
@@ -232,12 +235,22 @@ public sealed class BinderNestedTypeTests
             "SILK2003 2:8: A symbol named 'X' is already defined in this scope");
 
     [Theory]
-    [InlineData("class C", "SILK2102 2:7: A member cannot have the name of its type, 'C'")]
-    [InlineData("struct C(let N: Int)", "SILK2102 2:8: A member cannot have the name of its type, 'C'")]
-    [InlineData("class ToString", "SILK2129 2:7: 'ToString' would hide the inherited method 'Any.ToString'")]
-    [InlineData("struct Finalize", "SILK2129 2:8: 'Finalize' would hide the inherited method 'Any.Finalize'")]
-    public void NameThatNoNestedTypeCanHave_IsAnError(string type, string error)
-        => AssertErrors($"class C {{\n{type}\nfunc F(): C = C() }}\nfunc Main() {{ C().ToString(); C().F() }}", error);
+    [InlineData("class", "C", "SILK2102 2:7: A member cannot have the name of its type, 'C'")]
+    [InlineData("struct", "C", "SILK2102 2:8: A member cannot have the name of its type, 'C'")]
+    [InlineData("class", "ToString", "SILK2129 2:7: 'ToString' would hide the inherited method 'Any.ToString'")]
+    [InlineData("struct", "Finalize", "SILK2129 2:8: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    public void NameThatNoNestedTypeCanHave_IsAnError_AndNotAtItsUses(string keyword, string name, string error)
+        => AssertErrors(
+            $"class C {{\n{keyword} {name}(let N: Int)\nfunc F(): C = C() }}\nfunc Main() {{ C().ToString(); C().F(); C.{name}(\"\"); C.{name}.N }}", error);
+
+    [Theory]
+    [InlineData("class X\nfunc X<T>(a: T) { }", "3:7: A generic method")]
+    [InlineData("func X<T>(a: T) { }\nclass X", "2:7: A generic method")]
+    [InlineData("class X\ninterface X", "3:1: A nested interface")]
+    public void NameOfANestedTypeAndAMemberThatIsNotYetSupported_ReportsNothingMore(string members, string error)
+        => AssertErrors(
+            $"class C {{\n{members}\nfunc F(x: X) {{ X(1, 2) }} }}\nfunc Main() {{ C().X(1); C.X(1).Y }}",
+            $"SILK2015 {error} is not yet supported by the compiler");
 
     [Fact]
     public void NamesThatOnlyTypesFurtherOutHave_AreFree()
@@ -286,6 +299,35 @@ public sealed class BinderNestedTypeTests
             """,
             "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
             "SILK2015 6:29: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void ErrorThatAnInheritedTypeMayExplain_IsNotReported()
+        => AssertErrors(
+            """
+            namespace N
+            import N.D.Node
+            import N.D.Node.Deep as Down
+            class Base { class Node { class Deep } }
+            class D(let Size: Int) : Base() {
+                struct S { func F(n: Node, d: Down) { Help(1) } }
+                class B : Base() { func F(): Int = Size }
+            }
+            func Help(text: String) { }
+            func Main() { let n: Node = D.Node(); Node(1); Down(1) }
+            """,
+            "SILK2015 5:26: A base type of a class is not yet supported by the compiler",
+            "SILK2015 7:15: A base type of a class is not yet supported by the compiler");
+
+    [Fact]
+    public void UnknownTypeInANamespace_IsReportedInAClassWithABaseClassToo()
+        => AssertErrors(
+            "class Base\nclass C : Base() { func F(s: System.Txt.StringBuilder) { } }\nfunc Main() { }",
+            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2014 2:30: The type 'System.Txt.StringBuilder' could not be found");
+
+    [Fact]
+    public void ParameterOfASetter_CanNameANestedType()
+        => AssertNoDiagnostics("class C {\nclass P\nvar V: P = P()\nset(v: P) { field = v } }\nfunc Main() { C().V = C.P() }");
 
     [Fact]
     public void TypeThatNoClassInherits_IsReported()
@@ -341,6 +383,25 @@ public sealed class BinderNestedTypeTests
             "SILK2079 4:16: Cannot import 'N.Outer.Missing': 'N.Outer.Missing' does not exist",
             "SILK2015 7:1: A nested interface is not yet supported by the compiler",
             "SILK2009 9:46: Cannot convert type 'Inner' to 'Deep'");
+
+    [Theory]
+    [InlineData("N.D.P", "2:12", "D")]
+    [InlineData("N.D.Body", "2:12", "D")]
+    [InlineData("N.D.F", "2:12", "D")]
+    [InlineData("N.D.ToString", "2:12", "D")]
+    [InlineData("N.D.Inner.Q", "2:18", "Inner")]
+    public void ImportOfAMemberThatIsNoType_IsAnError(string name, string position, string type)
+        => AssertErrors(
+            $"namespace N\nimport {name}\nclass D(let P: Int) : Base() {{\nlet Body: Int = 1\nfunc F() {{ }}\nclass Inner(let Q: Int) }}\nclass Base\nfunc Main() {{ }}",
+            $"SILK2080 {position}: Cannot import '{name}': it is a member of the type '{type}', and only types and namespaces can be imported",
+            "SILK2015 3:23: A base type of a class is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("N.D.P.Q", "2:14: Cannot import 'N.D.P.Q': 'N.D.P.Q' does not exist")]
+    [InlineData("N.D.X", "2:12: Cannot import 'N.D.X': 'N.D.X' does not exist")]
+    [InlineData("N.D.X.Y", "2:12: Cannot import 'N.D.X.Y': 'N.D.X' does not exist")]
+    public void ImportOfWhatAClassDoesNotHave_IsAnErrorAtTheFirstUnknownName(string name, string error)
+        => AssertErrors($"namespace N\nimport {name}\nclass D(let P: Int)\nfunc Main() {{ }}", $"SILK2079 {error}");
 
     [Fact]
     public void NestedTypeWithASyntaxError_LeavesTheOthersBound()

@@ -17,6 +17,7 @@ internal sealed class ClassSymbol(
     : DeclaredTypeSymbol(@namespace, declaringType, name, declaration, methodsOfAny)
 {
     private readonly List<DeclaredTypeSymbol> _nestedTypes = [];
+    private readonly Dictionary<string, DeclaredTypeSymbol> _firstNestedTypes = new(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     public override string KindName => "class";
@@ -27,7 +28,16 @@ internal sealed class ClassSymbol(
     public IReadOnlyList<DeclaredTypeSymbol> NestedTypes => _nestedTypes;
 
     /// <summary>
+    /// Finds the first of <see cref="NestedTypes"/> that is named <paramref name="name"/>.
+    /// </summary>
+    public DeclaredTypeSymbol? FindNestedType(string name) => _firstNestedTypes.GetValueOrDefault(name);
+
+    /// <summary>
     /// Adds <paramref name="type"/>, which the body declares, to the nested types.
     /// </summary>
-    public void AddNestedType(DeclaredTypeSymbol type) => _nestedTypes.Add(type);
+    public void AddNestedType(DeclaredTypeSymbol type)
+    {
+        _nestedTypes.Add(type);
+        _firstNestedTypes.TryAdd(type.Name, type);
+    }
 }

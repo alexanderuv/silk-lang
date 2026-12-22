@@ -1364,7 +1364,7 @@ internal sealed partial class Binder
                     hider.DeclaringType.SilkName,
                     hider.MemberName);
             }
-            else if (!resolution.FollowsFromErrors)
+            else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
                 ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
 
             return null;
