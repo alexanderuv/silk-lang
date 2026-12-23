@@ -486,10 +486,24 @@ public sealed class BinderClassTests
     [InlineData("let init = 1")]
     [InlineData("func F( { self.init(1) }")]
     [InlineData("let B Int = 1 { init(a: Int) { } }")]
+    [InlineData("func F() self.init(1)")]
+    [InlineData("self.init(1)")]
+    [InlineData("let B: Int = self?.init(1) 2")]
     public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
         => Assert.Same(
             DiagnosticDescriptors.Binder.PropertyNotInitialized,
             Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ }}").Diagnostics).Descriptor);
+
+    [Theory]
+    [InlineData(": self.init(1) { }")]
+    [InlineData(": self.init(x: Int) { }")]
+    [InlineData("=> self.init(1)")]
+    [InlineData("= self.init(1)")]
+    public void ConstructorThatDelegatesInItsHeader_LeavesItsUsesUnreported(string delegation)
+    {
+        AssertOnlySyntaxErrors($"class C(let X: Int) {{\ninit(s: String){delegation}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
+        AssertOnlySyntaxErrors($"struct C(let X: Int) {{\ninit(s: String)\n{delegation}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
+    }
 
     [Fact]
     public void DeclarationAtTheErrorOfABrokenOne_StillDeclaresItsName()

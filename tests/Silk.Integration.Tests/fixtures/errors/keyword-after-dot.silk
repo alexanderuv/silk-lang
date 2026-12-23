@@ -1,0 +1,21 @@
+class A(let X: Int) {
+    init(s: String): self.init(1) { }
+    init(b: Bool) => self.init(2)
+    init(d: Double): self.init(x: Int) { }
+    let Y: Int = "y"
+    self.init(3)
+}
+class B {
+    let Z: Int
+    func Create(): Int self.init(1)
+}
+func F() a.class C
+func G() a?.let D
+func H() self.func(1)
+func Main() {
+    Print(A("a").X + A(true).X + A(1.5).X)
+    F()
+    G()
+    H()
+    let q: Int = "q"
+}

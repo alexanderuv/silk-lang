@@ -390,15 +390,15 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsInBrokenDeclaration"/>).
+    /// is not at a keyword used as a name (<see cref="IsInBrokenDeclaration"/>, <see cref="IsMemberName"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsInBrokenDeclaration(),
-        _ => (IsAtTopLevelDeclarationStart() && !IsInBrokenDeclaration()) || IsAtDirectiveStart(start),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsMemberName(Peek(-1), Current) && !IsInBrokenDeclaration(),
+        _ => (IsAtTopLevelDeclarationStart() && !IsMemberName(Peek(-1), Current) && !IsInBrokenDeclaration()) || IsAtDirectiveStart(start),
     };
 
     /// <summary>

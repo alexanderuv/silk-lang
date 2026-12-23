@@ -1048,6 +1048,23 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 31:14: Expected '(', got 'subscript'",
             ]
         },
+        // A keyword after '.' is a member name, and starts no declaration. The members after it are bound.
+        {
+            "errors/keyword-after-dot.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 2:20: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 3:19: Expected '{{', got '='",
+                $"{Parser.ExpectedToken.Id} 4:20: Expected '{{', got ':'",
+                $"{Binder.TypeMismatch.Id} 5:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
+                $"{Binder.PropertyNotInitialized.Id} 9:9: Property 'Z' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:24: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 12:10: Unexpected 'a'",
+                $"{Parser.UnexpectedToken.Id} 13:10: Unexpected 'a'",
+                $"{Parser.UnexpectedToken.Id} 14:10: Unexpected 'self'",
+                $"{Binder.TypeMismatch.Id} 20:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.
