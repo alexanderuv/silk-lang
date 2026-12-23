@@ -181,8 +181,8 @@ internal sealed partial class Parser
     /// member's own when the member opened no body, the rest of the file closes more braces than are open
     /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
     /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
-    /// they belong to statements. An accessor after the <c>}</c> belongs to the same broken property, and may
-    /// lack its <c>{</c> too.
+    /// they belong to statements. Text after the <c>}</c> on its line that starts no member belongs to the same
+    /// broken member, and so does an accessor after that of a property, which may lack its <c>{</c> too.
     /// </summary>
     private ErrorNode TakeCloseBraces(ErrorNode member, int start, int? typeIndentation)
     {
@@ -202,7 +202,8 @@ internal sealed partial class Parser
         {
             _memberCloseBraces.Add(_position);
             Advance();
-            if (declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor())
+            if ((!IsAtStartOfLine() && !IsAtBodyEnd && !IsAtMemberStart())
+                || (declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor()))
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
 
@@ -222,12 +223,12 @@ internal sealed partial class Parser
                 && (Peek(1).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation));
 
     /// <summary>
-    /// The indentation of the type that starts at <paramref name="first"/> and whose first member is at the
+    /// The indentation of the type that has <paramref name="keyword"/> and whose first member is at the
     /// current token, or <see langword="null"/> when that member starts a line that is indented no deeper,
     /// so that the lines show nothing.
     /// </summary>
-    private int? IndentationOfType(Token first)
-        => IndentationOf(first) is var type && IsAtStartOfLine() && IndentationOf(Current) <= type ? null : type;
+    private int? IndentationOfType(Token keyword)
+        => IndentationOf(keyword) is var type && IsAtStartOfLine() && IndentationOf(Current) <= type ? null : type;
 
     /// <summary>
     /// The number of spaces and tabs that the line of <paramref name="token"/> starts with. A tab counts as

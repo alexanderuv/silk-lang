@@ -41,7 +41,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(modifiers, classKeyword);
+            members = ParseTypeMembers(classKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -80,7 +80,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(modifiers, structKeyword);
+            members = ParseTypeMembers(structKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -119,7 +119,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(modifiers, interfaceKeyword);
+            members = ParseTypeMembers(interfaceKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -149,7 +149,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(modifiers, objectKeyword);
+            members = ParseTypeMembers(objectKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -180,7 +180,7 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = ParseTypeMembers(modifiers, extensionKeyword);
+        var members = ParseTypeMembers(extensionKeyword);
         var closeBrace = ExpectCloseBrace();
 
         return new ExtensionDeclaration(
@@ -466,12 +466,11 @@ internal sealed partial class Parser
     /// of a class or object can have an extension block, and that of an interface or extension
     /// block cannot have an <c>object</c>. The binder reports one in a struct, as every other type there.
     /// </summary>
-    /// <param name="modifiers">The modifiers of the declaration that the body belongs to.</param>
-    /// <param name="keyword">The keyword of that declaration, or of the <c>object</c> expression.</param>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers(ImmutableArray<Modifier> modifiers, Token keyword)
+    /// <param name="keyword">The keyword of the declaration or expression that the body belongs to.</param>
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(Token keyword)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
-        var indentation = IndentationOfType(modifiers is [var first, ..] ? first.Token : keyword);
+        var indentation = IndentationOfType(keyword);
 
         while (!IsAtBodyEnd)
         {
