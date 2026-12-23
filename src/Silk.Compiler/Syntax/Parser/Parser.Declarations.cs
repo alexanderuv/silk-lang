@@ -29,6 +29,8 @@ internal sealed partial class Parser
         while (!IsAtEnd)
         {
             var start = _position;
+            _topLevelStart = start;
+            _memberCloseBraces.Clear();
             var keyword = Current.Span;
             SyntaxNode node;
             switch (Current.Kind)

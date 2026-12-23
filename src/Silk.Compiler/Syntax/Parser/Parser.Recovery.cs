@@ -64,6 +64,27 @@ internal sealed partial class Parser
     private int _bareReturnEnd = -1;
 
     /// <summary>
+    /// The position of the last token that an error was reported at because a <c>{</c> was due there.
+    /// </summary>
+    private int _missingOpenBrace = -1;
+
+    /// <summary>
+    /// The position that the top-level declaration being parsed started at, where no braces are open.
+    /// </summary>
+    private int _topLevelStart;
+
+    /// <summary>
+    /// The positions of each <c>}</c> since <see cref="_topLevelStart"/> that was taken into a broken member
+    /// whose <c>{</c> is missing (<see cref="TakeCloseBraces"/>). They close nothing else.
+    /// </summary>
+    private readonly HashSet<int> _memberCloseBraces = [];
+
+    /// <summary>
+    /// The braces of the file, counted when the first broken member ends at a <c>}</c>.
+    /// </summary>
+    private BraceBalance? _braceBalance;
+
+    /// <summary>
     /// Reports <paramref name="descriptor"/> at the current token and returns the exception
     /// that abandons the statement or declaration around it. Call sites throw it.
     /// </summary>
@@ -152,6 +173,77 @@ internal sealed partial class Parser
         SkipAbandoned(start, scope);
         var span = SpanFrom(start);
         return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
+    }
+
+    /// <summary>
+    /// Takes the <c>}</c> at the current token into <paramref name="member"/>, a broken member that started
+    /// at token <paramref name="start"/>, when it closes the body that the member has no <c>{</c> for
+    /// (<see cref="IsCloseBraceOfMember"/>). An accessor after it belongs to the same broken property, and
+    /// may lack its <c>{</c> too. The type body around the member was opened at token <paramref name="openBrace"/>.
+    /// </summary>
+    private ErrorNode TakeCloseBraces(ErrorNode member, int start, int openBrace)
+    {
+        var end = _position;
+        while (IsCloseBraceOfMember(member, start, openBrace))
+        {
+            _memberCloseBraces.Add(_position);
+            Advance();
+            if (member.Declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor())
+                SkipAbandoned(_position, RecoveryScope.TypeMember);
+        }
+
+        return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start));
+    }
+
+    /// <summary>
+    /// Whether the current token is a <c>}</c> that belongs to <paramref name="member"/> and not to the type
+    /// around it. It does when the member opened no body, the rest of the file closes more braces than are
+    /// open here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>).
+    /// Braces are no body in a member that an error found without its <c>{</c>, or in text that starts no
+    /// member: there they belong to statements.
+    /// </summary>
+    private bool IsCloseBraceOfMember(ErrorNode member, int start, int openBrace)
+    {
+        if (!Check(TokenKind.CloseBrace))
+            return false;
+
+        var opensBody = member.Declaration is not null && _missingOpenBrace < start
+            && member.SkippedTokens.Any(static token => token.Kind == TokenKind.OpenBrace);
+        return !opensBody
+            && (_braceBalance ??= new BraceBalance(_tokens)).ClosesMoreThanIsOpen(_position, _topLevelStart, _memberCloseBraces.Count)
+            && !IsLinedUpWithType(start, openBrace);
+    }
+
+    /// <summary>
+    /// Whether the lines show that the <c>}</c> at the current token closes the type body opened at token
+    /// <paramref name="openBrace"/>, and not the member started at token <paramref name="start"/>. The extra
+    /// <c>}</c> of the file is then a later one. They do when the <c>}</c> starts a line that is indented no
+    /// deeper than the type, or when the line after it is: only a <c>}</c> there may still close the type
+    /// itself. Members that are not indented show nothing.
+    /// </summary>
+    private bool IsLinedUpWithType(int start, int openBrace)
+    {
+        var type = IndentationAt(openBrace);
+        if (IndentationAt(start) <= type && LineAt(start) != LineAt(openBrace))
+            return false;
+
+        if (IsAtStartOfLine() && IndentationAt(_position) <= type)
+            return true;
+
+        var next = _position + 1;
+        return IsAtStartOfLine(1) && IndentationAt(next) < (_tokens[next].Kind == TokenKind.CloseBrace ? type : type + 1);
+
+        int LineAt(int token) => _lexer.Source.GetLineAndColumn(_tokens[token].Span.Start).Line;
+    }
+
+    /// <summary>
+    /// The number of spaces and tabs that the line of token <paramref name="token"/> starts with.
+    /// </summary>
+    private int IndentationAt(int token)
+    {
+        var position = _tokens[token].Span.Start;
+        var line = _lexer.Source.Text.AsSpan(position - _lexer.Source.GetLineAndColumn(position).Column + 1);
+        return line.IndexOfAnyExcept(' ', '\t') is var length and >= 0 ? length : line.Length;
     }
 
     /// <summary>
@@ -248,6 +340,8 @@ internal sealed partial class Parser
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
+            if (_memberCloseBraces.Contains(i))
+                continue;
             if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
                     or TokenKind.StringStart or TokenKind.StringEnd
                     or TokenKind.InterpolationStart or TokenKind.InterpolationEnd)
@@ -601,6 +695,58 @@ internal sealed partial class Parser
                 while (popped != kind);
             }
         }
+    }
+
+    /// <summary>
+    /// How the braces of a file balance from each token on. It is counted once, so that the time stays linear.
+    /// Those in an interpolation are left out: the interpolation ends at the first <c>}</c> that closes
+    /// nothing in it, so none there is an extra one.
+    /// </summary>
+    private sealed class BraceBalance
+    {
+        // The number of braces open before each token, below zero after an extra '}'.
+        private readonly int[] _open;
+
+        // The lowest number open after each token or a later one. In an interpolation it is never below another.
+        private readonly int[] _lowest;
+
+        public BraceBalance(List<Token> tokens)
+        {
+            _open = new int[tokens.Count + 1];
+            _lowest = new int[tokens.Count];
+            var interpolations = 0;
+            for (var i = 0; i < tokens.Count; i++)
+            {
+                var kind = tokens[i].Kind;
+                if (kind == TokenKind.InterpolationStart)
+                    interpolations++;
+                else if (kind == TokenKind.InterpolationEnd)
+                    interpolations--;
+
+                _lowest[i] = interpolations > 0 ? int.MaxValue : int.MinValue;
+                _open[i + 1] = _open[i] + (interpolations > 0 ? 0 : kind switch
+                {
+                    TokenKind.OpenBrace => 1,
+                    TokenKind.CloseBrace => -1,
+                    _ => 0,
+                });
+            }
+
+            var lowest = int.MaxValue;
+            for (var i = tokens.Count - 1; i >= 0; i--)
+            {
+                lowest = Math.Min(lowest, _open[i + 1]);
+                _lowest[i] = Math.Max(_lowest[i], lowest);
+            }
+        }
+
+        /// <summary>
+        /// Whether the file closes more braces from token <paramref name="position"/> on than are open there.
+        /// None are open at token <paramref name="topLevelStart"/>, and <paramref name="memberCloseBraces"/>
+        /// of the <c>}</c> since then belong to members that opened none.
+        /// </summary>
+        public bool ClosesMoreThanIsOpen(int position, int topLevelStart, int memberCloseBraces)
+            => _lowest[position] < _open[topLevelStart] - memberCloseBraces;
     }
 
     private static TokenKind? CloserOf(TokenKind kind) => kind switch

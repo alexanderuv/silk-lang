@@ -470,12 +470,17 @@ internal sealed partial class Parser
     private ImmutableArray<SyntaxNode> ParseTypeMembers(TokenKind owner)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
+        var openBrace = _position - 1;
 
         while (!IsAtBodyEnd)
         {
-            AddDeclaration(members, IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
+            var start = _position;
+            var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(owner), RecoveryScope.TypeMember)
-                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration), RecoveryScope.TypeMember);
+                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
+            if (member is ErrorNode broken)
+                member = TakeCloseBraces(broken, start, openBrace);
+            AddDeclaration(members, member, RecoveryScope.TypeMember);
         }
 
         return members.ToImmutable();
