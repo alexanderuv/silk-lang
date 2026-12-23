@@ -196,7 +196,7 @@ internal sealed partial class Binder
     /// Gets whether the body of <paramref name="type"/> declares a class or struct with the name
     /// <paramref name="member"/>, that of a property or method, before it.
     /// </summary>
-    private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol type)
+    private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol? type)
         => type is ClassSymbol @class
             && @class.FindNestedType(member.Value as string ?? "") is { Declaration.Name.Span: var nested }
             && nested.Start < member.Span.Start;
@@ -258,7 +258,7 @@ internal sealed partial class Binder
             var property = new PropertySymbol(
                 type, parameter.Name, parameter.Type, syntax.IsVar, Visibility.Of(syntax.Modifiers, type), syntax.Name.Span);
             properties.Add(property);
-            CheckPropertyName(property);
+            CheckPropertyName(property, type);
 
             // A second one of the name has been reported with the parameters.
             scope.TryDeclareValue(property);
@@ -390,22 +390,9 @@ internal sealed partial class Binder
 
         var isNameFree = false;
         if (IsNameOfEarlierType(declaration.Name, type))
-        {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
-        }
-        else if (type.FindProperty(method.Name) is { } sameName)
-        {
-            // It is the second of the two that is reported, once for all methods before the property.
-            isNameFree = span.Start < sameName.DeclaredAt.Start;
-            if (!isNameFree)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, method.Name);
-            else if (!OverloadsOf(method).Any())
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, method.Name);
-        }
-        else if (FindPropertyWithAccessor(type, method) is { } property)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MethodClashesWithAccessor, span, method.Name, property.Name);
         else
-            isNameFree = true;
+            isNameFree = IsNameFree(method, span);
 
         // After one of these errors it can still be called, so that its uses report nothing more,
         // and that it is also like an earlier method is not reported.
@@ -423,6 +410,33 @@ internal sealed partial class Binder
         }
 
         type.AddMethod(method, replaced);
+    }
+
+    /// <summary>
+    /// Checks that no property beside <paramref name="function"/>, a method or a top-level function that is
+    /// named at <paramref name="span"/> and not declared yet, has its name or an accessor with its .NET
+    /// name and parameters, or reports it (rules 4.4.7 and 4.22.7). The properties are declared before the
+    /// functions, wherever they are in the source.
+    /// </summary>
+    /// <returns>Whether the function can have the name. If not, it is reported itself; a property after it is reported instead.</returns>
+    private bool IsNameFree(FunctionSymbol function, TextSpan span)
+    {
+        if (FindDeclaredProperty(function.EnclosingType, function.Name) is { } sameName)
+        {
+            // It is the second of the two that is reported, once for all functions before the property.
+            var isFirst = span.Start < sameName.DeclaredAt.Start;
+            if (!isFirst)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
+            else if (!ScopeOf(function).LookupLocalValueCandidates(function.Name).Any(static value => value is FunctionSymbol))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, function.Name);
+            return isFirst;
+        }
+
+        if (FindPropertyWithAccessor(function) is not { } property)
+            return true;
+
+        ReportAccessorClash(function, property);
+        return false;
     }
 
     /// <summary>
@@ -548,38 +562,46 @@ internal sealed partial class Binder
                 parameter => parameter.Type == method.DeclaringType && parameter is { IsVararg: false, ReferenceKind: ReferenceKind.None });
 
     /// <summary>
-    /// Finds the property of <paramref name="type"/> that has an accessor with the .NET name and
-    /// parameters of <paramref name="method"/>. A setter whose type is not inferred yet is compared
+    /// Finds the property beside <paramref name="function"/>, a method or a top-level function, that has an
+    /// accessor with its .NET name and parameters. A setter whose type is not inferred yet is compared
     /// later, by <see cref="ReportSetterClashes"/>.
     /// </summary>
-    private PropertySymbol? FindPropertyWithAccessor(DeclaredTypeSymbol type, MethodSymbol method)
+    private PropertySymbol? FindPropertyWithAccessor(FunctionSymbol function)
     {
-        if (method.Name is not ['g' or 's', 'e', 't', '_', .. var name] || type.FindProperty(name) is not { } property)
+        if (function.Name is not ['g' or 's', 'e', 't', '_', .. var name] || FindDeclaredProperty(function.EnclosingType, name) is not { } property)
             return null;
-        if (method.Name[0] == 'g')
-            return method.Parameters.Count == 0 ? property : null;
+        if (function.Name[0] == 'g')
+            return function.Parameters.Count == 0 ? property : null;
         if (!property.HasSetter)
             return null;
         if (property.IsTypeKnown)
-            return property.Setter is { } setter && HaveSameSignature(setter, method) ? property : null;
+            return property.Setter is { } setter && HaveSameSignature(setter, function) ? property : null;
 
-        _possibleSetterClashes.Add((method, property));
+        _possibleSetterClashes.Add((function, property));
         return null;
     }
 
     /// <summary>
-    /// Reports the methods that have the .NET name and parameters of the setter of a property whose
-    /// type is inferred.
+    /// Reports the methods and functions that have the .NET name and parameters of the setter of a property
+    /// whose type is inferred.
     /// </summary>
     private void ReportSetterClashes()
     {
-        foreach (var (method, property) in _possibleSetterClashes)
+        foreach (var (function, property) in _possibleSetterClashes)
         {
             _ = property.Type;
-            if (property.Setter is { } setter && HaveSameSignature(setter, method))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MethodClashesWithAccessor, DeclarationOf(method).Name.Span, method.Name, property.Name);
+            if (property.Setter is { } setter && HaveSameSignature(setter, function))
+                ReportAccessorClash(function, property);
         }
     }
+
+    private void ReportAccessorClash(FunctionSymbol function, PropertySymbol property)
+        => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.MethodClashesWithAccessor,
+            DeclarationOf(function).Name.Span,
+            function is MethodSymbol ? "Method" : "Function",
+            function.Name,
+            property.Name);
 
     /// <summary>
     /// Gets whether every type of the kind of <paramref name="type"/> has a generated or inherited
@@ -768,13 +790,16 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Reports the modifiers of a type, a member or a constructor parameter that it cannot have
-    /// (rule 4.5.5) or that do nothing yet.
+    /// Reports the modifiers of a type, a member, a constructor parameter or a top-level property that it
+    /// cannot have (rule 4.5.5) or that do nothing yet.
     /// </summary>
     /// <param name="modifiers">The modifiers.</param>
     /// <param name="target">What they are on.</param>
-    /// <param name="type">The type, or the one whose member or constructor parameter it is.</param>
-    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol type)
+    /// <param name="type">
+    /// The type, or the one whose member or constructor parameter it is, or <see langword="null"/> for a
+    /// property at the top level and its accessors.
+    /// </param>
+    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type)
     {
         var isInClass = type is ClassSymbol;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
@@ -784,20 +809,20 @@ internal sealed partial class Binder
             var text = _source.GetText(modifier.Span);
             switch (modifier.Kind, target)
             {
-                case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type.DeclaringType is null : !isInClass:
+                case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type?.DeclaringType is null : !isInClass:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
                 // How visible a setter may be also depends on the property (see CheckSetterVisibility).
                 case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
-                case (ModifierKind.Mutating, ModifierTarget.Setter) when !isInClass:
+                case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when !isInClass && ListsTypes(type):
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol && ListsTypes(type):
                 // It is the default (rules 4.7 and 4.8).
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
-                case (ModifierKind.Mutating, _) when isInClass:
+                case (ModifierKind.Mutating, _) when type is not StructSymbol:
                 case (ModifierKind.Mutating, ModifierTarget.Type or ModifierTarget.PropertyParameter or ModifierTarget.PlainParameter):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
@@ -816,7 +841,7 @@ internal sealed partial class Binder
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, target switch
                     {
-                        ModifierTarget.Type => $"a {type.KindName}",
+                        ModifierTarget.Type => $"a {type?.KindName}",
                         ModifierTarget.Method => "a method",
                         // It applies to other properties.
                         ModifierTarget.PropertyParameter when modifier.Kind == ModifierKind.Const || isInClass && modifier.Kind == ModifierKind.Abstract => "a constructor parameter",

@@ -242,7 +242,7 @@ public sealed class BinderStructBodyTests
             $"SILK2015 {position}: An array property in a struct body is not yet supported by the compiler");
 
     [Fact]
-    public void ArrayProperty_OfAClass_Works_ButIsNotCompared()
+    public void ArrayProperty_OfAClass_IsNotCompared()
         => AssertErrors(
             "class C { let P = \"a b\".Split(\" \") }\nfunc F(c: C, d: C): Int { c.P == d.P; c.P != d.P; return c.P.Length }\nfunc Main() { }",
             "SILK2015 2:31: Comparing arrays with '==' is not yet supported by the compiler",

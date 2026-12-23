@@ -1174,6 +1174,52 @@ class Grid(let Cols: Int) {
 }
 ```
 
+### Top-Level Properties
+
+```silk
+let Version = "1.0"
+var Calls: Int = 0
+func Main() { Calls = 1 }
+```
+
+`Program` has a static constructor when a property has an initializer, and is then not marked `beforefieldinit`. The runtime therefore runs the initializers before `Main`, also when nothing uses the properties (spec rule 4.22.7).
+
+```il
+.class private abstract auto ansi sealed Program extends [rt]System.Object   // no beforefieldinit
+{
+  .field private static initonly string '<Version>k__BackingField'          // [CompilerGenerated]
+  .field private static int32 '<Calls>k__BackingField'                      // [CompilerGenerated]
+
+  .method private hidebysig specialname rtspecialname static void .cctor()
+  {
+    ldstr "1.0"
+    stsfld string Program::'<Version>k__BackingField'
+    ldc.i4.0
+    stsfld int32 Program::'<Calls>k__BackingField'
+    ret
+  }
+  .method assembly hidebysig specialname static string get_Version()          // [CompilerGenerated]
+  .method assembly hidebysig specialname static int32 get_Calls()             // [CompilerGenerated]
+  .method assembly hidebysig specialname static void set_Calls(int32 'value') // [CompilerGenerated]
+  .method assembly hidebysig static void Main()
+  {
+    ldc.i4.1
+    call void Program::set_Calls(int32)
+    ret
+  }
+
+  .property string Version()
+  {
+    .get string Program::get_Version()
+  }
+  .property int32 Calls()
+  {
+    .get int32 Program::get_Calls()
+    .set void Program::set_Calls(int32)
+  }
+}
+```
+
 ### object Declaration
 
 ```silk

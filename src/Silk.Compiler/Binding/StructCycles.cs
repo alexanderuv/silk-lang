@@ -45,9 +45,9 @@ internal sealed class StructCycles
         }
 
         return structs
-            .SelectMany<StructSymbol, PropertySymbol>(static type => PartsOf(type))
-            .Where(property => property.Type is StructSymbol type && cycles._components[type] == cycles._components[(StructSymbol)property.DeclaringType])
-            .Select(static property => (property, PathThrough(property)));
+            .SelectMany(static type => PartsOf(type).Select(property => (Type: type, Property: property)))
+            .Where(part => part.Property.Type is StructSymbol type && cycles._components[type] == cycles._components[part.Type])
+            .Select(static part => (part.Property, PathThrough(part.Type, part.Property)));
     }
 
     /// <summary>
@@ -65,12 +65,11 @@ internal sealed class StructCycles
     }
 
     /// <summary>
-    /// Finds the shortest path from the struct that declares <paramref name="property"/>, which is on
-    /// a cycle, through that property and back.
+    /// Finds the shortest path from <paramref name="type"/>, which declares <paramref name="property"/>
+    /// and is on a cycle, through that property and back.
     /// </summary>
-    private static IReadOnlyList<StructSymbol> PathThrough(PropertySymbol property)
+    private static IReadOnlyList<StructSymbol> PathThrough(StructSymbol type, PropertySymbol property)
     {
-        var type = (StructSymbol)property.DeclaringType;
         var first = (StructSymbol)property.Type;
         Dictionary<StructSymbol, StructSymbol> previous = new() { [first] = type };
         Queue<StructSymbol> pending = new([first]);

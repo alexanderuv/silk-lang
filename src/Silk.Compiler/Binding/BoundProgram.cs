@@ -9,6 +9,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed class BoundProgram(
     IReadOnlyList<BoundDeclaredType> types,
+    BoundTopLevelProperties properties,
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
     DiagnosticBag diagnostics,
@@ -17,7 +18,7 @@ internal sealed class BoundProgram(
     CoreTypes core)
 {
     /// <summary>
-    /// The name of the .NET class that holds the top-level functions (rule 4.3.6).
+    /// The name of the .NET class that holds the top-level functions and properties (rule 4.3.6).
     /// </summary>
     public const string ClassName = "Program";
 
@@ -30,6 +31,11 @@ internal sealed class BoundProgram(
     /// Gets each class and struct that the program declares, in source order.
     /// </summary>
     public IReadOnlyList<BoundDeclaredType> Types { get; } = types;
+
+    /// <summary>
+    /// Gets the properties at the top level, with their initializers.
+    /// </summary>
+    public BoundTopLevelProperties Properties { get; } = properties;
 
     /// <summary>
     /// Gets all bound functions.

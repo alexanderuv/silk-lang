@@ -1311,4 +1311,25 @@ public sealed class FlowAnalysisTests
             }
             """);
     }
+
+    /// <summary>
+    /// The initializers of top-level properties and their accessors are followed like the bodies of functions.
+    /// </summary>
+    [Theory]
+    [InlineData("let P = if true { let n: Int; n } else { 1 }", "SILK2030 1:31: Variable 'n' must be assigned before it is used")]
+    [InlineData("let P = if true { let n: Int; n = 1; n = 2; n } else { 1 }", "SILK2031 1:38: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("var P: Int get() { let n: Int; return n }", "SILK2030 1:39: Variable 'n' must be assigned before it is used")]
+    [InlineData("var P: Int get() { }", "SILK2142 1:12: The getter of 'P' must return a value of type 'Int'")]
+    public void TopLevelProperty_IsFollowed(string property, string error)
+        => AssertErrors($"{property}\nfunc Main() {{ }}", error);
+
+    [Fact]
+    public void CodeAfterALoopThatNeverEnds_IsUnreachableInAnInitializer()
+    {
+        var (_, diagnostics, text) = Analyze("let P = if true {\nwhile true { }\n1 } else { 2 }\nfunc Main() { }");
+
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode.Id, warning.Descriptor.Id);
+        Assert.Equal((3, 1), text.GetLineAndColumn(warning.Span.Start));
+    }
 }

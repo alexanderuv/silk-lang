@@ -46,10 +46,10 @@ internal sealed class EmittedStruct : EmittedDeclaredType
             _copyConstructor = DefineConstructor(EmittedParameter.Of(copyConstructor), MethodAttributes.Private);
 
         // It implements IEquatable<T>, by its name and signature.
-        _equals = DefineMember(symbol.EqualsMethod, OverrideAttributes | MethodAttributes.NewSlot | MethodAttributes.Final, isInStruct: true);
-        _objectEquals = DefineMember(symbol.ObjectEqualsMethod, OverrideAttributes, isInStruct: true);
+        _equals = DefineMethod(symbol.EqualsMethod, OverrideAttributes | MethodAttributes.NewSlot | MethodAttributes.Final);
+        _objectEquals = DefineMethod(symbol.ObjectEqualsMethod, OverrideAttributes);
         if (symbol.GetHashCodeMethod.IsGenerated)
-            _getHashCode = DefineMember(symbol.GetHashCodeMethod, OverrideAttributes, isInStruct: true);
+            _getHashCode = DefineMethod(symbol.GetHashCodeMethod, OverrideAttributes);
         ImmutableArray<EmittedParameter> operands = [new("left", symbol), new("right", symbol)];
         _equalityOperator = new EmittedMethod("op_Equality", OperatorAttributes, operands, TypeSymbol.Bool);
         _inequalityOperator = new EmittedMethod("op_Inequality", OperatorAttributes, operands, TypeSymbol.Bool);
@@ -99,6 +99,12 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     /// <inheritdoc/>
     protected override IEnumerable<EmittedMethod> GetGeneratedMethods()
         => [.. GetDefaultMethods(), .. GetCopyConstructors(), .. GetGeneratedAccessorMethods(), .. GetComparisonMethods()];
+
+    /// <summary>
+    /// The method of <paramref name="method"/>, which the compiler generates and which does not change the struct.
+    /// </summary>
+    private static EmittedMethod DefineMethod(FunctionSymbol method, MethodAttributes attributes)
+        => new(method.Name, attributes, EmittedParameter.Of(method), method.ReturnType) { IsReadOnly = true };
 
     private IEnumerable<EmittedMethod> GetCopyConstructors() => _copyConstructor is null ? [] : [_copyConstructor];
 

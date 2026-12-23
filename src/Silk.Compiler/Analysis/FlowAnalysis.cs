@@ -90,7 +90,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
-    /// <paramref name="program"/>, and the initializers of its types, and returns what it reports.
+    /// <paramref name="program"/>, and the initializers of its types and of its top-level properties, and
+    /// returns what it reports.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
     public static DiagnosticBag Analyze(LoweredProgram program)
@@ -102,6 +103,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (value is not null)
                 new FlowAnalysis(diagnostics, properties: []).Visit(value);
         }
+
+        // An initializer that names a top-level property too early is reported by the binder (rule 4.22.7).
+        new FlowAnalysis(diagnostics, properties: []).Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
             AnalyzeConstruction(type, diagnostics);

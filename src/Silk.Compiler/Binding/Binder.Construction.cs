@@ -166,7 +166,7 @@ internal sealed partial class Binder
     private BoundBlockStatement BindInitializers(DeclaredTypeSymbol type)
     {
         List<BoundStatement> statements = [];
-        var properties = _bodyProperties.GetValueOrDefault(type, []).ToDictionary(static property => DeclarationOf(property));
+        var properties = BodyPropertiesOf(type).ToDictionary(static property => DeclarationOf(property));
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
@@ -178,6 +178,22 @@ internal sealed partial class Binder
         return new BoundBlockStatement(null, statements);
     }
 
+    /// <summary>
+    /// Binds what runs before anything else at the top level: it stores the initializer of each property
+    /// there in its backing field, in source order (rule 4.22.7).
+    /// </summary>
+    private BoundTopLevelProperties BindTopLevelInitializers()
+    {
+        List<BoundStatement> statements = [];
+        foreach (var property in _topLevelProperties)
+        {
+            if (DeclarationOf(property).Initializer is { } initializer)
+                statements.Add(BindStoreOfInitializer(property, initializer));
+        }
+
+        return new BoundTopLevelProperties([.. _topLevelProperties], new BoundBlockStatement(null, statements));
+    }
+
     private BoundStatement BindStoreOfInitializer(PropertySymbol property, Expression initializer)
     {
         // Inferring the type, if no use of the property has yet, binds the initializer, unless that nested too deeply.
@@ -186,7 +202,10 @@ internal sealed partial class Binder
         var value = _boundInitializers.GetValueOrDefault(property) ?? BindInitializer(property);
         return property.HasBackingField && propertyType != TypeSymbol.Error
             ? new BoundFieldAssignmentStatement(
-                initializer, property.BackingField, new BoundSelfExpression(initializer, property.DeclaringType, isMutable: false), value)
+                initializer,
+                property.BackingField,
+                property.DeclaringType is { } type ? new BoundSelfExpression(initializer, type, isMutable: false) : null,
+                value)
             : new BoundExpressionStatement(initializer, value);
     }
 

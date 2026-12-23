@@ -238,6 +238,22 @@ public sealed class CompilationTests
         { "struct-methods.silk", "3\n30\n4\n5\n6\n17\nfits 3\ntoo long\n" },
         { "struct-mutation.silk", "Ann: 300\ntrue false 247\n147 247\n247 497\nAnn: 497, Bob: 5, Bob: 10\n" },
         { "structs.silk", "1\nwidth 3, height 4\n6\n3\n" },
+        // An initializer that calls a function reads a later property as zero.
+        {
+            "top-level-properties.silk",
+            """
+            opening with a price of 0
+            selling 2 of 8
+            selling 1 of 8
+            30 EUR after 2 changes
+            4 sold, 3 changes
+            Shelf(Left=13, Right=100)
+            front till, opened after 3 changes, price 10
+            5 EUR
+            50 EUR
+
+            """
+        },
         { "variables.silk", "Silk\n" },
         {
             "visibility.silk",
@@ -375,7 +391,7 @@ public sealed class CompilationTests
         {
             "errors/class-taken-names.silk",
             [
-                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions and properties",
                 $"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'Owner' is already defined in this scope",
                 $"{Binder.DuplicateSymbol.Id} 5:9: A symbol named 'Limit' is already defined in this scope",
                 $"{Binder.DuplicateSymbol.Id} 6:10: A symbol named 'Balance' is already defined in this scope",
@@ -668,8 +684,12 @@ public sealed class CompilationTests
                 $"{Binder.ConstructorMustDelegate.Id} 19:5: A constructor of 'Meter' must start with 'self.init(...)' because 'Meter' has a primary constructor",
                 $"{Binder.CannotChangeMember.Id} 21:20: Cannot change 'Half' because 'Meter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
                 $"{Binder.StructContainsItself.Id} 24:21: Struct 'Nested' contains itself: Nested -> Nested; use a class for a recursive structure",
-                $"{Binder.CannotChangeMember.Id} 29:11: Cannot change 'Half' because 'meter' is declared with 'let'; declare it with 'var' to allow changes",
-                $"{Binder.InaccessibleMember.Id} 30:11: 'Copy' is private and cannot be used here",
+                $"{Binder.MutatingOutsideStruct.Id} 27:9: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 28:5: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 29:5: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 30:5: 'mutating' applies only to struct members",
+                $"{Binder.CannotChangeMember.Id} 36:11: Cannot change 'Half' because 'meter' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.InaccessibleMember.Id} 37:11: 'Copy' is private and cannot be used here",
             ]
         },
         {
@@ -835,7 +855,7 @@ public sealed class CompilationTests
             "errors/structs.silk",
             [
                 $"{Binder.DuplicateSymbol.Id} 3:8: A symbol named 'Twice' is already defined in this scope",
-                $"{Binder.TypeNamedProgram.Id} 4:8: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.TypeNamedProgram.Id} 4:8: A type cannot be named 'Program', which is the .NET class that holds top-level functions and properties",
                 $"{Binder.MissingArgument.Id} 13:12: No argument for parameter 'Y' of 'Point'",
                 $"{Binder.TooManyArguments.Id} 14:17: Too many arguments for 'Point': it takes 2",
                 $"{Binder.UnknownArgumentName.Id} 15:14: 'Point' has no parameter named 'Z'",
@@ -871,6 +891,31 @@ public sealed class CompilationTests
         },
         // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
         { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
+        // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
+        {
+            "errors/top-level-properties.silk",
+            [
+                $"{Binder.TopLevelPropertyWithoutInitializer.Id} 1:5: Top-level property 'Missing' must have an initializer",
+                $"{Binder.TopLevelPropertyWithoutInitializer.Id} 2:5: Top-level property 'Checked' must have an initializer",
+                $"{Binder.MissingPropertyType.Id} 4:5: Property 'Unknown' must have a type annotation because it has no initializer",
+                $"{Binder.TopLevelPropertyUsedBeforeInitialized.Id} 5:13: 'Second' cannot be used in this initializer because it is not initialized yet",
+                $"{Binder.TopLevelPropertyUsedBeforeInitialized.Id} 6:19: 'Second' cannot be used in this initializer because it is not initialized yet",
+                $"{Binder.PropertyTypeCannotBeInferred.Id} 7:5: The type of 'Loop' cannot be inferred because its initializer depends on it; add a type annotation",
+                $"{Binder.ReturnTypeCannotBeInferred.Id} 8:6: The return type of 'Around' cannot be inferred because its body depends on it; add a return type annotation",
+                $"{Binder.ReturnNotAllowed.Id} 9:33: 'return' is not allowed in a property initializer",
+                $"{Binder.DuplicateSymbol.Id} 11:6: A symbol named 'Named' is already defined in this scope",
+                $"{Binder.MethodClashesWithAccessor.Id} 14:6: Function 'get_Early' has the same signature as an accessor of property 'Early'",
+                $"{Binder.ProtectedOutsideClass.Id} 15:1: 'protected' applies only to members of a class",
+                $"{Binder.UnsupportedConstruct.Id} 16:1: The modifier 'const' is not yet supported by the compiler",
+                $"{Binder.MutatingOutsideStruct.Id} 17:1: 'mutating' applies only to struct members",
+                $"{Binder.SetterNotLessVisible.Id} 19:5: The setter of 'Shown' must be less visible than the property, which is 'internal'",
+                $"{Binder.ShowsLessVisibleType.Id} 21:12: 'Open' is 'public' but shows the type 'Hidden', which is 'internal'",
+                $"{Binder.CannotAssignToMember.Id} 24:5: Cannot assign to 'Double' because it has no setter",
+                $"{Binder.CannotAssignToLet.Id} 25:5: Cannot assign to 'Named' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.NotCallable.Id} 27:5: 'Guarded' is a property of type 'Int' and cannot be called",
+                $"{Binder.ReferenceNeedsVariable.Id} 28:24: '&' needs a variable, and a property is not one",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.

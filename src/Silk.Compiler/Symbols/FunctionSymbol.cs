@@ -37,8 +37,8 @@ internal class FunctionSymbol(
     public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
-    /// Gets whether this is a <c>mutating</c> method of a struct, or a setter that counts as one, so
-    /// that it is called only on a struct that may change (rule 4.4). It is <see langword="false"/>
+    /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which
+    /// counts as one, so that it is called only on a struct that may change (rule 4.4). It is <see langword="false"/>
     /// for a method of any other .NET struct, which may change it without saying so (rule 4.4.3).
     /// </summary>
     public virtual bool IsMutating => false;

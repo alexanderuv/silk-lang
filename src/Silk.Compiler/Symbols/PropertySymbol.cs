@@ -6,9 +6,10 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A property of a type that the program declares: a parameter of the primary constructor, or one in
-/// the body. Code uses it through its accessors, except code inside a struct, which uses the backing
-/// field of one without custom accessors (rule 4.4.2.2).
+/// A property that the program declares: a parameter of the primary constructor of a type, one in the
+/// body of a type, or one at the top level (rule 4.22.7), which is static. Code uses it through its
+/// accessors, except code inside a struct, which uses the backing field of one without custom accessors
+/// (rule 4.4.2.2).
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
@@ -31,27 +32,27 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         => _type = type;
 
     /// <summary>
-    /// Creates a property that the body of <paramref name="declaringType"/> declares.
+    /// Creates a property that the body of <paramref name="declaringType"/> or the top level declares.
     /// </summary>
-    /// <param name="declaringType">The type that declares the property.</param>
+    /// <param name="declaringType">The type that declares the property, or <see langword="null"/> at the top level.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="shape">Which parts it has.</param>
     /// <param name="type">The type of its value.</param>
-    public PropertySymbol(DeclaredTypeSymbol declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type)
+    public PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type)
         : this(declaringType, declaration, shape)
         => _type = type;
 
     /// <summary>
-    /// Creates a property that the body of <paramref name="declaringType"/> declares, whose type is
-    /// inferred from its initializer on the first read of <see cref="Type"/>.
+    /// Creates a property that the body of <paramref name="declaringType"/> or the top level declares,
+    /// whose type is inferred from its initializer on the first read of <see cref="Type"/>.
     /// </summary>
-    /// <param name="declaringType">The type that declares the property.</param>
+    /// <param name="declaringType">The type that declares the property, or <see langword="null"/> at the top level.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="shape">Which parts it has.</param>
     /// <param name="inferType">Binds the property's initializer and returns its type; called once.</param>
     /// <param name="recordCycle">Records a cycle: a read of the type while it is being inferred.</param>
     public PropertySymbol(
-        DeclaredTypeSymbol declaringType,
+        DeclaredTypeSymbol? declaringType,
         PropertyDeclaration declaration,
         PropertyShape shape,
         Func<PropertySymbol, TypeSymbol> inferType,
@@ -59,7 +60,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         : this(declaringType, declaration, shape)
         => _inferredType = new InferredType(() => inferType(this), () => recordCycle(this));
 
-    private PropertySymbol(DeclaredTypeSymbol declaringType, PropertyDeclaration declaration, PropertyShape shape)
+    private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape)
         : this(declaringType, declaration.Name.Value as string ?? "", shape, Visibility.Of(declaration.Modifiers, declaringType), declaration.Name.Span)
     {
         Declaration = declaration;
@@ -67,7 +68,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             SetterVisibility = ofSetter;
     }
 
-    private PropertySymbol(DeclaredTypeSymbol declaringType, string name, PropertyShape shape, Visibility visibility, TextSpan declaredAt)
+    private PropertySymbol(DeclaredTypeSymbol? declaringType, string name, PropertyShape shape, Visibility visibility, TextSpan declaredAt)
     {
         DeclaringType = declaringType;
         Name = name;
@@ -79,12 +80,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
-    /// <summary>Gets the type that declares the property.</summary>
-    public DeclaredTypeSymbol DeclaringType { get; }
+    /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
+    public DeclaredTypeSymbol? DeclaringType { get; }
 
     /// <summary>
-    /// Gets the declaration in the body of the type, or <see langword="null"/> for a parameter of the
-    /// primary constructor.
+    /// Gets the declaration in the body of the type or at the top level, or <see langword="null"/> for a
+    /// parameter of the primary constructor.
     /// </summary>
     public PropertyDeclaration? Declaration { get; }
 
@@ -105,7 +106,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsTypeKnown => _inferredType is null or { IsKnown: true };
 
     /// <inheritdoc/>
-    public override bool IsStatic => false;
+    /// <remarks>Only a property at the top level is static.</remarks>
+    public override bool IsStatic => DeclaringType is null;
 
     /// <inheritdoc/>
     public override string KindName => "property";
@@ -203,7 +205,7 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
     public override TypeSymbol Type => Property.Type;
 
     /// <inheritdoc cref="ValueMemberSymbol.IsStatic"/>
-    public override bool IsStatic => false;
+    public override bool IsStatic => Property.IsStatic;
 
     /// <inheritdoc/>
     public override string KindName => "backing field";
@@ -211,7 +213,7 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
     /// <inheritdoc/>
     public bool IsConstant => false;
 
-    /// <summary>Gets whether only the constructor assigns the field: the property is a <c>let</c>.</summary>
+    /// <summary>Gets whether only a constructor, the static one at the top level, assigns the field: the property is a <c>let</c>.</summary>
     public bool IsReadOnly => !Property.IsMutable;
 
     /// <inheritdoc/>
@@ -219,8 +221,8 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
 }
 
 /// <summary>
-/// The getter or setter of a <see cref="PropertySymbol"/>, an instance method, which the compiler
-/// generates unless the program writes its body.
+/// The getter or setter of a <see cref="PropertySymbol"/>, which the compiler generates unless the
+/// program writes its body. It is an instance method, or a static one for a property at the top level.
 /// </summary>
 /// <param name="property">The property.</param>
 /// <param name="name">The name of the method in .NET.</param>
@@ -247,7 +249,7 @@ internal sealed class AccessorSymbol(
     public bool IsGenerated => Syntax is null;
 
     /// <inheritdoc/>
-    public override DeclaredTypeSymbol EnclosingType => Property.DeclaringType;
+    public override DeclaredTypeSymbol? EnclosingType => Property.DeclaringType;
 
     /// <inheritdoc/>
     public override Visibility Visibility => this == Property.Setter ? Property.SetterVisibility : Property.Visibility;

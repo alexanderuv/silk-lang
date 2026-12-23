@@ -201,6 +201,19 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
+    /// Emits the body of the static constructor of the class with the top-level properties, which runs
+    /// their <paramref name="initializers"/>.
+    /// </summary>
+    /// <returns>The offset of the body in the IL stream.</returns>
+    public static int EmitStaticConstructor(MethodBodyContext context, BoundBlockStatement initializers)
+    {
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType: null);
+        emitter.EmitBlockStatement(initializers);
+        emitter._il.OpCode(ILOpCode.Ret);
+        return emitter.AddMethodBody();
+    }
+
+    /// <summary>
     /// Emits the body of <paramref name="constructor"/>, the <see cref="StructSymbol.CopyConstructor"/>
     /// of a struct, which stores the struct that its first argument refers to and then gives each
     /// property its argument.
@@ -241,11 +254,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     public static int EmitGetter(MethodBodyContext context, PropertySymbol property)
     {
         var emitter = new MethodBodyEmitter(context, property.Type, property.DeclaringType);
-        var il = emitter._il;
-        emitter.LoadSelf();
-        il.OpCode(ILOpCode.Ldfld);
-        il.Token(context.BackingFields[property.BackingField]);
-        il.OpCode(ILOpCode.Ret);
+        if (!property.IsStatic)
+            emitter.LoadSelf();
+        emitter.EmitFieldAccess(property.BackingField, property.IsStatic ? ILOpCode.Ldsfld : ILOpCode.Ldfld);
+        emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
 
@@ -266,10 +278,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// </summary>
     private void EmitStoreToProperty(PropertySymbol property, int parameter)
     {
-        LoadSelf();
+        if (!property.IsStatic)
+            LoadSelf();
         _il.LoadArgument(_firstParameter + parameter);
-        _il.OpCode(ILOpCode.Stfld);
-        _il.Token(_context.BackingFields[property.BackingField]);
+        EmitFieldAccess(property.BackingField, property.IsStatic ? ILOpCode.Stsfld : ILOpCode.Stfld);
     }
 
     /// <summary>
@@ -1131,7 +1143,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                     _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
             // The address of a `volatile` field is taken only for a `ref` or `out` parameter.
-            case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol) and var field, Receiver: var receiver }:
+            case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol { IsStatic: false }) and var field, Receiver: var receiver }:
                 if (receiver is not null)
                     EmitObjectOrAddress(receiver);
                 _il.OpCode(field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);

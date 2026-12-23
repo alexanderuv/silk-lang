@@ -59,23 +59,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             .Where(static function => function.Symbol is not AccessorSymbol)
             .ToLookup(static function => function.Symbol.EnclosingType);
 
-        // Program is public only when it has something to show (rule 10.5.5).
-        var programType = new EmittedType(
-            _program.Namespace,
-            BoundProgram.ClassName,
-            VisibilityAttributes.OfTopLevelType(isPublic: functionsByType[null].Any(static function => function.Symbol.Visibility == Visibility.Public))
-                | TypeAttributes.Class | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
-            fields: [],
-            DefineMethods(declaringType: null),
-            properties: [],
-            references.GetObject());
+        var topLevel = new EmittedProgram(_program, DefineMethods(declaringType: null), references.GetObject());
         ImmutableArray<EmittedDeclaredType> types =
         [
             .. _program.Types.Select(type => EmittedDeclaredType.Create(type, DefineMethods(type.Symbol), references)),
         ];
-        foreach (var (accessor, method) in types.SelectMany(static type => type.GetCustomAccessors()))
+        foreach (var (accessor, method) in topLevel.Properties.GetCustomAccessors().Concat(types.SelectMany(static type => type.GetCustomAccessors())))
             methods.Add(accessor, method);
-        var layout = MetadataLayout.Create([programType, .. types.Select(static type => type.Type)]);
+        var layout = MetadataLayout.Create([topLevel.Type, .. types.Select(static type => type.Type)]);
 
         // Signatures and bodies refer to types and methods by the handles the layout gave them.
         var typeHandles = types.ToDictionary(static type => type.Symbol, type => layout.GetHandle(type.Type));
@@ -87,13 +78,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             references,
             methods
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
+                .Concat(topLevel.Properties.GetCallTargets(layout))
                 .Concat(types.SelectMany(type => type.GetCallTargets(layout)))
                 .ToDictionary(),
             stubs
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
                 .Concat(types.SelectMany(type => type.GetDefaultStubTargets(layout)))
                 .ToDictionary(),
-            types.SelectMany(type => type.GetBackingFields(layout)).ToDictionary());
+            topLevel.Properties.GetBackingFields(layout).Concat(types.SelectMany(type => type.GetBackingFields(layout))).ToDictionary());
 
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
@@ -108,6 +100,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MarkAsGenerated(layout.GetHandle(stub));
             }
         }
+
+        foreach (var (method, bodyOffset) in topLevel.EmitBodies(context))
+            bodyOffsets[method] = bodyOffset;
+        foreach (var member in topLevel.GetGeneratedMembers(layout))
+            MarkAsGenerated(member);
 
         foreach (var type in types)
         {

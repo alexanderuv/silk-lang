@@ -70,13 +70,17 @@ public sealed class BinderStructFormTests
         => AssertErrors($"struct S {{\nvar P: Int = 1\n{modifiers} {accessor}\n}}\nfunc Main() {{ S() }}", errors);
 
     [Fact]
-    public void ModifiersThatAreNotYetSupported_AreReportedOnce()
+    public void ConstProperty_IsNotYetSupported_AndItsUsesReportNothing()
         => AssertErrors(
-            "struct S {\nconst let P: Int = 1\nconst subscript(i: Int): Int { get() = 1 }\n}\nfunc Main() { S().P }",
-            "SILK2109 3:1: 'const' does not apply to a subscript",
-            "SILK2015 3:1: A subscript is not yet supported by the compiler",
-            // A property may be 'const' (rule 4.5.5).
+            "struct S {\nconst let P: Int = 1\n}\nfunc Main() { S().P }",
             "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler");
+
+    [Fact]
+    public void ConstSubscript_IsAnError()
+        => AssertErrors(
+            "struct S {\nconst subscript(i: Int): Int { get() = 1 }\n}\nfunc Main() { }",
+            "SILK2109 2:1: 'const' does not apply to a subscript",
+            "SILK2015 2:1: A subscript is not yet supported by the compiler");
 
     [Theory]
     [InlineData("operator", "An 'operator' method")]

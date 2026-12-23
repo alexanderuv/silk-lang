@@ -25,8 +25,8 @@ public sealed class StructBodyTests
         func F(): Int { Print("value"); return 70 }
         """;
 
-    private static Task AssertGaugeTraceAsync(string statements, string trace)
-        => AssertRunsAsync($"func Main() {{\n{statements}\n}}{Gauge}", $"{trace.Replace(", ", "\n", StringComparison.Ordinal)}\n");
+    private static Task AssertGaugeTraceAsync(string statements, string trace, string declarations = "")
+        => AssertRunsAsync($"func Main() {{\n{statements}\n}}\n{declarations}{Gauge}", $"{trace.Replace(", ", "\n", StringComparison.Ordinal)}\n");
 
     // ---- Properties ----
 
@@ -126,10 +126,7 @@ public sealed class StructBodyTests
     [InlineData("box.Item.Alarm++", "get item, alarm of 3, alarm 4 at 3")]
     [InlineData("box.Fixed.Alarm = F()", "value, alarm 70 at 1")]
     [InlineData("box.Computed.Alarm += 1", "alarm of 2, alarm 3 at 2")]
-    public Task SetterOfAStructInAProperty_StoresACopyBack_OnlyIfItIsMutating(string statement, string trace) => AssertGaugeTraceAsync($$"""
-        let box = Box()
-        {{statement}}
-        }
+    public Task SetterOfAStructInAProperty_StoresACopyBack_OnlyIfItIsMutating(string statement, string trace) => AssertGaugeTraceAsync($"let box = Box()\n{statement}", trace, """
         class Box {
             var Item: Gauge = Gauge(3)
                 get() { Print("get item"); return field }
@@ -137,7 +134,19 @@ public sealed class StructBodyTests
             let Fixed: Gauge = Gauge(1)
             var Computed: Gauge
                 get() = Gauge(2)
-        """, trace);
+        }
+        """);
+
+    [Theory]
+    [InlineData("Item.Percent += F()", "get item, get 3, value, set 100, set item 10")]
+    [InlineData("Item.Alarm = F()", "get item, value, alarm 70 at 3")]
+    [InlineData("Fixed.Alarm += 1", "alarm of 1, alarm 2 at 1")]
+    public Task SetterOfAStructAtTheTopLevel_StoresACopyBack_OnlyIfItIsMutating(string statement, string trace) => AssertGaugeTraceAsync(statement, trace, """
+        var Item: Gauge = Gauge(3)
+            get() { Print("get item"); return field }
+            set(value) { Print("set item ${value.Level}"); field = value }
+        let Fixed = Gauge(1)
+        """);
 
     [Fact]
     public Task CustomAccessorsOfAStruct_StoreCopiesBack_UntilASetterThatDoesNotChangeIt() => AssertRunsAsync("""

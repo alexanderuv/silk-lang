@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -17,9 +18,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The reason that FindReasonNotToChange gives in an accessor, for which CheckCanChange has errors of its own.
-    private const string AccessorDoesNotChangeSelf = "the accessor is not 'mutating'";
-
     private BoundStatement BindAssignmentStatement(AssignmentStatement syntax, BindingContext context)
     {
         var assignment = AssignmentOperatorTable.ByKind[syntax.Kind];
@@ -196,11 +194,11 @@ internal sealed partial class Binder
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
     /// <param name="property">The property.</param>
-    /// <param name="receiver">The object or struct whose property it is.</param>
+    /// <param name="receiver">The object or struct whose property it is, or <see langword="null"/> for one at the top level.</param>
     /// <param name="isRead">Whether the property is read too.</param>
     /// <param name="context">The context of the assignment.</param>
     private MemberTarget? BindPropertyTarget(
-        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, bool isRead, BindingContext context)
+        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
     {
         var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction;
         if (!property.IsMutable && !isInitialized)
@@ -211,14 +209,14 @@ internal sealed partial class Binder
 
         if (!property.HasSetter && !isInitialized)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, "it has no setter");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), "it has no setter");
             return null;
         }
 
         if (!isInitialized && !IsSetterVisible(property, context))
         {
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, $"its setter is {property.SetterVisibility.Keyword}");
+                DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), $"its setter is {property.SetterVisibility.Keyword}");
             return null;
         }
 
@@ -228,10 +226,7 @@ internal sealed partial class Binder
         if (isInitialized)
             return new MemberTarget(property.BackingField, receiver);
 
-        // An object can always change, except that a default value does not change 'self'. A setter that
-        // does not change its struct can be used on any (rule 4.4).
-        var changesReceiver = property.HasMutatingSetter || receiver is BoundSelfExpression { Type.IsValueType: false };
-        return !changesReceiver
+        return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
             ? new MemberTarget(StorageOf(property, context), receiver)
             : null;
@@ -239,7 +234,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target that a name alone is: a local, or a property of the type that the code is
-    /// in, or reports why it cannot be assigned if no error at its declaration says so already.
+    /// in or of the top level, or reports why it cannot be assigned if no error at its declaration says
+    /// so already.
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
@@ -263,16 +259,16 @@ internal sealed partial class Binder
                 return null;
             case PropertySymbol property:
                 _ = TypeOf(property, identifier.Span);
-                return BindSelfExpression(identifier, context, usedByName: property) is BoundSelfExpression self
+                return TryBindOwner(property, identifier, context, out var self)
                     ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
                     : null;
             case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
                 return null;
             case BackingFieldSymbol { Property: var backed } field:
-                var owner = SelfAt(identifier, backed.DeclaringType, context);
+                var owner = OwnerOfField(backed, identifier, context);
                 return TypeOf(backed, identifier.Span) != TypeSymbol.Error
-                    && CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, owner, context)
+                    && (owner is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, owner, context))
                     ? new MemberTarget(field, owner)
                     : null;
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
@@ -305,7 +301,7 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToAssign(member) is { } reason)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
             return false;
         }
 
@@ -324,9 +320,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        // A setter that does not change its struct can be used on any (rule 4.4).
-        var setter = (member as MetadataProperty)?.Setter?.Method;
-        if (receiver is { Type.IsValueType: true } && setter is not { IsReadOnly: true }
+        if (MustChange(receiver, (member as MetadataProperty)?.Setter?.Method)
             && !CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, member.MemberName, syntax, receiver, context))
         {
             return false;
@@ -352,13 +346,19 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToChange(value, context) is { } reason)
         {
-            // What is wrong is then the accessor, not the use.
-            if (reason != AccessorDoesNotChangeSelf || context.Function is not AccessorSymbol accessor)
-                _diagnostics.Report(error, span, name, reason);
-            else if (accessor == accessor.Property.Getter)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.GetterChangesStruct, span, accessor.Property.Name);
-            else
-                _settersMissingMutating.Add(accessor);
+            switch (reason)
+            {
+                case { Accessor: { } accessor } when accessor == accessor.Property.Getter:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.GetterChangesStruct, span, accessor.Property.Name);
+                    break;
+                case { Accessor: { } accessor }:
+                    _settersMissingMutating.Add(accessor);
+                    break;
+                case { Text: { } text }:
+                    _diagnostics.Report(error, span, name, text);
+                    break;
+            }
+
             return false;
         }
 
@@ -416,7 +416,7 @@ internal sealed partial class Binder
     /// is in a place where it may (rule 4.4), or is a copy that could be stored back through a
     /// property or an indexer (rule 4.4.2). Of several reasons, it is the first from the left.
     /// </summary>
-    private static string? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
+    private static Unchangeable? FindReasonNotToChange(BoundExpression value, BindingContext context) => value switch
     {
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
@@ -430,15 +430,14 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => (property is { DeclaringType: StructSymbol, HasSetter: true, HasMutatingSetter: false } ? null : FindReasonNotToChangeOwner(receiver, context))
-                ?? FindReasonNotToChangeProperty(property, context),
+            => FindReasonNotToChangeOwner(receiver, context, property.Setter) ?? FindReasonNotToChangeProperty(property, context),
         BoundCallExpression { Property: { } property, Receiver: var receiver }
-            => (property.Setter?.Method is { IsReadOnly: true } ? null : FindReasonNotToChangeOwner(receiver, context)) ?? FindReasonNotToAssign(property, isNamed: true),
+            => FindReasonNotToChangeOwner(receiver, context, property.Setter?.Method) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
 
-    private static string? FindReasonNotToChangeProperty(PropertySymbol property, BindingContext context) => property switch
+    private static Unchangeable? FindReasonNotToChangeProperty(PropertySymbol property, BindingContext context) => property switch
     {
         { IsMutable: false } => DeclaredWithLet(property.Name),
         { HasSetter: false } => $"property '{property.Name}' has no setter",
@@ -449,6 +448,12 @@ internal sealed partial class Binder
     private static bool IsSetterVisible(PropertySymbol property, BindingContext context)
         => IsVisible(property.SetterVisibility, property.DeclaringType, context.Scope);
 
+    /// <summary>
+    /// Gets the name of <paramref name="property"/> in a message, after that of its type if it has one.
+    /// </summary>
+    private static string QualifiedNameOf(PropertySymbol property)
+        => property.DeclaringType is { } type ? $"{type.Name}.{property.Name}" : property.Name;
+
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 
     /// <summary>
@@ -456,20 +461,29 @@ internal sealed partial class Binder
     /// <see langword="null"/> if it creates the value, or is in the body of a <c>mutating</c> member or
     /// of any member of a class.
     /// </summary>
-    private static string? FindReasonNotToChangeSelf(BindingContext context) => context switch
+    private static Unchangeable? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
         { DefaultOf: not null } => "a default value cannot change 'self'",
         { Function.IsMutating: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol } => null,
-        { Function: AccessorSymbol } => AccessorDoesNotChangeSelf,
+        { Function: AccessorSymbol accessor } => new Unchangeable(accessor),
         { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };
 
     /// <summary>
-    /// Gets why the members of <paramref name="receiver"/> cannot be assigned if it is a struct or
-    /// <c>self</c>. Those of any other object or a type always can as far as it is concerned.
+    /// Gets why a member of <paramref name="receiver"/> cannot be assigned, through
+    /// <paramref name="setter"/> if it has one, as far as the receiver is concerned.
     /// </summary>
-    private static string? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context)
-        => receiver is { Type.IsValueType: true } or BoundSelfExpression ? FindReasonNotToChange(receiver, context) : null;
+    private static Unchangeable? FindReasonNotToChangeOwner(BoundExpression? receiver, BindingContext context, FunctionSymbol? setter = null)
+        => MustChange(receiver, setter) ? FindReasonNotToChange(receiver, context) : null;
+
+    /// <summary>
+    /// Gets whether a member of <paramref name="receiver"/> can be assigned, through
+    /// <paramref name="setter"/> if it has one, only if the receiver may change (rule 4.4). A struct
+    /// must, unless the setter does not change it. An object or a type need not, except that
+    /// <c>self</c> does not change in a default value (rule 4.16.4).
+    /// </summary>
+    private static bool MustChange([NotNullWhen(true)] BoundExpression? receiver, FunctionSymbol? setter)
+        => receiver is { Type.IsValueType: true } ? setter is null || Places.ChangesOwner(setter) : receiver is BoundSelfExpression;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
@@ -515,14 +529,18 @@ internal sealed partial class Binder
     /// holds, so that a copy of it is changed and stored back. A setter that does not change its
     /// struct needs no copy to be stored back.
     /// </summary>
-    private static bool ChangesCopy(AssignmentTarget target) => target switch
+    private static bool ChangesCopy(AssignmentTarget target)
     {
-        MemberTarget { Member: MetadataProperty { Setter.Method.IsReadOnly: true } or PropertySymbol { HasMutatingSetter: false } }
-            or IndexerTarget { Property.Setter.Method.IsReadOnly: true } => false,
-        MemberTarget { Receiver: { } receiver } => Places.IsCopyOfProperty(receiver),
-        IndexerTarget { Receiver: var receiver } => Places.IsCopyOfProperty(receiver),
-        _ => false,
-    };
+        var (receiver, setter) = target switch
+        {
+            MemberTarget { Member: PropertySymbol property } member => (member.Receiver, property.Setter),
+            MemberTarget { Member: MetadataProperty property } member => (member.Receiver, property.Setter?.Method),
+            MemberTarget member => (member.Receiver, null),
+            IndexerTarget indexer => (indexer.Receiver, indexer.Property.Setter?.Method),
+            _ => ((BoundExpression?)null, (FunctionSymbol?)null),
+        };
+        return MustChange(receiver, setter) && Places.IsCopyOfProperty(receiver);
+    }
 
     /// <summary>
     /// Returns <paramref name="target"/>, a result of <see cref="EvaluateOnce"/>, with the copy that
@@ -592,6 +610,27 @@ internal sealed partial class Binder
     /// </summary>
     private static TextSpan SpanOf(ImmutableArray<Lexer.Token> tokens)
         => TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
+
+    /// <summary>
+    /// Why a struct or <c>self</c> cannot change: what a message says after "because", or an accessor
+    /// that is not <c>mutating</c>, which has errors of its own (rule 4.22.2).
+    /// </summary>
+    private sealed record Unchangeable
+    {
+        private Unchangeable(string text) => Text = text;
+
+        /// <summary>Creates the reason that <paramref name="accessor"/>, which the code is in, does not change its struct.</summary>
+        public Unchangeable(AccessorSymbol accessor) => Accessor = accessor;
+
+        /// <summary>Gets the accessor, or <see langword="null"/> if <see cref="Text"/> says why.</summary>
+        public AccessorSymbol? Accessor { get; }
+
+        /// <summary>Gets the text, or <see langword="null"/> if <see cref="Accessor"/> is why.</summary>
+        public string? Text { get; }
+
+        [return: NotNullIfNotNull(nameof(text))]
+        public static implicit operator Unchangeable?(string? text) => text is null ? null : new Unchangeable(text);
+    }
 
     /// <summary>
     /// What an assignment stores a value in.

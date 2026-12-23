@@ -446,4 +446,19 @@ public sealed class ClassPropertyTests
         "SILK2140 9:21: 'field' is a keyword inside a property accessor and cannot be declared",
         "SILK2140 10:13: 'field' is a keyword inside a property accessor and cannot be declared",
         "SILK2140 12:21: 'field' is a keyword inside a property accessor and cannot be declared");
+
+    [Fact]
+    public Task ArrayProperties_AreInferred_ReadAndAssigned() => AssertRunsAsync("""
+        class C {
+            let P = "a b".Split(" ")
+            var Q = "c d e".Split(" ")
+            init { Q[0] = "z"; Print("${P.Length} ${Q[0]}") }
+        }
+        func Main() {
+            let c = C()
+            c.Q = c.P
+            c.Q[1] = "y"
+            Print(c.P[1])
+        }
+        """, "2 z\ny\n");
 }
