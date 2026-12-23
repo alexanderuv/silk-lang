@@ -25,7 +25,7 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
     // Those that the top level declares.
     private readonly List<PropertySymbol> _topLevelProperties = [];
-    // The properties without an initializer that have an error which hides how they get their value.
+    // The properties that have an error which hides how they get their value.
     private readonly HashSet<PropertySymbol> _propertiesWithUnknownValues = [];
     // The initializers bound to infer the types of properties, kept for the constructors.
     private readonly Dictionary<PropertySymbol, BoundExpression> _boundInitializers = [];
