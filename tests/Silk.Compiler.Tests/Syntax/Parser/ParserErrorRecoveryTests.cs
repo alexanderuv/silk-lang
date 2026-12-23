@@ -893,6 +893,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("    var X: Int\n        get() return 1 }\n        private set(v) { Print(v) }", "SILK1001", "Expected '{', got 'return'", "return")]
     [InlineData("    var X: Int\n        get() return 1 }\n        set(v) Print(v) }", "SILK1001", "Expected '{', got 'return'", "return")]
     [InlineData("    subscript(i: Int): Int get() = i }", "SILK1001", "Expected '{', got 'get'", "get")]
+    [InlineData("    let X: Any = object if a { Print(1) } }", "SILK1012", "Expected '{' after 'object' header", "if")]
     [InlineData("    enum E A, B }", "SILK1001", "Expected '{', got 'A'", "A")]
     [InlineData("    class B Print(1) }", "SILK1014", "Expected member declaration", "Print(1)")]
     [InlineData("    init()\n        Print(1)\n        Print(2)\n    }", "SILK1001", "Expected '{', got 'Print'", "Print")]
@@ -935,7 +936,7 @@ public sealed class ParserErrorRecoveryTests
     /// Each <c>}</c> taken into a member, and each extra one between the declarations, is counted once.
     /// </summary>
     [Fact]
-    public void MembersWithAMissingOpenBrace_EachTakeOneCloseBrace()
+    public void MembersWithAMissingOpenBrace_EachTakeTheirCloseBrace()
     {
         const string source = """
             }
@@ -958,6 +959,65 @@ public sealed class ParserErrorRecoveryTests
             stray => Assert.IsType<ErrorNode>(stray),
             first => Assert.Equal([typeof(ErrorNode), typeof(ErrorNode), typeof(FunctionDeclaration)], MembersOf(first).Select(static member => member.GetType())),
             second => Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration)], MembersOf(second).Select(static member => member.GetType())));
+    }
+
+    [Fact]
+    public void ExtraCloseBracesAfterAMemberWithAMissingOpenBrace_AreTakenToo()
+    {
+        var unit = ParseWithOneError(
+            "class C {\n    func F() Print(1) } }\n    func G() { }\n}\nfunc H() { }", "SILK1014", "Expected member declaration", "Print(1)");
+
+        Assert.Collection(unit.Declarations,
+            type => Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration)], MembersOf(type).Select(static member => member.GetType())),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Fact]
+    public void ExtraCloseBraceBeforeAType_IsNotCountedInTheType()
+    {
+        const string type = "class C {\nlet X: Int =\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"}}\n{type}\nfunc H() {{ }}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, parser.Diagnostics.Count());
+        Assert.Collection(unit.Declarations,
+            stray => Assert.IsType<ErrorNode>(stray),
+            declaration => Assert.Equal(new TextSpan(2, type.Length), Assert.IsType<ClassDeclaration>(declaration).Span),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    /// <summary>
+    /// A <c>{</c> that is cut off with the string it is in is not one that a later <c>}</c> closes.
+    /// </summary>
+    [Fact]
+    public void BraceCutOffInAnInterpolation_IsNotCounted()
+    {
+        const string type = "class C {\n    let S: String = \"${F({ 1\"\n    func F() Print(1) }\n    func G() { }\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{type}\nfunc H() {{ }}")));
+
+        var unit = parser.Parse();
+
+        Assert.DoesNotContain(parser.Diagnostics, static diagnostic => diagnostic.Message == "Unexpected '}'");
+        Assert.Collection(unit.Declarations,
+            declaration => Assert.Equal(new TextSpan(0, type.Length), Assert.IsType<ClassDeclaration>(declaration).Span),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    /// <summary>
+    /// An interpolation ends at the first <c>}</c> that closes nothing in it, so a broken member in one takes none.
+    /// </summary>
+    [Fact]
+    public void BrokenMemberInAnInterpolation_TakesNoCloseBrace()
+    {
+        const string source = "class C {\n    func S(): String = \"${object { let X: Int = }}\"\n    func G() { }\n}\nfunc H() { } }";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(["Unexpected '}'", "Unexpected '}'"], parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        Assert.Equal(source.Length - 1, parser.Diagnostics.Last().Span.Start);
+        Assert.Equal([typeof(FunctionDeclaration), typeof(FunctionDeclaration)], MembersOf(unit.Declarations[0]).Select(static member => member.GetType()));
     }
 
     [Fact]
@@ -985,6 +1045,12 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class C {\n    let X: Int = }")]
     [InlineData("class C {\n    class D {\n        let X: Int =\n    }\n}")]
     [InlineData("class C {\n    class D { let X: Int = }\n}")]
+    [InlineData("class C(\n    let A: Int,\n    var B: Int) {\n    let X: Int =\n}")] // The '{' is on a deeper line than the type.
+    [InlineData("public class C(\n        let A: Int) {\n    let X: Int =\n}")]
+    [InlineData("class C\n    : I {\n    let X: Int =\n}")]
+    [InlineData("class C<T>\n    where T : class {\n    let X: Int =\n}")]
+    [InlineData("class C\n    {\n    let X: Int =\n}")]
+    [InlineData("class C {\n    func F() { }\nfoo }")] // Only the broken member is not indented.
     public void ExtraCloseBraceInALaterDeclaration_IsNotTheOneAfterABrokenMember(string type)
     {
         var source = $"{type}\nfunc H() {{ }} }}";
@@ -998,6 +1064,18 @@ public sealed class ParserErrorRecoveryTests
             declaration => Assert.Equal(new TextSpan(0, type.Length), Assert.IsType<ClassDeclaration>(declaration).Span),
             function => Assert.IsType<FunctionDeclaration>(function),
             stray => Assert.IsType<ErrorNode>(stray));
+    }
+
+    [Fact]
+    public void CloseBraceThatStartsALineNoDeeperThanTheType_ClosesTheType()
+    {
+        const string type = "class C {\n    let X: Int =\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{type} func H() {{ }} }}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(new TextSpan(0, type.Length), Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
     }
 
     /// <summary>

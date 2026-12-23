@@ -114,6 +114,8 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
+        if (kind == TokenKind.OpenBrace)
+            _missingOpenBrace = _position;
         throw Error(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 

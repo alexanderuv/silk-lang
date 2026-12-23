@@ -41,7 +41,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(classKeyword.Kind);
+            members = ParseTypeMembers(modifiers, classKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -80,7 +80,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(structKeyword.Kind);
+            members = ParseTypeMembers(modifiers, structKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -119,7 +119,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(interfaceKeyword.Kind);
+            members = ParseTypeMembers(modifiers, interfaceKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -149,7 +149,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(objectKeyword.Kind);
+            members = ParseTypeMembers(modifiers, objectKeyword);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -180,7 +180,7 @@ internal sealed partial class Parser
 
         // Body
         var openBrace = Expect(TokenKind.OpenBrace);
-        var members = ParseTypeMembers(extensionKeyword.Kind);
+        var members = ParseTypeMembers(modifiers, extensionKeyword);
         var closeBrace = ExpectCloseBrace();
 
         return new ExtensionDeclaration(
@@ -466,20 +466,21 @@ internal sealed partial class Parser
     /// of a class or object can have an extension block, and that of an interface or extension
     /// block cannot have an <c>object</c>. The binder reports one in a struct, as every other type there.
     /// </summary>
-    /// <param name="owner">The keyword of the declaration or expression that the body belongs to.</param>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers(TokenKind owner)
+    /// <param name="modifiers">The modifiers of the declaration that the body belongs to.</param>
+    /// <param name="keyword">The keyword of that declaration, or of the <c>object</c> expression.</param>
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(ImmutableArray<Modifier> modifiers, Token keyword)
     {
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
-        var openBrace = _position - 1;
+        var indentation = IndentationOfType(modifiers is [var first, ..] ? first.Token : keyword);
 
         while (!IsAtBodyEnd)
         {
             var start = _position;
             var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(() => ParseTypeMember(owner), RecoveryScope.TypeMember)
+                ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
             if (member is ErrorNode broken)
-                member = TakeCloseBraces(broken, start, openBrace);
+                member = TakeCloseBraces(broken, start, indentation);
             AddDeclaration(members, member, RecoveryScope.TypeMember);
         }
 

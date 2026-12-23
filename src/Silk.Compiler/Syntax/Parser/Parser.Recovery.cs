@@ -176,19 +176,33 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Takes the <c>}</c> at the current token into <paramref name="member"/>, a broken member that started
-    /// at token <paramref name="start"/>, when it closes the body that the member has no <c>{</c> for
-    /// (<see cref="IsCloseBraceOfMember"/>). An accessor after it belongs to the same broken property, and
-    /// may lack its <c>{</c> too. The type body around the member was opened at token <paramref name="openBrace"/>.
+    /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started
+    /// at token <paramref name="start"/>, while it does not close the type around the member. It may be the
+    /// member's own when the member opened no body, the rest of the file closes more braces than are open
+    /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
+    /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
+    /// they belong to statements. An accessor after the <c>}</c> belongs to the same broken property, and may
+    /// lack its <c>{</c> too.
     /// </summary>
-    private ErrorNode TakeCloseBraces(ErrorNode member, int start, int openBrace)
+    private ErrorNode TakeCloseBraces(ErrorNode member, int start, int? typeIndentation)
     {
+        if (!Check(TokenKind.CloseBrace))
+            return member;
+
+        var declaration = member.Declaration;
+        if (declaration is not null && _missingOpenBrace < start
+            && member.SkippedTokens.Any(static token => token.Kind == TokenKind.OpenBrace))
+            return member;
+
         var end = _position;
-        while (IsCloseBraceOfMember(member, start, openBrace))
+        _braceBalance ??= new BraceBalance(_tokens);
+        while (Check(TokenKind.CloseBrace)
+            && _braceBalance.ClosesMoreThanIsOpen(_position, _topLevelStart, _memberCloseBraces.Count)
+            && !IsLinedUpWithType(typeIndentation))
         {
             _memberCloseBraces.Add(_position);
             Advance();
-            if (member.Declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor())
+            if (declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor())
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
 
@@ -196,52 +210,32 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is a <c>}</c> that belongs to <paramref name="member"/> and not to the type
-    /// around it. It does when the member opened no body, the rest of the file closes more braces than are
-    /// open here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>).
-    /// Braces are no body in a member that an error found without its <c>{</c>, or in text that starts no
-    /// member: there they belong to statements.
+    /// Whether the lines show that the <c>}</c> at the current token closes the type indented by
+    /// <paramref name="typeIndentation"/> (<see cref="IndentationOfType"/>) and not the broken member before
+    /// it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
+    /// that is indented no deeper than the type, or when the next token starts one. A <c>}</c> there must be
+    /// less deep than the type, because at the same depth it may be the one that closes the type.
     /// </summary>
-    private bool IsCloseBraceOfMember(ErrorNode member, int start, int openBrace)
-    {
-        if (!Check(TokenKind.CloseBrace))
-            return false;
-
-        var opensBody = member.Declaration is not null && _missingOpenBrace < start
-            && member.SkippedTokens.Any(static token => token.Kind == TokenKind.OpenBrace);
-        return !opensBody
-            && (_braceBalance ??= new BraceBalance(_tokens)).ClosesMoreThanIsOpen(_position, _topLevelStart, _memberCloseBraces.Count)
-            && !IsLinedUpWithType(start, openBrace);
-    }
+    private bool IsLinedUpWithType(int? typeIndentation)
+        => (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
+            || (IsAtStartOfLine(1) && IndentationOf(Peek(1)) is var next
+                && (Peek(1).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation));
 
     /// <summary>
-    /// Whether the lines show that the <c>}</c> at the current token closes the type body opened at token
-    /// <paramref name="openBrace"/>, and not the member started at token <paramref name="start"/>. The extra
-    /// <c>}</c> of the file is then a later one. They do when the <c>}</c> starts a line that is indented no
-    /// deeper than the type, or when the line after it is: only a <c>}</c> there may still close the type
-    /// itself. Members that are not indented show nothing.
+    /// The indentation of the type that starts at <paramref name="first"/> and whose first member is at the
+    /// current token, or <see langword="null"/> when that member starts a line that is indented no deeper,
+    /// so that the lines show nothing.
     /// </summary>
-    private bool IsLinedUpWithType(int start, int openBrace)
-    {
-        var type = IndentationAt(openBrace);
-        if (IndentationAt(start) <= type && LineAt(start) != LineAt(openBrace))
-            return false;
-
-        if (IsAtStartOfLine() && IndentationAt(_position) <= type)
-            return true;
-
-        var next = _position + 1;
-        return IsAtStartOfLine(1) && IndentationAt(next) < (_tokens[next].Kind == TokenKind.CloseBrace ? type : type + 1);
-
-        int LineAt(int token) => _lexer.Source.GetLineAndColumn(_tokens[token].Span.Start).Line;
-    }
+    private int? IndentationOfType(Token first)
+        => IndentationOf(first) is var type && IsAtStartOfLine() && IndentationOf(Current) <= type ? null : type;
 
     /// <summary>
-    /// The number of spaces and tabs that the line of token <paramref name="token"/> starts with.
+    /// The number of spaces and tabs that the line of <paramref name="token"/> starts with. A tab counts as
+    /// one, so lines that mix them differently are not compared correctly.
     /// </summary>
-    private int IndentationAt(int token)
+    private int IndentationOf(Token token)
     {
-        var position = _tokens[token].Span.Start;
+        var position = token.Span.Start;
         var line = _lexer.Source.Text.AsSpan(position - _lexer.Source.GetLineAndColumn(position).Column + 1);
         return line.IndexOfAnyExcept(' ', '\t') is var length and >= 0 ? length : line.Length;
     }
@@ -707,7 +701,8 @@ internal sealed partial class Parser
         // The number of braces open before each token, below zero after an extra '}'.
         private readonly int[] _open;
 
-        // The lowest number open after each token or a later one. In an interpolation it is never below another.
+        // The lowest number open after each token or a later one. In an interpolation it is the highest int, so
+        // that no '}' there is taken for an extra one.
         private readonly int[] _lowest;
 
         public BraceBalance(List<Token> tokens)
