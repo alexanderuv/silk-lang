@@ -419,6 +419,26 @@ public sealed class ParserStatementTests
     }
 
     [Theory]
+    [InlineData("return x = 2", "'='", 9)]
+    [InlineData("return n += 1", "'+='", 9)]
+    [InlineData("return@F x -= 1", "'-='", 11)]
+    [InlineData("return x = y = 2", "'='", 9)]
+    [InlineData("throw e = f", "'='", 8)]
+    [InlineData("c ? 1 : return x = 2", "'='", 17)]
+    [InlineData("c ? return x = 2 : 1", "'='", 13)]
+    [InlineData("(return x = 2)", "'='", 10)]
+    public void Parse_AssignmentAfterTheValueOfAJump_IsReportedAtItsOperator(string source, string token, int column)
+    {
+        var block = ParseBlock(source, out var diagnostics);
+
+        var only = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
+        Assert.Equal($"Unexpected {token}", only.Message);
+        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        AssertAbandoned(block, source);
+    }
+
+    [Theory]
     [InlineData("let x = c ? while c { } : 1", "'while'", 12)]
     [InlineData("let x = c ? do { } while c : 1", "'do'", 12)]
     [InlineData("let x = c ? for i in items { } : 1", "'for'", 12)]

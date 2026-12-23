@@ -1237,6 +1237,19 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
+    /// An assignment has no value, so <c>return x = 2</c> is one broken statement and not an assignment to <c>return x</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("return x = 2")]
+    [InlineData("return x += 2")]
+    [InlineData("throw e = e")]
+    [InlineData("c ? 1 : return x = 2")]
+    [InlineData("if c { return x = 2 }\nreturn 1")]
+    [InlineData("return x = 2\nPrint(1)")]
+    public void AssignmentAfterTheValueOfAJump_ReportsNothingElse(string body)
+        => AssertOnlySyntaxErrors($"func F(c: Bool, e: System.Exception): Int {{ var x = 1\n{body} }}\nfunc Main() {{ }}");
+
+    /// <summary>
     /// Text that cannot start a statement is no code, so it is not reported unreachable.
     /// </summary>
     [Theory]
