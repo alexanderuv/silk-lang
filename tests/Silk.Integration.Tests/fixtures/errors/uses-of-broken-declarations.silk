@@ -1,0 +1,32 @@
+func Main() -> Int { return 0 }
+func Main(x: Int): Int = x
+class Outer {
+    class Broken(let X Int)
+    class WithInit {
+        let X: Int = 1
+        init(x Int) { }
+    }
+    enum Color { Red, Green }
+    object Single { }
+    let Flag: Bol = true
+    func Calls(): Int = Broken(1).X + WithInit(1).X + Color(1).X + Single(1).X
+    func Name() { let single = Single }
+    func Value(): Int = when Flag { true -> 1; false -> 2 }
+    func Returns(): Int { when Flag { true -> return 1; false -> return 2 } }
+    func Assigns(flag: Bol): Int {
+        let x: Int
+        when flag { true -> x = 1; false -> x = 2 }
+        return x
+    }
+    func Wrong(): Int = when Flag { true -> 1; false -> "a" }
+    class Inner {
+        func Broken(n: Int): Int = n
+        func Wrong(): String = Broken(1)
+    }
+}
+func Broken(n: Int): Int = n
+func WithInit(n: Int): Int = n
+func Color(n: Int): Int = n
+func Single(n: Int): Int = n
+class Print(let X Int)
+func Prints(): Int = Print(1).X

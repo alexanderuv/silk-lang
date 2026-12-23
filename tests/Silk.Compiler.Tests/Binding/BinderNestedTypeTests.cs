@@ -423,4 +423,193 @@ public sealed class BinderNestedTypeTests
 
         Assert.Equal(["Cannot convert type 'String' to 'Int'"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
+
+    // ---- Calls of a type that may have constructors that are not known ----
+
+    [Theory]
+    [InlineData("class P(let X Int)")]
+    [InlineData("struct P(let X Int)")]
+    [InlineData("class P {\nlet X: Int = 1\ninit(x Int) { }\n}")]
+    [InlineData("class P {\nlet X: Int = 1\nprivate init(x: String) { }\ninit(x Int) { }\n}")]
+    [InlineData("enum P 5")]
+    [InlineData("object P 5")]
+    public void CallOfABrokenType_IsNotOneOfAFunctionFurtherOut(string type)
+    {
+        const string Uses = "func F(): String { let p: P = P(1); P(if true { 1 } else { 2 }).X; return P(1).X }";
+        foreach (var function in (string[])["func P(n: Int): Int = n", "func P(n: Bool) { }"])
+            AssertOnlySyntaxErrors($"class O {{\n{type}\n{Uses}\nclass I {{ {Uses} }}\n}}\n{function}\nfunc Main() {{ }}");
+
+        // At the top level, a function of the name is an overload of the constructors.
+        AssertOnlySyntaxErrors($"{type}\n{Uses}\nfunc P(n: Int): Int = n\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{type.Replace("P", "Print")}\n{Uses.Replace("P", "Print")}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("class P<T>(let X: Int)", "A generic class")]
+    [InlineData("enum P { A, B }", "A nested enum")]
+    [InlineData("object P { }", "A nested object")]
+    [InlineData("interface P { }", "A nested interface")]
+    public void CallOfAnUnsupportedType_IsNotOneOfAFunctionFurtherOut(string type, string subject)
+    {
+        const string Unsupported = "is not yet supported by the compiler";
+        var (_, diagnostics, _) = Analyze($"class O {{ {type}\nfunc F(): String {{ let p = P; P<Int>(1); return P(1).X }} }}\nfunc P(n: Int): Int = n\nfunc P<T>(): Int = 1\nfunc Main() {{ }}");
+
+        // The call with type arguments means the type too, not the generic function.
+        Assert.Equal([$"{subject} {Unsupported}"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void CallOfAMethod_IsNotOneOfABrokenTypeFurtherOut()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P(let X Int)
+                class I {
+                    func P(n: Int): Int = n
+                    func F(): String = P(1)
+                    func G(): String = P("a")
+                    func H() { P }
+                }
+                class J {
+                    func P(a: Int, b: Double) { }
+                    func P(a: Double, b: Int) { }
+                    func F() { P(1, 1); P(if true { 1 } else { 2 }, 1) }
+                }
+            }
+            func P(s: String): Int = 1
+            func Main() { }
+            """);
+
+        // The call in 'G' may be one of the type.
+        Assert.Equal(["SILK2009", "SILK2056", "SILK2056", "SILK2084"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
+    }
+
+    [Fact]
+    public void AmbiguousMethodsFurtherInThanATypeWithABrokenConstructor_AreReported()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P {
+                    init(a: Int, b: Double) { }
+                    init(a: Double, b: Int) { }
+                    init(a Int, b: Int) { }
+                }
+                class I {
+                    func P(a: Int, b: Double) { }
+                    func P(a: Double, b: Int) { }
+                    func F() { P(1, 1) }
+                }
+                func F() { P(1, 1) }
+            }
+            func Main() { }
+            """);
+
+        // The call in 'O' may be one of the broken constructor.
+        Assert.Equal(["The call to 'I.P' is ambiguous between 2 overloads"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("class P { init(x Int) { } }")]
+    [InlineData("struct P { init(x Int) { } }")]
+    public void TypeWithOnlyABrokenConstructor_IsNotTakenToHaveOneWithoutParameters(string type)
+    {
+        const string Other = "func P(): String = \"a\"";
+        AssertOnlySyntaxErrors($"class O {{\n{type}\nfunc F(): String = P()\n}}\n{Other}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{type}\n{Other}\nfunc Main() {{ let s: String = P() }}");
+        AssertOnlySyntaxErrors($"{Other}\n{type}\nfunc Main() {{ let s: String = P() }}");
+    }
+
+    [Fact]
+    public void TypeArgumentsBesideATypeWithABrokenConstructor_AreThoseOfTheGenericFunction()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P { init(x Int) { } }
+                func F() { P<Int>(1) }
+            }
+            func P<T>(n: Int) { }
+            func Main() { }
+            """);
+
+        Assert.Equal(["A generic function is not yet supported by the compiler"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void ArgumentsOfACallThatMayBeOneOfABrokenType_AreChecked()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P(let X Int)
+                func F() { P(nope) }
+            }
+            func P(n: Int) { }
+            func Main() { }
+            """);
+
+        Assert.Equal(["The name 'nope' does not exist in the current context"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("class P { init(x Int) { } }")]
+    [InlineData("struct P { init(x Int) { } }")]
+    [InlineData("class P { private init(x: Int) { }\ninit(x Int) { } }")]
+    public void ArgumentsOfACallThatMayBeOneOfABrokenConstructor_AreChecked(string type)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($$"""
+            {{type}}
+            class O { {{type}} }
+            func Main() {
+                P(nope)
+                P(x: nope)
+                P(if true { nope } else { 1 })
+                O.P(nope)
+                P(1) { }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                .. Enumerable.Repeat("The name 'nope' does not exist in the current context", 4),
+                "A trailing lambda is not yet supported by the compiler",
+            ],
+            diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void NameOfALocalObject_IsNotThatOfAMethod()
+    {
+        var (_, diagnostics, _) = Analyze("class O {\nfunc P(n: Int): Int = n\nfunc F() { object P { }; let z = P }\n}\nfunc Main() { }");
+
+        Assert.Equal("SILK2015", Assert.Single(diagnostics).Descriptor.Id);
+    }
+
+    [Fact]
+    public void ConditionalForAConstructorThatMayBeAnother_IsNotChecked()
+        => AssertOnlySyntaxErrors("""
+            class P {
+                init(x: Int) { }
+                init(x String) { }
+            }
+            class Q(x: Int) {
+                init(x String) { }
+                init(b: Bool, s: String) { self.init(if b { s } else { "b" }) }
+            }
+            func Main() { P(if true { "a" } else { "b" }) }
+            """);
+
+    [Fact]
+    public void KnownConstructorOfATypeWithABrokenOne_IsStillCalled()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P { init(x: Int) { }
+                init(x String) { } }
+                func F() { P(1).X }
+            }
+            func P(n: Int): Int = n
+            func Main() { }
+            """);
+
+        Assert.Equal(["The type 'P' has no member named 'X'"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
 }

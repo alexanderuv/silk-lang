@@ -331,14 +331,17 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]);
-        if (!constructors.Levels.IsEmpty)
+        // One that the parser abandoned has been reported, and may be visible. The arguments are checked even when no other is.
+        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
+        {
+            MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
+        };
+        if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
         if (type.Type is not DeclaredTypeSymbol declared)
             ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
-        // One that the parser abandoned has been reported, and may be visible.
-        else if (!MayHaveOtherConstructors(declared))
+        else
             ReportInaccessible(name, type.Name, declared.Constructors[0].Visibility);
         return new BoundErrorExpression(syntax);
     }
@@ -355,6 +358,7 @@ internal sealed partial class Binder
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
             UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
+            MayMissConstructors = MayHaveOtherConstructors(types),
         };
 
     /// <summary>
@@ -372,7 +376,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType.Constructors;
+            return KnownConstructorsOf(declaredType);
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
