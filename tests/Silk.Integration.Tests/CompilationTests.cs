@@ -168,6 +168,8 @@ public sealed class CompilationTests
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
+        // The done-when program of V6.
+        { "person.silk", "0\nHi, I'm Alice\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
         {
             "property-write-back.silk",
@@ -387,6 +389,27 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 11:25: Cannot convert type 'String' to 'Int'",
             ]
         },
+        {
+            "errors/class-modifiers.silk",
+            [
+                $"{Binder.ModifierDoesNotApply.Id} 2:1: 'const' does not apply to a class",
+                $"{Binder.ModifierDoesNotApply.Id} 3:1: 'operator' does not apply to a class",
+                $"{Binder.ModifiersCannotBeCombined.Id} 4:54: 'private' and 'public' cannot be combined",
+                $"{Binder.ModifierDoesNotApply.Id} 4:74: 'internal' does not apply to a constructor parameter without 'let' or 'var'",
+                $"{Binder.ModifierDoesNotApply.Id} 6:9: 'final' does not apply to a getter",
+                $"{Binder.ModifierDoesNotApply.Id} 7:9: 'open' does not apply to a setter",
+                $"{Binder.RepeatedModifier.Id} 9:17: The modifier 'private' is repeated",
+                $"{Binder.ModifiersCannotBeCombined.Id} 11:19: 'protected' and 'public' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 12:13: 'private' and 'internal' cannot be combined",
+                $"{Binder.ModifierDoesNotApply.Id} 13:5: 'infix' does not apply to a property",
+                $"{Binder.ModifierDoesNotApply.Id} 14:5: 'sealed' does not apply to a constructor",
+                $"{Binder.RepeatedModifier.Id} 16:12: The modifier 'public' is repeated",
+                $"{Binder.ModifierDoesNotApply.Id} 17:5: 'const' does not apply to a method",
+                $"{Binder.ModifierDoesNotApply.Id} 19:1: 'override' does not apply to a function",
+                $"{Binder.ModifierDoesNotApply.Id} 20:1: 'final' does not apply to a property",
+                $"{Binder.ModifierDoesNotApply.Id} 23:5: 'const' does not apply to a local variable",
+            ]
+        },
         // Two members of a class with one name are reported at the second, and so are the names that no member can have.
         {
             "errors/class-taken-names.silk",
@@ -406,6 +429,19 @@ public sealed class CompilationTests
                 $"{Binder.PropertyNamedLikeCommonMember.Id} 18:33: A property cannot be named 'GetHashCode', because every class has a member with that name",
                 $"{Binder.DuplicateOverload.Id} 21:6: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
                 $"{Binder.DuplicateOverload.Id} 22:7: Function 'Transfer(Int)' is already declared; overloads must differ in parameter types",
+            ]
+        },
+        {
+            "errors/class-unknown-types.silk",
+            [
+                $"{Binder.UndefinedType.Id} 2:23: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 3:16: The type 'Product' could not be found",
+                $"{Binder.UndefinedFunction.Id} 4:16: The function 'Produce' does not exist",
+                $"{Binder.UndefinedType.Id} 6:15: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 11:16: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 13:22: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 13:32: The type 'Product' could not be found",
+                $"{Binder.UndefinedType.Id} 19:13: The type 'Product' could not be found",
             ]
         },
         // The other members of a class with a form that comes later are still checked. Uses of the form report nothing,

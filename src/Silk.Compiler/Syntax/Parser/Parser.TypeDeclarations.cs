@@ -294,10 +294,10 @@ internal sealed partial class Parser
         if (!IsAtAccessor())
             return null;
 
-        var (getter, setter) = ParseAccessors();
+        var accessors = ParseAccessors();
         if (IsAtAccessor())
             throw Error(DiagnosticDescriptors.Parser.RepeatedAccessor, PeekPastModifiers() == TokenKind.GetKeyword ? "get" : "set");
-        return new PropertyAccessors(null, getter, setter, null);
+        return new PropertyAccessors(null, accessors, null);
     }
 
     /// <summary>
@@ -308,9 +308,9 @@ internal sealed partial class Parser
     private PropertyAccessors ParseSubscriptAccessors()
     {
         var openBrace = Expect(TokenKind.OpenBrace);
-        var (getter, setter) = ParseAccessors();
+        var accessors = ParseAccessors();
         var closeBrace = ExpectCloseBrace();
-        return new PropertyAccessors(openBrace, getter, setter, closeBrace);
+        return new PropertyAccessors(openBrace, accessors, closeBrace);
     }
 
     /// <summary>
@@ -321,21 +321,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a getter, a setter or both, in either order, up to a second one of a kind.
     /// </summary>
-    private (PropertyAccessor? Getter, PropertyAccessor? Setter) ParseAccessors()
+    private ImmutableArray<PropertyAccessor> ParseAccessors()
     {
-        PropertyAccessor? getter = null;
-        PropertyAccessor? setter = null;
-        while (PeekPastModifiers() is var kind
-            && (kind == TokenKind.GetKeyword && getter is null || kind == TokenKind.SetKeyword && setter is null))
-        {
-            var accessor = ParseAccessor();
-            if (kind == TokenKind.GetKeyword)
-                getter = accessor;
-            else
-                setter = accessor;
-        }
+        if (!IsAtAccessor())
+            return [];
 
-        return (getter, setter);
+        var first = ParseAccessor();
+        return IsAtAccessor() && PeekPastModifiers() != first.Keyword.Kind ? [first, ParseAccessor()] : [first];
     }
 
     /// <summary>

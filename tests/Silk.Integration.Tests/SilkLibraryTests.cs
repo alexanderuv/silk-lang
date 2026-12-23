@@ -4,8 +4,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Structs of another Silk assembly, whose metadata says which members are <c>mutating</c> (rule 4.4
-/// and runtime semantics 11.4), unlike that of any other .NET assembly (rule 4.4.3).
+/// Structs and classes of another Silk assembly. Its metadata says which members of a struct are
+/// <c>mutating</c> (rule 4.4 and runtime semantics 11.4), unlike that of any other .NET assembly (rule 4.4.3).
 /// </summary>
 public sealed class SilkLibraryTests : IDisposable
 {
@@ -145,6 +145,108 @@ public sealed class SilkLibraryTests : IDisposable
         """,
         "SILK2105 4:22: Cannot call 'mutating' method 'Counter.Add' because 'Holder.Up' is not 'mutating'; mark it 'mutating' to allow changes",
         "SILK2105 5:38: Cannot call 'mutating' method 'Counter.Add' because a default value cannot change 'self'");
+
+    /// <summary>
+    /// What a program sees of the classes of another assembly: their constructors, defaults, nested types
+    /// and properties, structs in those included.
+    /// </summary>
+    [Fact]
+    public async Task ClassesOfALibrary_WorkLikeThoseOfTheProgram()
+    {
+        using var library = NewStore();
+
+        await AssertRunsAsync("""
+            import Store
+
+            class Wallet(let Held: Till) { func Pay(): Int { Held.Gift.Count += 1; return Held.Add() } }
+            func Main() {
+                let till = Till("main", Limit: 7)
+                Print("${till.Name} ${till.Limit} ${till.Coins}")
+                Print(till.Add(2) + till.Add())
+                till.Limit = 3
+                till.Limit += 4
+                Print("${till.Coins} ${till.Limit}")
+                till.Gift.Count = 5
+                till.Gift.Double()
+                Print("${Wallet(till).Pay()} ${till.Gift}")
+
+                let copy = Till(till)
+                Print("${copy.Name} ${copy === till} ${copy == copy} $copy")
+                let slot: Till.Slot = Till.Slot(4)
+                Print("${slot.Size} ${Till.Slot().Size}")
+                Print(Store.Program.Opened)
+            }
+            """, """
+            main 7 0
+            3
+            3 7
+            1 Counter(Count=11)
+            main copy false true Store.Till
+            4 8
+            2
+
+            """, library.Options);
+    }
+
+    [Fact]
+    public void WhatAClassOfALibraryDoesNotAllow_IsAnError()
+    {
+        using var library = NewStore();
+
+        AssertDiagnostics(library.Options, """
+            import Store
+
+            func Main() {
+                let till = Till("main")
+                till.Coins = 1
+                till.Notes = 1
+                till.Name = "x"
+                till.Fixed.Count = 1
+                till.Fixed.Double()
+                till.Seen.Count++
+                Till(5)
+                till === Till.Slot()
+            }
+            """,
+            "SILK2085 5:10: Cannot assign to 'Till.Coins' because its setter is private",
+            "SILK2085 6:10: Cannot assign to 'Till.Notes' because its setter is internal",
+            "SILK2085 7:10: Cannot assign to 'Till.Name' because it has no setter",
+            "SILK2087 8:16: Cannot change 'Count' because property 'Fixed' has no setter",
+            "SILK2105 9:16: Cannot call 'mutating' method 'Counter.Double' because property 'Fixed' has no setter",
+            "SILK2087 10:15: Cannot change 'Count' because the setter of property 'Seen' is internal",
+            "SILK2055 11:5: No overload of 'Till' accepts these arguments",
+            "SILK2020 12:10: Operator '===' cannot be applied to operands of type 'Till' and 'Slot'");
+    }
+
+    private static SilkLibrary NewStore() => new("Store", """
+        namespace Store
+
+        public struct Counter(var Count: Int) { mutating func Double() { Count *= 2 } }
+        public class Till(let Name: String, var Limit: Int = 5) {
+            var Coins: Int = 0
+                private set
+            var Notes: Int = 0
+                internal set
+            var Gift: Counter = Counter(1)
+            let Fixed: Counter = Counter(1)
+            var Seen: Counter = Counter(1)
+                internal set
+            init { Opened += 1 }
+            init(other: Till) { self.init(other.Name + " copy", other.Limit) }
+            private init(coins: Int) { self.init("hidden"); Coins = coins }
+            func Add(n: Int = 1): Int {
+                if Coins + n > Limit { return Coins }
+                Coins += n
+                return n
+            }
+            class Slot { let Size: Int
+                init(size: Int = 8) { Size = size }
+            }
+        }
+        public var Opened: Int = 0
+            private set
+        func Main() { }
+        """);
 
     /// <summary>
     /// The metadata of a setter says whether it changes the struct, and that of <c>Copy</c> that it is hidden (rule 4.4.8).

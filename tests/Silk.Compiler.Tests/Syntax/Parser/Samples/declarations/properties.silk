@@ -1,0 +1,53 @@
+// Property declarations sample
+
+// Properties at the top level
+let Version = "1.0"
+var Calls: Int = 0
+    private set
+
+// Accessors have no braces around them, and stand on the property's line or the next ones
+class Rectangle(var Width: Int, var Height: Int) {
+    var Area: Int
+        get() = Width * Height
+
+    var IsWide: Bool get() { return Width > Height }
+
+    var Scale: Double = 1.0
+        set(value) {
+            if value > 0 { field = value }
+        }
+
+    // Either accessor can be first, and the setter can write the type of its parameter
+    var Side: Int
+        set(side: Int) {
+            Width = side
+            Height = side
+        }
+        get()
+        {
+            return Width
+        }
+
+    // An accessor without parentheses is the generated one
+    var Uses: Int = 0 get private set
+    let Doubled: Int = Width
+        get() = field * 2
+}
+
+// A setter of a struct that changes it
+struct Temperature(var Celsius: Double) {
+    var Fahrenheit: Double
+        get() = Celsius * 1.8 + 32
+        mutating set(value) { Celsius = (value - 32) / 1.8 }
+}
+
+// Names that are keywords only in an accessor, or no longer
+class Names {
+    var field: Int = 1
+    let deinit: Int = 2
+
+    func Sum(field: Int): Int {
+        let deinit = self.deinit
+        return field + self.field + deinit
+    }
+}

@@ -448,6 +448,31 @@ public sealed class ClassPropertyTests
         "SILK2140 12:21: 'field' is a keyword inside a property accessor and cannot be declared");
 
     [Fact]
+    public void LocalsAndUnreachableCode_AreCheckedInAccessorsBlocksAndConstructors() => AssertDiagnostics("""
+        class A {
+            var P: Int
+                get() { let n: Int; n = 1; n = 2; return n }
+                set(v) { var n: Int; Print(n); return; Print(v) }
+            init { let n: Int; Print(n); n = 1; n = 2; if n > 5 { while true { }; Print(1) } }
+            init(n: Int) { let m: Int; Print(m); m = 1; m = 2; return; Print(2) }
+        }
+        var Top: Int
+            get() { let n: Int; n = 1; n = 2; return n; Print(3) }
+        func Main() { }
+        """,
+        "SILK2031 3:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2030 4:36: Variable 'n' must be assigned before it is used",
+        "SILK2032 4:48: Unreachable code",
+        "SILK2030 5:30: Variable 'n' must be assigned before it is used",
+        "SILK2031 5:41: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 5:75: Unreachable code",
+        "SILK2030 6:38: Variable 'm' must be assigned before it is used",
+        "SILK2031 6:49: Cannot assign to 'm' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 6:64: Unreachable code",
+        "SILK2031 9:32: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 9:49: Unreachable code");
+
+    [Fact]
     public Task ArrayProperties_AreInferred_ReadAndAssigned() => AssertRunsAsync("""
         class C {
             let P = "a b".Split(" ")

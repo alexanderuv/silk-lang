@@ -71,6 +71,7 @@ public sealed class ParserPropertyTests
         Assert.NotNull(accessors);
         Assert.Null(accessors.OpenBrace);
         Assert.Equal((getter, setter), (Describe(accessors.Getter), Describe(accessors.Setter)));
+        Assert.Equal(accessors.Accessors.OrderBy(static accessor => accessor.Span.Start), accessors.Children);
     }
 
     [Theory]

@@ -63,6 +63,45 @@ public sealed class DeterminismTests
         func Main() { Print(Shop().Spare.Worth) }
         """;
 
+    private const string Properties = """
+        public let Version = "1.0"
+        var Tills: Int = Shop.Till(3).Coins
+            get() = field + Version.Length
+            private set
+        public class Shop(private let Name: String = "shop", floor: Int = 0) {
+            let Label = "$Name on $floor"
+            var Sign: Tag = Tag("open")
+                private set(tag) { if tag.Text != "" { field = tag } }
+            var Area: Int
+                get() = floors * 10
+                set(value) { floors = value / 10 }
+            private var floors: Int = floor
+            init { if floors < 0 { floors = 0 } }
+            init(text: String, by: Int = Tag(text).Length, more: Int = by) { self.init(Name: text, floor: by + more) }
+            func Close(text: String = Label) { Sign = Tag(text); Sign.Count += 1; Sign.Longer = 2 }
+            struct Tag(let Text: String) {
+                var Count: Int = 0
+                var Length: Int
+                    get() = Text.Length
+                var Longer: Int
+                    get() = Length + Count
+                    mutating set(value) { Count = value }
+            }
+            class Till {
+                let Coins: Int
+                protected class Drawer(let Till: Till)
+                init(coins: Int = 1) { Coins = coins }
+                init(text: String) { self.init(text.Length) }
+            }
+        }
+        func Main() {
+            let shop = Shop("corner", 1, 2)
+            shop.Close()
+            Tills += shop.Area + Shop.Till("abc").Coins
+            Print("$Tills ${shop.Sign}")
+        }
+        """;
+
     private static Guid ReadMvid(byte[] assembly)
     {
         using var pe = new PEReader(new MemoryStream(assembly));
@@ -75,6 +114,7 @@ public sealed class DeterminismTests
     [InlineData(Structs)]
     [InlineData(Classes)]
     [InlineData(NestedClasses)]
+    [InlineData(Properties)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
         var first = CompileToBytes(source);
