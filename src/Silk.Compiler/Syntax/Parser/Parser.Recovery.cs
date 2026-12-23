@@ -132,15 +132,19 @@ internal sealed partial class Parser
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
     /// An error node that starts no declaration, on the line that a class or struct without a body ends on,
     /// continues that type's header and abandons the type, unless it starts with a <c>;</c> or <c>}</c>.
+    /// One on the line that a property's last accessor ends on abandons the property, whatever it starts
+    /// with, because the property's other accessor may be in it.
     /// </summary>
     private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node)
     {
-        if (node is ErrorNode { Declaration: null, SkippedTokens: [{ Kind: not (TokenKind.Semicolon or TokenKind.CloseBrace) }, ..] skipped } error
-            && declarations is [.., ClassOrStructDeclaration { OpenBrace: null } type]
-            && _tokens[_position - skipped.Length - 1].Span.End == type.Span.End
+        if (node is ErrorNode { Declaration: null, SkippedTokens: [var first, ..] skipped } error
+            && declarations is [.., var previous]
+            && (previous is PropertyDeclaration { Accessors: not null }
+                || (previous is ClassOrStructDeclaration { OpenBrace: null } && first.Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)))
+            && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
             && !IsAtStartOfLine(-skipped.Length))
         {
-            var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == type.Span.Start);
+            var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == previous.Span.Start);
             declarations.RemoveAt(declarations.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
@@ -166,8 +170,10 @@ internal sealed partial class Parser
     /// are skipped whole, and so are the strings and interpolations the construct opened
     /// before its error, the brackets a statement did, and the parentheses of a primary
     /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
-    /// (<see cref="IsConstructorUnclosed"/>); a closer that nothing open awaits is skipped as a
-    /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
+    /// (<see cref="IsConstructorUnclosed"/>). Any other brackets that a member or declaration
+    /// opened before its error are skipped whole when they close
+    /// (<see cref="SkipOpenBrackets"/>). A closer that nothing open awaits is skipped as a
+    /// stray. Outside all of these, skipping stops at the <paramref name="scope"/>'s recovery point,
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
     /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
@@ -178,6 +184,9 @@ internal sealed partial class Parser
     {
         var awaited = new AwaitedClosers();
         var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
+        if (scope != RecoveryScope.Statement && openConstructor is null)
+            SkipOpenBrackets(start, scope);
+
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
@@ -230,6 +239,51 @@ internal sealed partial class Parser
 
         _position = unclosed?.Position ?? _position;
     }
+
+    /// <summary>
+    /// Skips to the end of the brackets that the member or declaration started at token
+    /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
+    /// or modifier on a parameter starts no member. Skips nothing when the error is in braces or a
+    /// string, or when the closers are missing: the body or file ends first, or another member or
+    /// declaration starts, outside any braces and strings opened since.
+    /// </summary>
+    private void SkipOpenBrackets(int start, RecoveryScope scope)
+    {
+        var awaited = new AwaitedClosers();
+        for (var i = start; i < _position; i++)
+            awaited.Track(_tokens[i].Kind);
+        if (awaited.Contains(TokenKind.CloseBrace) || awaited.Contains(TokenKind.StringEnd))
+            return;
+
+        var error = _position;
+        while (awaited.Count > 0)
+        {
+            var kind = Current.Kind;
+            var inBraces = awaited.Contains(TokenKind.CloseBrace);
+            var isOutside = !inBraces && !awaited.Contains(TokenKind.StringEnd);
+            awaited.Track(kind);
+
+            // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
+            if (IsAtEnd
+                || (isOutside && (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
+                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterModifier())))
+                || (inBraces && kind != TokenKind.CloseBrace && !awaited.Contains(TokenKind.CloseBrace)))
+            {
+                _position = error;
+                return;
+            }
+
+            Advance();
+        }
+    }
+
+    /// <summary>
+    /// Whether the current token is a <c>let</c>, <c>var</c> or modifier where a parameter starts:
+    /// after a <c>(</c>, a <c>,</c> or another modifier.
+    /// </summary>
+    private bool IsAtParameterModifier()
+        => (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(Current.Kind))
+            && (Peek(-1).Kind is TokenKind.OpenParen or TokenKind.Comma or TokenKind.VarargKeyword || IsModifier(Peek(-1).Kind));
 
     /// <summary>
     /// The index of the <c>(</c> of the primary constructor that the class or struct started at

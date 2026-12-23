@@ -841,6 +841,124 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<PropertyDeclaration>(next));
     }
 
+    [Theory]
+    [InlineData("init(", "var a: Int", ") { }")]
+    [InlineData("init(", "var a: Int, let b: Int", ") { }")]
+    [InlineData("init(\n", "var a: Int,\nlet b: Int", "\n) { }")]
+    [InlineData("init(", "private var a: Int", ") { }")]
+    [InlineData("init(x: Int, ", "var a: Int = F(1)", ") { }")]
+    [InlineData("init(", "private a: Int", ") { }")]
+    [InlineData("func M(", "let a: Int", "): Int = a")]
+    [InlineData("func M(\n", "let a: Int", "\n): Int {\n    return a\n}")]
+    [InlineData("func M(vararg ", "let a: Int", ") { }")]
+    [InlineData("subscript(", "let i: Int", "): Int { get() = i }")]
+    [InlineData("var X: Int get() = 1 set(", "var v", ") { }")]
+    public void LetOrVarOnAParameter_IsOneError_AndDeclaresNoProperty(string before, string parameters, string after)
+    {
+        var member = before + parameters + after;
+
+        var unit = ParseWithOneError(
+            $"class C {{\n{member}\nvar P: Int = 1\n}}", "SILK1007", "Expected parameter name",
+            parameters.Split(' ')[0], "class C {\n".Length + before.Length);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("func F(let a: Int, var b: Int): Int = a")]
+    [InlineData("func F(\n    let a: Int\n) { }")]
+    public void LetOrVarOnAParameterOfATopLevelFunction_IsOneError_AndDeclaresNoProperty(string declaration)
+    {
+        var unit = ParseWithOneError($"{declaration}\nvar P: Int = 1", "SILK1007", "Expected parameter name", "let");
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("func M(", "SILK1007", "Expected parameter name", "var")]
+    [InlineData("func M(a: Int", "SILK1001", "Expected ')', got 'var'", "var")]
+    [InlineData("func M(a Int { }", "SILK1012", "Expected ':' after parameter name", "Int")]
+    [InlineData("func M(a Int { F(1)) }", "SILK1012", "Expected ':' after parameter name", "Int")]
+    public void ParameterListThatNeverCloses_LeavesTheMembersAfterIt(string member, string id, string message, string at)
+    {
+        var unit = ParseWithOneError($"class C {{\n{member}\nvar P: Int = 1\nfunc F() {{ }}\n}}", id, message, at);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Theory]
+    [InlineData("var A: Int = F(5", "SILK1001", "Expected ')', got 'var'", "var B")]
+    [InlineData("func A(x: Int { }", "SILK1001", "Expected ')', got '{'", "{ }")]
+    [InlineData("func A(", "SILK1007", "Expected parameter name", "var B")]
+    public void ParameterOrArgumentListThatNeverCloses_IsNotClosedByAStrayInALaterMember(string member, string id, string message, string at)
+    {
+        var source = $"class C {{\n{member}\nvar B: Int = 0\nfunc G(): Int = F(2))\nvar D: Int = 0\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, parser.Diagnostics.Count());
+        var first = parser.Diagnostics.First();
+        Assert.Equal((id, message), (first.Descriptor.Id, first.Message));
+        Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), first.Span.Start);
+        Assert.Equal(source.IndexOf("))", StringComparison.Ordinal) + 1, parser.Diagnostics.Last().Span.Start);
+        var names = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members
+            .OfType<PropertyDeclaration>().Select(static property => property.Name.Value);
+        Assert.Equal(["B", "D"], names);
+    }
+
+    [Fact]
+    public void MemberOnTheLineOfAnUnclosedParameterList_IsKept()
+    {
+        var unit = ParseWithOneError("class C { func F(a: Int { } func G() { } }", "SILK1001", "Expected ')', got '{'", "{", 24);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.IsType<ErrorNode>(abandoned),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("var X: Int\n    get() = 1", "5\n    set(v) { }")]
+    [InlineData("var X: Int get() { return 1 }", "5")]
+    [InlineData("private var X: Int = 1\n    private set", "5")]
+    [InlineData("var X: Int\n    get() = 1", ";\n    set(v) { }")]
+    public void UnexpectedTextAfterAnAccessor_IsOneErrorNodeWithTheProperty(string property, string text)
+    {
+        var declaration = $"{property} {text}";
+        var topLevelMessage = $"Unexpected '{text[0]}'";
+
+        var topLevel = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1002", topLevelMessage, text);
+        var member = ParseWithOneError($"class C {{\n{declaration}\nfunc G() {{ }} }}", "SILK1014", "Expected member declaration", text);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+        {
+            Assert.Equal(2, nodes.Length);
+            var error = Assert.IsType<ErrorNode>(nodes[0]);
+            Assert.Equal(declaration.Length, error.Span.Length);
+            Assert.Equal("X", error.Declaration?.NameText);
+            Assert.IsType<FunctionDeclaration>(nodes[1]);
+        }
+    }
+
+    [Theory]
+    [InlineData("var X: Int get() = 1\nfoo")]
+    [InlineData("var X: Int = 1 foo")]
+    public void UnexpectedTextNotOnTheLineOfAnAccessor_LeavesThePropertyBound(string members)
+    {
+        var unit = ParseWithOneError($"class C {{\n{members}\n}}", "SILK1014", "Expected member declaration", "foo");
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            property => Assert.IsType<PropertyDeclaration>(property),
+            error => Assert.IsType<ErrorNode>(error));
+    }
+
     // ========== T191: Namespace/Import Directive Tests ==========
 
     [Fact]

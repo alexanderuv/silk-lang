@@ -413,6 +413,31 @@ public sealed class BinderClassTests
             "SILK2065",
             Assert.Single(AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ A().F() }}").Diagnostics).Descriptor.Id);
 
+    [Theory]
+    [InlineData("var X: Int\n    get() = 1 5\n    set(v) { }")]
+    [InlineData("var X: Int\n    get() = 1;\n    set(v) { }")]
+    [InlineData("var X: Int get() { return 1 } set(v) { } 5")]
+    public void UnexpectedTextAfterAnAccessor_AbandonsTheProperty_WhoseUsesReportNothing(string property)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{property}\n}}\nfunc Main() {{ C().X = 2; C().X.Y }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\n{property}\n}}\n}}\nfunc Main() {{ var s = Outer.S(); s.X = 2 }}");
+        AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ X = 2 }}");
+    }
+
+    [Theory]
+    [InlineData("class C")]
+    [InlineData("struct C")]
+    public void LetOrVarOnAParameter_DeclaresNoProperty(string type)
+    {
+        const string members = "init(var Age: Int, let B: Int) { }\nvar Age: Int = 1\nfunc F(let a: Int): Int = a";
+        AssertOnlySyntaxErrors($"{type} {{\n{members}\n}}\nfunc Main() {{ C(1, 2).F(1) }}");
+        AssertOnlySyntaxErrors($"class Outer {{\n{type} {{\n{members}\n}}\n}}\nfunc Main() {{ Outer.C(1, 2).F(1) }}");
+    }
+
+    [Fact]
+    public void LetOrVarOnAParameterOfATopLevelFunction_DeclaresNoProperty()
+        => AssertOnlySyntaxErrors("func F(let a: Int, var b: Int): Int = a\nvar a: Int = 1\nfunc Main() { a = F(1, 2) }");
+
     [Fact]
     public void StructThatContainsItselfThroughAClass_IsNoCycle()
         => AssertNoDiagnostics("struct S(let C: C)\nclass C(var S: S, var Other: C)\nfunc Main() { }");
