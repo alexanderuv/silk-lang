@@ -578,6 +578,27 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(2, Assert.IsType<ErrorNode>(unit.Declarations[0]).SkippedTokens.Length);
     }
 
+    [Theory]
+    [InlineData("class A(let X: Int)", "extends B { func F() { } }")]
+    [InlineData("class A(\nlet X: Int\n)", "extends B\n{ func F() { } }")]
+    [InlineData("public struct A", "123")]
+    public void UnexpectedTextAfterATypeHeader_IsOneErrorNodeWithTheHeader(string header, string text)
+    {
+        var declaration = $"{header} {text}";
+
+        var topLevel = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{text.Split(' ')[0]}'", text);
+        var nested = ParseWithOneError($"class Outer {{\n{declaration}\nfunc G() {{ }} }}", "SILK1014", "Expected member declaration", text);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
+        {
+            Assert.Equal(2, nodes.Length);
+            var error = Assert.IsType<ErrorNode>(nodes[0]);
+            Assert.Equal(declaration.Length, error.Span.Length);
+            Assert.Equal("A", error.Declaration?.NameText);
+            Assert.IsType<FunctionDeclaration>(nodes[1]);
+        }
+    }
+
     [Fact]
     public void TypeBodyTokensThatStartNoMember_AreOneErrorOverTheRun()
     {
