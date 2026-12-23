@@ -87,7 +87,7 @@ internal sealed partial class Binder
 
         // What happens to a value that no entry covers is then unknown too.
         if (mayBeExhaustive)
-            elseBody = new SettledValue(new BoundErrorExpression(syntax, hasUnknownOutcome: true));
+            elseBody = new SettledValue(new BoundErrorExpression(syntax, BoundErrorKind.UnmatchedWhen));
 
         return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
     }

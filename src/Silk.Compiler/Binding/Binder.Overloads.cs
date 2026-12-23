@@ -77,8 +77,8 @@ internal sealed partial class Binder
             return constructor.DeclaringType.Constructors;
 
         var declared = ScopeOf(function).LookupLocalValueCandidates(function.Name).OfType<FunctionSymbol>();
-        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol { Constructors: var constructors }
-            ? constructors.Concat(declared)
+        return function is not MethodSymbol && _declaredTypes.GetValueOrDefault(function.Name) is DeclaredTypeSymbol type
+            ? KnownConstructorsOf(type).Concat(declared)
             : declared;
     }
 
@@ -164,13 +164,13 @@ internal sealed partial class Binder
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissOthers: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
         // What a type that is not known creates may take a conditional of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
-            || candidates.MayMissOthers && resolution is { Function: null } or { IsApplicable: false };
+            || MayReferToUnknownFunction(resolution, candidates);
         var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
@@ -748,19 +748,24 @@ internal sealed partial class Binder
     private readonly record struct Candidates(ImmutableArray<ImmutableArray<FunctionSymbol>> Levels, ImmutableArray<MetadataFunction> Unusable)
     {
         /// <summary>
-        /// Gets the type of the name when it is ambiguous, or that of an import that failed. The
+        /// Gets the type of the name when it is ambiguous, or when its import or declaration failed. The
         /// call is then one of a function only if a function accepts it, and constructors are
         /// candidates only to tell that. It is <see langword="null"/> for any other name.
         /// </summary>
         public TypeLookup? UnresolvedType { get; init; }
 
         /// <summary>
-        /// Gets whether the call may be one of a function that is not known: a constructor that the parser
-        /// abandoned, or a method that a class inherits from a type that it lists. That no candidate fits
-        /// is then not reported. A struct inherits only the default members of interfaces, so its calls
-        /// are still checked.
+        /// Gets whether the name may also be that of a method that a class inherits from a type that it
+        /// lists, which is not known. That no candidate fits is then not reported. A struct inherits
+        /// only the default members of interfaces, so its calls are still checked.
         /// </summary>
-        public bool MayMissOthers { get; init; }
+        public bool MayMissInherited { get; init; }
+
+        /// <summary>
+        /// Gets whether the type of the name may have constructors that the parser abandoned. That no
+        /// candidate fits is then not reported either.
+        /// </summary>
+        public bool MayMissConstructors { get; init; }
     }
 
     /// <summary>

@@ -127,7 +127,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        var constructors = SplitCandidates([type.Constructors]) with { MayMissOthers = MayHaveOtherConstructors(type) };
+        var constructors = SplitCandidates([type.Constructors]) with { MayMissConstructors = MayHaveOtherConstructors(type) };
         return BindCallOfCandidates(syntax, callee.MemberName.Span, constructors, self, context.InDelegation());
     }
 
@@ -247,4 +247,17 @@ internal sealed partial class Binder
     /// </summary>
     private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
         => type.Declaration.Members.Any(static member => member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.InitKeyword));
+
+    /// <inheritdoc cref="MayHaveOtherConstructors(DeclaredTypeSymbol)"/>
+    private static bool MayHaveOtherConstructors(TypeLookup type)
+        => type.Types is [{ Type: DeclaredTypeSymbol declared }] && MayHaveOtherConstructors(declared);
+
+    /// <summary>
+    /// Gets the constructors that <paramref name="type"/> has for certain. The one without parameters that a
+    /// type without any constructor has (rule 4.4.10) is not one of them when the type may declare another.
+    /// </summary>
+    private static IReadOnlyList<ConstructorSymbol> KnownConstructorsOf(DeclaredTypeSymbol type)
+        => type.Constructors is [{ Syntax: null }] && type.Declaration.PrimaryConstructor is null && MayHaveOtherConstructors(type)
+            ? []
+            : type.Constructors;
 }

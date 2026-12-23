@@ -230,6 +230,19 @@ public sealed class ImportTests
         "import No.F; func F(n: Int): Int = n\nfunc F(b: Bool): Bool = b", call,
         "SILK2079 1:8: Cannot import 'No.F': 'No' does not exist");
 
+    [Theory]
+    [InlineData("let n: Int = Print(1)")]
+    [InlineData("Print(1).X")]
+    public void BuiltInFunctionWithTheNameOfAFailedImport_IsNotCalled(string call) => AssertErrors(
+        "import No.Print", call,
+        "SILK2079 1:8: Cannot import 'No.Print': 'No' does not exist");
+
+    [Fact]
+    public void AmbiguousOverloadsWithTheNameOfAFailedImport_AreReported() => AssertErrors(
+        "import No.F; func F(a: Int, b: Double) { }\nfunc F(a: Double, b: Int) { }", "F(1, 1)",
+        "SILK2079 1:8: Cannot import 'No.F': 'No' does not exist",
+        "SILK2056 4:1: The call to 'F' is ambiguous between 2 overloads");
+
     [Fact]
     public void CallWithTheNameOfAFailedImport_StillReportsTheErrorsInItsArguments() => AssertErrors(
         "import System.Txt.StringBuilder; func StringBuilder(n: Int): Int = n", "StringBuilder(if true { nope } else { \"b\" })",

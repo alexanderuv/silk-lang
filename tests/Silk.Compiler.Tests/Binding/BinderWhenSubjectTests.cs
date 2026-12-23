@@ -418,8 +418,8 @@ public sealed class BinderWhenSubjectTests
 
     [Theory]
     [InlineData("func F(b: Bol): Int = when b { true -> 1; false -> 2 }")]
-    [InlineData("func F(b: Bol): Int = when b { Color.Red -> 1; 2 -> 2 }")]
-    [InlineData("func F(b: Bol) = when b { true -> 1; false -> 2 }\nfunc G(b: Bol): Int = F(b)")]
+    [InlineData("func F(b: Bol): Int = when b { Color.Red -> 1; 2 -> 2 }", "SILK2014", "SILK2001")]
+    [InlineData("func F(b: Bol) = when b { true -> 1; false -> 2 }\nfunc G(b: Bol): Int = F(b)", "SILK2014", "SILK2014")]
     [InlineData("func F(b: Bol) { Print(when b { true -> 1; false -> \"a\" }) }")]
     [InlineData("func F(b: Bol): Int { when b { true -> return 1; false -> return 2 } }")]
     [InlineData("func F(b: Bol): Int { let x: Int; when b { true -> x = 1; false -> x = 2 }; return x }")]
@@ -427,10 +427,27 @@ public sealed class BinderWhenSubjectTests
     [InlineData("func F(b: Bol) { let x: Int = when b { true -> return; false -> return }; Print(x) }")]
     [InlineData("func F(b: Bol): Int { while true { when b { true -> return 1; false -> break } }; return 2 }")]
     [InlineData("class C(b: Bol) { let P: Int\ninit { when b { true -> P = 1; false -> P = 2 } } }")]
-    public void SubjectOfAnUnknownType_NeedsNoElse(string function)
-        => Assert.All(
-            Analyze($"{function}\nfunc Main() {{ }}").Diagnostics,
-            static diagnostic => Assert.Contains(diagnostic.Descriptor.Id, (string[])["SILK2014", "SILK2001"]));
+    public void SubjectOfAnUnknownType_NeedsNoElse(string function, params string[] expected)
+        => Assert.Equal(
+            expected is [] ? ["SILK2014"] : expected,
+            Analyze($"{function}\nfunc Main() {{ }}").Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+
+    [Fact]
+    public void SubjectOfAnUnknownType_LeavesNoLoop()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            func F(b: Bol): Int {
+                while true {
+                    when b { 1 -> Print(1); 2 -> return 2 }
+                }
+                return 3
+            }
+            func Main() { }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.UnreachableCode], diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+        Assert.Equal((5, 5), text.GetLineAndColumn(diagnostics[1].Span.Start));
+    }
 
     [Fact]
     public void SubjectOfAnUnknownType_LeavesTheBodiesChecked()

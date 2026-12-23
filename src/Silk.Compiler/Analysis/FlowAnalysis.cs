@@ -43,7 +43,8 @@ namespace Silk.Compiler.Analysis;
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes
 /// on from it, so after it nothing reads as unassigned and the function's end is not
 /// reached through it; unlike after a jump, the code after it, or after a loop it may
-/// have broken out of, is not reported unreachable.
+/// have broken out of, is not reported unreachable. So does the path where a <c>when</c> over a
+/// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
 /// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
@@ -228,7 +229,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (!mayReport || _state.IsReachable)
             return mayReport;
 
-        // Past an abandoned statement, whether the code runs is unknown.
+        // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
         if (!_state.IsUnknown && span is { } current && previous is { } before && current.Start >= before.End)
             Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
         return false;
@@ -355,7 +356,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Records the state at a jump to <paramref name="target"/>, unless no path gets to the jump;
-    /// one past an abandoned statement may. Code after the jump is unreachable.
+    /// one with an unknown outcome may. Code after the jump is unreachable.
     /// </summary>
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
@@ -552,23 +553,28 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => Jump(_continues, node.Target);
 
     /// <summary>
-    /// Ends the path at a statement the parser abandoned, or other code with an unknown outcome. The
+    /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
-    /// the unknown outcome too. Any other error leaves the path as it is.
+    /// the unknown outcome too. The path where a <c>when</c> over a value of an unknown type matches
+    /// no entry ends the same way, but cannot leave a loop. Any other error leaves the path as it is.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
         if (!_state.IsReachable)
             return;
 
-        if (!node.HasUnknownOutcome)
+        if (node.Kind == BoundErrorKind.Rejected)
         {
             AssumeArgumentsAssigned(node.Syntax);
             return;
         }
 
-        foreach (var loop in _enclosingLoops)
-            Record(_breaks, loop, State.Unknown());
+        if (node.Kind == BoundErrorKind.AbandonedStatement)
+        {
+            foreach (var loop in _enclosingLoops)
+                Record(_breaks, loop, State.Unknown());
+        }
+
         _state = State.Unknown();
     }
 
@@ -735,8 +741,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// What is known at one point of the body: whether it can be reached, and which
     /// locals and properties are assigned on every path to it (<see cref="Assigned"/>) or on at
-    /// least one (<see cref="MaybeAssigned"/>). A point no path reaches may be past an
-    /// abandoned statement on every path to it (<see cref="IsUnknown"/>).
+    /// least one (<see cref="MaybeAssigned"/>). A point no path reaches may be past
+    /// code with an unknown outcome (<see cref="IsUnknown"/>).
     /// </summary>
     private sealed class State(bool isReachable, HashSet<ValueSymbol> assigned, HashSet<ValueSymbol> maybeAssigned, bool isUnknown = false)
     {
@@ -747,8 +753,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         public HashSet<ValueSymbol> MaybeAssigned { get; } = maybeAssigned;
 
         /// <summary>
-        /// Gets whether no path reaches this point because a path ended at an abandoned
-        /// statement, whose outcome is unknown, so the code here is not reported unreachable.
+        /// Gets whether no path reaches this point because a path ended at code whose
+        /// outcome is unknown (see <see cref="VisitErrorExpression"/>), so the code here is not reported unreachable.
         /// </summary>
         public bool IsUnknown { get; } = isUnknown;
 
@@ -760,7 +766,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         public static State Unreachable() => new(false, [], []);
 
         /// <summary>
-        /// The state after an abandoned statement. It joins as the identity, like the state
+        /// The state after code whose outcome is unknown. It joins as the identity, like the state
         /// after a jump, but the code after it is not reported unreachable.
         /// </summary>
         public static State Unknown() => new(false, [], [], isUnknown: true);

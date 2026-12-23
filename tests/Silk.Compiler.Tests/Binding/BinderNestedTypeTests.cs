@@ -470,13 +470,91 @@ public sealed class BinderNestedTypeTests
                     func G(): String = P("a")
                     func H() { P }
                 }
+                class J {
+                    func P(a: Int, b: Double) { }
+                    func P(a: Double, b: Int) { }
+                    func F() { P(1, 1); P(if true { 1 } else { 2 }, 1) }
+                }
             }
             func P(s: String): Int = 1
             func Main() { }
             """);
 
         // The call in 'G' may be one of the type.
-        Assert.Equal(["SILK2009", "SILK2084"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
+        Assert.Equal(["SILK2009", "SILK2056", "SILK2056", "SILK2084"], diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order());
+    }
+
+    [Fact]
+    public void AmbiguousMethodsFurtherInThanATypeWithABrokenConstructor_AreReported()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P {
+                    init(a: Int, b: Double) { }
+                    init(a: Double, b: Int) { }
+                    init(a Int, b: Int) { }
+                }
+                class I {
+                    func P(a: Int, b: Double) { }
+                    func P(a: Double, b: Int) { }
+                    func F() { P(1, 1) }
+                }
+                func F() { P(1, 1) }
+            }
+            func Main() { }
+            """);
+
+        // The call in 'O' may be one of the broken constructor.
+        Assert.Equal(["The call to 'I.P' is ambiguous between 2 overloads"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("class P { init(x Int) { } }")]
+    [InlineData("struct P { init(x Int) { } }")]
+    public void TypeWithOnlyABrokenConstructor_IsNotTakenToHaveOneWithoutParameters(string type)
+    {
+        const string Other = "func P(): String = \"a\"";
+        AssertOnlySyntaxErrors($"class O {{\n{type}\nfunc F(): String = P()\n}}\n{Other}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{type}\n{Other}\nfunc Main() {{ let s: String = P() }}");
+        AssertOnlySyntaxErrors($"{Other}\n{type}\nfunc Main() {{ let s: String = P() }}");
+    }
+
+    [Fact]
+    public void TypeArgumentsBesideATypeWithABrokenConstructor_AreThoseOfTheGenericFunction()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P { init(x Int) { } }
+                func F() { P<Int>(1) }
+            }
+            func P<T>(n: Int) { }
+            func Main() { }
+            """);
+
+        Assert.Equal(["A generic function is not yet supported by the compiler"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void ArgumentsOfACallThatMayBeOneOfABrokenType_AreChecked()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class O {
+                class P(let X Int)
+                func F() { P(nope) }
+            }
+            func P(n: Int) { }
+            func Main() { }
+            """);
+
+        Assert.Equal(["The name 'nope' does not exist in the current context"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Fact]
+    public void NameOfALocalObject_IsNotThatOfAMethod()
+    {
+        var (_, diagnostics, _) = Analyze("class O {\nfunc P(n: Int): Int = n\nfunc F() { object P { }; let z = P }\n}\nfunc Main() { }");
+
+        Assert.Equal("SILK2015", Assert.Single(diagnostics).Descriptor.Id);
     }
 
     [Fact]

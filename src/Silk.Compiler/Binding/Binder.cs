@@ -689,7 +689,7 @@ internal sealed partial class Binder
         {
             // A missing body has been reported, and what it would do is as unknown as what an
             // abandoned statement does.
-            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, hasUnknownOutcome: true))]);
+            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, BoundErrorKind.AbandonedStatement))]);
         }
 
         return body;
@@ -878,7 +878,7 @@ internal sealed partial class Binder
         // The parser reported the statement it abandoned; the binder declares the name it reached.
         if (syntax.Expression is ErrorExpression error)
         {
-            var abandoned = new BoundErrorExpression(error, hasUnknownOutcome: true);
+            var abandoned = new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement);
             return DeclareAbandoned(context.Scope, error.Declaration) is { } variable
                 ? new BoundVariableDeclaration(syntax, variable, abandoned)
                 : new BoundExpressionStatement(syntax, abandoned);
@@ -1231,14 +1231,14 @@ internal sealed partial class Binder
                 return TypeOf(property, nameSpan) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
+            // The name may be that of an object that has been reported, unless a function further in has it.
+            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level }
+                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level >= level):
+                return new BoundErrorExpression(syntax);
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
-                return new BoundErrorExpression(syntax);
-            // The name may be that of an object that has been reported, unless a function further in has it.
-            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level }
-                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level >= level):
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
@@ -1277,17 +1277,18 @@ internal sealed partial class Binder
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
 
-        // A call that no function further in accepts may be one of the type, whatever else has the name.
-        if (lookup is { } unknown && HasUnknownConstructors(unknown))
-            functions.RemoveAll(level => level.Level >= unknown.Level);
-        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
+        // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
+        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
+            ? functions.FindAll(level => level.Level < unknown.Level)
+            : functions;
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, lookup is { IsErroneous: true } ? furtherIn : functions, lookup))
             return new BoundErrorExpression(syntax);
 
         if (functions.Count > 0)
         {
-            var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
+            var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritNestedTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritMembers(context);
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissOthers = candidates.MayMissOthers || mayMissInherited }, receiver: null, context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
@@ -1331,7 +1332,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="name">Where the call names the function.</param>
-    /// <param name="candidates">The candidates, of which at least one can be called.</param>
+    /// <param name="candidates">The candidates, of which at least one can be called, unless the call may be one that is not known.</param>
     /// <param name="receiver">The value the function is called on, or <see langword="null"/> if there is none.</param>
     /// <param name="context">The context at the call.</param>
     private BoundExpression BindCallOfCandidates(
@@ -1375,7 +1376,7 @@ internal sealed partial class Binder
     /// default of each argument that is left out.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
-    /// <param name="candidates">The candidates, of which at least one can be used.</param>
+    /// <param name="candidates">The candidates, of which at least one can be used, unless the call may be one that is not known.</param>
     /// <param name="context">The context at the call.</param>
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
@@ -1388,8 +1389,7 @@ internal sealed partial class Binder
             return null;
         }
 
-        // The base type of a class, or a constructor, has been reported, and may have what accepts the arguments.
-        if (candidates.MayMissOthers && resolution is { Function: null } or { IsApplicable: false })
+        if (MayReferToUnknownFunction(resolution, candidates))
             return null;
 
         if (DependsOnListedTypes(list, candidates, boundArguments, resolution))
@@ -1475,6 +1475,16 @@ internal sealed partial class Binder
         => (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function
             ? !resolution.IsApplicable || IsConstructor(function)
             : type.IsErroneous || !resolution.FollowsFromErrors;
+
+    /// <summary>
+    /// Gets whether a call may be one of a function that is not known, because the base type of a class, or a
+    /// constructor, has been reported, and that function may have what accepts the arguments. Functions that
+    /// a call is ambiguous between are further in than a constructor, unless they include one.
+    /// </summary>
+    private static bool MayReferToUnknownFunction(OverloadResolution resolution, Candidates candidates)
+        => resolution is { Function: null } or { IsApplicable: false }
+            && (candidates.MayMissInherited
+                || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(IsConstructor)));
 
     /// <summary>
     /// Reports what <paramref name="function"/>, called by the name at <paramref name="name"/>,

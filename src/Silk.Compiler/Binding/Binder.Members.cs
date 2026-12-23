@@ -299,7 +299,7 @@ internal sealed partial class Binder
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissOthers = mayMissInherited }, receiver, context);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
@@ -332,13 +332,16 @@ internal sealed partial class Binder
         }
 
         // One that the parser abandoned has been reported, and may be visible.
-        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with { MayMissOthers = HasUnknownConstructors(type) };
+        var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
+        {
+            MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
+        };
         if (!constructors.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
         if (type.Type is not DeclaredTypeSymbol declared)
             ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
-        else if (!constructors.MayMissOthers)
+        else if (!constructors.MayMissConstructors)
             ReportInaccessible(name, type.Name, declared.Constructors[0].Visibility);
         return new BoundErrorExpression(syntax);
     }
@@ -355,21 +358,8 @@ internal sealed partial class Binder
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
             UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
-            MayMissOthers = HasUnknownConstructors(types),
+            MayMissConstructors = MayHaveOtherConstructors(types),
         };
-
-    /// <summary>
-    /// Gets whether the type that <paramref name="types"/> found may have constructors that are not known
-    /// (see <see cref="HasUnknownConstructors(NamedType)"/>).
-    /// </summary>
-    private static bool HasUnknownConstructors(TypeLookup types) => types.Types.Any(HasUnknownConstructors);
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> may have constructors that are not known, because it, or one of
-    /// them, has been reported.
-    /// </summary>
-    private static bool HasUnknownConstructors(NamedType type)
-        => type.Type == TypeSymbol.Error || type.Type is DeclaredTypeSymbol declared && MayHaveOtherConstructors(declared);
 
     /// <summary>
     /// Gets the <see cref="ConstructorsOf"/> <paramref name="type"/> that are visible in <paramref name="scope"/>.
@@ -386,7 +376,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType.Constructors;
+            return KnownConstructorsOf(declaredType);
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
