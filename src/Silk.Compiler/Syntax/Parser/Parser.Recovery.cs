@@ -170,9 +170,9 @@ internal sealed partial class Parser
     /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
-    /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the enclosing block or type body, or
-    /// the end of the interpolation the construct is in. A declaration that opened its body stops
-    /// just after the <c>}</c> that closes it.
+    /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
+    /// enclosing block or type body, or the end of the interpolation the construct is in. A
+    /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
     private void SkipAbandoned(int start, RecoveryScope scope)
     {

@@ -582,6 +582,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A(let X: Int)", "extends B { func F() { } }")]
     [InlineData("class A(\nlet X: Int\n)", "extends B\n{ func F() { } }")]
     [InlineData("public struct A", "123")]
+    [InlineData("class A(let X: Int)", "extends B(1, [2")]
     public void UnexpectedTextAfterATypeHeader_IsOneErrorNodeWithTheHeader(string header, string text)
     {
         var declaration = $"{header} {text}";
