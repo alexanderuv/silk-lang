@@ -24,6 +24,13 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     /// </summary>
     public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
 
+    /// <summary>
+    /// Gets whether this is a broken statement, and not only text that cannot start one, such as a
+    /// stray <c>)</c>.
+    /// </summary>
+    public bool StartsStatement => SkippedTokens is [{ Kind: var first }, ..]
+        && (Parser.IsIdentifier(first) || Parser.IsExpressionStart(first) || Declaration is not null);
+
     public override string Description => "invalid expression";
 
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitErrorExpression(this);

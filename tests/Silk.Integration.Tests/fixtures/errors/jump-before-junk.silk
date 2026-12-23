@@ -1,0 +1,10 @@
+func F(): Int { return ) }
+
+func G(): Int { return 1 ) }
+
+func H(): Int { return }
+
+func Main() {
+    while true { break ) }
+    while true { continue ) }
+}

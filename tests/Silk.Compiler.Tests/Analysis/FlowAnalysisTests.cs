@@ -1204,6 +1204,72 @@ public sealed class FlowAnalysisTests
             """);
     }
 
+    /// <summary>
+    /// What follows a <c>return</c> without a value on its line is its broken value, so nothing is known about the value.
+    /// </summary>
+    [Theory]
+    [InlineData("return )")]
+    [InlineData("return ]")]
+    [InlineData("return ,")]
+    [InlineData("return : 1")]
+    [InlineData("return else")]
+    [InlineData("return catch")]
+    [InlineData("return finally")]
+    [InlineData("return )\nPrint(1)")]
+    [InlineData("return@F )")]
+    [InlineData("if c { return ) }\nreturn 1")]
+    [InlineData("if c { return 1 } else { return ) }")]
+    [InlineData("let x: Int = if c { return ) } else { 1 }\nreturn x")]
+    [InlineData("c ? 1 : return )")]
+    [InlineData("when c { true -> { return ) }\nelse -> { return 1 } }")]
+    public void ReturnBeforeTextThatIsNoValue_ReportsNothingElse(string body)
+        => AssertOnlySyntaxErrors($"func F(c: Bool): Int {{ {body} }}\nfunc Main() {{ }}");
+
+    [Theory]
+    [InlineData("return\n)")]
+    [InlineData("return; )")]
+    [InlineData("(return) )")]
+    public void ReturnWithoutAValue_IsReported_WhenTheTextAfterItIsNotItsValue(string body)
+    {
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func F(): Int {{ {body} }}\nfunc Main() {{ }}").Diagnostics);
+
+        Assert.Same(DiagnosticDescriptors.Binder.MissingReturnValue, diagnostic.Descriptor);
+    }
+
+    /// <summary>
+    /// Text that cannot start a statement is no code, so it is not reported unreachable.
+    /// </summary>
+    [Theory]
+    [InlineData("return 1 )")]
+    [InlineData("return 1\n)")]
+    [InlineData("return 1; )")]
+    [InlineData("return 1; ;")]
+    [InlineData("return 1 else { }")]
+    [InlineData("while true { break ) }\nreturn 1")]
+    [InlineData("while true { continue ) }")]
+    [InlineData("while true { } )")]
+    [InlineData("let x: Int = if true { return 1 ) } else { 1 }\nreturn x")]
+    public void TextThatStartsNoStatement_IsNotReportedUnreachable(string body)
+        => AssertOnlySyntaxErrors($"func F(): Int {{ {body} }}\nfunc Main() {{ }}");
+
+    [Fact]
+    public void TextThatStartsNoStatement_IsNotReportedUnreachable_InAConstructorThatNeverRuns()
+        => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
+
+    [Theory]
+    [InlineData("return 1 )\nPrint(1)", 2, 1)]
+    [InlineData("return 1 Print(1)", 1, 26)]
+    [InlineData("return 1; let = 1", 1, 27)]
+    [InlineData("return 1; private let = 1", 1, 27)]
+    public void FirstStatementAfterAJump_IsReportedUnreachable(string body, int line, int column)
+    {
+        var source = $"func F(): Int {{ {body} }}\nfunc Main() {{ }}";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
+        Assert.Equal((line, column), SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start));
+    }
+
     [Fact]
     public void AbandonedAssignment_DoesNotReportAnUnassignedReadAfterIt()
     {

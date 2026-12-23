@@ -274,7 +274,12 @@ internal sealed partial class Parser
     /// A loop keyword is included: no expression is a loop, but a loop where one is
     /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>
-    private bool CanStartExpression() => IsAtIdentifier() || Current.Kind is
+    private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind);
+
+    /// <summary>
+    /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an expression.
+    /// </summary>
+    internal static bool IsExpressionStart(TokenKind kind) => kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
         TokenKind.IntegerLiteral or TokenKind.LongLiteral or TokenKind.FloatLiteral or TokenKind.DoubleLiteral or
         TokenKind.CharacterLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart or

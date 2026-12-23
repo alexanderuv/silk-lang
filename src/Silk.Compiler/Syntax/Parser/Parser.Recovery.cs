@@ -58,6 +58,12 @@ internal sealed partial class Parser
     private int _misplacedKeyword = -1;
 
     /// <summary>
+    /// The position after the last <c>return</c> without a value. Unexpected text there, on the line of
+    /// the <c>return</c>, is its broken value.
+    /// </summary>
+    private int _bareReturnEnd = -1;
+
+    /// <summary>
     /// Reports <paramref name="descriptor"/> at the current token and returns the exception
     /// that abandons the statement or declaration around it. Call sites throw it.
     /// </summary>
@@ -198,7 +204,8 @@ internal sealed partial class Parser
     /// Skips what follows the last of <paramref name="statements"/>, which started at token
     /// <paramref name="start"/>, on its line, as one error statement with one diagnostic over the skipped
     /// tokens. When they start no declaration and may be the rest of the one before them
-    /// (<see cref="MayContinue"/>), the error statement holds that one too.
+    /// (<see cref="MayContinue"/>), or are the broken value of a <c>return</c>
+    /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too.
     /// </summary>
     private void SkipAfterStatement(ImmutableArray<Statement>.Builder statements, int start)
     {
@@ -206,7 +213,8 @@ internal sealed partial class Parser
         SkipAbandoned(textStart, RecoveryScope.Statement);
         var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), "statements");
         var text = TokensFrom(textStart);
-        if (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind))
+        if (textStart == _bareReturnEnd
+            || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind)))
             statements.RemoveAt(statements.Count - 1);
         else
             start = textStart;

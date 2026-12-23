@@ -222,6 +222,10 @@ internal sealed partial class Parser
         {
             value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
+        else
+        {
+            _bareReturnEnd = _position;
+        }
 
         return new ReturnExpression(returnKeyword, atToken, label, value);
     }
