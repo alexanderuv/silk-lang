@@ -11,8 +11,8 @@ namespace Silk.Compiler.Syntax;
 /// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
 /// <param name="Name">The declared name, or <see langword="null"/> when there is none where it is due.</param>
 /// <param name="IsAssignable">
-/// Whether an assignment to it may be right: it is anything but a <c>let</c> with a <c>=</c> after it. A
-/// <c>func</c> may have been meant as a <c>var</c>.
+/// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
+/// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>.
 /// </param>
 internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, bool IsAssignable)
 {
@@ -32,7 +32,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (i == tokens.Length)
             return null;
         if (tokens[i].Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
-            return new AbandonedDeclaration(tokens[i].Kind, null, IsAssignable: false);
+            return new AbandonedDeclaration(tokens[i].Kind, null, IsAssignable: true);
         if (!Parser.IsDeclarationKeyword(tokens[i].Kind))
             return null;
 
@@ -54,26 +54,30 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         // An extension declares no name: the identifier after it is the type it extends.
         var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
-        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword || !HasValue(tokens);
+        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword || !HasValue(tokens, name);
         return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
     }
 
     /// <summary>
-    /// Gets whether <paramref name="tokens"/>, those of a <c>let</c>, have a <c>=</c> outside any
-    /// parentheses and braces, where it gives a parameter or something in an accessor its value.
+    /// Gets whether <paramref name="tokens"/>, those of a <c>let</c> whose name is at <paramref name="name"/>,
+    /// give it a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside
+    /// brackets, belongs to an accessor or a parameter.
     /// </summary>
-    private static bool HasValue(ImmutableArray<Token> tokens)
+    private static bool HasValue(ImmutableArray<Token> tokens, int name)
     {
         var depth = 0;
-        foreach (var token in tokens)
+        for (var i = name + 1; i < tokens.Length; i++)
         {
-            switch (token.Kind)
+            switch (tokens[i].Kind)
             {
-                case TokenKind.OpenParen or TokenKind.OpenBrace:
+                case TokenKind.GetKeyword or TokenKind.SetKeyword
+                    when depth == 0 && i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen:
+                    return false;
+                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace:
                     depth++;
                     break;
                 // One that closes nothing may be what broke the declaration.
-                case TokenKind.CloseParen or TokenKind.CloseBrace when depth > 0:
+                case TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace when depth > 0:
                     depth--;
                     break;
                 case TokenKind.Equals when depth == 0:

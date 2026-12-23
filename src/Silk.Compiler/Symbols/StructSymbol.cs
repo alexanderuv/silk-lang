@@ -83,7 +83,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets the properties that make up the value of the struct, which are compared and in its text
     /// form (rule 4.4.5): those with a backing field.
     /// </summary>
-    public IEnumerable<PropertySymbol> StoredProperties => Properties.Where(static property => property.HasBackingField);
+    public IEnumerable<PropertySymbol> StoredProperties => Properties.Where(static property => property is { HasBackingField: true, MayLackBackingField: false });
 
     /// <summary>
     /// Gives the struct its <see cref="CopyMethod"/>, once, after the primary constructor if it has one.

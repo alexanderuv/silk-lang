@@ -53,17 +53,17 @@ internal sealed partial class Binder
         var fieldInSetter = FindField(setter);
         var isGetterGenerated = getter?.Body is null;
         var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
-        var hasBackingField = isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed;
+        var mayBeStored = !isStored && (fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
+        var hasGeneratedSetter = isGetterGenerated || fieldInGetter.IsUsed || fieldInGetter.MayBeUsed;
 
-        var isMutable = CheckKeyword(syntax, hasBackingField);
+        var isMutable = CheckKeyword(syntax, isStored || mayBeStored);
         var shape = new PropertyShape(
-            isMutable, HasSetter: setter is not null || isMutable && (isGetterGenerated || fieldInGetter.IsUsed || fieldInGetter.MayBeUsed), hasBackingField);
+            isMutable, HasSetter: setter is not null || isMutable && hasGeneratedSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
         CheckSetterVisibility(property, setter);
 
-        // What a declared 'field' would have been meant for is not known, nor is whether a property is stored
-        // that only code the parser abandoned may do.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || isStored != hasBackingField || !CheckInitializer(syntax, property))
+        // What a declared 'field' would have been meant for is not known.
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
@@ -241,6 +241,8 @@ internal sealed partial class Binder
                 // What the parser abandoned has been reported. It may use it, or have a local or member of that name.
                 case ErrorExpression abandoned:
                     mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
+                    isDeclared |= abandoned.Declaration is { NameText: FieldName }
+                        || abandoned.SkippedTokens is [{ Kind: TokenKind.ForKeyword }, { Value: FieldName }, ..];
                     break;
                 case ErrorNode abandoned:
                     mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
@@ -358,7 +360,7 @@ internal sealed partial class Binder
         _boundInitializers.Add(property, value);
         if (_inInferenceCycles.Contains(property))
             return TypeSymbol.Error;
-        if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true })
+        if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
         {
             // Two of them would be compared by reference (rule 4.4.5).
             _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, property.DeclaredAt, "An array property in a struct body");

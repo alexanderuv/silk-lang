@@ -1269,9 +1269,6 @@ internal sealed partial class Binder
 
         var name = identifier.Name;
         var nameSpan = identifier.Identifier.Span;
-        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || _abandonedFunctions.Contains(name))
-            return new BoundErrorExpression(syntax);
-
         var value = LookUpValue(identifier, context);
         if (value is BackingFieldSymbol { Property: var backed } backingField)
         {
@@ -1280,6 +1277,9 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, backingField.KindName, type.Name);
             return new BoundErrorExpression(syntax);
         }
+
+        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || _abandonedFunctions.Contains(name))
+            return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);

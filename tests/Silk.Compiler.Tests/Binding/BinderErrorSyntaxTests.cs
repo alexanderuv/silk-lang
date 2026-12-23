@@ -158,12 +158,17 @@ public sealed class BinderErrorSyntaxTests
     [Theory]
     [InlineData("let Total: Int { get { n = 1 } }")]
     [InlineData("let Total(n: Int = 1)")]
-    public void AbandonedLetWithAnEqualsSignInBracketsOnly_HasNoValue(string declaration)
+    [InlineData("let Total[n = 1]: Int")]
+    [InlineData("let Total: Int get() = 1 )")]
+    [InlineData("let Total: Int\nprivate set(v) = 1 )")]
+    public void AbandonedLetWithAnEqualsSignOnlyInBracketsOrAnAccessor_HasNoValue(string declaration)
         => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
 
     [Theory]
     [InlineData("let Total Int = (1)")]
     [InlineData("let Total: Int) = 1")]
+    [InlineData("let Total: Int = 1 get() = field )")]
+    [InlineData("let Total get = 1")]
     public void AbandonedTopLevelLetWithAValue_CannotBeAssigned(string declaration)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
@@ -198,11 +203,32 @@ public sealed class BinderErrorSyntaxTests
     [Theory]
     [InlineData("let field = )\nfield = v")]
     [InlineData("let field = )\nif true { field = v }")]
-    [InlineData("func field( { }\nfield = \"a\"")]
+    [InlineData("func field x() { }\nfield = \"a\"")]
     public void AbandonedLocalNamedFieldInAnAccessor_CanBeAssigned(string body)
     {
         // Nothing can have the name there, as for a local that is not broken.
         AssertOnlySyntaxErrors($"class A {{\nvar X: Int = 1 set(v) {{\n{body}\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("var X: Int get() {\nlet field = )\nreturn field\n}")]
+    [InlineData("var X: Int get() {\nfunc field x() { }\nreturn field\n}")]
+    [InlineData("var X: Int get() {\nfor field in ) { }\nreturn field\n}")]
+    [InlineData("var X: Int set(v) {\nlet field = )\nfield = v\n}")]
+    public void AbandonedLocalNamedFieldInAnAccessor_LeavesUnknownHowThePropertyGetsItsValue(string property)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{property}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("class A { func field( { }")]
+    [InlineData("func field x() { }\nclass A {")]
+    public void CallOfFieldInAnAccessor_BesideAnAbandonedFunctionOfThatName_IsReported(string start)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{start}\nvar X: Int = 1 get() = field()\n}}\nfunc Main() {{ }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.NotCallable, Assert.Single(diagnostics).Descriptor);
     }
 
     [Theory]
@@ -216,6 +242,17 @@ public sealed class BinderErrorSyntaxTests
                 var X: Int get() {
                     {{statement}}
                     return 1
+                }
+                func F() { X = 2 }
+            }
+            struct S(let other: B) {
+                var X: S get() {
+                    {{statement}}
+                    return S(B(1))
+                }
+                var Items = [1] get() {
+                    {{statement}}
+                    return [2]
                 }
             }
             class B(let field: Int)
@@ -250,7 +287,7 @@ public sealed class BinderErrorSyntaxTests
     public void PropertyNamedLikeAnAbandonedMember_NeedsNoAssignment(string abandoned)
     {
         // The assignment may mean the abandoned one.
-        foreach (var assignment in new[] { "Up = \"a\"", "self.Up = \"a\"", "Up = \"a\"\nF()\nPrint(Up)", "F()" })
+        foreach (var assignment in new[] { "Up = \"a\"", "self.Up = \"a\"", "Up = \"a\"\nF()\nPrint(Up)", "if true { (self).Up = \"a\" }" })
         {
             foreach (var keyword in new[] { "class", "struct" })
             {
@@ -259,6 +296,25 @@ public sealed class BinderErrorSyntaxTests
             }
         }
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("init { }")]
+    [InlineData("init { Other().Up = \"a\" }")]
+    [InlineData("func F() { Up = \"a\" }")]
+    public void PropertyNamedLikeAnAbandonedMember_ThatNoConstructionCodeAssigns_IsReported(string member)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
+            $"class P {{\nlet Up: String\nfunc Up( {{ }}\n{member}\n}}\nclass Other {{ var Up: String = \"a\" }}\nfunc Main() {{ }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Fact]
+    public void PropertyNamedLikeAMemberThatIsNotSupported_NeedsNoAssignment()
+        => AssertErrors(
+            "class P {\nlet Up: String\nfunc Up<T>(x: Int) { }\ninit { Up = \"a\" }\n}\nfunc Main() { }",
+            "SILK2015 3:8: A generic method is not yet supported by the compiler");
 
     [Fact]
     public void PropertyBesideAnAbandonedMemberOfAnotherName_MustBeAssigned()
