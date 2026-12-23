@@ -1109,6 +1109,37 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("init(s: String)", ": init(1) { }", "{")]
+    [InlineData("init(s: String)", ": init(x: Int) { }", "{")]
+    [InlineData("private init(s: String)", ": init(1) { let x = 1 }", "{")]
+    [InlineData("init(s: String)", "\n: init(1)\n{ }", "{")]
+    [InlineData("init(s: String", ": init(1) { }", ")")]
+    public void InitAfterTheColonThatAConstructorStoppedAt_StartsNoMember(string constructor, string text, string expected)
+    {
+        var abandoned = $"{constructor} {text}";
+
+        var unit = ParseWithOneError(
+            $"class C {{\n{abandoned}\nfunc G() {{ }}\n}}", "SILK1001", $"Expected '{expected}', got ':'", ":",
+            "class C {\n".Length + abandoned.IndexOf(':', constructor.Length));
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(abandoned.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("init(s: String):\ninit(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("func F() { }\nfunc X: init(x: Int) { }", "Expected '(', got ':'")]
+    public void InitAfterAnyOtherColon_IsStillAConstructor(string members, string message)
+    {
+        var unit = ParseWithOneError(
+            $"class C {{\n{members}\n}}", "SILK1001", message, ":",
+            "class C {\n".Length + members.LastIndexOf(':', members.LastIndexOf("init", StringComparison.Ordinal)));
+
+        Assert.IsType<ConstructorDeclaration>(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members[^1]);
+    }
+
+    [Theory]
     [InlineData("func X() a.class B")]
     [InlineData("func X() a.let Z")]
     [InlineData("func X() self.func(1)")]

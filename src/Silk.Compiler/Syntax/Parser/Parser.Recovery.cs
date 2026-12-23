@@ -390,14 +390,15 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>).
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that a
+    /// constructor delegates to in its header (<see cref="IsAtHeaderDelegation"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtHeaderDelegation(start),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName()) || IsAtDirectiveStart(start),
     };
 
@@ -426,6 +427,18 @@ internal sealed partial class Parser
 
         return false;
     }
+
+    /// <summary>
+    /// Whether the current token is an <c>init</c> right after the <c>:</c>, on its line, that the
+    /// constructor started at token <paramref name="start"/> was abandoned at, as in
+    /// <c>init(s: String): init(1) { }</c>. It belongs to that constructor, which was meant to delegate.
+    /// </summary>
+    private bool IsAtHeaderDelegation(int start)
+        => Check(TokenKind.InitKeyword)
+            && !IsAtStartOfLine()
+            && Peek(-1) is { Kind: TokenKind.Colon } colon
+            && colon.Span.Start == _lastErrorStart
+            && _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind))].Kind == TokenKind.InitKeyword;
 
     /// <summary>
     /// Whether the current token, which could start a declaration, belongs to the one that the last error

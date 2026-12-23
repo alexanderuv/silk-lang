@@ -1065,6 +1065,18 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 22:18: Cannot convert type 'String' to 'Int'",
             ]
         },
+        // An 'init' right after the ':' that a constructor stopped at starts none, but one on the next line does.
+        {
+            "errors/init-after-constructor-colon.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 2:20: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 3:18: Expected '{{', got ':'",
+                $"{Binder.TypeMismatch.Id} 4:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 5:20: Expected '{{', got ':'",
+                $"{Binder.TypeMismatch.Id} 8:22: Cannot convert type 'String' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 13:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.
