@@ -1,4 +1,4 @@
-// A modifier that says nothing about its declaration is an error, and 'final', the default, is not.
+// A modifier without a meaning on its declaration. 'final' has one on a class and its members, where it is the default.
 const class Rate
 operator class Sum
 final class Account(final let Owner: String, private public let Id: Int, internal note: String) {

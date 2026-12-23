@@ -321,6 +321,42 @@ public sealed class EmitterClassTests
             func Main() { }
             """, method));
 
+    /// <summary>
+    /// A struct in a property is changed in a copy, which the setter stores once. An increment that is
+    /// used yields its value after that (rules 4.4.2 and 6.9.5).
+    /// </summary>
+    [Theory]
+    [InlineData("Assign", "ldc.i4.5", "call set_N", "ldarg.0", "ldloc.0", "callvirt set_P", "ret")]
+    [InlineData("Step", "ldloca.s 0", "call get_N", "ldc.i4.1", "add", "call set_N", "ldarg.0", "ldloc.0", "callvirt set_P", "ret")]
+    [InlineData(
+        "Old",
+        "call get_N", "stloc.1", "ldloca.s 0", "ldloc.1", "ldc.i4.1", "add", "call set_N", "ldarg.0", "ldloc.0", "callvirt set_P", "ldloc.1", "ret")]
+    [InlineData(
+        "New",
+        "call get_N", "ldc.i4.1", "add", "stloc.1", "ldloca.s 0", "ldloc.1", "call set_N", "ldarg.0", "ldloc.0", "callvirt set_P", "ldloc.1", "ret")]
+    public void StructInAProperty_ChangesInACopyThatIsStoredBackOnce(string method, params string[] expected)
+        => Assert.Equal(["ldarg.0", "callvirt get_P", "stloc.0", "ldloca.s 0", .. expected], ILReader.Instructions("""
+            struct S(var N: Int)
+            class C(var P: S)
+            func Assign(c: C) { c.P.N = 5 }
+            func Step(c: C) { c.P.N++ }
+            func Old(c: C): Int = c.P.N++
+            func New(c: C): Int = ++c.P.N
+            func Main() { }
+            """, method));
+
+    /// <summary>
+    /// A .NET setter that is marked <c>readonly</c> does not change its struct, so the property that
+    /// holds the struct needs no setter (rule 4.4).
+    /// </summary>
+    [Theory]
+    [InlineData("Place")]
+    [InlineData("FixedPlace")]
+    public void ReadOnlySetterOfAStructInAProperty_StoresNoCopyBack(string property)
+        => Assert.Equal(
+            ["newobj Traced::.ctor", $"callvirt Traced::get_{property}", "stloc.0", "ldloca.s 0", "ldc.i4.5", "call Spot::set_Last", "ret"],
+            ILReader.Instructions($"func Main() {{ Traced().{property}.Last = 5 }}", options: TestReferences.WithLibrary));
+
     [Theory]
     [InlineData("Same", "ldarg.0", "ldarg.1", "ceq", "ret")]
     [InlineData("Equal", "call EqualityComparer<C>::get_Default", "ldarg.0", "ldarg.1", "callvirt EqualityComparer<C>::Equals", "ret")]

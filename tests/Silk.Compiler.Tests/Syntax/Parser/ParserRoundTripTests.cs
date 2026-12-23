@@ -387,11 +387,11 @@ public sealed class ParserRoundTripTests
     [InlineData("internal class D { init { } }")]
     public void RoundTrip_ClassMember(string member)
     {
-        var original = ParseClass($"class C {{ {member} }}");
-        var reparsed = ParseClass(Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original));
+        var source = $"class C {{ {member} }}";
+        var original = ParseClass(source);
 
         Assert.IsNotType<ErrorNode>(Assert.Single(original.Members));
-        AssertNodesEquivalent(original, reparsed);
+        Assert.Equal(source, Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original));
     }
 
     // ========== Property test: every BinaryOperatorTable entry round-trips ==========

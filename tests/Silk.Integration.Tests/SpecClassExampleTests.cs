@@ -151,6 +151,20 @@ public sealed class SpecClassExampleTests
         }
         """, "3\n");
 
+    [Fact]
+    public Task PropertyDeclaration() => AssertRunsAsync("""
+        class Person {
+            let Name: String = "Unknown"      // Read-only
+            var Age: Int = 0                // Mutable
+        }
+
+        func Main() {
+            let p = Person()
+            p.Age = 7
+            Print("${p.Name} ${p.Age}")
+        }
+        """, "Unknown 7\n");
+
     /// <summary>
     /// "Custom Accessors", with an <c>if</c> in place of <c>Require</c>, which comes later.
     /// </summary>

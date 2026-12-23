@@ -257,6 +257,7 @@ public sealed class BinderConstructionTests
     [Theory]
     [InlineData("init(a: Int) { self.init(a) }", "3:21")]
     [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init(1) }", "3:21", "4:24")]
+    [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(1) }", "3:21", "4:24", "5:22")]
     // The first only leads to the cycle, and the last leaves it.
     [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(\"\") }\ninit(d: Bool) { self.init() }\ninit() { X = 1 }", "4:24", "5:22")]
     [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(true) }\ninit(d: Bool) { X = 1 }")]

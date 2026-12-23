@@ -371,7 +371,8 @@ public sealed class ClassPropertyTests
             var D: Int get { return 1 }
             var E: Int = 0 set { }
             var F: Int = "a"
-            func G(): Int = A + B + D + E + F
+            func G(): Int = A + B + D + E + F + H
+            var H: Int = 0 set() { }
         }
         func Main() { C().A = 2 }
         """,
@@ -379,7 +380,8 @@ public sealed class ClassPropertyTests
         "SILK1023 3:26: A property can have only one 'get'",
         "SILK1001 4:20: Expected '(', got '{'",
         "SILK1001 5:24: Expected '(', got '{'",
-        "SILK2009 6:18: Cannot convert type 'String' to 'Int'");
+        "SILK2009 6:18: Cannot convert type 'String' to 'Int'",
+        "SILK1007 8:24: Expected parameter name");
 
     [Fact]
     public void InitializerThatUsesWhatIsNotAssigned_IsAnError() => AssertDiagnostics("""

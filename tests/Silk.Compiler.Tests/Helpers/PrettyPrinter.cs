@@ -695,6 +695,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
     public override object? VisitBlock(Block node)
     {
+        if (node.Statements.IsEmpty)
+        {
+            Append("{ }");
+            return null;
+        }
+
         Append("{ ");
         for (int i = 0; i < node.Statements.Length; i++)
         {

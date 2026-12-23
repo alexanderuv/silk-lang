@@ -32,6 +32,13 @@ class Rectangle(var Width: Int, var Height: Int) {
     var Uses: Int = 0 get private set
     let Doubled: Int = Width
         get() = field * 2
+    var Resized: Int = 0
+        get() = field + Uses
+        set
+    var Ratio: Double = 1.0
+        set(value) = Resize(value)
+
+    func Resize(by: Double) { }
 }
 
 // A setter of a struct that changes it
