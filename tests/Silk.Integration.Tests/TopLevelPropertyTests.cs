@@ -269,4 +269,9 @@ public sealed class TopLevelPropertyTests
                 Print(Text)
             }
             """, "2\n4\nPair(A=T(X=4), B=1) T(X=4)\n1\n29\nabc3\n");
+
+    [Fact]
+    public void TwoPropertiesOfOneName_AreAnErrorAtTheSecond() => AssertDiagnostics(
+        "let P = 1\nvar P = 2\nfunc Main() { }",
+        "SILK2003 2:5: A symbol named 'P' is already defined in this scope");
 }

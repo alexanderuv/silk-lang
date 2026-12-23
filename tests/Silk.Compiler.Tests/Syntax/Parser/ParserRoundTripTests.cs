@@ -380,6 +380,8 @@ public sealed class ParserRoundTripTests
     [InlineData("var A: Int get() = field * 2")]
     [InlineData("var A = 0 get() { return field } private set(value) { field = value }")]
     [InlineData("var A = 0 set(v: Int) { F(v) } get")]
+    [InlineData("var A: Int = 0 set(v) = F(v)")]
+    [InlineData("var A: Int get() = 1 mutating set(v) { }")]
     [InlineData("init { A = 1; F() }")]
     [InlineData("init() { }")]
     [InlineData("private init(a: Int, b: String = \"b\") { self.init(a); return }")]

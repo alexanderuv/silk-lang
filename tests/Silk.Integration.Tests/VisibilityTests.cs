@@ -5,8 +5,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Programs whose declarations are not all public (section 4.3): what they can use at run time, and what
-/// other assemblies see of them (rules 10.5.2 and 10.5.5).
+/// Programs whose declarations are not all public (section 4.3): what they can use at run time, the errors
+/// about what they cannot use or show, and what other assemblies see of them (rules 10.5.2 and 10.5.5).
 /// </summary>
 public sealed class VisibilityTests
 {
@@ -56,6 +56,37 @@ public sealed class VisibilityTests
         }
         func Main() { Print("${A(1).Text} ${A(1).F(1)}, ${A(1).Inside()}") }
         """, "double double, int int\n");
+
+    [Fact]
+    public void ClassAroundANestedOne_CannotUseWhatItHides() => AssertDiagnostics("""
+        class Outer {
+            class Inner { private let V: Int = 1 }
+            func Read(i: Inner): Int = i.V
+        }
+        func Main() { }
+        """, "SILK2066 3:34: 'V' is private and cannot be used here");
+
+    [Fact]
+    public void OnlyConstructor_ThatIsPrivate_IsReportedByTheNameOfItsClass() => AssertDiagnostics(
+        "class A { private init(x: Int) { } }\nfunc Main() { A(1) }",
+        "SILK2066 2:15: 'A' is private and cannot be used here");
+
+    [Fact]
+    public void Declaration_ShowingALessVisibleType_IsAnErrorAtEveryLevel() => AssertDiagnostics("""
+        class Shown
+        private class Hidden
+        public class C(let P: Shown) {
+            protected class N
+            protected func F(): Shown = Shown()
+            internal func G(): N = N()
+        }
+        func H(): Hidden = Hidden()
+        func Main() { }
+        """,
+        "SILK2160 3:23: 'C' is 'public' but shows the type 'Shown', which is 'internal'",
+        "SILK2160 5:25: 'F' is 'protected' but shows the type 'Shown', which is 'internal'",
+        "SILK2160 6:24: 'G' is 'internal' but shows the type 'N', which is 'protected'",
+        "SILK2160 8:11: 'H' is 'internal' but shows the type 'Hidden', which is 'private'");
 
     [Theory]
     [InlineData("")]

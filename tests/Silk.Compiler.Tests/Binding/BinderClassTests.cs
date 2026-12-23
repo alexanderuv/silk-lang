@@ -388,4 +388,37 @@ public sealed class BinderClassTests
     [Fact]
     public void StructThatContainsItselfThroughAClass_IsNoCycle()
         => AssertNoDiagnostics("struct S(let C: C)\nclass C(var S: S, var Other: C)\nfunc Main() { }");
+
+    [Fact]
+    public void ClassNamedLikeABuiltInOrImportedType_HidesIt()
+    {
+        var program = AssertNoDiagnostics("""
+            import System.Text
+            class String(let N: Int)
+            class StringBuilder(let N: Int)
+            func F(s: String, b: StringBuilder): Int = s.N + b.N
+            func Main() { }
+            """);
+
+        Assert.Equal(["String", "StringBuilder"], program.Types.Select(static type => type.Symbol.Name));
+        Assert.Equal<TypeSymbol>(
+            program.Types.Select(static type => type.Symbol),
+            program.Functions.Single(static function => function.Symbol.Name == "F").Symbol.Parameters.Select(static parameter => parameter.Type));
+    }
+
+    [Fact]
+    public void DefaultOfAMethod_CannotAssignAProperty()
+        => AssertErrors(
+            "class A(var Count: Int) {\nfunc F(n: Int = Count++) { } }\nfunc Main() { }",
+            "SILK2087 2:17: Cannot change 'Count' because a default value cannot change 'self'");
+
+    [Theory]
+    [InlineData("a === b", "===", "A", "B")]
+    [InlineData("a == b", "==", "A", "B")]
+    [InlineData("a !== v", "!==", "A", "Version")]
+    [InlineData("a === x", "===", "A", "Any")]
+    public void ComparisonOfAnObject_ThatItsTypesDoNotAllow_IsAnError(string comparison, string op, string left, string right)
+        => AssertErrors(
+            $"class A\nclass B\nfunc F(a: A, b: B, v: System.Version, x: Any) {{\n{comparison} }}\nfunc Main() {{ }}",
+            $"SILK2020 4:3: Operator '{op}' cannot be applied to operands of type '{left}' and '{right}'");
 }

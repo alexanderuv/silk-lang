@@ -173,13 +173,23 @@ public sealed class ClassTests
         class Even(var Odd: Odd)
         class Odd(var Even: Even)
         struct Entry(let Node: Node, var Count: Int)
-        func Never(n: Node): Int = Entry(n, 1).Node.After(2).Value
+        let First: Node = Node(1, Peek())
+        let Second: Node = Node(2, First)
+        func Peek(): Node = Second
+        let Left: Even = Even(Late())
+        let Right: Odd = Odd(Left)
+        func Late(): Odd = Right
         func Swap(e: Even, o: Odd) {
             e.Odd = o
             o.Even = e
         }
-        func Main() { Print("compiled") }
-        """, "compiled\n");
+        func Main() {
+            First.Next = Second
+            Swap(Left, Right)
+            Print("${First.Next.Next === First} ${Left.Odd.Even === Left}")
+            Print("${Entry(First, 1).Node.After(2).Value} ${First.After(3).Value}")
+        }
+        """, "true true\n1 2\n");
 
     [Fact]
     public Task StructWithAnObject_SharesItWithItsCopies() => AssertRunsAsync($$"""
@@ -253,6 +263,11 @@ public sealed class ClassTests
         func Use(a: A): Int = a.X
         func Main() { Print(Use(A(1)) + A(2).X) }
         """, error);
+
+    [Fact]
+    public void ConstraintOnAClassThatIsNotGeneric_IsNotYetSupported() => AssertDiagnostics(
+        "class C where Int : Any\nfunc Main() { }",
+        "SILK2015 1:9: A constraint on a class is not yet supported by the compiler");
 
     [Fact]
     public Task PropertyOfAClass_WorksInEveryExpression() => AssertRunsAsync("""
