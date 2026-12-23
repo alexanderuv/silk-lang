@@ -364,7 +364,7 @@ internal sealed partial class Binder
         var syntax = DeclarationOf(property).Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
         const string Place = "a property initializer";
         var context = property.DeclaringType is { } type
-            ? CreateInitializerContext(type, Place)
+            ? CreateInitializerContext(type, Place, property)
             : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), Place);
         return property.IsTypeInferred
             ? BindExpression(syntax, context)
@@ -443,7 +443,7 @@ internal sealed partial class Binder
 
         // Nothing more is reported about a property whose own error says that its type or value is not known.
         owner = null;
-        if (context.InitializerOf is not { } initialized
+        if (context.InitializerOf is not { DeclaringType: null } initialized
             || !property.HasBackingField
             || property.Type == TypeSymbol.Error
             || _propertiesWithUnknownValues.Contains(property)

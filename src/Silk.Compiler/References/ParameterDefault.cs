@@ -40,7 +40,7 @@ internal enum CallerInfo
     /// <summary>The line of the call.</summary>
     LineNumber,
 
-    /// <summary>The name of the function that has the call.</summary>
+    /// <summary>The name of the member that has the call.</summary>
     MemberName,
 
     /// <summary>The source text of the argument of another parameter.</summary>

@@ -109,7 +109,7 @@ public class CallerInfo
     /// <summary>Gets the line the object was created at.</summary>
     public int Line { get; }
 
-    /// <summary>Is told the line and the name of the function that has the call.</summary>
+    /// <summary>Is told the line and the name of the member that has the call.</summary>
     public static string Where([CallerMemberName] string member = "", [CallerLineNumber] int line = 0) => $"{member} {line}";
 
     /// <summary>Is told the file of the call.</summary>
