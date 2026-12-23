@@ -149,7 +149,7 @@ internal sealed partial class Parser
     /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
-    /// it. Skipping also stops before a <c>}</c> that closes the enclosing block or type body, or
+    /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the enclosing block or type body, or
     /// the end of the interpolation the construct is in. A declaration that opened its body stops
     /// just after the <c>}</c> that closes it.
     /// </summary>
@@ -169,7 +169,8 @@ internal sealed partial class Parser
         var inConstructor = openConstructor is not null;
         var bodyOpened = scope != RecoveryScope.Statement && !inConstructor && awaited.Contains(TokenKind.CloseBrace);
 
-        // The first recovery point inside brackets that have not closed yet, and how many are open there.
+        // The first recovery point inside brackets that have not closed yet, and how many are open
+        // there. One inside a string is none: the parser could not get past the string's end from it.
         (int Position, int Depth)? unclosed = null;
 
         while (!IsAtEnd)

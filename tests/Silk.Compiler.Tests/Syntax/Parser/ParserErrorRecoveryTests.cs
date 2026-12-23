@@ -733,6 +733,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("foo((1)", "SILK1014", "Expected member declaration", "foo((1)")]
     [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
     [InlineData("func (x: Int { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("func (let x: Int { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("foo(1, [\nlet x: Int\n]", "SILK1014", "Expected member declaration", "foo(1, [\nlet x: Int\n]")]
     [InlineData("func (x: Int {\n    let y = 1\n}", "SILK1007", "Expected function name", "(")]
     [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
     [InlineData("let ( : Int = 1", "SILK1007", "Expected property name", "(")]
@@ -761,6 +763,29 @@ public sealed class ParserErrorRecoveryTests
             abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
             next => Assert.IsType<PropertyDeclaration>(next),
             last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Fact]
+    public void LineInAStringAfterABracketThatNeverCloses_StartsNoDeclaration()
+    {
+        const string source = "foo(\"\"\"${\nfunc H() {\nfunc Main() { }\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal("Unexpected 'foo'", Assert.Single(parser.Diagnostics, static d => d.Descriptor.Id != "SILK0002").Message);
+        Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations));
+    }
+
+    [Fact]
+    public void ConstructorParameterOnItsOwnLine_AfterAFailedOne_StartsNoMember()
+    {
+        const string member = "class B(let 1: Int,\nlet X: Int\n{ }";
+
+        var unit = ParseWithOneError($"class A {{\n{member}\n}}", "SILK1007", "Expected parameter name", "1");
+
+        var error = Assert.IsType<ErrorNode>(Assert.Single(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members));
+        Assert.Equal(new TextSpan("class A {\n".Length, member.Length), error.Span);
     }
 
     [Theory]
