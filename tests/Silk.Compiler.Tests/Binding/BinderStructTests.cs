@@ -198,25 +198,13 @@ public sealed class BinderStructTests
     [Fact]
     public void LongChainOfStructs_IsCheckedInLinearTime()
     {
-        // The allocated bytes stand in for the time, because they do not depend on how busy the
-        // machine is: following the parts of a struct allocates. The first chain loads what every
-        // compilation shares.
-        const int Count = 500;
-        BindChainOfStructs(Count);
+        StructSymbol[] structs = [.. BindChainOfStructs(1_000).Types.Select(static type => type.Symbol).Cast<StructSymbol>()];
+        var visits = 0;
 
-        var few = AllocatedBytes(Count);
-        var many = AllocatedBytes(10 * Count);
+        Assert.Empty(StructCycles.Find(structs, _ => visits++));
 
-        // Ten times the structs allocate about 10 times as much, and a search from each one would
-        // allocate almost 100 times as much.
-        Assert.InRange((double)many / few, 5, 20);
-
-        static long AllocatedBytes(int count)
-        {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            BindChainOfStructs(count);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+        // Each struct is visited once, however many contain it.
+        Assert.Equal(1_001, visits);
     }
 
     [Fact]
@@ -453,11 +441,11 @@ public sealed class BinderStructTests
 
     /// <summary>
     /// Binds <paramref name="count"/> structs that each contain the next one, and one that ends the
-    /// chain, asserting that there are no errors.
+    /// chain, asserting that there are no errors, and returns the program.
     /// </summary>
-    private static void BindChainOfStructs(int count)
+    private static BoundProgram BindChainOfStructs(int count)
     {
         var source = string.Join('\n', Enumerable.Range(0, count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
-        AssertNoDiagnostics($"{source}\nstruct S{count}\nfunc Main() {{ }}");
+        return AssertNoDiagnostics($"{source}\nstruct S{count}\nfunc Main() {{ }}");
     }
 }
