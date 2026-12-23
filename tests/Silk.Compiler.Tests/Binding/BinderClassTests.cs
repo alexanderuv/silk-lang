@@ -416,7 +416,7 @@ public sealed class BinderClassTests
     [InlineData("a == b", "==", "A", "B")]
     [InlineData("a !== v", "!==", "A", "Version")]
     [InlineData("a === x", "===", "A", "Any")]
-    public void ComparisonOfAnObject_WithAValueOfAnotherType_IsAnError(string comparison, string op, string left, string right)
+    public void ComparisonOfAnObject_ThatItsTypesDoNotAllow_IsAnError(string comparison, string op, string left, string right)
         => AssertErrors(
             $"class A\nclass B\nfunc F(a: A, b: B, v: System.Version, x: Any) {{\n{comparison} }}\nfunc Main() {{ }}",
             $"SILK2020 4:3: Operator '{op}' cannot be applied to operands of type '{left}' and '{right}'");

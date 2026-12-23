@@ -359,21 +359,24 @@ public sealed class EmitterClassTests
             """, method));
 
     /// <summary>
-    /// The object that the struct holds changes, not the struct, so nothing is stored back.
+    /// The object that the struct holds changes, not the struct, so nothing is stored back, although both
+    /// properties on the way have setters.
     /// </summary>
     [Fact]
     public void ObjectInAStructInAProperty_ChangesWithoutStoringTheStructBack()
     {
         var instructions = ILReader.Instructions("""
             class C(var N: Int)
-            struct P(let C: C)
+            struct P(var C: C)
             class A(var P: P)
             func F(a: A) { a.P.C.N = 5 }
             func Main() { }
             """, "F");
 
         Assert.Contains("callvirt set_N", instructions);
-        Assert.DoesNotContain(instructions, static instruction => instruction.Contains("set_P", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            instructions,
+            static instruction => instruction.EndsWith("set_C", StringComparison.Ordinal) || instruction.EndsWith("set_P", StringComparison.Ordinal));
     }
 
     /// <summary>

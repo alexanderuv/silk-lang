@@ -5,8 +5,8 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Programs whose declarations are not all public (section 4.3): what they can use at run time, and what
-/// other assemblies see of them (rules 10.5.2 and 10.5.5).
+/// Programs whose declarations are not all public (section 4.3): what they can use at run time, the errors
+/// about what they cannot use or show, and what other assemblies see of them (rules 10.5.2 and 10.5.5).
 /// </summary>
 public sealed class VisibilityTests
 {
