@@ -431,6 +431,24 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
+    [InlineData("class A {\n    func F() {\n        Print(1)\n}\nfunc Main() { }")]
+    [InlineData("func F() {\n    Print(1)\nfunc Main() { }")]
+    [InlineData("func F() {\n    let x =")]
+    [InlineData("class A(x: Int {\n    func F() { }\nfunc Main() { }")]
+    [InlineData("func F() {\n    Print({ 1)\n}\nfunc Main() { }")]
+    [InlineData("func Main(x: Int) { }\nclass A {\nfunc Main() { }")] // The one in A may be the entry point.
+    public void FileThatEndsInAnUnclosedBody_ReportsNoMissingMain(string source) => AssertOnlySyntaxErrors(source);
+
+    [Theory]
+    [InlineData("class A {\n    func F() { let }\n}")]
+    [InlineData("class A { }\nfunc F(")]
+    [InlineData("class A(\"${G {\"")] // The '{' is in the string.
+    public void AbandonedConstructAtTheEndOfTheFile_WithoutAnUnclosedBody_ReportsTheMissingMain(string source)
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.MissingMainFunction,
+            Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+
+    [Theory]
     [InlineData("func Main(x: Int): Int = x")]
     [InlineData("func Main(x: Int): String = \"a\"\nfunc Main(x: String) { }")]
     [InlineData("let Main: Int = 1")]

@@ -1,0 +1,5 @@
+class A {
+    func F() {
+        Print(1)
+}
+func Main() { }
