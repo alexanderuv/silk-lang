@@ -622,14 +622,14 @@ public sealed class CompilationTests
         },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },
         // A '${' left open ends with its string at the line break: nothing about the
-        // missing '}', and nothing on the lines after. A string cut off inside it ends too.
+        // missing '}', and nothing on the lines after. When a string inside it is cut off
+        // there, only that one is reported.
         {
             "errors/interpolation-at-line-end.silk",
             [
                 $"{Lexer.UnterminatedString.Id} 2:18: Unterminated string literal",
                 $"{Lexer.UnterminatedString.Id} 3:17: Unterminated string literal",
                 $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
-                $"{Lexer.UnterminatedString.Id} 3:19: Unterminated string literal",
             ]
         },
         // A line starting with '?.' continues the expression, and one starting with '...' or an
@@ -694,6 +694,14 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedType.Id} 31:14: The type 'Person.Dog' could not be found",
                 $"{Binder.UnknownMember.Id} 31:34: The type 'Person' has no member named 'Dog'",
                 $"{Binder.TypeMismatch.Id} 33:12: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // The line break cuts off three strings, one inside the other; only the innermost is reported.
+        {
+            "errors/nested-unterminated-strings.silk",
+            [
+                $"{Lexer.UnterminatedString.Id} 2:22: Unterminated string literal",
+                $"{Parser.ExpectedToken.Id} 3:1: Expected ')', got '}}'",
             ]
         },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },

@@ -207,12 +207,11 @@ public sealed class LexerErrorTests
     {
         var (tokens, diagnostics) = TokenizeWithDiagnostics($"\"${{\"a\\{newline}x");
 
-        // Each string is unterminated and reported once; nothing is reported past the line.
+        // Only the inner string is reported, and nothing is reported past the line.
         Assert.Collection(
             diagnostics,
             d => AssertDiagnostic(d, "Invalid escape sequence '\\'", start: 5, length: 1),
-            d => AssertDiagnostic(d, "Unterminated string literal", start: 4, length: 2),
-            d => AssertDiagnostic(d, "Unterminated string literal", start: 6, length: 0));
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 4, length: 2));
         Assert.Equal(
             [TokenKind.StringStart, TokenKind.InterpolationStart, TokenKind.StringStart, TokenKind.StringContent,
              TokenKind.StringEnd, TokenKind.InterpolationEnd, TokenKind.StringEnd, TokenKind.Identifier,
@@ -221,6 +220,32 @@ public sealed class LexerErrorTests
         Assert.Empty(tokens[4].TrailingTrivia);
         Assert.Contains(tokens[6].TrailingTrivia, t => t.Kind == SyntaxTriviaKind.EndOfLine);
         Assert.Equal("x", tokens[7].Value);
+    }
+
+    [Theory]
+    [InlineData("\"a ${\"b ${\"c\nx", 11, 1)]
+    [InlineData("\"a ${\"b ${\"c", 11, 1)]
+    [InlineData("\"a ${\"b ${c\nx", 11, 0)]
+    [InlineData("\"${\"\"\"a", 3, 4)]
+    [InlineData("\"${\"\"\"${a} b", 10, 2)]
+    [InlineData("\"\"\"${\"a", 6, 1)]
+    public void NestedStringsCutOffAtOnePlace_AreReportedOnce_AtTheInnermost(string text, int start, int length)
+    {
+        var (_, diagnostics) = TokenizeWithDiagnostics(text);
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Unterminated string literal", start, length);
+    }
+
+    [Fact]
+    public void NestedStringsCutOffAtDifferentPlaces_AreEachReported()
+    {
+        // The line break ends the inner string but not the raw one, which runs to the end of the file.
+        var (_, diagnostics) = TokenizeWithDiagnostics("\"\"\"${\"a\nb");
+
+        Assert.Collection(
+            diagnostics,
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 6, length: 1),
+            d => AssertDiagnostic(d, "Unterminated string literal", start: 9, length: 0));
     }
 
     [Theory]

@@ -22,6 +22,11 @@ internal sealed class Lexer(SourceText source)
     private readonly Queue<Token> _pendingTokens = new();
 
     /// <summary>
+    /// Where the last unterminated string was cut off, or -1 before there is one.
+    /// </summary>
+    private int _lastCutOff = -1;
+
+    /// <summary>
     /// An open <c>${ … }</c>, one per <see cref="LexerMode.InExpression"/> on the mode
     /// stack: the number of braces open in it, its own included, and whether its string
     /// is raw, and so may span lines.
@@ -367,9 +372,9 @@ internal sealed class Lexer(SourceText source)
     /// Scans the closing delimiter of the string being scanned and returns to the
     /// enclosing mode. An unterminated string, one that reaches the end of its line
     /// or of the file, is reported against its last content
-    /// (<paramref name="contentSpan"/>) and ends in a zero-length
-    /// <see cref="TokenKind.StringEnd"/>, so that the parser closes it there and the
-    /// next line is read as usual.
+    /// (<paramref name="contentSpan"/>), unless a string inside it already was at the same
+    /// place, and ends in a zero-length <see cref="TokenKind.StringEnd"/>, so that the
+    /// parser closes it there and the next line is read as usual.
     /// </summary>
     private Token ScanStringEnd(bool raw, TextSpan contentSpan)
     {
@@ -396,8 +401,8 @@ internal sealed class Lexer(SourceText source)
         {
             // An interpolation still open at the end of the file, or at the end of the
             // line in a non-raw string, ends there in a zero-length '}'. Its string's
-            // content scanner then ends the string at the same place and reports it
-            // unterminated, so the missing '}' is not reported as well.
+            // content scanner then ends the string at the same place, and it or one inside
+            // it is reported unterminated, so the missing '}' is not reported as well.
             ExitInterpolation();
             return new Token(TokenKind.InterpolationEnd, new TextSpan(_position, 0), null, leadingTrivia, []);
         }
@@ -1101,8 +1106,17 @@ internal sealed class Lexer(SourceText source)
         Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
     }
 
+    /// <summary>
+    /// Reports the string cut off at the current position, unless a string inside it was
+    /// cut off there too: the inner one ends first, and the outer one is cut off only
+    /// because of it.
+    /// </summary>
     private void ReportUnterminatedString(TextSpan span)
     {
+        if (_lastCutOff == _position)
+            return;
+
+        _lastCutOff = _position;
         Diagnostics.Report(DiagnosticDescriptors.Lexer.UnterminatedString, span);
     }
 

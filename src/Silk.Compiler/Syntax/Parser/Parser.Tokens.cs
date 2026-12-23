@@ -123,9 +123,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Expects the <c>}</c> that closes a body. An interpolation ends before a <c>}</c>
-    /// opened inside it only where the lexer cut off its string, which it reported there, so
-    /// the missing <c>}</c> abandons the construct with no error of its own. Elsewhere it is
-    /// reported, as missing after <paramref name="construct"/> when that is given.
+    /// opened inside it only where the lexer cut off its string, and reported that one or
+    /// one inside it, so the missing <c>}</c> abandons the construct with no error of its
+    /// own. Elsewhere it is reported, as missing after <paramref name="construct"/> when
+    /// that is given.
     /// </summary>
     private Token ExpectCloseBrace(string? construct = null)
     {
