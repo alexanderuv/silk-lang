@@ -40,6 +40,9 @@ public sealed class BinderStructFormTests
     // It applies to a property in a body, so the error does not say that it applies to none.
     [InlineData("const let X: Int", "'const' does not apply to a constructor parameter")]
     [InlineData("const x: Int", "'const' does not apply to a constructor parameter without 'let' or 'var'")]
+    [InlineData("mutating let X: Int", "'mutating' does not apply to a constructor parameter")]
+    [InlineData("mutating var X: Int", "'mutating' does not apply to a constructor parameter")]
+    [InlineData("mutating x: Int", "'mutating' does not apply to a constructor parameter without 'let' or 'var'")]
     [InlineData("public x: Int", "'public' does not apply to a constructor parameter without 'let' or 'var'")]
     [InlineData("private x: Int", "'private' does not apply to a constructor parameter without 'let' or 'var'")]
     public void OtherModifierOfAParameter_IsAnError(string parameter, string error)

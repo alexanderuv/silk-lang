@@ -38,3 +38,4 @@ struct Modified(const let Fixed: Int, public plain: Int) {
     open subscript(i: Int): Int { get() = i }
     protected func Hidden() { }
 }
+struct Marked(mutating let Item: Int, mutating count: Int)

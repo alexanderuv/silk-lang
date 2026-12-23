@@ -794,6 +794,8 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 38:5: 'open' does not apply to a subscript",
                 $"{Binder.UnsupportedConstruct.Id} 38:5: A subscript is not yet supported by the compiler",
                 $"{Binder.ProtectedOutsideClass.Id} 39:5: 'protected' applies only to members of a class",
+                $"{Binder.ModifierDoesNotApply.Id} 41:15: 'mutating' does not apply to a constructor parameter",
+                $"{Binder.ModifierDoesNotApply.Id} 41:39: 'mutating' does not apply to a constructor parameter without 'let' or 'var'",
             ]
         },
         {

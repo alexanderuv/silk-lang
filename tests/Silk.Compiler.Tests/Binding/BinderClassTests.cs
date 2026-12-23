@@ -94,6 +94,7 @@ public sealed class BinderClassTests
     [InlineData("mutating class C(let P: Int)", "SILK2061 1:1: 'mutating' applies only to struct members")]
     [InlineData("protected class C(let P: Int)", "SILK2112 1:1: 'protected' applies only to members of a class")]
     [InlineData("class C(mutating let P: Int)", "SILK2061 1:9: 'mutating' applies only to struct members")]
+    [InlineData("class C(mutating p: Int)", "SILK2061 1:9: 'mutating' applies only to struct members")]
     [InlineData("class C(abstract let P: Int)", "SILK2109 1:9: 'abstract' does not apply to a constructor parameter")]
     [InlineData("class C(final p: Int)", "SILK2109 1:9: 'final' does not apply to a constructor parameter without 'let' or 'var'")]
     [InlineData("class C(protected p: Int)", "SILK2109 1:9: 'protected' does not apply to a constructor parameter without 'let' or 'var'")]
