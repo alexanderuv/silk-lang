@@ -387,7 +387,7 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("class A(let X: Int) extends B { func F() { } }")]
-    [InlineData("class A(let X: Int)\n    extends B\n{ func F() { } }")]
+    [InlineData("class A(\n    let X: Int\n) extends B\n{ func F() { } }")]
     [InlineData("class A(let X: Int) extends B")]
     [InlineData("class A(let X: Int)(let Y: Int) { func F() { } }")]
     [InlineData("class A private constructor(let X: Int) { func F() { } }")]
@@ -402,9 +402,11 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("class A;")]
+    [InlineData("class A }")]
     [InlineData("class A\nfoo(1)")]
-    [InlineData("class A\nimport System 1 { }")]
-    [InlineData("class A\nimport System\n1 { }")]
+    [InlineData("class A\nfun G() { }")]
+    [InlineData("class A\nimport { }")]
+    [InlineData("class A import System; 1 { }")]
     [InlineData("class A { } extends B { func F() { } }")]
     public void UnexpectedTextThatDoesNotContinueATypeHeader_LeavesTheTypeBound(string declaration)
         => Assert.Equal(

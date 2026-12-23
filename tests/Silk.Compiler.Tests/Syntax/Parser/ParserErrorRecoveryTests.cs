@@ -579,12 +579,12 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("class A(let X: Int)", " ", "extends B { func F() { } }")]
-    [InlineData("class A", "\n", "extends B { func F() { } }")]
-    [InlineData("public struct A", " ", "123")]
-    public void UnexpectedTextAfterATypeHeader_IsOneErrorNodeWithTheHeader(string header, string separator, string text)
+    [InlineData("class A(let X: Int)", "extends B { func F() { } }")]
+    [InlineData("class A(\nlet X: Int\n)", "extends B\n{ func F() { } }")]
+    [InlineData("public struct A", "123")]
+    public void UnexpectedTextAfterATypeHeader_IsOneErrorNodeWithTheHeader(string header, string text)
     {
-        var declaration = header + separator + text;
+        var declaration = $"{header} {text}";
 
         var topLevel = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{text.Split(' ')[0]}'", text);
         var nested = ParseWithOneError($"class Outer {{\n{declaration}\nfunc G() {{ }} }}", "SILK1014", "Expected member declaration", text);

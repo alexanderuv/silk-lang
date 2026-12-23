@@ -6,10 +6,11 @@ struct S(let X: Int)(let Y: Int) {
     func F() { }
 }
 class Outer {
-    class A(let X: Int)
-        extends B {
+    class A(let X: Int) extends B {
         func F() { }
     }
+    class Kept
+    fun G() { }
     let P: Int = "q"
 }
 class Kept
@@ -19,4 +20,5 @@ func Main() {
     S(1, 2).F()
     Outer.A(1).F()
     Kept().F()
+    Outer.Kept().F()
 }

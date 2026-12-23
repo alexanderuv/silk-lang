@@ -968,10 +968,12 @@ public sealed class CompilationTests
             [
                 $"{Parser.UnexpectedToken.Id} 2:21: Unexpected 'extends'",
                 $"{Parser.UnexpectedToken.Id} 5:21: Unexpected '('",
-                $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
-                $"{Binder.TypeMismatch.Id} 13:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.UnexpectedToken.Id} 16:1: Unexpected 'foo'",
-                $"{Binder.UnknownMember.Id} 21:12: The type 'Kept' has no member named 'F'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 9:25: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 13:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 14:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 17:1: Unexpected 'foo'",
+                $"{Binder.UnknownMember.Id} 22:12: The type 'Kept' has no member named 'F'",
+                $"{Binder.UnknownMember.Id} 23:18: The type 'Kept' has no member named 'F'",
             ]
         },
         // Tokens that start no member are reported once, over the whole run.
