@@ -170,9 +170,10 @@ internal sealed partial class Parser
     /// are skipped whole, and so are the strings and interpolations the construct opened
     /// before its error, the brackets a statement did, and the parentheses of a primary
     /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
-    /// (<see cref="IsConstructorUnclosed"/>), and the other brackets of a member or declaration
-    /// that close (<see cref="SkipOpenBrackets"/>); a closer that nothing open awaits is skipped as a
-    /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
+    /// (<see cref="IsConstructorUnclosed"/>). Any other brackets that a member or declaration
+    /// opened before its error are skipped whole when they close
+    /// (<see cref="SkipOpenBrackets"/>). A closer that nothing open awaits is skipped as a
+    /// stray. Outside all of these, skipping stops at the <paramref name="scope"/>'s recovery point,
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
     /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
@@ -242,9 +243,9 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips to the end of the brackets that the member or declaration started at token
     /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
-    /// or modifier on a parameter starts no member. Skips nothing when the brackets are in braces or a string, or
-    /// when their closers are missing: the body or file ends first, or another member or declaration
-    /// starts, outside any braces and strings opened since.
+    /// or modifier on a parameter starts no member. Skips nothing when the error is in braces or a
+    /// string, or when the closers are missing: the body or file ends first, or another member or
+    /// declaration starts, outside any braces and strings opened since.
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
