@@ -695,6 +695,12 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
 
     public override object? VisitBlock(Block node)
     {
+        if (node.Statements.IsEmpty)
+        {
+            Append("{ }");
+            return null;
+        }
+
         Append("{ ");
         for (int i = 0; i < node.Statements.Length; i++)
         {
@@ -843,14 +849,10 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitPropertyAccessors(PropertyAccessors node)
     {
         if (node.OpenBrace is not null) Append("{ ");
-        if (node.Getter is not null)
+        for (var i = 0; i < node.Accessors.Length; i++)
         {
-            node.Getter.Accept(this);
-        }
-        if (node.Setter is not null)
-        {
-            if (node.Getter is not null) Append(" ");
-            node.Setter.Accept(this);
+            if (i > 0) Append(" ");
+            node.Accessors[i].Accept(this);
         }
         if (node.CloseBrace is not null) Append(" }");
 

@@ -1,0 +1,31 @@
+// The members of a class that use a type or function that does not exist. Their uses report nothing more.
+class Order(var Item: Product, let Count: Int = 1) {
+    let First: Product = Item
+    let Made = Produce()
+    let Copied = Made
+    var Best: Product
+        get() = Item
+        set(value) { Item = value }
+
+    init { Item = First }
+    init(item: Product, text: String) { self.init(item) }
+
+    func Swap(other: Product): Product {
+        let old = Item
+        Item = other
+        return old
+    }
+}
+let Latest: Product = Order(1).Item
+
+func Main() {
+    let order = Order("a", 2)
+    order.Item = 5
+    order.Best = 'b'
+    order.Item.Price += 1
+    Print(order.Swap(order.First).Name)
+    Print(order.Item == order.Best)
+    Print("${order.Made} ${order.Copied.Name} ${Latest.Name}")
+    for i in 0..<order.Made { Print(i) }
+    let count: Int = order.Item + order.Copied
+}

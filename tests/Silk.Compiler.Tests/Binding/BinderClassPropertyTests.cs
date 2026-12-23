@@ -84,6 +84,29 @@ public sealed class BinderClassPropertyTests
     public void ModifierOrFormThatCannotBeUsed_IsReportedOnce_AndNotAtTheUsesOfTheProperty(string property, string error)
         => AssertErrors($"class C {{\n{property}\nfunc F(): Int = P }}\nfunc Main() {{ let n: Int = C().P }}", error);
 
+    /// <summary>
+    /// Each form that a property cannot have is reported once, at what is wrong with it (rules 4.22 to 4.22.9).
+    /// </summary>
+    [Theory]
+    [InlineData("var P get() = 1", "SILK2130 2:5: Property 'P' must have a type annotation because it has no initializer")]
+    [InlineData("let P: Unit = F()", "SILK2133 2:5: Property 'P' cannot have type 'Unit'")]
+    [InlineData("let P = F()", "SILK2133 2:5: Property 'P' cannot have type 'Unit'")]
+    [InlineData("let P: Int get() = 1", "SILK2134 2:1: Property 'P' is computed and must be declared with 'var'")]
+    [InlineData("let P: Int = 1 set(v) { }", "SILK2135 2:16: A 'let' property cannot have a setter; declare 'P' with 'var'")]
+    [InlineData("let P: Int = 1 private set", "SILK2135 2:24: A 'let' property cannot have a setter; declare 'P' with 'var'")]
+    [InlineData("var P: Int = 1 get() = 2", "SILK2136 2:14: Property 'P' cannot have an initializer because it has no backing field")]
+    [InlineData("var P: Int = 1 get() = 2 set(v) { }", "SILK2136 2:14: Property 'P' cannot have an initializer because it has no backing field")]
+    [InlineData("var P: Int set(v) { field = v }", "SILK2137 2:5: Property 'P' must have an initializer because it has a backing field and a custom setter")]
+    [InlineData("var P: Int set(v) { }", "SILK2137 2:5: Property 'P' must have an initializer because it has a backing field and a custom setter")]
+    [InlineData("var P: Int = 1 set(v: Long) { }", "SILK2139 2:23: The setter's parameter must have the property's type 'Int'")]
+    [InlineData("var P: Long = 1 set(v: Int) { field = v }", "SILK2139 2:24: The setter's parameter must have the property's type 'Long'")]
+    [InlineData("let P: Int = 1 get() { field = 2; return 1 }", "SILK2141 2:24: Cannot assign to 'field' because property 'P' is declared with 'let'")]
+    [InlineData("let P: Int = 1 get() { field++; return 1 }", "SILK2141 2:24: Cannot assign to 'field' because property 'P' is declared with 'let'")]
+    [InlineData("var P: Int get() { F() }", "SILK2142 2:12: The getter of 'P' must return a value of type 'Int'")]
+    [InlineData("var P: Int = 1 set(v) { return v }", "SILK2009 2:32: Cannot convert type 'Int' to 'Unit'")]
+    public void FormThatAPropertyCannotHave_IsReportedOnce(string property, string error)
+        => AssertErrors($"class C {{\n{property}\nfunc F() {{ }} }}\nfunc Main() {{ Print(C().P) }}", error);
+
     [Theory]
     [InlineData("var P: Int = 1\nlet P: Long = 1", "SILK2003 3:5: A symbol named 'P' is already defined in this scope")]
     [InlineData("var P: Int = 1\nfunc P() { }", "SILK2003 3:6: A symbol named 'P' is already defined in this scope")]

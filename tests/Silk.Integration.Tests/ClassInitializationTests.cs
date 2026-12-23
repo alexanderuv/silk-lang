@@ -9,26 +9,6 @@ namespace Silk.Integration.Tests;
 public sealed class ClassInitializationTests
 {
     [Fact]
-    public Task DoneWhenProgram() => AssertRunsAsync("""
-        class Person(let Name: String, var Age: Int) {
-            init {
-                if Age < 0 { Age = 0 }
-            }
-            var IsAdult: Bool
-                get() = Age >= 18
-            func Greet(): String = "Hi, I'm $Name"
-        }
-
-        func Main() {
-            let p = Person("Alice", -1)
-            Print(p.Age)
-            p.Age = 18
-            Print(p.Greet())
-            Print(p.IsAdult)
-        }
-        """, "0\nHi, I'm Alice\ntrue\n");
-
-    [Fact]
     public Task InitializersAndBlocks_RunTogetherInSourceOrder_OncePerObject() => AssertRunsAsync("""
         class A(let Start: Int = Trace(0)) {
             let First: Int = Trace(Start + 1)

@@ -371,7 +371,8 @@ public sealed class ClassPropertyTests
             var D: Int get { return 1 }
             var E: Int = 0 set { }
             var F: Int = "a"
-            func G(): Int = A + B + D + E + F
+            func G(): Int = A + B + D + E + F + H
+            var H: Int = 0 set() { }
         }
         func Main() { C().A = 2 }
         """,
@@ -379,7 +380,8 @@ public sealed class ClassPropertyTests
         "SILK1023 3:26: A property can have only one 'get'",
         "SILK1001 4:20: Expected '(', got '{'",
         "SILK1001 5:24: Expected '(', got '{'",
-        "SILK2009 6:18: Cannot convert type 'String' to 'Int'");
+        "SILK2009 6:18: Cannot convert type 'String' to 'Int'",
+        "SILK1007 8:24: Expected parameter name");
 
     [Fact]
     public void InitializerThatUsesWhatIsNotAssigned_IsAnError() => AssertDiagnostics("""
@@ -446,6 +448,31 @@ public sealed class ClassPropertyTests
         "SILK2140 9:21: 'field' is a keyword inside a property accessor and cannot be declared",
         "SILK2140 10:13: 'field' is a keyword inside a property accessor and cannot be declared",
         "SILK2140 12:21: 'field' is a keyword inside a property accessor and cannot be declared");
+
+    [Fact]
+    public void LocalsAndUnreachableCode_AreCheckedInAccessorsBlocksAndConstructors() => AssertDiagnostics("""
+        class A {
+            var P: Int
+                get() { let n: Int; n = 1; n = 2; return n }
+                set(v) { var n: Int; Print(n); return; Print(v) }
+            init { let n: Int; Print(n); n = 1; n = 2; if n > 5 { while true { }; Print(1) } }
+            init(n: Int) { let m: Int; Print(m); m = 1; m = 2; return; Print(2) }
+        }
+        var Top: Int
+            get() { let n: Int; n = 1; n = 2; return n; Print(3) }
+        func Main() { }
+        """,
+        "SILK2031 3:36: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2030 4:36: Variable 'n' must be assigned before it is used",
+        "SILK2032 4:48: Unreachable code",
+        "SILK2030 5:30: Variable 'n' must be assigned before it is used",
+        "SILK2031 5:41: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 5:75: Unreachable code",
+        "SILK2030 6:38: Variable 'm' must be assigned before it is used",
+        "SILK2031 6:49: Cannot assign to 'm' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 6:64: Unreachable code",
+        "SILK2031 9:32: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned",
+        "SILK2032 9:49: Unreachable code");
 
     [Fact]
     public Task ArrayProperties_AreInferred_ReadAndAssigned() => AssertRunsAsync("""

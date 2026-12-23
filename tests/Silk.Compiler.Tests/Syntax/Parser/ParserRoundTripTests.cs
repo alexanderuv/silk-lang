@@ -374,6 +374,26 @@ public sealed class ParserRoundTripTests
         AssertFunctionRoundTrip("func F() { let x: Int by e }");
     }
 
+    [Theory]
+    [InlineData("let A: Int")]
+    [InlineData("private var A: Int = 1")]
+    [InlineData("var A: Int get() = field * 2")]
+    [InlineData("var A = 0 get() { return field } private set(value) { field = value }")]
+    [InlineData("var A = 0 set(v: Int) { F(v) } get")]
+    [InlineData("init { A = 1; F() }")]
+    [InlineData("init() { }")]
+    [InlineData("private init(a: Int, b: String = \"b\") { self.init(a); return }")]
+    [InlineData("var deinit: Int = field + deinit")]
+    [InlineData("internal class D { init { } }")]
+    public void RoundTrip_ClassMember(string member)
+    {
+        var source = $"class C {{ {member} }}";
+        var original = ParseClass(source);
+
+        Assert.IsNotType<ErrorNode>(Assert.Single(original.Members));
+        Assert.Equal(source, Silk.Compiler.Tests.Helpers.PrettyPrinter.Print(original));
+    }
+
     // ========== Property test: every BinaryOperatorTable entry round-trips ==========
 
     public static IEnumerable<object[]> AllBinaryOperatorEntries =>

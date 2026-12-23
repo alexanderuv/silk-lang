@@ -59,24 +59,22 @@ internal sealed class PropertyDeclaration(
 /// </summary>
 internal sealed class PropertyAccessors(
     Token? openBrace,
-    PropertyAccessor? getter,
-    PropertyAccessor? setter,
+    ImmutableArray<PropertyAccessor> accessors,
     Token? closeBrace) : SyntaxNode
 {
     public Token? OpenBrace { get; } = openBrace;
-    public PropertyAccessor? Getter { get; } = getter;
-    public PropertyAccessor? Setter { get; } = setter;
+
+    /// <summary>Gets the getter, the setter or both, in source order.</summary>
+    public ImmutableArray<PropertyAccessor> Accessors { get; } = accessors;
     public Token? CloseBrace { get; } = closeBrace;
 
+    // These are not public, because a node in a public property is a child (see SyntaxNodeChildren),
+    // and Accessors already has both.
+    internal PropertyAccessor? Getter => Accessors.FirstOrDefault(static accessor => accessor.IsGetter);
+    internal PropertyAccessor? Setter => Accessors.FirstOrDefault(static accessor => accessor.IsSetter);
+
     public override TextSpan Span
-    {
-        get
-        {
-            // The setter may be the first.
-            TextSpan[] parts = [.. new[] { OpenBrace?.Span, Getter?.Span, Setter?.Span, CloseBrace?.Span }.OfType<TextSpan>()];
-            return TextSpan.FromBounds(parts.Min(static part => part.Start), parts.Max(static part => part.End));
-        }
-    }
+        => TextSpan.FromBounds((OpenBrace?.Span ?? Accessors[0].Span).Start, (CloseBrace?.Span ?? Accessors[^1].Span).End);
 
     public override string Description => "property accessor list";
 

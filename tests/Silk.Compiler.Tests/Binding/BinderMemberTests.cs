@@ -2,6 +2,7 @@ using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -25,6 +26,23 @@ public sealed class BinderMemberTests
         Assert.Equal(TypeSymbol.Int, read.Type);
 
         Assert.Null(Assert.IsType<BoundCallExpression>(BindLastInitializer("let n = Environment.ExitCode")).Receiver);
+    }
+
+    /// <summary>
+    /// A change of a struct in a .NET property is stored back, so the property must have a setter that
+    /// can be called (rule 4.4.2).
+    /// </summary>
+    [Theory]
+    [InlineData("FixedPlace", "property 'FixedPlace' has no setter")]
+    [InlineData("InitPlace", "property 'InitPlace' can only be set while the object is created")]
+    [InlineData("HiddenPlace", "the setter of property 'HiddenPlace' is private")]
+    public void ChangeOfAStructInAPropertyThatCannotBeAssigned_IsAnErrorWithTheReason(string property, string reason)
+    {
+        var (program, _) = Bind($"func Main() {{ Traced().{property}.X = 1 }}", TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        var error = Assert.Single(program.Diagnostics);
+        Assert.Equal(DiagnosticDescriptors.Binder.CannotChangeMember, error.Descriptor);
+        Assert.Equal($"Cannot change 'X' because {reason}", error.Message);
     }
 
     [Fact]

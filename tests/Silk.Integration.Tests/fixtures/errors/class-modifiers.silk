@@ -1,0 +1,25 @@
+// A modifier without a meaning on its declaration. 'final' has one on a class and its members, where it is the default.
+const class Rate
+operator class Sum
+final class Account(final let Owner: String, private public let Id: Int, internal note: String) {
+    final var Balance: Int = 0
+        final get
+        open set
+    var Limit: Int = 100
+        private private set
+    var Name: String = "account"
+        protected public set
+    private internal var Notes: Int = 0
+    infix var Code: Int = 1
+    sealed init() { self.init("nobody", 1, "") }
+    final func Close() { }
+    public public func Open() { }
+    const func Reset() { }
+}
+override func Outside() { }
+final let Total = 1
+
+func Main() {
+    const var rate = 1
+    Account("Ann", 1, "").Close()
+}

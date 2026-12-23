@@ -211,7 +211,7 @@ public sealed class FlowAnalysisTests
     /// <c>self.init(...)</c> leaves every property assigned, so a <c>let</c> cannot be assigned any more.
     /// </summary>
     [Theory]
-    [InlineData("Show(); B = B + Computed; Take(self); B += A; if n > 1 { return }; Print(\"$self\")")]
+    [InlineData("Show(); B = B + Computed; Take(self); B += A; if n > 1 { return }; Print(\"${self}\")")]
     [InlineData("A = 1", "SILK2031 6:1: Cannot assign to 'A' because it is declared with 'let' and may already have been assigned")]
     [InlineData("if n > 1 { self.D = 1 }", "SILK2031 6:17: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]
     [InlineData("while true { D = 1; break }", "SILK2031 6:14: Cannot assign to 'D' because it is declared with 'let' and may already have been assigned")]

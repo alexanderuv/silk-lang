@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using static Silk.Testing.ProgramRunner;
 
@@ -308,6 +309,49 @@ public sealed class ClassTests
         Assert.Equal("b", type.GetMethod("Hi")!.Invoke(person, ["b"]));
         Assert.All(
             type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), static field => Assert.True(field.IsPrivate));
+    });
+
+    /// <summary>
+    /// C# passes arguments by the declared names and may omit those with a literal default (rule 10.5.1).
+    /// It names the parameter of every setter <c>value</c>.
+    /// </summary>
+    [Fact]
+    public void ParametersOfEveryMember_HaveTheNamesAndDefaultsThatOtherNetLanguagesUse() => WithLoadedProgram("""
+        public class Account(let Owner: String, private var cents: Long = 5, note: String = "n" + Owner) {
+            init(text: String, scale: Int, Up: Bool = true) { self.init(text) }
+            var Balance: Long
+                get() = cents
+                set(amount) { cents = amount }
+            var Limit: Double = 1.5
+                set(newLimit: Double) { field = newLimit }
+            var Plain: Int = 0
+            func Pay(amount: Long, times: Int = -2, by: Long = amount, kind: Char = 'c'): Long = amount
+        }
+        public struct Rate(var Percent: Double) {
+            var Share: Double
+                get() = Percent / 100
+                mutating set(share) { Percent = share * 100 }
+        }
+        public var Total: Int = 0
+            set(sum) { field = sum }
+        func Main() { }
+        """, static program =>
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var account = program.Assembly.GetType("Account", throwOnError: true)!;
+        var rate = program.Assembly.GetType("Rate", throwOnError: true)!;
+
+        Assert.Equal(["Owner, cents = 5, note", "text, scale, Up = True"], account.GetConstructors().Select(Describe));
+        Assert.Equal("amount, times = -2, by, kind = c", Describe(account.GetMethod("Pay")!));
+        Assert.All(
+            [account.GetProperty("Balance"), account.GetProperty("Limit"), account.GetProperty("Plain"), rate.GetProperty("Share"), program.GetProperty("Total", Declared)],
+            static property => Assert.Equal("value", Describe(property!.SetMethod!)));
+
+        static string Describe(MethodBase method) => string.Join(", ", method.GetParameters().Select(static parameter =>
+        {
+            Assert.Equal(parameter.IsOptional, parameter.HasDefaultValue);
+            return parameter.IsOptional ? string.Create(CultureInfo.InvariantCulture, $"{parameter.Name} = {parameter.DefaultValue}") : parameter.Name;
+        }));
     });
 
     [Fact]

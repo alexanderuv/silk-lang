@@ -94,8 +94,20 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A struct is a sealed .NET value type whose properties have private backing fields.
   - A form of a struct that is invalid or comes later is reported once, at the construct, and the uses of its name report nothing more: a struct that contains itself, a nested type, a modifier that does not apply, a generic or `local` struct, an interface, a subscript, and a struct in a function.
   - Every assembly is marked as one of Silk, and the members that do not change their struct as `readonly`. The structs of another Silk assembly therefore keep their `mutating` methods, with the same errors, and `Point()` does not create a zero value there.
+- **V6 (classes and properties)** is complete; its done-when program runs.
+  - `class Person(let Name: String, var Age: Int)` declares a reference type. An object is shared by everything that holds it, and changes through a `let` binding too: `p.Age = 18`. A class has methods with overloads and defaults, like a struct, and `self` is the object.
+  - The body of a class or a struct can have stored properties, `var Age: Int = 0`, and computed ones, `var IsAdult: Bool get() = Age >= 18`. Accessors have no braces around them, and `field` is the backing field in them. In a struct, a setter that changes it is marked `mutating`.
+  - `init { }` blocks run in source order with the property initializers. `init(...)` declares more constructors, which can delegate with `self.init(...)`, and must when there is a primary constructor.
+  - Every property is assigned before the object can be used, and a `let` property once, on every path. The errors name the property, or the member that was used too early.
+  - Assigning a property runs its setter once, and `+=`, `++` and the like run its getter and its setter once each. A struct in such a property can change too: `box.Item.Count = 5` reads `Item`, changes the copy and stores it back through the setter. This works at every depth, and for .NET properties.
+  - `let` and `var` work at the top level, with initializers that run in source order before `Main`, and with accessors.
+  - Classes and structs can be nested in a class: `Outer.Inner`. An unqualified call tries locals first, then members, nested types of the classes around it, top-level declarations and built-ins.
+  - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
+  - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
+  - A class is a sealed .NET class with .NET properties. Constructor defaults that are literals are optional to C#.
+  - A modifier that does not apply is an error everywhere, on functions and locals too. Inheritance, interfaces, generic classes, operators, subscripts, and classes in functions are reported once as not yet supported.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V6 (classes and properties). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** V7 (inheritance and interfaces). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 
