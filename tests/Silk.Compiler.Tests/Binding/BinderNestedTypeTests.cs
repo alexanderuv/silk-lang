@@ -549,6 +549,32 @@ public sealed class BinderNestedTypeTests
         Assert.Equal(["The name 'nope' does not exist in the current context"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 
+    [Theory]
+    [InlineData("class P { init(x Int) { } }")]
+    [InlineData("struct P { init(x Int) { } }")]
+    [InlineData("class P { private init(x: Int) { }\ninit(x Int) { } }")]
+    public void ArgumentsOfACallThatMayBeOneOfABrokenConstructor_AreChecked(string type)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($$"""
+            {{type}}
+            class O { {{type}} }
+            func Main() {
+                P(nope)
+                P(x: nope)
+                P(if true { nope } else { 1 })
+                O.P(nope)
+                P(1) { }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                .. Enumerable.Repeat("The name 'nope' does not exist in the current context", 4),
+                "A trailing lambda is not yet supported by the compiler",
+            ],
+            diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
     [Fact]
     public void NameOfALocalObject_IsNotThatOfAMethod()
     {

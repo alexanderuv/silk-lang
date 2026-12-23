@@ -331,17 +331,17 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        // One that the parser abandoned has been reported, and may be visible.
+        // One that the parser abandoned has been reported, and may be visible. The arguments are checked even when no other is.
         var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
         {
             MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
         };
-        if (!constructors.Levels.IsEmpty)
+        if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
         if (type.Type is not DeclaredTypeSymbol declared)
             ReportUnusableCandidates(ArgumentList.Of(syntax, name), constructors.Unusable);
-        else if (!constructors.MayMissConstructors)
+        else
             ReportInaccessible(name, type.Name, declared.Constructors[0].Visibility);
         return new BoundErrorExpression(syntax);
     }
