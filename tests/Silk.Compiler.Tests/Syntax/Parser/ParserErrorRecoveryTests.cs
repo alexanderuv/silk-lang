@@ -1124,6 +1124,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("init(s: String", ": init(1) { }", "Expected ')', got ':'")]
     [InlineData("init(s: String", "5 init(1)) { }", "Expected ')', got '5'")]
     [InlineData("init", "s: String): init(1) { }", "Expected '(', got 's'")]
+    [InlineData("init", ": init(1) { }", "Expected '(', got ':'")]
+    [InlineData("init", "= init(1)", "Expected '(', got '='")]
     public void InitLaterOnTheLineOfABrokenConstructor_StartsNoMember(string constructor, string text, string message)
         => AssertOneBrokenMember($"{constructor} {text}", "SILK1001", message, message.Split('\'')[^2], constructor.Length);
 
@@ -1148,22 +1150,27 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("init(s: String):", "\ninit(x: Int) { }", "Expected '{', got ':'")]
     [InlineData("init(s: String):", "\nprivate init(x: Int) { }", "Expected '{', got ':'")]
-    [InlineData("init(s: String): private", "\ninit(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String):", " private\ninit(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String): init(1) { }\nconvenience", " init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", "\ninit(x: Int) { }", "Expected '{', got 'init'")]
+    [InlineData("init(s: String)", "\nprivate init(x: Int) { }", "Expected '{', got 'private'")]
     [InlineData("init(s: String): init(1);", " init(x: Int) { }", "Expected '{', got ':'")]
     [InlineData("init(s: String): init(1);", " private init(x: Int) { }", "Expected '{', got ':'")]
     [InlineData("init(s: String): init(1) { }", " init(x: Int) { }", "Expected '{', got ':'")]
     [InlineData("init(s: String): init(1) { }", " private init(x: Int) { }", "Expected '{', got ':'")]
-    [InlineData("func X:", " init(x: Int) { }", "Expected '(', got ':'")]
-    [InlineData("init:", " init(x: Int) { }", "Expected '(', got ':'")]
-    [InlineData("init =", " init(x: Int) { }", "Expected '(', got '='")]
+    [InlineData("func X 5:", " init(x: Int) { }", "Expected '(', got '5'")]
+    [InlineData("let init =", " init(x: Int) { }", "Expected property name")]
     public void InitThatIsNotLaterOnTheLineOfABrokenConstructor_IsStillAConstructor(string broken, string constructor, string message)
     {
-        var at = message.Split('\'')[^2];
+        var members = broken + constructor;
+        var (id, at) = message.Split('\'') is [.., var got, ""] ? ("SILK1001", got) : ("SILK1007", "init");
         var unit = ParseWithOneError(
-            $"class C {{\n{broken}{constructor}\n}}", "SILK1001", message, at,
-            "class C {\n".Length + broken.IndexOf(at, broken.IndexOf(')') + 1, StringComparison.Ordinal));
+            $"class C {{\n{members}\n}}", id, message, at,
+            "class C {\n".Length + members.IndexOf(at, members.IndexOf(')', 0, broken.Length) + 1, StringComparison.Ordinal));
 
-        Assert.IsType<ConstructorDeclaration>(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members[^1]);
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(broken.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.Equal(constructor.Trim().Length, Assert.IsType<ConstructorDeclaration>(next).Span.Length));
     }
 
     [Theory]

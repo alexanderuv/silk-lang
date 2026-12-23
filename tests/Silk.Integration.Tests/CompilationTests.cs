@@ -1065,7 +1065,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 22:18: Cannot convert type 'String' to 'Int'",
             ]
         },
-        // An 'init' later on the line of a broken constructor starts none, but one on the next line, or after
+        // An 'init' later on the line of a broken constructor starts none, but one on the next line, or right after
         // the body or a ';', does.
         {
             "errors/init-in-broken-constructor.silk",

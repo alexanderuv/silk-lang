@@ -431,21 +431,25 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
     /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
-    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>.
-    /// An <c>init</c> that starts a line, or comes after a <c>;</c> or a <c>}</c>, is a constructor of its own.
+    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
+    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
     /// </summary>
     private bool IsAtInitOfBrokenConstructor(int start)
     {
         var init = OffsetPastModifiers();
         if (Peek(init).Kind != TokenKind.InitKeyword
             || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || Enumerable.Range(0, init + 1).Any(IsAtStartOfLine))
+            || IsAtStartOfLine())
             return false;
 
-        // With a ':' or '=' after it, the member's own 'init' is a name.
-        var keyword = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && !IsDeclarationKeyword(token.Kind));
-        return _tokens[keyword].Kind == TokenKind.InitKeyword
-            && _tokens[keyword + 1].Kind is not (TokenKind.Colon or TokenKind.Equals);
+        for (var offset = init; Peek(offset).Span.Start > _lastErrorStart; offset--)
+        {
+            if (IsAtStartOfLine(offset))
+                return false;
+        }
+
+        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
+            == TokenKind.InitKeyword;
     }
 
     /// <summary>
