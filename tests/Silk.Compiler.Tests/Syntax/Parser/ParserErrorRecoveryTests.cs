@@ -824,6 +824,35 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<PropertyDeclaration>(next));
     }
 
+    /// <summary>
+    /// A missing <c>,</c> after a default value that ends in a <c>}</c> is one error: the <c>)</c> of the
+    /// list follows, so the braces are not the body of the type.
+    /// </summary>
+    [Theory]
+    [InlineData("let f: F = { 1 }\n", "let z: Int")]
+    [InlineData("let f: F = { 1 }\n", "let z: Int,\nlet w: Int = G(1)\n")]
+    [InlineData("let f: F = { 1 }\n", "private let z: Int = 1,\nvar w: F = { 2 }")]
+    [InlineData("let f: F = { 1 }\n", "z: Int,\nlet w: Int")]
+    [InlineData("f: Int = if true { 1 } else { 2 }\n", "var z: Int")]
+    [InlineData("f: Int = when 1 { else -> 1 }\n", "let z: Int")]
+    [InlineData("f: F = g.map { 1 }\n", "let z: Int")]
+    [InlineData("f: F = { 1 }", ";\nlet z: Int")]
+    [InlineData("f: F = { 1 } ", "let z: Int")]
+    [InlineData("f: F = { 1 }\n", "let g: F = { 2 }\nlet z: Int")]
+    public void MissingCommaAfterADefaultValueInBraces_StartsNoMember(string before, string after)
+    {
+        var type = $"class P({before}{after}) {{\nfunc F(): Int = 1\n}}";
+        var source = $"class C {{\n{type}\nlet X: Int = 1\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(source.IndexOf(after, StringComparison.Ordinal), Assert.Single(parser.Diagnostics).Span.Start);
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.Equal(type, source.Substring(Assert.IsType<ErrorNode>(abandoned).Span.Start, abandoned.Span.Length)),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
     [Theory]
     [InlineData("foo(", "SILK1014", "Expected member declaration", "foo(")]
     [InlineData("foo[1, (2", "SILK1014", "Expected member declaration", "foo[1, (2")]

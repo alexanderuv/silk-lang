@@ -392,18 +392,43 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the <c>}</c> before the current token closed the body of the type started at token
     /// <paramref name="start"/>, whose primary constructor has no <c>)</c>, so that nothing after it is a
-    /// parameter. The braces of a default value are no body: there the list goes on, with a <c>,</c>,
-    /// a closer, the rest of the default value or another parameter, or with other text on the same line.
+    /// parameter. The braces of a default value are no body: a <c>,</c> follows them, or the <c>)</c> of the
+    /// list comes later (<see cref="IsConstructorClosedLater"/>), as after a missing <c>,</c>.
     /// </summary>
     private bool IsPastTypeBody(AwaitedClosers awaited, int start, RecoveryScope scope)
         => Peek(-1).Kind == TokenKind.CloseBrace
             && !awaited.Contains(TokenKind.CloseBrace)
             && !awaited.Contains(TokenKind.StringEnd)
-            && (IsAtStartOfLine() || Check(TokenKind.Semicolon) || IsAtRecoveryPoint(start, scope))
-            && Current.Kind is not (TokenKind.Comma or TokenKind.CloseParen or TokenKind.CloseBracket)
-            && !IsAtStatementContinuation()
-            && MatchInfixOperator() is null
-            && !(IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon);
+            && !Check(TokenKind.Comma)
+            && !IsConstructorClosedLater(start, scope);
+
+    /// <summary>
+    /// Whether a <c>)</c> that closes nothing opened after the current token comes before the end of the
+    /// enclosing body or the file, and before a declaration that is no parameter (<see cref="IsConstructorUnclosed"/>).
+    /// </summary>
+    private bool IsConstructorClosedLater(int start, RecoveryScope scope)
+    {
+        var awaited = new AwaitedClosers();
+        var current = _position;
+        var isClosed = false;
+        while (!IsAtEnd)
+        {
+            var kind = Current.Kind;
+            if (!awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd))
+            {
+                isClosed = kind == TokenKind.CloseParen && !awaited.Contains(TokenKind.CloseParen);
+                if (isClosed || kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
+                    || (IsAtRecoveryPoint(start, scope) && IsConstructorUnclosed(awaited)))
+                    break;
+            }
+
+            awaited.Track(kind);
+            Advance();
+        }
+
+        _position = current;
+        return isClosed;
+    }
 
     /// <summary>
     /// Whether skipping the construct that started at token <paramref name="start"/> stops at
