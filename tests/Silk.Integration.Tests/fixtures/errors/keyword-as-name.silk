@@ -1,0 +1,33 @@
+class T {
+    let A: Int
+    func init() { }
+    init(a: Int) { A = a }
+    let class: Int = 1
+    var func: Int = 1
+    func F(func: Int) { }
+    func G(
+        a: Int,
+        class: Int
+    ): Int = a
+    let Q: Int = "q"
+}
+struct S {
+    let init: Int = 1
+    let A: Int
+    init() { }
+}
+func let() { }
+let var X: Int = 1
+func F(class: Int, init: Int): Int = "f"
+func Main() {
+    let t = T(1)
+    t.F(1)
+    Print(t.class + t.G(1, 2) + F(1, 2) + X)
+    let q: Int = "q"
+}
+class U {
+    let A: Int
+    func init(a: Int) { A = a }
+    func foo subscript(i: Int): Int { return i }
+}
+func UseU(): Int = U(1).A + U(2)[0]

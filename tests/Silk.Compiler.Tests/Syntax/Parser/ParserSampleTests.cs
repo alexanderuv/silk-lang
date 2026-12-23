@@ -91,8 +91,8 @@ public sealed class ParserSampleTests
     /// <summary>
     /// Each error abandons one statement or declaration, which becomes one error node: the
     /// diagnostics pair off with the error nodes in order, each at or after its node's start
-    /// (an error at the token that ends the construct is reported there) and before the
-    /// next node's; no abandoned statement holds a <c>}</c> it did not open, so a block's
+    /// and not after the next node's, which may start at the token that ends the construct and
+    /// that its error is reported at; no abandoned statement holds a <c>}</c> it did not open, so a block's
     /// <c>}</c> stays with the block; and every token still has exactly one owner.
     /// </summary>
     [Theory]
@@ -109,9 +109,9 @@ public sealed class ParserSampleTests
             .OfType<TextSpan>()
             .ToList();
         Assert.Equal(errorSpans.Count, parser.Diagnostics.Count);
-        var nextStarts = errorSpans.Skip(1).Select(span => span.Start).Append(source.Length + 1);
+        var nextStarts = errorSpans.Skip(1).Select(span => span.Start).Append(source.Length);
         Assert.All(parser.Diagnostics.Zip(errorSpans, nextStarts), error =>
-            Assert.InRange(error.First.Span.Start, error.Second.Start, error.Third - 1));
+            Assert.InRange(error.First.Span.Start, error.Second.Start, error.Third));
         Assert.All(Descendants(unit).OfType<ErrorExpression>(), statement =>
             Assert.True(ClosesOnlyBracesItOpens(statement.SkippedTokens), $"The statement at {statement.Span} holds a '}}' it did not open."));
         TokenOwnership.AssertEveryTokenHasOneOwner(source, unit);

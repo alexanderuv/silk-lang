@@ -45,10 +45,17 @@ internal sealed partial class Parser
     /// The start of the last error the parser reported, or left to the lexer's own error
     /// there (<see cref="ExpectCloseBrace"/>), so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
-    /// inside another) reports nothing more there. The statement recovery point also reads
-    /// it, to keep the token a statement's error was reported at in that statement.
+    /// inside another) reports nothing more there. The recovery points also read it, to keep the
+    /// token an error was reported at in the construct that failed.
     /// </summary>
     private int _lastErrorStart = -1;
+
+    /// <summary>
+    /// The position of the last keyword, or modifier before one, that an error was reported at where it does
+    /// not belong, as in <c>let var X</c>, and that has a name after it. What it starts is abandoned with
+    /// nothing more reported.
+    /// </summary>
+    private int _misplacedKeyword = -1;
 
     /// <summary>
     /// Reports <paramref name="descriptor"/> at the current token and returns the exception
@@ -91,11 +98,21 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on
-    /// its first error and skips to the next one.
+    /// its first error and skips to the next one. One that starts at a misplaced keyword
+    /// (<see cref="_misplacedKeyword"/>) belongs to that error, and is abandoned at once: it only
+    /// declares its name.
     /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
         var (start, nesting) = (_position, _nesting);
+        if (start == _misplacedKeyword)
+        {
+            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            _position += OffsetPastModifiers() + 1;
+            SkipAbandoned(start, scope);
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
+        }
+
         try
         {
             return parse();
@@ -103,7 +120,10 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
             _nesting = nesting;
+            var error = _position;
             SkipAbandoned(start, scope);
+            if (_position == error && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
+                _misplacedKeyword = error;
             return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
@@ -130,17 +150,15 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
-    /// An error node that starts no declaration, on the line that a class or struct without a body ends on,
-    /// continues that type's header and abandons the type, unless it starts with a <c>;</c> or <c>}</c>.
-    /// One on the line that a property's last accessor ends on abandons the property, whatever it starts
-    /// with, because the property's other accessor may be in it.
+    /// An error node that starts no declaration, on the line that the declaration before it ends on,
+    /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>).
     /// </summary>
-    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node)
+    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node, RecoveryScope scope)
     {
-        if (node is ErrorNode { Declaration: null, SkippedTokens: [var first, ..] skipped } error
+        if (node is ErrorNode { SkippedTokens: [var first, ..] skipped } error
+            && StartsNoDeclaration(skipped, scope)
             && declarations is [.., var previous]
-            && (previous is PropertyDeclaration { Accessors: not null }
-                || (previous is ClassOrStructDeclaration { OpenBrace: null } && first.Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)))
+            && MayContinue(previous, first.Kind)
             && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
             && !IsAtStartOfLine(-skipped.Length))
         {
@@ -153,15 +171,47 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Skips the rest of a statement, from the current token, as one error statement with
-    /// one diagnostic over the skipped tokens.
+    /// Whether <paramref name="skipped"/>, the tokens of an error in <paramref name="scope"/>, start no
+    /// declaration. An <c>init</c> or a <c>subscript</c> starts one only in a type.
     /// </summary>
-    private ExpressionStatement SkipStatementRun(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
+    private static bool StartsNoDeclaration(ImmutableArray<Token> skipped, RecoveryScope scope)
+        => AbandonedDeclaration.From(skipped) is not { Keyword: var keyword }
+            || (scope != RecoveryScope.TypeMember && keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword);
+
+    /// <summary>
+    /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of
+    /// <paramref name="declaration"/>, which it follows on its line. It may not after the <c>}</c> of
+    /// the declaration's body, and a <c>;</c> or <c>}</c> ends the header of a type. After a property
+    /// or a function, those may still have an accessor or the body after them.
+    /// </summary>
+    private static bool MayContinue(SyntaxNode declaration, TokenKind text) => declaration switch
     {
-        var start = _position;
-        SkipAbandoned(start, RecoveryScope.Statement);
-        var span = SpanFrom(start);
-        return new ExpressionStatement(new ErrorExpression(span, Report(descriptor, span, args), TokensFrom(start)), null);
+        PropertyDeclaration or LocalDeclarationStatement or FunctionDeclaration { Body: not BlockFunctionBody } => true,
+        ClassOrStructDeclaration { OpenBrace: null }
+            or InterfaceDeclaration { OpenBrace: null }
+            or ObjectDeclaration { OpenBrace: null } => text is not (TokenKind.Semicolon or TokenKind.CloseBrace),
+        DeclarationStatement statement => MayContinue(statement.Declaration, text),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Skips what follows the last of <paramref name="statements"/>, which started at token
+    /// <paramref name="start"/>, on its line, as one error statement with one diagnostic over the skipped
+    /// tokens. When they start no declaration and may be the rest of the one before them
+    /// (<see cref="MayContinue"/>), the error statement holds that one too.
+    /// </summary>
+    private void SkipAfterStatement(ImmutableArray<Statement>.Builder statements, int start)
+    {
+        var textStart = _position;
+        SkipAbandoned(textStart, RecoveryScope.Statement);
+        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), "statements");
+        var text = TokensFrom(textStart);
+        if (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind))
+            statements.RemoveAt(statements.Count - 1);
+        else
+            start = textStart;
+
+        statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null));
     }
 
     /// <summary>
@@ -243,7 +293,7 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips to the end of the brackets that the member or declaration started at token
     /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
-    /// or modifier on a parameter starts no member. Skips nothing when the error is in braces or a
+    /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
     /// declaration starts, outside any braces and strings opened since.
     /// </summary>
@@ -266,7 +316,7 @@ internal sealed partial class Parser
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
             if (IsAtEnd
                 || (isOutside && (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
-                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterModifier())))
+                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart())))
                 || (inBraces && kind != TokenKind.CloseBrace && !awaited.Contains(TokenKind.CloseBrace)))
             {
                 _position = error;
@@ -278,11 +328,12 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is a <c>let</c>, <c>var</c> or modifier where a parameter starts:
-    /// after a <c>(</c>, a <c>,</c> or another modifier.
+    /// Whether the current token, which may start a declaration, starts a parameter instead: it is a
+    /// <c>let</c>, a <c>var</c>, a modifier, or a keyword with a <c>:</c> after it, and it comes after a
+    /// <c>(</c>, a <c>,</c> or another modifier.
     /// </summary>
-    private bool IsAtParameterModifier()
-        => (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(Current.Kind))
+    private bool IsAtParameterStart()
+        => (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(Current.Kind) || Peek(1).Kind == TokenKind.Colon)
             && (Peek(-1).Kind is TokenKind.OpenParen or TokenKind.Comma or TokenKind.VarargKeyword || IsModifier(Peek(-1).Kind));
 
     /// <summary>
@@ -338,16 +389,41 @@ internal sealed partial class Parser
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
-    /// own; a <c>;</c> is never kept.
+    /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
+    /// is not at a keyword used as a name (<see cref="IsInBrokenDeclaration"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart(),
-        _ => IsAtTopLevelDeclarationStart() || IsAtDirectiveStart(start),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsInBrokenDeclaration(),
+        _ => (IsAtTopLevelDeclarationStart() && !IsInBrokenDeclaration()) || IsAtDirectiveStart(start),
     };
+
+    /// <summary>
+    /// Whether the current token, which could start a declaration, belongs to the one that the last error
+    /// was reported in: it is the token of that error, or follows it after nothing but modifiers, on the line
+    /// of the code before the error. It is then a keyword used as a name, as in <c>func init() { }</c>,
+    /// unless it has a name after it (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
+    /// later line are not part of the declaration there.
+    /// </summary>
+    private bool IsInBrokenDeclaration()
+    {
+        var keyword = OffsetPastModifiers();
+        if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
+            return false;
+
+        for (var offset = 0; !IsAtStartOfLine(offset); offset--)
+        {
+            if (Peek(offset).Span.Start == _lastErrorStart)
+                return true;
+            if (!IsModifier(Peek(offset - 1).Kind))
+                return false;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the current token starts a namespace directive or import: its keyword at the

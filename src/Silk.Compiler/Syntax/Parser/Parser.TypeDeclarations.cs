@@ -459,7 +459,7 @@ internal sealed partial class Parser
         {
             AddDeclaration(members, IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(owner), RecoveryScope.TypeMember)
-                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
+                : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration), RecoveryScope.TypeMember);
         }
 
         return members.ToImmutable();

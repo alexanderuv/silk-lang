@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -423,6 +424,89 @@ public sealed class BinderClassTests
         AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\n{property}\n}}\n}}\nfunc Main() {{ var s = Outer.S(); s.X = 2 }}");
         AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ X = 2 }}");
     }
+
+    [Theory]
+    [InlineData("let X: Int 1\nfunc H(a: Int) Int = a")]
+    [InlineData("let X Int = 1\nfunc H(a: Int) -> Int { return a }")]
+    [InlineData("var X: Int { return 1 }\nfunc H(a: Int);")]
+    [InlineData("let X: Int;\nfunc H(a: Int): Int = \"a\" 5")]
+    public void UnexpectedTextAfterAPropertyOrFunctionHeader_AbandonsIt_AndItsUsesReportNothing(string members)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{members}\ninit() {{ }}\n}}\nfunc Main() {{ Print(C().H(1) + C().X) }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\n{members}\ninit() {{ }}\n}}\n}}\nfunc Main() {{ Print(Outer.S().H(1) + Outer.S().X) }}");
+        AssertOnlySyntaxErrors($"{members}\nfunc Main() {{ Print(H(1) + X) }}");
+    }
+
+    [Theory]
+    [InlineData("func H(a: Int) Int = a")]
+    [InlineData("func H(a: Int): Int = a;")]
+    public void UnexpectedTextAfterAFunction_LeavesCallsOfItsOverloadsUnreported(string function)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{function}\nfunc H(a: String): String = a\n}}\nfunc Main() {{ Print(C().H(1)) }}");
+        AssertOnlySyntaxErrors($"{function}\nfunc H(a: String): String = a\nfunc Main() {{ Print(H(1)) }}");
+        AssertOnlySyntaxErrors($"{function}\nstruct H(let X: String)\nfunc Main() {{ Print(H(1)) }}");
+    }
+
+    [Theory]
+    [InlineData("let init: Int = 1")]
+    [InlineData("let class: Int = 1")]
+    [InlineData("var func: Int = 1")]
+    [InlineData("func init() { }")]
+    [InlineData("func let() { }")]
+    public void KeywordAsTheNameOfAMember_DeclaresNothingElse(string member)
+    {
+        var name = member.Split(' ', ':', '(')[1];
+        AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\nfunc Main() {{ C(1).A; C(1).{name} }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\n}}\nfunc Main() {{ Outer.S(1).A }}");
+        AssertOnlySyntaxErrors($"{member}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("func init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("public func init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("func init { A = 1 }", "C().A")]
+    [InlineData("func init", "C(1).A")]
+    [InlineData("init: Int) { A = 1 }", "C(1).A")]
+    [InlineData("func foo init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("func F(init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let B = init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let B: private init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("init() { A = 1 }\nfunc subscript(i: Int): Int { return 1 }", "C()[0]")]
+    [InlineData("init() { A = 1 }\nfunc subscript<T>(i: T): Int { return 1 }", "C()[0]")]
+    [InlineData("init() { A = 1 }\nfunc foo subscript(i: Int): Int { return 1 }", "C()[0]")]
+    public void InitOrSubscriptInABrokenMember_MayStillDeclareOne(string member, string use)
+    {
+        AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
+        AssertOnlySyntaxErrors($"struct C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
+    }
+
+    [Theory]
+    [InlineData("func F(init: Int) { }")]
+    [InlineData("let init = 1")]
+    [InlineData("func F( { self.init(1) }")]
+    [InlineData("let B Int = 1 { init(a: Int) { } }")]
+    public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.PropertyNotInitialized,
+            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ }}").Diagnostics).Descriptor);
+
+    [Fact]
+    public void DeclarationAtTheErrorOfABrokenOne_StillDeclaresItsName()
+    {
+        AssertOnlySyntaxErrors("class C {\nlet A: let B: Int = 1\nfunc F(func G() { }\n}\nfunc Main() { C().B; C().G() }");
+        AssertOnlySyntaxErrors("let a: let b: Int = 1\nfunc foo func Main() { Print(b) }");
+    }
+
+    [Fact]
+    public void KeywordAsTheNameOfAParameter_LeavesTheUsesOfTheFunctionUnreported()
+        => AssertOnlySyntaxErrors(
+            "class C {\nfunc F(func: Int) { }\ninit(a: Int, class: Int) { }\n}\nfunc F(init: Int): Int = 1\nfunc Main() { C(1, 2).F(F(1)) }");
+
+    [Fact]
+    public void KeywordBeforeADeclaration_StillDeclaresItsName()
+        => AssertOnlySyntaxErrors(
+            "let var X: Int = 1\nfunc class Foo { }\nfunc Main() { let f: Foo = Foo()\nlet var y = 1\nPrint(X + y) }");
 
     [Theory]
     [InlineData("class C")]

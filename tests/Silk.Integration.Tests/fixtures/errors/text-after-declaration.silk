@@ -1,0 +1,31 @@
+class T {
+    let A: Int 1
+    let B Int = 1
+    var P: Int { return 1 }
+    func H(a: Int) Int = a
+    func X() -> Int { return 1 }
+    let Q: Int = "q"
+    init() { }
+}
+class Outer {
+    struct S {
+        let A: Int;
+        func H(a: Int) Int = a
+        let Kept: Int
+        foo
+        init() { }
+    }
+}
+let A Int = 1
+var P: Int { return 1 }
+func X() -> Int { return 1 }
+func Late(): Int
+-> Int { return 1 }
+func Main() {
+    Print(T().A + T().B + T().P + T().H(1) + T().X())
+    Print(Outer.S().A + Outer.S().H(1))
+    Print(A + P + X())
+    let one Int = 1
+    let later: Int 1
+    later = one
+}

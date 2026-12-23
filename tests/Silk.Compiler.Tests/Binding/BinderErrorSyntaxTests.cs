@@ -105,6 +105,29 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
+    [Theory]
+    [InlineData("let x Int = 1")]
+    [InlineData("var x: Int { return 1 }")]
+    [InlineData("let x: Int = \"a\" 5")]
+    [InlineData("func x() -> Int { return 1 }")]
+    [InlineData("let x init = 1")]
+    public void UnexpectedTextAfterALocalDeclaration_AbandonsIt(string declaration)
+        => AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint(x)\n}}");
+
+    [Theory]
+    [InlineData("let x: Int = \"a\" let y = 1")]
+    [InlineData("let y = 1\nlet x: Int = \"a\"")]
+    public void DeclarationAfterALocalOnItsLine_LeavesTheLocalBound(string declarations)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"func Main() {{\n{declarations}\nPrint(y)\nlet )\n}}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Fact]
+    public void AbandonedLetWithoutAValue_CanBeAssigned()
+        => AssertOnlySyntaxErrors("func Main() {\nlet x: Int 1\nx = 2\nlet y: )\ny = 2\n}");
+
     [Fact]
     public void AbandonedLet_IsDeclaredAsALet()
     {
@@ -143,18 +166,16 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Fact]
-    public void AbandonedFunctionNamedLikeADeclaredOne_DeclaresNothing()
+    public void CallOfADeclaredFunctionNamedLikeAnAbandonedOne_AddsNoDiagnostic()
     {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+        // The call may mean the abandoned one, as a call of a method does.
+        AssertOnlySyntaxErrors("""
             func F(: Int) { }
             func F() { }
             func Main() {
                 F(1)
             }
             """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, diagnostic.Descriptor);
     }
 
     [Fact]
@@ -189,6 +210,8 @@ public sealed class BinderErrorSyntaxTests
     [Theory]
     [InlineData("func Main( { }")]
     [InlineData("public func Main( { }")]
+    [InlineData("import func Main() { }")]
+    [InlineData("func Main() 5")]
     public void AbandonedMain_IsDeclared(string source)
     {
         AssertOnlySyntaxErrors(source);

@@ -37,7 +37,7 @@ internal sealed partial class Parser
             // or end of block. What follows a statement on its line without ';' is
             // skipped as an error.
             if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
-                statements.Add(SkipStatementRun(DiagnosticDescriptors.Parser.MissingSeparator, "statements"));
+                SkipAfterStatement(statements, positionBefore);
 
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
