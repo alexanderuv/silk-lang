@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
@@ -125,6 +126,26 @@ internal sealed partial class Parser
         SkipAbandoned(start, scope);
         var span = SpanFrom(start);
         return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
+    }
+
+    /// <summary>
+    /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
+    /// An error node that starts no declaration, on the line that a class or struct without a body ends on,
+    /// continues that type's header and abandons the type, unless it starts with a <c>;</c> or <c>}</c>.
+    /// </summary>
+    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node)
+    {
+        if (node is ErrorNode { Declaration: null, SkippedTokens: [{ Kind: not (TokenKind.Semicolon or TokenKind.CloseBrace) }, ..] skipped } error
+            && declarations is [.., ClassOrStructDeclaration { OpenBrace: null } type]
+            && _tokens[_position - skipped.Length - 1].Span.End == type.Span.End
+            && !IsAtStartOfLine(-skipped.Length))
+        {
+            var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == type.Span.Start);
+            declarations.RemoveAt(declarations.Count - 1);
+            node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
+        }
+
+        declarations.Add(node);
     }
 
     /// <summary>

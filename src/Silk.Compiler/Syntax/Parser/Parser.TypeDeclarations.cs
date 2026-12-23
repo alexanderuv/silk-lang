@@ -457,7 +457,7 @@ internal sealed partial class Parser
 
         while (!IsAtBodyEnd)
         {
-            members.Add(IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
+            AddDeclaration(members, IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(owner), RecoveryScope.TypeMember)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
         }
