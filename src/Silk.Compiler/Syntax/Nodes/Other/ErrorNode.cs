@@ -26,6 +26,39 @@ internal sealed class ErrorNode(
     public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
 
     /// <summary>
+    /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>
+    /// in an interpolation opens none after the end of the interpolation.
+    /// </summary>
+    public bool EndsInUnclosedBody
+    {
+        get
+        {
+            var depth = 0;
+            Stack<int> outerDepths = [];
+            foreach (var token in SkippedTokens)
+            {
+                switch (token.Kind)
+                {
+                    case TokenKind.OpenBrace:
+                        depth++;
+                        break;
+                    case TokenKind.CloseBrace when depth > 0:
+                        depth--;
+                        break;
+                    case TokenKind.InterpolationStart:
+                        outerDepths.Push(depth);
+                        break;
+                    case TokenKind.InterpolationEnd when outerDepths.TryPop(out var outer):
+                        depth = outer;
+                        break;
+                }
+            }
+
+            return depth > 0;
+        }
+    }
+
+    /// <summary>
     /// Gets whether the tokens may declare a constructor, for <see cref="TokenKind.InitKeyword"/>, or a
     /// subscript, for <see cref="TokenKind.SubscriptKeyword"/>: they start with the keyword, or have it
     /// later outside any braces, as in <c>func init()</c> or <c>func F init()</c>. With a <c>:</c> or

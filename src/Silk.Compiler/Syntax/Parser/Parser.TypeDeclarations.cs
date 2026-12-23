@@ -262,7 +262,7 @@ internal sealed partial class Parser
         {
             // A delegation takes the place of an initializer and accessors.
             byKeyword = Advance();
-            delegateTarget = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+            delegateTarget = ParsePropertyDelegate();
         }
         else
         {
@@ -281,6 +281,22 @@ internal sealed partial class Parser
         {
             NestingDepth = depth,
         };
+    }
+
+    /// <summary>
+    /// Parses the expression after the <c>by</c> of a property. A <c>{</c> after it can only start a
+    /// trailing lambda, as in <c>by lazy { 1 }</c>: the property has no body. Elsewhere, a lambda after a
+    /// plain name is not parsed yet (#12).
+    /// </summary>
+    private Expression ParsePropertyDelegate()
+    {
+        var start = _position;
+        var target = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        if (!Check(TokenKind.OpenBrace))
+            return target;
+
+        NestParsed("expression", start);
+        return ParseTrailingLambdaCall(target);
     }
 
     /// <summary>

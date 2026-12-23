@@ -1,3 +1,4 @@
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
@@ -98,5 +99,36 @@ public sealed class ParserTrailingLambdaTests
         var call = Assert.IsType<CallExpression>(ifExpr.Condition);
         Assert.Null(call.TrailingLambda);
         Assert.NotNull(ifExpr.ThenBranch);
+    }
+
+    [Theory]
+    [InlineData("lazy { 1 }")]
+    [InlineData("lazy {\n    Print(\"a\")\n    1\n}")]
+    [InlineData("lazy { a, b -> a }")]
+    [InlineData("Delegates.lazy { 1 }")]
+    [InlineData("lazy(1) { _, old, new -> old }")]
+    [InlineData("lazy<Int> { 1 }")]
+    [InlineData("(lazy) { 1 }")]
+    public void Parse_DelegatedProperty_TakesTheLambdaOfItsDelegate(string target)
+    {
+        foreach (var separator in (string[])["\n", " "])
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(
+                $"class B {{ let X: Int by {target}{separator}let Y: Int = 1 }}\nlet Z: Int by {target}\nfunc F() {{\n    var l: Int by {target}\n    Print(l)\n}}")));
+
+            var unit = parser.Parse();
+
+            Assert.Empty(parser.Diagnostics);
+            var members = Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members;
+            Assert.Equal(2, members.Length);
+            AssertTakesLambda(Assert.IsType<PropertyDeclaration>(members[0]).DelegateTarget);
+            AssertTakesLambda(Assert.IsType<PropertyDeclaration>(unit.Declarations[1]).DelegateTarget);
+            var body = Assert.IsType<BlockFunctionBody>(Assert.IsType<FunctionDeclaration>(unit.Declarations[2]).Body).Block;
+            Assert.Equal(2, body.Statements.Length);
+            AssertTakesLambda(Assert.IsType<LocalDeclarationStatement>(body.Statements[0]).DelegateTarget);
+        }
+
+        static void AssertTakesLambda(Expression? target)
+            => Assert.NotNull(Assert.IsType<CallExpression>(target).TrailingLambda);
     }
 }

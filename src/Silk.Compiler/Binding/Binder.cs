@@ -159,8 +159,9 @@ internal sealed partial class Binder
         // without one, the first Main is checked as the entry point and rejected. It has no
         // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
         // A Main the parser abandoned may be the entry point instead of one with parameters, and is not missing.
+        // Neither is one that the file may declare inside a body that never closes.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.Name.Value is "Main")];
-        var isMainAbandoned = _abandonedFunctions.Contains("Main");
+        var isMainAbandoned = _abandonedFunctions.Contains("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
         var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainAbandoned ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 

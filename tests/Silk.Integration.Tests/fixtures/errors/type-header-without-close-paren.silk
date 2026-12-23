@@ -1,0 +1,12 @@
+class O {
+    class Point(y: Int {
+    }
+    let Second: Int = "s"
+}
+struct Size(w: Int {
+    let Area: Int = w
+}
+var Third: Int = "t"
+func Main() {
+    Print(O().Second + Third)
+}
