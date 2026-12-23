@@ -24,20 +24,22 @@ internal sealed class StructCycles
     // The visited structs without a component yet, and those of them that may be the first of one.
     private readonly Stack<StructSymbol> _open = [];
     private readonly Stack<StructSymbol> _firsts = [];
+    private readonly Action<StructSymbol>? _onVisit;
     private int _componentCount;
 
-    private StructCycles()
-    {
-    }
+    private StructCycles(Action<StructSymbol>? onVisit) => _onVisit = onVisit;
 
     /// <summary>
     /// Finds the properties of <paramref name="structs"/> that make the struct that declares them
     /// contain itself, in source order. Each has the shortest path through it from that struct back
     /// to the same one, which is both the first and the last on the path.
     /// </summary>
-    public static IEnumerable<(PropertySymbol Property, IReadOnlyList<StructSymbol> Path)> Find(IReadOnlyList<StructSymbol> structs)
+    /// <param name="structs">The structs that the program declares.</param>
+    /// <param name="onVisit">Called for each struct that the walk visits, so that a test can count them.</param>
+    public static IEnumerable<(PropertySymbol Property, IReadOnlyList<StructSymbol> Path)> Find(
+        IReadOnlyList<StructSymbol> structs, Action<StructSymbol>? onVisit = null)
     {
-        var cycles = new StructCycles();
+        var cycles = new StructCycles(onVisit);
         foreach (var type in structs)
         {
             if (!cycles._order.ContainsKey(type))
@@ -130,6 +132,7 @@ internal sealed class StructCycles
 
         void Enter(StructSymbol type)
         {
+            _onVisit?.Invoke(type);
             _order.Add(type, _order.Count);
             _open.Push(type);
             _firsts.Push(type);

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -199,15 +198,17 @@ public sealed class BinderStructTests
     [Fact]
     public void LongChainOfStructs_IsCheckedInLinearTime()
     {
-        // A search from each struct would take minutes for this many.
-        const int Count = 50_000;
-        var source = string.Join('\n', Enumerable.Range(0, Count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
-        var stopwatch = Stopwatch.StartNew();
+        StructSymbol[] structs = [.. BindChainOfStructs(1_000).Types.Select(static type => type.Symbol).Cast<StructSymbol>()];
+        var visits = 0;
 
-        AssertNoDiagnostics($"{source}\nstruct S{Count}\nfunc Main() {{ }}");
+        Assert.Empty(StructCycles.Find(structs, _ => visits++));
 
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        // Each struct is visited once, however many contain it.
+        Assert.Equal(1_001, visits);
     }
+
+    [Fact]
+    public void LongChainOfStructs_DoesNotOverflowTheStack() => BindChainOfStructs(50_000);
 
     [Theory]
     [InlineData("struct G<T>(let X: T)\nstruct G(let X: Int)", "1:9")]
@@ -437,4 +438,14 @@ public sealed class BinderStructTests
     [Fact]
     public void UnassignedStruct_CannotBeRead()
         => AssertErrors("struct S(let X: Int)\nfunc Main() { let s: S\nPrint(s.X) }", "SILK2030 3:7: Variable 's' must be assigned before it is used");
+
+    /// <summary>
+    /// Binds <paramref name="count"/> structs that each contain the next one, and one that ends the
+    /// chain, asserting that there are no errors, and returns the program.
+    /// </summary>
+    private static BoundProgram BindChainOfStructs(int count)
+    {
+        var source = string.Join('\n', Enumerable.Range(0, count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
+        return AssertNoDiagnostics($"{source}\nstruct S{count}\nfunc Main() {{ }}");
+    }
 }
