@@ -498,6 +498,10 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData(": self.init(1) { }")]
     [InlineData(": self.init(x: Int) { }")]
+    [InlineData(": init(1) { }")]
+    [InlineData(": init(x: Int) { }")]
+    [InlineData(": private init(x: Int) { }")]
+    [InlineData("=> init(x: Int) { }")]
     [InlineData("=> self.init(1)")]
     [InlineData("= self.init(1)")]
     public void ConstructorThatDelegatesInItsHeader_LeavesItsUsesUnreported(string delegation)

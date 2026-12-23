@@ -1109,6 +1109,71 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("init(s: String)", ": init(1) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", ": init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", ": init(1): init(2) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", ": self.init(1): init(2) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", ": private init(1) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", ": Foo, init(1) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", "=> init(1)", "Expected '{', got '='")]
+    [InlineData("init(s: String)", "= init(1)", "Expected '{', got '='")]
+    [InlineData("init(s: String)", "-> init(1) { }", "Expected '{', got '-'")]
+    [InlineData("init(s: String)", "\n: init(1)\n{ }", "Expected '{', got ':'")]
+    [InlineData("init(\ns: String\n)", ": init(1) { }", "Expected '{', got ':'")]
+    [InlineData("private init(s: String)", ": init(1) { let x = 1 }", "Expected '{', got ':'")]
+    [InlineData("init(s: String", ": init(1) { }", "Expected ')', got ':'")]
+    [InlineData("init(s: String", "5 init(1)) { }", "Expected ')', got '5'")]
+    [InlineData("init", "s: String): init(1) { }", "Expected '(', got 's'")]
+    [InlineData("init", ": init(1) { }", "Expected '(', got ':'")]
+    [InlineData("init", "= init(1)", "Expected '(', got '='")]
+    public void InitLaterOnTheLineOfABrokenConstructor_StartsNoMember(string constructor, string text, string message)
+        => AssertOneBrokenMember($"{constructor} {text}", "SILK1001", message, message.Split('\'')[^2], constructor.Length);
+
+    [Theory]
+    [InlineData("func init(d: Double): init(1) { }")]
+    [InlineData("private func init(d: Double) = init(1)")]
+    [InlineData("func init<T>(d: T): private init(1) { }")]
+    public void InitLaterOnTheLineOfAFunctionMeantAsAConstructor_StartsNoMember(string function)
+        => AssertOneBrokenMember(function, "SILK1007", "Expected function name", "init", 0);
+
+    private static void AssertOneBrokenMember(string member, string id, string message, string at, int searchFrom)
+    {
+        var unit = ParseWithOneError(
+            $"class C {{\n{member}\nfunc G() {{ }}\n}}", id, message, at,
+            "class C {\n".Length + member.IndexOf(at, searchFrom, StringComparison.Ordinal));
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("init(s: String):", "\ninit(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String):", "\nprivate init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String):", " private\ninit(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String): init(1) { }\nconvenience", " init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String)", "\ninit(x: Int) { }", "Expected '{', got 'init'")]
+    [InlineData("init(s: String)", "\nprivate init(x: Int) { }", "Expected '{', got 'private'")]
+    [InlineData("init(s: String): init(1);", " init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String): init(1);", " private init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String): init(1) { }", " init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("init(s: String): init(1) { }", " private init(x: Int) { }", "Expected '{', got ':'")]
+    [InlineData("func X 5:", " init(x: Int) { }", "Expected '(', got '5'")]
+    [InlineData("let init =", " init(x: Int) { }", "Expected property name")]
+    public void InitThatIsNotLaterOnTheLineOfABrokenConstructor_IsStillAConstructor(string broken, string constructor, string message)
+    {
+        var members = broken + constructor;
+        var (id, at) = message.Split('\'') is [.., var got, ""] ? ("SILK1001", got) : ("SILK1007", "init");
+        var unit = ParseWithOneError(
+            $"class C {{\n{members}\n}}", id, message, at,
+            "class C {\n".Length + members.IndexOf(at, members.IndexOf(')', 0, broken.Length) + 1, StringComparison.Ordinal));
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(broken.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.Equal(constructor.Trim().Length, Assert.IsType<ConstructorDeclaration>(next).Span.Length));
+    }
+
+    [Theory]
     [InlineData("func X() a.class B")]
     [InlineData("func X() a.let Z")]
     [InlineData("func X() self.func(1)")]

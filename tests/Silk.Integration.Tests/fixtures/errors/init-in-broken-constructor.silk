@@ -1,0 +1,18 @@
+class A(let X: Int) {
+    init(s: String): init(1) { }
+    init(b: Bool) => init(x: Int)
+    init(l: Long) = init(1)
+    init(f: Float) -> init(1) { }
+    func init(d: Double): init(1) { }
+    init(i: Int, j: Int): private init(1) { }
+    init(s: String, t: String): Foo, init(1) { }
+    let Y: Int = "y"
+    init(a: Bool, b: Bool):
+    init(c: Char) { }
+    init(c: Char, d: Char): init(1) { } init(c: Char, i: Int) { }
+    init(i: Int, c: Char) = init(1); init(c: Char, s: String) { }
+}
+func Main() {
+    Print(A("a").X + A(true).X + A(1.5).X + A(1, 2).X + A("a", "b").X)
+    let q: Int = "q"
+}

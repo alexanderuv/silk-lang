@@ -390,14 +390,15 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>).
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs
+    /// to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtInitOfBrokenConstructor(start),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName()) || IsAtDirectiveStart(start),
     };
 
@@ -425,6 +426,27 @@ internal sealed partial class Parser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
+    /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
+    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
+    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
+    /// </summary>
+    private bool IsAtInitOfBrokenConstructor(int start)
+    {
+        var init = OffsetPastModifiers();
+        if (Peek(init).Kind != TokenKind.InitKeyword
+            || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
+            || IsAtStartOfLine()
+            || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
+            return false;
+
+        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
+            == TokenKind.InitKeyword;
+
+        int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
     }
 
     /// <summary>
