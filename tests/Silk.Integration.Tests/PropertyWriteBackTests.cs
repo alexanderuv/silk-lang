@@ -170,6 +170,32 @@ public sealed class PropertyWriteBackTests
             """;
     }
 
+    [Theory]
+    // The setter of 'Y' runs only for what 'Replace' assigns.
+    [InlineData("a.Y.K.Cells[0] = 5", "5 5\n")]
+    [InlineData("a.Y.K.Cells[0] = Replace(a)", "set Y\n5 0\n")]
+    [InlineData("a.Y.K.Cells[0] += Replace(a)", "set Y\n5 0\n")]
+    public async Task DotNetObjectInAStruct_EndsThePath_InTheBodyOfTheStructAsOutside(string statement, string expected)
+    {
+        await AssertRunsAsync(Program("{ func Test(a: A) { " + statement + " } }", "a.Y.Test(a)"), expected, WithLibrary);
+        await AssertRunsAsync(Program("\nfunc Test(a: A) { " + statement + " }", "Test(a)"), expected, WithLibrary);
+
+        static string Program(string test, string call) => $$"""
+            class A {
+                var Y: P = P(SpotIndexer())
+                    set(value) { Print("set Y"); field = value }
+            }
+            func Replace(a: A): Int { a.Y = P(SpotIndexer()); return 5 }
+            func Main() {
+                let a = A()
+                let k = a.Y.K
+                {{call}}
+                Print("${k.Cells[0]} ${a.Y.K.Cells[0]}")
+            }
+            struct P(var K: SpotIndexer) {{test}}
+            """;
+    }
+
     [Fact]
     public Task StructThatDeclaresTheChange_IsChangedInAPropertyOfAnObjectToo() => AssertRunsAsync("""
         struct Point(var X: Int, var Y: Int)
