@@ -1245,6 +1245,10 @@ public sealed class FlowAnalysisTests
     [InlineData("return 1; )")]
     [InlineData("return 1; ;")]
     [InlineData("return 1 else { }")]
+    [InlineData("return 1 init() { }")]
+    [InlineData("return 1\npublic init() { }")]
+    [InlineData("return 1; subscript")]
+    [InlineData("throw )")]
     [InlineData("while true { break ) }\nreturn 1")]
     [InlineData("while true { continue ) }")]
     [InlineData("while true { } )")]
@@ -1255,6 +1259,16 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void TextThatStartsNoStatement_IsNotReportedUnreachable_InAConstructorThatNeverRuns()
         => AssertOnlySyntaxErrors("class C {\ninit { while true { } }\ninit(n: Int) { ) } }\nfunc Main() { }");
+
+    [Fact]
+    public void FirstStatementAfterTextThatStartsNone_IsReportedUnreachable_InAConstructorThatNeverRuns()
+    {
+        const string Source = "class C {\ninit { while true { } }\ninit(n: Int) { )\nPrint(1) } }\nfunc Main() { }";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
+        Assert.Equal((4, 1), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
+    }
 
     [Theory]
     [InlineData("return 1 )\nPrint(1)", 2, 1)]

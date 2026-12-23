@@ -119,7 +119,7 @@ internal sealed partial class Parser
         if (IsLoopKeyword(kind) || IsAtLabel())
             throw LoopInExpressionPosition();
 
-        // A token added here must also be added to CanStartExpression.
+        // A token added here must also be added to IsExpressionStart.
         return kind switch
         {
             // Literals
@@ -268,16 +268,17 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token can begin an expression: a prefix operator or any token
-    /// <see cref="ParsePrimaryExpression"/> accepts. Keep it in step with
-    /// <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
-    /// A loop keyword is included: no expression is a loop, but a loop where one is
-    /// expected is reported once, at its keyword, and abandons the statement.
+    /// Whether the current token can begin an expression: an identifier or another token that
+    /// does (<see cref="IsExpressionStart"/>).
     /// </summary>
     private bool CanStartExpression() => IsAtIdentifier() || IsExpressionStart(Current.Kind);
 
     /// <summary>
-    /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an expression.
+    /// Whether a token of <paramref name="kind"/>, which is no identifier, can begin an
+    /// expression: a prefix operator or any token <see cref="ParsePrimaryExpression"/> accepts.
+    /// Keep it in step with <see cref="ParsePrefixExpression"/> and <see cref="ParsePrimaryExpression"/>.
+    /// A loop keyword is included: no expression is a loop, but a loop where one is
+    /// expected is reported once, at its keyword, and abandons the statement.
     /// </summary>
     internal static bool IsExpressionStart(TokenKind kind) => kind is
         TokenKind.Plus or TokenKind.Minus or TokenKind.Bang or
