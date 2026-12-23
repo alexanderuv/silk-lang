@@ -142,6 +142,229 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, diagnostic.Descriptor);
     }
 
+    [Theory]
+    [InlineData("func Total: Int = 1", "Total = 2")]
+    [InlineData("func Total: Int = 1", "Total += 2")]
+    [InlineData("func Total: Int = 1", "Total++")]
+    [InlineData("func Total: Int = 1", "let n: Int = --Total")]
+    [InlineData("", "func total: Int = 1\ntotal = 2")]
+    public void AssignmentToTheNameOfAnAbandonedFunction_AddsNoDiagnostic(string declaration, string body)
+    {
+        // It may have been meant as a 'var'.
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{\n{body}\n)\n}}");
+        AssertOnlySyntaxErrors($"{declaration}\nclass A {{\ninit {{\n{body}\n)\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("let Total: Int { get { n = 1 } }")]
+    [InlineData("let Total(n: Int = 1)")]
+    [InlineData("let Total[n = 1]: Int")]
+    [InlineData("let Total: Int get() = 1 )")]
+    [InlineData("let Total: Int\nprivate set(v) = 1 )")]
+    [InlineData("let Total: Int get = 1")]
+    [InlineData("let Total: Int\nset = 1")]
+    public void AbandonedLetWithAnEqualsSignOnlyInBracketsOrAnAccessor_HasNoValue(string declaration)
+        => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
+
+    [Theory]
+    [InlineData("let Total Int = (1)")]
+    [InlineData("let Total: Int) = 1")]
+    [InlineData("let Total: Int = 1 get() = field )")]
+    [InlineData("let Total get = 1")]
+    [InlineData("let Total: get) = 1")]
+    public void AbandonedTopLevelLetWithAValue_CannotBeAssigned(string declaration)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(diagnostics).Descriptor);
+    }
+
+    // ---- An abandoned declaration named 'field' ----
+
+    [Theory]
+    [InlineData("let field x = 1")]
+    [InlineData("var field x = 1")]
+    [InlineData("func field x() { }")]
+    [InlineData("func field: Int = 1")]
+    [InlineData("let field: = 1")]
+    public void FieldInAnAccessor_IsTheBackingField_BesideAnAbandonedDeclarationOfThatName(string abandoned)
+    {
+        const string Valid = "var X: Int = 1 get() = field set(v) { field = v }";
+        const string Invalid = "var X: Int = 1 set(v) { field = \"a\" }";
+        AssertOnlySyntaxErrors($"{abandoned}\nclass A {{ {Valid} }}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{abandoned}\n{Valid}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"class A {{\n{abandoned}\n{Valid}\n}}\nfunc Main() {{ }}");
+
+        // It has the type of the property, not that of the abandoned declaration.
+        AssertTypeMismatch($"{abandoned}\nclass A {{ {Invalid} }}\nfunc Main() {{ }}");
+        AssertTypeMismatch($"class A {{\n{abandoned}\n{Invalid}\n}}\nfunc Main() {{ }}");
+
+        static void AssertTypeMismatch(string source)
+            => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let field = )\nfield = v")]
+    [InlineData("let field = )\nif true { field = v }")]
+    [InlineData("func field x() { }\nfield = \"a\"")]
+    public void AbandonedLocalNamedFieldInAnAccessor_CanBeAssigned(string body)
+    {
+        // Nothing can have the name there, as for a local that is not broken.
+        AssertOnlySyntaxErrors($"class A {{\nvar X: Int = 1 set(v) {{\n{body}\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("var X: Int get() {\nlet field = )\nreturn field\n}")]
+    [InlineData("var X: Int get() {\nfunc field x() { }\nreturn field\n}")]
+    [InlineData("var X: Int get() {\nfor field in ) { }\nreturn field\n}")]
+    [InlineData("var X: Int set(v) {\nlet field = )\nfield = v\n}")]
+    public void AbandonedLocalNamedFieldInAnAccessor_LeavesUnknownHowThePropertyGetsItsValue(string property)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{property}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("get() {\nlet field = )\nreturn field\n}")]
+    [InlineData("get() {\nfor field in ) { }\nreturn field\n}")]
+    [InlineData("get() = other set(v) {\nlet field = )\nfield = v\n}")]
+    public void AbandonedLocalNamedFieldInAnAccessor_LeavesUnknownWhetherAStructHoldsTheValue(string accessors)
+    {
+        AssertOnlySyntaxErrors($"struct S(let A: Int) {{\nvar X: S {accessors.Replace("other", "S(1)", StringComparison.Ordinal)}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"struct S {{\nvar X = [1] {accessors.Replace("other", "[2]", StringComparison.Ordinal)}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Fact]
+    public void FieldUsedInOneAccessor_BesideAnAbandonedLocalOfThatNameInTheOther_IsTheBackingField()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
+            "struct S(let A: Int) {\nvar X: S get() = field set(v) {\nlet field = )\n}\n}\nfunc Main() { }");
+
+        Assert.Same(DiagnosticDescriptors.Binder.StructContainsItself, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("class A { func field( { }")]
+    [InlineData("func field x() { }\nclass A {")]
+    public void CallOfFieldInAnAccessor_BesideAnAbandonedFunctionOfThatName_IsReported(string start)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{start}\nvar X: Int = 1 get() = field()\n}}\nfunc Main() {{ }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.NotCallable, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let field = )")]
+    [InlineData("for field in ) { }")]
+    [InlineData("let y = other.field )")]
+    [InlineData("return field + )")]
+    public void FieldOnlyInAnAbandonedStatement_LeavesUnknownWhetherThePropertyIsStored(string statement)
+        => AssertOnlySyntaxErrors($$"""
+            class A(let other: B) {
+                var X: Int get() {
+                    {{statement}}
+                    return 1
+                }
+                func F() { X = 2 }
+            }
+            struct S(let other: B) {
+                var X: S get() {
+                    {{statement}}
+                    return S(B(1))
+                }
+                var Items = [1] get() {
+                    {{statement}}
+                    return [2]
+                }
+            }
+            class B(let field: Int)
+            var Y: Int get() {
+                {{statement}}
+                return 1
+            }
+            func Main() { }
+            """);
+
+    [Fact]
+    public void FieldInAnAbandonedStatement_LeavesAStoredPropertyToBeAssigned()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class A {
+                var X: Int get() {
+                    let y = field )
+                    return field
+                }
+            }
+            func Main() { }
+            """);
+
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
+    }
+
+    // ---- An abandoned member with the name of a property ----
+
+    [Theory]
+    [InlineData("func Up( { }")]
+    [InlineData("let Up String = \"a\"")]
+    public void PropertyNamedLikeAnAbandonedMember_NeedsNoAssignment(string abandoned)
+    {
+        // The assignment may mean the abandoned one.
+        foreach (var assignment in new[] { "Up = \"a\"", "self.Up = \"a\"", "Up = \"a\"\nF()\nPrint(Up)", "if true { (self).Up = \"a\" }" })
+        {
+            foreach (var keyword in new[] { "class", "struct" })
+            {
+                AssertOnlySyntaxErrors($"{keyword} P {{\nlet Up: String\n{abandoned}\ninit {{\n{assignment}\n}}\nfunc F() {{ }}\n}}\nfunc Main() {{ }}");
+                AssertOnlySyntaxErrors($"{keyword} P {{\n{abandoned}\nvar Up: String\ninit(n: Int) {{\n{assignment}\n}}\nfunc F() {{ }}\n}}\nfunc Main() {{ }}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("init { }")]
+    [InlineData("init { Other().Up = \"a\" }")]
+    [InlineData("init { Up += \"a\" }")]
+    [InlineData("func F() { Up = \"a\" }")]
+    public void PropertyNamedLikeAnAbandonedMember_ThatNoConstructionCodeAssigns_IsReported(string member)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
+            $"class P {{\nlet Up: String\nfunc Up( {{ }}\n{member}\n}}\nclass Other {{ var Up: String = \"a\" }}\nfunc Main() {{ }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Fact]
+    public void PropertyNamedLikeAMemberThatIsNotSupported_NeedsNoAssignment()
+        => AssertErrors(
+            "class P {\nlet Up: String\nfunc Up<T>(x: Int) { }\ninit { Up = \"a\" }\n}\nfunc Main() { }",
+            "SILK2015 3:8: A generic method is not yet supported by the compiler");
+
+    [Fact]
+    public void PropertyBesideAnAbandonedMemberOfAnotherName_MustBeAssigned()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class P {
+                let Up: String
+                let Down: String
+                func Up( { }
+                init { Up = "a" }
+            }
+            func Main() { }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, diagnostic.Descriptor);
+        Assert.Contains("'Down'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("func F() { N = \"b\" }")]
+    [InlineData("func F() { self.N = \"b\" }")]
+    [InlineData("func F(): Int = N")]
+    [InlineData("init() {\nself.init(\"a\")\nN = \"b\"\n}")]
+    public void UseOfAConstructorPropertyNamedLikeAnAbandonedMember_AddsNoDiagnostic(string member)
+        => AssertOnlySyntaxErrors($"class P(let N: String) {{\nvar N String = \"a\"\n{member}\n}}\nfunc Main() {{ }}");
+
     [Fact]
     public void AbandonedLocalWithANameInScope_DeclaresNothing()
     {
