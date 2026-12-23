@@ -385,6 +385,32 @@ public sealed class BinderClassTests
     public void AbandonedClass_DeclaresItsName()
         => AssertOnlySyntaxErrors("class Bad(let X Int)\nfunc F(b: Bad): Bad = b\nfunc Main() { let b: Bad = Bad(1); b.X; F(b); Bad.Y }");
 
+    [Theory]
+    [InlineData("class A(let X: Int) extends B { func F() { } }")]
+    [InlineData("class A(let X: Int)\n    extends B\n{ func F() { } }")]
+    [InlineData("class A(let X: Int) extends B")]
+    [InlineData("class A(let X: Int)(let Y: Int) { func F() { } }")]
+    [InlineData("class A private constructor(let X: Int) { func F() { } }")]
+    [InlineData("class A<T> extends B { func F() { } }")]
+    [InlineData("class A(let X: Int) : B with C { func F() { } }")]
+    [InlineData("public struct A(let X: Int) extends B { func F() { } }")]
+    public void UnexpectedTextAfterATypeHeader_AbandonsTheType_WhoseUsesReportNothing(string declaration)
+    {
+        AssertOnlySyntaxErrors($"class B\n{declaration}\nfunc Main() {{ let a: A = A(1); a.F(); A(1, 2).Y }}");
+        AssertOnlySyntaxErrors($"class B\nclass Outer {{\n{declaration}\nfunc G() {{ A(1).F() }} }}\nfunc Main() {{ Outer.A(1).F(); Outer().G() }}");
+    }
+
+    [Theory]
+    [InlineData("class A;")]
+    [InlineData("class A\nfoo(1)")]
+    [InlineData("class A\nimport System 1 { }")]
+    [InlineData("class A\nimport System\n1 { }")]
+    [InlineData("class A { } extends B { func F() { } }")]
+    public void UnexpectedTextThatDoesNotContinueATypeHeader_LeavesTheTypeBound(string declaration)
+        => Assert.Equal(
+            "SILK2065",
+            Assert.Single(AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ A().F() }}").Diagnostics).Descriptor.Id);
+
     [Fact]
     public void StructThatContainsItselfThroughAClass_IsNoCycle()
         => AssertNoDiagnostics("struct S(let C: C)\nclass C(var S: S, var Other: C)\nfunc Main() { }");

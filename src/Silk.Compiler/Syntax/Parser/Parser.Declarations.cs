@@ -66,7 +66,7 @@ internal sealed partial class Parser
                     imports.Add(import);
                     break;
                 default:
-                    declarations.Add(node);
+                    AddDeclaration(declarations, node);
                     continue;
             }
 

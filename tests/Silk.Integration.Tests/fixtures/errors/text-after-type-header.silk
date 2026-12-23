@@ -1,0 +1,22 @@
+class B
+class A(let X: Int) extends B {
+    func F() { }
+}
+struct S(let X: Int)(let Y: Int) {
+    func F() { }
+}
+class Outer {
+    class A(let X: Int)
+        extends B {
+        func F() { }
+    }
+    let P: Int = "q"
+}
+class Kept
+foo
+func Main() {
+    A(1).F()
+    S(1, 2).F()
+    Outer.A(1).F()
+    Kept().F()
+}

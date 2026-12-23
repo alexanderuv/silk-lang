@@ -962,6 +962,18 @@ public sealed class CompilationTests
                 $"{Binder.ReferenceNeedsVariable.Id} 28:24: '&' needs a variable, and a property is not one",
             ]
         },
+        // Text that continues a type's header abandons the type, whose uses report nothing. Junk on a later line does not.
+        {
+            "errors/text-after-type-header.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 2:21: Unexpected 'extends'",
+                $"{Parser.UnexpectedToken.Id} 5:21: Unexpected '('",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 13:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 16:1: Unexpected 'foo'",
+                $"{Binder.UnknownMember.Id} 21:12: The type 'Kept' has no member named 'F'",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.
