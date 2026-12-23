@@ -1081,6 +1081,98 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 
+    [Theory]
+    [InlineData("init(s: String)", ": self.init(1) { }", "SILK1001", "Expected '{', got ':'", ":")]
+    [InlineData("init(s: String)", ": self.init(x: Int) { }", "SILK1001", "Expected '{', got ':'", ":")]
+    [InlineData("init(s: String)", "\n: self.init(1) { let x = 1 }", "SILK1001", "Expected '{', got ':'", ":")]
+    [InlineData("init(s: String)", "=> self.init(1)", "SILK1001", "Expected '{', got '='", "=")]
+    [InlineData("init(s: String)", "= self.init(1)", "SILK1001", "Expected '{', got '='", "=")]
+    [InlineData("func X()", "self.init(1)", "SILK1014", "Expected member declaration", "self.init(1)")]
+    [InlineData("func X()", "a.class B", "SILK1014", "Expected member declaration", "a.class B")]
+    [InlineData("func X()", "a?.func B() { }", "SILK1014", "Expected member declaration", "a?.func B() { }")]
+    [InlineData("func X()", "a.private(1)", "SILK1014", "Expected member declaration", "a.private(1)")]
+    [InlineData("func X()", "a.extension B { }", "SILK1014", "Expected member declaration", "a.extension B { }")]
+    [InlineData("func X()", "a.private let Z", "SILK1014", "Expected member declaration", "a.private let Z")]
+    [InlineData("func X(a: Int = 1", "2, b: Int = self.init(1)) { }", "SILK1001", "Expected ')', got '2'", "2")]
+    [InlineData("let X: A", ".class B { }", "SILK1014", "Expected member declaration", ".class B { }")]
+    public void KeywordAfterADotInAMember_StartsNoMember(string member, string text, string id, string message, string at)
+    {
+        var abandoned = $"{member} {text}";
+
+        var unit = ParseWithOneError(
+            $"class C {{\n{abandoned}\nfunc G() {{ }}\n}}", id, message, at,
+            "class C {\n".Length + abandoned.IndexOf(at, member.Length, StringComparison.Ordinal));
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(abandoned.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("func X() a.class B")]
+    [InlineData("func X() a.let Z")]
+    [InlineData("func X() self.func(1)")]
+    [InlineData("func X() a?.enum E { }")]
+    [InlineData("func X() a.open(1)")]
+    [InlineData("func X() a.private let Z")]
+    [InlineData("func X() a?.public final class B { }")]
+    [InlineData("func X() a.infix func F( { }")]
+    public void KeywordAfterADotAfterATopLevelDeclaration_StartsNoDeclaration(string abandoned)
+    {
+        var text = abandoned["func X() ".Length..];
+
+        var unit = ParseWithOneError(
+            $"{abandoned}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{text[..text.IndexOfAny(['.', '?'])]}'", text);
+
+        Assert.Collection(unit.Declarations,
+            error => Assert.Equal("X", Assert.IsType<ErrorNode>(error).Declaration?.NameText),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("import A.", "class B { }")]
+    [InlineData("namespace A.", "class B { }")]
+    [InlineData("import A.", "private let X")]
+    [InlineData("namespace A.", "internal open func F( { }")]
+    public void KeywordAfterADotInADirective_StartsNoDeclaration(string directive, string text)
+    {
+        var unit = ParseWithOneError($"{directive}{text}\nfunc G() {{ }}", "SILK1011", "Expected identifier after '.'", text.Split(' ')[0]);
+
+        Assert.Collection(unit.Declarations,
+            error => Assert.IsType<ErrorNode>(error),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("self.init(1)")]
+    [InlineData("self.init(x: Int) { }")]
+    [InlineData("a.class B")]
+    public void KeywordAfterADotOnALineOfItsOwn_StartsNoDeclaration(string text)
+    {
+        var topLevel = ParseWithOneError($"{text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{text.Split('.')[0]}'", text);
+        var member = ParseWithOneError($"class C {{\n{text}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+        {
+            Assert.Collection(nodes,
+                error => Assert.IsType<ErrorNode>(error),
+                next => Assert.IsType<FunctionDeclaration>(next));
+        }
+    }
+
+    [Theory]
+    [InlineData("func X() a.", "a.")]
+    [InlineData("func X() a?.", "a?.")]
+    public void DeclarationOnTheLineAfterADot_IsKept(string incomplete, string text)
+    {
+        var unit = ParseWithOneError(
+            $"class C {{\n{incomplete}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.IsType<ErrorNode>(error),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
     // ========== T191: Namespace/Import Directive Tests ==========
 
     [Fact]
