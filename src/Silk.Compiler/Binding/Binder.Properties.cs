@@ -54,15 +54,15 @@ internal sealed partial class Binder
         var isGetterGenerated = getter?.Body is null;
         var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
         var mayBeStored = !isStored && (fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
-        var hasGeneratedSetter = isGetterGenerated || fieldInGetter.IsUsed || fieldInGetter.MayBeUsed;
 
         var isMutable = CheckKeyword(syntax, isStored || mayBeStored);
-        var shape = new PropertyShape(
-            isMutable, HasSetter: setter is not null || isMutable && hasGeneratedSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
+        var hasSetter = setter is not null || isMutable && (isGetterGenerated || fieldInGetter.MayBeUsed);
+        var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
         CheckSetterVisibility(property, setter);
 
-        // What a declared 'field' would have been meant for is not known.
+        // What a declared 'field' would have been meant for is not known, nor is whether a property that only
+        // such code or code that the parser abandoned may store needs a value.
         if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
@@ -212,9 +212,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds out whether the program uses <c>field</c> in <paramref name="accessor"/>, whether it may do so
-    /// in code there that the parser abandoned, and whether it declares a local or parameter of that name
-    /// there, which is an error.
+    /// Finds out whether the program uses <c>field</c> in <paramref name="accessor"/>, whether it may do so,
+    /// and whether it declares a local or parameter of that name there, which is an error. In code that the
+    /// parser abandoned, and in an accessor that declares the name, it only may use it.
     /// </summary>
     private static (bool IsUsed, bool MayBeUsed, bool IsDeclared) FindField(PropertyAccessor? accessor)
     {
@@ -253,7 +253,7 @@ internal sealed partial class Binder
                 pending.Push(child);
         }
 
-        return (isUsed, mayBeUsed, isDeclared);
+        return (isUsed && !isDeclared, mayBeUsed || isUsed, isDeclared);
     }
 
     /// <summary>

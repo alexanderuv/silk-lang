@@ -161,6 +161,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Total[n = 1]: Int")]
     [InlineData("let Total: Int get() = 1 )")]
     [InlineData("let Total: Int\nprivate set(v) = 1 )")]
+    [InlineData("let Total: Int get = 1")]
+    [InlineData("let Total: Int\nset = 1")]
     public void AbandonedLetWithAnEqualsSignOnlyInBracketsOrAnAccessor_HasNoValue(string declaration)
         => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
 
@@ -169,6 +171,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Total: Int) = 1")]
     [InlineData("let Total: Int = 1 get() = field )")]
     [InlineData("let Total get = 1")]
+    [InlineData("let Total: get) = 1")]
     public void AbandonedTopLevelLetWithAValue_CannotBeAssigned(string declaration)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
@@ -219,6 +222,25 @@ public sealed class BinderErrorSyntaxTests
     {
         AssertOnlySyntaxErrors($"class A {{\n{property}\n}}\nfunc Main() {{ }}");
         AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("get() {\nlet field = )\nreturn field\n}")]
+    [InlineData("get() {\nfor field in ) { }\nreturn field\n}")]
+    [InlineData("get() = other set(v) {\nlet field = )\nfield = v\n}")]
+    public void AbandonedLocalNamedFieldInAnAccessor_LeavesUnknownWhetherAStructHoldsTheValue(string accessors)
+    {
+        AssertOnlySyntaxErrors($"struct S(let A: Int) {{\nvar X: S {accessors.Replace("other", "S(1)", StringComparison.Ordinal)}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"struct S {{\nvar X = [1] {accessors.Replace("other", "[2]", StringComparison.Ordinal)}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Fact]
+    public void FieldUsedInOneAccessor_BesideAnAbandonedLocalOfThatNameInTheOther_IsTheBackingField()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
+            "struct S(let A: Int) {\nvar X: S get() = field set(v) {\nlet field = )\n}\n}\nfunc Main() { }");
+
+        Assert.Same(DiagnosticDescriptors.Binder.StructContainsItself, Assert.Single(diagnostics).Descriptor);
     }
 
     [Theory]
@@ -301,6 +323,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("")]
     [InlineData("init { }")]
     [InlineData("init { Other().Up = \"a\" }")]
+    [InlineData("init { Up += \"a\" }")]
     [InlineData("func F() { Up = \"a\" }")]
     public void PropertyNamedLikeAnAbandonedMember_ThatNoConstructionCodeAssigns_IsReported(string member)
     {

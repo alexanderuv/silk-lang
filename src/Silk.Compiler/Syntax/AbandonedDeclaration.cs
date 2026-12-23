@@ -61,7 +61,8 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
     /// <summary>
     /// Gets whether <paramref name="tokens"/>, those of a <c>let</c> whose name is at <paramref name="name"/>,
     /// give it a value: a <c>=</c> outside any brackets and before the accessors. A later one, or one inside
-    /// brackets, belongs to an accessor or a parameter.
+    /// brackets, belongs to an accessor or a parameter. A <c>get</c> or <c>set</c> without a <c>(</c> is an
+    /// accessor too, unless it is where the type is due, as in <c>let X get = 1</c>.
     /// </summary>
     private static bool HasValue(ImmutableArray<Token> tokens, int name)
     {
@@ -71,7 +72,9 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
             switch (tokens[i].Kind)
             {
                 case TokenKind.GetKeyword or TokenKind.SetKeyword
-                    when depth == 0 && i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen:
+                    when depth == 0
+                        && (i > name + 1 && tokens[i - 1].Kind != TokenKind.Colon
+                            || i + 1 < tokens.Length && tokens[i + 1].Kind == TokenKind.OpenParen):
                     return false;
                 case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.OpenBrace:
                     depth++;

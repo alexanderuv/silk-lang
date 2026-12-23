@@ -161,8 +161,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool HasBackingField => _backingField is not null;
 
     /// <summary>
-    /// Gets whether the property has a backing field only because code that the parser abandoned may use it,
-    /// so that nothing which depends on there being one is reported.
+    /// Gets whether the property has a backing field only because an accessor may use it: in code that the
+    /// parser abandoned, or where the accessor declares the name <c>field</c>, which has been reported.
+    /// Nothing that depends on there being one is reported then.
     /// </summary>
     public bool MayLackBackingField { get; }
 
@@ -192,7 +193,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 /// <param name="IsMutable">Whether it is a <c>var</c> and not a <c>let</c>.</param>
 /// <param name="HasSetter">Whether it has a setter, generated or not.</param>
 /// <param name="HasBackingField">Whether it has a backing field.</param>
-/// <param name="MayLackBackingField">Whether it has one only because code that the parser abandoned may use it.</param>
+/// <param name="MayLackBackingField">Whether it has one only because an accessor may use it.</param>
 internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bool HasBackingField, bool MayLackBackingField = false);
 
 /// <summary>
