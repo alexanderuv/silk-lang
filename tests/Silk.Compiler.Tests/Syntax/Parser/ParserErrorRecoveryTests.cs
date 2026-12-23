@@ -1092,6 +1092,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X()", "a?.func B() { }", "SILK1014", "Expected member declaration", "a?.func B() { }")]
     [InlineData("func X()", "a.private(1)", "SILK1014", "Expected member declaration", "a.private(1)")]
     [InlineData("func X()", "a.extension B { }", "SILK1014", "Expected member declaration", "a.extension B { }")]
+    [InlineData("func X()", "a.private let Z", "SILK1014", "Expected member declaration", "a.private let Z")]
     [InlineData("func X(a: Int = 1", "2, b: Int = self.init(1)) { }", "SILK1001", "Expected ')', got '2'", "2")]
     [InlineData("let X: A", ".class B { }", "SILK1014", "Expected member declaration", ".class B { }")]
     public void KeywordAfterADotInAMember_StartsNoMember(string member, string text, string id, string message, string at)
@@ -1113,6 +1114,9 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X() self.func(1)")]
     [InlineData("func X() a?.enum E { }")]
     [InlineData("func X() a.open(1)")]
+    [InlineData("func X() a.private let Z")]
+    [InlineData("func X() a?.public final class B { }")]
+    [InlineData("func X() a.infix func F( { }")]
     public void KeywordAfterADotAfterATopLevelDeclaration_StartsNoDeclaration(string abandoned)
     {
         var text = abandoned["func X() ".Length..];
@@ -1126,11 +1130,13 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("import")]
-    [InlineData("namespace")]
-    public void KeywordAfterADotInADirective_StartsNoDeclaration(string directive)
+    [InlineData("import A.", "class B { }")]
+    [InlineData("namespace A.", "class B { }")]
+    [InlineData("import A.", "private let X")]
+    [InlineData("namespace A.", "internal open func F( { }")]
+    public void KeywordAfterADotInADirective_StartsNoDeclaration(string directive, string text)
     {
-        var unit = ParseWithOneError($"{directive} A.class B {{ }}\nfunc G() {{ }}", "SILK1011", "Expected identifier after '.'", "class");
+        var unit = ParseWithOneError($"{directive}{text}\nfunc G() {{ }}", "SILK1011", "Expected identifier after '.'", text.Split(' ')[0]);
 
         Assert.Collection(unit.Declarations,
             error => Assert.IsType<ErrorNode>(error),

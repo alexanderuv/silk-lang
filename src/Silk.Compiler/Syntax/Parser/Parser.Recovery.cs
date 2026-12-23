@@ -390,16 +390,42 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsInBrokenDeclaration"/>, <see cref="IsMemberName"/>).
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsMemberName(Peek(-1), Current) && !IsInBrokenDeclaration(),
-        _ => (IsAtTopLevelDeclarationStart() && !IsMemberName(Peek(-1), Current) && !IsInBrokenDeclaration()) || IsAtDirectiveStart(start),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
+        _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName()) || IsAtDirectiveStart(start),
     };
+
+    /// <summary>
+    /// Whether the current token, which could start a declaration, is taken for a name instead.
+    /// </summary>
+    private bool IsAtKeywordAsName() => IsAfterDot() || IsInBrokenDeclaration();
+
+    /// <summary>
+    /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers
+    /// between them. The keyword after the dot is a member name (rule 5.5.8), as in <c>self.init(1)</c>, and
+    /// what follows a modifier there, as in <c>a.private let X</c>, belongs to the same broken text. On the
+    /// line after a dot, as after the incomplete <c>import System.</c>, a keyword more likely starts a
+    /// declaration.
+    /// </summary>
+    private bool IsAfterDot()
+    {
+        for (var offset = 0; !IsAtStartOfLine(offset); offset--)
+        {
+            var previous = Peek(offset - 1).Kind;
+            if (previous is TokenKind.Dot or TokenKind.QuestionDot)
+                return true;
+            if (!IsModifier(previous))
+                return false;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the current token, which could start a declaration, belongs to the one that the last error

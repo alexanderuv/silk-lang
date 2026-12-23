@@ -38,20 +38,23 @@ internal sealed partial class Parser
     /// (it breaks at the first newline), and any extra newlines spill into the
     /// LEADING trivia of the next token, so we must check both sides.
     /// </summary>
-    private bool IsAtStartOfLine(int offset = 0) => StartsLineAfter(Peek(offset - 1), Peek(offset));
-
-    private static bool StartsLineAfter(Token previous, Token token)
-        => previous.TrailingTrivia.Any(static trivia => trivia.Kind == SyntaxTriviaKind.EndOfLine)
-            || token.LeadingTrivia.Any(static trivia => trivia.Kind == SyntaxTriviaKind.EndOfLine);
-
-    /// <summary>
-    /// Whether <paramref name="token"/>, after <paramref name="previous"/> in broken code, can only be a
-    /// member name, which may be any keyword (rule 5.5.8): it follows a <c>.</c> or <c>?.</c> on its line.
-    /// On the line after an incomplete one, such as <c>func F(a: A.</c>, a keyword more likely starts a
-    /// declaration.
-    /// </summary>
-    internal static bool IsMemberName(Token previous, Token token)
-        => previous.Kind is TokenKind.Dot or TokenKind.QuestionDot && !StartsLineAfter(previous, token);
+    private bool IsAtStartOfLine(int offset = 0)
+    {
+        foreach (var trivia in Peek(offset).LeadingTrivia)
+        {
+            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                return true;
+        }
+        if (_position + offset > 0)
+        {
+            foreach (var trivia in Peek(offset - 1).TrailingTrivia)
+            {
+                if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
+                    return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>
     /// True if the current token acts as a soft statement terminator: it begins a

@@ -6,16 +6,18 @@ class A(let X: Int) {
     self.init(3)
 }
 class B {
-    let Z: Int
+    let Z: Int = 1
     func Create(): Int self.init(1)
 }
 func F() a.class C
 func G() a?.let D
 func H() self.func(1)
+func I() a.private let J
 func Main() {
     Print(A("a").X + A(true).X + A(1.5).X)
     F()
     G()
     H()
+    I()
     let q: Int = "q"
 }

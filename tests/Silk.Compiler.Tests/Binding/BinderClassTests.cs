@@ -469,6 +469,10 @@ public sealed class BinderClassTests
     [InlineData("func init", "C(1).A")]
     [InlineData("init: Int) { A = 1 }", "C(1).A")]
     [InlineData("func foo init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("func C.init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("C.init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("private self.init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("init() { A = 1 }\nself.subscript(i: Int): Int { return i }", "C()[0]")]
     [InlineData("func F(init(a: Int) { A = a }", "C(1).A")]
     [InlineData("let B = init(a: Int) { A = a }", "C(1).A")]
     [InlineData("let B: private init(a: Int) { A = a }", "C(1).A")]
@@ -486,9 +490,6 @@ public sealed class BinderClassTests
     [InlineData("let init = 1")]
     [InlineData("func F( { self.init(1) }")]
     [InlineData("let B Int = 1 { init(a: Int) { } }")]
-    [InlineData("func F() self.init(1)")]
-    [InlineData("self.init(1)")]
-    [InlineData("let B: Int = self?.init(1) 2")]
     public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
         => Assert.Same(
             DiagnosticDescriptors.Binder.PropertyNotInitialized,

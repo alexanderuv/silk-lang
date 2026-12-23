@@ -29,7 +29,7 @@ internal sealed class ErrorNode(
     /// Gets whether the tokens may declare a constructor, for <see cref="TokenKind.InitKeyword"/>, or a
     /// subscript, for <see cref="TokenKind.SubscriptKeyword"/>: they start with the keyword, or have it
     /// later outside any braces, as in <c>func init()</c> or <c>func F init()</c>. With a <c>:</c> or
-    /// <c>=</c> after it, or a <c>.</c> before it, a later one is a name.
+    /// <c>=</c> after it, a later one is a name.
     /// </summary>
     public bool MayDeclare(TokenKind keyword)
     {
@@ -45,7 +45,6 @@ internal sealed class ErrorNode(
             else if (kind == TokenKind.CloseBrace)
                 depth--;
             else if (kind == keyword && depth == 0
-                && (i == 0 || !Parser.IsMemberName(SkippedTokens[i - 1], SkippedTokens[i]))
                 && (i + 1 == SkippedTokens.Length || SkippedTokens[i + 1].Kind is not (TokenKind.Colon or TokenKind.Equals)))
                 return true;
         }
