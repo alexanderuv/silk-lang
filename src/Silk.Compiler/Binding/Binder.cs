@@ -158,16 +158,17 @@ internal sealed partial class Binder
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
         // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
+        // A Main the parser abandoned may be the entry point instead of one with parameters, and is not missing.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.Name.Value is "Main")];
-        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? mains.FirstOrDefault();
+        var isMainAbandoned = _abandonedFunctions.Contains("Main");
+        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainAbandoned ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
-        // A Main the parser abandoned is declared, typed Error, so it is not missing.
         if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (entryPoint is null && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
+        else if (entryPoint is null && !isMainAbandoned && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
@@ -688,7 +689,7 @@ internal sealed partial class Binder
         {
             // A missing body has been reported, and what it would do is as unknown as what an
             // abandoned statement does.
-            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, isAbandonedStatement: true))]);
+            body = new BoundBlockStatement(null, [new BoundExpressionStatement(declaration, new BoundErrorExpression(declaration, hasUnknownOutcome: true))]);
         }
 
         return body;
@@ -877,7 +878,7 @@ internal sealed partial class Binder
         // The parser reported the statement it abandoned; the binder declares the name it reached.
         if (syntax.Expression is ErrorExpression error)
         {
-            var abandoned = new BoundErrorExpression(error, isAbandonedStatement: true);
+            var abandoned = new BoundErrorExpression(error, hasUnknownOutcome: true);
             return DeclareAbandoned(context.Scope, error.Declaration) is { } variable
                 ? new BoundVariableDeclaration(syntax, variable, abandoned)
                 : new BoundExpressionStatement(syntax, abandoned);
@@ -1235,6 +1236,10 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
                 return new BoundErrorExpression(syntax);
+            // The name may be that of an object that has been reported, unless a function further in has it.
+            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level }
+                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level >= level):
+                return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
@@ -1271,6 +1276,10 @@ internal sealed partial class Binder
 
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
+
+        // A call that no function further in accepts may be one of the type, whatever else has the name.
+        if (lookup is { } unknown && HasUnknownConstructors(unknown))
+            functions.RemoveAll(level => level.Level >= unknown.Level);
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
@@ -1278,7 +1287,7 @@ internal sealed partial class Binder
         {
             var candidates = lookup is { } sameName ? CandidatesOf(functions, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritNestedTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritMembers(context);
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissOthers = candidates.MayMissOthers || mayMissInherited }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
@@ -1380,9 +1389,7 @@ internal sealed partial class Binder
         }
 
         // The base type of a class, or a constructor, has been reported, and may have what accepts the arguments.
-        var mayUseOtherConstructor = candidates.Levels.Any(static level => level.Any(
-            static function => function is ConstructorSymbol { DeclaringType: var created } && MayHaveOtherConstructors(created)));
-        if (resolution is { Function: null } or { IsApplicable: false } && (candidates.MayMissInherited || mayUseOtherConstructor))
+        if (candidates.MayMissOthers && resolution is { Function: null } or { IsApplicable: false })
             return null;
 
         if (DependsOnListedTypes(list, candidates, boundArguments, resolution))

@@ -21,7 +21,8 @@ internal sealed partial class Binder
     /// <param name="context">The context at the <c>when</c>.</param>
     /// <param name="use">
     /// How the value is used: where it is, the bodies must unify, and <c>else</c> is
-    /// required unless the entries cover every value of a <c>Bool</c> subject.
+    /// required unless the entries cover every value of a <c>Bool</c> subject, or may do so
+    /// because the type of the subject is not known.
     /// </param>
     private FlexibleValue BindWhen(WhenExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -60,6 +61,9 @@ internal sealed partial class Binder
                 tests.Add(new FlexibleWhenEntry(entry, conditions, body));
         }
 
+        // The type of the subject has been reported, and the entries may cover its values, or not.
+        var mayBeExhaustive = elseBody is null && tests.Count > 0 && subject?.Type == TypeSymbol.Error;
+
         // A Bool subject tested against both true and false is covered whatever its
         // value, so if every earlier entry fails the last one must match.
         var isExhaustive = elseBody is null && tests.Count > 0 && coveredBools.Count == 2;
@@ -67,7 +71,7 @@ internal sealed partial class Binder
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
         {
-            if (elseBody is null && !isExhaustive)
+            if (elseBody is null && !isExhaustive && !mayBeExhaustive)
             {
                 // Only an exhaustive Bool subject can do without else (rule 5.10).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
@@ -80,6 +84,10 @@ internal sealed partial class Binder
 
             type = UnifyBranches(syntax.WhenKeyword.Span, "when", branches, use);
         }
+
+        // What happens to a value that no entry covers is then unknown too.
+        if (mayBeExhaustive)
+            elseBody = new SettledValue(new BoundErrorExpression(syntax, hasUnknownOutcome: true));
 
         return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
     }

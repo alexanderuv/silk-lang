@@ -552,7 +552,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => Jump(_continues, node.Target);
 
     /// <summary>
-    /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
+    /// Ends the path at a statement the parser abandoned, or other code with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
     /// the unknown outcome too. Any other error leaves the path as it is.
     /// </summary>
@@ -561,7 +561,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (!_state.IsReachable)
             return;
 
-        if (!node.IsAbandonedStatement)
+        if (!node.HasUnknownOutcome)
         {
             AssumeArgumentsAssigned(node.Syntax);
             return;

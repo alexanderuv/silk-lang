@@ -127,7 +127,8 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        return BindCallOfCandidates(syntax, callee.MemberName.Span, SplitCandidates([type.Constructors]), self, context.InDelegation());
+        var constructors = SplitCandidates([type.Constructors]) with { MayMissOthers = MayHaveOtherConstructors(type) };
+        return BindCallOfCandidates(syntax, callee.MemberName.Span, constructors, self, context.InDelegation());
     }
 
     /// <summary>

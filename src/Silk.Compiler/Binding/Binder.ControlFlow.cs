@@ -120,7 +120,7 @@ internal sealed partial class Binder
         {
             null => null,
             // A statement the parser abandoned is still one where it gives the block's value.
-            ErrorExpression error => new SettledValue(new BoundErrorExpression(error, isAbandonedStatement: true)),
+            ErrorExpression error => new SettledValue(new BoundErrorExpression(error, hasUnknownOutcome: true)),
             _ => BindFlexible(valueSyntax, scope, use),
         };
         return new FlexibleBlock(block, statements, value);

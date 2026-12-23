@@ -413,4 +413,37 @@ public sealed class BinderWhenSubjectTests
                 Assert.Equal((3, 9), text.GetLineAndColumn(d.Span.Start));
             });
     }
+
+    // ---- A subject whose type is not known, whose entries may cover every value ----
+
+    [Theory]
+    [InlineData("func F(b: Bol): Int = when b { true -> 1; false -> 2 }")]
+    [InlineData("func F(b: Bol): Int = when b { Color.Red -> 1; 2 -> 2 }")]
+    [InlineData("func F(b: Bol) = when b { true -> 1; false -> 2 }\nfunc G(b: Bol): Int = F(b)")]
+    [InlineData("func F(b: Bol) { Print(when b { true -> 1; false -> \"a\" }) }")]
+    [InlineData("func F(b: Bol): Int { when b { true -> return 1; false -> return 2 } }")]
+    [InlineData("func F(b: Bol): Int { let x: Int; when b { true -> x = 1; false -> x = 2 }; return x }")]
+    [InlineData("func F(b: Bol) { when b { true -> return; false -> return }; Print(1) }")]
+    [InlineData("func F(b: Bol) { let x: Int = when b { true -> return; false -> return }; Print(x) }")]
+    [InlineData("func F(b: Bol): Int { while true { when b { true -> return 1; false -> break } }; return 2 }")]
+    [InlineData("class C(b: Bol) { let P: Int\ninit { when b { true -> P = 1; false -> P = 2 } } }")]
+    public void SubjectOfAnUnknownType_NeedsNoElse(string function)
+        => Assert.All(
+            Analyze($"{function}\nfunc Main() {{ }}").Diagnostics,
+            static diagnostic => Assert.Contains(diagnostic.Descriptor.Id, (string[])["SILK2014", "SILK2001"]));
+
+    [Fact]
+    public void SubjectOfAnUnknownType_LeavesTheBodiesChecked()
+        => AssertErrors("""
+            class A {
+                let B: Bol = true
+                func F(): Int = when B { true -> 1; false -> "a" }
+                func G() { let x: Int; when B { true -> x = 1; false -> Print(x) }; x = 2 }
+            }
+            func Main() { }
+            """,
+            "SILK2014 2:12: The type 'Bol' could not be found",
+            "SILK2009 3:50: Cannot convert type 'String' to 'Int'",
+            "SILK2030 4:67: Variable 'x' must be assigned before it is used",
+            "SILK2031 4:73: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned");
 }

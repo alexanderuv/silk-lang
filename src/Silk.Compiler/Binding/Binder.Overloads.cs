@@ -163,14 +163,14 @@ internal sealed partial class Binder
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
-        // the name of a type whose constructors are not known, or may be that of an inherited method.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissInherited: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
+        // the name of a type whose constructors are not known, or may be that of another function.
+        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissOthers: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        // What a type that is not known creates may take a conditional of any type, and so may an inherited method.
+        // What a type that is not known creates may take a conditional of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
-            || candidates.MayMissInherited && resolution is { Function: null } or { IsApplicable: false };
+            || candidates.MayMissOthers && resolution is { Function: null } or { IsApplicable: false };
         var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
@@ -755,11 +755,12 @@ internal sealed partial class Binder
         public TypeLookup? UnresolvedType { get; init; }
 
         /// <summary>
-        /// Gets whether the name may also be that of a method that a class inherits from a type that it
-        /// lists, which is not known. That no candidate fits is then not reported. A struct inherits
-        /// only the default members of interfaces, so its calls are still checked.
+        /// Gets whether the call may be one of a function that is not known: a constructor that the parser
+        /// abandoned, or a method that a class inherits from a type that it lists. That no candidate fits
+        /// is then not reported. A struct inherits only the default members of interfaces, so its calls
+        /// are still checked.
         /// </summary>
-        public bool MayMissInherited { get; init; }
+        public bool MayMissOthers { get; init; }
     }
 
     /// <summary>
