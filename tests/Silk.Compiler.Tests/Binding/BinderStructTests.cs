@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
@@ -199,15 +198,29 @@ public sealed class BinderStructTests
     [Fact]
     public void LongChainOfStructs_IsCheckedInLinearTime()
     {
-        // A search from each struct would take minutes for this many.
-        const int Count = 50_000;
-        var source = string.Join('\n', Enumerable.Range(0, Count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
-        var stopwatch = Stopwatch.StartNew();
+        // The allocated bytes stand in for the time, because they do not depend on how busy the
+        // machine is: following the parts of a struct allocates. The first chain loads what every
+        // compilation shares.
+        const int Count = 500;
+        BindChainOfStructs(Count);
 
-        AssertNoDiagnostics($"{source}\nstruct S{Count}\nfunc Main() {{ }}");
+        var few = AllocatedBytes(Count);
+        var many = AllocatedBytes(10 * Count);
 
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+        // Ten times the structs allocate about 10 times as much, and a search from each one would
+        // allocate almost 100 times as much.
+        Assert.InRange((double)many / few, 5, 20);
+
+        static long AllocatedBytes(int count)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            BindChainOfStructs(count);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
+
+    [Fact]
+    public void LongChainOfStructs_DoesNotOverflowTheStack() => BindChainOfStructs(50_000);
 
     [Theory]
     [InlineData("struct G<T>(let X: T)\nstruct G(let X: Int)", "1:9")]
@@ -437,4 +450,14 @@ public sealed class BinderStructTests
     [Fact]
     public void UnassignedStruct_CannotBeRead()
         => AssertErrors("struct S(let X: Int)\nfunc Main() { let s: S\nPrint(s.X) }", "SILK2030 3:7: Variable 's' must be assigned before it is used");
+
+    /// <summary>
+    /// Binds <paramref name="count"/> structs that each contain the next one, and one that ends the
+    /// chain, asserting that there are no errors.
+    /// </summary>
+    private static void BindChainOfStructs(int count)
+    {
+        var source = string.Join('\n', Enumerable.Range(0, count).Select(static i => $"struct S{i}(let N: S{i + 1})"));
+        AssertNoDiagnostics($"{source}\nstruct S{count}\nfunc Main() {{ }}");
+    }
 }
