@@ -220,7 +220,7 @@ internal sealed partial class Parser
     /// are skipped whole, and so are the strings and interpolations the construct opened
     /// before its error, the brackets a statement did, and the parentheses of a primary
     /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
-    /// (<see cref="IsConstructorUnclosed"/>, <see cref="IsPastTypeBody"/>). Any other brackets that a member or declaration
+    /// (<see cref="IsConstructorUnclosed"/>, <see cref="IsAfterBraces"/>). Any other brackets that a member or declaration
     /// opened before its error are skipped whole when they close
     /// (<see cref="SkipOpenBrackets"/>). A closer that nothing open awaits is skipped as a
     /// stray. Outside all of these, skipping stops at the <paramref name="scope"/>'s recovery point,
@@ -253,12 +253,24 @@ internal sealed partial class Parser
         // there. One inside a string is none: the parser could not get past the string's end from it.
         (int Position, int Depth)? unclosed = null;
 
+        // The last ')' found to come after braces in the primary constructor. Up to it, none are the type's
+        // body, so each part of the list is searched only once.
+        var constructorEnd = start;
+
         while (!IsAtEnd)
         {
-            if (inConstructor && IsPastTypeBody(awaited, start, scope))
+            if (inConstructor && _position > constructorEnd && IsAfterBraces(awaited))
             {
-                inConstructor = false;
-                awaited = new AwaitedClosers();
+                if (FindConstructorEnd(start, scope) is { } end)
+                {
+                    constructorEnd = end;
+                }
+                else
+                {
+                    // The braces were the body of the type, so nothing after them is a parameter.
+                    inConstructor = false;
+                    awaited = new AwaitedClosers();
+                }
             }
 
             var kind = Current.Kind;
@@ -390,34 +402,38 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the <c>}</c> before the current token closed the body of the type started at token
-    /// <paramref name="start"/>, whose primary constructor has no <c>)</c>, so that nothing after it is a
-    /// parameter. The braces of a default value are no body: a <c>,</c> follows them, or the <c>)</c> of the
-    /// list comes later (<see cref="IsConstructorClosedLater"/>), as after a missing <c>,</c>.
+    /// Whether the current token follows a <c>{ ... }</c> in an abandoned primary constructor that may be the
+    /// body of the type. It is one when the <c>)</c> of the list is missing (<see cref="FindConstructorEnd"/>).
+    /// Braces with a <c>,</c> after them are a default value.
     /// </summary>
-    private bool IsPastTypeBody(AwaitedClosers awaited, int start, RecoveryScope scope)
+    private bool IsAfterBraces(AwaitedClosers awaited)
         => Peek(-1).Kind == TokenKind.CloseBrace
             && !awaited.Contains(TokenKind.CloseBrace)
             && !awaited.Contains(TokenKind.StringEnd)
-            && !Check(TokenKind.Comma)
-            && !IsConstructorClosedLater(start, scope);
+            && !Check(TokenKind.Comma);
 
     /// <summary>
-    /// Whether a <c>)</c> that closes nothing opened after the current token comes before the end of the
-    /// enclosing body or the file, and before a declaration that is no parameter (<see cref="IsConstructorUnclosed"/>).
+    /// The index of the next <c>)</c> that closes nothing opened from the current token on, or
+    /// <see langword="null"/> when the enclosing body or the file ends first, or a declaration that is no
+    /// parameter starts (<see cref="IsConstructorUnclosed"/>).
     /// </summary>
-    private bool IsConstructorClosedLater(int start, RecoveryScope scope)
+    private int? FindConstructorEnd(int start, RecoveryScope scope)
     {
         var awaited = new AwaitedClosers();
         var current = _position;
-        var isClosed = false;
+        int? end = null;
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
             if (!awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd))
             {
-                isClosed = kind == TokenKind.CloseParen && !awaited.Contains(TokenKind.CloseParen);
-                if (isClosed || kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
+                if (kind == TokenKind.CloseParen && !awaited.Contains(TokenKind.CloseParen))
+                {
+                    end = _position;
+                    break;
+                }
+
+                if (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
                     || (IsAtRecoveryPoint(start, scope) && IsConstructorUnclosed(awaited)))
                     break;
             }
@@ -427,7 +443,7 @@ internal sealed partial class Parser
         }
 
         _position = current;
-        return isClosed;
+        return end;
     }
 
     /// <summary>
