@@ -230,6 +230,24 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.MissingMainFunction, diagnostic.Descriptor);
     }
 
+    [Theory]
+    [InlineData("func Main(x: Int): Int = x")]
+    [InlineData("func Main(x: Int): String = \"a\"\nfunc Main(x: String) { }")]
+    [InlineData("let Main: Int = 1")]
+    public void DeclarationNamedLikeAnAbandonedMain_IsNotCheckedAsTheEntryPoint(string other)
+    {
+        // The abandoned Main may be the entry point.
+        AssertOnlySyntaxErrors($"func Main() -> Int {{ return 0 }}\n{other}");
+        AssertOnlySyntaxErrors($"{other}\nfunc Main() 5");
+    }
+
+    [Theory]
+    [InlineData("func Main(x: Int) -> Int { return x }\nfunc Main(): String = \"a\"", "SILK2019")]
+    [InlineData("func F( { }\nfunc Main(x: Int) { }", "SILK2018")]
+    [InlineData("let Main Int = 1\nfunc Main(x: Int) { }", "SILK2018")]
+    public void EntryPointBesideAnAbandonedDeclaration_IsCheckedWhenItIsKnown(string source, string error)
+        => Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
+
     [Fact]
     public void AbandonedDeclaration_KeepsErrorsInOtherDeclarations()
     {

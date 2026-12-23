@@ -1092,6 +1092,23 @@ public sealed class CompilationTests
         { "errors/undefined-variable.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
         // A local is not in scope before its declaration.
         { "errors/use-before-declaration.silk", [$"{Binder.UndefinedIdentifier.Id} 2:11: The name 'x' does not exist in the current context"] },
+        // What a broken or unsupported declaration declares is not known, so its uses report nothing: a 'Main' that may
+        // be the entry point, a type that may have the constructor called, and a 'when' that may cover every value.
+        {
+            "errors/uses-of-broken-declarations.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:13: Unexpected '-'",
+                $"{Parser.ExpectedTokenAfter.Id} 4:24: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 7:16: Expected ':' after parameter name",
+                $"{Binder.UnsupportedConstruct.Id} 9:5: A nested enum is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: A nested object is not yet supported by the compiler",
+                $"{Binder.UndefinedType.Id} 11:15: The type 'Bol' could not be found",
+                $"{Binder.UndefinedType.Id} 16:24: The type 'Bol' could not be found",
+                $"{Binder.TypeMismatch.Id} 21:57: Cannot convert type 'String' to 'Int'",
+                $"{Binder.TypeMismatch.Id} 24:32: Cannot convert type 'Int' to 'String'",
+                $"{Parser.ExpectedTokenAfter.Id} 31:19: Expected ':' after parameter name",
+            ]
+        },
         { "errors/vararg-after-colon.silk", [$"{Parser.ExpectedType.Id} 1:19: Expected type, got 'vararg'"] },
         // Each error is about one place: what a declaration shows, what its modifiers mean, or a use of what is hidden.
         {
