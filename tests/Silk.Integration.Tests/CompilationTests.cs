@@ -704,6 +704,19 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 3:1: Expected ')', got '}}'",
             ]
         },
+        // A bracket that is never closed in a broken member or declaration hides nothing after it.
+        {
+            "errors/unclosed-bracket-in-member.silk",
+            [
+                $"{Parser.ExpectedName.Id} 1:6: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 5:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 6:10: Expected function name",
+                $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 8:9: Expected property name",
+                $"{Binder.TypeMismatch.Id} 9:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         { "errors/print-too-many-args.silk", [$"{Binder.TooManyArguments.Id} 2:16: Too many arguments for 'Print': it takes 1"] },
         {
             "errors/struct-constructors.silk",

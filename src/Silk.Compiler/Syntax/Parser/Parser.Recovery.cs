@@ -168,7 +168,9 @@ internal sealed partial class Parser
     /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
     /// (<see cref="IsConstructorUnclosed"/>); a closer that nothing open awaits is skipped as a
     /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
-    /// never at the construct's first token, and stops before a <c>}</c> that closes the
+    /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
+    /// opened while skipping that never closes hides no recovery point that starts a line after
+    /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
     /// enclosing block or type body, or the end of the interpolation the construct is in. A
     /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
@@ -188,6 +190,10 @@ internal sealed partial class Parser
         var inConstructor = openConstructor is not null;
         var bodyOpened = scope != RecoveryScope.Statement && !inConstructor && awaited.Contains(TokenKind.CloseBrace);
 
+        // The first recovery point inside brackets that have not closed yet, and how many are open
+        // there. One inside a string is none: the parser could not get past the string's end from it.
+        (int Position, int Depth)? unclosed = null;
+
         while (!IsAtEnd)
         {
             var kind = Current.Kind;
@@ -198,15 +204,31 @@ internal sealed partial class Parser
                 && (kind == TokenKind.InterpolationEnd
                     || (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember)
                         && !awaited.Contains(TokenKind.CloseBrace))))
-                return;
+                break;
 
+            if (unclosed is null && scope != RecoveryScope.Statement && !inConstructor && awaited.Count > 0
+                && !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd)
+                && IsAtStartOfLine() && IsAtRecoveryPoint(start, scope))
+                unclosed = (_position, awaited.Count);
+
+            var inBraces = awaited.Contains(TokenKind.CloseBrace);
             awaited.Track(kind);
+            if (awaited.Count < unclosed?.Depth)
+            {
+                // A ')' or ']' in braces opened since then is a stray there, and closes nothing before them.
+                if (inBraces)
+                    break;
+                unclosed = null;
+            }
+
             inConstructor &= awaited.Count > 0;
             Advance();
 
             if (bodyOpened && kind == TokenKind.CloseBrace && awaited.Count == 0)
                 return;
         }
+
+        _position = unclosed?.Position ?? _position;
     }
 
     /// <summary>
