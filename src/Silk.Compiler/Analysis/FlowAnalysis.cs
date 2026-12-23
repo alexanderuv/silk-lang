@@ -182,7 +182,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             // The walk only reports unreachable code in a block that can be entered, so a body that the
             // initializers never get to is reported here (rule 6.28).
-            if (initialized is { IsReachable: false, IsUnknown: false } && constructor.Symbol.Syntax?.Body.Statements is [var first, ..])
+            if (initialized is { IsReachable: false, IsUnknown: false } && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(IsCode) is { } first)
                 analysis.Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
 
             analysis.Visit(constructor.Body);
@@ -203,20 +203,20 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         TextSpan? previous = null;
         foreach (var statement in statements)
         {
-            mayReport = ReportIfUnreachable(statement.Syntax?.Span, previous, mayReport);
+            mayReport = ReportIfUnreachable(statement.Syntax, previous, mayReport);
             Visit(statement);
             previous = statement.Syntax?.Span ?? previous;
         }
 
         if (value is not null)
         {
-            ReportIfUnreachable(value.Syntax?.Span, previous, mayReport);
+            ReportIfUnreachable(value.Syntax, previous, mayReport);
             Visit(value);
         }
     }
 
     /// <summary>
-    /// Reports the code at <paramref name="span"/> if it is the first of its block that
+    /// Reports the code of <paramref name="syntax"/> if it is the first of its block that
     /// can't be reached, and returns whether a later one may still be reported.
     /// </summary>
     /// <remarks>
@@ -224,16 +224,23 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// adds before or after the code it keeps does not start after the code before it.
     /// Statements the source wrote do, so only those are reported.
     /// </remarks>
-    private bool ReportIfUnreachable(TextSpan? span, TextSpan? previous, bool mayReport)
+    private bool ReportIfUnreachable(SyntaxNode? syntax, TextSpan? previous, bool mayReport)
     {
-        if (!mayReport || _state.IsReachable)
+        if (!mayReport || _state.IsReachable || !IsCode(syntax))
             return mayReport;
 
         // Past an abandoned statement or an unmatched 'when', whether the code runs is unknown.
-        if (!_state.IsUnknown && span is { } current && previous is { } before && current.Start >= before.End)
+        if (!_state.IsUnknown && syntax?.Span is { } current && previous is { } before && current.Start >= before.End)
             Report(DiagnosticDescriptors.Binder.UnreachableCode, current);
         return false;
     }
+
+    /// <summary>
+    /// Whether <paramref name="syntax"/> is code, and not text that the parser skipped and that cannot
+    /// start a statement.
+    /// </summary>
+    private static bool IsCode(SyntaxNode? syntax)
+        => (syntax is ExpressionStatement statement ? statement.Expression : syntax) is not ErrorExpression { StartsStatement: false };
 
     /// <inheritdoc/>
     protected internal override void VisitBlockStatement(BoundBlockStatement node)

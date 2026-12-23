@@ -653,6 +653,17 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 13:6: Unexpected '='",
             ]
         },
+        // The text after a jump is not code. After a 'return' without a value, it is the broken value.
+        {
+            "errors/jump-before-junk.silk",
+            [
+                $"{Parser.MissingSeparator.Id} 1:24: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 3:26: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Binder.MissingReturnValue.Id} 5:17: Function 'H' must return a value of type 'Int'",
+                $"{Parser.MissingSeparator.Id} 8:24: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 9:27: Consecutive statements on a line must be separated by ';' or a newline",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
