@@ -390,15 +390,15 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that a
-    /// constructor delegates to in its header (<see cref="IsAtHeaderDelegation"/>).
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs
+    /// to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtHeaderDelegation(start),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtInitOfBrokenConstructor(start),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName()) || IsAtDirectiveStart(start),
     };
 
@@ -429,15 +429,24 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is an <c>init</c> right after a <c>:</c> on its line, in the abandoned
-    /// member that started with an <c>init</c> at token <paramref name="start"/>, as in
-    /// <c>init(s: String): init(1) { }</c>. It belongs to that member, which was meant to delegate.
+    /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
+    /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
+    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>.
+    /// An <c>init</c> that starts a line, or comes after a <c>;</c> or a <c>}</c>, is a constructor of its own.
     /// </summary>
-    private bool IsAtHeaderDelegation(int start)
-        => Check(TokenKind.InitKeyword)
-            && !IsAtStartOfLine()
-            && Peek(-1).Kind == TokenKind.Colon
-            && _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind))].Kind == TokenKind.InitKeyword;
+    private bool IsAtInitOfBrokenConstructor(int start)
+    {
+        var init = OffsetPastModifiers();
+        if (Peek(init).Kind != TokenKind.InitKeyword
+            || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
+            || Enumerable.Range(0, init + 1).Any(IsAtStartOfLine))
+            return false;
+
+        // With a ':' or '=' after it, the member's own 'init' is a name.
+        var keyword = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && !IsDeclarationKeyword(token.Kind));
+        return _tokens[keyword].Kind == TokenKind.InitKeyword
+            && _tokens[keyword + 1].Kind is not (TokenKind.Colon or TokenKind.Equals);
+    }
 
     /// <summary>
     /// Whether the current token, which could start a declaration, belongs to the one that the last error

@@ -1065,16 +1065,26 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 22:18: Cannot convert type 'String' to 'Int'",
             ]
         },
-        // An 'init' right after the ':' that a constructor stopped at starts none, but one on the next line does.
+        // An 'init' later on the line of a broken constructor starts none, but one on the next line, or after
+        // the body or a ';', does.
         {
-            "errors/init-after-constructor-colon.silk",
+            "errors/init-in-broken-constructor.silk",
             [
                 $"{Parser.ExpectedToken.Id} 2:20: Expected '{{', got ':'",
-                $"{Parser.ExpectedToken.Id} 3:18: Expected '{{', got ':'",
-                $"{Binder.TypeMismatch.Id} 4:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedToken.Id} 5:20: Expected '{{', got ':'",
-                $"{Binder.TypeMismatch.Id} 8:22: Cannot convert type 'String' to 'Int'",
-                $"{Binder.TypeMismatch.Id} 13:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 3:19: Expected '{{', got '='",
+                $"{Parser.ExpectedToken.Id} 4:19: Expected '{{', got '='",
+                $"{Parser.ExpectedToken.Id} 5:20: Expected '{{', got '-'",
+                $"{Parser.ExpectedName.Id} 6:10: Expected function name",
+                $"{Parser.ExpectedToken.Id} 7:25: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 8:31: Expected '{{', got ':'",
+                $"{Binder.TypeMismatch.Id} 9:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 10:27: Expected '{{', got ':'",
+                $"{Binder.ConstructorMustDelegate.Id} 11:5: A constructor of 'A' must start with 'self.init(...)' because 'A' has a primary constructor",
+                $"{Parser.ExpectedToken.Id} 12:27: Expected '{{', got ':'",
+                $"{Binder.ConstructorMustDelegate.Id} 12:41: A constructor of 'A' must start with 'self.init(...)' because 'A' has a primary constructor",
+                $"{Parser.ExpectedToken.Id} 13:27: Expected '{{', got '='",
+                $"{Binder.ConstructorMustDelegate.Id} 13:38: A constructor of 'A' must start with 'self.init(...)' because 'A' has a primary constructor",
+                $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
             ]
         },
         // Tokens that start no member are reported once, over the whole run.
