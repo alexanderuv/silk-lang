@@ -296,10 +296,27 @@ public sealed class FlowAnalysisTests
     public void AbandonedStatementInABlock_LeavesTheRestOfConstructionUnknown()
         => AssertOnlySyntaxErrors("class C {\nlet A: Int\ninit { let = 1 }\ninit { F() }\nfunc F() { } }\nfunc Main() { }");
 
-    // The abandoned statement may end the loop, so the constructor may run.
+    // Whether the block ends is not known, so the constructor may run.
+    [Theory]
+    [InlineData("init { while true { let = 1 } }")]
+    [InlineData("init { let = 1 }\ninit { while true { break } }")]
+    [InlineData("init { let = 1; do { if 1 < 2 { break } } while true }")]
+    public void AbandonedStatementInABlock_LeavesConstructorsPossiblyReachable(string blocks)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+            AssertOnlySyntaxErrors($"{keyword} C {{\n{blocks}\ninit(n: Int) {{ Print(1) }} }}\nfunc Main() {{ }}");
+    }
+
+    // The loop never ends, whatever the abandoned statement does.
     [Fact]
-    public void AbandonedStatementInALoopOfABlock_LeavesConstructorsPossiblyReachable()
-        => AssertOnlySyntaxErrors("class C {\ninit { while true { let = 1 } }\ninit(n: Int) { Print(1) } }\nfunc Main() { }");
+    public void LoopThatNeverEndsAfterAnAbandonedStatement_MakesConstructorsUnreachable()
+    {
+        const string Source = "class C {\ninit { let = 1 }\ninit { while true { } }\ninit(n: Int) { Print(1) } }\nfunc Main() { }";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
+
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
+        Assert.Equal((4, 16), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
+    }
 
     // Code before the abandoned statement, and paths without it, are still followed.
     [Theory]
@@ -1266,6 +1283,19 @@ public sealed class FlowAnalysisTests
             }
             """);
     }
+
+    [Theory]
+    [InlineData("while true { break }")]
+    [InlineData("do { if b { continue }; break } while true")]
+    [InlineData("do { continue } while b")]
+    public void CodeAfterALoopThatCanEndPastAnAbandonedStatement_IsNotReportedUnreachable(string loop)
+        => AssertOnlySyntaxErrors($$"""
+            func F(b: Bool) {
+                if b { let = 1; {{loop}} } else { return }
+                Print(1)
+            }
+            func Main() { }
+            """);
 
     [Fact]
     public void AbandonedStatementGivingABranchValue_DoesNotReportAnUnassignedReadAfterIt()
