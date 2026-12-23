@@ -280,6 +280,15 @@ public sealed class StructBodyTests
         Assert.Equal("", result.Output);
     }
 
+    [Fact]
+    public void AssigningSelf_InAConstructorThatDoesNotDelegate_IsAnError() => AssertDiagnostics("""
+        struct S {
+            var X: Int
+            init(x: Int) { X = x; self = S(1) }
+        }
+        func Main() { }
+        """, "SILK2166 3:27: Cannot assign to 'self' during construction; assign its properties instead");
+
     // ---- Generated members ----
 
     [Fact]

@@ -475,4 +475,56 @@ public sealed class ClassInitializationTests
 
         object? ValueOfNew(string name) => TypeOf(name).GetProperty("A")!.GetValue(Activator.CreateInstance(TypeOf(name)));
     });
+
+    /// <summary>
+    /// An <c>init</c> cannot have the parameter types of the primary constructor, and only the first
+    /// statement of an <c>init</c> can delegate (section 4.3).
+    /// </summary>
+    [Fact]
+    public void ConstructorLikeThePrimaryOne_AndDelegationInABranchOrAMethod_AreErrors() => AssertDiagnostics("""
+        class C(let A: Int) {
+            init(b: Int) { self.init(b) }
+            init(s: String) { if s == "" { self.init(1) } }
+            func F() { self.init(1) }
+        }
+        func Main() { }
+        """,
+        "SILK2054 2:5: Function 'C(Int)' is already declared; overloads must differ in parameter types",
+        "SILK2150 3:41: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
+        "SILK2150 4:21: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+
+    [Fact]
+    public void CustomSetter_CannotRunBeforeEveryPropertyIsAssigned() => AssertDiagnostics("""
+        class A {
+            var Level: Int = 1
+                set(value) { field = value }
+            let Name: String
+            init {
+                Level = 2
+                Name = "a"
+            }
+        }
+        func Main() { }
+        """, "SILK2144 6:9: 'Level' cannot be used until property 'Name' is assigned");
+
+    [Fact]
+    public void LetProperty_AssignedInALoopOrAfterItsInitializer_IsAnError() => AssertDiagnostics("""
+        class A {
+            let X: Int
+            let Y: Int = 1
+            init {
+                do { X = 1 } while Y > 1
+                Y = 2
+            }
+        }
+        func Main() { }
+        """,
+        "SILK2031 5:14: Cannot assign to 'X' because it is declared with 'let' and may already have been assigned",
+        "SILK2031 6:9: Cannot assign to 'Y' because it is declared with 'let' and may already have been assigned");
+
+    [Theory]
+    [InlineData("class C {\n    init\n}", "SILK1001 3:1: Expected '(', got '}'")]
+    [InlineData("class C { init(x Int) { } }", "SILK1012 1:18: Expected ':' after parameter name")]
+    public void MalformedConstructor_IsAnError(string declaration, string error)
+        => AssertDiagnostics($"{declaration}\nfunc Main() {{ }}", error);
 }

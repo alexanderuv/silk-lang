@@ -132,6 +132,11 @@ public sealed class StructCopyTests
         """, "S(source=3, self1=2)\n");
 
     [Fact]
+    public void Copy_HasNoParameterForAPropertyOfTheBody() => AssertDiagnostics(
+        "struct S(let X: Int) { var Y: Int = 1 }\nfunc Main() { S(1).Copy(Y: 2) }",
+        "SILK2047 2:25: 'S.Copy' has no parameter named 'Y'");
+
+    [Fact]
     public Task SharedObject_IsStillSharedByTheCopy() => AssertRunsAsync("""
         struct S(let Text: System.Text.StringBuilder, let N: Int)
         func Main() {

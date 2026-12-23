@@ -267,6 +267,19 @@ public sealed class EmitterClassTests
             ],
             InstructionsOf("struct S(var N: Int)\nclass C { var P: S = S(1) get() { field.N += 1; return field }\nvar Q: Int get() = 0 }\nfunc Main() { }", "C", "get_P", ""));
 
+    /// <summary>
+    /// The name of a property in its own accessor means the property, so only <c>field</c> is stored directly.
+    /// </summary>
+    [Fact]
+    public void NameOfThePropertyInItsSetter_CallsTheSetter()
+    {
+        var instructions = InstructionsOf(
+            "class C { var P: Int = 0 set(v) { if v > 10 { P = 10 } else { field = v } } }\nfunc Main() { }", "C", "set_P", "value");
+
+        ILReader.AssertContainsRun(instructions, "ldarg.0", "ldc.i4.s 10", "callvirt set_P");
+        ILReader.AssertContainsRun(instructions, "ldarg.0", "ldarg.1", "stfld <P>k__BackingField");
+    }
+
     private const string Members = """
         class C(var A: Int) {
             func Own(): Int = A + self.A
@@ -344,6 +357,24 @@ public sealed class EmitterClassTests
             func New(c: C): Int = ++c.P.N
             func Main() { }
             """, method));
+
+    /// <summary>
+    /// The object that the struct holds changes, not the struct, so nothing is stored back.
+    /// </summary>
+    [Fact]
+    public void ObjectInAStructInAProperty_ChangesWithoutStoringTheStructBack()
+    {
+        var instructions = ILReader.Instructions("""
+            class C(var N: Int)
+            struct P(let C: C)
+            class A(var P: P)
+            func F(a: A) { a.P.C.N = 5 }
+            func Main() { }
+            """, "F");
+
+        Assert.Contains("callvirt set_N", instructions);
+        Assert.DoesNotContain(instructions, static instruction => instruction.Contains("set_P", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// A .NET setter that is marked <c>readonly</c> does not change its struct, so the property that

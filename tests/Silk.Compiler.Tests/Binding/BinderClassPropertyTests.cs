@@ -268,4 +268,12 @@ public sealed class BinderClassPropertyTests
             "SILK2030 3:36: Variable 'n' must be assigned before it is used",
             "SILK2030 5:40: Variable 'n' must be assigned before it is used",
             "SILK2031 4:37: Cannot assign to 'n' because it is declared with 'let' and may already have been assigned");
+
+    [Fact]
+    public void InferredTypesThatDependOnEachOther_AreReportedAtEach()
+        => AssertErrors(
+            "class C { let A = F()\nlet B = self.A }\nfunc F() = C().B\nfunc Main() { }",
+            "SILK2131 1:15: The type of 'A' cannot be inferred because its initializer depends on it; add a type annotation\n1:19: 'A' calls 'F' here",
+            "SILK2131 2:5: The type of 'B' cannot be inferred because its initializer depends on it; add a type annotation\n2:14: 'B' uses 'A' here",
+            "SILK2028 3:6: The return type of 'F' cannot be inferred because its body depends on it; add a return type annotation\n3:16: 'F' uses 'B' here");
 }

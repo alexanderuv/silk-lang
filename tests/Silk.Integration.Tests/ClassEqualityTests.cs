@@ -120,6 +120,19 @@ public sealed class ClassEqualityTests
     }
 
     [Fact]
+    public void Equality_OfArrayProperties_IsNotYetSupported() => AssertDiagnostics("""
+        class C { let Parts = "a b".Split(" ") }
+        func Main() {
+            let c = C()
+            let d = C()
+            c.Parts == d.Parts
+            c.Parts != d.Parts
+        }
+        """,
+        "SILK2015 5:13: Comparing arrays with '==' is not yet supported by the compiler",
+        "SILK2015 6:13: Comparing arrays with '!=' is not yet supported by the compiler");
+
+    [Fact]
     public void When_WithAValueOfAnUnrelatedClass_IsAnError() => AssertDiagnostics("""
         class A
         class B
