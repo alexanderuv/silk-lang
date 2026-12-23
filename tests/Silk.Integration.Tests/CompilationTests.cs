@@ -680,6 +680,19 @@ public sealed class CompilationTests
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
         // 'Main' may be in what the missing '}' takes in, so it is not reported as missing.
         { "errors/missing-close-brace.silk", [$"{Parser.ExpectedToken.Id} 6:1: Expected '}}', got end of file"] },
+        // The '}' of a member without its '{' belongs to the member, so the members after it are bound.
+        {
+            "errors/member-without-open-brace.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:14: Expected member declaration",
+                $"{Parser.ExpectedToken.Id} 5:22: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 11:25: Expected member declaration",
+                $"{Parser.ExpectedToken.Id} 13:15: Expected '{{', got 'return'",
+                $"{Parser.ExpectedToken.Id} 19:9: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 21:21: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the
