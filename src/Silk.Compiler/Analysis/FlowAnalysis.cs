@@ -178,6 +178,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             analysis._constructor = constructor.Symbol;
             analysis._state = initialized.Clone();
+
+            // The walk only reports unreachable code in a block that can be entered, so a body that the
+            // initializers never get to is reported here (rule 6.28).
+            if (initialized is { IsReachable: false, IsUnknown: false } && constructor.Symbol.Syntax?.Body.Statements is [var first, ..])
+                analysis.Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
+
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }

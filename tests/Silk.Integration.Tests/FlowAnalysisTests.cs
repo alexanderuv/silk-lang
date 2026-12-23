@@ -1,5 +1,7 @@
+using Silk.Compiler;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Text;
 using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -120,6 +122,29 @@ public sealed class FlowAnalysisTests
                 Print("after")
             }
             """, "before\n");
+    }
+
+    [Fact]
+    public async Task ConstructorBodyAfterAnInitBlockThatNeverEnds_IsAWarningAndTheProgramStillRuns()
+    {
+        const string Source = """
+            class A {
+                init { while true { } }
+                init(n: Int) { Print("never") }
+            }
+            struct B {
+                init { while true { } }
+                init(n: Int) { Print("never") }
+            }
+            func Main() { Print("done") }
+            """;
+        var text = SourceText.From(Source);
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.Equal(
+            [("SILK2032", "Unreachable code", (3, 20)), ("SILK2032", "Unreachable code", (7, 20))],
+            diagnostics.Select(diagnostic => (diagnostic.Descriptor.Id, diagnostic.Message, text.GetLineAndColumn(diagnostic.Span.Start))));
+        await AssertRunsAsync(Source, "done\n");
     }
 
     [Fact]
