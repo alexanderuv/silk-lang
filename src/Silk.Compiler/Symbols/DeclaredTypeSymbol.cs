@@ -96,7 +96,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <param name="parameters">The parameters of the primary constructor.</param>
     /// <param name="properties">For each parameter, the property it becomes, or <see langword="null"/>.</param>
-    public virtual void DefinePrimaryConstructor(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    public void DefinePrimaryConstructor(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
     {
         Debug.Assert(_constructors.Count == 0 && Properties.IsEmpty, $"The members of '{Name}' are already defined.");
         PrimaryConstructor = new ConstructorSymbol(this, parameters, properties);

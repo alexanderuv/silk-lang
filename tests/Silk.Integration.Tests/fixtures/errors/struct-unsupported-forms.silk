@@ -6,8 +6,8 @@ struct Box<T>(let Value: T, let Size: Int) {
     func Wrong(): Int = "generic"
 }
 struct Label(internal let Text: String, vararg let Parts: String) : IDisposable, IComparable {
-    let Length: Int = 1
-    init(n: Int) { }
+    let Length = "a b".Split(" ")
+    const let Limit: Int = 1
     subscript(i: Int): Int { get() = i }
     operator func Plus(other: Label): Label = other
     infix func And(other: Label): Label = other

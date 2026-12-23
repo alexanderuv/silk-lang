@@ -1,0 +1,56 @@
+// A struct has properties, blocks and constructors in its body, and stays a value.
+func Main() {
+    var price = Money(12, 50)
+    Print("$price is ${price.Euros} euros")
+    price.Euros = 20
+    Print("$price ${price == Money(2000)} ${price.Copy(5)}")
+
+    let oven = Oven("oven", Temperature(180.0))
+    oven.Heat.Fahrenheit = 392.0
+    Print("${oven.Name}: ${oven.Heat}")
+    oven.Heat.Reading = "hot"
+
+    let trip = Trip("12-40")
+    Print("$trip is ${trip.Length} long")
+}
+
+struct Money(var Cents: Long) {
+    init {
+        if Cents < 0 { Cents = 0 }
+    }
+
+    init(euros: Long, cents: Long) {
+        self.init(euros * 100 + cents)
+    }
+
+    var Euros: Long
+        get() = Cents / 100
+        mutating set(value) { Cents = value * 100 }
+}
+
+struct Temperature(var Celsius: Double) {
+    var Fahrenheit: Double
+        get() = Celsius * 1.8 + 32
+        mutating set(value) { Celsius = (value - 32) / 1.8 }
+
+    var Reading: String
+        get() = "$Celsius"
+        set(value) { Print("$Celsius is $value") }
+}
+
+class Oven(let Name: String, var Heat: Temperature)
+
+struct Trip {
+    let From: Int
+    let To: Int
+    private let Source = "text"
+
+    init(text: String) {
+        let dash = text.IndexOf("-")
+        From = Int.Parse(text.Substring(0, dash))
+        To = Int.Parse(text.Substring(dash + 1))
+    }
+
+    var Length: Int
+        get() = To - From
+}

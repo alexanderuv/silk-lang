@@ -489,6 +489,130 @@ public sealed class EmitterStructTests
     public void StructThatNothingChanges_IsMarkedReadOnly(string type, string attributes) => Inspect(ReadOnlyMarks, reader =>
         Assert.Equal(attributes, AttributesOf(reader, FindType(reader, type).GetCustomAttributes())));
 
+    private const string Bodies = """
+        struct Quiet(let A: Int) {
+            let B: Int = 1
+            var Computed: Int
+                get() = A
+                set(v) { Print(v) }
+            var Fixed: Int = 2
+                set(v) { Print(field) }
+        }
+        struct Loud(let A: Int) {
+            var Custom: Int
+                get() = A
+                mutating set(v) { self = Loud(v) }
+        }
+        struct Stored(let A: Int) {
+            private var B: Int = 1
+        }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// Every field of a <c>readonly struct</c> is <c>initonly</c>, also that of a <c>var</c> (rule 4.5).
+    /// </summary>
+    [Theory]
+    [InlineData("Quiet", true, "A, B, Fixed")]
+    [InlineData("Loud", false, "A")]
+    [InlineData("Stored", false, "A")]
+    public void StructWithABody_IsReadOnly_WithoutAMutatingSetter(string name, bool isReadOnly, string readOnlyFields) => Inspect(Bodies, reader =>
+    {
+        var type = FindType(reader, name);
+
+        Assert.Equal(isReadOnly ? "IsReadOnlyAttribute" : "", AttributesOf(reader, type.GetCustomAttributes()));
+        Assert.Equal(
+            readOnlyFields.Split(", ").Select(static property => $"<{property}>k__BackingField"),
+            type.GetFields().Select(reader.GetFieldDefinition)
+                .Where(static field => field.Attributes.HasFlag(FieldAttributes.InitOnly))
+                .Select(field => reader.GetString(field.Name)));
+    });
+
+    // Runtime semantics 11.4.
+    [Theory]
+    [InlineData("Quiet", "get_A, get_B, get_Computed, set_Computed, get_Fixed, set_Fixed", "")]
+    [InlineData("Loud", "get_A, get_Custom", "set_Custom")]
+    [InlineData("Stored", "get_A, get_B", "set_B")]
+    public void Accessor_IsMarkedReadOnly_UnlessItIsAMutatingSetter(string name, string marked, string others) => Inspect(Bodies, reader =>
+    {
+        var accessors = FindType(reader, name).GetMethods().Select(reader.GetMethodDefinition)
+            .Where(method => reader.GetString(method.Name) is ['g' or 's', 'e', 't', '_', ..])
+            .ToLookup(
+                method => AttributesOf(reader, method.GetCustomAttributes()).Contains("IsReadOnlyAttribute", StringComparison.Ordinal),
+                method => reader.GetString(method.Name));
+
+        Assert.Equal((marked, others), (string.Join(", ", accessors[true]), string.Join(", ", accessors[false])));
+    });
+
+    [Fact]
+    public void GeneratedMembers_UseTheStoredProperties_AndOnlyTheTextTheirGetters()
+    {
+        const string Source = """
+            struct S(let A: Int) {
+                var B: Int = 1
+                    get() = field * 2
+                var C: Int
+                    get() = 3
+            }
+            func Main() { }
+            """;
+
+        var text = InstructionsOf(Source, "S", "ToString", "");
+        ILReader.AssertInOrder(text, "ldfld <A>k__BackingField", "call get_B");
+        Assert.DoesNotContain("call get_C", text);
+        foreach (var (method, parameters) in new[] { ("Equals", "other"), ("GetHashCode", "") })
+        {
+            var instructions = InstructionsOf(Source, "S", method, parameters);
+            ILReader.AssertInOrder(instructions, "ldfld <A>k__BackingField", "ldfld <B>k__BackingField");
+            Assert.DoesNotContain(instructions, static instruction => instruction.StartsWith("call get_", StringComparison.Ordinal));
+        }
+    }
+
+    private const string Constructors = """
+        struct S(let A: Int) {
+            var B: Int = 2
+            init { B += A }
+            init(a: Int, b: Int) { self.init(a); B = b }
+            init(flag: Bool) { self.init(1, flag ? 2 : 3) }
+        }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// The initializers run in the constructor that does not delegate. Another one calls it on the
+    /// address of the struct, which is pushed after an argument that branches (runtime semantics 11.5).
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "A",
+        "ldarg.0", "ldarg.1", "stfld <A>k__BackingField", "ldarg.0", "ldc.i4.2", "stfld <B>k__BackingField",
+        "ldarg.0", "ldarg.0", "ldfld <B>k__BackingField", "ldarg.0", "ldfld <A>k__BackingField", "add", "stfld <B>k__BackingField", "ret")]
+    [InlineData("a, b", "ldarg.0", "ldarg.1", "call .ctor(A)", "ldarg.0", "ldarg.2", "stfld <B>k__BackingField", "ret")]
+    [InlineData("flag", "ldarg.1", "brfalse label", "ldc.i4.2", "br label", "ldc.i4.3", "stloc.0", "ldarg.0", "ldc.i4.1", "ldloc.0", "call .ctor(a, b)", "ret")]
+    public void Constructor_InitializesTheStruct_OrCallsAnotherOnItsAddress(string parameters, params string[] expected)
+        => Assert.Equal(expected, InstructionsOf(Constructors, "S", ".ctor", parameters));
+
+    [Fact]
+    public void StructWithOnlyAConstructorInItsBody_HasNoOther() => Inspect(
+        "struct S {\nlet A: Int\ninit(a: Int) { A = a } }\nfunc Main() { }",
+        static reader => Assert.Equal(
+            ["a"],
+            FindType(reader, "S").GetMethods().Select(reader.GetMethodDefinition)
+                .Where(method => reader.GetString(method.Name) == ".ctor")
+                .Select(method => string.Join(", ", method.GetParameters().Select(handle => reader.GetString(reader.GetParameter(handle).Name))))));
+
+    [Theory]
+    [InlineData("private let X: Int, let Y: Int", MethodAttributes.Private)]
+    [InlineData("internal let X: Int, let Y: Int", MethodAttributes.Assembly)]
+    [InlineData("let X: Int, let Y: Int", MethodAttributes.Public)]
+    public void Copy_AndItsStub_AreAsVisibleAsTheLeastVisibleProperty(string parameters, MethodAttributes accessibility) => Inspect(
+        $"public struct S({parameters})\nfunc Main() {{ }}",
+        reader => Assert.Equal(
+            [("Copy", accessibility), ("Copy$default", accessibility)],
+            FindType(reader, "S").GetMethods().Select(reader.GetMethodDefinition)
+                .Select(method => (Name: reader.GetString(method.Name), method.Attributes & MethodAttributes.MemberAccessMask))
+                .Where(static method => method.Name.StartsWith("Copy", StringComparison.Ordinal))));
+
     [Fact]
     public void MembersOfAStructOfASilkLibrary_RunOnTheVariableItself_WithoutACopy()
     {

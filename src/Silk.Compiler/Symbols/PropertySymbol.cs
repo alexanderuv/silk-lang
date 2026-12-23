@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Symbols;
@@ -7,8 +8,8 @@ namespace Silk.Compiler.Symbols;
 /// <summary>
 /// A property that the program declares: a parameter of the primary constructor of a type, one in the
 /// body of a type, or one at the top level (rule 4.22.7), which is static. Code uses it through its
-/// accessors, except code inside a struct, which uses the backing field of one that the constructor
-/// declares (rule 4.4.2.2).
+/// accessors, except code inside a struct, which uses the backing field of one without custom accessors
+/// (rule 4.4.2.2).
 /// </summary>
 internal sealed class PropertySymbol : ValueMemberSymbol
 {
@@ -130,6 +131,15 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public Visibility SetterVisibility { get; }
 
     /// <summary>
+    /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
+    /// or one that is marked <c>mutating</c> (rule 4.22.2). No setter of a class is one.
+    /// </summary>
+    public bool HasMutatingSetter
+        => HasSetter
+            && DeclaringType is StructSymbol
+            && (Declaration?.Accessors?.Setter is not { Body: not null } setter || setter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Mutating));
+
+    /// <summary>
     /// Gets whether the program writes the body of an accessor, which may do more than use the backing field.
     /// </summary>
     public bool HasCustomAccessor => Declaration?.Accessors is { Getter.Body: not null } or { Setter.Body: not null };
@@ -179,8 +189,8 @@ internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bo
 
 /// <summary>
 /// The private field that holds the value of a <see cref="PropertySymbol"/>. The accessors that the
-/// program writes use it as <c>field</c>. Code in the body of a struct uses the properties of the
-/// constructor through it, so that a struct in one is used in place.
+/// program writes use it as <c>field</c>. Code in the body of a struct uses the properties without
+/// custom accessors through it, so that a struct in one is used in place.
 /// </summary>
 /// <param name="property">The property.</param>
 internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberSymbol, IFieldSymbol
@@ -245,5 +255,5 @@ internal sealed class AccessorSymbol(
     public override Visibility Visibility => this == Property.Setter ? Property.SetterVisibility : Property.Visibility;
 
     /// <inheritdoc/>
-    public override bool IsMutating => this == Property.Setter && Property.DeclaringType is StructSymbol;
+    public override bool IsMutating => Property.HasMutatingSetter && this == Property.Setter;
 }

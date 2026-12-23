@@ -264,13 +264,14 @@ internal sealed partial class Binder
             scope.TryDeclareValue(property);
         }
 
-        // Without any constructor, a type has one without parameters (rule 4.4.10). Those that a struct declares are not supported yet.
-        if (type is StructSymbol || declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
+        // Without any constructor, a type has one without parameters (rule 4.4.10).
+        if (declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
         {
             type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
             CheckShownTypes(type.Constructors[0], modifiers: [], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
         }
 
+        (type as StructSymbol)?.DefineCopy();
         foreach (var baseType in declaration.DelegationSpecifiers)
         {
             if (type is ClassSymbol)
@@ -660,11 +661,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
-    /// its backing field in the body of the struct that declares it, on any value of the struct,
-    /// and elsewhere the property itself, whose accessors are called (rule 4.4.2.2).
+    /// its backing field in the body of the struct that declares it, on any value of the struct, if
+    /// it has no custom accessor, and otherwise the property itself, whose accessors are called
+    /// (rule 4.4.2.2).
     /// </summary>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BindingContext context)
-        => property.DeclaringType is StructSymbol type && context.EnclosingType == type ? property.BackingField : property;
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false } && context.EnclosingType == type ? property.BackingField : property;
 
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
@@ -769,12 +771,7 @@ internal sealed partial class Binder
         // In a class, 'override' itself is not supported.
         FunctionDeclaration { Name.Value: "Equals" } method when type is StructSymbol && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
-        FunctionDeclaration => null,
-        PropertyDeclaration when type is ClassSymbol => null,
-        PropertyDeclaration => (ModifierTarget.Property, member.Span, "A property in a struct body"),
-        ConstructorDeclaration or InitializerBlock when type is ClassSymbol => null,
-        ConstructorDeclaration => (ModifierTarget.Constructor, member.Span, "An 'init' in a struct"),
-        InitializerBlock => (ModifierTarget.InitializerBlock, member.Span, "An 'init' in a struct"),
+        FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
     };
@@ -819,7 +816,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
-                case (ModifierKind.Const, ModifierTarget.Property) when type is StructSymbol:
+                case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol && ListsTypes(type):
                 // It is the default (rules 4.7 and 4.8).

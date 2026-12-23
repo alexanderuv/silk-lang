@@ -21,23 +21,24 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates <c>ToString</c>, which returns <c>"Point(X=$X, Y=$Y)"</c> (rule 3.12.2). It is
-    /// erroneous, as such a template is, if the type of a property is.
+    /// Creates <c>ToString</c>, which returns <c>"Point(X=$X, Y=$Y)"</c> (rule 3.12.2), with what the
+    /// getters return. It is erroneous, as such a template is, if the type of a property is.
     /// </summary>
     private static BoundFunction CreateToString(StructSymbol type)
     {
         var syntax = type.Declaration;
         List<BoundExpression> parts = [];
         var before = $"{type.Name}(";
-        foreach (var property in type.Properties)
+        PropertySymbol[] properties = [.. type.StoredProperties];
+        foreach (var property in properties)
         {
             parts.Add(Text($"{before}{property.Name}="));
-            parts.Add(Read(property, type));
+            parts.Add(property.Getter.IsGenerated ? Read(property, type) : new BoundCallExpression(syntax, property.Getter, [], receiver: Self(type)));
             before = ", ";
         }
 
-        parts.Add(Text(type.Properties.IsEmpty ? $"{before})" : ")"));
-        BoundExpression text = type.Properties.Any(static property => property.Type == TypeSymbol.Error)
+        parts.Add(Text(properties.Length == 0 ? $"{before})" : ")"));
+        BoundExpression text = properties.Any(static property => property.Type == TypeSymbol.Error)
             ? new BoundErrorExpression(syntax)
             : new BoundStringTemplateExpression(syntax, parts);
         return Create(type.ToStringMethod, syntax, text, defaults: []);
@@ -47,8 +48,8 @@ internal static class GeneratedMethods
 
     /// <summary>
     /// Creates <c>Copy</c> (rule 4.4.8). The fields of a <c>let</c> can be assigned only in a
-    /// constructor, so one that starts from <c>self</c> creates the copy. Without properties, a copy
-    /// is just <c>self</c>.
+    /// constructor, so one that starts from <c>self</c> creates the copy. Without a property to
+    /// replace, a copy is just <c>self</c>.
     /// </summary>
     private static BoundFunction CreateCopy(StructSymbol type)
     {
@@ -61,7 +62,7 @@ internal static class GeneratedMethods
                 syntax, constructor, [copy, .. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))]);
         }
 
-        return Create(method, syntax, copy, [.. type.Properties.Select(property => Read(property, type))]);
+        return Create(method, syntax, copy, [.. type.ReplaceableProperties.Select(property => Read(property, type))]);
     }
 
     private static BoundFunction Create(MethodSymbol method, SyntaxNode syntax, BoundExpression result, IReadOnlyList<BoundExpression> defaults)

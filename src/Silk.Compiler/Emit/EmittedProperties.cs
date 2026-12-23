@@ -97,7 +97,8 @@ internal sealed class EmittedProperties
             var attributes = FieldAttributes.Private;
             if (property.IsStatic)
                 attributes |= FieldAttributes.Static;
-            if (property.BackingField.IsReadOnly)
+            // Every field of a readonly struct is read-only, that of a 'var' included.
+            if (property.BackingField.IsReadOnly || property.DeclaringType is StructSymbol { IsReadOnly: true })
                 attributes |= FieldAttributes.InitOnly;
             field = new EmittedField(property.BackingField.Name, property.Type, attributes);
         }

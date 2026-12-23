@@ -190,6 +190,17 @@ public sealed class CompilationTests
         // The done-when program of V5.
         { "point-and-counter.silk", "1\ntrue\n1\n" },
         {
+            "struct-bodies.silk",
+            """
+            Money(Cents=1250) is 12 euros
+            Money(Cents=2000) true Money(Cents=5)
+            oven: Temperature(Celsius=200)
+            200 is hot
+            Trip(From=12, To=40, Source=text) is 28 long
+
+            """
+        },
+        {
             "struct-conditionals.silk",
             """
             origin
@@ -661,6 +672,27 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/struct-bodies.silk",
+            [
+                $"{Binder.GetterChangesStruct.Id} 4:13: The getter of 'Double' cannot change the struct",
+                $"{Binder.SetterMissingMutating.Id} 7:9: The setter of 'Double' changes the struct; mark it 'mutating'",
+                $"{Binder.ModifierDoesNotApply.Id} 12:9: 'mutating' does not apply to a getter",
+                $"{Binder.UnsupportedConstruct.Id} 13:9: An array property in a struct body is not yet supported by the compiler",
+                $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'Late' must be assigned by an initializer or an 'init' block",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 16:9: 'Report' cannot be used until property 'Late' is assigned",
+                $"{Binder.CannotAssignToSelfInConstruction.Id} 17:9: Cannot assign to 'self' during construction; assign its properties instead",
+                $"{Binder.ConstructorMustDelegate.Id} 19:5: A constructor of 'Meter' must start with 'self.init(...)' because 'Meter' has a primary constructor",
+                $"{Binder.CannotChangeMember.Id} 21:20: Cannot change 'Half' because 'Meter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
+                $"{Binder.StructContainsItself.Id} 24:21: Struct 'Nested' contains itself: Nested -> Nested; use a class for a recursive structure",
+                $"{Binder.MutatingOutsideStruct.Id} 27:9: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 28:5: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 29:5: 'mutating' applies only to struct members",
+                $"{Binder.MutatingOutsideStruct.Id} 30:5: 'mutating' applies only to struct members",
+                $"{Binder.CannotChangeMember.Id} 36:11: Cannot change 'Half' because 'meter' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.InaccessibleMember.Id} 37:11: 'Copy' is private and cannot be used here",
+            ]
+        },
+        {
             "errors/struct-conditionals.silk",
             [
                 $"{Binder.IncompatibleBranchTypes.Id} 5:21: The branches of '? :' have incompatible types 'Point' and 'Size'",
@@ -723,7 +755,6 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 36:17: 'const' does not apply to a constructor parameter",
                 $"{Binder.ModifierDoesNotApply.Id} 36:39: 'public' does not apply to a constructor parameter without 'let' or 'var'",
                 $"{Binder.ModifierDoesNotApply.Id} 37:5: 'final' does not apply to a constructor",
-                $"{Binder.UnsupportedConstruct.Id} 37:5: An 'init' in a struct is not yet supported by the compiler",
                 $"{Binder.ModifierDoesNotApply.Id} 38:5: 'open' does not apply to a subscript",
                 $"{Binder.UnsupportedConstruct.Id} 38:5: A subscript is not yet supported by the compiler",
                 $"{Binder.ProtectedOutsideClass.Id} 39:5: 'protected' applies only to members of a class",
@@ -808,8 +839,8 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:69: An interface on a struct is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:82: An interface on a struct is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 9:5: A property in a struct body is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 10:5: An 'init' in a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:9: An array property in a struct body is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 12:5: An 'operator' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 13:5: An 'infix' method is not yet supported by the compiler",

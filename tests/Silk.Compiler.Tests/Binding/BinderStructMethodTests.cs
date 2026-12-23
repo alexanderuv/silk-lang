@@ -286,10 +286,9 @@ public sealed class BinderStructMethodTests
     }
 
     [Theory]
-    [InlineData("func P(): Int = 1", "let P: Int = 1", 3, 1, "A property in a struct body")]
-    [InlineData("let P: Int = 1", "func P(): Int = 1", 2, 1, "A property in a struct body")]
-    [InlineData("func P(): Int = 1", "func P<T>(x: T) { }", 3, 7, "A generic method")]
-    public void FailedMemberWithTheNameOfAMethod_IsNotReportedAgainAtItsUses(string first, string second, int line, int column, string description)
+    [InlineData("func P(): Int = 1", "func P<T>(x: T) { }", 3)]
+    [InlineData("func P<T>(x: T) { }", "func P(): Int = 1", 2)]
+    public void FailedMemberWithTheNameOfAMethod_IsNotReportedAgainAtItsUses(string first, string second, int line)
         => AssertErrors(
             $$"""
             struct S {
@@ -299,7 +298,7 @@ public sealed class BinderStructMethodTests
             }
             func Main() { S().P; S().P(1) }
             """,
-            $"SILK2015 {line}:{column}: {description} is not yet supported by the compiler");
+            $"SILK2015 {line}:7: A generic method is not yet supported by the compiler");
 
     [Theory]
     [InlineData("ToString(1)")]

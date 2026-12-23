@@ -62,34 +62,55 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
 
     /// <summary>
     /// Gets the generated method that returns a copy with some properties replaced (rule 4.4.8). It has
-    /// a parameter for each of <see cref="DeclaredTypeSymbol.Properties"/>, whose default is the value of the property.
+    /// a parameter for each of <see cref="ReplaceableProperties"/>, whose default is the value of the property.
     /// </summary>
     public MethodSymbol CopyMethod => _copyMethod ?? throw new UnreachableException($"The members of '{Name}' are not defined yet.");
 
     /// <summary>
     /// Gets the constructor that <see cref="CopyMethod"/> calls, which no program can: it takes a value
-    /// to copy and then the new value of each property. It is <see langword="null"/> for a struct
-    /// without properties.
+    /// to copy and then the new value of each of <see cref="ReplaceableProperties"/>. It is
+    /// <see langword="null"/> for a struct without any.
     /// </summary>
     public ConstructorSymbol? CopyConstructor { get; private set; }
 
-    /// <inheritdoc/>
-    public override void DefinePrimaryConstructor(IReadOnlyList<ParameterSymbol> parameters, ImmutableArray<PropertySymbol?> properties)
+    /// <summary>
+    /// Gets the properties that <see cref="CopyMethod"/> can replace: those that the primary
+    /// constructor declares. It copies the others.
+    /// </summary>
+    public IEnumerable<PropertySymbol> ReplaceableProperties => PrimaryConstructor?.Properties.OfType<PropertySymbol>() ?? [];
+
+    /// <summary>
+    /// Gets the properties that make up the value of the struct, which are compared and in its text
+    /// form (rule 4.4.5): those with a backing field.
+    /// </summary>
+    public IEnumerable<PropertySymbol> StoredProperties => Properties.Where(static property => property.HasBackingField);
+
+    /// <summary>
+    /// Gives the struct its <see cref="CopyMethod"/>, once, after the primary constructor if it has one.
+    /// It is as visible as the least visible property that it takes a value for, whose type is at least as
+    /// visible (rule 4.5.3).
+    /// </summary>
+    public void DefineCopy()
     {
-        base.DefinePrimaryConstructor(parameters, properties);
+        PropertySymbol[] properties = [.. ReplaceableProperties];
+        var visibility = properties.Select(static property => property.Visibility).Append(Visibility.Public).Max();
         _copyMethod = new MethodSymbol(
-            this, "Copy", [.. Properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i, hasDefault: true))], this);
+            this,
+            "Copy",
+            [.. properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i, hasDefault: true))],
+            this,
+            visibility: visibility);
         CommonMethods = CommonMethods.Add(_copyMethod);
-        if (Properties.IsEmpty)
+        if (properties.Length == 0)
             return;
 
         CopyConstructor = new ConstructorSymbol(
             this,
             [
                 new ParameterSymbol("source", this, referenceKind: ReferenceKind.In),
-                .. Properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i + 1)),
+                .. properties.Select(static (property, i) => new ParameterSymbol(property.Name, property.Type, i + 1)),
             ],
-            [null, .. Properties]);
+            [null, .. properties]);
     }
 
     /// <inheritdoc/>
@@ -103,10 +124,10 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether no member changes the struct (rule 4.5): it has no <c>var</c> property, whose
-    /// setter would, and no <c>mutating</c> method.
+    /// Gets whether no member changes the struct (rule 4.5): it has no <c>mutating</c> setter,
+    /// generated ones included, and no <c>mutating</c> method.
     /// </summary>
-    public bool IsReadOnly => Properties.All(static property => !property.HasSetter) && Methods.All(static method => !method.IsMutating);
+    public bool IsReadOnly => Properties.All(static property => !property.HasMutatingSetter) && Methods.All(static method => !method.IsMutating);
 
     /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)

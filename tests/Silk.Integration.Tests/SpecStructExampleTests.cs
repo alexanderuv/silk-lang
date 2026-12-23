@@ -3,9 +3,10 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples <c>Point</c>, <c>Counter</c>, <c>Pair</c> and <c>Range</c> in section 4.2 of the
-/// language specification, with calls that show what their comments say. The lines marked
-/// <c>ERROR</c> are in tests of their own. The other examples there need features that come later.
+/// The examples <c>Point</c>, <c>Counter</c>, <c>Money</c>, <c>Pair</c> and <c>Range</c> in section 4.2
+/// of the language specification, and <c>Temperature</c> in section 4.8, with calls that show what their
+/// comments say. The lines marked <c>ERROR</c> are in tests of their own. The other examples there need
+/// features that come later.
 /// </summary>
 public sealed class SpecStructExampleTests
 {
@@ -27,6 +28,46 @@ public sealed class SpecStructExampleTests
         {{Declarations}}
         struct Pair(var A: Counter, let B: Counter)
         """;
+
+    /// <summary>
+    /// "Struct Bodies", with <c>Print</c> in place of <c>Require</c>, which comes later.
+    /// </summary>
+    [Fact]
+    public Task StructBodies() => AssertRunsAsync("""
+        struct Money(let Cents: Long) {
+            init {
+                if Cents < 0 { Print("Cents cannot be negative") }
+            }
+
+            init(euros: Long, cents: Long) {
+                self.init(euros * 100 + cents)
+            }
+
+            var Euros: Long
+                get() = Cents / 100
+        }
+
+        func Main() {
+            Print(Money(2, 50).Euros)
+            Print(Money(-1))
+        }
+        """, "2\nCents cannot be negative\nMoney(Cents=-1)\n");
+
+    [Fact]
+    public Task ComputedPropertyWithAMutatingSetter() => AssertRunsAsync("""
+        struct Temperature(var Celsius: Double) {
+            var Fahrenheit: Double
+                get() = Celsius * 1.8 + 32
+                mutating set(value) { Celsius = (value - 32) / 1.8 }
+        }
+
+        func Main() {
+            var t = Temperature(100)
+            Print(t.Fahrenheit)
+            t.Fahrenheit = 32
+            Print(t)
+        }
+        """, "212\nTemperature(Celsius=0)\n");
 
     [Fact]
     public Task TheMutatingKeyword() => AssertRunsAsync($$"""

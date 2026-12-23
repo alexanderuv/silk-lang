@@ -1386,6 +1386,27 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' must be '{1}' like '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary>A setter without <c>mutating</c> that changes its struct (rule 4.22.2). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor SetterMissingMutating = new(
+            id: "SILK2164",
+            title: "Setter is not 'mutating'",
+            messageFormat: "The setter of '{0}' changes the struct; mark it 'mutating'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A change to the struct in a getter (rule 4.22.2). Argument: the property's name.</summary>
+        public static readonly DiagnosticDescriptor GetterChangesStruct = new(
+            id: "SILK2165",
+            title: "Getter changes the struct",
+            messageFormat: "The getter of '{0}' cannot change the struct",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An assignment of <c>self</c> in an initializer block, a constructor or a property initializer of a struct (rule 4.4.4).</summary>
+        public static readonly DiagnosticDescriptor CannotAssignToSelfInConstruction = new(
+            id: "SILK2166",
+            title: "'self' assigned during construction",
+            messageFormat: "Cannot assign to 'self' during construction; assign its properties instead",
+            severity: DiagnosticSeverity.Error);
+
         /// <summary>A top-level property with a backing field and no initializer (rule 4.22.7). Argument: its name.</summary>
         public static readonly DiagnosticDescriptor TopLevelPropertyWithoutInitializer = new(
             id: "SILK2175",
