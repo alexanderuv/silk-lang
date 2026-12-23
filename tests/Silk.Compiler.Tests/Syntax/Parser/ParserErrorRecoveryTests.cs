@@ -847,6 +847,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("init(\n", "var a: Int,\nlet b: Int", "\n) { }")]
     [InlineData("init(", "private var a: Int", ") { }")]
     [InlineData("init(x: Int, ", "var a: Int = F(1)", ") { }")]
+    [InlineData("init(", "private a: Int", ") { }")]
     [InlineData("func M(", "let a: Int", "): Int = a")]
     [InlineData("func M(\n", "let a: Int", "\n): Int {\n    return a\n}")]
     [InlineData("func M(vararg ", "let a: Int", ") { }")]
@@ -881,6 +882,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func M(", "SILK1007", "Expected parameter name", "var")]
     [InlineData("func M(a: Int", "SILK1001", "Expected ')', got 'var'", "var")]
     [InlineData("func M(a Int { }", "SILK1012", "Expected ':' after parameter name", "Int")]
+    [InlineData("func M(a Int { F(1)) }", "SILK1012", "Expected ':' after parameter name", "Int")]
     public void ParameterListThatNeverCloses_LeavesTheMembersAfterIt(string member, string id, string message, string at)
     {
         var unit = ParseWithOneError($"class C {{\n{member}\nvar P: Int = 1\nfunc F() {{ }}\n}}", id, message, at);
@@ -889,6 +891,37 @@ public sealed class ParserErrorRecoveryTests
             abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
             next => Assert.IsType<PropertyDeclaration>(next),
             last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Theory]
+    [InlineData("var A: Int = F(5", "SILK1001", "Expected ')', got 'var'", "var B")]
+    [InlineData("func A(x: Int { }", "SILK1001", "Expected ')', got '{'", "{ }")]
+    [InlineData("func A(", "SILK1007", "Expected parameter name", "var B")]
+    public void ParameterOrArgumentListThatNeverCloses_IsNotClosedByAStrayInALaterMember(string member, string id, string message, string at)
+    {
+        var source = $"class C {{\n{member}\nvar B: Int = 0\nfunc G(): Int = F(2))\nvar D: Int = 0\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, parser.Diagnostics.Count());
+        var first = parser.Diagnostics.First();
+        Assert.Equal((id, message), (first.Descriptor.Id, first.Message));
+        Assert.Equal(source.IndexOf(at, StringComparison.Ordinal), first.Span.Start);
+        Assert.Equal(source.IndexOf("))", StringComparison.Ordinal) + 1, parser.Diagnostics.Last().Span.Start);
+        var names = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members
+            .OfType<PropertyDeclaration>().Select(static property => property.Name.Value);
+        Assert.Equal(["B", "D"], names);
+    }
+
+    [Fact]
+    public void MemberOnTheLineOfAnUnclosedParameterList_IsKept()
+    {
+        var unit = ParseWithOneError("class C { func F(a: Int { } func G() { } }", "SILK1001", "Expected ')', got '{'", "{", 24);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.IsType<ErrorNode>(abandoned),
+            next => Assert.IsType<FunctionDeclaration>(next));
     }
 
     [Theory]
