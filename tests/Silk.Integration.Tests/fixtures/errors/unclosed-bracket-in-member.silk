@@ -1,0 +1,14 @@
+func ( { }
+
+class A {
+    foo(
+    let P: Int = "q"
+    func (x: Int { }
+    let Q: Int = "r"
+    let [ : Int
+    let R: Int = "s"
+}
+
+func Main() {
+    Print(A().P + A().Q + A().R)
+}

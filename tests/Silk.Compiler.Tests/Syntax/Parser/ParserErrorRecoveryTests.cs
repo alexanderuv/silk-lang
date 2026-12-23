@@ -726,6 +726,74 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal([typeof(ErrorNode), .. after], type.Members.Select(static member => member.GetType()));
     }
 
+    [Theory]
+    [InlineData("foo(", "SILK1014", "Expected member declaration", "foo(")]
+    [InlineData("foo[1, (2", "SILK1014", "Expected member declaration", "foo[1, (2")]
+    [InlineData("foo(1, [2)", "SILK1014", "Expected member declaration", "foo(1, [2)")]
+    [InlineData("foo((1)", "SILK1014", "Expected member declaration", "foo((1)")]
+    [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("func (x: Int { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("func (x: Int {\n    let y = 1\n}", "SILK1007", "Expected function name", "(")]
+    [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
+    [InlineData("let ( : Int = 1", "SILK1007", "Expected property name", "(")]
+    public void BracketThatNeverCloses_InAFailedMember_LeavesTheMembersAfterIt(string member, string id, string message, string at)
+    {
+        var source = $"class C {{\n{member}\nlet P: Int = G(1)\nprivate func F() {{ }}\n}}\nfunc G() {{ }}";
+
+        var unit = ParseWithOneError(source, id, message, at);
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Collection(Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members,
+            abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Theory]
+    [InlineData("foo(", "SILK1002", "Unexpected 'foo'", "foo(")]
+    [InlineData("func ( { }", "SILK1007", "Expected function name", "(")]
+    [InlineData("let [ : Int", "SILK1007", "Expected property name", "[")]
+    public void BracketThatNeverCloses_InAFailedDeclaration_LeavesTheDeclarationsAfterIt(string declaration, string id, string message, string at)
+    {
+        var unit = ParseWithOneError($"{declaration}\nlet z = G(1)\nfunc Main() {{ }}", id, message, at);
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next),
+            last => Assert.IsType<FunctionDeclaration>(last));
+    }
+
+    [Theory]
+    [InlineData("foo(\nfunc F() { G(1)) }\nfunc Main() { }")]
+    [InlineData("class C {\nfoo(\nfunc F() { G(1)) }\n}\nfunc Main() { }")]
+    public void StrayCloserInALaterBody_ClosesNoBracketBeforeIt(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [source.IndexOf("foo", StringComparison.Ordinal), source.IndexOf("))", StringComparison.Ordinal) + 1],
+            parser.Diagnostics.Select(static d => d.Span.Start));
+        var siblings = unit.Declarations[0] is ClassDeclaration type ? type.Members : unit.Declarations;
+        Assert.IsType<ErrorNode>(siblings[0]);
+        Assert.IsType<FunctionDeclaration>(siblings[1]);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+    }
+
+    [Theory]
+    [InlineData("foo(\nlet x: Int,\nfunc F() { }\n)", "SILK1014", "Expected member declaration", "foo(\nlet x: Int,\nfunc F() { }\n)")]
+    [InlineData("foo([\nlet x: Int\n)", "SILK1014", "Expected member declaration", "foo([\nlet x: Int\n)")]
+    [InlineData("func (\nvar x: Int\n) { }", "SILK1007", "Expected function name", "(")]
+    public void BracketThatCloses_InAFailedMember_IsSkippedWhole(string member, string id, string message, string at)
+    {
+        var unit = ParseWithOneError($"class C {{\n{member}\nlet P: Int = 1\n}}", id, message, at);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            abandoned => Assert.Equal(new TextSpan("class C {\n".Length, member.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
+    }
+
     // ========== T191: Namespace/Import Directive Tests ==========
 
     [Fact]
