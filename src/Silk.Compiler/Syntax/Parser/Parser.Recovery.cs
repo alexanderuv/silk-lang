@@ -175,9 +175,8 @@ internal sealed partial class Parser
     /// declaration. An <c>init</c> or a <c>subscript</c> starts one only in a type.
     /// </summary>
     private static bool StartsNoDeclaration(ImmutableArray<Token> skipped, RecoveryScope scope)
-        => AbandonedDeclaration.From(skipped) is null
-            || (scope != RecoveryScope.TypeMember
-                && skipped.First(static token => !IsModifier(token.Kind)).Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword);
+        => AbandonedDeclaration.From(skipped) is not { Keyword: var keyword }
+            || (scope != RecoveryScope.TypeMember && keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword);
 
     /// <summary>
     /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of

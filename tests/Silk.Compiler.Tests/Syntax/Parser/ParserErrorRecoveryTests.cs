@@ -1025,14 +1025,13 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("let ", "var X: Int = 1", "Expected property name")]
-    [InlineData("let ", "private var X: Int = 1", "Expected property name")]
-    [InlineData("func foo ", "func X() { let y = }", "Expected '(', got 'func'")]
-    [InlineData("let A: ", "class X { func F( }", "Expected type, got 'class'")]
-    [InlineData("func F(", "func X() { }", "Expected parameter name")]
-    public void DeclarationAtTheErrorOnTheLineOfABrokenOne_IsAbandonedToo_AndDeclaresItsName(string broken, string declaration, string message)
+    [InlineData("let ", "var X: Int = 1", "SILK1007", "Expected property name")]
+    [InlineData("let ", "private var X: Int = 1", "SILK1007", "Expected property name")]
+    [InlineData("func foo ", "func X() { let y = }", "SILK1001", "Expected '(', got 'func'")]
+    [InlineData("let A: ", "class X { func F( }", "SILK1003", "Expected type, got 'class'")]
+    [InlineData("func F(", "func X() { }", "SILK1007", "Expected parameter name")]
+    public void DeclarationAtTheErrorOnTheLineOfABrokenOne_IsAbandonedToo_AndDeclaresItsName(string broken, string declaration, string id, string message)
     {
-        var id = message.StartsWith("Expected type", StringComparison.Ordinal) ? "SILK1003" : message.EndsWith("name", StringComparison.Ordinal) ? "SILK1007" : "SILK1001";
         var at = declaration.Split(' ')[0];
 
         var topLevel = ParseWithOneError($"{broken}{declaration}\nvar P: Int = 1", id, message, at, broken.Length);

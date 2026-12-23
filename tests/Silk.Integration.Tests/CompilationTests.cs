@@ -1044,6 +1044,8 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedName.Id} 20:5: Expected property name",
                 $"{Parser.ExpectedName.Id} 21:8: Expected parameter name",
                 $"{Binder.TypeMismatch.Id} 26:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 30:10: Expected function name",
+                $"{Parser.ExpectedToken.Id} 31:14: Expected '(', got 'subscript'",
             ]
         },
         // Tokens that start no member are reported once, over the whole run.

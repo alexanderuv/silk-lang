@@ -25,3 +25,9 @@ func Main() {
     Print(t.class + t.G(1, 2) + F(1, 2) + X)
     let q: Int = "q"
 }
+class U {
+    let A: Int
+    func init(a: Int) { A = a }
+    func foo subscript(i: Int): Int { return i }
+}
+func UseU(): Int = U(1).A + U(2)[0]

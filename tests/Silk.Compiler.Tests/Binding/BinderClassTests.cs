@@ -1,4 +1,5 @@
 using Silk.Compiler.Binding;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
@@ -464,12 +465,31 @@ public sealed class BinderClassTests
     [InlineData("func init(a: Int) { A = a }", "C(1).A")]
     [InlineData("public func init(a: Int) { A = a }", "C(1).A")]
     [InlineData("let init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("func init { A = 1 }", "C().A")]
+    [InlineData("func init", "C(1).A")]
+    [InlineData("init: Int) { A = 1 }", "C(1).A")]
+    [InlineData("func foo init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("func F(init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let B = init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let B: private init(a: Int) { A = a }", "C(1).A")]
     [InlineData("init() { A = 1 }\nfunc subscript(i: Int): Int { return 1 }", "C()[0]")]
-    public void FuncBeforeInitOrSubscript_MayStillDeclareIt(string member, string use)
+    [InlineData("init() { A = 1 }\nfunc subscript<T>(i: T): Int { return 1 }", "C()[0]")]
+    [InlineData("init() { A = 1 }\nfunc foo subscript(i: Int): Int { return 1 }", "C()[0]")]
+    public void InitOrSubscriptInABrokenMember_MayStillDeclareOne(string member, string use)
     {
         AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
         AssertOnlySyntaxErrors($"struct C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
     }
+
+    [Theory]
+    [InlineData("func F(init: Int) { }")]
+    [InlineData("let init = 1")]
+    [InlineData("func F( { self.init(1) }")]
+    [InlineData("let B Int = 1 { init(a: Int) { } }")]
+    public void InitThatDeclaresNoConstructor_LeavesTheUnassignedPropertyReported(string member)
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.PropertyNotInitialized,
+            Assert.Single(AnalyzeWithSyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ }}").Diagnostics).Descriptor);
 
     [Fact]
     public void DeclarationAtTheErrorOfABrokenOne_StillDeclaresItsName()

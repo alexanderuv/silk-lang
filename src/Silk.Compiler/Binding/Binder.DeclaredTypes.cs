@@ -740,10 +740,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> declares a subscript, which has been reported.
+    /// Gets whether <paramref name="type"/> declares a subscript, or may declare one that the parser
+    /// abandoned. It has been reported.
     /// </summary>
     private static bool DeclaresSubscript(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration or ErrorNode { Declaration: { Keyword: TokenKind.SubscriptKeyword } });
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a class or struct of the program that declares an
