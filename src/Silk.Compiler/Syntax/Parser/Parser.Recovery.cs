@@ -429,15 +429,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token is an <c>init</c> right after the <c>:</c>, on its line, that the
-    /// constructor started at token <paramref name="start"/> was abandoned at, as in
-    /// <c>init(s: String): init(1) { }</c>. It belongs to that constructor, which was meant to delegate.
+    /// Whether the current token is an <c>init</c> right after a <c>:</c> on its line, in the abandoned
+    /// member that started with an <c>init</c> at token <paramref name="start"/>, as in
+    /// <c>init(s: String): init(1) { }</c>. It belongs to that member, which was meant to delegate.
     /// </summary>
     private bool IsAtHeaderDelegation(int start)
         => Check(TokenKind.InitKeyword)
             && !IsAtStartOfLine()
-            && Peek(-1) is { Kind: TokenKind.Colon } colon
-            && colon.Span.Start == _lastErrorStart
+            && Peek(-1).Kind == TokenKind.Colon
             && _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind))].Kind == TokenKind.InitKeyword;
 
     /// <summary>
