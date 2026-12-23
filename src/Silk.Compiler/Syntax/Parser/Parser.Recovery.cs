@@ -132,15 +132,19 @@ internal sealed partial class Parser
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
     /// An error node that starts no declaration, on the line that a class or struct without a body ends on,
     /// continues that type's header and abandons the type, unless it starts with a <c>;</c> or <c>}</c>.
+    /// One on the line that a property's last accessor ends on abandons the property, whatever it starts
+    /// with, because the property's other accessor may be in it.
     /// </summary>
     private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node)
     {
-        if (node is ErrorNode { Declaration: null, SkippedTokens: [{ Kind: not (TokenKind.Semicolon or TokenKind.CloseBrace) }, ..] skipped } error
-            && declarations is [.., ClassOrStructDeclaration { OpenBrace: null } type]
-            && _tokens[_position - skipped.Length - 1].Span.End == type.Span.End
+        if (node is ErrorNode { Declaration: null, SkippedTokens: [var first, ..] skipped } error
+            && declarations is [.., var previous]
+            && (previous is PropertyDeclaration { Accessors: not null }
+                || (previous is ClassOrStructDeclaration { OpenBrace: null } && first.Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)))
+            && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
             && !IsAtStartOfLine(-skipped.Length))
         {
-            var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == type.Span.Start);
+            var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == previous.Span.Start);
             declarations.RemoveAt(declarations.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
@@ -163,31 +167,23 @@ internal sealed partial class Parser
     /// <summary>
     /// Skips from the current token to the end of the construct that started at token
     /// <paramref name="start"/>. Brackets, strings and interpolations opened while skipping
-    /// are skipped whole, and so are the strings and interpolations the construct opened
-    /// before its error, the brackets a statement did, and the parentheses of a primary
-    /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
-    /// (<see cref="IsConstructorUnclosed"/>); a closer that nothing open awaits is skipped as a
-    /// stray. Outside them, skipping stops at the <paramref name="scope"/>'s recovery point,
-    /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
-    /// opened while skipping that never closes hides no recovery point that starts a line after
-    /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
+    /// are skipped whole, and so are those the construct opened before its error; a closer that
+    /// nothing open awaits is skipped as a stray. Outside them, skipping stops at the
+    /// <paramref name="scope"/>'s recovery point, never at the construct's first token. In a member
+    /// or declaration, a <c>(</c> or <c>[</c> that never closes hides no recovery point that starts
+    /// a line after its error, outside any braces and strings, except that the parentheses of a
+    /// primary constructor (<see cref="IsInConstructor"/>) have a rule of their own
+    /// (<see cref="IsConstructorUnclosed"/>). Skipping also stops before a <c>}</c> that closes the
     /// enclosing block or type body, or the end of the interpolation the construct is in. A
     /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
     private void SkipAbandoned(int start, RecoveryScope scope)
     {
         var awaited = new AwaitedClosers();
-        var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
         for (var i = start; i < _position; i++)
-        {
-            var consumed = _tokens[i].Kind;
-            if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
-                    or TokenKind.StringStart or TokenKind.StringEnd
-                    or TokenKind.InterpolationStart or TokenKind.InterpolationEnd)
-                awaited.Track(consumed);
-        }
+            awaited.Track(_tokens[i].Kind);
 
-        var inConstructor = openConstructor is not null;
+        var inConstructor = scope != RecoveryScope.Statement && IsInConstructor(start);
         var bodyOpened = scope != RecoveryScope.Statement && !inConstructor && awaited.Contains(TokenKind.CloseBrace);
 
         // The first recovery point inside brackets that have not closed yet, and how many are open
@@ -232,33 +228,32 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The index of the <c>(</c> of the primary constructor that the class or struct started at
-    /// token <paramref name="start"/> was abandoned in, or <see langword="null"/> when it was
-    /// abandoned elsewhere.
+    /// Whether the construct started at token <paramref name="start"/> is a class or struct that was
+    /// abandoned in the parentheses of its primary constructor.
     /// </summary>
-    private int? FindOpenConstructor(int start)
+    private bool IsInConstructor(int start)
     {
         var keyword = start;
         while (keyword < _position && IsModifier(_tokens[keyword].Kind))
             keyword++;
         if (keyword == _position || _tokens[keyword].Kind is not (TokenKind.ClassKeyword or TokenKind.StructKeyword))
-            return null;
+            return false;
 
         // Before it, a header has only a name and type parameters.
         var open = _tokens.FindIndex(keyword, _position - keyword, static token =>
             token.Kind is TokenKind.OpenParen or TokenKind.Colon or TokenKind.WhereKeyword or TokenKind.OpenBrace);
         if (open < 0 || _tokens[open].Kind != TokenKind.OpenParen)
-            return null;
+            return false;
 
         var awaited = new AwaitedClosers();
         for (var i = open; i < _position; i++)
         {
             awaited.Track(_tokens[i].Kind);
             if (awaited.Count == 0)
-                return null;
+                return false;
         }
 
-        return open;
+        return true;
     }
 
     /// <summary>

@@ -989,6 +989,22 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 23:18: The type 'Kept' has no member named 'F'",
             ]
         },
+        // Text after an accessor breaks its property, and a 'let' or 'var' on a parameter declares none. The members after them are bound.
+        {
+            "errors/broken-accessor-or-parameter.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:19: Expected member declaration",
+                $"{Parser.ExpectedName.Id} 5:10: Expected parameter name",
+                $"{Parser.ExpectedName.Id} 7:12: Expected parameter name",
+                $"{Binder.TypeMismatch.Id} 8:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 13:22: Expected member declaration",
+                $"{Parser.ExpectedName.Id} 16:13: Expected parameter name",
+                $"{Binder.TypeMismatch.Id} 18:22: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 22:15: Unexpected '5'",
+                $"{Parser.ExpectedName.Id} 24:8: Expected parameter name",
+                $"{Binder.UnknownMember.Id} 34:11: The type 'Int' has no member named 'Missing'",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.
