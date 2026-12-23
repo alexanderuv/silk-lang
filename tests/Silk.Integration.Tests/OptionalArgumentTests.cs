@@ -106,6 +106,41 @@ public sealed class OptionalArgumentTests
         """, "Main 3\nMain 6\n8\nMain 3\nWhere 1\n13\nunknown\n14 Int32 Main 14 14 14\n", WithLibrary);
 
     [Fact]
+    public Task CallerMemberName_InAProperty_IsItsName() => AssertRunsAsync("""
+        class C(let D: String = CallerInfo.Where()) {
+            var X: String
+                get() = CallerInfo.Where()
+                set(value) { Print("${CallerInfo.Where()} = $value") }
+            let Y: String = CallerInfo.Where()
+            let Inferred = CallerInfo.Where()
+            let Nested: String = CallerInfo.Where(CallerInfo.Where())
+            init { Print(CallerInfo.Where()) }
+            init(n: Int) {
+                self.init(CallerInfo.Where())
+                Print(CallerInfo.Where())
+            }
+        }
+        struct S(let N: Int) {
+            let Y: String = CallerInfo.Where()
+            var X: String
+                get() = CallerInfo.Where()
+        }
+        var T: String
+            get() = CallerInfo.Where()
+            set(value) { Print("${CallerInfo.Where()} = $value") }
+        let U = CallerInfo.Where()
+        func Main() {
+            let c = C(1)
+            c.X = "v"
+            T = "w"
+            Print("${C().D}, ${c.D}, ${c.X}, ${c.Y}, ${c.Inferred}, ${c.Nested}")
+            Print("${S(1).Y}, ${S(1).X}, $T, $U")
+        }
+        """,
+        ".ctor 8\n.ctor 11\nX 4 = v\nT 21 = w\n.ctor 8\n.ctor 1, .ctor 10, X 3, Y 5, Inferred 6, Nested 7 7\nY 15, X 17, T 20, U 22\n",
+        WithLibrary);
+
+    [Fact]
     public Task CallerArgumentExpression_IsTheTextOfTheArgument() => AssertBodyRunsAsync("""
         Print(CallerInfo.Text(1 + 2))
         Print(CallerInfo.Text(other: (  3), value: ((4  +

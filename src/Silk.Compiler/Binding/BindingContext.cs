@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
@@ -41,10 +42,22 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public string? PlaceWithoutReturn { get; private init; }
 
     /// <summary>
-    /// Gets the top-level property whose initializer this position is inside, or <see langword="null"/>
-    /// anywhere else. The code there cannot name a property that is initialized later (rule 4.22.7).
+    /// Gets the property whose initializer this position is inside, or <see langword="null"/> anywhere
+    /// else. The code in one at the top level cannot name a property that is initialized later (rule 4.22.7).
     /// </summary>
     public PropertySymbol? InitializerOf { get; private init; }
+
+    /// <summary>
+    /// Gets the name of the member that this position is inside, as <c>[CallerMemberName]</c> gives it
+    /// (rule 10.4.4): that of the property in an accessor or an initializer, and <c>.ctor</c> in the
+    /// rest of a constructor, which an initializer block is part of.
+    /// </summary>
+    public string MemberName => InitializerOf?.Name ?? Function switch
+    {
+        AccessorSymbol accessor => accessor.Property.Name,
+        ConstructorSymbol => MetadataMethod.ConstructorName,
+        _ => Function.Name,
+    };
 
     /// <summary>
     /// Gets the <c>self.init(...)</c> that the constructor whose body is bound starts with, or
@@ -110,8 +123,9 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="type">The type.</param>
     /// <param name="scope">The scope it is bound in, holding the constructor parameters that it sees.</param>
     /// <param name="place">What it is, as a message names it.</param>
-    public static BindingContext ForInitializer(DeclaredTypeSymbol type, FunctionScope scope, string place)
-        => new(scope, type.Constructors[0], ImmutableStack<LoopTarget>.Empty) { PlaceWithoutReturn = place };
+    /// <param name="property">The property that is initialized, or <see langword="null"/> for an initializer block.</param>
+    public static BindingContext ForInitializer(DeclaredTypeSymbol type, FunctionScope scope, string place, PropertySymbol? property)
+        => new(scope, type.Constructors[0], ImmutableStack<LoopTarget>.Empty) { InitializerOf = property, PlaceWithoutReturn = place };
 
     /// <summary>
     /// Creates the context of the initializer of <paramref name="property"/>, one at the top level. It
