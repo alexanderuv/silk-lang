@@ -235,7 +235,7 @@ public sealed class BinderStructTests
         => AssertErrors(
             "mutating struct S(mutating var X: Int)\nfunc Main() { }",
             "SILK2061 1:1: 'mutating' applies only to struct members",
-            "SILK2061 1:19: 'mutating' applies only to struct members");
+            "SILK2109 1:19: 'mutating' does not apply to a constructor parameter");
 
     [Fact]
     public void ErroneousParameter_IsReportedOnlyWhereItIsDeclared()
