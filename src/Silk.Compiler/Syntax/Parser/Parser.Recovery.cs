@@ -439,17 +439,14 @@ internal sealed partial class Parser
         var init = OffsetPastModifiers();
         if (Peek(init).Kind != TokenKind.InitKeyword
             || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || IsAtStartOfLine())
+            || IsAtStartOfLine()
+            || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
             return false;
-
-        for (var offset = init; Peek(offset).Span.Start > _lastErrorStart; offset--)
-        {
-            if (IsAtStartOfLine(offset))
-                return false;
-        }
 
         return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
             == TokenKind.InitKeyword;
+
+        int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
     }
 
     /// <summary>
