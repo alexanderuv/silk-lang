@@ -976,6 +976,33 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
+    public void MemberOnTheLineOfTheCloseBraceOfABrokenOne_IsKept()
+    {
+        var unit = ParseWithOneError(
+            "class C {\n    func F() Print(1) } let X: Int = 1\n    func G() { }\n}", "SILK1014", "Expected member declaration", "Print(1)");
+
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(PropertyDeclaration), typeof(FunctionDeclaration)],
+            MembersOf(Assert.Single(unit.Declarations)).Select(static member => member.GetType()));
+    }
+
+    [Fact]
+    public void TextOnTheLineAfterTheCloseBraceOfABrokenMember_IsAnErrorOfItsOwn()
+    {
+        const string source = "class C {\n    func F() Print(1) }\n    bar baz\n    func G() { }\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [source.IndexOf("Print", StringComparison.Ordinal), source.IndexOf("bar", StringComparison.Ordinal)],
+            parser.Diagnostics.Select(static diagnostic => diagnostic.Span.Start));
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(ErrorNode), typeof(FunctionDeclaration)],
+            MembersOf(Assert.Single(unit.Declarations)).Select(static member => member.GetType()));
+    }
+
+    [Fact]
     public void ExtraCloseBraceBeforeAType_IsNotCountedInTheType()
     {
         const string type = "class C {\nlet X: Int =\n}";

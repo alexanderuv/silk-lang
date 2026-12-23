@@ -182,7 +182,8 @@ internal sealed partial class Parser
     /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
     /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
     /// they belong to statements. Text after the <c>}</c> on its line that starts no member belongs to the same
-    /// broken member, and so does an accessor after that of a property, which may lack its <c>{</c> too.
+    /// broken member, with what follows it up to the next member. So does an accessor after that of a
+    /// property, which may lack its <c>{</c> too.
     /// </summary>
     private ErrorNode TakeCloseBraces(ErrorNode member, int start, int? typeIndentation)
     {
@@ -202,7 +203,7 @@ internal sealed partial class Parser
         {
             _memberCloseBraces.Add(_position);
             Advance();
-            if ((!IsAtStartOfLine() && !IsAtBodyEnd && !IsAtMemberStart())
+            if ((!IsAtStartOfLine() && !IsAtMemberStart())
                 || (declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor()))
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
