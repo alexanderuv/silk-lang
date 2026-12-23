@@ -879,7 +879,7 @@ internal sealed partial class Binder
         if (syntax.Expression is ErrorExpression error)
         {
             var abandoned = new BoundErrorExpression(error, BoundErrorKind.AbandonedStatement);
-            return DeclareAbandoned(context.Scope, error.Declaration) is { } variable
+            return DeclareAbandoned(context.Scope, error.Declaration, context.Function) is { } variable
                 ? new BoundVariableDeclaration(syntax, variable, abandoned)
                 : new BoundExpressionStatement(syntax, abandoned);
         }
@@ -894,13 +894,20 @@ internal sealed partial class Binder
     /// keeps its declaration, and the abandoned one declares nothing. The name of a type is declared
     /// earlier, with those of the other types.
     /// </summary>
+    /// <param name="scope">The scope.</param>
+    /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
+    /// <param name="function">
+    /// The function that the construct is in, or <see langword="null"/> at the top level. In an accessor,
+    /// <c>field</c> cannot be declared, so an assignment to it is not one to a <c>let</c>.
+    /// </param>
     /// <returns>The declared symbol, or <see langword="null"/> when nothing was declared.</returns>
-    private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned)
+    private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned, FunctionSymbol? function = null)
     {
         if (abandoned is not { IsType: false, NameText: { } name } declaration)
             return null;
 
-        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable);
+        var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
+        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
         return scope.TryDeclareValue(variable) ? variable : null;
     }
 

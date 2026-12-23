@@ -142,6 +142,150 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, diagnostic.Descriptor);
     }
 
+    [Theory]
+    [InlineData("func Total: Int = 1", "Total = 2")]
+    [InlineData("func Total: Int = 1", "Total += 2")]
+    [InlineData("func Total: Int = 1", "Total++")]
+    [InlineData("func Total: Int = 1", "let n: Int = --Total")]
+    [InlineData("", "func total: Int = 1\ntotal = 2")]
+    public void AssignmentToTheNameOfAnAbandonedFunction_AddsNoDiagnostic(string declaration, string body)
+    {
+        // It may have been meant as a 'var'.
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{\n{body}\n)\n}}");
+        AssertOnlySyntaxErrors($"{declaration}\nclass A {{\ninit {{\n{body}\n)\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("let Total: Int { get { n = 1 } }")]
+    [InlineData("let Total(n: Int = 1)")]
+    public void AbandonedLetWithAnEqualsSignInBracketsOnly_HasNoValue(string declaration)
+        => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
+
+    [Theory]
+    [InlineData("let Total Int = (1)")]
+    [InlineData("let Total: Int) = 1")]
+    public void AbandonedTopLevelLetWithAValue_CannotBeAssigned(string declaration)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ Total = 2 }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(diagnostics).Descriptor);
+    }
+
+    // ---- An abandoned declaration named 'field' ----
+
+    [Theory]
+    [InlineData("let field x = 1")]
+    [InlineData("var field x = 1")]
+    [InlineData("func field x() { }")]
+    [InlineData("func field: Int = 1")]
+    [InlineData("let field: = 1")]
+    public void FieldInAnAccessor_IsTheBackingField_BesideAnAbandonedDeclarationOfThatName(string abandoned)
+    {
+        const string Valid = "var X: Int = 1 get() = field set(v) { field = v }";
+        const string Invalid = "var X: Int = 1 set(v) { field = \"a\" }";
+        AssertOnlySyntaxErrors($"{abandoned}\nclass A {{ {Valid} }}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{abandoned}\n{Valid}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"class A {{\n{abandoned}\n{Valid}\n}}\nfunc Main() {{ }}");
+
+        // It has the type of the property, not that of the abandoned declaration.
+        AssertTypeMismatch($"{abandoned}\nclass A {{ {Invalid} }}\nfunc Main() {{ }}");
+        AssertTypeMismatch($"class A {{\n{abandoned}\n{Invalid}\n}}\nfunc Main() {{ }}");
+
+        static void AssertTypeMismatch(string source)
+            => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let field = )\nfield = v")]
+    [InlineData("let field = )\nif true { field = v }")]
+    [InlineData("func field( { }\nfield = \"a\"")]
+    public void AbandonedLocalNamedFieldInAnAccessor_CanBeAssigned(string body)
+    {
+        // Nothing can have the name there, as for a local that is not broken.
+        AssertOnlySyntaxErrors($"class A {{\nvar X: Int = 1 set(v) {{\n{body}\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("let field = )")]
+    [InlineData("for field in ) { }")]
+    [InlineData("let y = other.field )")]
+    [InlineData("return field + )")]
+    public void FieldOnlyInAnAbandonedStatement_LeavesUnknownWhetherThePropertyIsStored(string statement)
+        => AssertOnlySyntaxErrors($$"""
+            class A(let other: B) {
+                var X: Int get() {
+                    {{statement}}
+                    return 1
+                }
+            }
+            class B(let field: Int)
+            var Y: Int get() {
+                {{statement}}
+                return 1
+            }
+            func Main() { }
+            """);
+
+    [Fact]
+    public void FieldInAnAbandonedStatement_LeavesAStoredPropertyToBeAssigned()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class A {
+                var X: Int get() {
+                    let y = field )
+                    return field
+                }
+            }
+            func Main() { }
+            """);
+
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, Assert.Single(diagnostics).Descriptor);
+    }
+
+    // ---- An abandoned member with the name of a property ----
+
+    [Theory]
+    [InlineData("func Up( { }")]
+    [InlineData("let Up String = \"a\"")]
+    public void PropertyNamedLikeAnAbandonedMember_NeedsNoAssignment(string abandoned)
+    {
+        // The assignment may mean the abandoned one.
+        foreach (var assignment in new[] { "Up = \"a\"", "self.Up = \"a\"", "Up = \"a\"\nF()\nPrint(Up)", "F()" })
+        {
+            foreach (var keyword in new[] { "class", "struct" })
+            {
+                AssertOnlySyntaxErrors($"{keyword} P {{\nlet Up: String\n{abandoned}\ninit {{\n{assignment}\n}}\nfunc F() {{ }}\n}}\nfunc Main() {{ }}");
+                AssertOnlySyntaxErrors($"{keyword} P {{\n{abandoned}\nvar Up: String\ninit(n: Int) {{\n{assignment}\n}}\nfunc F() {{ }}\n}}\nfunc Main() {{ }}");
+            }
+        }
+    }
+
+    [Fact]
+    public void PropertyBesideAnAbandonedMemberOfAnotherName_MustBeAssigned()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            class P {
+                let Up: String
+                let Down: String
+                func Up( { }
+                init { Up = "a" }
+            }
+            func Main() { }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Same(DiagnosticDescriptors.Binder.PropertyNotInitialized, diagnostic.Descriptor);
+        Assert.Contains("'Down'", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("func F() { N = \"b\" }")]
+    [InlineData("func F() { self.N = \"b\" }")]
+    [InlineData("func F(): Int = N")]
+    [InlineData("init() {\nself.init(\"a\")\nN = \"b\"\n}")]
+    public void UseOfAConstructorPropertyNamedLikeAnAbandonedMember_AddsNoDiagnostic(string member)
+        => AssertOnlySyntaxErrors($"class P(let N: String) {{\nvar N String = \"a\"\n{member}\n}}\nfunc Main() {{ }}");
+
     [Fact]
     public void AbandonedLocalWithANameInScope_DeclaresNothing()
     {

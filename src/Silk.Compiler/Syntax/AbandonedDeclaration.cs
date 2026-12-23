@@ -10,7 +10,10 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 /// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
 /// <param name="Name">The declared name, or <see langword="null"/> when there is none where it is due.</param>
-/// <param name="IsAssignable">Whether an assignment to it may be right: it is a <c>var</c>, or a <c>let</c> with no <c>=</c>.</param>
+/// <param name="IsAssignable">
+/// Whether an assignment to it may be right: it is anything but a <c>let</c> with a <c>=</c> after it. A
+/// <c>func</c> may have been meant as a <c>var</c>.
+/// </param>
 internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, bool IsAssignable)
 {
     /// <summary>
@@ -51,9 +54,34 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         // An extension declares no name: the identifier after it is the type it extends.
         var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
-        var isAssignable = tokens[keyword].Kind == TokenKind.VarKeyword
-            || (tokens[keyword].Kind == TokenKind.LetKeyword && !tokens.Any(static token => token.Kind == TokenKind.Equals));
+        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword || !HasValue(tokens);
         return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="tokens"/>, those of a <c>let</c>, have a <c>=</c> outside any
+    /// parentheses and braces, where it gives a parameter or something in an accessor its value.
+    /// </summary>
+    private static bool HasValue(ImmutableArray<Token> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            switch (token.Kind)
+            {
+                case TokenKind.OpenParen or TokenKind.OpenBrace:
+                    depth++;
+                    break;
+                // One that closes nothing may be what broke the declaration.
+                case TokenKind.CloseParen or TokenKind.CloseBrace when depth > 0:
+                    depth--;
+                    break;
+                case TokenKind.Equals when depth == 0:
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

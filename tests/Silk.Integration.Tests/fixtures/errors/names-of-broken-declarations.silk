@@ -1,0 +1,19 @@
+let field x = 1
+func Total: Int = 1
+class Stored {
+    var Valid: Int = 1 set(v) { field = v }
+    var Invalid: Int = 1 set(v) {
+        field = "a"
+    }
+}
+class Person(let Name: String) {
+    let Up: String
+    let Down: String
+    func Up( { }
+    init { Up = Name }
+}
+func Main() {
+    Total = 2
+    Total++
+    field = 2
+}

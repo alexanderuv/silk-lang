@@ -55,12 +55,14 @@ internal sealed partial class Binder
         ReportDelegationCycles(type, constructors);
         var initializers = BindInitializers(type);
 
-        // An 'init' that the parser abandoned may assign any property of the body.
+        // An 'init' that the parser abandoned may assign any property of the body, and an assignment to the
+        // name of a member that failed may mean the property of that name.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
             .. type.Properties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
+                && !HasFailedMember(type, property.Name)
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);

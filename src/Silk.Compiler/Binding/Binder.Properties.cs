@@ -52,16 +52,18 @@ internal sealed partial class Binder
         var fieldInGetter = FindField(getter);
         var fieldInSetter = FindField(setter);
         var isGetterGenerated = getter?.Body is null;
-        var hasBackingField = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
+        var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
+        var hasBackingField = isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed;
 
         var isMutable = CheckKeyword(syntax, hasBackingField);
         var shape = new PropertyShape(
-            isMutable, HasSetter: setter is not null || isMutable && (isGetterGenerated || fieldInGetter.IsUsed), hasBackingField);
+            isMutable, HasSetter: setter is not null || isMutable && (isGetterGenerated || fieldInGetter.IsUsed || fieldInGetter.MayBeUsed), hasBackingField);
         var property = CreateProperty(syntax, type, shape);
         CheckSetterVisibility(property, setter);
 
-        // What a declared 'field' would have been meant for is not known.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || !CheckInitializer(syntax, property))
+        // What a declared 'field' would have been meant for is not known, nor is whether a property is stored
+        // that only code the parser abandoned may do.
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || isStored != hasBackingField || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
@@ -210,15 +212,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds out whether the program uses <c>field</c> in <paramref name="accessor"/>, and whether it
-    /// declares a local or parameter of that name there, which is an error.
+    /// Finds out whether the program uses <c>field</c> in <paramref name="accessor"/>, whether it may do so
+    /// in code there that the parser abandoned, and whether it declares a local or parameter of that name
+    /// there, which is an error.
     /// </summary>
-    private static (bool IsUsed, bool IsDeclared) FindField(PropertyAccessor? accessor)
+    private static (bool IsUsed, bool MayBeUsed, bool IsDeclared) FindField(PropertyAccessor? accessor)
     {
         if (accessor?.Body is not { } body)
             return default;
 
         var isUsed = false;
+        var mayBeUsed = false;
         var isDeclared = accessor.Parameter?.Name.Value is FieldName;
         Stack<SyntaxNode> pending = new([body]);
         while (pending.TryPop(out var node))
@@ -234,12 +238,12 @@ internal sealed partial class Binder
                 case ForStatement loop:
                     isDeclared |= loop.Variable.Value is FieldName;
                     break;
-                // What the parser abandoned has been reported, and may have used it.
+                // What the parser abandoned has been reported. It may use it, or have a local or member of that name.
                 case ErrorExpression abandoned:
-                    isUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
+                    mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
                     break;
                 case ErrorNode abandoned:
-                    isUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
+                    mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
                     break;
             }
 
@@ -247,7 +251,7 @@ internal sealed partial class Binder
                 pending.Push(child);
         }
 
-        return (isUsed, isDeclared);
+        return (isUsed, mayBeUsed, isDeclared);
     }
 
     /// <summary>
@@ -259,19 +263,34 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
-    /// backing field of the property, unless something is declared with that name (see
-    /// <see cref="TryDeclareLocal"/>). A name of a top-level property that may mean a member that is not
-    /// known is a variable of the error type, so that its uses report nothing more.
+    /// backing field of the property, unless a local or parameter is declared with that name (see
+    /// <see cref="TryDeclareLocal"/>). A name of a property that may mean a member that is not known, or one
+    /// that failed, is a variable of the error type, so that its uses report nothing more.
     /// </summary>
     private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
-        var value = context.Scope.LookupValue(syntax.Name);
-        if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier) && value is not VariableSymbol)
-            return property.BackingField;
+        if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier))
+            return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
-        return value is PropertySymbol { DeclaringType: null } && MayMeanUnknownMember(syntax.Name, context)
-            ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true)
-            : value;
+        var value = context.Scope.LookupValue(syntax.Name);
+        var isUnknown = value is PropertySymbol { DeclaringType: var type }
+            && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name));
+        return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
+    }
+
+    /// <summary>
+    /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is
+    /// in, or <see langword="null"/> if it has none.
+    /// </summary>
+    private static ValueSymbol? LookUpLocal(string name, Scope scope)
+    {
+        for (var inner = scope; inner is BlockScope or FunctionScope; inner = inner.Parent)
+        {
+            if (inner.LookupLocalValueCandidates(name) is [var local, ..])
+                return local;
+        }
+
+        return null;
     }
 
     /// <summary>
