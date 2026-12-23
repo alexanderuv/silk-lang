@@ -171,7 +171,7 @@ internal sealed partial class Binder
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
-                statements.Add(BindBlockOf(block.Body, CreateInitializerContext(type, "an 'init' block")));
+                statements.Add(BindBlockOf(block.Body, CreateInitializerContext(type, "an 'init' block", property: null)));
             else if (member is PropertyDeclaration { Initializer: { } initializer } declaration && properties.TryGetValue(declaration, out var property))
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
@@ -211,11 +211,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates the context of a property initializer or an initializer block of <paramref name="type"/>,
-    /// which <paramref name="place"/> names. It sees the parameters of the primary constructor that are
-    /// not properties, which hide the members of their names (rule 4.4.9).
+    /// Creates the context of the initializer of <paramref name="property"/>, one of <paramref name="type"/>,
+    /// or of an initializer block if it is <see langword="null"/>. A message names it <paramref name="place"/>.
+    /// It sees the parameters of the primary constructor that are not properties, which hide the members of
+    /// their names (rule 4.4.9).
     /// </summary>
-    private BindingContext CreateInitializerContext(DeclaredTypeSymbol type, string place)
+    private BindingContext CreateInitializerContext(DeclaredTypeSymbol type, string place, PropertySymbol? property)
     {
         var scope = new FunctionScope(_bodyScopes[type]);
         if (type.PrimaryConstructor is { } constructor)
@@ -227,7 +228,7 @@ internal sealed partial class Binder
             }
         }
 
-        return BindingContext.ForInitializer(type, scope, place);
+        return BindingContext.ForInitializer(type, scope, place, property);
     }
 
     /// <summary>

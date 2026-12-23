@@ -1,5 +1,6 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Symbols;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -37,6 +38,35 @@ public sealed class BinderClassPropertyTests
         var symbol = BindOnly(property);
 
         Assert.Equal((isMutable, hasSetter, hasBackingField), (symbol.IsMutable, symbol.Setter is not null, symbol.HasBackingField));
+    }
+
+    /// <summary>
+    /// A call that is told the name of its caller gets that of the property, as in C# (rule 10.4.4).
+    /// </summary>
+    [Fact]
+    public void CallerMemberName_IsThePropertyInItsAccessorsAndInitializer_AndTheConstructorInAnInitBlock()
+    {
+        var (program, _) = Bind("""
+            class C {
+                var A: String = CallerInfo.Where()
+                    get() { CallerInfo.Where(); return field }
+                    set(v) { CallerInfo.Where() }
+                init { CallerInfo.Where() }
+            }
+            func Main() { }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Empty(program.Diagnostics);
+        var initializers = Assert.Single(program.Types).Initializers.Statements;
+        Assert.Equal("A", CallerOf(Assert.IsType<BoundFieldAssignmentStatement>(initializers[0]).Value));
+        Assert.Equal(".ctor", CallerOfFirst(Assert.IsType<BoundBlockStatement>(initializers[1])));
+        Assert.Equal(["A", "A"], program.Functions.Take(2).Select(static accessor => CallerOfFirst(accessor.Body)));
+
+        static object? CallerOfFirst(BoundBlockStatement block)
+            => CallerOf(Assert.IsType<BoundExpressionStatement>(block.Statements[0]).Expression);
+
+        static object? CallerOf(BoundExpression call)
+            => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundCallExpression>(call).Arguments[0]).Value.BoxedValue;
     }
 
     [Fact]
