@@ -220,7 +220,7 @@ internal sealed partial class Parser
                 or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma or TokenKind.Colon
                 or TokenKind.ElseKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword))
         {
-            value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+            value = ParseJumpValue();
         }
         else
         {
@@ -267,8 +267,20 @@ internal sealed partial class Parser
     private ThrowExpression ParseThrowExpression()
     {
         var throwKeyword = Advance(); // throw
-        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        var expression = ParseJumpValue();
         return new ThrowExpression(throwKeyword, expression);
+    }
+
+    /// <summary>
+    /// Parses the value of a <c>return</c> or <c>throw</c>. An assignment has no value (rule 6.9.1), so
+    /// in <c>return x = 2</c> the <c>=</c> is unexpected, and the jump is not the target of an assignment.
+    /// </summary>
+    private Expression ParseJumpValue()
+    {
+        var value = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        return NextInfixOperator(ExpressionContext.Default)?.Assignment is { } assignment
+            ? throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{assignment.Spelling}'")
+            : value;
     }
 
     private SelfExpression ParseSelfExpression()

@@ -664,6 +664,16 @@ public sealed class CompilationTests
                 $"{Parser.MissingSeparator.Id} 9:27: Consecutive statements on a line must be separated by ';' or a newline",
             ]
         },
+        // An assignment has no value, so it cannot be the value of a jump.
+        {
+            "errors/jump-with-assignment.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 3:14: Unexpected '='",
+                $"{Parser.UnexpectedToken.Id} 8:14: Unexpected '+='",
+                $"{Parser.UnexpectedToken.Id} 12:13: Unexpected '='",
+                $"{Parser.UnexpectedToken.Id} 17:22: Unexpected '='",
+            ]
+        },
         { "errors/local-type-mismatch.silk", [$"{Binder.TypeMismatch.Id} 2:18: Cannot convert type 'String' to 'Int'"] },
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
