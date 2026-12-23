@@ -135,16 +135,23 @@ internal static class Places
     /// known to start at the same object.
     /// </summary>
     /// <param name="syntax">The syntax that the locals are needed for.</param>
-    /// <param name="copy">A struct for which <see cref="IsCopyOfProperty"/> holds.</param>
+    /// <param name="copy">
+    /// A struct for which <see cref="IsCopyOfProperty"/> holds, or a field, of any type, for which
+    /// <see cref="IsFieldOfCopy"/> does.
+    /// </param>
     /// <param name="declarations">The statements that run first.</param>
     public static BoundExpression StoreOwner(SyntaxNode syntax, BoundExpression copy, List<BoundStatement> declarations) => copy switch
     {
-        BoundCallExpression { Receiver: var owner } read when IsCopyOfProperty(read)
-            => Read(read, owner is null ? null : StoreOwner(syntax, owner, declarations)),
-        BoundFieldExpression { Receiver: { } owner } field when IsCopyOfProperty(owner)
-            => new BoundFieldExpression(field.Syntax, field.Field, StoreOwner(syntax, owner, declarations)),
-        BoundParameterExpression or BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } } => copy,
-        _ => StoreReceiver(syntax, copy, declarations),
+        BoundFieldExpression { Receiver: { } outer } field
+            => new BoundFieldExpression(field.Syntax, field.Field, StoreOwner(syntax, outer, declarations)),
+        BoundCallExpression read => Read(read, read.Receiver switch
+        {
+            null or BoundParameterExpression or BoundVariableExpression { Variable: { IsMutable: false, HasInitializer: true } } => read.Receiver,
+            var owner when IsCopyOfProperty(owner) => StoreOwner(syntax, owner, declarations),
+            // An object may be a field of a copy too. It is not part of that copy.
+            var owner => StoreReceiver(syntax, owner, declarations),
+        }),
+        _ => throw new UnreachableException($"'{copy.GetType().Name}' is not part of a copy."),
     };
 
     /// <summary>
