@@ -77,6 +77,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         Visibility = visibility;
         SetterVisibility = visibility;
         DeclaredAt = declaredAt;
+        MayLackBackingField = shape.MayLackBackingField;
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
@@ -159,6 +160,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <summary>Gets whether the property has a backing field.</summary>
     public bool HasBackingField => _backingField is not null;
 
+    /// <summary>
+    /// Gets whether the property has a backing field only because an accessor may use it: in code that the
+    /// parser abandoned, or where the accessor declares the name <c>field</c>, which has been reported.
+    /// Nothing that depends on there being one is reported then.
+    /// </summary>
+    public bool MayLackBackingField { get; }
+
     /// <summary>Gets the field that holds the value, which the property has if <see cref="HasBackingField"/>.</summary>
     public BackingFieldSymbol BackingField => _backingField ?? throw new UnreachableException($"Property '{Name}' has no backing field.");
 
@@ -185,7 +193,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 /// <param name="IsMutable">Whether it is a <c>var</c> and not a <c>let</c>.</param>
 /// <param name="HasSetter">Whether it has a setter, generated or not.</param>
 /// <param name="HasBackingField">Whether it has a backing field.</param>
-internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bool HasBackingField);
+/// <param name="MayLackBackingField">Whether it has one only because an accessor may use it.</param>
+internal readonly record struct PropertyShape(bool IsMutable, bool HasSetter, bool HasBackingField, bool MayLackBackingField = false);
 
 /// <summary>
 /// The private field that holds the value of a <see cref="PropertySymbol"/>. The accessors that the

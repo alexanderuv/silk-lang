@@ -55,15 +55,35 @@ internal sealed partial class Binder
         ReportDelegationCycles(type, constructors);
         var initializers = BindInitializers(type);
 
-        // An 'init' that the parser abandoned may assign any property of the body.
+        // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
+        // a member that failed is not bound, and may mean the property of that name.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
             .. type.Properties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
+                && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
+    }
+
+    /// <summary>
+    /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
+    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
+    /// does not give it its first value.
+    /// </summary>
+    private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
+    {
+        return type.Declaration.Members.Any(member
+            => member is ConstructorDeclaration or InitializerBlock && Contains(member, IsAssignment));
+
+        bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
+        {
+            IdentifierExpression identifier => identifier.Name == name,
+            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
+            _ => false,
+        };
     }
 
     /// <summary>

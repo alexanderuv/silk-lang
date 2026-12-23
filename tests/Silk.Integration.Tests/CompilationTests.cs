@@ -1099,6 +1099,18 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
             ]
         },
+        // The name of a broken declaration is no 'let', hides no backing field and may be what an assignment means.
+        {
+            "errors/names-of-broken-declarations.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:11: Unexpected 'x'",
+                $"{Parser.ExpectedToken.Id} 2:11: Expected '(', got ':'",
+                $"{Binder.TypeMismatch.Id} 6:17: Cannot convert type 'String' to 'Int'",
+                $"{Binder.PropertyNotInitialized.Id} 11:9: Property 'Down' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedName.Id} 12:14: Expected parameter name",
+                $"{Binder.CannotAssignToLet.Id} 18:5: Cannot assign to 'field' because it is declared with 'let'; declare it with 'var' to allow changes",
+            ]
+        },
         // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list. It is declared and bound.
         {
             "errors/type-header-without-close-paren.silk",
