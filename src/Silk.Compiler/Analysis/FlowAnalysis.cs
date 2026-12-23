@@ -178,6 +178,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
             analysis._constructor = constructor.Symbol;
             analysis._state = initialized.Clone();
+
+            // The walk only reports unreachable code in a block that can be entered, so a body that the
+            // initializers never get to is reported here (rule 6.28).
+            if (initialized is { IsReachable: false, IsUnknown: false } && constructor.Symbol.Syntax?.Body.Statements is [var first, ..])
+                analysis.Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
+
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
@@ -348,12 +354,12 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         => _breaks[target].Aggregate(normalExit, State.Join);
 
     /// <summary>
-    /// Records the state at a jump to <paramref name="target"/>; code after the jump
-    /// is unreachable.
+    /// Records the state at a jump to <paramref name="target"/>, unless no path gets to the jump;
+    /// one past an abandoned statement may. Code after the jump is unreachable.
     /// </summary>
     private void Jump(Dictionary<LoopTarget, List<State>> jumps, LoopTarget target)
     {
-        if (_state.IsReachable)
+        if (_state.IsReachable || _state.IsUnknown)
             Record(jumps, target, _state);
 
         _state = State.Unreachable();

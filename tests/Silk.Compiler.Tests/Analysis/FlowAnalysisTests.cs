@@ -253,6 +253,30 @@ public sealed class FlowAnalysisTests
     }
 
     /// <summary>
+    /// The initializers run before the body of each constructor that does not delegate (rule 4.6.2), so
+    /// when they never end, no body can be reached (rule 6.28).
+    /// </summary>
+    [Theory]
+    [InlineData("init { while true { } }\ninit(n: Int) { Print(1); Print(2) }", "3:16")]
+    [InlineData("init(n: Int) { Print(1) }\ninit { while true { } }", "2:16")]
+    [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) { if b { return; Print(2) } }", "3:16", "4:17")]
+    [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:6", "4:16")]
+    [InlineData("let A: Int = if true { while true { }; 1 } else { while true { }; 2 }\ninit(n: Int) { Print(A) }", "2:40", "2:67", "3:16")]
+    [InlineData("let A: Int\ninit { while true { } }\ninit(n: Int) { }")]
+    [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) { self.init(1); Print(2) }", "3:16")]
+    [InlineData("init { while true { break } }\ninit(n: Int) { Print(1) }")]
+    public void ConstructorBodyAfterInitializersThatNeverEnd_IsUnreachable(string members, params string[] positions)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            var (_, diagnostics, text) = Analyze($"{keyword} C {{\n{members} }}\nfunc Main() {{ }}");
+
+            Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
+            Assert.Equal(positions, diagnostics.Select(diagnostic => text.GetLineAndColumn(diagnostic.Span.Start)).Select(static at => $"{at.Line}:{at.Column}"));
+        }
+    }
+
+    /// <summary>
     /// A property that is assigned with an error is not reported again.
     /// </summary>
     [Theory]
@@ -271,6 +295,28 @@ public sealed class FlowAnalysisTests
     [Fact]
     public void AbandonedStatementInABlock_LeavesTheRestOfConstructionUnknown()
         => AssertOnlySyntaxErrors("class C {\nlet A: Int\ninit { let = 1 }\ninit { F() }\nfunc F() { } }\nfunc Main() { }");
+
+    // Whether the block ends is not known, so the constructor may run.
+    [Theory]
+    [InlineData("init { while true { let = 1 } }")]
+    [InlineData("init { let = 1 }\ninit { while true { break } }")]
+    [InlineData("init { let = 1; do { if 1 < 2 { break } } while true }")]
+    public void AbandonedStatementInABlock_LeavesConstructorsPossiblyReachable(string blocks)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+            AssertOnlySyntaxErrors($"{keyword} C {{\n{blocks}\ninit(n: Int) {{ Print(1) }} }}\nfunc Main() {{ }}");
+    }
+
+    // The loop never ends, whatever the abandoned statement does.
+    [Fact]
+    public void LoopThatNeverEndsAfterAnAbandonedStatement_MakesConstructorsUnreachable()
+    {
+        const string Source = "class C {\ninit { let = 1 }\ninit { while true { } }\ninit(n: Int) { Print(1) } }\nfunc Main() { }";
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(Source).Diagnostics);
+
+        Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor);
+        Assert.Equal((4, 16), SourceText.From(Source).GetLineAndColumn(diagnostic.Span.Start));
+    }
 
     // Code before the abandoned statement, and paths without it, are still followed.
     [Theory]
@@ -1237,6 +1283,19 @@ public sealed class FlowAnalysisTests
             }
             """);
     }
+
+    [Theory]
+    [InlineData("while true { break }")]
+    [InlineData("do { if b { continue }; break } while true")]
+    [InlineData("do { continue } while b")]
+    public void CodeAfterALoopThatCanEndPastAnAbandonedStatement_IsNotReportedUnreachable(string loop)
+        => AssertOnlySyntaxErrors($$"""
+            func F(b: Bool) {
+                if b { let = 1; {{loop}} } else { return }
+                Print(1)
+            }
+            func Main() { }
+            """);
 
     [Fact]
     public void AbandonedStatementGivingABranchValue_DoesNotReportAnUnassignedReadAfterIt()
