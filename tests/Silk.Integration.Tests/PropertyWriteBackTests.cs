@@ -128,6 +128,48 @@ public sealed class PropertyWriteBackTests
         }
         """, "get\nset 5\nget\nset 6\nget\nset 7\nget\nget\nget\nget\n7 6\n");
 
+    [Theory]
+    [InlineData("a.Y.K.Z.N = Replace(a)", "Q(N=5) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("a.Y.K.Z.N += Replace(a)", "Q(N=6) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("a.Y.K.Z = Q(Replace(a))", "Q(N=5) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("a.Y.K.Z.Up(Replace(a))", "Q(N=6) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("a.Y.K.Cells[0] = Replace(a)", "Q(N=1) 0 0 0 0 5 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("ByReference.Add(&a.Y.K.R.X, Replace(a))", "Q(N=1) 5 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("Top.K.Z.N = ReplaceTop(a)", "Q(N=5) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("Top.K.Z.Up(ReplaceTop(a))", "Q(N=6) 0 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    [InlineData("ByReference.Add(&Top.K.R.X, ReplaceTop(a))", "Q(N=1) 5 0 0 0 0 | Q(N=1) 0 0 0 0 0")]
+    // Two structs hold the same object.
+    [InlineData("ByReference.GetBoth(&a.Y.K.R.X, &b.Y.K.R.Y)", "Q(N=1) 1 2 0 0 0 | Q(N=1) 1 2 0 0 0")]
+    [InlineData("ByReference.GetBoth(&a.Y.K.R.X, &Top.K.R.Y)", "Q(N=1) 1 2 0 0 0 | Q(N=1) 1 2 0 0 0")]
+    public async Task ObjectInAStruct_EndsThePath_InTheBodyOfTheStructAsOutside(string statement, string expected)
+    {
+        await AssertRunsAsync(Program("{ func Test(a: A, b: A) { " + statement + " } }", "P(C()).Test(a, b)"), $"{expected}\n", WithLibrary);
+        await AssertRunsAsync(Program("\nfunc Test(a: A, b: A) { " + statement + " }", "Test(a, b)"), $"{expected}\n", WithLibrary);
+
+        static string Program(string test, string call) => $$"""
+            struct Q(var N: Int) { mutating func Up(n: Int) { N += n } }
+            class C {
+                var Z: Q = Q(1)
+                var R: Area = Area()
+                var Cells: Cells = SpotIndexer().Cells
+            }
+            class A(var Y: P)
+            var Top: P = P(C())
+            func Replace(a: A): Int { a.Y = P(C()); return 5 }
+            func ReplaceTop(a: A): Int { Top = P(C()); a.Y = Top; return 5 }
+            func Show(c: C): String = "${c.Z} ${c.R} ${c.Cells[0]}"
+            func Main() {
+                let c = C()
+                let a = A(P(c))
+                let b = A(P(c))
+                Top = P(c)
+                {{call}}
+                Print("${Show(c)} | ${Show(a.Y.K)}")
+            }
+            struct P(var K: C) {{test}}
+            """;
+    }
+
     [Fact]
     public Task StructThatDeclaresTheChange_IsChangedInAPropertyOfAnObjectToo() => AssertRunsAsync("""
         struct Point(var X: Int, var Y: Int)
