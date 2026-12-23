@@ -288,7 +288,7 @@ stringCharacter = (* any character except ", \ and a line break *) ;
 
 A `$` followed by a name or `{` begins an [interpolation](#string-interpolation); any other `$` is an ordinary character. Write a literal `$` before one as `\$`.
 
-A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`, including in a comment there. The only exception is a raw string nested in an interpolation, which may span lines as raw strings do. A string still open at the end of its line is reported unterminated and ends there, along with any interpolation or comment still open in it. Use a raw string for text, or an interpolated expression, that spans lines.
+A regular string stays on one line: no line break may appear in it, not even inside an interpolation `${ … }`, including in a comment there. The only exception is a raw string nested in an interpolation, which may span lines as raw strings do. A string still open at the end of its line is reported unterminated and ends there, along with any interpolation or comment still open in it. When strings nested in one another end at the same place this way, only the innermost is reported. Use a raw string for text, or an interpolated expression, that spans lines.
 
 **Examples:**
 ```silk

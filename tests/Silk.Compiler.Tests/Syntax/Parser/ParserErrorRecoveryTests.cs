@@ -405,18 +405,13 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Fact]
-    public void NestedStringsCutOffWithABodyOpen_AreEachReportedAndNothingElse()
+    public void NestedStringsCutOffWithABodyOpen_AreReportedOnceAndNothingElse()
     {
         const string source = "func Main() {\n    let s = \"${ { \"${ { 1\n    G()\n}\nfunc F() { }\n";
-        var text = SourceText.From(source);
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
 
-        var unit = parser.Parse();
+        var unit = ParseWithOneCutOffString(source, "let s = \"${ { \"${ { 1");
 
-        Assert.Equal(2, parser.Diagnostics.Count());
-        Assert.All(parser.Diagnostics, d => Assert.Equal("Unterminated string literal", d.Message));
         Assert.Equal(2, BodyOf(unit.Declarations[0]).Statements.Length);
-        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
     }
 
     [Theory]
