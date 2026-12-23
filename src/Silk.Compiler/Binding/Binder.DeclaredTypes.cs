@@ -823,7 +823,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
                 case (ModifierKind.Mutating, _) when type is not StructSymbol:
-                case (ModifierKind.Mutating, ModifierTarget.Type or ModifierTarget.PropertyParameter or ModifierTarget.PlainParameter):
+                case (ModifierKind.Mutating, ModifierTarget.Type):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
                 case (ModifierKind.Open or ModifierKind.Abstract or ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
@@ -843,8 +843,9 @@ internal sealed partial class Binder
                     {
                         ModifierTarget.Type => $"a {type?.KindName}",
                         ModifierTarget.Method => "a method",
-                        // It applies to other properties.
-                        ModifierTarget.PropertyParameter when modifier.Kind == ModifierKind.Const || isInClass && modifier.Kind == ModifierKind.Abstract => "a constructor parameter",
+                        // 'const' and 'abstract' apply to other properties, and 'mutating' to a setter, which only a
+                        // property in the body can have.
+                        ModifierTarget.PropertyParameter when modifier.Kind is ModifierKind.Const or ModifierKind.Mutating || isInClass && modifier.Kind == ModifierKind.Abstract => "a constructor parameter",
                         ModifierTarget.Property or ModifierTarget.PropertyParameter => "a property",
                         ModifierTarget.Getter => "a getter",
                         ModifierTarget.Setter => "a setter",
