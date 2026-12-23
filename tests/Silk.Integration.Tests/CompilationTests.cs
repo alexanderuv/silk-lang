@@ -305,6 +305,16 @@ public sealed class CompilationTests
         { "errors/block-cut-off-in-interpolation.silk", [$"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal"] },
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
+        // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
+        {
+            "errors/delegated-property-lambda.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:22: A delegated property ('by') is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:15: A delegated property ('by') is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:22: A delegated property ('by') is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 14:16: A delegated property ('by') is not yet supported by the compiler",
+            ]
+        },
         // The delegations parse, so what is reported is only that they are not supported yet.
         {
             "errors/delegation-on-next-line.silk",
@@ -647,6 +657,8 @@ public sealed class CompilationTests
         { "errors/member-call.silk", [$"{Binder.UndefinedIdentifier.Id} 2:5: The name 'Nope' does not exist in the current context"] },
         // The abandoned 'let' leaves the '}' to its block: one error, no second one at the end of the file.
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
+        // 'Main' may be in what the missing '}' takes in, so it is not reported as missing.
+        { "errors/missing-close-brace.silk", [$"{Parser.ExpectedToken.Id} 6:1: Expected '}}', got end of file"] },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the
@@ -1085,6 +1097,16 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 13:27: Expected '{{', got '='",
                 $"{Binder.ConstructorMustDelegate.Id} 13:38: A constructor of 'A' must start with 'self.init(...)' because 'A' has a primary constructor",
                 $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list. It is declared and bound.
+        {
+            "errors/type-header-without-close-paren.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 2:24: Expected ')', got '{{'",
+                $"{Binder.TypeMismatch.Id} 4:23: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 6:20: Expected ')', got '{{'",
+                $"{Binder.TypeMismatch.Id} 9:18: Cannot convert type 'String' to 'Int'",
             ]
         },
         // Tokens that start no member are reported once, over the whole run.

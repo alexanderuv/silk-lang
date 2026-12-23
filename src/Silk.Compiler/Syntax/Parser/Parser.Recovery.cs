@@ -220,7 +220,7 @@ internal sealed partial class Parser
     /// are skipped whole, and so are the strings and interpolations the construct opened
     /// before its error, the brackets a statement did, and the parentheses of a primary
     /// constructor (<see cref="FindOpenConstructor"/>), unless their <c>)</c> is missing
-    /// (<see cref="IsConstructorUnclosed"/>). Any other brackets that a member or declaration
+    /// (<see cref="IsConstructorUnclosed"/>, <see cref="IsPastTypeBody"/>). Any other brackets that a member or declaration
     /// opened before its error are skipped whole when they close
     /// (<see cref="SkipOpenBrackets"/>). A closer that nothing open awaits is skipped as a
     /// stray. Outside all of these, skipping stops at the <paramref name="scope"/>'s recovery point,
@@ -255,6 +255,12 @@ internal sealed partial class Parser
 
         while (!IsAtEnd)
         {
+            if (inConstructor && IsPastTypeBody(awaited, start, scope))
+            {
+                inConstructor = false;
+                awaited = new AwaitedClosers();
+            }
+
             var kind = Current.Kind;
             if ((inConstructor || awaited.Count == 0) && _position > start && IsAtRecoveryPoint(start, scope)
                 && (!inConstructor || IsConstructorUnclosed(awaited)))
@@ -382,6 +388,22 @@ internal sealed partial class Parser
             && !awaited.Contains(TokenKind.CloseBrace)
             && !awaited.Contains(TokenKind.StringEnd);
     }
+
+    /// <summary>
+    /// Whether the <c>}</c> before the current token closed the body of the type started at token
+    /// <paramref name="start"/>, whose primary constructor has no <c>)</c>, so that nothing after it is a
+    /// parameter. The braces of a default value are no body: there the list goes on, with a <c>,</c>,
+    /// a closer, the rest of the default value or another parameter, or with other text on the same line.
+    /// </summary>
+    private bool IsPastTypeBody(AwaitedClosers awaited, int start, RecoveryScope scope)
+        => Peek(-1).Kind == TokenKind.CloseBrace
+            && !awaited.Contains(TokenKind.CloseBrace)
+            && !awaited.Contains(TokenKind.StringEnd)
+            && (IsAtStartOfLine() || Check(TokenKind.Semicolon) || IsAtRecoveryPoint(start, scope))
+            && Current.Kind is not (TokenKind.Comma or TokenKind.CloseParen or TokenKind.CloseBracket)
+            && !IsAtStatementContinuation()
+            && MatchInfixOperator() is null
+            && !(IsIdentifier(Current.Kind) && Peek(1).Kind == TokenKind.Colon);
 
     /// <summary>
     /// Whether skipping the construct that started at token <paramref name="start"/> stops at

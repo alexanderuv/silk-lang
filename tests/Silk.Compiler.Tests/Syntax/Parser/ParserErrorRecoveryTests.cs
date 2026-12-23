@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax;
@@ -746,6 +747,81 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(2, unit.Declarations.Length);
         var type = Assert.IsType<ClassDeclaration>(unit.Declarations[0]);
         Assert.Equal([typeof(ErrorNode), .. after], type.Members.Select(static member => member.GetType()));
+    }
+
+    /// <summary>
+    /// What follows the <c>{ ... }</c> body of a type whose primary constructor has no <c>)</c> is no parameter.
+    /// </summary>
+    [Theory]
+    [InlineData("class P(y: Int {\n}")]
+    [InlineData("class P(y: Int { }")]
+    [InlineData("class P(let y: Int\n{\n    let Z: Int = 1\n    func F() { G(1) }\n}")]
+    [InlineData("struct P(y: Int { let Z: Int = 1 }")]
+    [InlineData("class P(y: Int, {\n}")]
+    [InlineData("class P(y: (Int {\n}")]
+    [InlineData("class P(y: Int : B(1) {\n}")]
+    [InlineData("class P(y Int = 1, f: F = { 1 },\nlet z: Int {\n}")]
+    [InlineData("class P(y: Int = F(1) {\n}")] // The body reads as a trailing lambda.
+    [InlineData("class P(y: Int { };")]
+    [InlineData("class P(y: Int {\n}\nfoo")]
+    public void ConstructorWithoutACloseParen_IsNoLongerOpenAfterTheBody(string type)
+    {
+        foreach (var next in (string[])["let X: Int = 1", "private var X: Int = 1"])
+        {
+            AssertKept($"{type}\n{next}\nfunc G() {{ }}", static unit => unit.Declarations);
+            AssertKept($"class C {{\n{type}\n{next}\ninit(a: Int) {{ }}\n}}",
+                static unit => Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members);
+        }
+
+        void AssertKept(string source, Func<CompilationUnit, ImmutableArray<SyntaxNode>> siblings)
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+            var unit = parser.Parse();
+
+            Assert.Single(parser.Diagnostics);
+            Assert.Collection(siblings(unit),
+                abandoned => Assert.Equal(type, source.Substring(Assert.IsType<ErrorNode>(abandoned).Span.Start, abandoned.Span.Length)),
+                next => Assert.IsType<PropertyDeclaration>(next),
+                last => Assert.IsNotType<ErrorNode>(last));
+        }
+    }
+
+    [Theory]
+    [InlineData("init() { }")]
+    [InlineData("subscript(i: Int): Int { get() = i }")]
+    [InlineData("func F() { }")]
+    public void MemberAfterTheBodyOfATypeWithoutACloseParen_IsKept(string member)
+    {
+        foreach (var separator in (string[])["\n", " "])
+        {
+            var unit = ParseWithOneError($"class C {{ class P(y: Int {{ }}{separator}{member} }}", "SILK1001", "Expected ')', got '{'", "{", 25);
+
+            Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+                abandoned => Assert.IsType<ErrorNode>(abandoned),
+                next => Assert.IsNotType<ErrorNode>(next));
+        }
+    }
+
+    /// <summary>
+    /// The braces of a default value are not the body of the type, so a parameter after them starts no member.
+    /// </summary>
+    [Theory]
+    [InlineData("class P(y Int, f: F = { 1 },\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = { 1 }\n, let g: F = { 1 }\n,\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = if a { 1 }\nelse { 2 },\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = { 1 }\n+ 2,\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = G([{ 1 }\n], { 2 }\n),\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = \"${G { 1 }}\",\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = { 1 } g: F,\nlet z: Int) { }")]
+    [InlineData("class P(y Int, f: F = { 1 }\ng: F,\nlet z: Int) { }")]
+    public void BracesInAFailedConstructor_AreNoBody_WhenTheListGoesOn(string type)
+    {
+        var unit = ParseWithOneError($"{type}\nlet X: Int = 1", "SILK1012", "Expected ':' after parameter name", "Int");
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, type.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<PropertyDeclaration>(next));
     }
 
     [Theory]

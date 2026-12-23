@@ -1,0 +1,16 @@
+class B { let X: Int by lazy { 1 } }
+let L: String by lazy {
+    Print("Computing...")
+    "Hello"
+}
+
+class User {
+    var Name: String by Delegates.observable("") { _, old, new ->
+        Print("Changed from $old to $new")
+    }
+}
+
+func Main() {
+    let n: Int by lazy { 1 }
+    Print("${B().X} $L ${User().Name} $n")
+}
