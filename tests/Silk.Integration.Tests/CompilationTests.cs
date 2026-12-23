@@ -380,7 +380,7 @@ public sealed class CompilationTests
         {
             "errors/class-taken-names.silk",
             [
-                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.TypeNamedProgram.Id} 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions and properties",
                 $"{Binder.DuplicateSymbol.Id} 3:9: A symbol named 'Owner' is already defined in this scope",
                 $"{Binder.DuplicateSymbol.Id} 5:9: A symbol named 'Limit' is already defined in this scope",
                 $"{Binder.DuplicateSymbol.Id} 6:10: A symbol named 'Balance' is already defined in this scope",
@@ -824,7 +824,7 @@ public sealed class CompilationTests
             "errors/structs.silk",
             [
                 $"{Binder.DuplicateSymbol.Id} 3:8: A symbol named 'Twice' is already defined in this scope",
-                $"{Binder.TypeNamedProgram.Id} 4:8: A type cannot be named 'Program', which is the .NET class that holds top-level functions",
+                $"{Binder.TypeNamedProgram.Id} 4:8: A type cannot be named 'Program', which is the .NET class that holds top-level functions and properties",
                 $"{Binder.MissingArgument.Id} 13:12: No argument for parameter 'Y' of 'Point'",
                 $"{Binder.TooManyArguments.Id} 14:17: Too many arguments for 'Point': it takes 2",
                 $"{Binder.UnknownArgumentName.Id} 15:14: 'Point' has no parameter named 'Z'",

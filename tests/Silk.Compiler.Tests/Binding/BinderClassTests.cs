@@ -373,7 +373,7 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("class C(let ToString: Int)", "SILK2121 1:13: A property cannot be named 'ToString', because every class has a member with that name")]
-    [InlineData("class Program", "SILK2099 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions")]
+    [InlineData("class Program", "SILK2099 1:7: A type cannot be named 'Program', which is the .NET class that holds top-level functions and properties")]
     [InlineData("class C(let C: Int)", "SILK2102 1:13: A member cannot have the name of its type, 'C'")]
     [InlineData("class C(let P: Int) { func P() { } }", "SILK2003 1:28: A symbol named 'P' is already defined in this scope")]
     [InlineData("class C(p: Int) { func F(): Int = p }", "SILK2100 1:35: 'p' is only a constructor parameter; declare it with 'let' or 'var' to use it in members")]

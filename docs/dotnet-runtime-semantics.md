@@ -1185,7 +1185,7 @@ func Main() { Calls = 1 }
 `Program` has a static constructor when a property has an initializer, and is then not marked `beforefieldinit`. The runtime therefore runs the initializers before `Main`, also when nothing uses the properties (spec rule 4.22.7).
 
 ```il
-.class public abstract auto ansi sealed Program extends [rt]System.Object   // no beforefieldinit
+.class private abstract auto ansi sealed Program extends [rt]System.Object   // no beforefieldinit
 {
   .field private static initonly string '<Version>k__BackingField'          // [CompilerGenerated]
   .field private static int32 '<Calls>k__BackingField'                      // [CompilerGenerated]
@@ -1198,10 +1198,10 @@ func Main() { Calls = 1 }
     stsfld int32 Program::'<Calls>k__BackingField'
     ret
   }
-  .method public hidebysig specialname static string get_Version()          // [CompilerGenerated]
-  .method public hidebysig specialname static int32 get_Calls()             // [CompilerGenerated]
-  .method public hidebysig specialname static void set_Calls(int32 'value') // [CompilerGenerated]
-  .method public hidebysig static void Main()
+  .method assembly hidebysig specialname static string get_Version()          // [CompilerGenerated]
+  .method assembly hidebysig specialname static int32 get_Calls()             // [CompilerGenerated]
+  .method assembly hidebysig specialname static void set_Calls(int32 'value') // [CompilerGenerated]
+  .method assembly hidebysig static void Main()
   {
     ldc.i4.1
     call void Program::set_Calls(int32)

@@ -239,4 +239,34 @@ public sealed class TopLevelPropertyTests
             }
             """, "corner 8 80\n", library.Options);
     }
+
+    /// <summary>
+    /// No code outside the static constructor can take the address of a read-only static field, so the
+    /// getter of a <c>let</c> uses a member of <c>field</c> on a copy.
+    /// </summary>
+    [Fact]
+    public async Task GetterOfALet_UsesMembersOfItsField()
+        => await AssertRunsAsync("""
+            import System
+            struct T(let X: Int) { func Twice(): Int = X * 2 }
+            struct Pair(let A: T, let B: Int)
+            let Number: Int = 5
+                get() = field.CompareTo(3) + field.ToString().Length
+            let Value: Pair = Pair(T(4), 1)
+                get() {
+                    Print(field.A.X)
+                    Print("$field ${field.A}")
+                    return field
+                }
+            let Day: DateTime = DateTime(2024, 2, 28)
+                get() = field.AddDays(1.0)
+            let Text: String = "abc"
+                get() = "$field${field.Length}"
+            func Main() {
+                Print(Number)
+                Print(Value.B)
+                Print(Day.Day)
+                Print(Text)
+            }
+            """, "2\n4\nPair(A=T(X=4), B=1) T(X=4)\n1\n29\nabc3\n");
 }

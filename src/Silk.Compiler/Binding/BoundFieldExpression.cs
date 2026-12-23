@@ -36,10 +36,12 @@ internal sealed class BoundFieldExpression(SyntaxNode syntax, IFieldSymbol field
     /// <summary>
     /// Gets whether this is a place: the field is in an object, in a struct that is a place, or
     /// static. The address of a read-only .NET field may not be taken, and a <c>volatile</c> one must
-    /// be read as such, so neither is. The backing field of a <c>let</c> is a place, where nothing changes.
+    /// be read as such, so neither is. The backing field of a <c>let</c> in an object or a struct is a
+    /// place, where nothing changes, but that of one at the top level is not: IL verification allows the
+    /// address of a read-only static field only in the static constructor.
     /// </summary>
     public override bool IsPlace
-        => Field is { IsConstant: false, IsVolatile: false } and (BackingFieldSymbol or { IsReadOnly: false })
+        => Field is { IsConstant: false, IsVolatile: false } and (BackingFieldSymbol { IsStatic: false } or { IsReadOnly: false })
             && (Receiver is null || !Receiver.Type.IsValueType || Receiver.IsPlace);
 
     /// <inheritdoc/>

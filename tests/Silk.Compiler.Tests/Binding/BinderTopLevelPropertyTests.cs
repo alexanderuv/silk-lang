@@ -147,6 +147,37 @@ public sealed class BinderTopLevelPropertyTests
     public void InitializerOrOtherCode_CanReachALaterProperty_WhereItDoesNotNameOne(string declarations)
         => AssertNoDiagnostics($"{declarations}\nfunc Main() {{ Print(A) }}");
 
+    /// <summary>
+    /// A property that is reported itself, and may get its value in another way than it says, is not
+    /// reported again where an initializer uses it too early.
+    /// </summary>
+    [Theory]
+    [InlineData("var B: Int by Q", "SILK2015 2:12: A delegated property ('by') is not yet supported by the compiler")]
+    [InlineData("const let B = 1", "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler")]
+    [InlineData("let B: Int", "SILK2175 2:5: Top-level property 'B' must have an initializer")]
+    [InlineData("let B", "SILK2130 2:5: Property 'B' must have a type annotation because it has no initializer")]
+    public void InitializerThatNamesALaterPropertyWithAnError_IsNotReported(string later, string error)
+        => AssertErrors($"let A = B\n{later}\nfunc Main() {{ }}", error);
+
+    /// <summary>
+    /// In a type that may inherit a member of the name, or beside one that failed to parse, the name may
+    /// not mean the property at the top level, so its uses report nothing more.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String = P")]
+    [InlineData("func F() { P = \"x\" }")]
+    [InlineData("func F() { P.Foo() }")]
+    [InlineData("func F() { P() }")]
+    [InlineData("func F() { Int.TryParse(\"1\", &P) }")]
+    [InlineData("let N: String = P")]
+    public void NameThatMayMeanAnUnknownMember_IsNotReportedAsTheProperty(string member)
+    {
+        AssertErrors(
+            $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Main() {{ }}",
+            "SILK2015 1:11: A base type of a class is not yet supported by the compiler");
+        AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
+    }
+
     [Fact]
     public void InferredTypesThatDependOnEachOther_AreReportedAtEach()
         => AssertErrors(

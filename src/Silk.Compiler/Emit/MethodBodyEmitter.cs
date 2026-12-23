@@ -1143,7 +1143,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                     _il.LoadLocalAddress(SlotOf(variable.Variable));
                 break;
             // The address of a `volatile` field is taken only for a `ref` or `out` parameter.
-            case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol) and var field, Receiver: var receiver }:
+            case BoundFieldExpression { Field: ({ IsConstant: false, IsReadOnly: false } or BackingFieldSymbol { IsStatic: false }) and var field, Receiver: var receiver }:
                 if (receiver is not null)
                     EmitObjectOrAddress(receiver);
                 _il.OpCode(field.IsStatic ? ILOpCode.Ldsflda : ILOpCode.Ldflda);

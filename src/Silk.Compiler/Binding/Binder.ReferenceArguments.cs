@@ -137,7 +137,7 @@ internal sealed partial class Binder
     /// <param name="operand">What follows <c>&amp;</c>.</param>
     /// <param name="bound">The operand once it is bound.</param>
     /// <param name="context">The context of the operand.</param>
-    private static string? DescribeNonVariable(Expression operand, BoundExpression bound, BindingContext context) => operand switch
+    private string? DescribeNonVariable(Expression operand, BoundExpression bound, BindingContext context) => operand switch
     {
         IdentifierExpression identifier => LookUpValue(identifier, context) switch
         {

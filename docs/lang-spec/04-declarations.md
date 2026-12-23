@@ -16,7 +16,7 @@ namespace Example.MyApp
 
 > **Rule 4.2:** If omitted, declarations are placed in the root (unnamed) namespace.
 
-> **Rule 4.2.1:** The namespace is emitted exactly as written. The class `Program`, which holds the top-level functions, is in it.
+> **Rule 4.2.1:** The namespace is emitted exactly as written. The class `Program`, which holds the top-level functions and properties, is in it.
 
 ### Import Declarations
 
@@ -54,7 +54,7 @@ import System.Text as T                           // error: a namespace cannot h
 
 > **Rule 4.3.4:** A type can always be written with its full name, such as `System.Text.StringBuilder`. A partial name such as `Text.StringBuilder` is not resolved through an import.
 
-> **Rule 4.3.6:** A literal has its built-in type even when the program declares a type of that name. A top-level type cannot be named `Program`, the .NET class that holds top-level functions ([10.5](10-interoperability.md#105-exposing-silk-to-net)).
+> **Rule 4.3.6:** A literal has its built-in type even when the program declares a type of that name. A top-level type cannot be named `Program`, the .NET class that holds top-level functions and properties ([10.5](10-interoperability.md#105-exposing-silk-to-net)).
 
 ### Separating Declarations
 

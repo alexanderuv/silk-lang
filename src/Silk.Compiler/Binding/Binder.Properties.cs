@@ -158,6 +158,10 @@ internal sealed partial class Binder
     /// <returns>Whether it is known how the property gets its value; if not, an error has been reported.</returns>
     private bool CheckInitializer(PropertyDeclaration syntax, PropertySymbol property)
     {
+        // A constant has its value before anything runs, but is not supported yet, which has been reported.
+        if (syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Const))
+            return false;
+
         if (syntax.Initializer is { } initializer)
         {
             if (!property.HasBackingField)
@@ -254,16 +258,37 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
     /// backing field of the property, unless something is declared with that name (see
-    /// <see cref="TryDeclareLocal"/>).
+    /// <see cref="TryDeclareLocal"/>). A name of a top-level property that may mean a member that is not
+    /// known is a variable of the error type, so that its uses report nothing more.
     /// </summary>
-    private static ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
+    private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
         var value = context.Scope.LookupValue(syntax.Name);
-        return context.Function is AccessorSymbol { Property: var property }
-            && IsFieldKeyword(syntax.Identifier)
-            && value is not VariableSymbol
-                ? property.BackingField
-                : value;
+        if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier) && value is not VariableSymbol)
+            return property.BackingField;
+
+        return value is PropertySymbol { DeclaringType: null } && MayMeanUnknownMember(syntax.Name, context)
+            ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true)
+            : value;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="name"/>, which means nothing in the type around
+    /// <paramref name="context"/>, may still mean a member that is not known there: one that the type
+    /// inherits, or one of a class around it that has been reported itself.
+    /// </summary>
+    private bool MayMeanUnknownMember(string name, BindingContext context)
+    {
+        if (MayInheritMembers(context))
+            return true;
+
+        for (var outer = context.EnclosingType?.DeclaringType; outer is not null; outer = outer.DeclaringType)
+        {
+            if (HasFailedMember(outer, name))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -328,10 +353,10 @@ internal sealed partial class Binder
     private BoundExpression BindInitializer(PropertySymbol property)
     {
         var syntax = DeclarationOf(property).Initializer ?? throw new UnreachableException($"Property '{property.Name}' has no initializer.");
-        const string place = "a property initializer";
+        const string Place = "a property initializer";
         var context = property.DeclaringType is { } type
-            ? CreateInitializerContext(type, place)
-            : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), place);
+            ? CreateInitializerContext(type, Place)
+            : BindingContext.ForTopLevelInitializer(property, new FunctionScope(_topLevelScope), Place);
         return property.IsTypeInferred
             ? BindExpression(syntax, context)
             : BindConversion(BindExpression(syntax, context, ExpressionUse.Expecting(property.Type)), property.Type);
@@ -404,11 +429,12 @@ internal sealed partial class Binder
             return owner is not null;
         }
 
-        // Nothing more is reported about a property that has an error itself.
+        // Nothing more is reported about a property whose own error says that its type or value is not known.
         owner = null;
         if (context.InitializerOf is not { } initialized
             || !property.HasBackingField
             || property.Type == TypeSymbol.Error
+            || _propertiesWithUnknownValues.Contains(property)
             || property.DeclaredAt.Start < initialized.DeclaredAt.Start)
         {
             return true;
