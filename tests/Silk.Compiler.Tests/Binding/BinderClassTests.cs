@@ -436,9 +436,15 @@ public sealed class BinderClassTests
         AssertOnlySyntaxErrors($"{members}\nfunc Main() {{ Print(H(1) + X) }}");
     }
 
-    [Fact]
-    public void UnexpectedTextAfterAMethodsHeader_LeavesCallsOfItsOverloadsUnreported()
-        => AssertOnlySyntaxErrors("class C {\nfunc H(a: Int) Int = a\nfunc H(a: String): String = a\n}\nfunc Main() { Print(C().H(1)) }");
+    [Theory]
+    [InlineData("func H(a: Int) Int = a")]
+    [InlineData("func H(a: Int): Int = a;")]
+    public void UnexpectedTextAfterAFunction_LeavesCallsOfItsOverloadsUnreported(string function)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{function}\nfunc H(a: String): String = a\n}}\nfunc Main() {{ Print(C().H(1)) }}");
+        AssertOnlySyntaxErrors($"{function}\nfunc H(a: String): String = a\nfunc Main() {{ Print(H(1)) }}");
+        AssertOnlySyntaxErrors($"{function}\nstruct H(let X: String)\nfunc Main() {{ Print(H(1)) }}");
+    }
 
     [Theory]
     [InlineData("let init: Int = 1")]
@@ -452,6 +458,24 @@ public sealed class BinderClassTests
         AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\nfunc Main() {{ C(1).A; C(1).{name} }}");
         AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\n}}\nfunc Main() {{ Outer.S(1).A }}");
         AssertOnlySyntaxErrors($"{member}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("func init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("public func init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("let init(a: Int) { A = a }", "C(1).A")]
+    [InlineData("init() { A = 1 }\nfunc subscript(i: Int): Int { return 1 }", "C()[0]")]
+    public void FuncBeforeInitOrSubscript_MayStillDeclareIt(string member, string use)
+    {
+        AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
+        AssertOnlySyntaxErrors($"struct C {{\nlet A: Int\n{member}\n}}\nfunc Main() {{ Print({use}) }}");
+    }
+
+    [Fact]
+    public void DeclarationAtTheErrorOfABrokenOne_StillDeclaresItsName()
+    {
+        AssertOnlySyntaxErrors("class C {\nlet A: let B: Int = 1\nfunc F(func G() { }\n}\nfunc Main() { C().B; C().G() }");
+        AssertOnlySyntaxErrors("let a: let b: Int = 1\nfunc foo func Main() { Print(b) }");
     }
 
     [Fact]

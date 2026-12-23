@@ -1004,8 +1004,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F(func: Int) { }", "parameter", "func", "F")]
     [InlineData("func F(a: Int, class: Int, init: Int): Int = a", "parameter", "class", "F")]
     [InlineData("func F(\nclass: Int,\nprivate var: Int\n) { }", "parameter", "class", "F")]
-    [InlineData("let var X: Int = 1", "property", "var", "X")]
-    [InlineData("let private var X: Int = 1", "property", "private", "X")]
+    [InlineData("let private X: Int = 1", "property", "private", "X")]
     [InlineData("func override X() { }", "function", "override", "X")]
     public void KeywordAsAName_IsOneError_AndStartsNoDeclaration(string declaration, string kind, string keyword, string name)
     {
@@ -1026,8 +1025,51 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("let ", "var X: Int = 1", "Expected property name")]
+    [InlineData("let ", "private var X: Int = 1", "Expected property name")]
+    [InlineData("func foo ", "func X() { let y = }", "Expected '(', got 'func'")]
+    [InlineData("let A: ", "class X { func F( }", "Expected type, got 'class'")]
+    [InlineData("func F(", "func X() { }", "Expected parameter name")]
+    public void DeclarationAtTheErrorOnTheLineOfABrokenOne_IsAbandonedToo_AndDeclaresItsName(string broken, string declaration, string message)
+    {
+        var id = message.StartsWith("Expected type", StringComparison.Ordinal) ? "SILK1003" : message.EndsWith("name", StringComparison.Ordinal) ? "SILK1007" : "SILK1001";
+        var at = declaration.Split(' ')[0];
+
+        var topLevel = ParseWithOneError($"{broken}{declaration}\nvar P: Int = 1", id, message, at, broken.Length);
+        var member = ParseWithOneError($"class C {{\n{broken}{declaration}\nvar P: Int = 1\n}}", id, message, at, "class C {\n".Length + broken.Length);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+        {
+            Assert.Collection(nodes,
+                first => Assert.Equal(broken.TrimEnd().Length, Assert.IsType<ErrorNode>(first).Span.Length),
+                second =>
+                {
+                    var error = Assert.IsType<ErrorNode>(second);
+                    Assert.Equal(declaration.Length, error.Span.Length);
+                    Assert.Equal("X", error.Declaration?.NameText);
+                },
+                next => Assert.IsType<PropertyDeclaration>(next));
+        }
+    }
+
+    [Theory]
+    [InlineData("let A: Int", "init() { }")]
+    [InlineData("func A(): Int", "subscript { }")]
+    public void InitOrSubscriptAfterATopLevelDeclaration_IsUnexpectedText(string declaration, string text)
+    {
+        var name = text.Split(' ', '(')[0];
+
+        var unit = ParseWithOneError($"{declaration} {text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{name}'", text);
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal("A", Assert.IsType<ErrorNode>(abandoned).Declaration?.NameText),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
     [InlineData("let\nfunc F() { }", "property", "func")]
     [InlineData("func private\nfunc F() { }", "function", "private")]
+    [InlineData("func private\npublic func F() { }", "function", "private")]
     [InlineData("func F(\nfunc G() { }", "parameter", "func")]
     public void DeclarationOnTheLineAfterABrokenOne_IsKept(string members, string kind, string at)
     {

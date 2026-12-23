@@ -45,10 +45,17 @@ internal sealed partial class Parser
     /// The start of the last error the parser reported, or left to the lexer's own error
     /// there (<see cref="ExpectCloseBrace"/>), so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
-    /// inside another) reports nothing more there. The statement recovery point also reads
-    /// it, to keep the token a statement's error was reported at in that statement.
+    /// inside another) reports nothing more there. The recovery points also read it, to keep the
+    /// token an error was reported at in the construct that failed.
     /// </summary>
     private int _lastErrorStart = -1;
+
+    /// <summary>
+    /// The position of the last keyword, or modifier before one, that an error was reported at where it does
+    /// not belong, as in <c>let var X</c>, and that has a name after it. What it starts is abandoned with
+    /// nothing more reported.
+    /// </summary>
+    private int _misplacedKeyword = -1;
 
     /// <summary>
     /// Reports <paramref name="descriptor"/> at the current token and returns the exception
@@ -91,11 +98,21 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses a declaration or type member with <paramref name="parse"/>, or abandons it on
-    /// its first error and skips to the next one.
+    /// its first error and skips to the next one. One that starts at a misplaced keyword
+    /// (<see cref="_misplacedKeyword"/>) belongs to that error, and is abandoned at once: it only
+    /// declares its name.
     /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
         var (start, nesting) = (_position, _nesting);
+        if (start == _misplacedKeyword)
+        {
+            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            _position += OffsetPastModifiers() + 1;
+            SkipAbandoned(start, scope);
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
+        }
+
         try
         {
             return parse();
@@ -103,7 +120,10 @@ internal sealed partial class Parser
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
             _nesting = nesting;
+            var error = _position;
             SkipAbandoned(start, scope);
+            if (_position == error && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
+                _misplacedKeyword = error;
             return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
         }
     }
@@ -133,9 +153,10 @@ internal sealed partial class Parser
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
     /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>).
     /// </summary>
-    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node)
+    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node, RecoveryScope scope)
     {
-        if (node is ErrorNode { Declaration: null, SkippedTokens: [var first, ..] skipped } error
+        if (node is ErrorNode { SkippedTokens: [var first, ..] skipped } error
+            && StartsNoDeclaration(skipped, scope)
             && declarations is [.., var previous]
             && MayContinue(previous, first.Kind)
             && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
@@ -148,6 +169,15 @@ internal sealed partial class Parser
 
         declarations.Add(node);
     }
+
+    /// <summary>
+    /// Whether <paramref name="skipped"/>, the tokens of an error in <paramref name="scope"/>, start no
+    /// declaration. An <c>init</c> or a <c>subscript</c> starts one only in a type.
+    /// </summary>
+    private static bool StartsNoDeclaration(ImmutableArray<Token> skipped, RecoveryScope scope)
+        => AbandonedDeclaration.From(skipped) is null
+            || (scope != RecoveryScope.TypeMember
+                && skipped.First(static token => !IsModifier(token.Kind)).Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword);
 
     /// <summary>
     /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of
@@ -177,7 +207,7 @@ internal sealed partial class Parser
         SkipAbandoned(textStart, RecoveryScope.Statement);
         var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), "statements");
         var text = TokensFrom(textStart);
-        if (AbandonedDeclaration.From(text) is null && MayContinue(statements[^1], text[0].Kind))
+        if (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind))
             statements.RemoveAt(statements.Count - 1);
         else
             start = textStart;
@@ -361,27 +391,28 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
     /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at the token its error was reported at (<see cref="IsInBrokenDeclaration"/>).
+    /// is not at a keyword used as a name (<see cref="IsInBrokenDeclaration"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsInBrokenDeclaration(start),
-        _ => (IsAtTopLevelDeclarationStart() && !IsInBrokenDeclaration(start)) || IsAtDirectiveStart(start),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsInBrokenDeclaration(),
+        _ => (IsAtTopLevelDeclarationStart() && !IsInBrokenDeclaration()) || IsAtDirectiveStart(start),
     };
 
     /// <summary>
-    /// Whether the current token belongs to the declaration that the last error was reported in, though
-    /// it could start another: it is the token of that error, or follows it after nothing but modifiers,
-    /// on the line of the code before the error. It is then a keyword used as a name, as in
-    /// <c>func init() { }</c>, or a misplaced one. After a broken directive, which is what started at token
-    /// <paramref name="start"/> then, a keyword with a name after it still starts a declaration.
+    /// Whether the current token, which could start a declaration, belongs to the one that the last error
+    /// was reported in: it is the token of that error, or follows it after nothing but modifiers, on the line
+    /// of the code before the error. It is then a keyword used as a name, as in <c>func init() { }</c>,
+    /// unless it has a name after it (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
+    /// later line are not part of the declaration there.
     /// </summary>
-    private bool IsInBrokenDeclaration(int start)
+    private bool IsInBrokenDeclaration()
     {
-        if (_tokens[start].Kind is TokenKind.NamespaceKeyword or TokenKind.ImportKeyword && IsIdentifier(Peek(OffsetPastModifiers() + 1).Kind))
+        var keyword = OffsetPastModifiers();
+        if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
             return false;
 
         for (var offset = 0; !IsAtStartOfLine(offset); offset--)

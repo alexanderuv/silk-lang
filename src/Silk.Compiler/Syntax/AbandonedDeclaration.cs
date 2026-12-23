@@ -8,7 +8,10 @@ namespace Silk.Compiler.Syntax;
 /// keyword after any modifiers, misplaced parameter modifiers included, and the name it
 /// declares if the parser got that far.
 /// </summary>
-/// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
+/// <param name="Keyword">
+/// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. It is <c>init</c> or <c>subscript</c> also in
+/// <c>func init(</c> and <c>func subscript(</c>, which are most likely meant to declare those.
+/// </param>
 /// <param name="Name">The declared name, or <see langword="null"/> when there is none where it is due.</param>
 /// <param name="IsAssignable">Whether an assignment to it may be right: it is a <c>var</c>, or a <c>let</c> with no <c>=</c>.</param>
 internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, bool IsAssignable)
@@ -53,7 +56,9 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind == TokenKind.VarKeyword
             || (tokens[keyword].Kind == TokenKind.LetKeyword && !tokens.Any(static token => token.Kind == TokenKind.Equals));
-        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
+        var isMeantAsItsName = isNamed && tokens[name].Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword
+            && (tokens[keyword].Kind == TokenKind.FuncKeyword || name + 1 < tokens.Length && tokens[name + 1].Kind == TokenKind.OpenParen);
+        return new AbandonedDeclaration(tokens[isMeantAsItsName ? name : keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
     }
 
     /// <summary>

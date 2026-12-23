@@ -110,6 +110,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("var x: Int { return 1 }")]
     [InlineData("let x: Int = \"a\" 5")]
     [InlineData("func x() -> Int { return 1 }")]
+    [InlineData("let x init = 1")]
     public void UnexpectedTextAfterALocalDeclaration_AbandonsIt(string declaration)
         => AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint(x)\n}}");
 
@@ -165,18 +166,16 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Fact]
-    public void AbandonedFunctionNamedLikeADeclaredOne_DeclaresNothing()
+    public void CallOfADeclaredFunctionNamedLikeAnAbandonedOne_AddsNoDiagnostic()
     {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+        // The call may mean the abandoned one, as a call of a method does.
+        AssertOnlySyntaxErrors("""
             func F(: Int) { }
             func F() { }
             func Main() {
                 F(1)
             }
             """);
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, diagnostic.Descriptor);
     }
 
     [Fact]
