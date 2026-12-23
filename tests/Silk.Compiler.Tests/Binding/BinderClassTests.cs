@@ -425,6 +425,46 @@ public sealed class BinderClassTests
     }
 
     [Theory]
+    [InlineData("let X: Int 1\nfunc H(a: Int) Int = a")]
+    [InlineData("let X Int = 1\nfunc H(a: Int) -> Int { return a }")]
+    [InlineData("var X: Int { return 1 }\nfunc H(a: Int);")]
+    [InlineData("let X: Int;\nfunc H(a: Int): Int = \"a\" 5")]
+    public void UnexpectedTextAfterAPropertyOrFunctionHeader_AbandonsIt_AndItsUsesReportNothing(string members)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{members}\ninit() {{ }}\n}}\nfunc Main() {{ Print(C().H(1) + C().X) }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\n{members}\ninit() {{ }}\n}}\n}}\nfunc Main() {{ Print(Outer.S().H(1) + Outer.S().X) }}");
+        AssertOnlySyntaxErrors($"{members}\nfunc Main() {{ Print(H(1) + X) }}");
+    }
+
+    [Fact]
+    public void UnexpectedTextAfterAMethodsHeader_LeavesCallsOfItsOverloadsUnreported()
+        => AssertOnlySyntaxErrors("class C {\nfunc H(a: Int) Int = a\nfunc H(a: String): String = a\n}\nfunc Main() { Print(C().H(1)) }");
+
+    [Theory]
+    [InlineData("let init: Int = 1")]
+    [InlineData("let class: Int = 1")]
+    [InlineData("var func: Int = 1")]
+    [InlineData("func init() { }")]
+    [InlineData("func let() { }")]
+    public void KeywordAsTheNameOfAMember_DeclaresNothingElse(string member)
+    {
+        var name = member.Split(' ', ':', '(')[1];
+        AssertOnlySyntaxErrors($"class C {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\nfunc Main() {{ C(1).A; C(1).{name} }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nstruct S {{\nlet A: Int\n{member}\ninit(a: Int) {{ A = a }}\n}}\n}}\nfunc Main() {{ Outer.S(1).A }}");
+        AssertOnlySyntaxErrors($"{member}\nfunc Main() {{ }}");
+    }
+
+    [Fact]
+    public void KeywordAsTheNameOfAParameter_LeavesTheUsesOfTheFunctionUnreported()
+        => AssertOnlySyntaxErrors(
+            "class C {\nfunc F(func: Int) { }\ninit(a: Int, class: Int) { }\n}\nfunc F(init: Int): Int = 1\nfunc Main() { C(1, 2).F(F(1)) }");
+
+    [Fact]
+    public void KeywordBeforeADeclaration_StillDeclaresItsName()
+        => AssertOnlySyntaxErrors(
+            "let var X: Int = 1\nfunc class Foo { }\nfunc Main() { let f: Foo = Foo()\nlet var y = 1\nPrint(X + y) }");
+
+    [Theory]
     [InlineData("class C")]
     [InlineData("struct C")]
     public void LetOrVarOnAParameter_DeclaresNoProperty(string type)

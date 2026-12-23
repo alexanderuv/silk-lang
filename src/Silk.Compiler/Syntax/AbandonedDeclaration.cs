@@ -9,8 +9,9 @@ namespace Silk.Compiler.Syntax;
 /// declares if the parser got that far.
 /// </summary>
 /// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
-/// <param name="Name">The declared name, or <see langword="null"/> when no identifier follows the keyword.</param>
-internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name)
+/// <param name="Name">The declared name, or <see langword="null"/> when there is none where it is due.</param>
+/// <param name="IsAssignable">Whether an assignment to it may be right: it is a <c>var</c>, or a <c>let</c> with no <c>=</c>.</param>
+internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, bool IsAssignable)
 {
     /// <summary>
     /// Reads the declaration that <paramref name="tokens"/> start, or returns
@@ -28,16 +29,31 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (i == tokens.Length)
             return null;
         if (tokens[i].Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
-            return new AbandonedDeclaration(tokens[i].Kind, null);
+            return new AbandonedDeclaration(tokens[i].Kind, null, IsAssignable: false);
         if (!Parser.IsDeclarationKeyword(tokens[i].Kind))
             return null;
 
+        // Its name may come after other keywords, as in 'let var X'. Without one, a keyword where the
+        // name is due, as in 'let class: Int', is the name: a member can be used by it.
+        var keyword = i;
+        var name = i + 1;
+        while (name < tokens.Length && !Parser.IsIdentifier(tokens[name].Kind)
+            && (Parser.IsModifier(tokens[name].Kind) || Parser.IsDeclarationKeyword(tokens[name].Kind)))
+        {
+            if (Parser.IsDeclarationKeyword(tokens[name].Kind))
+                keyword = name;
+            name++;
+        }
+
+        if (name == tokens.Length || !Parser.IsIdentifier(tokens[name].Kind))
+            (keyword, name) = (i, i + 1);
+
         // An extension declares no name: the identifier after it is the type it extends.
-        var keyword = tokens[i].Kind;
-        Token? name = keyword != TokenKind.ExtensionKeyword && i + 1 < tokens.Length && Parser.IsIdentifier(tokens[i + 1].Kind)
-            ? tokens[i + 1]
-            : null;
-        return new AbandonedDeclaration(keyword, name);
+        var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
+            && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
+        var isAssignable = tokens[keyword].Kind == TokenKind.VarKeyword
+            || (tokens[keyword].Kind == TokenKind.LetKeyword && !tokens.Any(static token => token.Kind == TokenKind.Equals));
+        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
     }
 
     /// <summary>

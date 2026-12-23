@@ -1005,6 +1005,47 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 34:11: The type 'Int' has no member named 'Missing'",
             ]
         },
+        // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line does not.
+        {
+            "errors/text-after-declaration.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:16: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:11: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:16: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:20: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:14: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 12:19: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 13:24: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 15:9: Expected member declaration",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 16:9: This constructor must assign property 'Kept' on every path",
+                $"{Parser.UnexpectedToken.Id} 19:7: Unexpected 'Int'",
+                $"{Parser.UnexpectedToken.Id} 20:12: Unexpected '{{'",
+                $"{Parser.UnexpectedToken.Id} 21:10: Unexpected '-'",
+                $"{Binder.MissingBody.Id} 22:6: 'Late' must have a body",
+                $"{Parser.UnexpectedToken.Id} 23:1: Unexpected '-'",
+                $"{Parser.MissingSeparator.Id} 28:13: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 29:20: Consecutive statements on a line must be separated by ';' or a newline",
+            ]
+        },
+        // A keyword used as a name is one error, and starts no declaration. The members after it are bound.
+        {
+            "errors/keyword-as-name.silk",
+            [
+                $"{Parser.ExpectedName.Id} 3:10: Expected function name",
+                $"{Parser.ExpectedName.Id} 5:9: Expected property name",
+                $"{Parser.ExpectedName.Id} 6:9: Expected property name",
+                $"{Parser.ExpectedName.Id} 7:12: Expected parameter name",
+                $"{Parser.ExpectedName.Id} 10:9: Expected parameter name",
+                $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 15:9: Expected property name",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 17:5: This constructor must assign property 'A' on every path",
+                $"{Parser.ExpectedName.Id} 19:6: Expected function name",
+                $"{Parser.ExpectedName.Id} 20:5: Expected property name",
+                $"{Parser.ExpectedName.Id} 21:8: Expected parameter name",
+                $"{Binder.TypeMismatch.Id} 26:18: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         // Tokens that start no member are reported once, over the whole run.
         { "errors/type-body-junk.silk", [$"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration"] },
         // The block cut off in 'Main' does not swallow the function after it, which is still bound.

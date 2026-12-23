@@ -879,7 +879,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
-    /// <c>Error</c>, so that its uses report nothing; only a <c>var</c> is mutable. Nothing
+    /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing. The name of a type is declared
     /// earlier, with those of the other types.
@@ -890,7 +890,7 @@ internal sealed partial class Binder
         if (abandoned is not { IsType: false, NameText: { } name } declaration)
             return null;
 
-        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.Keyword == TokenKind.VarKeyword);
+        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable);
         return scope.TryDeclareValue(variable) ? variable : null;
     }
 

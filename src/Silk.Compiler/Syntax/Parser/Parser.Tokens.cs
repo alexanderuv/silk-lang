@@ -166,7 +166,7 @@ internal sealed partial class Parser
         var kind => IsIdentifier(kind),
     };
 
-    private static bool IsHardKeyword(TokenKind kind) =>
+    internal static bool IsHardKeyword(TokenKind kind) =>
         kind is >= TokenKind.AbstractKeyword and <= TokenKind.WhileKeyword;
 
     /// <summary>
