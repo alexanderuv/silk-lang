@@ -1,0 +1,54 @@
+// A shop whose settings and stock are kept at the top level, some declared after they are used.
+let Currency = "EUR"
+let Opening = Announce("opening")
+var Stock = Shelf(3, 5)
+    private set
+
+private var Sales: Int = 0
+    set(value) {
+        Changes += 1
+        field = value
+    }
+private var Changes: Int = 0
+
+var Takings: Int
+    get() = Sales * Price
+    set(value) { Sales = value / Price }
+
+func Main() {
+    Print(Opening)
+    Sell(2)
+    Sell(1)
+    Print("$Takings $Currency after $Changes changes")
+    Takings = 40
+    Print("$Sales sold, $Changes changes")
+    Stock.Left += 10
+    Stock.Fill()
+    Print(Stock)
+    Print(Till("front").Text())
+    Print(Discount())
+    Print(Discount(50))
+}
+
+func Sell(count: Int) {
+    let Stock = Stock
+    Print("selling $count of ${Stock.Left + Stock.Right}")
+    Sales += count
+}
+
+func Discount(amount: Int = Price / 2): String = "$amount $Currency"
+
+// Runs before Price has its value.
+func Announce(what: String): String = "$what with a price of $Price"
+
+struct Shelf(var Left: Int, var Right: Int) {
+    mutating func Fill() { Right = Capacity }
+}
+
+class Till(let Currency: String) {
+    let Opened = Changes
+    func Text(): String = "$Currency till, opened after $Opened changes, price $Price"
+}
+
+let Price = 10
+let Capacity: Int = if Price > 5 { 100 } else { 10 }

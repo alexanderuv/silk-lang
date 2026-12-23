@@ -104,15 +104,18 @@ internal sealed partial class Binder
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.StructContainsItself,
                 property.DeclaredAt,
-                names.Of(property.DeclaringType),
+                names.Of(path[0]),
                 string.Join(" -> ", path.Select(names.Of)));
         }
 
+        // Properties come before functions, as in a type (see IsNameFree).
+        foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
+            BindPropertyDeclaration(property, type: null);
         foreach (var declaration in unit.Declarations)
         {
             switch (declaration)
             {
-                case ClassOrStructDeclaration:
+                case ClassOrStructDeclaration or PropertyDeclaration:
                     break;
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
@@ -133,7 +136,13 @@ internal sealed partial class Binder
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
         var types = _classesAndStructs.ConvertAll(BindConstruction);
-        List<BoundFunction> boundFunctions = [.. _classesAndStructs.SelectMany(BindAccessors), .. _declaredFunctions.Select(GetOrBindFunction)];
+        var properties = BindTopLevelInitializers();
+        List<BoundFunction> boundFunctions =
+        [
+            .. _classesAndStructs.SelectMany(BindAccessors),
+            .. BindAccessors(type: null),
+            .. _declaredFunctions.Select(GetOrBindFunction),
+        ];
         ReportInferenceCycles();
 
         // Among overloads of Main, the first without parameters is the entry point;
@@ -148,13 +157,14 @@ internal sealed partial class Binder
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (entryPoint is null && _topLevelScope.LookupLocalValueCandidates("Main").IsEmpty)
+        else if (entryPoint is null && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
 
         return new BoundProgram(
             types: types,
+            properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
             diagnostics: _programDiagnostics,
@@ -187,8 +197,9 @@ internal sealed partial class Binder
             }
         }
 
+        // As with a method, one whose name is taken can still be called, so that its uses report nothing more.
         var function = BindSignature(declaration, declaringType: null);
-        if (TryDeclareFunction(function, declaration))
+        if ((IsNameFree(function, declaration.Name.Span) || FindDuplicate(function) is null) && TryDeclareFunction(function, declaration))
             _declaredFunctions.Add(function);
     }
 
@@ -224,7 +235,7 @@ internal sealed partial class Binder
         if (declaration.Body is null && !isAbstractMethod)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
-        Scope scope = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
+        var scope = BodyScopeOf(declaringType);
         var parameters = BindParameters(declaration.Parameters, scope);
 
         FunctionSymbol function;
@@ -520,6 +531,12 @@ internal sealed partial class Binder
     /// </summary>
     private Scope ScopeOf(FunctionSymbol function)
         => function.EnclosingType is { } type ? _memberScopes[type] : _topLevelScope;
+
+    /// <summary>
+    /// Gets the scope that the declarations in the body of <paramref name="type"/> are written in, or those
+    /// of the top level if it is <see langword="null"/>.
+    /// </summary>
+    private Scope BodyScopeOf(DeclaredTypeSymbol? type) => type is null ? _topLevelScope : _bodyScopes[type];
 
     /// <summary>
     /// Gets the scope whose names the code of <paramref name="function"/> sees outside its own. The
@@ -1196,13 +1213,13 @@ internal sealed partial class Binder
                 return new BoundParameterExpression(syntax, parameter);
             case PropertySymbol property:
                 _ = TypeOf(property, nameSpan);
-                return BindSelfExpression(syntax, context, usedByName: property) is BoundSelfExpression self
+                return TryBindOwner(property, syntax, context, out var self)
                     ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
                 return TypeOf(property, nameSpan) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
-                    : new BoundFieldExpression(syntax, field, SelfAt(syntax, property.DeclaringType, context));
+                    : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);

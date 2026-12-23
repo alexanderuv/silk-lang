@@ -186,11 +186,11 @@ internal sealed partial class Binder
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
     /// <param name="property">The property.</param>
-    /// <param name="receiver">The object or struct whose property it is.</param>
+    /// <param name="receiver">The object or struct whose property it is, or <see langword="null"/> for one at the top level.</param>
     /// <param name="isRead">Whether the property is read too.</param>
     /// <param name="context">The context of the assignment.</param>
     private MemberTarget? BindPropertyTarget(
-        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression receiver, bool isRead, BindingContext context)
+        TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
     {
         var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction;
         if (!property.IsMutable && !isInitialized)
@@ -201,14 +201,14 @@ internal sealed partial class Binder
 
         if (!property.HasSetter && !isInitialized)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, "it has no setter");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), "it has no setter");
             return null;
         }
 
         if (!isInitialized && !IsSetterVisible(property, context))
         {
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotAssignToMember, name, property.DeclaringType.Name, property.Name, $"its setter is {property.SetterVisibility.Keyword}");
+                DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), $"its setter is {property.SetterVisibility.Keyword}");
             return null;
         }
 
@@ -219,7 +219,7 @@ internal sealed partial class Binder
             return new MemberTarget(property.BackingField, receiver);
 
         // An object can always change, except that a default value does not change 'self'.
-        return receiver is { Type.IsValueType: false } and not BoundSelfExpression
+        return receiver is null or ({ Type.IsValueType: false } and not BoundSelfExpression)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
             ? new MemberTarget(StorageOf(property, context), receiver)
             : null;
@@ -227,7 +227,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target that a name alone is: a local, or a property of the type that the code is
-    /// in, or reports why it cannot be assigned if no error at its declaration says so already.
+    /// in or of the top level, or reports why it cannot be assigned if no error at its declaration says
+    /// so already.
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
@@ -251,7 +252,7 @@ internal sealed partial class Binder
                 return null;
             case PropertySymbol property:
                 _ = TypeOf(property, identifier.Span);
-                return BindSelfExpression(identifier, context, usedByName: property) is BoundSelfExpression self
+                return TryBindOwner(property, identifier, context, out var self)
                     ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
                     : null;
             case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
@@ -260,7 +261,7 @@ internal sealed partial class Binder
             case BackingFieldSymbol { Property: var backed } field:
                 return TypeOf(backed, identifier.Span) == TypeSymbol.Error
                     ? null
-                    : new MemberTarget(field, SelfAt(identifier, backed.DeclaringType, context));
+                    : new MemberTarget(field, OwnerOfField(backed, identifier, context));
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
@@ -291,7 +292,7 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToAssign(member) is { } reason)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
             return false;
         }
 
@@ -427,6 +428,12 @@ internal sealed partial class Binder
 
     private static bool IsSetterVisible(PropertySymbol property, BindingContext context)
         => IsVisible(property.SetterVisibility, property.DeclaringType, context.Scope);
+
+    /// <summary>
+    /// Gets the name of <paramref name="property"/> in a message, after that of its type if it has one.
+    /// </summary>
+    private static string QualifiedNameOf(PropertySymbol property)
+        => property.DeclaringType is { } type ? $"{type.Name}.{property.Name}" : property.Name;
 
     private static string DeclaredWithLet(string name) => $"'{name}' is declared with 'let'; declare it with 'var' to allow changes";
 

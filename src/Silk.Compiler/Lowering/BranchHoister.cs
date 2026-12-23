@@ -23,7 +23,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns <paramref name="program"/>, which has no errors, with every body and parameter default rewritten.
+    /// Returns <paramref name="program"/>, which has no errors, with every body, initializer and parameter default rewritten.
     /// </summary>
     public static LoweredProgram Rewrite(LoweredProgram program)
     {
@@ -41,6 +41,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
 
         return new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(hoister.RewriteBlock, hoister.RewriteDefaults))],
+            program.Properties with { Initializers = hoister.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
             program.Namespace);

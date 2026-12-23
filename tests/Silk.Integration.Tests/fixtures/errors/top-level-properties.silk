@@ -1,0 +1,30 @@
+let Missing: Int
+var Checked: Int
+    set(value) { field = value }
+let Unknown
+let First = Second
+let Second: Int = Second + 1
+let Loop = Around()
+func Around() = Loop
+let Early: Int = if First > 0 { return } else { 1 }
+let Named = 1
+func Named(): Int = 2
+var Double: Int
+    get() = Named * 2
+func get_Early(): Int = 1
+protected let Guarded = 1
+const let Fixed = 1
+mutating var Changed = 1
+var Shown: Int = 1
+    internal set
+class Hidden
+public let Open = Hidden()
+
+func Main() {
+    Double = 4
+    Named = 3
+    Named()
+    Guarded()
+    Int.TryParse("1", &Changed)
+    Print(Shown + Missing + Fixed)
+}

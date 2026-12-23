@@ -59,8 +59,8 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Returns the types, functions and Main of <paramref name="program"/>, with every body and
-    /// parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs. The
+    /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, with every body,
+    /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs. The
     /// diagnostics and global scope of the program, which flow analysis and emitting do not use, are
     /// not carried over.
     /// </summary>
@@ -80,6 +80,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
         return new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
+            program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
             functions,
             main,
             program.Namespace);
