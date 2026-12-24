@@ -767,7 +767,7 @@ if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 Elements of arrays are compared by the array and the index. Two reads on one object are of one property in these cases:
 
 - They name the same property, or an override and what it overrides.
-- One is on a class of the program and the other on an interface that the class has. The public property that the class has under that name implements the one of the interface.
+- One is on a class of the program and the other on an interface that the class has. The public property that the class has under that name implements the one of the interface. **Known limit:** a C# class that extends an `open` class can implement the interface again with another property. The two still count as one on such an object, so both changes are stored through the first argument.
 
 A property used on `super` is another one than on the object if the class that the code is in overrides it, or if it is a default of an interface and the class has a member of a base class or of another interface instead.
 

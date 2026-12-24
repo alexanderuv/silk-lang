@@ -563,12 +563,32 @@ public sealed class PropertyWriteBackTests
         }
         """, "1 1 1 0 | 1 0 0 0 | 2 2 2 0 | 3 | 2 0 0 0\n", WithLibrary);
 
-    [Fact]
-    public Task FieldsOfAPrivatePropertyAndOfAnInterfacePropertyWithItsName_StayApart() => AssertRunsAsync("""
+    /// <summary>
+    /// An interface that overrides the property of two others has one property with each, in whatever order it lists them.
+    /// </summary>
+    [Theory]
+    [InlineData("a: J, b: I")]
+    [InlineData("a: J, b: K")]
+    [InlineData("a: K, b: J")]
+    [InlineData("a: J, b: L")]
+    public Task FieldsOfAPropertyThatOverridesThoseOfTwoInterfaces_KeepBothChanges(string parameters) => AssertRunsAsync($$"""
+        interface I { var P: Area }
+        interface K { var P: Area }
+        interface J : I, K { override var P: Area }
+        interface L : K, I { override var P: Area }
+        class A : J, L { override var P: Area = Area() }
+        func Fill({{parameters}}) { ByReference.GetBoth(&a.P.X, &b.P.Y) }
+        func Main() { let a = A(); Fill(a, a); Print(a.P) }
+        """, "1 2 0 0\n", WithLibrary);
+
+    [Theory]
+    [InlineData("&P.X, &other.P.Y", "1 0 0 0\n0 2 0 0\n")]
+    [InlineData("&other.P.X, &P.Y", "0 2 0 0\n1 0 0 0\n")]
+    public Task FieldsOfAPrivatePropertyAndOfAnInterfacePropertyWithItsName_StayApart(string arguments, string expected) => AssertRunsAsync($$"""
         interface I { var P: Area }
         open class Base {
             private var P: Area = Area()
-            func Fill(other: I) { ByReference.GetBoth(&P.X, &other.P.Y); Print(P) }
+            func Fill(other: I) { ByReference.GetBoth({{arguments}}); Print(P) }
         }
         class A : Base(), I { override var P: Area = Area() }
         func Main() {
@@ -576,7 +596,7 @@ public sealed class PropertyWriteBackTests
             a.Fill(a)
             Print(a.P)
         }
-        """, "1 0 0 0\n0 2 0 0\n", WithLibrary);
+        """, expected, WithLibrary);
 
     [Fact]
     public Task FieldsOfAPropertyOfSuperAndOfTheInterfacePropertyItImplements_KeepBothChanges_UnlessTheClassOverridesIt() => AssertRunsAsync("""

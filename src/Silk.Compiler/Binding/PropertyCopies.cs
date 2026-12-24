@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -283,21 +284,28 @@ internal sealed class PropertyCopies
     /// another property if the class that it is in has an override of the one that it names. Where only the running program
     /// knows, the binder has rejected the call (see <see cref="FindUndecidedReads"/>).
     /// </summary>
-    private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right) => (left.IsSuperCall, right.IsSuperCall) switch
+    private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right)
     {
-        (false, false) => HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left),
-        (true, true) => RunningGetter(left) == RunningGetter(right),
-        var (isLeftOnSuper, _) => !IsOverridden(isLeftOnSuper ? left : right) && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left)),
-    };
+        if (left.IsSuperCall && right.IsSuperCall)
+            return RunningGetter(left) == RunningGetter(right);
+
+        return !(left.IsSuperCall && IsOverridden(left))
+            && !(right.IsSuperCall && IsOverridden(right))
+            && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left));
+    }
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
-        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+        => OriginsOf(left.Function).Intersect(OriginsOf(right.Function)).Any() || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
 
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
     /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
     /// the only public one of the name (rule 4.9.4).
     /// </summary>
+    /// <remarks>
+    /// A C# class that extends an <c>open</c> one can implement the interface again with another property, which is not
+    /// considered here.
+    /// </remarks>
     private static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface)
         => read.Receiver?.Type is ClassSymbol type
             && ofInterface.Function.EnclosingType is InterfaceSymbol @interface
@@ -331,7 +339,7 @@ internal sealed class PropertyCopies
             ClassSymbol declared => declared.FindProperty(name) is { Visibility: Visibility.Public } || HasPublicProperty(declared.BaseType),
             MetadataTypeSymbol dotNet => dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
-                .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false }),
+                .Any(level => level.FindValueMember(name) is MetadataProperty { Getter.Method.IsProtected: false }),
             _ => false,
         };
     }
@@ -402,14 +410,14 @@ internal sealed class PropertyCopies
     };
 
     /// <summary>
-    /// Gets the getter that <paramref name="getter"/> leads to: the first one that it overrides, or for an override in an
-    /// interface the one that a call names (see <see cref="FunctionSymbol.CalledThrough"/>).
+    /// Gets the getters that <paramref name="getter"/> leads to and that override nothing: itself or the first one that it
+    /// overrides, or for an override in an interface all those that it overrides in others.
     /// </summary>
-    private static FunctionSymbol OriginOf(FunctionSymbol getter)
+    private static ImmutableArray<FunctionSymbol> OriginsOf(FunctionSymbol getter)
     {
         while (getter.Overridden is { } overridden)
             getter = overridden;
-        return getter.CalledThrough.FirstOrDefault(getter);
+        return getter.CalledThrough is { IsEmpty: false } inInterfaces ? inInterfaces : [getter];
     }
 
     private static MetadataProperty OriginOf(MetadataProperty property)
