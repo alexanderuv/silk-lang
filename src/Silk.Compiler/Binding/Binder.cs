@@ -932,8 +932,9 @@ internal sealed partial class Binder
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
     /// function still reports only what is wrong in its arguments (<see cref="Scope.MayMeanFailedFunction"/>). The
-    /// name of a type is declared earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
-    /// all names that it may have are declared when it is not known which one is right (<see cref="NamesOfAbandoned"/>).
+    /// name of a type is declared earlier, with those of the other types. In <c>let Int X</c> and
+    /// <c>let X Int</c> the name is <c>X</c>, and all names that it may have are declared when it is not known
+    /// which one is right (<see cref="NamesOfAbandoned"/>).
     /// </summary>
     /// <param name="scope">The scope.</param>
     /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
@@ -1395,6 +1396,8 @@ internal sealed partial class Binder
             case VariableSymbol variable when variable.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", variable.Type.Name);
                 break;
+            case VariableSymbol:
+                return BindCallOfFailed(syntax, context);
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
@@ -1404,7 +1407,7 @@ internal sealed partial class Binder
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, inherited.KindName, inherited.Type.Name);
                 break;
-            case VariableSymbol or ParameterSymbol or ValueMemberSymbol:
+            case ParameterSymbol or ValueMemberSymbol:
                 break;
             case null when ReportNameOfNoMember(name, nameSpan, context):
                 break;
@@ -1420,13 +1423,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds a call of a function, a type or a member of a type or value whose declaration has been reported, or that
-    /// may be one of it. Nothing about the function is known, so only the errors in the arguments are reported.
+    /// Binds a call that means, or may mean, a function, type, variable or member whose declaration has been reported.
+    /// What it takes is not known, so only the errors that the arguments have whatever it takes are reported.
     /// </summary>
     private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
     {
         foreach (var argument in syntax.Arguments)
-            BindArgument(argument, ExpressionUse.Misplaced, context);
+            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
         return new BoundErrorExpression(syntax);
     }
 

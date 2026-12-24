@@ -1463,6 +1463,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("H(Nope)", "func H() { }")]
     [InlineData("H(1, 2, .X, if Nope { .Y } else { .Z })", "func H() { }")]
     [InlineData("G(a: 1, b: G(Nope))", "func G() { }")]
+    [InlineData("X(Nope)", "let X: Int = 1")]
     [InlineData("B(Nope)", "class B { }")]
     [InlineData("Console.WriteLine(Nope)", "class Console { }")]
     [InlineData("Console.WriteLine(Nope)", "let Console: Int = 1")]
@@ -1470,6 +1471,21 @@ public sealed class BinderErrorSyntaxTests
         => Assert.Equal(
             ["The name 'Nope' does not exist in the current context"],
             AnalyzeWithSyntaxErrors($"func H(a: Int) {{ }}\nfunc Main() {{ {call} }}\nclass A {{\n    {declaration}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
+
+    /// <summary>
+    /// Branches without a common type are right where an <c>Object</c> is taken, and in <c>Print</c> (rule 3.12.3).
+    /// </summary>
+    [Theory]
+    [InlineData("true ? 1 : \"a\"")]
+    [InlineData("if true { 1 } else { \"a\" }")]
+    [InlineData("when 1 { 1 -> 1; else -> \"b\" }")]
+    [InlineData("true ? 1 : (true ? \"a\" : 'c')")]
+    public void CallOfANameDeclaredAfterAMissingCloseBrace_TakesMixedBranches(string argument)
+    {
+        AssertOnlySyntaxErrors($"func Main() {{ Print({argument}) }}\nclass A {{ func Print() {{\n}}\n");
+        AssertOnlySyntaxErrors($"func Main() {{ G({argument}); B({argument}); X({argument}); X.F({argument}) }}\nfunc F() {{\nfunc G() {{ }}\nclass B {{ }}\nlet X: Int = 1\n");
+        AssertOnlySyntaxErrors($"func Main() {{ G({argument}) }}\nfunc G(a: Object $) {{ }}\n");
+    }
 
     [Theory]
     [InlineData("a.G")] // A member that is only used.

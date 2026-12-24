@@ -284,7 +284,7 @@ internal sealed partial class Binder
             case ValueMeaning when callee.IsSafeNavigation:
                 ReportUnsupported(callee.Span, "Calling a member");
                 break;
-            // A type or a value whose declaration has been reported.
+            // The name of a type that has been reported, or of a variable whose type is not known because of an error.
             case null when callee.Target is IdentifierExpression identifier
                 && (LookUpValue(identifier, context) is VariableSymbol { Type: ErrorTypeSymbol } || LookUpType(identifier.Name, context.Scope) is { IsErroneous: true }):
                 return BindCallOfFailed(syntax, context);
