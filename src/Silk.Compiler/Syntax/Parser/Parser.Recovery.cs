@@ -110,7 +110,8 @@ internal sealed partial class Parser
     private readonly HashSet<int> _takenCloseBraces = [];
 
     /// <summary>
-    /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>.
+    /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>, or when a
+    /// statement starts like a member (<see cref="IsAtMemberAfterMissingCloseBrace"/>).
     /// </summary>
     private BraceBalance? _braceBalance;
 
@@ -1405,6 +1406,15 @@ internal sealed partial class Parser
         /// </summary>
         public bool ClosesMoreThanIsOpen(int position, int topLevelStart, int takenCloseBraces)
             => _lowest[position] < _open[topLevelStart] - takenCloseBraces;
+
+        /// <summary>
+        /// Whether the file has no <c>}</c>, from token <paramref name="position"/> on, that closes the outermost
+        /// braces opened since token <paramref name="topLevelStart"/>, where none are open.
+        /// <paramref name="takenCloseBraces"/> of the <c>}</c> since then closed nothing. It is unknown in an
+        /// interpolation, and then the answer is <see langword="false"/>.
+        /// </summary>
+        public bool NeverCloses(int position, int topLevelStart, int takenCloseBraces)
+            => _lowest[position] is not int.MaxValue and var lowest && lowest > _open[topLevelStart] - takenCloseBraces;
     }
 
     internal static TokenKind? CloserOf(TokenKind kind) => kind switch

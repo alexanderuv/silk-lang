@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
@@ -7,8 +8,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Statements whose <c>{</c> is missing. The <c>}</c> that belongs to it must not close the body around the
-/// statement.
+/// Statements whose <c>{</c> is missing, and members after a missing <c>}</c>. The <c>}</c> of such a statement must
+/// not close the body around it, and such a member is read as a statement of the body that is still open.
 /// </summary>
 internal sealed partial class Parser
 {
@@ -192,6 +193,37 @@ internal sealed partial class Parser
         // The token that the error was reported at may start the next statement.
         if (_position == _missingOpenBrace)
             bodies.Miss(_position);
+    }
+
+    /// <summary>
+    /// Whether the current token, where a statement starts, starts a member that is no statement: an <c>init</c>, a
+    /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when the file never
+    /// closes the top-level declaration around it. The missing <c>}</c> is reported at the end of the file then, and
+    /// may be that of the body before the member.
+    /// </summary>
+    private bool IsAtMemberAfterMissingCloseBrace()
+    {
+        if (PeekPastModifiers() is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword))
+            return false;
+
+        _braceBalance ??= new BraceBalance(_tokens);
+        return _braceBalance.NeverCloses(_position, _topLevelStart, _takenCloseBraces.Count);
+    }
+
+    /// <summary>
+    /// Parses the member at the current token (<see cref="IsAtMemberAfterMissingCloseBrace"/>), so that the errors in
+    /// it are reported, and returns it as a broken statement. The member itself is not reported.
+    /// </summary>
+    private ExpressionStatement ParseMemberAsStatement()
+    {
+        var start = _position;
+        var message = new Diagnostic(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, [], DescribeCurrent()).Message;
+        if (IsAtAccessor())
+            ParseAccessor();
+        else
+            ParseTypeMember(TokenKind.ClassKeyword);
+
+        return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
     }
 
     /// <summary>
