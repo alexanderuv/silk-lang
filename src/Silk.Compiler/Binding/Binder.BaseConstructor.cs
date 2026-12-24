@@ -15,14 +15,6 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is written <c>super.init</c>, which always means a constructor (rule
-    /// 4.7.2). With the name in backticks, it is a method.
-    /// </summary>
-    private static bool IsConstructorOfSuper(SyntaxNode syntax)
-        => syntax is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target }
-            && WithoutParentheses(target) is SuperExpression;
-
-    /// <summary>
     /// Reports the arguments of the base constructor in the header of <paramref name="type"/>, whose constructors call
     /// it themselves because they are all <c>init(...)</c>.
     /// </summary>
@@ -98,7 +90,7 @@ internal sealed partial class Binder
 
         // Arguments in the header of the class are reported themselves, and so is a call in the body. Code that the
         // parser abandoned there may have been one.
-        if (specifier is ConstructorDelegation || Contains(constructor.Body, static node => node is ErrorExpression || IsConstructorOfSuper(node)))
+        if (specifier is ConstructorDelegation || Contains(constructor.Body, static node => node is ErrorExpression || FindConstructorOf<SuperExpression>(node) is not null))
             return null;
 
         var keyword = constructor.InitKeyword;

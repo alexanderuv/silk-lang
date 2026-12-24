@@ -10,6 +10,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderConstructionTests
 {
+    private const string NoCall = "A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor";
     private const string OutsideHeader = "A constructor is called in the header of another one: 'init(...) : self(...)'";
 
     private static BoundDeclaredType BindClass(string source) => Assert.Single(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}").Types);
@@ -195,6 +196,7 @@ public sealed class BinderConstructionTests
     [InlineData("init(s: String) { self.init(1) }\nfunc `init`(n: Int) { }", 24)]
     [InlineData("init(s: String) { (self.init(1)) }", 25)]
     [InlineData("init(s: String) { (self).init(1) }", 26)]
+    [InlineData("init(s: String) { (self.init)(1) }", 25)]
     [InlineData("init(s: String) { self?.init(1) }", 25)]
     [InlineData("init(s: String) { self@C.init(1) }", 26)]
     [InlineData("init(s: String) { self.init<Int>(1) }", 24)]
@@ -221,13 +223,17 @@ public sealed class BinderConstructionTests
     }
 
     /// <summary>
-    /// Without a call, <c>self.init</c> names nothing, but it still means the constructor.
+    /// Without a call, <c>self.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
     /// </summary>
-    [Fact]
-    public void ConstructorThatIsNotCalled_IsReportedOnce()
-        => AssertErrors(
-            "class C(let A: Int) {\ninit(s: String) { let n = self.init } }\nfunc Main() { }",
-            "SILK2065 2:32: The type 'C' has no member named 'init'");
+    [Theory]
+    [InlineData("class C(let A: Int) {\nvar `init`: Int = 7\ninit(s: String) { Print(self.init) } }", $"SILK2148 3:1: {NoCall}")]
+    [InlineData("class C(let A: Int) {\nvar `init`: Int = 7\ninit(s: String) { self.init = 1 } }", $"SILK2148 3:1: {NoCall}")]
+    [InlineData("class C(let A: Int) {\ninit(s: String) { let n = self.init } }", $"SILK2148 2:1: {NoCall}", "SILK2065 2:32: The type 'C' has no member named 'init'")]
+    [InlineData("class C {\nvar `init`: Int = 7\nlet A: Int\ninit(s: String) { Print(self.init) } }", "SILK2146 4:1: This constructor must assign property 'A' on every path")]
+    [InlineData("class C {\nvar `init`: Int\ninit(s: String) { Print(self.init); self.init = 1 } }", "SILK2143 3:30: Property 'init' must be assigned before it is used")]
+    [InlineData("class C {\nvar `init`: Int\ninit(s: String) { self.init = 1; Print((self).init) } }")]
+    public void PropertyNamedInit_IsNoCallOfAConstructor(string declaration, params string[] errors)
+        => AssertErrors(declaration + "\nfunc Main() { }", errors);
 
     [Theory]
     [InlineData("init { .init(1) }", 8)]

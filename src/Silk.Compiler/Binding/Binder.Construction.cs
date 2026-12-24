@@ -40,7 +40,7 @@ internal sealed partial class Binder
         // abandoned there may have been one.
         if (type.PrimaryConstructor is not null
             && syntax.Call is null
-            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || IsConstructorOfSuper(node)))
+            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || FindConstructorOf<SuperExpression>(node) is not null))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -121,12 +121,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is written <c>self.init</c>, which always means a constructor
-    /// (rule 4.6). With the name in backticks, it is a method.
+    /// Gets the callee of <paramref name="syntax"/> if that is a call written <c>self.init(...)</c> or
+    /// <c>super.init(...)</c>, for a <typeparamref name="TTarget"/> of <see cref="SelfExpression"/> or
+    /// <see cref="SuperExpression"/>. It always means a constructor (rule 4.6). With the name in backticks, it is a
+    /// call of a method, and without a call, a property.
     /// </summary>
-    private static bool IsConstructorOfSelf(SyntaxNode syntax)
-        => syntax is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target }
-            && WithoutParentheses(target) is SelfExpression;
+    private static MemberAccessExpression? FindConstructorOf<TTarget>(SyntaxNode syntax)
+        where TTarget : Expression
+        => syntax is CallExpression { Callee: var callee }
+            && WithoutParentheses(callee) is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } member
+            && WithoutParentheses(target) is TTarget ? member : null;
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> is <c>.init(...)</c>, where the <c>self</c> is missing.
@@ -135,14 +139,14 @@ internal sealed partial class Binder
         => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is <c>self.init</c>, or a statement or the body of a <c>when</c>
+    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement or the body of a <c>when</c>
     /// entry that is <c>.init(...)</c>. Neither is allowed, but both mean another constructor of the type.
     /// </summary>
     private static bool IsMeantAsDelegation(SyntaxNode syntax) => syntax switch
     {
         ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
         WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
-        _ => IsConstructorOfSelf(syntax),
+        _ => FindConstructorOf<SelfExpression>(syntax) is not null,
     };
 
     /// <summary>

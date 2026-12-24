@@ -415,7 +415,7 @@ class Person {
 >
 > The call runs before the body of the constructor, which is required even when it is empty. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle.
 >
-> Only a header calls a constructor on an object that already exists. `self.init(...)` and `super.init(...)` are errors everywhere, because they always mean a constructor; a method named `init` is called on `self` with backticks: `` self.`init`(...) ``.
+> Only the header of a constructor can call another constructor for the same object. `self.init(...)` and `super.init(...)` are errors everywhere, because they always mean a constructor; a method named `init` is called on `self` with backticks: `` self.`init`(...) ``.
 
 > **Rule 4.6.1:** `init { ... }` is an initializer block: code that runs as part of constructing the object. `init(...) { ... }`, also with empty parentheses, declares an additional constructor. A type may have any number of both.
 
@@ -449,7 +449,7 @@ class Page(let Title: String) {
 }
 ```
 
-> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of `self(...)` or `super(...)` in the header of a constructor or of a base constructor in a class header. A constructor may `return` without a value, where every property is assigned.
+> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned.
 
 > **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
 

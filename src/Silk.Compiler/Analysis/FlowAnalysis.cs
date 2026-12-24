@@ -203,8 +203,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (!baseCalls.TryGetValue(constructor, out var called))
             {
                 // Every property counts as assigned from the start, so a 'self(...)' that is missing or
-                // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as already assigned only
-                // once the call has run.
+                // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as
+                // already assigned only once the call has run.
                 var delegating = new FlowAnalysis(diagnostics, type);
                 delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
                 delegating.VisitOptional(constructor.Call);

@@ -242,16 +242,6 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        // The constructors are called in a header, not on the object (rules 4.6 and 4.7.2).
-        var isBaseConstructor = IsConstructorOfSuper(callee);
-        if (context.EnclosingType is not null && (isBaseConstructor || IsConstructorOfSelf(callee)))
-        {
-            _diagnostics.Report(
-                isBaseConstructor ? DiagnosticDescriptors.Binder.BaseCallOutsideHeader : DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader,
-                callee.MemberName.Span);
-            return new BoundErrorExpression(syntax);
-        }
-
         var target = ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {

@@ -190,4 +190,31 @@ public sealed class BaseConstructorTests
 
             """);
     }
+
+    /// <summary>
+    /// Using a property named <c>init</c> (rule 5.5.8) does not keep a constructor from doing its own work.
+    /// </summary>
+    [Fact]
+    public Task PropertyNamedInit_LeavesTheConstructionAsItIs() => AssertRunsAsync("""
+        open class Base {
+            var `init`: Int = 7
+            let Name: String
+            init(name: String = "base") { Name = name }
+        }
+        class Derived : Base {
+            let Own: Int = 3
+            init(n: Int) { Print(super.init); self.init = n }
+        }
+        struct Point {
+            var `init`: Int = 4
+            let X: Int
+            init(x: Int) { X = x; Print(self.init); self.init += x }
+        }
+        func Main() {
+            let derived = Derived(9)
+            Print("${derived.init} ${derived.Name} ${derived.Own}")
+            let point = Point(2)
+            Print("${point.init} ${point.X}")
+        }
+        """, "7\n9 base 3\n4\n6 2\n");
 }

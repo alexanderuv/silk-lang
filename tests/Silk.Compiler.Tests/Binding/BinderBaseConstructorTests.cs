@@ -4,7 +4,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <c>super(...)</c>, the call of the base constructor in the header of a constructor (rule 4.7.2), and the warning about members that run an override during construction (rule 4.7.4).
+/// <c>super(...)</c>, the call of the base constructor in the header of a constructor (rule 4.7.2), and the warning
+/// about members that run an override during construction (rule 4.7.4).
 /// </summary>
 public sealed class BinderBaseConstructorTests
 {
@@ -49,6 +50,7 @@ public sealed class BinderBaseConstructorTests
     [InlineData("class C : Base { init() { super@C.init(1) } }", "5:35")]
     [InlineData("class C : Base { init() { super?.init(1) } }", "5:34")]
     [InlineData("class C : Base { init() { (super).init(1) } }", "5:35")]
+    [InlineData("class C : Base { init() { (super.init)(1) } }", "5:34")]
     [InlineData("class C : Base { init() { super.init<Int>(1) } }", "5:33")]
     [InlineData("class C : Base { init() { super.init(1) { 2 } } }", "5:33")]
     [InlineData("class C : Base { init() : super(1) { super.init(1) } }", "5:44")]
@@ -93,9 +95,17 @@ public sealed class BinderBaseConstructorTests
     public void WrongCall_IsReportedOnce(string call, string error)
         => AssertErrors($"{Base}class C : Base {{ let Own: Int = 1; func F(): Int = 1\n  init() : {call} {{ let later = 1 }} }}{Main}", error);
 
-    [Fact]
-    public void BaseConstructorThatIsNotCalled_IsReportedOnce()
-        => AssertErrors($"{Base}class C : Base {{ init() {{ let a = super.init }} }}{Main}", "SILK2065 5:41: The type 'Base' has no member named 'init'");
+    /// <summary>
+    /// Without a call, <c>super.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("open class B { var `init`: Int = 7; init(z: String) { } }\nclass C : B { init() { Print(super.init) } }", "SILK2244 2:15: The constructor must have ': super(...)' because 'B' has no accessible constructor without arguments")]
+    [InlineData("open class B { var `init`: Int = 7; init(z: String) { } }\nclass C : B { init() : super(\"\") { super.init = 1; Print(super.init) } }")]
+    [InlineData(
+        "open class B { init(z: String) { } }\nclass C : B { init() { let a = super.init } }",
+        "SILK2244 2:15: The constructor must have ': super(...)' because 'B' has no accessible constructor without arguments",
+        "SILK2065 2:38: The type 'B' has no member named 'init'")]
+    public void InheritedPropertyNamedInit_IsNoCallOfTheBaseConstructor(string declarations, params string[] errors) => AssertErrors(declarations + Main, errors);
 
     /// <summary>
     /// The call may be left out if the base class has a constructor that needs no arguments (rule 4.7.2).
