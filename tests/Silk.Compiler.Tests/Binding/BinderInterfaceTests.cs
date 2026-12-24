@@ -453,6 +453,7 @@ public sealed class BinderInterfaceTests
     [InlineData("open let F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must have a setter because 'I.F' has one\n1:20: 'I.F' is declared here")]
     [InlineData("open var F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must have a setter because 'A.F' has one\n2:25: 'A.F' is declared here")]
     [InlineData("open let F: Int = 1", "var  F: Int", "override var F: Int = 2\nprivate set", "SILK2213 5:1: The setter of 'F' must be 'public' like that of 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("open var F: Any = 1\nprotected set", "let  F: String", "override var F: Any = 2", "SILK2210 5:17: Property 'F' must have type 'String' like 'I.F', because it has a setter\n1:20: 'I.F' is declared here")]
     [InlineData("protected open func F() { }", "func F()", "override func F() { }", "SILK2198 3:7: 'C' does not implement 'I.F()'")]
     [InlineData("protected open let F: Int = 1", "let  F: Int", "override let F: Int = 1", "SILK2198 3:7: 'C' does not implement 'I.F: Int'")]
     public void OverrideOfABaseMember_AlsoFitsTheInterface(string inBase, string ofInterface, string inClass, params string[] errors)
@@ -821,4 +822,48 @@ public sealed class BinderInterfaceTests
         => AssertErrors(
             $"private class Hidden\ninterface I {{ internal {member} }}{Main}",
             "SILK2109 2:15: 'internal' does not apply to an interface member");
+
+    /// <summary>
+    /// An override has the visibility of the setter that it overrides, so one that is not <c>public</c> cannot implement
+    /// that of an interface, whatever the class declares. An interface property without a setter is implemented.
+    /// </summary>
+    [Theory]
+    [InlineData("open var P: Int = 1\nprotected set", "override var P: Int = 2")]
+    [InlineData("open var P: Int = 1\nprotected set", "override var P: Int = 2\nprotected set")]
+    [InlineData("open var P: Int = 1\ninternal set", "override var P: Int = 2")]
+    [InlineData("open var P: Int = 1\ninternal set", "override var P: Int = 2\ninternal set")]
+    [InlineData("abstract var P: Int\nprotected set", "override var P = 2")]
+    [InlineData("open var P: Int = 1\nprotected set", "")]
+    public void OverrideOfAPropertyWithALessVisibleSetter_ImplementsOnlyOneWithoutASetter(string inBase, string inClass)
+        => AssertErrors(
+            $"interface I {{ var P: Int }}; interface J {{ let P: Int }}\nclass C : A(), I {{ {inClass} }}\nclass D : A(), J {{ {inClass} }}\nabstract class A {{ {inBase} }}{Main}",
+            "SILK2198 2:7: 'C' does not implement 'I.P: Int'");
+
+    /// <inheritdoc cref="OverrideOfAPropertyWithALessVisibleSetter_ImplementsOnlyOneWithoutASetter"/>
+    [Theory]
+    [InlineData("protected", "SILK2085 5:18: Cannot assign to 'C.P' because its setter is protected")]
+    [InlineData("internal")]
+    public void OverrideOfAPropertyWithALessVisibleSetter_KeepsItsVisibility(string visibility, params string[] errorsOfUse)
+        => AssertErrors(
+            $"interface I {{ var P: Int }}\nopen class A {{ open var P: Int = 1\n{visibility} set }}\nclass C(override var P: Int) : A(), I\nfunc F(c: C) {{ c.P = 5 }}{Main}",
+            ["SILK2198 4:7: 'C' does not implement 'I.P: Int'", .. errorsOfUse]);
+
+    /// <summary>
+    /// A <c>private</c> setter of an <c>open</c> property has been reported, so the override may implement one of an interface.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAPropertyWithAPrivateSetter_IsNotReportedAgain()
+        => AssertErrors(
+            $"interface I {{ var P: Int }}\nopen class A {{ open var P: Int = 1\nprivate set }}\nclass C : A(), I {{ override var P: Int = 2 }}\nfunc F(c: C) {{ c.P = 5 }}{Main}",
+            "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter");
+
+    /// <summary>
+    /// No class can declare a property with the name of a member of <c>Any</c>, so none is told to.
+    /// </summary>
+    [Theory]
+    [InlineData("ToString", "SILK2121 1:19: A property cannot be named 'ToString', because every interface has a member with that name")]
+    [InlineData("GetType", "SILK2121 1:19: A property cannot be named 'GetType', because every interface has a member with that name")]
+    [InlineData("MemberwiseClone", "SILK2129 1:19: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'")]
+    public void InterfacePropertyNamedLikeAMemberOfAny_IsReportedOnce(string name, string error)
+        => AssertErrors($"interface K {{ let {name}: String }}\nclass D : K{Main}", error);
 }

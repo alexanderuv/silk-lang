@@ -229,10 +229,9 @@ internal sealed partial class Binder
     private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (property.Name == type.Name)
-        {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
+        if (property.Name == type.Name || IsNameOfMethodOfAny(property.Name))
             _failedOverrides.Add(property);
-        }
 
         if (IsNameOfCommonMember(property.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);

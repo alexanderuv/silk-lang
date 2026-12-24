@@ -64,9 +64,14 @@ internal sealed partial class Binder
         var span = property.DeclaredAt;
         var (closest, inherited) = FindOverridden(InheritedPropertiesOf(type, property.Name));
 
-        // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
+        // One that inherits another visibility from its base class implements nothing (rule 4.9.2), and one that inherits
+        // another only for its setter implements none that has a setter (rule 4.9.5).
         if (inherited is not PropertySymbol { Visibility: not Visibility.Public })
-            property.Implement([.. InterfaceMembersLike(property, type).Cast<PropertySymbol>()]);
+        {
+            var canBeAssigned = inherited is not PropertySymbol { HasSetter: true, SetterVisibility: not Visibility.Public };
+            property.Implement([.. InterfaceMembersLike(property, type).Cast<PropertySymbol>().Where(implemented => canBeAssigned || !implemented.HasSetter)]);
+        }
+
         if (inherited is null && property.Implemented is [var implemented, ..])
         {
             if (!property.IsOverride)

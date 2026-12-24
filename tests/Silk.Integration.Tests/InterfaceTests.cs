@@ -376,4 +376,35 @@ public sealed class InterfaceTests
             }
             """,
             "19 7 plain\n99 108 tall square 99 9\n");
+
+    /// <summary>
+    /// An override with the <c>internal</c> or <c>protected</c> setter of its base class implements an interface property
+    /// that has only a getter, and the setter runs through the base class.
+    /// </summary>
+    [Fact]
+    public Task OverrideWithALessVisibleSetter_ImplementsAPropertyWithoutASetter()
+        => AssertRunsAsync(
+            """
+            interface Counted { let Count: Int; let Limit: Int }
+            open class Counter {
+                open var Count: Int = 0
+                    internal set
+                open var Limit: Int = 1
+                    protected set
+                func Raise() { Count += 1; Limit = 9 }
+            }
+            class Doubled : Counter(), Counted {
+                override var Count: Int = 0
+                    internal set
+                override var Limit: Int = 2
+            }
+            func Main() {
+                let doubled = Doubled()
+                doubled.Raise()
+                doubled.Count += 1
+                let counted: Counted = doubled
+                Print("${counted.Count} ${counted.Limit}")
+            }
+            """,
+            "2 9\n");
 }

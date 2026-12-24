@@ -590,9 +590,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="type"/>, unless it is <c>abstract</c>, overrides every abstract member that it
-    /// inherits from the classes and interfaces of the program, or reports those that it leaves out (rules 4.10 and 4.24). A base class that
-    /// is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET classes. A member with
-    /// an error in its own types is not mentioned.
+    /// inherits from the classes and interfaces of the program, or reports those that it leaves out (rules 4.10 and
+    /// 4.24). A base class that is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET
+    /// classes. A member with an error in its own types is not mentioned.
     /// </summary>
     private void CheckAbstractMembers(ClassSymbol type)
     {
