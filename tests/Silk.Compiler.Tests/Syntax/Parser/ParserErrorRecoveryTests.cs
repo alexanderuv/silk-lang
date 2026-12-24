@@ -1944,6 +1944,21 @@ public sealed class ParserErrorRecoveryTests
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
     }
 
+    [Fact]
+    public void ManyInitsAfterManyWordsBeforeTheNameOfABrokenConstructor_TakeLinearTime()
+    {
+        // Looking for the name again at each 'init' takes a minute.
+        var source = $"class C {{\npublic {string.Concat(Enumerable.Repeat("a ", 100_000))}C(x) "
+            + $"{string.Concat(Enumerable.Repeat("init(1) ", 100_000))}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Collection(members, first => Assert.IsType<ErrorNode>(first), second => Assert.IsType<FunctionDeclaration>(second));
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
     [Theory]
     [InlineData("static ")]
     [InlineData("static private ")]

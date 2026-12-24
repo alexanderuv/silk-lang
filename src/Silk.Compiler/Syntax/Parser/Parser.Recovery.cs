@@ -82,6 +82,11 @@ internal sealed partial class Parser
     private string? _constructedTypeName;
 
     /// <summary>
+    /// The start of the member that <see cref="IsMeantAsConstructor"/> last looked at, and its answer.
+    /// </summary>
+    private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -1054,18 +1059,27 @@ internal sealed partial class Parser
     /// an <c>init</c>, also after a <c>func</c>, or is written like a function with the name of its class or
     /// struct, as in <c>public A(s: String)</c>. Unlike <see cref="ErrorNode.MayDeclareConstructorOf"/>, it
     /// looks only past plain words before the name, and past no type with a <c>?</c> or type arguments.
+    /// Every <c>init</c> on the member's line asks this, so the answer is found only once
+    /// (<see cref="_meantAsConstructor"/>).
     /// </summary>
     private bool IsMeantAsConstructor(int start)
     {
-        var first = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
-        if (_tokens[first].Kind == TokenKind.InitKeyword)
-            return true;
+        if (_meantAsConstructor.Start != start)
+            _meantAsConstructor = (start, IsMeant());
+        return _meantAsConstructor.IsMeant;
 
-        var end = _tokens.FindIndex(first, static token => !IsModifier(token.Kind) && !IsIdentifier(token.Kind));
-        return _tokens[end].Kind is TokenKind.OpenParen or TokenKind.LessThan
-            && end - 1 > start
-            && _constructedTypeName is { } name
-            && name.Equals(_tokens[end - 1].Value);
+        bool IsMeant()
+        {
+            var first = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
+            if (_tokens[first].Kind == TokenKind.InitKeyword)
+                return true;
+
+            var end = _tokens.FindIndex(first, static token => !IsModifier(token.Kind) && !IsIdentifier(token.Kind));
+            return _tokens[end].Kind is TokenKind.OpenParen or TokenKind.LessThan
+                && end - 1 > start
+                && _constructedTypeName is { } name
+                && name.Equals(_tokens[end - 1].Value);
+        }
     }
 
     /// <summary>
