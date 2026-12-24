@@ -331,3 +331,57 @@ public class Vault
 
     private string Hide() => "Vault.Hide";
 }
+
+/// <summary>A class with members that its subclasses override in a generic class, which a program cannot name yet.</summary>
+public abstract class Device
+{
+    /// <summary>Must be implemented.</summary>
+    public abstract int Volts { get; set; }
+
+    /// <summary>Gets or sets the level.</summary>
+    public virtual int Level { get; set; } = 1;
+
+    /// <summary>Must be implemented too.</summary>
+    public abstract string Start();
+
+    /// <summary>Has a default value.</summary>
+    public virtual string Stop(int delay = 2) => $"Device.Stop {delay}";
+
+    /// <summary>Is overridden only by the generic class.</summary>
+    public virtual string Label() => "Device.Label";
+
+    /// <summary>Is not overridden.</summary>
+    public virtual string Brand() => "Device.Brand";
+}
+
+/// <summary>Overrides the members of <see cref="Device"/>.</summary>
+public class Machine<T> : Device
+{
+    /// <inheritdoc/>
+    public override int Volts { get; set; } = 230;
+
+    /// <inheritdoc/>
+    public override int Level { get => base.Level + 10; set => base.Level = value * 2; }
+
+    /// <inheritdoc/>
+    public override string Start() => "Machine.Start";
+
+    /// <inheritdoc/>
+    public override string Stop(int delay = 3) => $"Machine.Stop {delay}";
+
+    /// <inheritdoc/>
+    public override string Label() => "Machine.Label";
+}
+
+/// <summary>Overrides some members again, of <c>Level</c> only the getter.</summary>
+public class Radio : Machine<int>
+{
+    /// <inheritdoc/>
+    public override int Level => base.Level + 100;
+
+    /// <inheritdoc/>
+    public override string Start() => "Radio.Start";
+
+    /// <inheritdoc/>
+    public override string Stop(int delay = 4) => $"Radio.Stop {delay}";
+}

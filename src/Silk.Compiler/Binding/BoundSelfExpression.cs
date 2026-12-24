@@ -33,6 +33,12 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     public override bool IsMutablePlace { get; } = isMutable;
 
     /// <summary>
+    /// Gets the base class whose member is used if this is written <c>super</c>, and <see langword="null"/> for
+    /// <c>self</c>. A call on <c>super</c> runs the method that it names and no override of it (rule 5.5.9).
+    /// </summary>
+    public TypeSymbol? SuperType { get; init; }
+
+    /// <summary>
     /// Gets whether this is only compared with another reference, in code that the program does not
     /// write (see <see cref="PropertyCopies"/>). It is then no use of the object, whose properties
     /// need not all be assigned.

@@ -1010,17 +1010,11 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
-        SuperExpression when context.IsInBaseCall => ReportSuperInBaseArguments(syntax),
+        SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
         ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
-
-    private BoundErrorExpression ReportSuperInBaseArguments(Expression syntax)
-    {
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInBaseArguments, syntax.Span, "super");
-        return new BoundErrorExpression(syntax);
-    }
 
     private BoundExpression BindUnsupportedExpression(Expression syntax)
     {
@@ -1448,6 +1442,9 @@ internal sealed partial class Binder
             ReportUnsupported(name, ProtectedMemberOfBaseClass);
             return new BoundErrorExpression(syntax);
         }
+
+        if (!CheckMethodOfSuper(call.Function, receiver, name))
+            return new BoundErrorExpression(syntax);
 
         if (IsInstanceMethod(call.Function))
         {

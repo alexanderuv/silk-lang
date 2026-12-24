@@ -271,10 +271,19 @@ internal sealed class PropertyCopies
 
     /// <summary>
     /// Gets whether two reads are of one property. An override is the same one as what it overrides,
-    /// because a call of either accessor runs that of the object.
+    /// because a call of either accessor runs that of the object. Only a call on <c>super</c> does not, so it reads
+    /// another property if the class that it is in overrides the one that it names.
     /// </summary>
     private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right)
-        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+        => (OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b))
+            && (left.IsSuperCall == right.IsSuperCall || !IsOverriddenBeside(left.IsSuperCall ? left : right));
+
+    /// <summary>
+    /// Gets whether the class that <paramref name="read"/>, a read on <c>super</c>, is in overrides the property.
+    /// </summary>
+    private static bool IsOverriddenBeside(BoundCallExpression read)
+        => read is { Receiver.Type: DeclaredTypeSymbol type }
+            && type.FindProperty(read.Function is AccessorSymbol { Property.Name: var name } ? name : read.Property?.Name ?? "") is not null;
 
     private static FunctionSymbol OriginOf(FunctionSymbol getter)
     {

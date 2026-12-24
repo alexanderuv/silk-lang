@@ -348,6 +348,36 @@ public sealed class EmitterClassTests
         => Assert.Equal(expected, ILReader.Instructions(Members, method));
 
     /// <summary>
+    /// A use of <c>super</c> runs the member that it names, so it is no virtual call (runtime semantics 10.3). The
+    /// defaults of a method that can be overridden are computed by its <c>F$default</c>, and those of another one by its stub.
+    /// </summary>
+    [Theory]
+    [InlineData("Call", "ldarg.0", "call Base", "ret")]
+    [InlineData("Text", "ldarg.0", "call Object::ToString", "ret")]
+    [InlineData("Read", "ldarg.0", "call get_A", "ret")]
+    [InlineData("Add", "ldarg.0", "ldarg.0", "call get_A", "ldc.i4.1", "add", "call set_A", "ret")]
+    [InlineData("Late", "ldarg.0", "ldloca.s 0", "ldc.i4.1", "call F$default", "ldarg.0", "ldloc.0", "call F", "ret")]
+    [InlineData("Plain", "ldarg.0", "ldc.i4.0", "ldc.i4.1", "call G$default", "ret")]
+    public void MembersOfSuper_AreNotCalledVirtually(string method, params string[] expected)
+        => Assert.Equal(expected, ILReader.Instructions(
+            """
+            open class B(open var A: Int) {
+                open func Base(): Int = 1
+                open func F(n: Int = 1): Int = n
+                func G(n: Int = 1): Int = n
+            }
+            class C() : B(1) {
+                func Call(): Int = super.Base()
+                func Text(): String = super.ToString()
+                func Read(): Int = super.A
+                func Add() { super.A += 1 }
+                func Late(): Int = super.F()
+                func Plain(): Int = super.G()
+            }
+            func Main() { }
+            """, method));
+
+    /// <summary>
     /// The object, and the value of an increment that is used, are held in locals, so nothing is
     /// evaluated or read twice (rule 6.9.5).
     /// </summary>
