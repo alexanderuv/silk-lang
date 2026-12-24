@@ -635,6 +635,12 @@ public sealed class BinderErrorSyntaxTests
         }
     }
 
+    [Fact]
+    public void LocalAfterTextWithAnOpenBracketAndAnExtraCloseBrace_IsBound()
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.TypeMismatch,
+            Assert.Single(AnalyzeWithSyntaxErrors("func Main() {\nlet a = 1 if true [\nPrint(1)\n}\nlet b: Int = \"a\"\n}").Diagnostics).Descriptor);
+
     [Theory]
     [InlineData("( let x = 1")]
     [InlineData("( var x = 1")]
