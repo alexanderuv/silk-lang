@@ -35,10 +35,6 @@ internal sealed partial class Binder
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
-    // The names of the top-level functions that the parser abandoned. A call of the name may mean such a
-    // function, whatever other functions or constructors have it.
-    private readonly HashSet<string> _abandonedFunctions = new(StringComparer.Ordinal);
-
     // Declared functions in source order; this list, not the dictionary below, fixes
     // the order of BoundProgram.Functions after the accessors, and so the emitted method rows.
     private readonly List<FunctionSymbol> _declaredFunctions = [];
@@ -125,11 +121,7 @@ internal sealed partial class Binder
         }
 
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
-        {
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
-            if (abandoned.Declaration is { Keyword: TokenKind.FuncKeyword } function)
-                _abandonedFunctions.UnionWith(NamesOfAbandoned(function, _topLevelScope));
-        }
 
         // Both infer the types of properties, which may use any declaration.
         ReportSetterClashes();
@@ -161,7 +153,7 @@ internal sealed partial class Binder
         // A Main the parser abandoned may be the entry point instead of one with parameters, and is not missing.
         // Neither is one that the file may declare inside a body that never closes.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.Name.Value is "Main")];
-        var isMainAbandoned = _abandonedFunctions.Contains("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
+        var isMainAbandoned = _topLevelScope.MayMeanAbandonedFunction("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
         var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainAbandoned ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
@@ -892,7 +884,8 @@ internal sealed partial class Binder
     /// Declares in <paramref name="scope"/> the name an abandoned construct reached, typed
     /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
-    /// keeps its declaration, and the abandoned one declares nothing. The name of a type is declared
+    /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
+    /// function still reports nothing (<see cref="Scope.MayMeanAbandonedFunction"/>). The name of a type is declared
     /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
     /// both names are declared when it is not known which one is the type (<see cref="NamesOfAbandoned"/>).
     /// </summary>
@@ -911,6 +904,9 @@ internal sealed partial class Binder
         VariableSymbol? first = null;
         foreach (var name in NamesOfAbandoned(declaration, scope))
         {
+            if (declaration.Keyword == TokenKind.FuncKeyword)
+                scope.AddAbandonedFunction(name);
+
             var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
             var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
             if (scope.TryDeclareValue(variable))
@@ -1294,7 +1290,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || _abandonedFunctions.Contains(name))
+        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanAbandonedFunction(name))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);

@@ -593,6 +593,111 @@ public sealed class BinderErrorSyntaxTests
             """);
     }
 
+    // ---- A local function that the parser abandoned ----
+
+    [Theory]
+    [InlineData("func G(a Int, b: Int) { }")]
+    [InlineData("func G() Int { return 1 }")]
+    [InlineData("func Int G() { return 1 }")]
+    [InlineData("private Int G() { return 1 }")]
+    [InlineData("func G(: Int) { }")]
+    [InlineData("func let G(a: Int, b: Int) { }")]
+    [InlineData("func var Int G() { return 1 }")]
+    // Without its parameters, the name before the dot is that of the return type.
+    [InlineData("func G System.Int32 { return 1 }")]
+    [InlineData("func G System.Nullable<Int> { return 1 }")]
+    [InlineData("func G<T> System.Int32 = 1")]
+    public void AbandonedLocalFunction_HidesWhatHasItsNameFurtherOut(string function)
+    {
+        var uses = $$"""
+            {{function}}
+            G(1, 2)
+            G<Int>(1, 2)
+            let sum: Int = G(1, 2) + G
+            G.Size
+            G = 3
+            if true { Print("${G(1, 2)}") }
+            """;
+        AssertOnlySyntaxErrors($"func Main() {{\n{uses}\n}}");
+        AssertOnlySyntaxErrors($"func G(a: String) {{ }}\nfunc Main() {{\n{uses}\n}}");
+        AssertOnlySyntaxErrors($"class G(a: String) {{ }}\nfunc Main() {{\n{uses}\n}}");
+        AssertOnlySyntaxErrors($"class A {{\nfunc G(a: String) {{ }}\nfunc F() {{\n{uses}\n}}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"class A {{\nlet G: String = \"a\"\ninit {{\n{uses}\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Fact]
+    public void CallOfAnAbandonedLocalFunctionNamedLikeABuiltIn_AddsNoDiagnostic()
+        => AssertOnlySyntaxErrors("func Main() {\nfunc Print(a Int, b: Int) { }\nPrint(1, 2)\n}");
+
+    [Theory]
+    [InlineData("let G = 1\nfunc G(a Int, b: Int) { }\nG(1, 2)")]
+    [InlineData("let G = )\nfunc G(a Int, b: Int) { }\nG(1, 2)")]
+    // A value that cannot be called hides no function.
+    [InlineData("func G(a Int, b: Int) { }\nif true {\nlet G = 1\nG(1, 2)\n}")]
+    public void CallOfAnAbandonedLocalFunctionNamedLikeAVariable_AddsNoDiagnostic(string body)
+        => AssertOnlySyntaxErrors($"func G(a: Int) {{ }}\nfunc Main() {{\n{body}\n}}");
+
+    [Theory]
+    [InlineData("G(1, 2)\nfunc G(a Int, b: Int) { }")]
+    [InlineData("if true {\nfunc G(a Int, b: Int) { }\n}\nG(1, 2)")]
+    [InlineData("func H(a Int, b: Int) { }\nG(1, 2)")]
+    public void CallWhereAnAbandonedLocalFunctionIsNotVisible_IsReported(string body)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"func G(a: Int) {{ }}\nfunc Main() {{\n{body}\n}}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Fact]
+    public void CallInAnotherFunctionThanAnAbandonedLocalOne_IsReported()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("""
+            func G(a: Int) { }
+            func F() { func G(a Int, b: Int) { } }
+            func Main() { G(1, 2) }
+            """);
+
+        Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("func H.Size(): Int = 1")]
+    [InlineData("func H?.Size(): Int = 1")]
+    [InlineData("func H[].Size(): Int = 1")]
+    [InlineData("func H<Int>.Size(): Int = 1")]
+    [InlineData("func Int H.Size() { return 1 }")]
+    [InlineData("func Int H?.Size() { return 1 }")]
+    [InlineData("func List<Int> H.Size() { return [1] }")]
+    [InlineData("func Int H.Inner.Size() { return 1 }")]
+    [InlineData("func Int H.Size<T>() { return 1 }")]
+    [InlineData("func Int H.Size<T : Any>() { return 1 }")]
+    public void AbandonedExtensionFunction_DoesNotDeclareTheTypeItExtends(string function)
+    {
+        foreach (var source in new[] { $"func Main() {{\n{function}\nH(1)\n}}", $"{function}\nfunc Main() {{ H(1) }}" })
+        {
+            var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class H() {{ }}\n{source}");
+
+            Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+        }
+    }
+
+    [Theory]
+    [InlineData("func G System.Int32 { return 1 }")]
+    [InlineData("func G System.Nullable<Int> { return 1 }")]
+    public void AbandonedFunctionWithoutParametersBeforeADottedType_IsDeclared(string function)
+    {
+        AssertOnlySyntaxErrors($"{function}\nfunc Main() {{ G() }}");
+        AssertOnlySyntaxErrors($"class A {{\n{function}\nfunc F() {{ G() }}\n}}\nfunc Main() {{ A().G() }}");
+    }
+
+    [Fact]
+    public void AbandonedLocalFunctionNamedMain_IsNotTheEntryPoint()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors("func F() {\nfunc Main( { }\n}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.MissingMainFunction, Assert.Single(diagnostics).Descriptor);
+    }
+
     [Fact]
     public void AbandonedExtension_DeclaresNothing()
     {
