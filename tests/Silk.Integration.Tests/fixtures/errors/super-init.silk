@@ -4,17 +4,18 @@ class ArgumentsInHeader : Base(1) { init(x: Int) { } }
 class SecondStatement : Empty { init() { F(); super.init() }; func F() { } }
 class InAMethod : Empty { func F() { super.init() }; init() { } }
 class InABlock : Empty { init { super.init() }; init() { } }
-class WithPrimary(x: Int) : Base(x) { init() { super.init(1) } }
-class WithoutBase { init() { super.init() } }
-struct NeverABase { init() { super.init() } }
+class WithPrimary(x: Int) : Base(x) { init() : super(1) { } }
+class WithoutBase { init() : super() { } }
+struct NeverABase { init() : super() { } }
 class Omitted : Base { init() { } }
-class WrongType : Base { init() { super.init("a") } }
-class NoArgument : Base { init() { super.init() } }
-class TooMany : Base { init() { super.init(1, 2) } }
-class UsesSelf : Base { init() { super.init(self.N) } }
-class UsesOwn : Base { let Own: Int = 1; init() { super.init(Own) } }
-class Returns : Base { init() { super.init(if true { return } else { 1 }) } }
-class AssignsInherited : Base { init() { super.init(1); N = 2 } }
-class Unassigned : Base { let P: Int; init() { super.init(1) } }
+class WrongType : Base { init() : super("a") { } }
+class NoArgument : Base { init() : super() { } }
+class TooMany : Base { init() : super(1, 2) { } }
+class UsesSelf : Base { init() : super(self.N) { } }
+class UsesOwn : Base { let Own: Int = 1; init() : super(Own) { } }
+class Returns : Base { init() : super(if true { return } else { 1 }) { } }
+class AssignsInherited : Base { init() : super(1) { N = 2 } }
+class Unassigned : Base { let P: Int; init() : super(1) { } }
 open class RunsOverride { init { Draw() }; open func Draw() { } }
+class OnlyStatement : Base { init(x: Int) { super.init(x) } }
 func Main() { }

@@ -19,7 +19,7 @@ public sealed class VisibilityTests
             private let Spot: Place = Place(1)
             private var Moved: Place = Place(2)
             private init(code: Int, step: Int = code + 1) { Code = code * step }
-            init() { self.init(3) }
+            init() : self(3) { }
             private func Next(by: Int = Code): Int { Tries += 1; return Code + by }
             protected func Again(): Int = Next(1)
 
@@ -120,7 +120,7 @@ public sealed class VisibilityTests
             private func Note(by: Int = 1) { Notes += by }
             protected class Entry
             class Shown
-            private init(id: Int) { self.init(id, "nobody") }
+            private init(id: Int) : self(id, "nobody") { }
         }
         public func Open(owner: String): Account = Account(1, owner)
         private func Helper() { }

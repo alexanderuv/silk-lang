@@ -11,7 +11,7 @@ final class Account(final let Owner: String, private public let Id: Int, interna
         protected public set
     private internal var Notes: Int = 0
     infix var Code: Int = 1
-    sealed init() { self.init("nobody", 1, "") }
+    sealed init() : self("nobody", 1, "") { }
     final func Close() { }
     public public func Open() { }
     const func Reset() { }

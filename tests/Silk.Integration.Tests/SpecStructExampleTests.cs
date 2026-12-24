@@ -39,9 +39,7 @@ public sealed class SpecStructExampleTests
                 if Cents < 0 { Print("Cents cannot be negative") }
             }
 
-            init(euros: Long, cents: Long) {
-                self.init(euros * 100 + cents)
-            }
+            init(euros: Long, cents: Long) : self(euros * 100 + cents) { }
 
             var Euros: Long
                 get() = Cents / 100

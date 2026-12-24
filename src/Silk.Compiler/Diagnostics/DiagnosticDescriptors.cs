@@ -1318,7 +1318,7 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ConstructorMustDelegate = new(
             id: "SILK2148",
             title: "Constructor does not call the primary one",
-            messageFormat: "A constructor of '{0}' must start with 'self.init(...)' because '{0}' has a primary constructor",
+            messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1328,21 +1328,21 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor ConstructorWithoutParametersMustDelegate = new(
             id: "SILK2149",
             title: "Constructor does not call the primary one",
-            messageFormat: "A constructor of '{0}' must start with 'self.init(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
+            messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A call of a constructor on a value, anywhere but at the start of another constructor (rule 4.6).</summary>
-        public static readonly DiagnosticDescriptor DelegationIsNotFirst = new(
+        /// <summary>A call of a constructor on <c>self</c> or another value, which only the header of a constructor can call (rule 4.6).</summary>
+        public static readonly DiagnosticDescriptor ConstructorCalledOutsideHeader = new(
             id: "SILK2150",
-            title: "'self.init(...)' is not the first statement",
-            messageFormat: "'self.init(...)' must be the first statement of an 'init(...)' constructor",
+            title: "Constructor called outside a header",
+            messageFormat: "A constructor is called in the header of another one: 'init(...) : self(...)'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A use of the object in the arguments of <c>self.init(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
+        /// <summary>A use of the object in the arguments of <c>self(...)</c> (rule 4.6). Argument: the member that is used, or <c>self</c>.</summary>
         public static readonly DiagnosticDescriptor SelfInDelegation = new(
             id: "SILK2151",
             title: "Object used before it exists",
-            messageFormat: "'{0}' cannot be used in the arguments of 'self.init(...)', which run before the object exists",
+            messageFormat: "'{0}' cannot be used in the arguments of 'self(...)', which run before the object exists",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A constructor that delegates to itself, directly or through others (rule 4.6). Argument: the type's name.</summary>
@@ -1439,13 +1439,6 @@ internal static class DiagnosticDescriptors
             id: "SILK2184",
             title: "Member is not of the expected type",
             messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
-            severity: DiagnosticSeverity.Error);
-
-        /// <summary>A <c>.init(...)</c> in a constructor that is meant to call another one (rule 4.6).</summary>
-        public static readonly DiagnosticDescriptor DelegationWithoutSelf = new(
-            id: "SILK2185",
-            title: "Call of another constructor without 'self'",
-            messageFormat: "A constructor calls another one with 'self.init(...)'; write 'self' before the '.'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Argument: that class.</summary>
@@ -1681,13 +1674,6 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; convert the value to one of these interfaces first",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super&lt;I&gt;.init(...)</c> with an interface (rule 4.7.2). Argument: the interface.</summary>
-        public static readonly DiagnosticDescriptor BaseCallOfInterface = new(
-            id: "SILK2228",
-            title: "Interface has no constructor",
-            messageFormat: "Interface '{0}' has no constructor; 'super.init(...)' calls that of the base class",
-            severity: DiagnosticSeverity.Error);
-
         /// <summary>A <c>super</c> that is used as a value (rule 5.5.9).</summary>
         public static readonly DiagnosticDescriptor SuperWithoutMember = new(
             id: "SILK2230",
@@ -1750,38 +1736,38 @@ internal static class DiagnosticDescriptors
         public static readonly DiagnosticDescriptor BaseConstructorCalledInHeader = new(
             id: "SILK2240",
             title: "Base constructor called in the header",
-            messageFormat: "'{0}' calls its base constructor with 'super.init(...)'; list '{1}' without parentheses",
+            messageFormat: "'{0}' calls its base constructor with ': super(...)'; list '{1}' without parentheses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c> that is not at the start of an <c>init(...)</c> constructor (rule 4.7.2).</summary>
-        public static readonly DiagnosticDescriptor BaseCallIsNotFirst = new(
+        /// <summary>A <c>super.init(...)</c>, although only a header can call a base constructor (rule 4.7.2).</summary>
+        public static readonly DiagnosticDescriptor BaseCallOutsideHeader = new(
             id: "SILK2241",
-            title: "'super.init(...)' in the wrong place",
-            messageFormat: "'super.init(...)' must be the first statement of an 'init(...)' constructor",
+            title: "Base constructor called outside a header",
+            messageFormat: "A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c> in a class whose header calls the base constructor (rule 4.7.2).</summary>
+        /// <summary>A <c>: super(...)</c> in a class whose own header calls the base constructor (rule 4.7.2).</summary>
         public static readonly DiagnosticDescriptor BaseCallWithPrimaryConstructor = new(
             id: "SILK2242",
-            title: "'super.init(...)' in a class with a primary constructor",
-            messageFormat: "A class with a primary constructor calls its base constructor in its header, not with 'super.init(...)'",
+            title: "': super(...)' in a class with a primary constructor",
+            messageFormat: "A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c> in a type that lists no base class (rule 4.7.2). Argument: the type.</summary>
+        /// <summary>A <c>: super(...)</c> in a type that lists no base class (rule 4.7.2). Argument: the type.</summary>
         public static readonly DiagnosticDescriptor BaseCallWithoutBaseClass = new(
             id: "SILK2243",
-            title: "'super.init(...)' without a base class",
-            messageFormat: "'{0}' has no base class whose constructor 'super.init(...)' could call",
+            title: "': super(...)' without a base class",
+            messageFormat: "'{0}' has no base class whose constructor 'super(...)' could call",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A constructor without <c>super.init(...)</c>, where the base class has none that could be called for it
+        /// A constructor without <c>: super(...)</c>, where the base class has none that could be called for it
         /// (rule 4.7.2). Argument: the base class.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseCallMissing = new(
             id: "SILK2244",
-            title: "Missing 'super.init(...)'",
-            messageFormat: "The constructor must call 'super.init(...)' because '{0}' has no accessible constructor without arguments",
+            title: "Missing ': super(...)'",
+            messageFormat: "The constructor must have ': super(...)' because '{0}' has no accessible constructor without arguments",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

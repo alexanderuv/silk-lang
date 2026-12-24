@@ -131,7 +131,7 @@ public sealed class PropertyOverrideTests
             open class C {
                 open var P: Int
                 init(n: Int) { P = n; P = n + 1 }
-                init() { self.init(1); P = 9 }
+                init() : self(1) { P = 9 }
             }
             func Main() {
                 Print(A().Show())

@@ -1115,7 +1115,14 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         PrintModifiers(node.Modifiers);
         Append("init(");
         PrintSeparatedList(node.Parameters, ", ");
-        Append(") ");
+        Append(")");
+        if (node.Call is not null)
+        {
+            Append(" : ");
+            node.Call.Accept(this);
+        }
+
+        Append(" ");
         node.Body.Accept(this);
 
         return null;
@@ -1373,6 +1380,15 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             Append(" = ");
             node.DefaultValue.Accept(this);
         }
+
+        return null;
+    }
+
+    public override object? VisitConstructorCall(ConstructorCall node)
+    {
+        Append(node.IsDelegation ? "self(" : "super(");
+        PrintSeparatedList(node.Arguments, ", ");
+        Append(")");
 
         return null;
     }

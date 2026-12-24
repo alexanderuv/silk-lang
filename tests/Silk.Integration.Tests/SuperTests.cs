@@ -299,7 +299,7 @@ public sealed class SuperTests
                 }
             }
             struct Point(var X: Int) {
-                init() { self@Point.init(7) }
+                init() : self(7) { }
                 mutating func Reset() { self@Point.X += 1; Print(self@Point); self@Point = Point(0) }
             }
             func Main() {

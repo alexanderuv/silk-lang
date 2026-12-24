@@ -34,7 +34,7 @@ func Main() {
 }
 
 struct Modified(const let Fixed: Int, public plain: Int) {
-    final init(n: Int) { self.init(n, n) }
+    final init(n: Int) : self(n, n) { }
     open subscript(i: Int): Int { get() = i }
     protected func Hidden() { }
 }

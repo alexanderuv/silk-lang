@@ -141,9 +141,11 @@ initializer = initializerBlock | constructorDeclaration ;
 (* Runs during construction, in source order with property initializers. *)
 initializerBlock = "init" block ;
 
-(* An additional constructor. It delegates with self.init(...) or
-   super.init(...), which must be its first statement. *)
-constructorDeclaration = modifiers "init" "(" [ parameters ] ")" block ;
+(* An additional constructor. *)
+constructorDeclaration = modifiers "init" "(" [ parameters ] ")" [ ":" constructorCall ] block ;
+
+(* Calls another constructor of the type (rule 4.6) or one of the base class (rule 4.7.2). *)
+constructorCall = ( "self" | "super" ) "(" [ arguments ] ")" ;
 ```
 
 A class uses the same `primaryConstructor` as a struct.

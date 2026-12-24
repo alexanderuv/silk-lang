@@ -31,7 +31,7 @@ public sealed class SilkLibraryTests : IDisposable
             var Alarm: Int
                 get() = Level
                 set(value) { Print("$Name: alarm $value at $Level") }
-            init(text: String, more: Int) { self.init(Int.Parse(text) + more) }
+            init(text: String, more: Int) : self(Int.Parse(text) + more) { }
         }
         func Main() { }
         """);
@@ -232,8 +232,8 @@ public sealed class SilkLibraryTests : IDisposable
             var Seen: Counter = Counter(1)
                 internal set
             init { Opened += 1 }
-            init(other: Till) { self.init(other.Name + " copy", other.Limit) }
-            private init(coins: Int) { self.init("hidden"); Coins = coins }
+            init(other: Till) : self(other.Name + " copy", other.Limit) { }
+            private init(coins: Int) : self("hidden") { Coins = coins }
             func Add(n: Int = 1): Int {
                 if Coins + n > Limit { return Coins }
                 Coins += n

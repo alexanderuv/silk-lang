@@ -453,12 +453,12 @@ public sealed class InterfaceTests
         => AssertRunsAsync(
             """
             interface Named { let Name: String; func Describe(): String }
-            open class Animal(let Legs: Int) { init() { self.init(4) } }
+            open class Animal(let Legs: Int) { init() : self(4) { } }
             class Dog : Named, Animal {
                 override let Name: String
-                init(name: String, legs: Int) { super.init(legs); Name = name }
-                init(name: String) { super<Animal>.init(5); Name = name }
-                init() { self.init("Rex") }
+                init(name: String, legs: Int) : super(legs) { Name = name }
+                init(name: String) : super(5) { Name = name }
+                init() : self("Rex") { }
                 override func Describe(): String = "$Name has $Legs legs"
             }
             class Cat : Animal, Named {

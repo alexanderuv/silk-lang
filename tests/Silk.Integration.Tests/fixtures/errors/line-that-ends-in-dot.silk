@@ -7,7 +7,7 @@ class A(let S: String) {
     let I: String.
     var J: Int = 2
     func K(): Int = S. // Not finished.
-    init(n: Int) { self.init("a") }
+    init(n: Int) : self("a") { }
     var L: Int
         get() = S.
         set(v) { }

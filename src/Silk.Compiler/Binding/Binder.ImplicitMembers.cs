@@ -30,7 +30,7 @@ internal sealed partial class Binder
         if (expected is null || expected == TypeSymbol.Unit || expected == TypeSymbol.Nothing)
         {
             if (!use.IsValueUsed && IsDelegationWithoutSelf(call) && context is { Function: ConstructorSymbol, DefaultOf: null, PlaceWithoutReturn: null })
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationWithoutSelf, syntax.Span);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, syntax.MemberName.Span);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
             return error;

@@ -51,7 +51,7 @@ public sealed class BinderSuperTests
     [Theory]
     [InlineData("func F(n: Int = super.Fixed) { }", "SILK2232 3:17: 'super' cannot be used in a default value")]
     [InlineData("func F(n: Int = super) { }", "SILK2232 3:17: 'super' cannot be used in a default value")]
-    [InlineData("init(s: String = super.Name()) { self.init(1) }", "SILK2232 3:18: 'super' cannot be used in a default value")]
+    [InlineData("init(s: String = super.Name()) : self(1) { }", "SILK2232 3:18: 'super' cannot be used in a default value")]
     [InlineData("class Inner { func F() { self@Square.Name() } }", "SILK2236 3:31: 'Square' has no object here; a nested class does not hold an object of the class around it")]
     [InlineData("class Inner { func F() { super@Square.Name() } }", "SILK2236 3:32: 'Square' has no object here; a nested class does not hold an object of the class around it")]
     [InlineData("class Inner { func F() { super.Name() } }", "SILK2065 3:32: The type 'Any' has no member named 'Name'")]
@@ -67,13 +67,13 @@ public sealed class BinderSuperTests
     public void UseOutsideAType_IsReportedOnce(string declaration, string error) => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 
     [Theory]
-    [InlineData("self.init(super.Fixed)", "super")]
-    [InlineData("self.init(super<Shape>.Fixed)", "super<Shape>")]
+    [InlineData("self(super.Fixed)", "super")]
+    [InlineData("self(super<Shape>.Fixed)", "super<Shape>")]
     public void SuperInADelegation_IsReportedOnce(string call, string super)
     {
-        var (_, diagnostics, text) = Analyze($"{Shape}init() {{ {call} }} }}\nfunc Main() {{ }}");
+        var (_, diagnostics, text) = Analyze($"{Shape}init() : {call} {{ }} }}\nfunc Main() {{ }}");
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal((3, 20), text.GetLineAndColumn(diagnostic.Span.Start));
+        Assert.Equal((3, 15), text.GetLineAndColumn(diagnostic.Span.Start));
         Assert.Equal(super.Length, diagnostic.Span.Length);
         Assert.StartsWith("'super' cannot be used", diagnostic.Message, StringComparison.Ordinal);
     }
