@@ -1095,6 +1095,19 @@ public sealed class BinderInterfaceTests
             isReported ? [Conflict, OfTheOverride.Replace("5:20", type.Length > 0 ? "5:20" : "5:15", StringComparison.Ordinal)] : [Conflict]));
 
     /// <summary>
+    /// A subclass that lists another interface with the same member is reported for that one, also through an
+    /// <c>abstract</c> class.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C(), K", "SILK2225 5:16: 'D' cannot inherit both 'A.F' and 'K.F' because no return type fits both\n2:26: 'A.F' is declared here\n1:54: 'K.F' is declared here")]
+    [InlineData("abstract class B : C(), K; class D : B()", "SILK2198 5:34: 'D' does not implement 'K.F(): String'")]
+    public void SubclassBelowAConflict_IsReportedForAnotherInterfaceThatItLists(string subclasses, string error)
+        => AssertErrors(
+            $"interface I {{ func F(): String }}; interface K {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\nopen class C : A(), I\n\n{subclasses}{Main}",
+            Conflict,
+            error);
+
+    /// <summary>
     /// A class gets one error for an inherited member, however many interface members it does not fit. Other names and
     /// overloads have their own.
     /// </summary>
