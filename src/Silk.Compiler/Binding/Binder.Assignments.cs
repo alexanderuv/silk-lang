@@ -101,7 +101,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the target of an assignment, or of <c>++</c> or <c>--</c>: a <c>var</c> local, a
-    /// <c>let</c> declared without an initializer, a property of a class or struct, a property, field or
+    /// <c>let</c> declared without an initializer, a property of a type of the program, a property, field or
     /// indexer of a .NET type, an element of an array, or <c>self</c>.
     /// </summary>
     /// <param name="target">The target.</param>

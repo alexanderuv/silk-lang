@@ -73,7 +73,7 @@ internal sealed partial class Binder
         if (overridable is { Kind: ModifierKind.Abstract })
             CheckAbstractProperty(syntax, overridable);
         if (isInInterface)
-            CheckInterfaceProperty(syntax, property);
+            CheckInterfaceProperty(syntax, property, fieldInGetter.UsedAt ?? fieldInSetter.UsedAt);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
         else if (!property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
             CheckSetterIsNotPrivate(property, overridable);
@@ -237,16 +237,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds out whether the program uses <c>field</c> in <paramref name="accessor"/>, whether it may do so,
+    /// Finds out where the program first uses <c>field</c> in <paramref name="accessor"/>, whether it may do so,
     /// and whether it declares a local or parameter of that name there, which is an error. In code that the
     /// parser abandoned, and in an accessor that declares the name, it only may use it.
     /// </summary>
-    private static (bool IsUsed, bool MayBeUsed, bool IsDeclared) FindField(PropertyAccessor? accessor)
+    private static FieldUse FindField(PropertyAccessor? accessor)
     {
         if (accessor?.Body is not { } body)
             return default;
 
-        var isUsed = false;
+        TextSpan? usedAt = null;
         var mayBeUsed = false;
         var isDeclared = accessor.Parameter?.Name.Value is FieldName;
         Stack<SyntaxNode> pending = new([body]);
@@ -255,7 +255,8 @@ internal sealed partial class Binder
             switch (node)
             {
                 case IdentifierExpression identifier:
-                    isUsed |= IsFieldKeyword(identifier.Identifier);
+                    if (IsFieldKeyword(identifier.Identifier) && !(usedAt?.Start < identifier.Identifier.Span.Start))
+                        usedAt = identifier.Identifier.Span;
                     break;
                 case LocalDeclarationStatement local:
                     isDeclared |= local.Name.Value is FieldName;
@@ -278,7 +279,19 @@ internal sealed partial class Binder
                 pending.Push(child);
         }
 
-        return (isUsed && !isDeclared, mayBeUsed || isUsed, isDeclared);
+        return new(isDeclared ? null : usedAt, mayBeUsed || usedAt is not null, isDeclared);
+    }
+
+    /// <summary>
+    /// How an accessor uses <c>field</c> (see <see cref="FindField"/>).
+    /// </summary>
+    /// <param name="UsedAt">Where it first uses the backing field, or <see langword="null"/> if it does not.</param>
+    /// <param name="MayBeUsed">Whether it may use it.</param>
+    /// <param name="IsDeclared">Whether it declares a local or parameter of that name, which is an error.</param>
+    private readonly record struct FieldUse(TextSpan? UsedAt, bool MayBeUsed, bool IsDeclared)
+    {
+        /// <summary>Gets whether the accessor uses the backing field.</summary>
+        public bool IsUsed => UsedAt is not null;
     }
 
     /// <summary>
@@ -291,8 +304,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
     /// backing field of the property, unless a local or parameter is declared with that name (see
-    /// <see cref="TryDeclareLocal"/>). A name of a property that may mean a member that is not known, or one
-    /// that failed, is a variable of the error type, so that its uses report nothing more.
+    /// <see cref="TryDeclareLocal"/>). A name of a property or method that may mean a member that is not known,
+    /// or one that failed, is a variable of the error type, so that its uses report nothing more.
     /// </summary>
     private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
@@ -300,8 +313,13 @@ internal sealed partial class Binder
             return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
         var value = LookUpName(syntax.Name, context);
-        var isUnknown = value is PropertySymbol { DeclaringType: var type }
-            && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name));
+        var isUnknown = value switch
+        {
+            PropertySymbol { DeclaringType: null } => MayMeanUnknownMember(syntax.Name, context),
+            PropertySymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
+            MethodSymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
+            _ => false,
+        };
         return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
     }
 

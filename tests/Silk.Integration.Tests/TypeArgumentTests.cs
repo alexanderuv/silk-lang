@@ -60,8 +60,7 @@ public sealed class TypeArgumentTests
     [InlineData("Math.Abs<Int>(1)", "SILK2015 3:6: A generic method is not yet supported by the compiler")]
     [InlineData("\"a\".Trim<Int>()", "SILK2015 3:5: A generic method is not yet supported by the compiler")]
     [InlineData("1.ToLong<Int>()", "SILK2015 3:3: A generic method is not yet supported by the compiler")]
-    [InlineData("F<Int>(1)", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
-    [InlineData("F<Int> { it }", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
+    [InlineData("Plain<Int> { it }", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
     [InlineData("Plain<Int>(1)", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
     [InlineData("Print<Int>(1)", "SILK2015 3:1: A generic function is not yet supported by the compiler")]
     [InlineData("Print(\"abc\".Length<Int>.ToString())", "SILK2096 3:13: 'Length' is a property and cannot have type arguments")]
@@ -71,7 +70,7 @@ public sealed class TypeArgumentTests
     [InlineData("let n = 1\nPrint(n<Int>.ToString())", "SILK2096 4:7: 'n' is a variable and cannot have type arguments")]
     public void TypeArgumentsOfAnythingElse_AreNotIgnored(string statement, string expected)
         => AssertDiagnostics(
-            $"func Main() {{ }}\nfunc Test(total: Int) {{\n{statement}\n}}\nfunc F<T>(n: Int) {{ }}\nfunc Plain(n: Int) {{ }}", expected);
+            $"func Main() {{ }}\nfunc Test(total: Int) {{\n{statement}\n}}\nfunc Plain(n: Int) {{ }}", expected);
 
     [Theory]
     [InlineData("Nope<Int>(1)", "SILK2002 3:1: The function 'Nope' does not exist")]
@@ -102,6 +101,14 @@ public sealed class TypeArgumentTests
         $"SILK2015 6:5: {GenericType}",
         $"SILK2015 7:11: {GenericType}");
 
+    [Theory]
+    [InlineData("F<Int>(1)")]
+    [InlineData("F<Int> { it }")]
+    [InlineData("F(\"\")")]
+    public void CallOfAGenericFunction_ReportsNothingBesideItsDeclaration(string call) => AssertDiagnostics(
+        $"func F<T>(n: T) {{ }}\nfunc Main() {{ {call} }}",
+        "SILK2015 1:7: A generic function is not yet supported by the compiler");
+
     [Fact]
     public void GenericFunction_IsMeantBeforeATypeOfItsName_InACall() => AssertDiagnostics("""
         import System.Collections.Generic.List
@@ -111,7 +118,7 @@ public sealed class TypeArgumentTests
             List<Int>.Foo()
         }
         """,
-        "SILK2015 4:5: A generic function is not yet supported by the compiler",
+        "SILK2015 2:10: A generic function is not yet supported by the compiler",
         $"SILK2015 5:5: {GenericType}");
 
     [Fact]

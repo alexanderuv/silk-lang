@@ -1,0 +1,59 @@
+interface Shape {
+    func Area(): Double
+    let Name: String
+    var Scale: Int
+}
+interface Named { let Name: String }
+open class Base(n: Int)
+struct Size(let W: Int) : Base
+interface Both : Shape, Shape
+interface Wrong : Base
+interface Loop : Pool
+interface Pool : Loop
+internal interface Hidden
+public interface Shown : Hidden
+class Created : Named() { override let Name: String = "" }
+
+interface Parts(let N: Int) {
+    init(n: Int) { }
+    init { }
+    let Value: Int = 1
+    var Backed: Int get() = field
+    class Nested
+    open func Opened()
+    protected func Protected()
+    mutating func Mutating()
+    func Default(): Int = 1
+}
+final interface Final
+
+class Empty : Base(1), Shape
+class Unmarked : Named { let Name: String = "" }
+class Mismatched : Shape {
+    private override func Area(): Double = 1.0
+    override let Name: Int = 1
+    override let Scale: Int = 1
+}
+class Other : Shape {
+    override func Area(scale: Double): Double = scale
+    override let Name: String = ""
+    override var Scale: Int = 1
+        private set
+}
+class Hiding : Named { func Name(): String = "" }
+
+interface Text { func Get(): String }
+interface Number { func Get(): Int }
+interface Value { func Get(): Any }
+class TextAndNumber : Text, Number { override func Get(): String = "" }
+class NumberAndValue : Number, Value { override func Get(): Int = 1 }
+
+func Take(unmarked: Unmarked) { }
+
+func Main() {
+    let shape: Shape = Shape()
+    let named: Named = shape
+    let unmarked: Unmarked = named
+    Take(named)
+    shape.Radius
+}

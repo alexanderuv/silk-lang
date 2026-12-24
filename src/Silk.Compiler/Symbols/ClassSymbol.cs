@@ -69,7 +69,7 @@ internal sealed class ClassSymbol(
     {
         get
         {
-            if (AllInterfaces.Any(static implemented => implemented.HasUnknownSupertypes))
+            if (ListedInterfaces.Any(static listed => listed.HasUnknownSupertypes))
                 return true;
 
             for (var type = this; type is not null; type = type.BaseType as ClassSymbol)

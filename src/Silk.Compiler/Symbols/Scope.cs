@@ -19,7 +19,7 @@ internal abstract class Scope(Scope? parent = null)
 {
     private readonly Dictionary<string, TypeSymbol> _types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ImmutableArray<ValueSymbol>> _values = new(StringComparer.Ordinal);
-    private HashSet<string>? _abandonedFunctions;
+    private HashSet<string>? _failedFunctions;
 
     /// <summary>
     /// Gets the parent scope, or null if this is the global scope.
@@ -116,21 +116,21 @@ internal abstract class Scope(Scope? parent = null)
     }
 
     /// <summary>
-    /// Records that this scope may declare a function named <paramref name="name"/> that the parser
-    /// abandoned, whatever values it declares under the name.
+    /// Records that this scope may declare a function named <paramref name="name"/> that has been reported,
+    /// by the parser or as not yet supported, whatever values it declares under the name.
     /// </summary>
-    public void AddAbandonedFunction(string name) => (_abandonedFunctions ??= new(StringComparer.Ordinal)).Add(name);
+    public void AddFailedFunction(string name) => (_failedFunctions ??= new(StringComparer.Ordinal)).Add(name);
 
     /// <summary>
     /// Gets whether this scope, or one further out where values are looked up, may declare a function named
-    /// <paramref name="name"/> that the parser abandoned. A call of the name may mean that function,
-    /// whatever else has the name.
+    /// <paramref name="name"/> that has been reported (see <see cref="AddFailedFunction"/>). A call of the
+    /// name may mean that function, whatever else has the name.
     /// </summary>
-    public bool MayMeanAbandonedFunction(string name)
+    public bool MayMeanFailedFunction(string name)
     {
         for (var scope = this; scope is not null; scope = scope.ParentOfValues)
         {
-            if (scope._abandonedFunctions?.Contains(name) is true)
+            if (scope._failedFunctions?.Contains(name) is true)
                 return true;
         }
 

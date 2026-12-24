@@ -1,0 +1,439 @@
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The interfaces that the program declares, what a header can list, and how a class implements the members of its
+/// interfaces (rules 4.5.3, 4.7.1, 4.8.1 and 4.9 to 4.10.5).
+/// </summary>
+public sealed class BinderInterfaceTests
+{
+    private const string Main = "\nfunc Main() { }";
+    private const string Returns = "an override returns the same type or a reference type that is a subtype of it";
+
+    // ---- What a header lists ----
+
+    [Theory]
+    [InlineData("class C : I, J")]
+    [InlineData("class C : I, B(1), J")]
+    [InlineData("class C : B(1), J, I")]
+    [InlineData("abstract class C : I")]
+    [InlineData("interface C : J, I")]
+    [InlineData("interface C : I { func F() }")]
+    [InlineData("class Outer { interface C : I; class D : C }")]
+    [InlineData("class C : C.D { interface D }")]
+    public void Header_CanListInterfacesInAnyOrder(string declaration)
+        => AssertNoDiagnostics($"{declaration}\ninterface I; interface J : I\nopen class B(n: Int){Main}");
+
+    [Theory]
+    [InlineData("class C : I, I", "SILK2220 1:14: Interface 'I' is listed more than once")]
+    [InlineData("class C : I, J, I, I", "SILK2220 1:17: Interface 'I' is listed more than once", "SILK2220 1:20: Interface 'I' is listed more than once")]
+    [InlineData("interface C : I, I", "SILK2220 1:18: Interface 'I' is listed more than once")]
+    [InlineData("class C : I()", "SILK2222 1:12: Interface 'I' has no constructor; remove the parentheses")]
+    [InlineData("class C : I(1), B(1)", "SILK2222 1:12: Interface 'I' has no constructor; remove the parentheses")]
+    [InlineData("interface C : I()", "SILK2222 1:16: Interface 'I' has no constructor; remove the parentheses")]
+    [InlineData("class C : B(1), I, B(2)", "SILK2188 1:20: Class 'C' can have only one base class; it already extends 'B'")]
+    [InlineData("struct C : B", "SILK2221 1:12: 'C' can list only interfaces, and 'B' is not an interface")]
+    [InlineData("struct C : Any", "SILK2221 1:12: 'C' can list only interfaces, and 'Any' is not an interface")]
+    [InlineData("struct C : Missing", "SILK2014 1:12: The type 'Missing' could not be found")]
+    [InlineData("struct C : I", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
+    [InlineData("interface C : B(1)", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
+    [InlineData("interface C : Any", "SILK2221 1:15: 'C' can list only interfaces, and 'Any' is not an interface")]
+    [InlineData("interface C : Int", "SILK2221 1:15: 'C' can list only interfaces, and 'Int' is not an interface")]
+    [InlineData("interface C : Missing", "SILK2014 1:15: The type 'Missing' could not be found")]
+    [InlineData("class C : Missing", "SILK2014 1:11: The type 'Missing' could not be found")]
+    [InlineData("class C : IDisposable", "SILK2015 1:11: Implementing a .NET interface is not yet supported by the compiler")]
+    [InlineData("interface C : IDisposable", "SILK2015 1:15: Extending a .NET interface is not yet supported by the compiler")]
+    [InlineData("interface C<T> : I", "SILK2015 1:12: A generic interface is not yet supported by the compiler")]
+    public void HeaderThatListsAWrongType_IsReportedOnce(string declaration, params string[] errors)
+        => AssertErrors($"{declaration}\ninterface I; interface J\nopen class B(n: Int){Main}", errors);
+
+    /// <summary>
+    /// A cycle is reported at every interface that is on it, and not at one that only leads to it.
+    /// </summary>
+    [Fact]
+    public void InterfaceThatExtendsItself_IsReportedAtEachTypeOfTheCycle()
+        => AssertErrors(
+            $$"""
+            interface A : Fine, A
+            interface B : C
+            interface C : D
+            interface D : B
+            interface Leads : B { func F(l: Leads, b: B) }
+            interface Fine
+            class Uses : Leads { override func F(l: Leads, b: B) { b.Unknown() } }{{Main}}
+            """,
+            "SILK2189 1:21: The base types of 'A' lead back to 'A'",
+            "SILK2189 2:15: The base types of 'B' lead back to 'B'",
+            "SILK2189 3:15: The base types of 'C' lead back to 'C'",
+            "SILK2189 4:15: The base types of 'D' lead back to 'D'");
+
+    /// <summary>
+    /// What a type extends is as visible as the type, but what a class only implements need not be.
+    /// </summary>
+    [Theory]
+    [InlineData("public interface A : Hidden", "SILK2187 1:22: Cannot extend 'Hidden' because it is less visible than 'A'")]
+    [InlineData("public class A : Hidden")]
+    [InlineData("interface A : Hidden")]
+    [InlineData("public class A { private interface P; interface Q : P }", "SILK2187 1:53: Cannot extend 'P' because it is less visible than 'Q'")]
+    public void InterfaceThatIsLessVisible_CanBeImplemented_ButNotExtended(string declaration, params string[] errors)
+        => AssertErrors($"{declaration}\ninternal interface Hidden{Main}", errors);
+
+    [Fact]
+    public void MemberThatShowsALessVisibleType_IsAnError()
+        => AssertErrors(
+            $"public interface I {{\nfunc F(): Hidden\nlet P: Hidden }}\ninternal class Hidden{Main}",
+            "SILK2160 2:11: 'F' is 'public' but shows the type 'Hidden', which is 'internal'",
+            "SILK2160 3:8: 'P' is 'public' but shows the type 'Hidden', which is 'internal'");
+
+    // ---- What an interface can contain ----
+
+    [Theory]
+    [InlineData("init(n: Int) { }", "SILK2224 2:1: An interface cannot have a constructor")]
+    [InlineData("init { }", "SILK2224 2:1: An interface cannot have an 'init' block")]
+    [InlineData("let P: Int = 1", "SILK2224 2:14: An interface cannot have a property initializer")]
+    [InlineData("let P = 1", "SILK2224 2:9: An interface cannot have a property initializer")]
+    [InlineData("var P: Int get() = field", "SILK2224 2:20: An interface cannot have a backing field")]
+    [InlineData("var P: Int get() = 1 set(v) { Print(field); field = v }", "SILK2224 2:37: An interface cannot have a backing field")]
+    [InlineData("class P", "SILK2224 2:7: An interface cannot have a nested type")]
+    [InlineData("interface P { func F(): Missing }", "SILK2224 2:11: An interface cannot have a nested type")]
+    [InlineData("enum P { A }", "SILK2224 2:6: An interface cannot have a nested type")]
+    [InlineData("let P", "SILK2130 2:5: Property 'P' must have a type annotation because it has no initializer")]
+    [InlineData("let P: Unit", "SILK2133 2:5: Property 'P' cannot have type 'Unit'")]
+    [InlineData("let P: Int\nset", "SILK2135 3:1: A 'let' property cannot have a setter; declare 'P' with 'var'")]
+    [InlineData("func ToString(): String", "SILK2129 2:6: 'ToString' would hide the inherited method 'Any.ToString'")]
+    [InlineData("func Finalize()", "SILK2129 2:6: 'Finalize' would hide the inherited method 'Any.Finalize'")]
+    [InlineData("let GetType: Int", "SILK2121 2:5: A property cannot be named 'GetType', because every interface has a member with that name")]
+    [InlineData("func I()", "SILK2102 2:6: A member cannot have the name of its type, 'I'")]
+    [InlineData("func P(): Int { return 1 }", "SILK2015 2:6: An interface member with a body is not yet supported by the compiler")]
+    [InlineData("func P() = 1", "SILK2015 2:6: An interface member with a body is not yet supported by the compiler")]
+    [InlineData("var P: Int get() = 1", "SILK2015 2:5: An interface member with a body is not yet supported by the compiler")]
+    [InlineData("private func P() { }", "SILK2015 2:1: A 'private' interface member is not yet supported by the compiler")]
+    [InlineData("func P(n: Int = 1)", "SILK2015 2:17: A default value in an interface is not yet supported by the compiler")]
+    [InlineData("subscript(i: Int): Int { get }", "SILK2015 2:1: A subscript is not yet supported by the compiler")]
+    [InlineData("func P<T>(t: T)", "SILK2015 2:7: A generic method is not yet supported by the compiler")]
+    public void PartThatAnInterfaceCannotHave_IsReportedOnce(string member, string error)
+        => AssertErrors($"interface I {{\n{member} }}{Main}", error);
+
+    [Theory]
+    [InlineData("let P: Int = 1", "SILK2224 2:14: An interface cannot have a property initializer")]
+    [InlineData("let P = 1", "SILK2224 2:9: An interface cannot have a property initializer")]
+    [InlineData("var P: Int get() = field", "SILK2224 2:20: An interface cannot have a backing field")]
+    [InlineData("let P: Missing", "SILK2014 2:8: The type 'Missing' could not be found")]
+    [InlineData("var P: Int get() = 1", "SILK2015 2:5: An interface member with a body is not yet supported by the compiler")]
+    public void MemberWithAWrongPart_IsNotReportedAtItsUses(string member, string error)
+        => AssertErrors($"interface I {{\n{member} }}\nfunc Use(i: I): Int = i.P{Main}", error);
+
+    [Fact]
+    public void PrimaryConstructorOfAnInterface_IsReportedOnce()
+        => AssertErrors(
+            $"interface I(let P: Missing, n: Int) {{ func F(): Int }}\nfunc Use(i: I): Int {{ i.P.Q; return i.F() }}{Main}",
+            "SILK2224 1:12: An interface cannot have a primary constructor");
+
+    [Theory]
+    [InlineData("open func P()", "SILK2109 2:1: 'open' does not apply to an interface member")]
+    [InlineData("final func P()", "SILK2109 2:1: 'final' does not apply to an interface member")]
+    [InlineData("abstract func P()", "SILK2109 2:1: 'abstract' does not apply to an interface member")]
+    [InlineData("internal func P()", "SILK2109 2:1: 'internal' does not apply to an interface member")]
+    [InlineData("protected func P()", "SILK2112 2:1: 'protected' applies only to members of a class")]
+    [InlineData("mutating func P()", "SILK2061 2:1: 'mutating' applies only to struct members")]
+    [InlineData("open let P: Int", "SILK2109 2:1: 'open' does not apply to an interface member")]
+    [InlineData("abstract let P: Int", "SILK2109 2:1: 'abstract' does not apply to an interface member")]
+    [InlineData("internal let P: Int", "SILK2109 2:1: 'internal' does not apply to an interface member")]
+    [InlineData("protected let P: Int", "SILK2112 2:1: 'protected' applies only to members of a class")]
+    [InlineData("var P: Int\nprivate set", "SILK2109 3:1: 'private' does not apply to an interface member")]
+    [InlineData("var P: Int\ninternal set", "SILK2109 3:1: 'internal' does not apply to an interface member")]
+    [InlineData("var P: Int\npublic set", "SILK2109 3:1: 'public' does not apply to an interface member")]
+    [InlineData("var P: Int\nprotected set", "SILK2112 3:1: 'protected' applies only to members of a class")]
+    [InlineData("var P: Int\nmutating set", "SILK2061 3:1: 'mutating' applies only to struct members")]
+    [InlineData("override func P()", "SILK2124 2:15: 'P' overrides nothing; no base type of 'I' has a member named 'P'")]
+    [InlineData("override let P: Int", "SILK2124 2:14: 'P' overrides nothing; no base type of 'I' has a member named 'P'")]
+    [InlineData("public func P()")]
+    [InlineData("public var P: Int\nget\nset")]
+    public void ModifierOfAnInterfaceMember_IsCheckedOnce(string member, params string[] errors)
+        => AssertErrors($"interface I {{\n{member} }}{Main}", errors);
+
+    [Theory]
+    [InlineData("open", "SILK2109 1:1: 'open' does not apply to an interface")]
+    [InlineData("final", "SILK2109 1:1: 'final' does not apply to an interface")]
+    [InlineData("abstract", "SILK2109 1:1: 'abstract' does not apply to an interface")]
+    [InlineData("override", "SILK2109 1:1: 'override' does not apply to an interface")]
+    [InlineData("private", "SILK2015 1:1: X")]
+    [InlineData("protected", "SILK2112 1:1: 'protected' applies only to members of a class")]
+    [InlineData("sealed", "SILK2015 1:1: The modifier 'sealed' is not yet supported by the compiler")]
+    public void ModifierOfAnInterface_IsCheckedOnce(string modifier, string error)
+        => AssertErrors($"{modifier} interface I{Main}", modifier == "private" ? [] : [error]);
+
+    [Fact]
+    public void Interface_CannotBeCreated()
+        => AssertErrors(
+            "interface Shape\nclass Outer { interface Inner }\nfunc Main() {\nShape()\nOuter.Inner(1) }",
+            "SILK2075 4:1: Cannot create 'Shape' because it is an interface",
+            "SILK2075 5:7: Cannot create 'Inner' because it is an interface");
+
+    /// <summary>
+    /// A member of an interface that it also inherits needs <c>override</c>, which is not supported there yet.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int", "SILK2122 3:6: 'F' must be marked 'override' because it overrides 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("let P: Int", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'I.P'\n2:20: 'I.P' is declared here")]
+    [InlineData("override func F(): Int", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
+    [InlineData("override func F(): Int = 1", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
+    [InlineData("override let P: Int", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
+    [InlineData("override func F(n: Int): Int", "SILK2125 3:15: 'F(Int)' overrides nothing; 'I' declares 'F()'\n2:6: 'I.F' is declared here")]
+    [InlineData("let F: Int", "SILK2129 3:5: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func P(): Int", "SILK2129 3:6: 'P' would hide the inherited property 'I.P'\n2:20: 'I.P' is declared here")]
+    [InlineData("func F(n: Int): Int")]
+    public void MemberThatAnInterfaceInherits_IsNotDeclaredAgain(string member, params string[] errors)
+        => AssertErrors($"interface I {{\nfunc F(): Int; let P: Int }}; interface J : I {{\n{member} }}{Main}", errors);
+
+    // ---- What implements a member ----
+
+    [Theory]
+    [InlineData("func F()", "override func F() { }")]
+    [InlineData("func F()", "public override func F() { }")]
+    [InlineData("func F()", "final override func F() { }")]
+    [InlineData("func F()", "abstract override func F()")]
+    [InlineData("func F(a: Int, b: String): Int", "override func F(x: Int, y: String): Int = x")]
+    [InlineData("func F(): Any", "override func F(): String = \"\"")]
+    [InlineData("func F(): Any", "override func F() = \"\"")]
+    [InlineData("func F(): I", "override func F(): C = self")]
+    [InlineData("let P: Int", "override let P: Int = 1")]
+    [InlineData("let P: Int", "override let P = 1")]
+    [InlineData("let P: Int", "override var P: Int = 1")]
+    [InlineData("let P: Int", "override var P: Int get() = 1")]
+    [InlineData("let P: Int", "abstract override var P: Int")]
+    [InlineData("let P: Int", "override var P: Int = 1\nprotected set")]
+    [InlineData("let P: Any", "override let P: String = \"\"")]
+    [InlineData("var P: Int", "override var P: Int = 1")]
+    [InlineData("var P: Int\nget\nset", "override var P: Int get() = 1 set(v) { }")]
+    public void MemberThatFits_Implements(string ofInterface, string inClass)
+        => AssertNoDiagnostics($"interface I {{\n{ofInterface} }}; abstract class C : I {{\n{inClass} }}{Main}");
+
+    [Theory]
+    [InlineData("func F()", "func F() { }", "SILK2223 4:6: 'F' must be marked 'override' because it implements 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("let P: Int", "let P: Int = 1", "SILK2223 4:5: 'P' must be marked 'override' because it implements 'I.P'\n2:5: 'I.P' is declared here")]
+    [InlineData("func F()", "override func G() { }", "SILK2198 3:7: 'C' does not implement 'I.F()'", "SILK2124 4:15: 'G' overrides nothing; no base type of 'C' has a member named 'G'")]
+    [InlineData("func F()", "override func F(n: Int) { }", "SILK2125 4:15: 'F(Int)' overrides nothing; 'I' declares 'F()'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "private override func F() { }", "SILK2163 4:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "protected override func F() { }", "SILK2163 4:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "internal override func F() { }", "SILK2163 4:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("let P: Int", "internal override let P: Int = 1", "SILK2163 4:1: 'P' must be 'public' like 'I.P'\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override var P: Int = 1\nprivate set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override var P: Int = 1\ninternal set", "SILK2213 5:1: The setter of 'P' must be 'public' like that of 'I.P'\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override let P: Int = 1", "SILK2211 4:14: Property 'P' must have a setter because 'I.P' has one\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Int", "override var P: Int get() = 1", "SILK2211 4:14: Property 'P' must have a setter because 'I.P' has one\n2:5: 'I.P' is declared here")]
+    [InlineData("func F(): Int", "override func F(): String = \"\"", $"SILK2126 4:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
+    [InlineData("func F(): Int", "override func F() = \"\"", $"SILK2126 4:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
+    [InlineData("func F(): Any", "override func F(): Int = 1", $"SILK2126 4:20: 'F' returns 'Int', but 'I.F' returns 'Any'; {Returns}\n2:6: 'I.F' is declared here")]
+    [InlineData("let P: Int", "override let P = \"\"", $"SILK2126 4:14: 'P' returns 'String', but 'I.P' returns 'Int'; {Returns}\n2:5: 'I.P' is declared here")]
+    [InlineData("var P: Any", "override var P: String = \"\"", "SILK2210 4:17: Property 'P' must have type 'Any' like 'I.P', because it has a setter\n2:5: 'I.P' is declared here")]
+    [InlineData("func F(n: Int)", "override func F(n: Int = 1) { }", "SILK2199 4:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "let F: Int = 1", "SILK2129 4:5: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F()", "override let F: Int = 1", "SILK2129 4:14: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("let P: Int", "func P(): Int = 1", "SILK2129 4:6: 'P' would hide the inherited property 'I.P'\n2:5: 'I.P' is declared here")]
+    [InlineData("func F()", "class F", "SILK2129 4:7: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("func F(m: Missing)", "override func F(m: Int) { }", "SILK2014 2:11: The type 'Missing' could not be found")]
+    public void MemberThatDoesNotFit_IsReportedOnce(string ofInterface, string inClass, params string[] errors)
+        => AssertErrors($"interface I {{\n{ofInterface} }}\nclass C : I {{\n{inClass} }}{Main}", errors);
+
+    /// <summary>
+    /// The setter that a class adds to a <c>let</c> of an interface can be less visible than the property, but not
+    /// <c>private</c> where a subclass can override the property.
+    /// </summary>
+    [Theory]
+    [InlineData("class", "override")]
+    [InlineData("open class", "final override")]
+    [InlineData("open class", "override", "SILK2212 3:1: 'override' property 'P' cannot have a 'private' setter")]
+    public void PrivateSetterThatAnImplementationAdds_NeedsAPropertyThatNoSubclassOverrides(string keyword, string modifiers, params string[] errors)
+        => AssertErrors($"interface I {{ let P: Int }}\n{keyword} C : I {{ {modifiers} var P: Int = 1\nprivate set }}{Main}", errors);
+
+    [Theory]
+    [InlineData("class C(override let P: Int, override var Q: Any) : I")]
+    [InlineData("class C(final override var P: Int, override var Q: Any) : I")]
+    [InlineData("class C(let P: Int, override var Q: Any) : I", "SILK2223 1:13: 'P' must be marked 'override' because it implements 'I.P'\n2:19: 'I.P' is declared here")]
+    [InlineData("class C(override P: Int, override var Q: Any) : I", "SILK2109 1:9: 'override' does not apply to a constructor parameter without 'let' or 'var'")]
+    [InlineData("class C(override let P: Int, override let Q: Any) : I", "SILK2211 1:43: Property 'Q' must have a setter because 'I.Q' has one\n2:31: 'I.Q' is declared here")]
+    public void PropertyOfThePrimaryConstructor_CanImplement(string declaration, params string[] errors)
+        => AssertErrors($"{declaration}\ninterface I {{ let P: Int; var Q: Any }}{Main}", errors);
+
+    // ---- What is missing ----
+
+    /// <summary>
+    /// The missing members are listed in the order of the header, each interface before those that it extends.
+    /// </summary>
+    [Fact]
+    public void ClassThatLeavesMembersOut_IsReportedOnce_WithAllOfThem()
+        => AssertErrors(
+            $$"""
+            interface Top { func T(n: Int): Int }
+            interface A : Top { var P: Int; func F() }
+            interface B : Top { let Q: String }
+            abstract class Base : B { abstract func Own() }
+            class C : Base(), A
+            class D : A { override func F() { } }{{Main}}
+            """,
+            "SILK2198 5:7: 'C' does not implement 'Base.Own()', 'A.P: Int', 'A.F()', 'Top.T(Int): Int' and 'B.Q: String'",
+            "SILK2198 6:7: 'D' does not implement 'A.P: Int' and 'Top.T(Int): Int'");
+
+    /// <summary>
+    /// A member that the class inherits implements one of an interface, whether it is open or not.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = 1", "func F(): Int")]
+    [InlineData("open func F(): Int = 1", "func F(): Int")]
+    [InlineData("func F() = 1", "func F(): Int")]
+    [InlineData("func F() = Other()", "func F(): Int")]
+    [InlineData("func F(): String = \"\"", "func F(): Any")]
+    [InlineData("var F: Int = 1", "var F: Int")]
+    [InlineData("var F: Int = 1", "let F: Int")]
+    [InlineData("let F = 1", "let F: Int")]
+    [InlineData("func F(n: Int = 1) { }", "func F(n: Int)")]
+    [InlineData("func F() = Missing()", "func F(): Int", "SILK2002 3:30: The function 'Missing' does not exist")]
+    [InlineData("func F(n: Missing) { }", "func F(n: Int)", "SILK2014 3:29: The type 'Missing' could not be found")]
+    [InlineData("internal func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("protected func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("private func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("func F(n: Int): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("let F: Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("let F: Int = 1", "var F: Int", "SILK2198 1:7: 'C' does not implement 'I.F: Int'")]
+    [InlineData("var F: Int = 1\nprivate set", "var F: Int", "SILK2198 1:7: 'C' does not implement 'I.F: Int'")]
+    [InlineData("func F(): String = \"\"", "func F(): Int", "SILK2225 1:19: 'C' cannot inherit both 'Base.F' and 'I.F' because no return type fits both\n3:24: 'Base.F' is declared here\n2:20: 'I.F' is declared here")]
+    public void InheritedMember_ImplementsOneOfAnInterface(string inBase, string ofInterface, params string[] errors)
+        => AssertErrors($"class C : Base(), I\ninterface I {{ {(ofInterface.StartsWith("func", StringComparison.Ordinal) ? ofInterface : $"     {ofInterface}")} }}\nopen class Base {{ {inBase} }}\nfunc Other(): Int = 1{Main}", errors);
+
+    [Fact]
+    public void MemberOfADotNetBaseClass_ImplementsOneOfAnInterface()
+        => AssertErrors(
+            $$"""
+            interface I { let Message: String; func GetBaseException(): Exception }
+            interface J { let Message: Int }
+            class Fine : Exception("a"), I
+            class Wrong : Exception("a"), J{{Main}}
+            """,
+            "SILK2225 4:31: 'Wrong' cannot inherit both 'Exception.Message' and 'J.Message' because no return type fits both\n2:19: 'J.Message' is declared here");
+
+    /// <summary>
+    /// An abstract class may leave members to its subclasses, and call them. A subclass that is not abstract supplies them.
+    /// </summary>
+    [Fact]
+    public void AbstractClass_CanLeaveMembersOut()
+        => AssertErrors(
+            $$"""
+            interface I { func F(): Int; let P: Int }
+            abstract class A : I { func Sum(): Int = F() + self.F() + P + self.P }
+            abstract class B : A() { override func F(): Int = 1 }
+            class C : B() { override let P: Int = 1 }
+            class D : B(){{Main}}
+            """,
+            "SILK2198 5:7: 'D' does not implement 'I.P: Int'");
+
+    // ---- Several interfaces with the same member ----
+
+    [Theory]
+    [InlineData("func F(): Int", "func F(): Int", "override func F(): Int = 1")]
+    [InlineData("func F(): Any", "func F(): String", "override func F(): String = \"\"")]
+    [InlineData("func F(): I", "func F(): J", "override func F(): C = self")]
+    [InlineData("let F: Any", "let F: String", "override let F: String = \"\"")]
+    [InlineData("let F: Int", "var F: Int", "override var F: Int = 1")]
+    [InlineData("func F(): Any", "func F(): String", "override func F(): Any = \"\"", $"SILK2126 4:20: 'F' returns 'Any', but 'J.F' returns 'String'; {Returns}\n2:6: 'J.F' is declared here")]
+    [InlineData("let F: Int", "var F: Int", "override let F: Int = 1", "SILK2211 4:14: Property 'F' must have a setter because 'J.F' has one\n2:5: 'J.F' is declared here")]
+    public void OneMember_CanImplementThoseOfTwoInterfaces(string first, string second, string inClass, params string[] errors)
+        => AssertErrors($"interface I {{ {first} }}; interface J {{\n{second} }}\nclass C : I, J {{\n{inClass} }}{Main}", errors);
+
+    [Theory]
+    [InlineData("func F(): String", "func F(): Int", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("func F(): Version", "func F(): Random", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("func F(): Int", "func F()", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("func F(): Int", "func F(): Any", "SILK2226 3:14: 'C' cannot implement 'J.F' because its type and the type of 'I.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("func F(): Any", "func F(): Int", "SILK2226 3:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    [InlineData("var  F: Any", "var  F: String", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
+    public void InterfacesWhoseMembersNoneCanImplement_CannotBeInheritedTogether(string first, string second, string error)
+    {
+        var interfaces = $"interface I{{ {first} }}\ninterface J{{ {second} }}";
+        AssertErrors($"{interfaces}\nclass C : I, J { "{ }" }{Main}", error);
+        AssertErrors($"{interfaces}\nabstract class C : I, J{Main}", error.Replace("3:14", "3:23", StringComparison.Ordinal));
+        // It is not reported again at a type that inherits both from this one.
+        AssertErrors($"{interfaces}\ninterface C : I, J\nclass D : C, I{Main}", error.Replace("3:14", "3:18", StringComparison.Ordinal));
+    }
+
+    // ---- Values of an interface ----
+
+    [Fact]
+    public void Object_ConvertsToItsInterfaces_ButNotBack()
+        => AssertErrors(
+            """
+            interface I; interface J : I; interface Other
+            open class A : J { }
+            class B : A()
+            func Take(b: B) { }
+            func Give(i: I): B = i
+            class Holder { var P: B = B(); let Q: I = B() }
+            func Defaults(i: I = B(), j: J = A()) { }
+            func Main() {
+                let j: J = B()
+                var i: I = j
+                i = A()
+                Defaults(B(), j)
+                let b: B = i
+                Take(i)
+                Holder().P = i
+                let other: Other = i
+                j = i
+            }
+            """,
+            "SILK2009 5:22: Cannot convert type 'I' to 'B'",
+            "SILK2009 13:16: Cannot convert type 'I' to 'B'",
+            "SILK2007 14:10: Argument for parameter 'b' of 'Take': cannot convert type 'I' to 'B'",
+            "SILK2009 15:18: Cannot convert type 'I' to 'B'",
+            "SILK2009 16:24: Cannot convert type 'I' to 'Other'",
+            "SILK2022 17:5: Cannot assign to 'j' because it is declared with 'let'; declare it with 'var' to allow changes");
+
+    [Fact]
+    public void ValueOfAnInterface_HasOnlyTheMembersOfTheInterface()
+        => AssertErrors(
+            """
+            interface Top { func T(n: Int): Int }
+            interface I : Top { let P: Int; func F(count: Int): Int }
+            class C : I { override let P: Int = 1; override func F(n: Int): Int = n; override func T(n: Int): Int = n; func Own() { } }
+            func Main() {
+                let i: I = C()
+                i.F(count: 1) + i.T(1) + i.P + i.GetHashCode()
+                i.ToString() + i.GetType()
+                i.Own()
+                i.P = 2
+                i.F(n: 1)
+                i.T()
+                i.F
+            }
+            """,
+            "SILK2065 8:7: The type 'I' has no member named 'Own'",
+            "SILK2022 9:7: Cannot assign to 'P' because it is declared with 'let'; declare it with 'var' to allow changes",
+            "SILK2047 10:9: 'I.F' has no parameter named 'n'",
+            "SILK2050 11:9: No argument for parameter 'n' of 'Top.T'",
+            "SILK2084 12:7: 'I.F' is a method and must be called");
+
+    /// <summary>
+    /// A type with an interface that is not known may have any member, and may convert to any interface.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Missing")]
+    [InlineData("class C : I { }\ninterface I : Missing")]
+    [InlineData("class C : B() { }\nopen class B : I\ninterface I : Missing")]
+    public void TypeWithAnUnknownInterface_IsNotReportedAtItsUses(string declarations)
+    {
+        var source = $"{declarations}\ninterface Other\nfunc Main() {{ let o: Other = C(); C().Unknown(); C().Value = 1; C()[0] }}";
+        var (_, diagnostics, _) = Analyze(source);
+        Assert.Equal(["The type 'Missing' could not be found"], diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    /// <summary>
+    /// An override in a class with an unknown interface may be of a member of that.
+    /// </summary>
+    [Fact]
+    public void OverrideInAClassWithAnUnknownInterface_IsNotReported()
+        => AssertErrors(
+            $"class C(override let Q: Int) : Missing {{ override func F() {{ }}; override let P: Int = 1 }}{Main}",
+            "SILK2014 1:32: The type 'Missing' could not be found");
+}

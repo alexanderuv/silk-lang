@@ -721,3 +721,21 @@ public class GenericMeter<T> : Meter
 
 /// <summary>Has a hiding member that no program can use yet.</summary>
 public sealed class IntMeter : GenericMeter<int>;
+
+/// <summary>Hides static methods of <c>object</c>, which take values of any type.</summary>
+public class Twins
+{
+    private static int s_weight;
+
+    /// <summary>Hides one that is static.</summary>
+    public new bool Equals(object first, object second) => true;
+
+    /// <summary>Hides one that a program could use.</summary>
+    public static new ref int ReferenceEquals(object first, object second) => ref s_weight;
+
+    /// <summary>Cannot be used yet.</summary>
+    public static ref int Weigh(object first, int second) => ref s_weight;
+
+    /// <summary>Is an overload that takes no text.</summary>
+    public static int Weigh(int first, string second) => 1;
+}

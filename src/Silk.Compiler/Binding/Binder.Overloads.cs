@@ -108,7 +108,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
     /// first: the methods of the type that the code is in, those that it inherits from each class that it
-    /// extends and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
+    /// extends, from its interfaces and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
     /// levels that have none.
     /// </summary>
     /// <remarks>
@@ -182,9 +182,10 @@ internal sealed partial class Binder
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
-        var uses = mayTakeAnyType
+        // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
+        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
-            : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
+            : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
         List<BoundExpression> bound = [.. arguments.Select((argument, i) => BindArgument(argument, UseOf(argument, i), context))];
         return (bound, resolution);
@@ -434,7 +435,10 @@ internal sealed partial class Binder
             .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)));
+        {
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)),
+                IsApplicable: unusableAccepting.Count > 0);
+        }
 
         if (levels is [[var only]])
             return new(only, [only], IsApplicable: false);
@@ -717,9 +721,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>.
+    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>. One of a generic
+    /// .NET method, which overrides only another generic one, is <c>F&lt;T&gt;(Int, vararg String)</c>.
     /// </summary>
-    private static string SignatureInItsType(FunctionSymbol member) => member.Name + ParameterTypes(member, new TypeNames(TypesIn(member)));
+    private static string SignatureInItsType(FunctionSymbol member)
+    {
+        var typeParameters = member is MetadataMethod { Arity: > 0 } generic ? $"<{string.Join(", ", generic.TypeParameterNames)}>" : "";
+        return $"{member.Name}{typeParameters}{ParameterTypes(member, new TypeNames(TypesIn(member)))}";
+    }
 
     private static string ParameterTypes(FunctionSymbol function, TypeNames typeNames)
         => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";
@@ -812,8 +821,8 @@ internal sealed partial class Binder
     /// a member that is not a candidate, that member, or <see langword="null"/>.
     /// </param>
     /// <param name="IsApplicable">
-    /// Whether the selected overload accepts the arguments. One that does not is selected only
-    /// so that the call reports its argument problems against it.
+    /// Whether the selected overload, or <paramref name="Unusable"/>, accepts the arguments. An overload that does
+    /// not is selected only so that the call reports its argument problems against it.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

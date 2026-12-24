@@ -70,7 +70,7 @@ internal sealed partial class Binder
         }
 
         // A subscript of the program may be meant, and has been reported.
-        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || HierarchyOf(NamedTypeOf(declared)).Any(DeclaresSubscript)))
+        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || SelfAndSupertypesOf(declared).Any(DeclaresSubscript)))
             return null;
 
         // A class of the program has the indexers of the .NET class that it extends.

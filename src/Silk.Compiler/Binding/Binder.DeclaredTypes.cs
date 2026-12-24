@@ -704,7 +704,7 @@ internal sealed partial class Binder
         // A name that a type may inherit does not mean a member of a class further out.
         for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
         {
-            DeclaredTypeSymbol[] declaring = [.. HierarchyOf(NamedTypeOf(outer)).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>()];
+            DeclaredTypeSymbol[] declaring = [.. SelfAndSupertypesOf(outer)];
             if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
 
@@ -758,8 +758,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> declares a subscript, or may declare one that the parser
     /// abandoned. It has been reported.
     /// </summary>
-    private static bool DeclaresSubscript(NamedType type)
-        => type.Type is DeclaredTypeSymbol declared && declared.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
+    private static bool DeclaresSubscript(DeclaredTypeSymbol type)
+        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is a type of the program that declares or inherits an
@@ -769,8 +769,8 @@ internal sealed partial class Binder
     private bool MayHaveOperators(TypeSymbol type)
         => type is DeclaredTypeSymbol declared
             && (type is not StructSymbol && declared.HasUnknownSupertypes
-                || HierarchyOf(NamedTypeOf(declared))
-                    .SelectMany(static declaring => (declaring.Type as DeclaredTypeSymbol)?.Declaration.Members ?? [])
+                || SelfAndSupertypesOf(declared)
+                    .SelectMany(static declaring => declaring.Declaration.Members)
                     .Any(static member => member switch
                     {
                         FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),

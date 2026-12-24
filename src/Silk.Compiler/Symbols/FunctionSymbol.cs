@@ -30,11 +30,12 @@ internal class FunctionSymbol(
     public IReadOnlyList<ParameterSymbol> Parameters { get; } = parameters;
 
     /// <summary>
-    /// Gets whether any parameter declares a default value, so the function is emitted
+    /// Gets whether any parameter has a default value, so the function is emitted
     /// with a <c>$default</c> stub that callers omitting arguments go through, or the
-    /// constructor with an <c>init$default</c> that they call before it.
+    /// constructor with an <c>init$default</c> that they call before it. An override has those of
+    /// the method that it overrides, and no stub of its own.
     /// </summary>
-    public bool HasDefaults { get; } = parameters.Any(static parameter => parameter.HasDefault);
+    public bool HasDefaults => Parameters.Any(static parameter => parameter.HasDefault);
 
     /// <summary>
     /// Gets whether this is a <c>mutating</c> method or setter of a struct, or a generated setter, which

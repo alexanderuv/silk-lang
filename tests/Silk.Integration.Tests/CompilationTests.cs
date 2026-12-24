@@ -189,6 +189,23 @@ public sealed class CompilationTests
         },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
+        {
+            "interfaces.silk",
+            """
+            circle: 3, doubled 12
+            tile: 4, doubled 16
+            tile of 4
+            sold 1
+            45
+            sold 2
+            41
+            2
+            true, tile for 45, label
+            label
+            tile for 23
+
+            """
+        },
         { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
@@ -224,6 +241,18 @@ public sealed class CompilationTests
             """
         },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
+        // The defaults are those of the first declaration.
+        {
+            "overridden-defaults.silk",
+            """
+            Tile 30 31, Tile 2 3, Tile 30 4
+            Tile 30 7, Tile 30 7, Tile 30 7
+            Tile 30 31, Square at 5
+            red Square at 1, red Square at 1, Square at 1
+            Square 20 21, Square at 5
+
+            """
+        },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         // The done-when program of V6.
@@ -428,7 +457,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotExtendType.Id} 18:23: Cannot extend 'Size' because it is a struct",
                 $"{Binder.SeveralBaseClasses.Id} 19:28: Class 'ExtendsTwo' can have only one base class; it already extends 'Open'",
                 $"{Binder.UndefinedType.Id} 20:24: The type 'Missing' could not be found",
-                $"{Binder.UnsupportedConstruct.Id} 21:29: An interface on a class is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 21:29: Implementing a .NET interface is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 22:24: A generic type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 23:25: Implementing the abstract members of 'Stream' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 24:30: A parenthesized type is not yet supported by the compiler",
@@ -475,6 +504,28 @@ public sealed class CompilationTests
                 $"{Binder.ParameterAlreadyGiven.Id} 48:25: Parameter 'times' of 'Animal.Speak' is given more than one argument",
                 $"{Binder.TypeMismatch.Id} 49:18: Cannot convert type 'Dog' to 'Int'",
                 $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
+            ]
+        },
+        {
+            "errors/hidden-members.silk",
+            [
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 11:10: 'Area' would hide the inherited method 'Rect.Area'",
+                $"{Binder.HidesInheritedMember.Id} 13:10: 'Edge' would hide the inherited method 'Rect.Edge'",
+                $"{Binder.HidesInheritedMember.Id} 15:9: 'Color' would hide the inherited property 'Rect.Color'",
+                $"{Binder.HidesInheritedMember.Id} 16:9: 'Corner' would hide the inherited type 'Rect.Corner'",
+                $"{Binder.DuplicateSymbol.Id} 17:9: A symbol named 'Edge' is already defined in this scope",
+                $"{Binder.HidesInheritedMember.Id} 18:11: 'H' would hide the inherited property 'Rect.H'",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 20:17: Property 'Color' would hide 'Rect.Color'; write 'Color: String' without 'let' for a plain constructor parameter",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 22:19: Property 'HResult' would hide 'Exception.HResult'; write 'HResult: Int' without 'var' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 23:10: 'Source' would hide the inherited property 'Exception.Source'",
+                $"{Binder.HidesInheritedMember.Id} 26:9: 'Null' would hide the inherited field 'TextWriter.Null'",
+                $"{Binder.HidesInheritedMember.Id} 27:10: 'Dispose' would hide the inherited method 'TextWriter.Dispose'",
+                $"{Binder.HidesInheritedMember.Id} 28:11: 'Write' would hide the inherited method 'StringWriter.Write'",
+                $"{Binder.MissingOverride.Id} 35:22: 'Name' must be marked 'override' because it overrides 'Shape.Name'",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 39:18: Property 'Tag' would hide 'Round.Tag'; write 'Tag: String' without 'let' for a plain constructor parameter",
+                $"{Binder.MissingOverride.Id} 40:9: 'Sides' must be marked 'override' because it overrides 'Round.Sides'",
+                $"{Binder.HidesInheritedMember.Id} 41:10: 'Name' would hide the inherited property 'Round.Name'",
             ]
         },
         {
@@ -547,7 +598,6 @@ public sealed class CompilationTests
         {
             "errors/delegation-on-next-line.silk",
             [
-                $"{Binder.UnsupportedConstruct.Id} 1:1: A top-level interface declaration is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 4:5: Delegation with 'by' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: A delegated property ('by') is not yet supported by the compiler",
             ]
@@ -699,7 +749,6 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 14:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 17:17: A generic method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 18:31: A constraint on a method is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 19:5: A nested interface is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 20:5: A nested enum is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 21:5: A nested object is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 22:5: A nested extension block is not yet supported by the compiler",
@@ -709,6 +758,9 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 27:1: 'sealed' does not apply to a function",
                 $"{Binder.UnsupportedConstruct.Id} 28:16: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 45:5: A class declared in a function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 50:14: A generic function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 51:27: A constraint on a function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 53:5: A local function declaration is not yet supported by the compiler",
             ]
         },
         {
@@ -867,6 +919,44 @@ public sealed class CompilationTests
                 $"{Parser.ImportAfterDeclaration.Id} 15:1: An import must come before every other declaration",
                 $"{Binder.ImportedNameTaken.Id} 15:48: The name 'Path' is already imported for 'System.IO.Path'; use 'as' to give one of them another name",
                 $"{Parser.SecondNamespace.Id} 16:1: A file can have only one 'namespace'",
+            ]
+        },
+        {
+            "errors/interfaces.silk",
+            [
+                $"{Binder.ListsOnlyInterfaces.Id} 8:27: 'Size' can list only interfaces, and 'Base' is not an interface",
+                $"{Binder.InterfaceListedTwice.Id} 9:25: Interface 'Shape' is listed more than once",
+                $"{Binder.ListsOnlyInterfaces.Id} 10:19: 'Wrong' can list only interfaces, and 'Base' is not an interface",
+                $"{Binder.BaseTypeCycle.Id} 11:18: The base types of 'Loop' lead back to 'Loop'",
+                $"{Binder.BaseTypeCycle.Id} 12:18: The base types of 'Pool' lead back to 'Pool'",
+                $"{Binder.CannotExtendType.Id} 14:26: Cannot extend 'Hidden' because it is less visible than 'Shown'",
+                $"{Binder.InterfaceWithParentheses.Id} 15:22: Interface 'Named' has no constructor; remove the parentheses",
+                $"{Binder.InterfaceCannotHave.Id} 17:16: An interface cannot have a primary constructor",
+                $"{Binder.InterfaceCannotHave.Id} 18:5: An interface cannot have a constructor",
+                $"{Binder.InterfaceCannotHave.Id} 19:5: An interface cannot have an 'init' block",
+                $"{Binder.InterfaceCannotHave.Id} 20:22: An interface cannot have a property initializer",
+                $"{Binder.InterfaceCannotHave.Id} 21:29: An interface cannot have a backing field",
+                $"{Binder.InterfaceCannotHave.Id} 22:11: An interface cannot have a nested type",
+                $"{Binder.ModifierDoesNotApply.Id} 23:5: 'open' does not apply to an interface member",
+                $"{Binder.ProtectedOutsideClass.Id} 24:5: 'protected' applies only to members of a class",
+                $"{Binder.MutatingOutsideStruct.Id} 25:5: 'mutating' applies only to struct members",
+                $"{Binder.UnsupportedConstruct.Id} 26:10: An interface member with a body is not yet supported by the compiler",
+                $"{Binder.ModifierDoesNotApply.Id} 28:1: 'final' does not apply to an interface",
+                $"{Binder.MembersNotImplemented.Id} 30:7: 'Empty' does not implement 'Shape.Area(): Double', 'Shape.Name: String' and 'Shape.Scale: Int'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 31:30: 'Name' must be marked 'override' because it implements 'Named.Name'",
+                $"{Binder.OverrideVisibilityMismatch.Id} 33:5: 'Area' must be 'public' like 'Shape.Area'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 34:24: 'Name' returns 'Int', but 'Shape.Name' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.OverrideWithoutSetter.Id} 35:18: Property 'Scale' must have a setter because 'Shape.Scale' has one",
+                $"{Binder.OverridesNoSignature.Id} 38:19: 'Area(Double)' overrides nothing; 'Shape' declares 'Area()'",
+                $"{Binder.OverrideSetterVisibilityMismatch.Id} 41:9: The setter of 'Scale' must be 'public' like that of 'Shape.Scale'",
+                $"{Binder.HidesInheritedMember.Id} 43:29: 'Name' would hide the inherited property 'Named.Name'",
+                $"{Binder.NoCommonReturnType.Id} 48:29: 'TextAndNumber' cannot inherit both 'Text.Get' and 'Number.Get' because no return type fits both",
+                $"{Binder.CannotImplement.Id} 49:32: 'NumberAndValue' cannot implement 'Value.Get' because its type and the type of 'Number.Get' differ by boxing, which is not yet supported",
+                $"{Binder.CannotCreateType.Id} 54:24: Cannot create 'Shape' because it is an interface",
+                $"{Binder.TypeMismatch.Id} 55:24: Cannot convert type 'Shape' to 'Named'",
+                $"{Binder.TypeMismatch.Id} 56:30: Cannot convert type 'Named' to 'Unmarked'",
+                $"{Binder.ArgumentTypeMismatch.Id} 57:10: Argument for parameter 'unmarked' of 'Take': cannot convert type 'Named' to 'Unmarked'",
+                $"{Binder.UnknownMember.Id} 58:11: The type 'Shape' has no member named 'Radius'",
             ]
         },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },

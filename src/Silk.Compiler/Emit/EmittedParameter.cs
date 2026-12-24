@@ -24,6 +24,12 @@ internal readonly record struct EmittedParameter(
     /// Gets the parameters of <paramref name="callable"/>. One whose default is a constant is
     /// optional in metadata and carries that constant, so C# callers can omit it.
     /// </summary>
-    public static ImmutableArray<EmittedParameter> Of(BoundCallable callable)
-        => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, callable.DefaultConstants[i]))];
+    public static ImmutableArray<EmittedParameter> Of(BoundCallable callable) => Of(callable, callable);
+
+    /// <summary>
+    /// Gets the parameters of <paramref name="callable"/> as the other overload does, with the defaults of
+    /// <paramref name="declaration"/>, which it may override.
+    /// </summary>
+    public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, BoundCallable declaration)
+        => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, declaration.DefaultConstants[i]))];
 }

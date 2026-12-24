@@ -51,10 +51,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var references = new MetadataReferences(metadata, _core);
 
         // Every function is a static method of Program, and every method of a type one
-        // of that type, followed by its $default stub when it has defaults. The accessors are defined
+        // of that type, followed by its $default stub when it declares defaults. The accessors are defined
         // with their properties.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
+        var functions = _program.Functions.ToDictionary(static function => function.Symbol);
         var functionsByType = _program.Functions
             .Where(static function => function.Symbol is not AccessorSymbol)
             .ToLookup(static function => function.Symbol.EnclosingType);
@@ -97,7 +98,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MarkAsGenerated(layout.GetHandle(method));
             if (stubs.TryGetValue(function.Symbol, out var stub))
             {
-                bodyOffsets[stub] = MethodBodyEmitter.EmitDefaultStub(context, function);
+                bodyOffsets[stub] = function.Symbol is MethodSymbol { CanBeOverridden: true } overridable
+                    ? MethodBodyEmitter.EmitDefaultsIntoReferences(context, function, overridable.DeclaringType)
+                    : MethodBodyEmitter.EmitDefaultStub(context, function);
                 MarkAsGenerated(layout.GetHandle(stub));
             }
         }
@@ -144,8 +147,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         // The table is sorted by the type (II.22.27).
         foreach (var type in types)
         {
-            var functions = functionsByType[type.Symbol].Select(static function => function.Symbol);
-            foreach (var method in functions.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
+            var ownMethods = functionsByType[type.Symbol].Select(static function => function.Symbol);
+            foreach (var method in ownMethods.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
                 var definition = layout.GetHandle(methods[method]);
                 if (method is MethodSymbol { ExplicitlyImplemented: { } implemented })
@@ -170,10 +173,15 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var defined = ImmutableArray.CreateBuilder<EmittedMethod>();
             foreach (var function in functionsByType[declaringType])
             {
-                var method = DefineMethod(function);
+                var declaration = (function.Symbol as MethodSymbol)?.FirstDeclaration ?? function.Symbol;
+                var method = DefineMethod(function, functions[declaration]);
                 defined.Add(methods[function.Symbol] = method);
-                if (function.Symbol.HasDefaults)
-                    defined.Add(stubs[function.Symbol] = DefaultStub.Define(method));
+                if (declaration != function.Symbol || !declaration.HasDefaults)
+                    continue;
+
+                defined.Add(stubs[declaration] = declaration is MethodSymbol { CanBeOverridden: true } overridable
+                    ? DefaultStub.Define(overridable, VisibilityAttributes.Of(overridable))
+                    : DefaultStub.Define(method));
             }
 
             return defined.DrainToImmutable();
@@ -222,9 +230,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// The method of <paramref name="function"/>.
+    /// The method of <paramref name="function"/>, whose default values are those of <paramref name="declaration"/>: the
+    /// function itself, or the method that it overrides.
     /// </summary>
-    private static EmittedMethod DefineMethod(BoundFunction function)
+    private static EmittedMethod DefineMethod(BoundFunction function, BoundFunction declaration)
         => new(
             function.Symbol.Name,
             VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
@@ -232,7 +241,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MethodSymbol method => FunctionAttributes | InheritanceAttributes.Of(method),
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
-            EmittedParameter.Of(function),
+            EmittedParameter.Of(function, declaration),
             function.Symbol.ReturnType)
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },

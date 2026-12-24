@@ -83,6 +83,11 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override int Arity { get; }
 
+    /// <summary>Gets the names of the type parameters of the method itself, <see cref="Arity"/> of them.</summary>
+    public ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
+        reader.GetMethodDefinition(Handle).GetGenericParameters()
+            .Select(handle => reader.GetString(reader.GetGenericParameter(handle).Name))));
+
     /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
     public override bool IsVirtual { get; }
 
@@ -162,6 +167,15 @@ internal sealed class MetadataMethod : MetadataFunction
     /// parameter this is an array, while the <see cref="ParameterSymbol"/> has its element type.
     /// </summary>
     public ImmutableArray<TypeSymbol> ParameterTypes { get; }
+
+    /// <summary>
+    /// Gets whether Silk has no type for one of the parameters, so that the signature cannot be shown: the parameter has
+    /// a type parameter, a type that no value can have, or a <c>Nullable</c>, for which its type stands in
+    /// (see <see cref="SignatureType"/>).
+    /// </summary>
+    public bool HasParameterWithoutSilkType
+        => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable)
+            || IdentifyParameters([]).Any(static identity => identity.Contains("]System.Nullable`1<", StringComparison.Ordinal));
 
     /// <inheritdoc/>
     public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);

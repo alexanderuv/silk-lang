@@ -315,14 +315,16 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"class C : System.IO.StringWriter() {{\n{property} }}{Main}", error);
 
     /// <summary>
-    /// Whether a <c>protected</c> .NET property is virtual is not known, so one that only gets its name is not reported.
+    /// Whether a <c>protected</c> .NET property is virtual is not known, but one that only gets its name hides it.
     /// </summary>
     [Theory]
-    [InlineData("let DesignMode: Int = 1")]
-    [InlineData("let Events: Int = 1")]
-    [InlineData("let CanRaiseEvents: Int = 1")]
-    public void PropertyWithTheNameOfAProtectedDotNetProperty_IsNotReported(string property)
-        => AssertNoDiagnostics($"class C : System.ComponentModel.Component() {{ {property} }}{Main}");
+    [InlineData("DesignMode")]
+    [InlineData("Events")]
+    [InlineData("CanRaiseEvents")]
+    public void PropertyWithTheNameOfAProtectedDotNetProperty_IsReported(string name)
+        => AssertErrors(
+            $"class C : System.ComponentModel.Component() {{ let {name}: Int = 1 }}{Main}",
+            $"SILK2129 1:51: '{name}' would hide the inherited property 'Component.{name}'");
 
     /// <summary>
     /// The assignments that store in the field are those where the property is not assigned on every path (rule 4.22.4).

@@ -2,9 +2,7 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
@@ -89,6 +87,13 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> is an interface, of the program or of .NET.
     /// </summary>
     private static bool IsInterface(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
+
+    /// <summary>
+    /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface
+    /// that it has.
+    /// </summary>
+    private IEnumerable<DeclaredTypeSymbol> SelfAndSupertypesOf(DeclaredTypeSymbol type)
+        => HierarchyOf(NamedTypeOf(type)).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>().Concat(type.AllInterfaces);
 
     /// <summary>
     /// Finds which of the interfaces that <paramref name="type"/> has the member <paramref name="name"/> is one of, for
@@ -183,7 +188,7 @@ internal sealed partial class Binder
         // The methods of 'Any' that it inherits as well never have the signature of an interface method.
         var found = type.Methods.Where(own => own.Name == method.Name)
             .Concat(InheritedMethodsOf(type, method.Name))
-            .FirstOrDefault(inherited => !IsGeneric(inherited) && HaveSameSignature(inherited, method));
+            .FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
         return found is { Visibility: Visibility.Public } and not (MetadataMethod { IsStatic: true } or MetadataMethod { IsProtected: true }) ? found : null;
     }
 
@@ -206,8 +211,9 @@ internal sealed partial class Binder
         if (!fits || found is null)
             return null;
 
+        // An error in a type of its own has been reported.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
-        return actual == expected || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected) ? found : null;
+        return actual == expected || actual == TypeSymbol.Error || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected) ? found : null;
     }
 
     private static bool HasSetter(ValueSymbol member) => member is PropertySymbol { HasSetter: true } or MetadataProperty { Setter: not null };
@@ -295,39 +301,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks the parts of <paramref name="property"/>, one of an interface, that <paramref name="syntax"/> declares: it has
+    /// Checks the parts of <paramref name="property"/>, one of an interface that <paramref name="syntax"/> declares: it has
     /// no initializer and no backing field (rule 4.10.2), and bodies are not supported yet.
     /// </summary>
-    private void CheckInterfaceProperty(PropertyDeclaration syntax, PropertySymbol property)
+    /// <param name="syntax">The declaration.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="fieldUse">Where an accessor uses <c>field</c>, or <see langword="null"/> if none does.</param>
+    private void CheckInterfaceProperty(PropertyDeclaration syntax, PropertySymbol property, TextSpan? fieldUse)
     {
         if (syntax.Initializer is { Span: var initializer })
             ReportNotInInterface(initializer, "a property initializer");
-        PropertyAccessor?[] accessors = [syntax.Accessors?.Getter, syntax.Accessors?.Setter];
-        if (accessors.Select(FindFieldKeyword).FirstOrDefault(static field => field is not null) is { } field)
-            ReportNotInInterface(field, "a backing field");
+        if (fieldUse is { } span)
+            ReportNotInInterface(span, "a backing field");
         else
             CheckDefaultMember(syntax.Modifiers, property.HasCustomAccessor, syntax.Name.Span);
-    }
-
-    /// <summary>
-    /// Finds where <paramref name="accessor"/> uses <c>field</c>, unless it declares that name, which is reported itself.
-    /// </summary>
-    private static TextSpan? FindFieldKeyword(PropertyAccessor? accessor)
-    {
-        if (accessor?.Body is null || !FindField(accessor).IsUsed)
-            return null;
-
-        TextSpan? first = null;
-        Stack<SyntaxNode> pending = new([accessor.Body]);
-        while (pending.TryPop(out var node))
-        {
-            if (node is IdentifierExpression identifier && IsFieldKeyword(identifier.Identifier) && !(first?.Start < identifier.Span.Start))
-                first = identifier.Identifier.Span;
-            foreach (var child in node.Children)
-                pending.Push(child);
-        }
-
-        return first;
     }
 
     /// <summary>
@@ -378,18 +365,14 @@ internal sealed partial class Binder
                 ReportUnsupported(modifiers.First(static modifier => modifier.Kind == ModifierKind.Override).Span, "Overriding an interface member in an interface");
             else if (overridden is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), member.Name, OwnerNameOf(overridden, type));
-            else if (isOverride && !MayInheritUnknownMember(type, member.Name, isStatic: false))
-                ReportOverrideOfNothing(member, span);
-            else if (!isOverride && FindInheritedMember(type, member.Name) is var (declaring, kind, declaredAt) && (member is PropertySymbol || kind != "method"))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, NotesAt(declaredAt, declaring.Name, member.Name), member.Name, kind, declaring.Name);
-        }
-
-        void ReportOverrideOfNothing(ValueSymbol member, TextSpan span)
-        {
-            if (member is not MethodSymbol method)
-                ReportNothingToOverride(member.Name, type, span);
-            else if (method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error))
-                this.ReportOverrideOfNothing(method, span);
+            else if (!isOverride)
+                ReportHidingMember(type, member, span);
+            else if (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+                return;
+            else if (member is MethodSymbol method)
+                ReportOverrideOfNothing(method, span);
+            else
+                ReportNothingToOverride(member, type, span);
         }
     }
 
@@ -459,10 +442,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsInConflict(DeclaredTypeSymbol type, ValueSymbol member)
         => _conflictingMembers.Count > 0
-            && HierarchyOf(NamedTypeOf(type)).Select(static inherited => inherited.Type)
-                .Concat(type.AllInterfaces)
-                .OfType<DeclaredTypeSymbol>()
-                .Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Contains(member) is true);
+            && SelfAndSupertypesOf(type).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Contains(member) is true);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
@@ -502,17 +482,21 @@ internal sealed partial class Binder
         // What a member with an error was meant to implement is not missing.
         HashSet<ValueSymbol> implemented =
         [
-            .. HierarchyOf(NamedTypeOf(type))
-                .Select(static declaring => declaring.Type)
-                .OfType<ClassSymbol>()
+            .. SelfAndSupertypesOf(type)
                 .SelectMany(static declaring => declaring.Methods.Concat<ValueSymbol>(declaring.Properties))
                 .SelectMany(ImplementedBy),
         ];
         List<ValueSymbol> missing = [];
         foreach (var member in type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? []).SelectMany(KnownAbstractMembersOf))
         {
-            if (implemented.Contains(member) || IsInConflict(type, member) || FindImplementation(type, member) is not null)
+            // One whose own parameter types have an error may be meant to implement it.
+            if (implemented.Contains(member)
+                || IsInConflict(type, member)
+                || FindImplementation(type, member) is not null
+                || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method)))
+            {
                 continue;
+            }
 
             if (FindMemberLike(type, member) is { } inherited and not (MetadataFunction { Obstacle: not null } or MetadataProperty { Obstacle: not null })
                 && !CanHaveOneImplementation(inherited, member)
@@ -577,6 +561,9 @@ internal sealed partial class Binder
         => ImplementedBy(member)
             .Where(implemented => !IsTypeInferred(implemented) && !(DeclaringTypeOfMember(member) is { } declaring && IsInConflict(declaring, implemented)))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
+
+    private static bool HasFailedParameterType(ValueSymbol member)
+        => member is FunctionSymbol method && method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error);
 
     private static IEnumerable<ValueSymbol> ImplementedBy(ValueSymbol member) => member switch
     {

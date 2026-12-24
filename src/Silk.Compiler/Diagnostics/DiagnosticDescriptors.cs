@@ -1557,6 +1557,26 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
+        /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property (rule 4.9.4). Arguments:
+        /// the name, the type that declares the inherited property, the type of the parameter, and the keyword.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorPropertyHidesInherited = new(
+            id: "SILK2200",
+            title: "Constructor property hides an inherited one",
+            messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{0}: {2}' without '{3}' for a plain constructor parameter",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> with other parameters than a .NET method of its name, of which Silk cannot show the
+        /// signature. Arguments: its own signature, the type that declares the .NET method, and the name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridesOtherParameters = new(
+            id: "SILK2201",
+            title: "'override' with other parameters than a .NET method",
+            messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}' with other parameters",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
         /// A property with another type than the one it overrides, where either has a setter (rule 4.9.1). Arguments: the
         /// name, the type of the overridden property, and the type that declares it.
         /// </summary>
