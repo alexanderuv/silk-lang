@@ -1175,6 +1175,16 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:10: Too many arguments for 'Kept': it takes 0",
             ]
         },
+        // In a function, the '{' on the line after a broken header is the body of what the header declares.
+        {
+            "errors/body-after-broken-local-header.silk",
+            [
+                $"{Parser.ExpectedTokenAfter.Id} 2:16: Expected ':' after parameter name",
+                $"{Parser.MissingSeparator.Id} 7:13: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 12:14: Unexpected 'let'",
+                $"{Binder.TypeMismatch.Id} 17:22: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line
         // does not: the property keeps its type, but nothing says that it must be assigned.
         {
