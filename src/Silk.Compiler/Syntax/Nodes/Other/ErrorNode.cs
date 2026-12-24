@@ -10,7 +10,8 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 internal sealed class ErrorNode(
     TextSpan span,
     string message,
-    ImmutableArray<Token> skippedTokens) : SyntaxNode
+    ImmutableArray<Token> skippedTokens,
+    bool isAfterVar = false) : SyntaxNode
 {
     public override TextSpan Span { get; } = span;
     public string Message { get; } = message;
@@ -21,9 +22,18 @@ internal sealed class ErrorNode(
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
     /// <summary>
-    /// Gets the declaration the abandoned construct started, if it started one.
+    /// Gets whether the construct follows a <c>var</c> that was abandoned because it has no name, as the
+    /// <c>let X</c> of <c>var let X</c> does.
     /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
+    public bool IsAfterVar { get; } = isAfterVar;
+
+    /// <summary>
+    /// Gets the declaration the abandoned construct started, if it started one. After a <c>var</c>, an
+    /// assignment to it may be right, whatever its own keyword is.
+    /// </summary>
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens) is { } declaration
+        ? declaration with { IsAssignable = declaration.IsAssignable || IsAfterVar }
+        : null;
 
     /// <summary>
     /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>

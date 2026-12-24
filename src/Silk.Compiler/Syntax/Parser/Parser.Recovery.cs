@@ -58,6 +58,11 @@ internal sealed partial class Parser
     private int _misplacedKeyword = -1;
 
     /// <summary>
+    /// The positions of the first and last of the keywords that <see cref="OffsetOfLastKeyword"/> last looked at.
+    /// </summary>
+    private (int Start, int Last) _keywordRun = (-1, -1);
+
+    /// <summary>
     /// The position after the last <c>return</c> without a value. Unexpected text there, on the line of
     /// the <c>return</c>, is its broken value.
     /// </summary>
@@ -135,9 +140,14 @@ internal sealed partial class Parser
         if (start == _misplacedKeyword)
         {
             var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
             _position += OffsetPastModifiers() + 1;
+
+            // Any other keyword before the name, as in 'var let let X', belongs to the same error.
+            while (!IsAtStartOfLine() && (IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)))
+                Advance();
             SkipAbandoned(start, scope);
-            return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
         }
 
         try
@@ -599,7 +609,8 @@ internal sealed partial class Parser
     /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
     /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
-    /// declaration starts, outside any braces and strings opened since.
+    /// declaration starts, outside any braces and strings opened since. One without a keyword, as in
+    /// <c>private Int x</c>, may be a parameter.
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
@@ -620,7 +631,7 @@ internal sealed partial class Parser
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
             if (IsAtEnd
                 || (isOutside && (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
-                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart())))
+                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart() && !IsAtDeclarationWithoutKeyword())))
                 || (inBraces && kind != TokenKind.CloseBrace && !awaited.Contains(TokenKind.CloseBrace)))
             {
                 _position = error;
@@ -674,13 +685,14 @@ internal sealed partial class Parser
     /// Whether the declaration that the current token starts shows that the <c>)</c> of the primary
     /// constructor before it is missing. It does when it has a name, starts a line and is in no
     /// braces or string opened in the constructor. A <c>let</c> or <c>var</c> does not, because it
-    /// may be a parameter. A keyword with no name after it stands where a parameter's name is due,
-    /// or starts an <c>object</c> expression.
+    /// may be a parameter, and neither does one without a keyword, as in <c>private Int x</c>. A keyword with
+    /// no name after it stands where a parameter's name is due, or starts an <c>object</c> expression.
     /// </summary>
     private bool IsConstructorUnclosed(AwaitedClosers awaited)
     {
         var keyword = OffsetPastModifiers();
         return IsAtStartOfLine()
+            && !IsAtDeclarationWithoutKeyword()
             && Peek(keyword).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)
             && IsIdentifier(Peek(keyword + 1).Kind)
             && !awaited.Contains(TokenKind.CloseBrace)
@@ -802,12 +814,12 @@ internal sealed partial class Parser
     /// Whether the current token, which could start a declaration, belongs to the one that the last error
     /// was reported in: it is the token of that error, or follows it after nothing but modifiers, on the line
     /// of the code before the error. It is then a keyword used as a name, as in <c>func init() { }</c>,
-    /// unless it has a name after it (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
-    /// later line are not part of the declaration there.
+    /// unless it has a name after it, or other keywords and then a name (<see cref="_misplacedKeyword"/>).
+    /// Modifiers with their keyword on a later line are not part of the declaration there.
     /// </summary>
     private bool IsInBrokenDeclaration()
     {
-        var keyword = OffsetPastModifiers();
+        var keyword = OffsetOfLastKeyword();
         if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
             return false;
 
@@ -820,6 +832,27 @@ internal sealed partial class Parser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The offset of the keyword that the current token starts a declaration with, after any modifiers, or of
+    /// the last one when declaration keywords and modifiers follow it on its line, as in <c>var let let X</c>.
+    /// Every keyword among them has the same last one, so it is found only once (<see cref="_keywordRun"/>).
+    /// </summary>
+    private int OffsetOfLastKeyword()
+    {
+        if (_position < _keywordRun.Start || _position > _keywordRun.Last)
+        {
+            var last = OffsetPastModifiers();
+            while (!IsIdentifier(Peek(last + 1).Kind)
+                && OffsetPastModifiers(last + 1) is var next
+                && IsDeclarationKeyword(Peek(next).Kind)
+                && !Enumerable.Range(last + 1, next - last).Any(IsAtStartOfLine))
+                last = next;
+            _keywordRun = (_position, _position + last);
+        }
+
+        return _keywordRun.Last - _position;
     }
 
     /// <summary>

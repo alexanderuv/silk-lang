@@ -179,6 +179,198 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(diagnostics).Descriptor);
     }
 
+    // ---- A declaration with its type before its name ----
+
+    [Theory]
+    [InlineData("let Int X = 5")]
+    [InlineData("var Int X")]
+    [InlineData("var Int X: Int = 5")]
+    [InlineData("let Int? X = 5")]
+    [InlineData("let Int[] X = [1]")]
+    [InlineData("let Int?[]? X = [1]")]
+    [InlineData("let List<Int> X = [1]")]
+    [InlineData("let Unknown<String, (Int) -> List<Int?>>[] X = 5")]
+    [InlineData("let Unknown<Int?.() -> Int> X = 5")]
+    [InlineData("let System.Text.StringBuilder X = 5")]
+    [InlineData("let Unknown X = 5")]
+    [InlineData("var let Int X = 5")]
+    [InlineData("const Int X = 5")]
+    [InlineData("private final List<Int> X = 5;")]
+    [InlineData("var Int X { get; set; }")]
+    [InlineData("public Int X { get; private set; }")]
+    [InlineData("public Int X => 5")]
+    // The type may come after the name too, without its ':'.
+    [InlineData("let X Int = 5")]
+    [InlineData("let X Unknown = 5")]
+    [InlineData("let X List<Int> = 5")]
+    public void UseOfAVariableWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertOnlySyntaxErrors($"{keyword} A {{\n{declaration}\nfunc F(): Int = X + self.X\n}}\nfunc Main() {{ Print(A().X) }}");
+        }
+
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print(X + 1) }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint(X + 1)\n}}");
+    }
+
+    [Theory]
+    [InlineData("func Int F() { return 1 }")]
+    [InlineData("func Int F(): Int = 1")]
+    [InlineData("func Int? F() { return 1 }")]
+    [InlineData("func Int[] F() {\nreturn [1]\n}")]
+    [InlineData("func List<Int> F() { return [1] }")]
+    [InlineData("func Unknown<Int, List<Int>> F(Int a, Int b) { return 1 }")]
+    [InlineData("func void F() { }")]
+    [InlineData("private func Int F() { return 1 }")]
+    [InlineData("public Int F() {\nlet x = 1\nreturn x\n}")]
+    [InlineData("internal List<Int> F(Int a) { return [a] }")]
+    [InlineData("public infix Int F(A b) { return 1 }")]
+    [InlineData("func F Int() { return 1 }")]
+    [InlineData("func Int F { return 1 }")]
+    [InlineData("func F<T> Int { return 1 }")]
+    public void UseOfAFunctionWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertOnlySyntaxErrors($"{keyword} A {{\n{declaration}\nfunc G() {{ F(); self.F() }}\n}}\nfunc Main() {{ Print(A().F()) }}");
+        }
+
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print(F()) }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint(F())\n}}");
+    }
+
+    [Fact]
+    public void DeclarationsWithoutKeywordsAfterEachOther_AllDeclareTheirNames()
+    {
+        const string Declarations = """
+            public Int X = 1;
+            public Int Y = 2; public Int Z = 3
+            private List<Int> F(Int a) {
+                return [a]
+            }
+            public Int G() { return 1 }
+            """;
+        AssertOnlySyntaxErrors($"class A {{\n{Declarations}\n}}\nfunc Main() {{ let a = A()\nPrint(a.X + a.Y + a.Z + a.F(1) + a.G()) }}");
+        AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G()) }}");
+    }
+
+    [Theory]
+    [InlineData("func Unit Main() { }")]
+    [InlineData("func void Main() { }")]
+    [InlineData("public Int Main() { return 0 }")]
+    public void MainWithItsTypeBeforeItsName_IsNotMissing(string source) => AssertOnlySyntaxErrors(source);
+
+    [Fact]
+    public void TypeBeforeTheNameOfADeclaration_KeepsItsMeaning()
+    {
+        // It is not declared, so errors in its uses are reported.
+        const string Uses = "func G() {\nConfig(\"a\")\nPrint(Config(1).Nope)\n}";
+        string[] expected = [DiagnosticDescriptors.Binder.ArgumentTypeMismatch.Id, DiagnosticDescriptors.Binder.UnknownMember.Id];
+        foreach (var source in new[]
+        {
+            $"class Config(let N: Int)\nlet Config C = Config(1)\n{Uses}\nfunc Main() {{ Print(C.N) }}",
+            $"class Config(let N: Int)\nclass A {{\nlet Config C = Config(1)\n{Uses}\n}}\nfunc Main() {{ Print(A().C.N) }}",
+            $"class A {{\nclass Config(let N: Int)\npublic Config C = Config(1)\n{Uses}\n}}\nfunc Main() {{ Print(A().C.N) }}",
+            "class Config(let N: Int)\nfunc Main() {\nif true {\nlet Config C = Config(1)\nPrint(C.N)\n}\nif true {\nConfig(\"a\")\nPrint(Config(1).Nope)\n}\n}",
+        })
+        {
+            Assert.Equal(expected, AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("private System.Random X = 5")]
+    [InlineData("let System.Random X = 5")]
+    [InlineData("func System.Random X() { }")]
+    [InlineData("func System.Random X { return 1 }")]
+    [InlineData("func size[] X { return 1 }")]
+    [InlineData("func size? X { return 1 }")]
+    [InlineData("public size[] X = 5")]
+    [InlineData("let size? X = 5")]
+    [InlineData("let size<Int> X = 5")]
+    public void NameThatCanOnlyBeTheTypeOfADeclaration_IsNotDeclared(string declaration)
+    {
+        const string Uses = "let a: String = System.Math.Max(1, 2)\nlet b: String = size";
+        foreach (var source in new[]
+        {
+            $"let size: Int = 5\n{declaration}\nfunc Main() {{\n{Uses}\n}}",
+            $"class A {{\nlet size: Int = 5\n{declaration}\nfunc F() {{\n{Uses}\n}}\n}}\nfunc Main() {{ }}",
+        })
+        {
+            Assert.Equal(
+                [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Binder.TypeMismatch],
+                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+        }
+    }
+
+    [Theory]
+    [InlineData("public String F(String a) { return a }")]
+    [InlineData("public String F<T>(T a) { return a }")]
+    [InlineData("func String F(a: String) { return a }")]
+    public void CallOfAFunctionNamedLikeOneWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
+        => AssertOnlySyntaxErrors($"func F(a: Int): Int = a\n{declaration}\nfunc Main() {{ Print(F(\"a\")) }}");
+
+    [Theory]
+    [InlineData("let Int by = 5", "by")]
+    [InlineData("let Int by: Int = 5", "by")]
+    [InlineData("public Int by", "by")]
+    [InlineData("func Int by() { return 1 }", "by()")]
+    [InlineData("internal Int by() { return 1 }", "by()")]
+    public void DeclarationNamedByAfterItsType_DeclaresItsName(string declaration, string use)
+        => AssertOnlySyntaxErrors($"class A {{\n{declaration}\n}}\n{declaration}\nfunc Main() {{\nPrint(A().{use})\nPrint({use})\n}}");
+
+    [Theory]
+    [InlineData("let Config Config = Config(1)")]
+    [InlineData("let Config by lazy { Config(1) }")]
+    [InlineData("let Config Int = 1")]
+    public void VariableNamedLikeAType_StillDeclaresItsName(string declaration)
+        => AssertOnlySyntaxErrors($"class Config(let N: Int)\n{declaration}\nclass A {{\n{declaration}\n}}\nfunc Main() {{ Print(Config.Nope); Print(A().Config) }}");
+
+    [Theory]
+    [InlineData("let Int\nX = 5")]
+    [InlineData("const Int\nX = 5")]
+    [InlineData("Int X = 5")]
+    public void NamesWithoutADeclarationOnTheirLine_DeclareNothing(string text)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
+
+        Assert.Contains(DiagnosticDescriptors.Binder.UnknownMember, diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+    }
+
+    [Theory]
+    [InlineData("let Int Total = 1")]
+    [InlineData("let let Total: Int = 1")]
+    public void AbandonedLetWithAValueAndItsTypeBeforeItsNameOrItsKeywordTwice_CannotBeAssigned(string declaration)
+    {
+        foreach (var source in new[] { $"{declaration}\nfunc Main() {{ Total = 2 }}", $"func Main() {{\n{declaration}\nTotal = 2\n}}" })
+            Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("var let Calls: Int = 0")]
+    [InlineData("let var Calls: Int = 0")]
+    [InlineData("private var let Calls: Int = 0")]
+    [InlineData("var private let Calls: Int = 0")]
+    [InlineData("var let Int Calls = 0")]
+    [InlineData("var let let Calls: Int = 0")]
+    [InlineData("let var let Calls: Int = 0")]
+    [InlineData("var var private let Calls: Int = 0")]
+    public void AssignmentToADeclarationWithBothLetAndVar_AddsNoDiagnostic(string declaration)
+    {
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{\nCalls += 1\nCalls = 2\n}}");
+        AssertOnlySyntaxErrors($"class A {{\n{declaration}\nfunc F() {{ Calls += 1 }}\n}}\nfunc Main() {{ A().Calls = 1 }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nCalls += 1\nCalls = 2\n}}");
+    }
+
+    [Fact]
+    public void LocalNamedFieldAfterItsTypeInAnAccessor_IsDeclared()
+        => AssertOnlySyntaxErrors("class A {\nvar X: Int get() {\nlet Int field = 1\nreturn field\n}\n}\nfunc Main() { }");
+
+    [Fact]
+    public void KeywordAsTheNameAfterTwoKeywords_LeavesTheNextLineToItsDeclaration()
+        => AssertOnlySyntaxErrors("let var infix\nfunc Main() { Print(infix) }");
+
     // ---- An abandoned declaration named 'field' ----
 
     [Theory]

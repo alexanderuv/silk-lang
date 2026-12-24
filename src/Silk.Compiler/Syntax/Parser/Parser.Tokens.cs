@@ -34,27 +34,8 @@ internal sealed partial class Parser
     /// <summary>
     /// True if there is a newline between the token <paramref name="offset"/> places after
     /// the current one and the token before it.
-    /// The lexer puts EndOfLine into the TRAILING trivia of the preceding token
-    /// (it breaks at the first newline), and any extra newlines spill into the
-    /// LEADING trivia of the next token, so we must check both sides.
     /// </summary>
-    private bool IsAtStartOfLine(int offset = 0)
-    {
-        foreach (var trivia in Peek(offset).LeadingTrivia)
-        {
-            if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
-                return true;
-        }
-        if (_position + offset > 0)
-        {
-            foreach (var trivia in Peek(offset - 1).TrailingTrivia)
-            {
-                if (trivia.Kind == SyntaxTriviaKind.EndOfLine)
-                    return true;
-            }
-        }
-        return false;
-    }
+    private bool IsAtStartOfLine(int offset = 0) => Peek(offset - 1).IsLastOnLineBefore(Peek(offset));
 
     /// <summary>
     /// True if the current token acts as a soft statement terminator: it begins a

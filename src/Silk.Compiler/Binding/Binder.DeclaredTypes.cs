@@ -110,7 +110,7 @@ internal sealed partial class Binder
         Dictionary<string, TypeSymbol> types = new(StringComparer.Ordinal);
         DeclareTypeNames(type.Declaration.Members, types, type);
 
-        var memberNames = NamesOfMembers(type.Declaration).ToHashSet(StringComparer.Ordinal);
+        var memberNames = NamesOfMembers(type.Declaration, types.ContainsKey).ToHashSet(StringComparer.Ordinal);
         foreach (var name in type.NestedTypes.Select(static nested => nested.Name).Distinct())
         {
             var isMember = memberNames.Contains(name);
@@ -183,14 +183,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
-    /// that have been reported.
+    /// that have been reported. <paramref name="isType"/> tells which name of an
+    /// abandoned member is its type.
     /// </summary>
-    private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration)
+    private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration, Func<string, bool> isType)
         => (declaration.PrimaryConstructor?.Parameters ?? [])
             .Where(static parameter => parameter.IsProperty)
             .Select(static parameter => parameter.Name.Value as string)
-            .Concat(declaration.Members.Select(NameOf))
-            .OfType<string>();
+            .OfType<string>()
+            .Concat(declaration.Members.SelectMany(member => NamesOf(member, isType)));
 
     /// <summary>
     /// Gets whether the body of <paramref name="type"/> declares a class or struct with the name
@@ -328,7 +329,7 @@ internal sealed partial class Binder
                 ReportUnsupported(span, description);
             }
 
-            if (NameOf(member) is { } name)
+            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null))
                 DeclareFailedMember(type, name);
         }
 
@@ -917,13 +918,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the name that a member in the body of a type declares, or <see langword="null"/> if it has none.
+    /// Gets the names that a member in the body of a type declares: none or one, or two when the parser
+    /// abandoned it and <paramref name="isType"/> does not say which one is its type.
     /// </summary>
-    private static string? NameOf(SyntaxNode member) => member switch
+    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
     {
-        FunctionDeclaration function => function.Name.Value as string,
-        PropertyDeclaration property => property.Name.Value as string,
-        ErrorNode { Declaration: { IsType: false } declaration } => declaration.NameText,
-        _ => null,
+        FunctionDeclaration { Name.Value: string name } => [name],
+        PropertyDeclaration { Name.Value: string name } => [name],
+        ErrorNode { Declaration: { IsType: false } declaration } => declaration.NamesUnless(isType),
+        _ => [],
     };
 }
