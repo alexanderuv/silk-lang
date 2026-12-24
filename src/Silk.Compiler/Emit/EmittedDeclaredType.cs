@@ -98,7 +98,7 @@ internal abstract class EmittedDeclaredType
         {
             yield return (method, MethodBodyEmitter.EmitConstructor(context, bound, _bound));
             if (stub is not null)
-                yield return (stub, MethodBodyEmitter.EmitConstructorDefaults(context, bound));
+                yield return (stub, MethodBodyEmitter.EmitDefaultsIntoReferences(context, bound, selfType: null));
             if (parameterless is not null)
                 yield return (parameterless, MethodBodyEmitter.EmitParameterlessConstructor(context, bound.Symbol));
         }

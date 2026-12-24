@@ -182,9 +182,10 @@ internal sealed partial class Binder
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
+        // One that is no candidate, but is why the call fails, still says what the arguments are for.
         var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
-            : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
+            : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
         List<BoundExpression> bound = [.. arguments.Select((argument, i) => BindArgument(argument, UseOf(argument, i), context))];
         return (bound, resolution);

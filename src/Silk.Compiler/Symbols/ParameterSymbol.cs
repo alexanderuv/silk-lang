@@ -25,9 +25,15 @@ internal sealed class ParameterSymbol(
     public int Ordinal { get; } = ordinal;
 
     /// <summary>
-    /// Gets whether this parameter declares a default value, so a call may omit its argument.
+    /// Gets whether this parameter has a default value, so a call may omit its argument: it declares one, or
+    /// that of the overridden method does (see <see cref="InheritDefault"/>).
     /// </summary>
-    public bool HasDefault { get; } = hasDefault;
+    public bool HasDefault { get; private set; } = hasDefault;
+
+    /// <summary>
+    /// Gives this parameter, one of an override, the default value of the same one of the overridden method (rule 4.9.3).
+    /// </summary>
+    public void InheritDefault() => HasDefault = true;
 
     /// <summary>
     /// Gets whether this parameter is declared <c>vararg</c>, so a call may pass any number

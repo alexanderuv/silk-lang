@@ -263,6 +263,16 @@ public sealed class DotNetOverloadTests
     [InlineData("IntMeter().Measure(2)", "SILK2068 2:12: 'GenericMeter.Measure' needs generic types, which is not yet supported by the compiler")]
     public void HiddenMember_IsNotCalledWhereAMemberThatIsNotACandidateHidesIt(string call, string expected) => AssertErrors(call, expected);
 
+    /// <summary>
+    /// The branches convert to the parameter of the member that the error is about, though they have no common type.
+    /// </summary>
+    [Theory]
+    [InlineData("Twins.Equals(true ? 1 : \"a\", 1)", "SILK2067 2:7: 'Twins.Equals' is not static; use it through a value of type 'Twins'")]
+    [InlineData("Twins.Equals(1, if true { 1 } else { \"a\" })", "SILK2067 2:7: 'Twins.Equals' is not static; use it through a value of type 'Twins'")]
+    [InlineData("Twins.ReferenceEquals(true ? 1 : \"a\", 1)", "SILK2068 2:7: 'Twins.ReferenceEquals' needs 'ref' returns, which is not yet supported by the compiler")]
+    [InlineData("Twins.Weigh(true ? 1 : \"a\", 1)", "SILK2068 2:7: 'Twins.Weigh' needs 'ref' returns, which is not yet supported by the compiler")]
+    public void CallOfAMemberThatIsNotACandidate_ReportsNothingAboutTheBranchesOfAnArgument(string call, string expected) => AssertErrors(call, expected);
+
     [Fact]
     public Task NamedArguments_AndDefaults_AreThoseOfTheMostDerivedDeclaration() => AssertBodyRunsAsync("""
         let h = Host()

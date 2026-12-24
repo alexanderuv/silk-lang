@@ -224,6 +224,18 @@ public sealed class CompilationTests
             """
         },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
+        // The defaults are those of the first declaration.
+        {
+            "overridden-defaults.silk",
+            """
+            Tile 30 31, Tile 2 3, Tile 30 4
+            Tile 30 7, Tile 30 7, Tile 30 7
+            Tile 30 31, Square at 5
+            red Square at 1, red Square at 1, Square at 1
+            Square 20 21, Square at 5
+
+            """
+        },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         // The done-when program of V6.
@@ -450,6 +462,24 @@ public sealed class CompilationTests
                 $"{Binder.ParameterAlreadyGiven.Id} 48:25: Parameter 'times' of 'Animal.Speak' is given more than one argument",
                 $"{Binder.TypeMismatch.Id} 49:18: Cannot convert type 'Dog' to 'Int'",
                 $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
+            ]
+        },
+        {
+            "errors/hidden-members.silk",
+            [
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 11:10: 'Area' would hide the inherited method 'Rect.Area'",
+                $"{Binder.HidesInheritedMember.Id} 13:10: 'Edge' would hide the inherited method 'Rect.Edge'",
+                $"{Binder.HidesInheritedMember.Id} 15:9: 'Color' would hide the inherited property 'Rect.Color'",
+                $"{Binder.HidesInheritedMember.Id} 16:9: 'Corner' would hide the inherited type 'Rect.Corner'",
+                $"{Binder.DuplicateSymbol.Id} 17:9: A symbol named 'Edge' is already defined in this scope",
+                $"{Binder.HidesInheritedMember.Id} 18:11: 'H' would hide the inherited property 'Rect.H'",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 20:17: Property 'Color' would hide 'Rect.Color'; write 'Color: String' without 'let' for a plain constructor parameter",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 22:19: Property 'Message' would hide 'Exception.Message'; write 'Message: String' without 'var' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 23:10: 'Source' would hide the inherited property 'Exception.Source'",
+                $"{Binder.HidesInheritedMember.Id} 26:9: 'Null' would hide the inherited field 'TextWriter.Null'",
+                $"{Binder.HidesInheritedMember.Id} 27:10: 'Dispose' would hide the inherited method 'TextWriter.Dispose'",
+                $"{Binder.HidesInheritedMember.Id} 28:11: 'Write' would hide the inherited method 'StringWriter.Write'",
             ]
         },
         {

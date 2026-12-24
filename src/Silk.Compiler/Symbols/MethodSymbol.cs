@@ -56,6 +56,12 @@ internal sealed class MethodSymbol(
     public bool IsAbstract { get; } = declaringType is ClassSymbol && HasModifier(declaration, ModifierKind.Abstract);
 
     /// <summary>
+    /// Gets whether the method has no body but is not <c>abstract</c>, which it may be meant to be. The missing body has
+    /// been reported.
+    /// </summary>
+    public bool MayBeAbstract => this is { IsAbstract: false, IsFinal: false, Declaration: { Body: null } };
+
+    /// <summary>
     /// Gets whether the method is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
     /// <c>open</c> or <c>abstract</c> it is an error and does not count.
     /// </summary>
@@ -88,9 +94,33 @@ internal sealed class MethodSymbol(
     public override string DisplayName => $"{DeclaringType.Name}.{Name}";
 
     /// <summary>
-    /// Makes <paramref name="overridden"/> the method that this one overrides.
+    /// Gets the method of the program that declares the default values of this one: itself, or the first of those
+    /// that it overrides, directly or not (rule 4.9.3).
     /// </summary>
-    public void Override(FunctionSymbol overridden) => Overridden = overridden;
+    public MethodSymbol FirstDeclaration
+    {
+        get
+        {
+            var first = this;
+            while (first.Overridden is MethodSymbol overridden)
+                first = overridden;
+            return first;
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="overridden"/>, which has the same parameter types, the method that this one overrides, and
+    /// gives this one its default values.
+    /// </summary>
+    public void Override(FunctionSymbol overridden)
+    {
+        Overridden = overridden;
+        foreach (var (parameter, inherited) in Parameters.Zip(overridden.Parameters))
+        {
+            if (inherited.HasDefault)
+                parameter.InheritDefault();
+        }
+    }
 
     private static bool HasModifier(FunctionDeclaration? declaration, ModifierKind kind)
         => declaration?.Modifiers.Any(modifier => modifier.Kind == kind) ?? false;

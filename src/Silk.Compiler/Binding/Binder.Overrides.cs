@@ -46,6 +46,7 @@ internal sealed partial class Binder
             {
                 foreach (var (method, isNameFree) in _methodsOfClasses.GetValueOrDefault(current, []))
                     BindOverride(method, isNameFree, current);
+                CheckHiddenMembers(current);
                 DeclareMethodsOfAny(current);
                 CheckAbstractMethods(current);
             }
@@ -86,8 +87,8 @@ internal sealed partial class Binder
                 return false;
             }
 
-            if (overridden is null or MetadataMethod { Obstacle: not null } || FindReasonNotToOverride(overridden) is not null)
-                return true;
+            if (overridden is null || FindReasonNotToOverride(overridden) is not null)
+                return !ReportHiddenMember(type, method, span);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), method.Name, OwnerNameOf(overridden, type));
             if (CanOverrideNow(overridden))
@@ -107,15 +108,13 @@ internal sealed partial class Binder
             return false;
         }
 
-        // One without a body may be meant to be 'abstract', which has been reported.
-        var mayBeAbstract = overridden is MethodSymbol { IsFinal: false, Declaration.Body: null };
-        if (!mayBeAbstract && FindReasonNotToOverride(overridden) is { } reason)
+        if (overridden is not MethodSymbol { MayBeAbstract: true } && FindReasonNotToOverride(overridden) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(overridden, type), OwnerNameOf(overridden, type), method.Name, reason);
             return false;
         }
 
-        // A call that leaves an argument out would have to find the default of the overridden method.
+        // The defaults are those of the overridden method, whatever the static type of the receiver is.
         var hasDefaults = false;
         foreach (var parameter in declaration.Parameters)
         {
@@ -130,9 +129,7 @@ internal sealed partial class Binder
         {
             if (!hasDefaults)
             {
-                ReportUnsupported(span, overridden is MethodSymbol ? "Overriding a method that has default values"
-                    : overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'"
-                    : "Overriding a method of a .NET class");
+                ReportUnsupported(span, overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'" : "Overriding a method of a .NET class");
             }
 
             return false;
@@ -186,11 +183,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether overriding <paramref name="inherited"/>, which rule 4.8 allows, is supported already: a method of the
-    /// program without default values, or one of <c>Any</c> but <c>Equals</c>, also where a .NET base class overrides that.
+    /// program, or one of <c>Any</c> but <c>Equals</c>, also where a .NET base class overrides that.
     /// </summary>
     private bool CanOverrideNow(FunctionSymbol inherited) => inherited switch
     {
-        MethodSymbol method => !method.HasDefaults,
+        MethodSymbol => true,
         MetadataMethod { Name: "Equals" } => false,
         MetadataMethod method => method.DeclaringType == _core.Object || method.IsOverride && HasSignatureOfAny(method),
         _ => false,
@@ -238,14 +235,14 @@ internal sealed partial class Binder
                 SignatureInItsType(method),
                 OwnerNameOf(closest, type),
                 SignatureInItsType(closest));
+            return;
         }
-        else if (FindInheritedMemberOfOtherKind(type, method.Name) is var (declaring, kind, declaredAt))
-        {
-            var owner = TypeNames.Of(type, declaring).Second;
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.HidesInheritedMember, span, NotesAt(declaredAt, owner, method.Name), method.Name, kind, owner);
-        }
-        else if (bases.Select(declaring => FindHiddenVisibility(declaring, method.Name, _memberScopes[type]))
+
+        // No method of the name is inherited, so only a member of another kind can be hidden.
+        if (ReportHiddenMember(type, method, span))
+            return;
+
+        if (bases.Select(declaring => FindHiddenVisibility(declaring, method.Name, _memberScopes[type]))
             .FirstOrDefault(static hidden => hidden is not null) is { } visibility)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, method.Name, visibility);
@@ -254,36 +251,6 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
         }
-    }
-
-    /// <summary>
-    /// Finds the closest member <paramref name="name"/> that <paramref name="type"/> inherits and that is no method: a
-    /// property or a nested type, or a field or event of .NET.
-    /// </summary>
-    /// <returns>The type that declares it, its kind, and where the program declares it, or <see langword="null"/> if there is none.</returns>
-    private (TypeSymbol Declaring, string Kind, TextSpan? DeclaredAt)? FindInheritedMemberOfOtherKind(DeclaredTypeSymbol type, string name)
-    {
-        foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
-        {
-            if (declaring.Type is DeclaredTypeSymbol declared)
-            {
-                if (declared.FindProperty(name) is { } property && property.Visibility != Visibility.Private)
-                    return (declared, property.KindName, property.DeclaredAt);
-                if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && nested.Visibility != Visibility.Private)
-                    return (declared, "type", nested.Declaration.Name.Span);
-            }
-            else if (FindMember(declaring, name) is (var owner, { } member) && (member.IsPublic || member.Visibility == Visibility.Protected.Keyword))
-            {
-                return (owner.SilkType, member.Kind switch
-                {
-                    MetadataMemberKind.Event => "event",
-                    MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType => "type",
-                    _ => owner.FindValueMember(name)?.KindName ?? "member",
-                }, null);
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

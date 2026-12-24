@@ -1555,6 +1555,16 @@ internal static class DiagnosticDescriptors
             title: "Default value in an override",
             messageFormat: "Parameter '{0}' cannot have a default value in an override; the overridden member declares the defaults",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property (rule 4.9.4). Arguments:
+        /// the name, the type that declares the inherited property, the type of the parameter, and the keyword.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ConstructorPropertyHidesInherited = new(
+            id: "SILK2200",
+            title: "Constructor property hides an inherited one",
+            messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{0}: {2}' without '{3}' for a plain constructor parameter",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

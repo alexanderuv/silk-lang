@@ -1,0 +1,141 @@
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// The members of a class that would hide an inherited one, which is an error (rule 4.9.4).
+/// </summary>
+internal sealed partial class Binder
+{
+    /// <summary>
+    /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member.
+    /// Its methods are checked together with what they override (see <see cref="CheckOverride"/>).
+    /// </summary>
+    private void CheckHiddenMembers(ClassSymbol type)
+    {
+        foreach (var property in type.Properties)
+        {
+            // That 'override' is not supported yet has been reported.
+            if (!IsNameReported(property.Name) && !HasModifier(property, ModifierKind.Override))
+                ReportHiddenMember(type, property, property.DeclaredAt);
+        }
+
+        foreach (var nested in type.NestedTypes.DistinctBy(static nested => nested.Name))
+        {
+            if (!IsNameReported(nested.Name))
+                ReportHiddenMember(type, nested, nested.Declaration.Name.Span);
+        }
+
+        // It is that of the class, of a member that every class has, or of another member of the class.
+        bool IsNameReported(string name)
+            => name == type.Name || IsNameOfMethodOfAny(name) || HasFailedMember(type, name) || type.Methods.Any(method => method.Name == name);
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="member"/>, a method, property or nested type of <paramref name="type"/> that is
+    /// named at <paramref name="span"/>, would hide an inherited member. Which of the two a use of the name means is
+    /// not known then, so the uses report nothing more.
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportHiddenMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
+    {
+        if (FindHiddenMember(type, member) is not var (declaring, hidden, kind, declaredAt))
+            return false;
+
+        var name = member.Name;
+        var owner = TypeNames.Of(type, declaring).Second;
+        var notes = NotesAt(declaredAt, owner, name);
+        if (hidden is PropertySymbol or MetadataProperty && member is PropertySymbol property && ParameterOf(property) is { LetOrVar: { } keyword } parameter)
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.ConstructorPropertyHidesInherited,
+                span,
+                notes,
+                name,
+                owner,
+                _source.GetText(parameter.Type.Span),
+                _source.GetText(keyword.Span));
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
+        }
+
+        DeclareFailedMember(type, name);
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the closest member that <paramref name="type"/> inherits and that <paramref name="member"/>, a method,
+    /// property or nested type of it, would hide: one with the same name, except that a method hides only a
+    /// method with the same parameter types, and that a nested type can have the name of another. A <c>private</c> member
+    /// is not inherited, and neither is a .NET one that a subclass in another assembly cannot use. A name that failed in
+    /// a base class, or a property there that can be overridden, which is not supported yet, has been reported.
+    /// </summary>
+    /// <returns>
+    /// The type that declares the member, the member itself if it is one of the program or a .NET property, its kind,
+    /// and where the program declares it, or <see langword="null"/> if there is none.
+    /// </returns>
+    private (TypeSymbol Declaring, Symbol? Member, string Kind, TextSpan? DeclaredAt)? FindHiddenMember(DeclaredTypeSymbol type, Symbol member)
+    {
+        const string Method = "method";
+        const string Type = "type";
+        var name = member.Name;
+        foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
+        {
+            if (declaring.Type is DeclaredTypeSymbol declared)
+            {
+                if (HasFailedMember(declared, name))
+                    continue;
+                if (declared.FindProperty(name) is { } property && property.Visibility != Visibility.Private)
+                {
+                    return member is PropertySymbol && (HasModifier(property, ModifierKind.Open) || HasModifier(property, ModifierKind.Abstract) || HasModifier(property, ModifierKind.Override))
+                        ? null
+                        : (declared, property, property.KindName, property.DeclaredAt);
+                }
+
+                if (declared.Methods.FirstOrDefault(method => method.Name == name && method.Visibility != Visibility.Private && Hides(method)) is { } hidden)
+                    return hidden.MayBeAbstract ? null : (declared, hidden, Method, hidden.DeclaredAt);
+                if (member is not TypeSymbol && _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && nested.Visibility != Visibility.Private)
+                    return (declared, nested, Type, nested.Declaration.Name.Span);
+                continue;
+            }
+
+            foreach (var owner in declaring.Levels.SelectMany(static level => level))
+            {
+                if (owner.Methods.Concat(owner.ProtectedMethods).Any(method => IsNamed(method, name) && Hides(method)))
+                    return (owner.SilkType, null, Method, null);
+                if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
+                    continue;
+
+                switch (other.Kind)
+                {
+                    case MetadataMemberKind.Event:
+                        return (owner.SilkType, null, "event", null);
+                    case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value:
+                        return (owner.SilkType, value, value.KindName, null);
+                    case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
+                        return (owner.SilkType, null, Type, null);
+                }
+            }
+        }
+
+        return null;
+
+        bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || !IsGeneric(inherited) && HaveSameSignature(inherited, method);
+    }
+
+    /// <summary>
+    /// Gets the parameter of the primary constructor that declares <paramref name="property"/>, or
+    /// <see langword="null"/> for a property in the body.
+    /// </summary>
+    private static PrimaryConstructorParameter? ParameterOf(PropertySymbol property)
+        => property.DeclaringType?.Declaration.PrimaryConstructor?.Parameters.FirstOrDefault(parameter => parameter.Name.Span == property.DeclaredAt);
+
+    private static bool HasModifier(PropertySymbol property, ModifierKind kind)
+        => (property.Declaration?.Modifiers ?? ParameterOf(property)?.Modifiers ?? []).Any(modifier => modifier.Kind == kind);
+}
