@@ -467,7 +467,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("B(n: Int, m: Int) { }")]
     public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration)
     {
-        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
+        // Right after 'N', text without a name of its own might be an accessor of it.
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
 
         Assert.Equal(
             [DiagnosticDescriptors.Binder.TooManyArguments, DiagnosticDescriptors.Binder.PropertyNotInitialized],
@@ -1096,6 +1097,171 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Main Int = 1\nfunc Main(x: Int) { }", "SILK2018")]
     public void EntryPointBesideAnAbandonedDeclaration_IsCheckedWhenItIsKnown(string source, string error)
         => Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
+
+    // ---- A broken line that may be an accessor of the property before it ----
+
+    [Theory]
+    [InlineData("static get() = 1")]
+    [InlineData("public static get() = 1")]
+    [InlineData("static public get() = 1")]
+    [InlineData("public Int get() = 1")]
+    [InlineData("public List<Int>? get() = 1")]
+    [InlineData("func get() = 1")]
+    [InlineData("public func get(): Int = 1")]
+    [InlineData("func static get() = 1")]
+    [InlineData("let get() = 1")]
+    [InlineData("var set(v) { }")]
+    [InlineData("subscript get() = 1")]
+    [InlineData("[A] set(v) { }")]
+    [InlineData("@Inline set(v) { }")]
+    [InlineData("@Inline(1) set(v) { }")]
+    [InlineData("@Inline\nget() = 1")]
+    [InlineData("@Inline\npublic func get() = 1")]
+    [InlineData("5\nprivate Y: Int")]
+    [InlineData("[A] public func get() = 1")]
+    [InlineData("static func get() = 1")]
+    [InlineData("func get() = 1 let Q: Int = 1")]
+    [InlineData("; get() = 1")]
+    [InlineData(") get() = 1")]
+    [InlineData("getter() = 1")]
+    [InlineData("Get() = 1")]
+    [InlineData("{ 1 }")]
+    [InlineData("foo")]
+    [InlineData("let = 5")]
+    [InlineData("func () = 1")]
+    public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown(string line)
+    {
+        foreach (var property in new[] { "var X: Int", "let X: Int", "var X: Int = 1" })
+        {
+            foreach (var keyword in new[] { "class", "struct" })
+            {
+                AssertOnlySyntaxErrors($$"""
+                    {{keyword}} A {
+                    {{property}}
+                    {{line}}
+                    }
+                    func Main() {
+                        let a = A()
+                        a.X = 2
+                        a.X += 1
+                        Print(a.X)
+                    }
+                    """);
+            }
+
+            AssertOnlySyntaxErrors($$"""
+                {{property}}
+                {{line}}
+                func Main() {
+                    X = 2
+                    X += 1
+                    Print(X)
+                }
+                """);
+        }
+    }
+
+    [Theory]
+    [InlineData("private Y: Int")]
+    [InlineData("Y: Int = 5")]
+    [InlineData("static Y: Int = 5")]
+    [InlineData("private Y = 5")]
+    [InlineData("private Y")]
+    [InlineData("private Y\nget() = 1")]
+    [InlineData("public Y() = 1")]
+    [InlineData("@Inline\nlet Y: Int = 1")]
+    [InlineData("[A]\n@Inline(1)\nprivate Y: Int")]
+    [InlineData("- private Y: Int")]
+    [InlineData("5 private Y: Int")]
+    [InlineData("{ } private Y: Int")]
+    [InlineData("[A private Y: Int")]
+    [InlineData("@Inline(1 private Y: Int")]
+    [InlineData("public static Int Count")]
+    [InlineData("public static Int Count\nget() = 1")]
+    [InlineData("public Int F() = 1")]
+    [InlineData("[A] private Y: Int")]
+    [InlineData("[A] let Y: Int = 1")]
+    [InlineData("; let Y: Int = 1")]
+    [InlineData("let let Y: Int = 1")]
+    [InlineData("let class: Int = 1")]
+    [InlineData("let get: Int = 1")]
+    [InlineData("let Y get() = = 1")]
+    [InlineData("func F( = 1")]
+    [InlineData("func String.F( = 1")]
+    [InlineData("class { }", false)]
+    public void BrokenLineAfterAProperty_ThatDeclaresAName_IsADeclarationOfItsOwn(string line, bool declaresName = true)
+    {
+        var member = AnalyzeWithSyntaxErrors($"class A {{\nvar X: Int\n{line}\n}}\nfunc Main() {{ }}").Diagnostics;
+        var topLevel = AnalyzeWithSyntaxErrors($"var X: Int\n{line}\nfunc Main() {{ }}").Diagnostics;
+
+        Assert.Equal(declaresName ? ["SILK2138"] : [], member.Select(static diagnostic => diagnostic.Descriptor.Id));
+        Assert.Equal(declaresName ? ["SILK2175"] : [], topLevel.Select(static diagnostic => diagnostic.Descriptor.Id));
+    }
+
+    [Theory]
+    [InlineData("var X: Int")]
+    [InlineData("var X: Int = 1")]
+    [InlineData("var X = 1")]
+    [InlineData("var X: Int\nset(v) { }")]
+    public void PropertyWithUnknownAccessors_KeepsItsType(string property)
+    {
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($$"""
+            class A {
+            {{property}}
+            static get() = 1
+            }
+            func Main() {
+                let s: String = A().X
+            }
+            """).Diagnostics);
+
+        Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
+    }
+
+    [Theory]
+    [InlineData("class A {\nvar X: Int\nset(v) { field = v }\nstatic get() = 1\n}\nfunc Main() { A().X = 1 }")]
+    [InlineData("class A {\nvar X: Int\nget() = 1\n@Inline set(v) { }\n}\nfunc Main() { A().X = 1 }")]
+    [InlineData("var X: Int = 1\nget() = 1\npublic func set(v) { }\nfunc Main() { X = 1 }")]
+    [InlineData("class A {\nvar X: Int\n[A]\n}\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int\n[A get() = 1\nfunc F() { }\n}\nfunc Main() { }")]
+    [InlineData("struct A {\nvar X: Int\nget() = 1\n@Inline(1 set(v) { }\nfunc F() { }\n}\nfunc Main() {\nvar a = A()\na.X = 2\n}")]
+    [InlineData("var X: Int\n[A set(v) { }\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int func get() = 1\n}\nfunc Main() { }")]
+    [InlineData("var X: Int func get() = 1\nfunc Main() { }")]
+    [InlineData("class A {\nlet X: Int\nstatic get() = 1\nfunc set_X(v: Int) { }\n}\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int\nstatic get() = 1\nfunc set_X(v: Int) { }\n}\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int\nstatic get() = 1\ninit() { Print(X) }\n}\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int\nstatic get() = 1\ninit() { F() }\nfunc F() { }\n}\nfunc Main() { }")]
+    [InlineData("struct A {\nvar X: Int\n@Inline set(v) { }\nfunc F() { X = 2 }\n}\nfunc Main() { }")]
+    [InlineData("struct P {\nvar N: Int = 1\n}\nstruct A {\nvar X: P\n@Inline set(v) { }\nfunc F() { X.N = 2 }\n}\nfunc Main() { }")]
+    [InlineData("struct A {\nvar X: A\nstatic get() = A()\n}\nfunc Main() { }")]
+    [InlineData("let A: Int = X\nlet X: Int\nstatic get() = 1\nfunc Main() { }")]
+    public void PropertyWithUnknownAccessors_ReportsNothingThatDependsOnThem(string source) => AssertOnlySyntaxErrors(source);
+
+    [Theory]
+    [InlineData("let X\nstatic get() = 1", "SILK2130")]
+    [InlineData("var X\nfoo", "SILK2130")]
+    [InlineData("let X: Int\nget() = 1\nstatic set(v) { }", "SILK2134")]
+    [InlineData("let X: Int\nget() = 1\nfoo", "SILK2134")]
+    public void PropertyWithUnknownAccessors_ReportsWhatIsWrongWhateverTheyAre(string property, string error)
+    {
+        foreach (var source in new[] { $"class A {{\n{property}\n}}\nfunc Main() {{ A().X = 1 }}", $"{property}\nfunc Main() {{ X = 1 }}" })
+            Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
+    }
+
+    [Fact]
+    public void FunctionNamedLikeABrokenAccessor_IsDeclared()
+    {
+        AssertOnlySyntaxErrors("""
+            class A {
+                let X: Int = 1
+                func get(): Int = X
+            }
+            func Main() {
+                Print(A().get())
+            }
+            """);
+    }
 
     [Fact]
     public void AbandonedDeclaration_KeepsErrorsInOtherDeclarations()

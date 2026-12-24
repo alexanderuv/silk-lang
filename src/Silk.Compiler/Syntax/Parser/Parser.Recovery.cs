@@ -616,7 +616,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
-    /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>).
+    /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>). Any other one after
+    /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
     /// </summary>
     private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node, RecoveryScope scope)
     {
@@ -631,9 +632,36 @@ internal sealed partial class Parser
             declarations.RemoveAt(declarations.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
+        else if (node is ErrorNode { SkippedTokens: [var start, ..] } broken && MayBeAccessor(broken, scope))
+        {
+            // Text on its line before it, or annotations above it, may be an error node of its own.
+            var last = declarations.Count - 1;
+            while (last >= 0
+                && declarations[last] is ErrorNode { SkippedTokens: [.., var end] text }
+                && (!end.IsLastOnLineBefore(start) || AbandonedDeclaration.AreAnnotations(text))
+                && !AbandonedDeclaration.DeclaresName(text, scope == RecoveryScope.TypeMember))
+            {
+                start = text[0];
+                last--;
+            }
+
+            if (last >= 0 && declarations[last] is PropertyDeclaration { HasUnknownAccessors: false } property)
+                declarations[last] = property.WithUnknownAccessors();
+        }
 
         declarations.Add(node);
     }
+
+    /// <summary>
+    /// Whether <paramref name="broken"/>, which ends before the current token, may be an accessor of the property
+    /// before it: it has a <c>get</c> or <c>set</c> where a name is due, or declares no name. Text without
+    /// either belongs to the declaration after it on its line, if there is one, as in <c>[A] let X: Int</c>, and
+    /// annotations also to one on a later line.
+    /// </summary>
+    private bool MayBeAccessor(ErrorNode broken, RecoveryScope scope)
+        => AbandonedDeclaration.StartsAccessor(broken.SkippedTokens)
+            || ((IsAtEnd || Check(TokenKind.CloseBrace) || (IsAtStartOfLine() && !AbandonedDeclaration.AreAnnotations(broken.SkippedTokens)))
+                && !AbandonedDeclaration.DeclaresName(broken.SkippedTokens, scope == RecoveryScope.TypeMember));
 
     /// <summary>
     /// Whether <paramref name="skipped"/>, the tokens of an error in <paramref name="scope"/>, start no
