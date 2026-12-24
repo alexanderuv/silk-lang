@@ -228,6 +228,28 @@ public sealed class SuperTests
             "SILK2015 24:39: Changing property 'Q' both with and without 'super' in one call is not yet supported by the compiler");
 
     /// <summary>
+    /// A static property that the class inherits does not run instead of the default, so a subclass decides here too.
+    /// </summary>
+    [Fact]
+    public void StructInADefaultWithTheNameOfAStaticProperty_CannotChangeOnSuperAndOnTheObjectInOneCall()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Store { var Area: Area = Area() }
+            var Stored: Store = Store()
+            interface I {
+                var Shared: Area
+                    get() = Stored.Area
+                    set(v) { Stored.Area = v }
+            }
+            abstract class A : Pane("w"), I {
+                func Test(other: I) { ByReference.GetBoth(&super<I>.Shared.X, &other.Shared.Y) }
+            }
+            func Main() { }
+            """,
+            "SILK2015 9:68: Changing property 'Shared' both with and without 'super' in one call is not yet supported by the compiler");
+
+    /// <summary>
     /// The defaults are those of the method, computed once for the object, and its own body runs with them (rule 4.9.3).
     /// </summary>
     [Fact]
