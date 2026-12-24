@@ -1767,6 +1767,120 @@ public sealed class ParserErrorRecoveryTests
             static last => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(last).Expression));
     }
 
+    /// <summary>
+    /// The members after a missing <c>}</c> are read as statements of the open body. One that only a type or a
+    /// property can have is no error of its own there.
+    /// </summary>
+    [Theory]
+    [InlineData("init() { }")]
+    [InlineData("init(a: Int, b: Int = 1) {\n        Print(a)\n    }")]
+    [InlineData("init { }")]
+    [InlineData("private init() { }")]
+    [InlineData("init { }\n    init() { }\n    func G() { }\n    public init(a: Int) { }")]
+    [InlineData("init() { }; init { }")]
+    [InlineData("set(v) { }")]
+    [InlineData("private set(v: Int) { }\n    init() { }")]
+    [InlineData("private set\n    init() { }")]
+    [InlineData("get() = 1\n    let Y: Int = 2")]
+    [InlineData("get() {\n        return 1\n    }")]
+    [InlineData("subscript(i: Int): Int { get() { return 1 } }")]
+    public void MissingCloseBrace_BeforeAMemberThatIsNoStatement_ReportsOneError(string members)
+    {
+        string[] bodies =
+        [
+            "func F() {\n        Print(1)",
+            "func F() {",
+            "func F() {\n        return",
+            "func F() {\n        if a {\n            Print(1)\n    }",
+            "func F() {\n        if a {\n            Print(1)",
+            "init(x: Int) {\n        Print(1)",
+            "init {\n        Print(1)",
+            "var X: Int\n        get() { return 1",
+            "var X: Int\n        get() {\n            return 1\n",
+        ];
+        foreach (var type in (string[])["class", "struct"])
+        {
+            foreach (var body in bodies)
+            {
+                var unit = ParseWithOneError($"{type} A {{\n    {body}\n    {members}\n}}\nfunc Main() {{ }}\n",
+                    "SILK1001", "Expected '}', got end of file", "");
+                Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations));
+            }
+        }
+    }
+
+    [Fact]
+    public void MissingCloseBrace_BeforeAnInit_LeavesTheErrorsInTheInit()
+    {
+        const string source = "class A {\n    func F() {\n        Print(1)\n    init(x) { }\n    init() {\n        let = 1\n    }\n}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        parser.Parse();
+
+        Assert.Equal(["Expected ':' after parameter name", "Expected property name", "Expected '}', got end of file"],
+            parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    /// <summary>
+    /// A broken statement may leave a <c>{</c> unmatched in a body that is closed. The member stays in the tree then.
+    /// </summary>
+    [Theory]
+    [InlineData("init() { }")]
+    [InlineData("init {\n        init() { }\n    }")]
+    [InlineData("private set(v) { }")]
+    public void MemberThatIsNoStatement_AfterABraceInABrokenStatement_HoldsItsTokens(string member)
+    {
+        var source = $"func Main() {{\n    G(1 {{ )\n    {member}\n}}\n";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected ')', got '{'", "{", source.IndexOf("{ )", StringComparison.Ordinal));
+
+        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
+            broken => AssertAbandoned(broken, source, "G(1 { )"),
+            last => AssertAbandoned(last, source, member));
+    }
+
+    [Theory]
+    [InlineData("init() {\n", "}\n")]
+    [InlineData("get() {\n", "}\n")]
+    [InlineData("init() {\n", "} )\n")]
+    [InlineData("get() {\n", "} let\n")]
+    public void ManyMembersInEachOther_AfterAMissingCloseBrace_TakeLinearTime(string member, string end)
+    {
+        // Reading the tokens of each member again takes minutes.
+        const int Count = 10_000;
+        var source = $"class A {{\nfunc F() {{\n{string.Concat(Enumerable.Repeat(member, Count))}{string.Concat(Enumerable.Repeat(end, Count))}}}\nfunc Main() {{ }}\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Nesting.RunWithEnoughStack(parser.Parse);
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+        Assert.Equal("Expected '}', got end of file", parser.Diagnostics.Last().Message);
+        Assert.DoesNotContain(parser.Diagnostics, static diagnostic => diagnostic.Descriptor.Id == "SILK1002");
+    }
+
+    /// <summary>
+    /// Where no <c>}</c> is missing in the declaration around it, such a member is misplaced.
+    /// </summary>
+    [Theory]
+    [InlineData("init() { }", "init")]
+    [InlineData("init(x) { }", "init")]
+    [InlineData("private init { }", "private")]
+    [InlineData("set(v) { }", "set")]
+    [InlineData("subscript(i: Int): Int { get() = 1 }", "subscript")]
+    [InlineData("Print(\"${G({ init() { } })}\")", "init")]
+    public void MemberThatIsNoStatement_InAClosedBody_IsReported(string member, string at)
+    {
+        var source = $"class A {{\n    func F() {{\n        {member}\n    }}\n}}\n";
+        var unit = ParseWithOneError($"{source}func Main() {{ }}\n", "SILK1002", $"Unexpected '{at}'", at);
+        Assert.Equal(2, unit.Declarations.Length);
+
+        // The declaration after it lacks its '}', which says nothing about this one.
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{source}func Main() {{\n")));
+        parser.Parse();
+        Assert.Equal([$"Unexpected '{at}'", "Expected '}', got end of file"], parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
     [Theory]
     [InlineData("func F(a: Int): Int = when a {\n        1 -> if b 2 } else { 3 }\n        else -> 4\n    }", "2")]
     [InlineData("let X: Int = when a { 1 -> if b 2 } else { 3 }; else -> 4 }", "2")]

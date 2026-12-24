@@ -82,6 +82,9 @@ internal sealed partial class Parser
         if (IsAtDeclarationStart())
             return ParseDeclarationStatement();
 
+        if (IsAtMemberAfterMissingCloseBrace())
+            return ParseMemberAsStatement();
+
         if (IsLoopKeyword(Current.Kind))
             return ParseLoopStatement(null, null);
 
