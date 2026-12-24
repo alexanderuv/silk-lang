@@ -1,0 +1,67 @@
+interface Priced { func Price(): Int }
+interface Labelled { let Label: String }
+
+open class Animal(override let Label: String) : Labelled
+class Dog(name: String) : Animal(name)
+class Cat(name: String) : Animal(name)
+
+class Rect(let W: Int, let H: Int) : Priced, Labelled {
+    override let Label: String = "rect"
+    override func Price(): Int = W * H
+}
+class Circle(let R: Int) : Priced {
+    override func Price(): Int = 3 * R * R
+}
+
+// The overload with the most specific type wins, and the static type of the argument counts.
+func Describe(x: Any): String = "something"
+func Describe(x: Animal): String = "an animal"
+func Describe(x: Dog): String = "a dog"
+
+func Tag(x: Priced): String = "costs ${x.Price()}"
+func Tag(x: Labelled): String = "is called ${x.Label}"
+
+// The branches share no type of their own, so the return type is the one they convert to.
+func Offer(isRound: Bool): Priced = isRound ? Circle(1) : Rect(2, 4)
+func Adopt(count: Int): Animal = when count {
+    0 -> Cat("Tom")
+    1 -> Dog("Rex")
+    else -> if count > 5 { Dog("Pack") } else { Cat("Litter") }
+}
+
+func Find(animal: Animal, dog: Dog): String = when animal {
+    dog -> "found ${dog.Label}"
+    is Dog -> "another dog"
+    else -> "no dog"
+}
+
+func Name(value: Any): String = when value {
+    1 -> "one"
+    "a" -> "the letter a"
+    else -> "$value"
+}
+
+func Main() {
+    let dog = Dog("Ada")
+    let animal: Animal = dog
+    Print("${Describe(dog)}, ${Describe(animal)}, ${Describe(Cat("Tom"))}, ${Describe(5)}")
+
+    let rect = Rect(3, 4)
+    Print("${Tag(rect as Priced)}, ${Tag(rect as Labelled)}, ${Tag(Circle(2))}")
+
+    for i in 0..<2 {
+        let isFirst = i == 0
+        let pet = if isFirst { dog } else { Adopt(0) }
+        let labelled: Labelled = isFirst ? pet : rect
+        let any: Any = isFirst ? 1 : "a"
+        Print("${pet.Label} ${labelled.Label} ${Offer(isFirst).Price()} ${Name(any)}")
+    }
+    Print("${Adopt(1).Label} ${Adopt(2).Label} ${Adopt(6).Label}")
+
+    Print("${Find(dog, dog)}, ${Find(Dog("Ada"), dog)}, ${Find(Cat("Tom"), dog)}, ${Name(1.5)}")
+
+    let labelled: Labelled = dog
+    let priced: Priced = rect
+    Print("${dog == animal} ${animal == dog} ${animal == Dog("Ada")}")
+    Print("${dog === animal} ${labelled === dog} ${animal === labelled} ${animal === priced} ${labelled === priced}")
+}

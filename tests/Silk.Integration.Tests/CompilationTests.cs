@@ -468,6 +468,21 @@ public sealed class CompilationTests
             """
         },
         { "variables.silk", "Silk\n" },
+        // Overloads, conditionals and comparisons of classes and interfaces that are related.
+        {
+            "related-types.silk",
+            """
+            a dog, an animal, an animal, something
+            costs 12, is called rect, costs 12
+            Ada Ada 3 one
+            Tom rect 8 the letter a
+            Rex Litter Pack
+            found Ada, another dog, no dog, 1.5
+            true true false
+            true true true false false
+
+            """
+        },
         // The operand of each test and cast is evaluated once, and the first matching `when` entry runs.
         {
             "type-tests.silk",
@@ -1702,6 +1717,28 @@ public sealed class CompilationTests
         },
         // A bare 'return' ends at the end of its interpolation, but produces no value to insert.
         { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
+        // Classes and interfaces that are not related have no common type and cannot be compared.
+        {
+            "errors/related-types.silk",
+            [
+                $"{Binder.AmbiguousCall.Id} 22:5: The call to 'Tag' is ambiguous between 2 overloads",
+                $"{Binder.IncompatibleBranchTypes.Id} 23:13: The branches of 'if' have incompatible types 'Dog' and 'Cat'",
+                $"{Binder.IncompatibleBranchTypes.Id} 24:15: The branches of '? :' have incompatible types 'Dog' and 'Cat'",
+                $"{Binder.IncompatibleBranchTypes.Id} 25:13: The branches of 'when' have incompatible types 'Dog' and 'Cat'",
+                $"{Binder.IncompatibleBranchTypes.Id} 26:15: The branches of '? :' have incompatible types 'Priced' and 'Labelled'",
+                $"{Binder.TypeMismatch.Id} 27:32: Cannot convert type 'Dog' to 'Priced'",
+                $"{Binder.TypeMismatch.Id} 28:46: Cannot convert type 'String' to 'Animal'",
+                $"{Binder.UndefinedBinaryOperator.Id} 29:9: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.UndefinedBinaryOperator.Id} 30:12: Operator '!=' cannot be applied to operands of type 'Priced' and 'Labelled'",
+                $"{Binder.UndefinedBinaryOperator.Id} 31:9: Operator '==' cannot be applied to operands of type 'Dog' and 'Priced'",
+                $"{Binder.UndefinedBinaryOperator.Id} 32:16: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.UndefinedBinaryOperator.Id} 33:19: Operator '==' cannot be applied to operands of type 'Priced' and 'Labelled'",
+                $"{Binder.UndefinedBinaryOperator.Id} 34:9: Operator '===' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.UndefinedBinaryOperator.Id} 35:9: Operator '===' cannot be applied to operands of type 'Dog' and 'Priced'",
+                $"{Binder.UndefinedBinaryOperator.Id} 36:12: Operator '!==' cannot be applied to operands of type 'Priced' and 'Dog'",
+                $"{Binder.UndefinedBinaryOperator.Id} 37:9: Operator '===' cannot be applied to operands of type 'Any' and 'Dog'",
+            ]
+        },
         // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
         {
             "errors/type-tests.silk",
