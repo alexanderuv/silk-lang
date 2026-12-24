@@ -19,8 +19,14 @@ internal sealed partial class Binder
     {
         foreach (var property in type.Properties)
         {
-            if (!property.IsOverride && !IsNameReported(property.Name))
-                ReportHidingMember(type, property, property.DeclaredAt);
+            if (property.IsOverride || _failedOverrides.Contains(property))
+                continue;
+
+            var hidesMember = IsNameReported(property.Name)
+                ? FindMemberHiddenBy(type, property) is not null
+                : ReportHidingMember(type, property, property.DeclaredAt);
+            if (hidesMember)
+                _failedOverrides.Add(property);
         }
 
         foreach (var nested in type.NestedTypes.DistinctBy(static nested => nested.Name))
@@ -126,7 +132,8 @@ internal sealed partial class Binder
 
         // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
         // marked 'override' to do so.
-        var ofInterface = InterfaceMembersOf(type, name).FirstOrDefault(inherited => member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol);
+        var ofInterface = InterfaceMembersOf(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
+            && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
         bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || HasParametersOf(inherited, method, type);

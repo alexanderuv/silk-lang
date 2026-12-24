@@ -281,6 +281,101 @@ public sealed class BinderPropertyOverrideTests
             $"SILK2126 2:38: 'P' returns 'String', but 'A.P' returns 'Int'; {Returns}\n1:25: 'A.P' is declared here");
 
     /// <summary>
+    /// A property whose own declaration is reported is not compared with an override below it, which is compared with the
+    /// property that the reported one would have overridden.
+    /// </summary>
+    [Theory]
+    [InlineData("open let P: Int = 1", "let P: String = \"\"", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P = 1", "let P = \"\"", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P: Int = 1", "var P: Int = 2", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P: Int = 1", "final let P: Int = 2", "SILK2122 3:11: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("abstract let P: Int", "abstract let P: String", "SILK2122 3:14: 'P' must be marked 'override' because it overrides 'A.P'\n2:14: 'A.P' is declared here")]
+    [InlineData("open let P: Int = 1", "override var P: String = \"\"", "SILK2210 3:17: Property 'P' must have type 'Int' like 'A.P', because it has a setter\n2:10: 'A.P' is declared here")]
+    [InlineData("open let P: Int = 1", "private override var P: Int = 2", "SILK2163 3:1: 'P' must be 'public' like 'A.P'\n2:10: 'A.P' is declared here")]
+    [InlineData("let P: Int = 1", "override let P: String = \"\"", "SILK2196 3:14: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
+    [InlineData("let P: Int = 1", "let P: Int = 1", "SILK2129 3:5: 'P' would hide the inherited property 'A.P'\n2:5: 'A.P' is declared here")]
+    [InlineData("let P: Int = 1", "open var P: Int = 1", "SILK2129 3:10: 'P' would hide the inherited property 'A.P'\n2:5: 'A.P' is declared here")]
+    [InlineData("", "override let P: String = \"\"", "SILK2124 3:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
+    public void OverrideBelowAPropertyWithAnError_IsNotReported(string inBase, string inMiddle, string error)
+    {
+        AssertErrors($"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; class C : B() {{ override let P: Int = 3 }}{Main}", error);
+
+        // Neither is one further down, also where the type is inferred.
+        AssertErrors(
+            $"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; open class C : B() {{ override let P: Int = 3 }}; class D : C() {{ override let P = 4 }}{Main}",
+            error);
+    }
+
+    /// <summary>
+    /// An override that does not fit the first property either is reported with that one.
+    /// </summary>
+    [Theory]
+    [InlineData("let P: Int = 2", "SILK2122 3:26: 'P' must be marked 'override' because it overrides 'A.P'")]
+    [InlineData("override let P: Int = 2", "SILK2211 3:35: Property 'P' must have a setter because 'A.P' has one")]
+    [InlineData("override var P: Int = 2\ninternal set", "SILK2213 4:1: The setter of 'P' must be 'protected' like that of 'A.P'")]
+    public void WrongOverrideBelowAPropertyWithAnError_IsComparedWithTheFirstProperty(string inMiddle, string error)
+    {
+        var line = inMiddle.Count(static c => c == '\n') + 4;
+        AssertErrors(
+            $"open class A {{ open var P: Int = 1\nprotected set }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override let P: Int = 3 }}\nclass D : B() {{ override var P: Int = 3\ninternal set }}\nclass E : B() {{ override var P: String = \"\" }}{Main}",
+            $"{error}\n1:25: 'A.P' is declared here",
+            $"SILK2211 {line}:30: Property 'P' must have a setter because 'A.P' has one\n1:25: 'A.P' is declared here",
+            $"SILK2213 {line + 2}:1: The setter of 'P' must be 'protected' like that of 'A.P'\n1:25: 'A.P' is declared here",
+            $"SILK2210 {line + 3}:33: Property 'P' must have type 'Int' like 'A.P', because it has a setter\n1:25: 'A.P' is declared here");
+    }
+
+    /// <summary>
+    /// A property without <c>override</c> is reported once, with the first property.
+    /// </summary>
+    [Theory]
+    [InlineData("let P: String = \"\"")]
+    [InlineData("final let P: Int = 2")]
+    public void PropertyWithoutOverrideBelowAnother_IsReportedWithTheFirstProperty(string inMiddle)
+        => AssertErrors(
+            $"open class A {{ open let P: Int = 1 }}\nopen class B : A() {{\n{inMiddle} }}\nclass C : B() {{ let P: Int = 3 }}{Main}",
+            $"SILK2122 3:{inMiddle.IndexOf('P', StringComparison.Ordinal) + 1}: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here",
+            "SILK2122 4:21: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here");
+
+    /// <summary>
+    /// The visibility of a setter does not come from the property in the middle, neither further down nor at a use.
+    /// </summary>
+    [Theory]
+    [InlineData("open let P: Int = 1", "var P: Int = 2\ninternal set", "SILK2122 4:5: 'P' must be marked 'override' because it overrides 'A.P'")]
+    [InlineData("open var P: Int = 1\nprotected set", "let P: Int = 2", "SILK2122 5:5: 'P' must be marked 'override' because it overrides 'A.P'")]
+    [InlineData("open var P: Int = 1\nprotected set", "override let P: Int = 2", "SILK2211 5:14: Property 'P' must have a setter because 'A.P' has one")]
+    [InlineData("", "override var P: Int = 2\ninternal set", "SILK2124 4:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
+    public void SettersBelowAPropertyWithAnError_AreNotReported(string inBase, string inMiddle, string error)
+    {
+        var usesFirst = inBase.Contains("var", StringComparison.Ordinal);
+        AssertErrors(
+            $"open class A {{ {(usesFirst ? "func G(c: C) { c.P = 2 }" : "")}\n{inBase} }}\nopen class B : A() {{\n{inMiddle} }}\nopen class C : B() {{ override var P: Int = 3\nprotected set }}\nclass D : C() {{ override var P: Int = 4\nprotected set }}{Main}",
+            inBase.Length == 0 ? error : $"{error}\n2:10: 'A.P' is declared here");
+    }
+
+    /// <summary>
+    /// The name of the property in the middle is the mistake, or hides why it has another one.
+    /// </summary>
+    [Theory]
+    [InlineData("open let X: Int = 1", "P", "open let P: String = \"\"", "SILK2102 2:31: A member cannot have the name of its type, 'P'")]
+    [InlineData("let P: Int = 1", "B", "open let P: String = \"\"; func P(): Int = 1", "SILK2003 2:52: A symbol named 'P' is already defined in this scope")]
+    [InlineData("open let X: Int = 1", "B", "func P(): Int = 1; open let P: String = \"\"", "SILK2003 2:50: A symbol named 'P' is already defined in this scope")]
+    public void OverrideBelowAPropertyWithAnErrorInItsName_IsNotReported(string inBase, string middle, string inMiddle, string error)
+        => AssertErrors(
+            $"open class A {{ {inBase} }}\nopen class {middle} : A() {{ {inMiddle} }}\nclass C : {middle}() {{ override let P: Int = 1 }}{Main}",
+            error);
+
+    /// <summary>
+    /// The first property may be one of .NET, which cannot be overridden yet. One that lacks <c>override</c> is still
+    /// reported with it.
+    /// </summary>
+    [Fact]
+    public void OverrideBelowAPropertyThatShouldOverrideOneOfDotNet_IsNotReported()
+        => AssertErrors(
+            "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: String = \"\" }\nclass D : B() { let Encoding: Int = 1 }" + Main,
+            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'",
+            "SILK2122 3:21: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
+
+    /// <summary>
     /// Which members the class inherits, or which setter the property has, is not known.
     /// </summary>
     [Fact]

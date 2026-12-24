@@ -27,8 +27,10 @@ internal sealed partial class Binder
     private readonly OrderedDictionary<ValueSymbol, ValueSymbol> _overridesOfInferred = [];
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
-    // The overrides whose types do not fit, which has been reported.
-    private readonly HashSet<ValueSymbol> _overridesWithWrongTypes = [];
+    // The methods and properties that have been reported for their names or for what they override or hide, and the overrides
+    // that only such a one could be compared with. The overrides below them are not compared with them. Those outside a
+    // class have no overrides, so it does not matter which of them are here.
+    private readonly HashSet<ValueSymbol> _failedOverrides = [];
 
     /// <summary>
     /// Finds what the properties and methods of every class override, and adds the methods to their classes, once the
@@ -62,7 +64,19 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverride(MethodSymbol method, bool isNameFree, ClassSymbol type)
     {
-        var isValid = isNameFree && CheckOverride(method, type);
+        var (closest, compared) = FindOverridden(method, type);
+
+        // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
+        if (compared is null or { Visibility: Visibility.Public } and not MetadataMethod { IsProtected: true })
+            method.Implement([.. InterfaceMembersLike(method, type).Cast<MethodSymbol>()]);
+
+        var isValid = isNameFree && CheckOverride(method, type, closest, compared);
+        if (!isValid)
+            _failedOverrides.Add(method);
+
+        // One whose name is taken still links the methods below it to the first one.
+        if (!isNameFree && closest is not null && compared is not null && CanBeOverriddenNow(compared))
+            method.Override(closest);
         if (method.IsOverride)
             CheckShownTypes(method, DeclarationOf(method));
 
@@ -78,15 +92,18 @@ internal sealed partial class Binder
     /// exactly when a base class or an interface has a method that it overrides or implements, and that it can and fits, or
     /// reports why not.
     /// </summary>
-    /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
-    private bool CheckOverride(MethodSymbol method, ClassSymbol type)
+    /// <param name="method">The method, which has what it implements already.</param>
+    /// <param name="type">Its class.</param>
+    /// <param name="closest">The closest method of a base class that it overrides, if there is one.</param>
+    /// <param name="overridden">The one that it is compared with (see <see cref="FindOverridden"/>), if there is one.</param>
+    /// <returns>
+    /// Whether nothing is reported, and an <c>override</c> could be compared with what it overrides or implements. An
+    /// inferred return type is checked when it is inferred.
+    /// </returns>
+    private bool CheckOverride(MethodSymbol method, ClassSymbol type, FunctionSymbol? closest, FunctionSymbol? overridden)
     {
         var declaration = DeclarationOf(method);
         var span = declaration.Name.Span;
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
-        // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
-        if (overridden is null or { Visibility: Visibility.Public } and not MetadataMethod { IsProtected: true })
-            method.Implement([.. InterfaceMembersLike(method, type).Cast<MethodSymbol>()]);
         if (!method.IsOverride)
         {
             if (HidesMethodOfAny(method))
@@ -98,33 +115,47 @@ internal sealed partial class Binder
             if (overridden is null && method.Implemented is [var implemented, ..])
             {
                 ReportMissingOverride(method, implemented, span, type);
+                if (closest is not null)
+                    method.Override(closest);
                 return false;
             }
 
             if (overridden is null || FindReasonNotToOverride(overridden) is not null)
+                overridden = closest;
+            if (overridden is null || FindReasonNotToOverride(overridden) is not null)
                 return !ReportHidingMember(type, method, span);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), method.Name, OwnerNameOf(overridden, type));
-            if (CanOverrideNow(overridden))
-                method.Override(overridden);
+            if (closest is not null && CanOverrideNow(overridden))
+                method.Override(closest);
             return false;
         }
 
         if (overridden is null && !method.Implemented.IsEmpty)
         {
-            var hidesMember = ReportHidingMember(type, method, span);
+            // What the closest one hides has been reported there.
+            var hidesMember = closest is null && ReportHidingMember(type, method, span);
+            if (closest is not null)
+                method.Override(closest);
             return CheckImplementation(method, declaration.Modifiers, type) & !HasDefaults(method.Implemented[0]) && !hidesMember;
         }
 
         if (method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)
-            || overridden is null or MetadataMethod && MayInheritUnknownMember(type, method.Name, isStatic: false) && !HasSignatureOfOverridableMethodOfAny(method))
+            || closest is null or MetadataMethod && MayInheritUnknownMember(type, method.Name, isStatic: false) && !HasSignatureOfOverridableMethodOfAny(method))
         {
             return true;
         }
 
-        if (overridden is null)
+        if (closest is null)
         {
             ReportOverrideOfNothing(method, span);
+            return false;
+        }
+
+        // The error at the closest one also explains why there is nothing that this one can override.
+        if (overridden is null || overridden != closest && !CanBeOverriddenNow(overridden))
+        {
+            method.Override(closest);
             return false;
         }
 
@@ -146,8 +177,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        method.Override(overridden);
-        var hasRightVisibility = CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
+        // A call finds the override through each method between it and the first one (see 'MethodsOf').
+        method.Override(closest);
+        var hasRightVisibility = !method.IsVisibilityKnown || CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
         return CheckOverrideTypeOnceKnown(method, overridden)
             && CheckTypeAgainst(method.Implemented, method)
             && hasRightVisibility
@@ -169,6 +201,31 @@ internal sealed partial class Binder
             return hasDefaults;
         }
     }
+
+    /// <summary>
+    /// Finds the member that a declaration overrides among <paramref name="inherited"/>, the methods or properties that it
+    /// may override, from the closest base class out.
+    /// </summary>
+    /// <returns>
+    /// The closest one, and the closest one that has not failed (see <see cref="_failedOverrides"/>), which the declaration
+    /// is compared with. Each is <see langword="null"/> if there is none.
+    /// </returns>
+    private (T? Closest, T? Compared) FindOverridden<T>(IEnumerable<T> inherited)
+        where T : ValueSymbol
+    {
+        T? closest = null;
+        foreach (var member in inherited)
+        {
+            closest ??= member;
+            if (!_failedOverrides.Contains(member))
+                return (closest, member);
+        }
+
+        return (closest, null);
+    }
+
+    private (FunctionSymbol? Closest, FunctionSymbol? Compared) FindOverridden(MethodSymbol method, ClassSymbol type)
+        => FindOverridden(InheritedMethodsOf(type, method.Name).Where(inherited => HasParametersOf(inherited, method, type)));
 
     /// <summary>
     /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> inherits, has the parameter types
@@ -243,6 +300,13 @@ internal sealed partial class Binder
         MetadataMethod method => method.DeclaringType == _core.Object || method.IsOverride && HasSignatureOfAny(method),
         _ => false,
     };
+
+    /// <summary>
+    /// Gets whether an override of <paramref name="inherited"/> can be compared with it: it can be overridden, or may be
+    /// meant to be, and that is supported.
+    /// </summary>
+    private bool CanBeOverriddenNow(FunctionSymbol inherited)
+        => inherited is MethodSymbol { MayBeAbstract: true } || FindReasonNotToOverride(inherited) is null && CanOverrideNow(inherited);
 
     /// <summary>
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
@@ -372,7 +436,7 @@ internal sealed partial class Binder
         => (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
                 || CheckOverrideType(member, type, overridden, _programDiagnostics))
-            && FitsImplemented(member, type, _programDiagnostics);
+            && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
 
     /// <summary>
     /// Gets the return type of a method, or the type of a property.
@@ -410,12 +474,16 @@ internal sealed partial class Binder
     /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
     /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it
     /// (rule 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
-    /// same type fits. If the type of <paramref name="overridden"/> does not fit itself, the closest one that does counts.
+    /// same type fits. If <paramref name="overridden"/> has failed itself, the closest one that has not counts, if there is one.
     /// </summary>
     private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
     {
-        while (_overridesWithWrongTypes.Contains(overridden) && OverriddenBy(overridden) is { } next)
+        while (_failedOverrides.Contains(overridden))
+        {
+            if (OverriddenBy(overridden) is not { } next)
+                return true;
             overridden = next;
+        }
 
         var expected = TypeOf(overridden);
         var property = member as PropertySymbol;
@@ -435,7 +503,7 @@ internal sealed partial class Binder
             && _boundFunctions.GetValueOrDefault(method)?.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
             && CanConvert(value, expected);
 
-        _overridesWithWrongTypes.Add(member);
+        _failedOverrides.Add(member);
         var (type, declaredAt, syntax) = member switch
         {
             FunctionSymbol function => (function.EnclosingType, function.DeclaredAt, function.Declaration?.ReturnType),
@@ -537,7 +605,7 @@ internal sealed partial class Binder
         Stack<IEnumerable<ValueSymbol>> missing = [];
         for (var current = type.BaseType as ClassSymbol; current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
         {
-            missing.Push([.. KnownAbstractMembersOf(current).Where(member => !overridden.Contains(member) && !IsFailed(member))]);
+            missing.Push([.. KnownAbstractMembersOf(current).Where(member => !IsOverridden(member) && !IsFailed(member))]);
             overridden.UnionWith(MembersOverriddenBy(current));
             subclasses.Add(current);
         }
@@ -556,6 +624,11 @@ internal sealed partial class Binder
             members is [.. var others, var last] && others.Length > 0 ? $"{string.Join(", ", others)} and {last}" : members[0]);
 
         bool IsFailed(ValueSymbol member) => subclasses.Exists(subclass => HasFailedOverride(subclass, member.Name));
+
+        // An override below a property that failed is not linked to it, but a property of its name overrides it or is reported.
+        bool IsOverridden(ValueSymbol member)
+            => overridden.Contains(member)
+                || member is PropertySymbol && _failedOverrides.Contains(member) && subclasses.Exists(subclass => subclass.FindProperty(member.Name) is not null);
 
         // Whether a member of the class was meant to override one of the name, or hides it, which has been reported.
         bool HasFailedOverride(ClassSymbol declaring, string name)

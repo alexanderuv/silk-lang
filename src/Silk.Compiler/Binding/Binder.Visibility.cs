@@ -108,10 +108,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant.
+    /// own, are errors that hide which one was meant, or what it should override is.
     /// </summary>
     private static Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, function.EnclosingType) ? null : function.Visibility;
+        => Visibility.IsUnknown(modifiers, function.EnclosingType) || function is MethodSymbol { IsVisibilityKnown: false } ? null : function.Visibility;
 
     /// <summary>
     /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide

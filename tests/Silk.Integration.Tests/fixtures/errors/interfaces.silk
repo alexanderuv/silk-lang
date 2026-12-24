@@ -57,3 +57,6 @@ func Main() {
     Take(named)
     shape.Radius
 }
+
+open class Titled : Named { let Name: Int = 1 }
+class Subtitled : Titled() { override let Name: String = "" }

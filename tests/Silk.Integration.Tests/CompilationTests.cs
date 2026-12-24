@@ -557,6 +557,7 @@ public sealed class CompilationTests
                 $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Closed' is not; declare the class 'abstract'",
                 $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
                 $"{Binder.UnsupportedConstruct.Id} 56:19: Overriding a method of a .NET class is not yet supported by the compiler",
+                $"{Binder.MissingOverride.Id} 68:10: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
             ]
         },
         {
@@ -582,6 +583,7 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 51:18: Overriding a property of a .NET class is not yet supported by the compiler",
                 $"{Binder.CannotAssignToLet.Id} 58:10: Cannot assign to 'Value' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotCreateType.Id} 59:11: Cannot create 'Shape' because it is an abstract class",
+                $"{Binder.MissingOverride.Id} 66:9: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
             ]
         },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
@@ -957,6 +959,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 56:30: Cannot convert type 'Named' to 'Unmarked'",
                 $"{Binder.ArgumentTypeMismatch.Id} 57:10: Argument for parameter 'unmarked' of 'Take': cannot convert type 'Named' to 'Unmarked'",
                 $"{Binder.UnknownMember.Id} 58:11: The type 'Shape' has no member named 'Radius'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 61:33: 'Name' must be marked 'override' because it implements 'Named.Name'",
             ]
         },
         { "errors/int-overflow.silk", [$"{Binder.IntegerLiteralOutOfRange.Id} 2:19: Integer literal '128' is out of range for type 'Int8'"] },

@@ -33,8 +33,11 @@ internal sealed class MethodSymbol(
     private readonly Visibility _declaredVisibility = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
 
     /// <inheritdoc/>
-    /// <remarks>An override has the visibility of the method it overrides, and any other modifier is an error (rule 4.9.2).</remarks>
-    public override Visibility Visibility => Overridden?.Visibility ?? _declaredVisibility;
+    /// <remarks>
+    /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error
+    /// (rule 4.9.2). Only a <c>public</c> one implements another.
+    /// </remarks>
+    public override Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <inheritdoc/>
     public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
@@ -133,13 +136,27 @@ internal sealed class MethodSymbol(
         }
     }
 
+    private bool _isMeantToOverridePrivate;
+
+    /// <summary>
+    /// Gets whether <see cref="Visibility"/> is the one that is meant. It is not if the method, or one that it overrides,
+    /// is meant to override a <c>private</c> method, which has an error of its own. One that implements another is always
+    /// <c>public</c>.
+    /// </summary>
+    public bool IsVisibilityKnown => !Implemented.IsEmpty || !_isMeantToOverridePrivate && Overridden is not MethodSymbol { IsVisibilityKnown: false };
+
     /// <summary>
     /// Makes <paramref name="overridden"/>, which has the same parameter types, the method that this one overrides, and
-    /// gives this one its default values.
+    /// gives this one its default values. A <c>private</c> method, which only an error allows here, gives it no more than
+    /// those: this one would be <c>private</c> too, so a class further down might not see it and override the same method.
     /// </summary>
     public void Override(FunctionSymbol overridden)
     {
-        _overridden = overridden;
+        if (overridden.Visibility == Visibility.Private)
+            _isMeantToOverridePrivate = true;
+        else
+            _overridden = overridden;
+
         foreach (var (parameter, inherited) in Parameters.Zip(overridden.Parameters))
         {
             if (inherited.HasDefault)

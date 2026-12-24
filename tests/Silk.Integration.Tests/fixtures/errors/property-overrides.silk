@@ -58,3 +58,13 @@ func Main() {
     base.Value = 4
     Print(Shape("shape").Area)
 }
+
+open class Counter {
+    open let Next: Int = 1
+}
+open class Named : Counter() {
+    var Next: String = "one"
+}
+class Third : Named() {
+    override let Next: Int = 3
+}

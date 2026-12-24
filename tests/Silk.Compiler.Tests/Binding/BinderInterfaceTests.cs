@@ -566,4 +566,199 @@ public sealed class BinderInterfaceTests
             "SILK2015 2:1: An 'operator' method is not yet supported by the compiler",
             "SILK2067 4:54: 'C.F' is not static; use it through a value of type 'C'",
             "SILK2067 4:60: 'C.P' is not static; use it through a value of type 'C'");
+
+    /// <summary>
+    /// A member of a class that is reported is not compared with an override below it, which is compared with the
+    /// interface member that the reported one was meant to implement.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int", "func F(): String = \"\"", "SILK2223 2:6: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("func F(): Int", "func F() = \"\"", "SILK2223 2:6: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("func F(): Int", "abstract func F(): String", "SILK2223 2:15: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("func F(): Int", "private func F(): Int = 2", "SILK2223 2:14: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("func F(): Int", "override func F(): String = \"\"", $"SILK2126 2:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
+    [InlineData("func F(): Int", "override func F() = \"\"", $"SILK2126 2:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
+    [InlineData("func F(): Int", "private override func F(): Int = 2", "SILK2163 2:1: 'F' must be 'public' like 'I.F'")]
+    [InlineData("let F: Int", "let F: String = \"\"", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("let F: Int", "let F = \"\"", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("let F: Int", "abstract let F: String", "SILK2223 2:14: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("let F: Int", "private let F: Int = 2", "SILK2223 2:13: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("let F: Int", "override let F: String = \"\"", $"SILK2126 2:17: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
+    [InlineData("let F: Int", "override let F = \"\"", $"SILK2126 2:14: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}")]
+    [InlineData("let F: Int", "private override let F: Int = 2", "SILK2163 2:1: 'F' must be 'public' like 'I.F'")]
+    [InlineData("var F: Int", "override let F: Int = 2", "SILK2211 2:14: Property 'F' must have a setter because 'I.F' has one")]
+    [InlineData("var F: Int", "var F: Int = 2\ninternal set", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
+    [InlineData("var F: Int", "override var F: Int = 2\ninternal set", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'")]
+    public void OverrideBelowAWrongImplementation_IsComparedWithTheInterfaceMember(string ofInterface, string inBase, string error)
+    {
+        var isMethod = ofInterface.StartsWith("func", StringComparison.Ordinal);
+        var keyword = isMethod ? "func" : ofInterface[..3];
+        var parentheses = isMethod ? "()" : "";
+        var line = inBase.Count(static c => c == '\n') + 6;
+        var note = $"\n1:{(isMethod ? 20 : 19)}: 'I.F' is declared here";
+
+        // The classes are nested, so that they also see a member that is 'private' by mistake.
+        AssertErrors(
+            $$"""
+            interface I { {{ofInterface}} }; abstract class A : I {
+            {{inBase}}
+            open class B : A() { override {{keyword}} F{{parentheses}} = 3 }
+            class C : B() { override {{keyword}} F{{parentheses}}: Int = 4
+            func H(c: C): Int = c.F{{parentheses}} }
+            class D : A() { override {{keyword}} F{{parentheses}}: Bool = true } }{{Main}}
+            """,
+            [
+                error + note,
+                (keyword == "var"
+                    ? $"SILK2210 {line}:33: Property 'F' must have type 'Int' like 'I.F', because it has a setter"
+                    : $"SILK2126 {line}:{(isMethod ? 36 : 33)}: 'F' returns 'Bool', but 'I.F' returns 'Int'; {Returns}") + note,
+            ]);
+    }
+
+    /// <summary>
+    /// A member without <c>override</c> is reported once, with the interface member.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int", "func F(): String = \"\"")]
+    [InlineData("func F(): Int", "final func F(): Int = 2")]
+    [InlineData("let F: Int", "let F: String = \"\"")]
+    [InlineData("let F: Int", "final let F: Int = 2")]
+    public void MemberWithoutOverrideBelowAWrongImplementation_IsReportedWithTheInterfaceMember(string ofInterface, string inBase)
+    {
+        var column = ofInterface.IndexOf('F', StringComparison.Ordinal);
+        AssertErrors(
+            $"interface I {{ {ofInterface} }}\nopen class A : I {{\n{inBase} }}\nclass B : A() {{ {ofInterface} = 3 }}\nfunc H(b: B): Int = b.{(ofInterface.Contains('(', StringComparison.Ordinal) ? "F()" : "F")}{Main}",
+            $"SILK2223 3:{inBase.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' must be marked 'override' because it implements 'I.F'\n1:{column + 15}: 'I.F' is declared here",
+            $"SILK2223 4:{column + 17}: 'F' must be marked 'override' because it implements 'I.F'\n1:{column + 15}: 'I.F' is declared here");
+    }
+
+    /// <summary>
+    /// The override in the middle fits the interface member, so one below it is compared with that override.
+    /// </summary>
+    [Fact]
+    public void OverrideBelowOneThatFitsTheInterface_IsComparedWithThatOne()
+        => AssertErrors(
+            """
+            interface I { func F(): Any }; open class A : I { private func F(): Any = 1
+            open class B : A() { override func F(): String = "" }
+            class C : B() { private override func F(): String = "" }
+            class D : B() { override func F(): Any = 1 } }
+            """ + Main,
+            "SILK2223 1:64: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here",
+            "SILK2163 3:17: 'F' must be 'public' like 'B.F'\n2:36: 'B.F' is declared here",
+            $"SILK2126 4:36: 'F' returns 'Any', but 'B.F' returns 'String'; {Returns}\n2:36: 'B.F' is declared here");
+
+    /// <summary>
+    /// A member whose name is taken still implements the interface member, and is not compared with the overrides below it.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int", "let F: Int = 1; func F(): String = \"\"", "func F(): Int", "SILK2003 2:41: A symbol named 'F' is already defined in this scope")]
+    [InlineData("func F(): Int", "let F: Int = 1; override func F(): String = \"\"", "func F(): Int", "SILK2003 2:50: A symbol named 'F' is already defined in this scope")]
+    [InlineData("func F(): Int", "let F: Int = 1; func F() = \"\"", "func F(): Int", "SILK2003 2:41: A symbol named 'F' is already defined in this scope")]
+    public void ImplementationWhoseNameIsTaken_IsNotComparedWithOverrides(string ofInterface, string inBase, string below, string error)
+        => AssertErrors($"interface I {{ {ofInterface} }}\nopen class A : I {{ {inBase} }}\nclass B : A() {{ override {below} = 1 }}\nclass C : A(){Main}", error);
+
+    /// <summary>
+    /// A member of an interface that is reported is not compared with those that implement it, and none has to.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("let F: Int", "SILK2129 2:23: 'F' would hide the inherited method 'I.F'\n1:20: 'I.F' is declared here")]
+    public void InterfaceMemberWithAnError_IsNotComparedWithImplementations(string member, string error)
+        => AssertErrors(
+            $"interface I {{ func F(): Int }}\ninterface J : I {{ {member} }}\nclass A : J {{ override func F(): Int = 1 }}\nclass B : I, J {{ override func F(): Int = 1 }}\nclass C : J{Main}",
+            error,
+            "SILK2198 5:7: 'C' does not implement 'I.F(): Int'");
+
+    /// <inheritdoc cref="InterfaceMemberWithAnError_IsNotComparedWithImplementations"/>
+    [Theory]
+    [InlineData("let F: Int; func F(): String", "let F: Int = 1", "SILK2003 1:32: A symbol named 'F' is already defined in this scope")]
+    [InlineData("func F(): Int; var F: String", "func F(): Int = 1", "SILK2003 1:34: A symbol named 'F' is already defined in this scope")]
+    [InlineData("override func F(): String", "func F(): Int = 1", "SILK2124 1:29: 'F' overrides nothing; no base type of 'I' has a member named 'F'")]
+    [InlineData("override var F: String", "let F: Int = 1", "SILK2124 1:28: 'F' overrides nothing; no base type of 'I' has a member named 'F'")]
+    public void OnlyInterfaceMemberWithAnError_CanBeImplementedWithAnyType(string members, string inClass, string error)
+        => AssertErrors($"interface I {{ {members} }}\nclass A : I {{ override {inClass} }}{Main}", error);
+
+    /// <summary>
+    /// A class that inherits a member with an error implements the interface member with the one that this should have
+    /// overridden.
+    /// </summary>
+    [Theory]
+    [InlineData("open func F(): Int = 1", "func F(): String = \"\"", "func F(): Int", "SILK2122 3:27: 'F' must be marked 'override' because it overrides 'Z.F'\n2:26: 'Z.F' is declared here")]
+    [InlineData("open let F: Int = 1", "let F: String = \"\"", "let F: Int", "SILK2122 3:26: 'F' must be marked 'override' because it overrides 'Z.F'\n2:25: 'Z.F' is declared here")]
+    [InlineData("", "override func F(): String = \"\"", "func F(): Int", "SILK2124 3:36: 'F' overrides nothing; no base type of 'A' has a member named 'F'")]
+    public void InheritedMemberWithAnError_IsNotComparedWithTheInterface(string first, string second, string ofInterface, string error)
+        => AssertErrors($"interface I {{ {ofInterface} }}\nopen class Z {{ {first} }}\nopen class A : Z() {{ {second} }}\nclass B : A(), I{Main}", error);
+
+    /// <summary>
+    /// An abstract member with an error is implemented by the override below it, whether that is linked to it or not.
+    /// </summary>
+    [Theory]
+    [InlineData("A", "abstract class A : I { abstract let F: String }", "SILK2223 2:37: 'F' must be marked 'override' because it implements 'I.F'\n1:19: 'I.F' is declared here")]
+    [InlineData("F", "abstract class F { abstract let F: String }", "SILK2102 2:33: A member cannot have the name of its type, 'F'")]
+    public void OverrideBelowAnAbstractPropertyWithAnError_ImplementsIt(string name, string declaration, string error)
+        => AssertErrors(
+            $"interface I {{ let F: Int }}\n{declaration}\nclass B : {name}(), I {{ override let F: Int = 1 }}\nclass C : {name}(), I{Main}",
+            error,
+            $"SILK2198 4:7: 'C' does not implement '{name}.F: String'");
+
+    /// <summary>
+    /// Only a <c>public</c> member implements one of an interface, so a wrong modifier does not make the uses errors.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int", "private override func F(): Int = 1", "a.F()", "SILK2163 2:1: 'F' must be 'public' like 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("let F: Int", "private override let F: Int = 1", "a.F", "SILK2163 2:1: 'F' must be 'public' like 'I.F'\n1:19: 'I.F' is declared here")]
+    [InlineData("var F: Int", "override var F: Int = 1\nprivate set", "a.F = 1", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'\n1:19: 'I.F' is declared here")]
+    public void ImplementationWithAWrongVisibility_CanBeUsed(string ofInterface, string inClass, string use, string error)
+        => AssertErrors($"interface I {{ {ofInterface} }}; class A : I {{\n{inClass} }}\nfunc H(a: A) {{ {use} }}{Main}", error);
+
+    /// <summary>
+    /// An override that implements a member of an interface is <c>public</c>, also below a <c>private</c> method with an
+    /// error, below which the visibility is not known otherwise.
+    /// </summary>
+    [Fact]
+    public void ImplementationBelowAPrivateMethodWithAnError_HasAKnownVisibility()
+        => AssertErrors(
+            """
+            interface I { func F(): Int }
+            open class A { private func F(): Int
+            open class B : A(), I { override func F(): Int = 1 }
+            class C : B() { private override func F(): Int = 2; func H(c: C): Int = c.F() } }
+            """ + Main,
+            "SILK2195 2:29: Method 'F' must have a body or be marked 'abstract'",
+            "SILK2163 4:17: 'F' must be 'public' like 'B.F'\n3:39: 'B.F' is declared here");
+
+    /// <summary>
+    /// Whatever the order of the declarations is, two interfaces with a wrong member are inherited together, and the errors
+    /// are about the member that is right.
+    /// </summary>
+    [Fact]
+    public void InterfaceMemberWithAnError_IsKnownInEveryInterface()
+        => AssertErrors(
+            """
+            interface K : I, J
+            interface J : I { func F(): String }
+            interface I { func F(): Int }
+            class A : K { func F(): Int = 1 }
+            """ + Main,
+            "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n3:20: 'I.F' is declared here",
+            "SILK2223 4:20: 'F' must be marked 'override' because it implements 'I.F'\n3:20: 'I.F' is declared here");
+
+    /// <summary>
+    /// The setter of an interface property with an error does not say which visibility that of the class has.
+    /// </summary>
+    [Fact]
+    public void SetterOfAnInterfacePropertyWithAnError_IsNotComparedWithImplementations()
+        => AssertErrors(
+            $"interface I {{ let P: Int }}\ninterface J : I {{ var P: Int }}\nclass A : J {{ override var P: Int = 1\ninternal set }}\nclass B : J {{ override let P: Int = 1 }}{Main}",
+            "SILK2122 2:23: 'P' must be marked 'override' because it overrides 'I.P'\n1:19: 'I.P' is declared here");
+
+    /// <summary>
+    /// The error in the base class also explains why the override hides its property.
+    /// </summary>
+    [Fact]
+    public void ImplementationBelowAPropertyNamedLikeItsType_DoesNotHideIt()
+        => AssertErrors(
+            $"interface I {{ let F: Int }}\nopen class F {{ let F: String = \"\" }}\nclass B : F(), I {{ override let F: Int = 1 }}{Main}",
+            "SILK2102 2:20: A member cannot have the name of its type, 'F'");
 }

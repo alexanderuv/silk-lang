@@ -135,8 +135,11 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool HasSetter { get; }
 
     /// <summary>Gets where the property can be used, and read.</summary>
-    /// <remarks>An override has the visibility of the property it overrides, and any other modifier is an error (rule 4.9.2).</remarks>
-    public Visibility Visibility => Overridden?.Visibility ?? _declaredVisibility;
+    /// <remarks>
+    /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error
+    /// (rule 4.9.2). Only a <c>public</c> one implements another.
+    /// </remarks>
+    public Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <summary>
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
@@ -144,10 +147,11 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     /// <remarks>
     /// A setter that overrides another has the visibility of that one (rule 4.9.5), unless that is <c>private</c>, which is
-    /// an error there.
+    /// an error there. One of an interface is <c>public</c>.
     /// </remarks>
     public Visibility SetterVisibility
-        => Overridden is { HasSetter: true, IsSetterPrivate: false } overridden ? overridden.SetterVisibility
+        => Implemented.Any(static implemented => implemented.HasSetter) ? Visibility.Public
+            : Overridden is { HasSetter: true, IsSetterPrivate: false } overridden ? overridden.SetterVisibility
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
 
@@ -183,8 +187,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || DeclaringType is InterfaceSymbol) && !IsFinal;
 
     /// <summary>
-    /// Gets the property of the closest base class that this one, a property of a class, overrides. It is
-    /// <see langword="null"/> if there is none, and until <see cref="Override"/> has set it.
+    /// Gets the property of the closest base class that this one, a property of a class, overrides, or one further out
+    /// where that has an error of its own. It is <see langword="null"/> if there is none, and until <see cref="Override"/>
+    /// has set it.
     /// </summary>
     public PropertySymbol? Overridden { get; private set; }
 

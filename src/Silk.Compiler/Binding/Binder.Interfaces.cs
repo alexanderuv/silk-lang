@@ -16,6 +16,8 @@ internal sealed partial class Binder
 {
     // Where each type lists each of its interfaces.
     private readonly Dictionary<(DeclaredTypeSymbol Type, InterfaceSymbol Listed), TextSpan> _listedInterfaces = [];
+    // The methods and properties whose types are inferred and must then fit the interface members that they implement.
+    private readonly HashSet<ValueSymbol> _inferredImplementations = [];
     // The members that no one member can implement together, by the type that inherits them and has been reported.
     private readonly Dictionary<DeclaredTypeSymbol, HashSet<ValueSymbol>> _conflictingMembers = [];
 
@@ -156,10 +158,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
     /// of its methods or properties, and for a method with its parameters. These are the ones that it implements, or in an
-    /// interface overrides.
+    /// interface overrides. Those that have failed (see <see cref="_failedOverrides"/>) are the last.
     /// </summary>
-    private static IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
-        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member));
+    private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
+        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name, are two properties, or
@@ -176,7 +178,7 @@ internal sealed partial class Binder
     {
         if (member is not FunctionSymbol method)
         {
-            var property = type.FindProperty(member.Name) ?? (type is ClassSymbol @class ? FindInheritedProperty(@class, member.Name) : null);
+            var property = type.FindProperty(member.Name) ?? (type is ClassSymbol @class ? InheritedPropertiesOf(@class, member.Name).FirstOrDefault() : null);
             return property is PropertySymbol { Visibility: Visibility.Public } or MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false } ? property : null;
         }
 
@@ -292,6 +294,8 @@ internal sealed partial class Binder
             return;
         }
 
+        if (!isNameFree)
+            _failedOverrides.Add(method);
         type.AddMethod(method, replaced: null);
     }
 
@@ -335,10 +339,9 @@ internal sealed partial class Binder
     private void CheckInterfaces()
     {
         foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
-        {
             CheckInterfaceMembers(type);
+        foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
             CheckInheritedInterfaceMembers(type);
-        }
     }
 
     /// <summary>
@@ -360,14 +363,15 @@ internal sealed partial class Binder
                 ReportUnsupported(modifiers.First(static modifier => modifier.Kind == ModifierKind.Override).Span, "Overriding an interface member in an interface");
             else if (overridden is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), member.Name, OwnerNameOf(overridden, type));
-            else if (!isOverride)
-                ReportHidingMember(type, member, span);
-            else if (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+            else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+                || !isOverride && !ReportHidingMember(type, member, span))
                 return;
-            else if (member is MethodSymbol method)
+            else if (isOverride && member is MethodSymbol method)
                 ReportOverrideOfNothing(method, span);
-            else
+            else if (isOverride)
                 ReportNothingToOverride(member, type, span);
+
+            _failedOverrides.Add(member);
         }
     }
 
@@ -384,17 +388,19 @@ internal sealed partial class Binder
             ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
             foreach (var member in members)
             {
-                // The type of a default property without an annotation is not known yet; such a property has been reported.
-                if (IsTypeInferred(member))
+                if (IsReported(member))
                     continue;
 
-                var other = inherited.Find(other => !IsTypeInferred(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member));
+                var other = inherited.Find(other => !IsReported(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member));
                 if (other is not null && !IsInConflict(type, other))
                     ReportConflict(type, other, member, _listedInterfaces[(type, listed)]);
             }
 
             inherited.AddRange(members);
         }
+
+        // The type of a default property without an annotation is not known yet; such a property has been reported.
+        bool IsReported(ValueSymbol member) => IsTypeInferred(member) || _failedOverrides.Contains(member);
     }
 
     /// <summary>
@@ -492,7 +498,8 @@ internal sealed partial class Binder
         foreach (var member in type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? []).SelectMany(KnownAbstractMembersOf))
         {
             // One whose own parameter types have an error may be meant to implement it.
-            if (implemented.Contains(member)
+            if (_failedOverrides.Contains(member)
+                || implemented.Contains(member)
                 || IsInConflict(type, member)
                 || FindImplementation(type, member) is not null
                 || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method)))
@@ -500,7 +507,12 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (FindMemberLike(type, member) is { } inherited and not (MetadataFunction { Obstacle: not null } or MetadataProperty { Obstacle: not null })
+            // One that has failed may be meant to implement it too.
+            var inherited = FindMemberLike(type, member);
+            if (inherited is not null && _failedOverrides.Contains(inherited))
+                continue;
+
+            if (inherited is not (null or MetadataFunction { Obstacle: not null } or MetadataProperty { Obstacle: not null })
                 && !CanHaveOneImplementation(inherited, member)
                 && type.Interfaces.FirstOrDefault(listed => listed.IsOrImplements((InterfaceSymbol)OwnerOf(member))) is { } listed)
             {
@@ -544,14 +556,18 @@ internal sealed partial class Binder
     {
         if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
             && property.Overridden is not { HasSetter: true }
-            && implemented.OfType<PropertySymbol>().FirstOrDefault(static other => other is { HasSetter: true, IsSetterUnknown: false }) is { } withSetter)
+            && implemented.OfType<PropertySymbol>().FirstOrDefault(other => other is { HasSetter: true, IsSetterUnknown: false } && !_failedOverrides.Contains(other)) is { } withSetter)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), property.Name, OwnerNameOf(withSetter, type));
             return false;
         }
 
-        return IsTypeInferred(member) || FitsImplemented(member, TypeOf(member), _diagnostics);
+        if (!IsTypeInferred(member))
+            return FitsImplemented(member, TypeOf(member), _diagnostics);
+
+        _inferredImplementations.Add(member);
+        return true;
     }
 
     /// <summary>
