@@ -603,6 +603,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func G(: Int) { }")]
     [InlineData("func let G(a: Int, b: Int) { }")]
     [InlineData("func var Int G() { return 1 }")]
+    // Without its parameters, the name before the dot is that of the return type.
+    [InlineData("func G System.Int32 { return 1 }")]
+    [InlineData("func G System.Nullable<Int> { return 1 }")]
+    [InlineData("func G<T> System.Int32 = 1")]
     public void AbandonedLocalFunction_HidesWhatHasItsNameFurtherOut(string function)
     {
         var uses = $$"""
@@ -664,6 +668,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func Int H.Size() { return 1 }")]
     [InlineData("func Int H?.Size() { return 1 }")]
     [InlineData("func List<Int> H.Size() { return [1] }")]
+    [InlineData("func Int H.Inner.Size() { return 1 }")]
+    [InlineData("func Int H.Size<T>() { return 1 }")]
+    [InlineData("func Int H.Size<T : Any>() { return 1 }")]
     public void AbandonedExtensionFunction_DoesNotDeclareTheTypeItExtends(string function)
     {
         foreach (var source in new[] { $"func Main() {{\n{function}\nH(1)\n}}", $"{function}\nfunc Main() {{ H(1) }}" })
@@ -672,6 +679,15 @@ public sealed class BinderErrorSyntaxTests
 
             Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
         }
+    }
+
+    [Theory]
+    [InlineData("func G System.Int32 { return 1 }")]
+    [InlineData("func G System.Nullable<Int> { return 1 }")]
+    public void AbandonedFunctionWithoutParametersBeforeADottedType_IsDeclared(string function)
+    {
+        AssertOnlySyntaxErrors($"{function}\nfunc Main() {{ G() }}");
+        AssertOnlySyntaxErrors($"class A {{\n{function}\nfunc F() {{ G() }}\n}}\nfunc Main() {{ A().G() }}");
     }
 
     [Fact]

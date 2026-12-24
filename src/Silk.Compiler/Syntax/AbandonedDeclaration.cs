@@ -23,6 +23,7 @@ namespace Silk.Compiler.Syntax;
 /// The name right after <paramref name="Name"/> on its line in a variable or function, as in
 /// <c>let Int Count</c>. It is probably the declared one, but in <c>let Count Int</c> it is the type. In
 /// <c>func F&lt;T&gt; Int</c>, where the <c>&lt;T&gt;</c> may be type parameters, it comes after them.
+/// There is none in <c>func F System.Int32</c>, because a name with a dot after it is the type.
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
@@ -99,9 +100,21 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
 
         // An extension declares no name: the identifier after it is the type it extends, as is the one
         // before the dot in an extension function, also after a type, as in 'func Int String.F()'.
-        var isExtension = tokens[keyword].Kind == TokenKind.ExtensionKeyword
-            || tokens[keyword].Kind == TokenKind.FuncKeyword
-                && (IsExtendedType(tokens.AsSpan(), name) || nameAfterType is { } last && IsExtendedType(tokens.AsSpan(), last));
+        var isExtension = tokens[keyword].Kind == TokenKind.ExtensionKeyword;
+        if (tokens[keyword].Kind == TokenKind.FuncKeyword)
+        {
+            if (LastOfDottedName(tokens.AsSpan(), name) != name)
+            {
+                isExtension = true;
+            }
+            else if (nameAfterType is { } type && LastOfDottedName(tokens.AsSpan(), type) is var last && last != type)
+            {
+                // In 'func F System.Int32 { }', where no parameters follow, it is the return type of F.
+                isExtension = HasParameters(tokens.AsSpan(), last);
+                nameAfterType = null;
+            }
+        }
+
         var isNamed = name < tokens.Length && !isExtension
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
@@ -110,7 +123,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         return new AbandonedDeclaration(
             tokens[keyword].Kind,
             isNamed ? tokens[name] : null,
-            isNamed && nameAfterType is { } after ? tokens[after] : null,
+            nameAfterType is { } after ? tokens[after] : null,
             isAssignable);
     }
 
@@ -144,14 +157,30 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         => index + 1 < tokens.Length && tokens[index + 1].Kind is TokenKind.OpenParen or TokenKind.LessThan;
 
     /// <summary>
-    /// Gets whether the name at <paramref name="index"/>, in a <c>func</c>, is that of the type that an
-    /// extension function extends, as in <c>func List&lt;Int&gt;?.F()</c>: a dot and a name follow the type.
+    /// Gets the index of the last of the names separated by dots that start at <paramref name="start"/>, each
+    /// of which may be a type with type arguments, a <c>?</c> or <c>[]</c>: that of <c>F</c> in
+    /// <c>List&lt;Int&gt;?.F()</c>, or <paramref name="start"/> itself when no dot and name follow.
     /// </summary>
-    private static bool IsExtendedType(ReadOnlySpan<Token> tokens, int index)
-        => PastType(tokens, index, includesNested: false) is { } end
+    private static int LastOfDottedName(ReadOnlySpan<Token> tokens, int start)
+    {
+        var last = start;
+        while (PastType(tokens, last, includesNested: false) is { } end
             && end + 1 < tokens.Length
             && tokens[end].Kind is TokenKind.Dot or TokenKind.QuestionDot
-            && Parser.IsIdentifier(tokens[end + 1].Kind);
+            && Parser.IsIdentifier(tokens[end + 1].Kind))
+        {
+            last = end + 1;
+        }
+
+        return last;
+    }
+
+    /// <summary>
+    /// Gets whether the name at <paramref name="index"/> has parameters after it, or type parameters that are
+    /// no type arguments, as in <c>F&lt;T : Any&gt;</c>.
+    /// </summary>
+    private static bool HasParameters(ReadOnlySpan<Token> tokens, int index)
+        => PastType(tokens, index) is not { } end || end < tokens.Length && tokens[end].Kind == TokenKind.OpenParen;
 
     /// <summary>
     /// Finds the name that follows the type at <paramref name="type"/> on its line.
