@@ -223,15 +223,18 @@ internal sealed partial class Binder
     {
         var site = UseSite.Of(type, isStatic: false, scope);
         var owner = FindOwner(type, name, site);
-        if (owner.Type is DeclaredTypeSymbol)
-            return HasVisibleMember(type, name, site);
-
-        return FindMember(owner, name, site) switch
+        if (owner.Type is DeclaredTypeSymbol declared)
         {
-            { IsUsable: true, Member: null } => MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method))),
-            { IsUsable: true, Member.Kind: MetadataMemberKind.PropertyOrField, Declaring: var declaring } => declaring.FindValueMember(name) is { IsStatic: false },
-            _ => false,
-        };
+            // The methods of a type of the program include the static one that it inherits from 'Any'.
+            if (!declared.FindMethods(name).Any())
+                return HasVisibleMember(type, name, site);
+        }
+        else if (FindMember(owner, name, site) is { Member: { } member } found)
+        {
+            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField && found.Declaring.FindValueMember(name) is { IsStatic: false };
+        }
+
+        return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method)));
     }
 
     /// <summary>

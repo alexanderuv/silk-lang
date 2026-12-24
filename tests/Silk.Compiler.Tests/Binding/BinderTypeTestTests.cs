@@ -181,6 +181,8 @@ public sealed class BinderTypeTestTests
     [InlineData("x as System.IO.Stream.Length", "3:23", "System.IO.Stream", "Length")]
     [InlineData("x as Int.ToLong()", "3:10", "Int", "ToLong")]
     [InlineData("animal as Dog.ToString()", "3:15", "Dog", "ToString")]
+    [InlineData("shape as Shape.ToString()", "3:16", "Shape", "ToString")]
+    [InlineData("x as Point.X", "3:12", "Point", "X")]
     // One overload is static, another is not.
     [InlineData("x as String.Equals", "3:13", "String", "Equals")]
     public void MemberAfterTheTypeOfACast_SuggestsParentheses(string cast, string position, string type, string member)
@@ -193,6 +195,9 @@ public sealed class BinderTypeTestTests
     // A static member is none of the result.
     [InlineData("x as String.Empty", "Error SILK2014 3:6: The type 'String.Empty' could not be found")]
     [InlineData("x as Int.MaxValue", "Error SILK2014 3:6: The type 'Int.MaxValue' could not be found")]
+    [InlineData("animal as Dog.ReferenceEquals", "Error SILK2014 3:11: The type 'Dog.ReferenceEquals' could not be found")]
+    [InlineData("shape as Shape.ReferenceEquals", "Error SILK2014 3:10: The type 'Shape.ReferenceEquals' could not be found")]
+    [InlineData("x as Point.ReferenceEquals", "Error SILK2014 3:6: The type 'Point.ReferenceEquals' could not be found")]
     [InlineData("x as String.Join", "Error SILK2014 3:6: The type 'String.Join' could not be found")]
     [InlineData("x as System.DayOfWeek.Friday", "Error SILK2014 3:6: The type 'System.DayOfWeek.Friday' could not be found")]
     [InlineData("x as System.Math.PI", "Error SILK2014 3:6: The type 'System.Math.PI' could not be found")]
