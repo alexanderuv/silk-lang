@@ -34,8 +34,9 @@ internal sealed class BoundConstructor(
     /// <summary>
     /// Gets the call of the constructor of the base class, the only statement of the block: the one in the header for
     /// the primary constructor, and <c>super.init(...)</c> for an additional one, also where it is left out
-    /// (rule 4.7.2). It is <see langword="null"/> in a type that lists no base class, in a constructor that
-    /// <see cref="Delegates"/>, and after an error that has been reported.
+    /// (rule 4.7.2). It is <see langword="null"/> in a type that lists no base class, in a constructor that starts with
+    /// <c>self.init(...)</c>, and after an error that has been reported. One that <see cref="Delegates"/> has it only if
+    /// it starts with <c>super.init(...)</c> and has a <c>self.init(...)</c> somewhere else, which is an error.
     /// </summary>
     public BoundBlockStatement? BaseCall { get; } = baseCall;
 

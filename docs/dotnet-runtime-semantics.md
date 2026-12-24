@@ -1104,7 +1104,7 @@ class Person(let Name: String, var Age: Int) {
 
 A `private` property has the same shape with private accessors. A property without a backing field has no field. Accessors and methods of classes are called with `callvirt`, also on `self`, and with `call` on `super`. In a struct the shape is the same, and getters and setters that do not change the struct have `[IsReadOnly]`.
 
-A constructor of a class that does not start with `self.init(...)` stores the properties that it declares, calls a constructor of the base class, runs the property initializers and `init` blocks, and then its own body (spec rule 4.7.3). The stores before the call of the base constructor are verifiable, because the fields belong to the class itself. The call is the one in the header, `super.init(...)`, or, where that is left out, one of the constructor that needs no arguments. A class without a base class calls that of `System.Object`.
+A constructor of a class that does not start with `self.init(...)` stores the properties that it declares, calls a constructor of the base class, runs the property initializers and `init` blocks, and then its own body (spec rule 4.7.3). The stores before the call of the base constructor are verifiable, because the fields belong to the class itself. The call is the one in the header, `super.init(...)`, or, where that is left out, a call of the base constructor that needs no arguments. A class without a base class calls that of `System.Object`.
 
 ### local struct
 

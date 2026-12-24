@@ -74,6 +74,7 @@ public sealed class BinderBaseConstructorTests
     [InlineData("super?.init(1)", "SILK2230 6:12: 'super' must be followed by '.' and a member")]
     [InlineData("(super).init(1)", "SILK2230 6:13: 'super' must be followed by '.' and a member")]
     [InlineData("let a = super.init", "SILK2065 6:26: The type 'Base' has no member named 'init'")]
+    [InlineData("super.init(1) { 2 }", "SILK2015 6:26: A trailing lambda is not yet supported by the compiler")]
     [InlineData("super.init(Missing)", "SILK2001 6:23: The name 'Missing' does not exist in the current context")]
     public void WrongCall_IsReportedOnce(string call, string error)
         => AssertErrors($"{Base}class C : Base {{ let Own: Int = 1; func F(): Int = 1\n  init() {{ {call} }} }}{Main}", error);
@@ -104,15 +105,35 @@ public sealed class BinderBaseConstructorTests
     public void ArgumentsInTheHeader_AreReportedOnce(string declaration, string name)
         => AssertErrors(Base + declaration + Main, $"SILK2240 5:11: 'C' calls its base constructor with 'super.init(...)'; list '{name}' without parentheses");
 
-    [Fact]
-    public void BaseClassThatIsNotKnown_IsTheOnlyError()
-        => AssertErrors(
-            "class C : Missing { init() { super.init(1) }; init(x: Int) { }; func F() { super.init() } }" + Main,
-            "SILK2014 1:11: The type 'Missing' could not be found");
+    [Theory]
+    [InlineData("class C : Missing { init() { super.init(1) }; init(x: Int) { }; func F() { super.init() } }", "SILK2014 1:11: The type 'Missing' could not be found")]
+    [InlineData("struct S : Missing { init() { super.init(1) } }", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    public void BaseTypeThatIsNotKnown_IsTheOnlyError(string declaration, string error) => AssertErrors(declaration + Main, error);
 
+    /// <summary>
+    /// Code that the parser abandoned may have been the call, or the constructor that a call is for.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Base { init() { super.init(1 } }")]
+    [InlineData("open class B { init(x: Int { }; init(s: String) { } }\nclass C : B { init() { } }\nclass D : B { init() { super.init(1, 2) } }")]
+    public void AbandonedCode_IsReportedOnlyByTheParser(string declarations) => AssertOnlySyntaxErrors(Base + declarations + Main);
+
+    /// <summary>
+    /// The initializers run in every constructor whose own call of the base constructor ends (rule 4.7.3).
+    /// </summary>
     [Fact]
-    public void AbandonedCode_MayBeTheCall()
-        => AssertOnlySyntaxErrors($"{Base}class C : Base {{ init() {{ super.init(1 }} }}{Main}");
+    public void BaseCallThatNeverEnds_MakesOnlyItsOwnConstructorUnreachable()
+    {
+        const string Endless = "if k > 0 { while true { }; 1 } else { while true { }; 2 }";
+        var (_, diagnostics, text) = Analyze(
+            $"{Base}class C : Base {{ let P: Int; let Q: Int = 1\ninit(k: Int) {{ super.init({Endless}) }}\ninit(k: Int64) {{ super.init({Endless}); P = 1 }}\ninit() {{ super.init(1); P = 2 }} }}{Main}");
+
+        // In each argument the values after the loops, and then the rest of the body, if there is any.
+        Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
+        Assert.Equal(
+            [(6, "1"), (6, "2"), (7, "1"), (7, "2"), (7, "P = 1")],
+            diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start).Select(diagnostic => (text.GetLineAndColumn(diagnostic.Span.Start).Line, text.GetText(diagnostic.Span))));
+    }
 
     // ---- Members that run an override during construction ----
 
@@ -185,6 +206,32 @@ public sealed class BinderBaseConstructorTests
             "2:55 GetHashCode");
 
     /// <summary>
+    /// A subscript has no name of its own and is reported at its bracket. An indexer that is not virtual gives no warning.
+    /// </summary>
+    [Fact]
+    public void VirtualIndexerOfADotNetBaseClass_IsAWarning()
+        => AssertWarnings(
+            "open class C : System.Collections.ArrayList() {\ninit { self[0] = 1; (self)[1] = 2 } }\nopen class D : System.Collections.Specialized.NameValueCollection() {\ninit { self[\"a\"] = \"b\" } }" + Main,
+            "2:12 [",
+            "2:27 [");
+
+    [Fact]
+    public void IndexerBeforeTheObjectIsAssigned_IsOnlyAnError()
+        => AssertErrors(
+            "open class C : System.Collections.ArrayList() {\nlet A: Int\ninit { self[0] = 1; A = 1 } }" + Main,
+            "SILK2144 3:8: 'self' cannot be used until property 'A' is assigned");
+
+    [Theory]
+    [InlineData("open class C { open func Draw() { }; init(x: Int) { return; Draw() } }")]
+    [InlineData("open class C { open var P: Int; init() { while true { }; P = 1; P = 2 } }")]
+    public void UseThatNeverRuns_IsOnlyUnreachable(string declaration)
+        => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, Assert.Single(Analyze(declaration + Main).Diagnostics).Descriptor);
+
+    [Fact]
+    public void AssignmentOfAPropertyWhoseConstructorIsNotKnown_IsNoWarning()
+        => AssertOnlySyntaxErrors("open class C { open var P: Int; init( { }; init(x: Int) { P = 1; P = 2 } }" + Main);
+
+    /// <summary>
     /// A use of the object before every property is assigned is an error already (rule 4.6.3).
     /// </summary>
     [Fact]
@@ -206,7 +253,7 @@ public sealed class BinderBaseConstructorTests
         {
             var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
             var name = text.GetText(diagnostic.Span).TrimStart('$');
-            Assert.Equal($"Using '{name}' during construction runs a subclass's override before the subclass's own properties are assigned", diagnostic.Message);
+            Assert.Equal($"Using '{(name == "[" ? "subscript" : name)}' during construction runs a subclass's override before the subclass's own properties are assigned", diagnostic.Message);
             return $"{line}:{column} {name}";
         }));
     }

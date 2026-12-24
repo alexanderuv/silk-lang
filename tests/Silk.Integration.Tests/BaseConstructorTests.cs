@@ -134,6 +134,14 @@ public sealed class BaseConstructorTests
         "SILK2076 2:36: 'Awkward' is obsolete: Pass a number.",
         "SILK2002 4:15: The function 'Missing' does not exist");
 
+    [Fact]
+    public void VirtualIndexerOfADotNetBaseClass_IsAWarning() => AssertDiagnostics(
+        WithLibrary,
+        "open class A : Rows() { init { Print(self[1]); Print(self[1, 2]); self[2] += \"a\" } }\nclass B : Rows() { init { Print(self[1]) } }\nfunc Main() { Missing() }",
+        "SILK2245 1:42: Using 'subscript' during construction runs a subclass's override before the subclass's own properties are assigned",
+        "SILK2245 1:71: Using 'subscript' during construction runs a subclass's override before the subclass's own properties are assigned",
+        "SILK2002 3:15: The function 'Missing' does not exist");
+
     /// <summary>
     /// The override runs before the other properties of its class are assigned, but after those of its primary
     /// constructor are. The first assignment of a property runs no override.

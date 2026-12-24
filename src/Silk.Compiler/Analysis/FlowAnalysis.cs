@@ -545,23 +545,31 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // Whether a property that is not tracked is assigned, although it is one of the class with a backing
             // field, is not known because of an error that has been reported.
             AccessorSymbol { Property: { CanBeOverridden: true } property } when !IsUnknown(property) => property.Name,
-            // The name of an accessor is that of the property after 'get_' or 'set_'.
-            MetadataMethod { IsVirtual: true, IsFinal: false } method => method.IsSpecialName ? method.Name[4..] : method.Name,
+            MetadataMethod { IsVirtual: true, IsFinal: false } method => IsAccessorOfIndexer(method) ? MetadataIndexer.SilkName
+                // The name of any other accessor is that of the property after 'get_' or 'set_'.
+                : method.IsSpecialName ? method.Name[4..]
+                : method.Name,
             _ => null,
         };
 
         // A call that the program does not write, such as that of the setter that stores a changed copy of a struct
         // back, or of 'ToString' in a string template, names something else.
-        if (name is not null && FindMemberOfSelf(call.Syntax) is ({ } used, var span) && used == name && !_reportedUses.Contains(span) && _reportedOverridable.Add(span))
+        if (name is null || FindMemberOfSelf(call.Syntax) is not ({ } used, var span) || used != name)
+            return;
+        if (!_reportedUses.Contains(span) && !_reportedUses.Contains(NameOf(call.Syntax).Span) && _reportedOverridable.Add(span))
             Report(DiagnosticDescriptors.Binder.OverridableMemberInConstruction, span, name);
 
         bool IsUnknown(PropertySymbol property)
             => property.HasBackingField && property.DeclaringType == call.Receiver?.Type && !_tracked.Contains(property);
+
+        // The accessors of an indexer also take its arguments, and a setter takes the value.
+        static bool IsAccessorOfIndexer(MetadataMethod method)
+            => method.IsSpecialName && method.Parameters.Count > (method.ReturnType == TypeSymbol.Unit ? 1 : 0);
     }
 
     /// <summary>
     /// Finds the member that <paramref name="syntax"/> uses on <c>self</c>, which is where the member that it calls,
-    /// reads or assigns starts: <c>Item</c> in <c>self.Item.Count = 1</c>.
+    /// reads or assigns starts: <c>Item</c> in <c>self.Item.Count = 1</c>. A subscript has no name, and is found at its <c>[</c>.
     /// </summary>
     private static (string? Name, TextSpan Span) FindMemberOfSelf(SyntaxNode syntax) => syntax switch
     {
@@ -571,6 +579,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         ParenthesizedExpression parenthesized => FindMemberOfSelf(parenthesized.Expression),
         MemberAccessExpression member when IsSelf(member.Target) => (member.Name, member.MemberName.Span),
         MemberAccessExpression member => FindMemberOfSelf(member.Target),
+        IndexExpression subscript when IsSelf(subscript.Target) => (MetadataIndexer.SilkName, subscript.OpenBracket.Span),
+        IndexExpression subscript => FindMemberOfSelf(subscript.Target),
         IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
         _ => (null, syntax.Span),
     };
