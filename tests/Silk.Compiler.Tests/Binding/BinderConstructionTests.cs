@@ -210,6 +210,7 @@ public sealed class BinderConstructionTests
     [InlineData("init(s: String) { .init(1) }", 19)]
     [InlineData("init(s: String) { Print(s); .init(1) }", 29)]
     [InlineData("init(s: String) { if s == \"\" { .init(1) } else { .init(2) } }", 32, 50)]
+    [InlineData("init(s: String) { when s { \"a\" -> .init(1); else -> .init(2) } }", 35, 53)]
     public void DelegationWithoutSelf_IsAnError(string member, params int[] columns)
     {
         string[] errors = [.. columns.Select(static column => $"SILK2185 2:{column}: A constructor calls another one with 'self.init(...)'; write 'self' before the '.'")];

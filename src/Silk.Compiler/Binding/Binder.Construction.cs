@@ -133,10 +133,15 @@ internal sealed partial class Binder
         => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement that lacks only its <c>self</c>.
+    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement or the body of a <c>when</c>
+    /// entry that lacks only its <c>self</c>.
     /// </summary>
-    private static bool IsMeantAsDelegation(SyntaxNode syntax)
-        => IsDelegation(syntax) || syntax is ExpressionStatement { Expression: var expression } && IsDelegationWithoutSelf(expression);
+    private static bool IsMeantAsDelegation(SyntaxNode syntax) => syntax switch
+    {
+        ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
+        WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
+        _ => IsDelegation(syntax),
+    };
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> or a node in it is one that <paramref name="isMatch"/> accepts.
