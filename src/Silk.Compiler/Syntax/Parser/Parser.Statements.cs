@@ -66,9 +66,11 @@ internal sealed partial class Parser
     /// </summary>
     private void ParseStatementOf(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken, Token? unbracedOwner = null)
     {
-        var start = _position;
+        var (start, outer) = (_position, _body);
+        _body = _body with { Construct = start };
         _unbracedBodyError = null;
         statements.Add(ParseStatementOrRecover());
+        _body = outer;
         if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
             && !(unbracedOwner is { } owner && IsAfterUnbracedBody(owner)))
             SkipAfterStatement(statements, start);

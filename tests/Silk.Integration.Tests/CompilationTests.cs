@@ -1222,6 +1222,10 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 62:24: Expected '{{', got 'to'",
                 $"{Parser.ExpectedToken.Id} 64:10: Expected '{{', got '='",
                 $"{Binder.UndefinedBinaryOperator.Id} 65:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 66:21: Expected '{{', got 'to'",
+                $"{Binder.TypeMismatch.Id} 67:25: Cannot convert type 'Int' to 'String'",
+                $"{Parser.ExpectedToken.Id} 71:15: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 75:16: Expected '{{', got 'do'",
             ]
         },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },

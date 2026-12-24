@@ -26,6 +26,12 @@ internal sealed partial class Parser
     private string? _unbracedBodyError;
 
     /// <summary>
+    /// Whether the rest of a header's line that is being tried as its body (<see cref="ParseRestOfHeaderLine"/>) has
+    /// a body without braces on the next lines, as in <c>if a if b</c>.
+    /// </summary>
+    private bool _isHeaderLineLeft;
+
+    /// <summary>
     /// Parses the condition, or the expression that a loop iterates over, and the body of the statement that has
     /// <paramref name="owner"/>, its keyword. When text that is no body follows the expression, as in
     /// <c>if a = 1</c>, that text may be the rest of it, so it is unknown.
@@ -49,9 +55,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the body of the statement or clause that has <paramref name="owner"/>, its keyword. Without a
-    /// <c>{</c>, which is reported, it is the rest of the line, or the statement on the next one, with the lines
-    /// after it that are indented deeper than the line of <paramref name="owner"/>. When neither can be a body,
-    /// the statement is abandoned.
+    /// <c>{</c>, which is reported, it is the statement on the rest of the line, or else on the next one, with the
+    /// lines after it that are indented deeper than the line of <paramref name="owner"/> (<see cref="IsInLinesOfBody"/>).
+    /// Those lines are no part of it after a jump on the line of <paramref name="owner"/>, as in <c>if a return</c>,
+    /// because they would never run. When neither can be a body, the statement is abandoned.
     /// </summary>
     private Block ParseBody(Token owner)
     {
@@ -68,7 +75,7 @@ internal sealed partial class Parser
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
-        var isIndented = false;
+        int? indentation = null;
         var isOnNextLine = IsAtStartOfLine();
         if (isOnNextLine ? !IsAtBodyOnNextLine(owner) : !ParseRestOfHeaderLine(owner, error.Message, statements))
             throw error;
@@ -77,14 +84,20 @@ internal sealed partial class Parser
         // do that, so there it abandons the whole of it.
         if (_body.Kind != BodyKind.Members)
             _body = _body with { IsOnHeaderLine = false };
-        var mayGoOn = isOnNextLine || statements[^1] is not ExpressionStatement
+        var hasNoJump = isOnNextLine || statements[^1] is not ExpressionStatement
         {
             Expression: ReturnExpression or ThrowExpression or BreakExpression or ContinueExpression,
         };
-        TakeSemicolonOfBody(owner, isIndented, semicolons);
-        while (isOnNextLine || (mayGoOn && IsAtLineOfBody(owner, isIndented)))
+        TakeSemicolonOfBody(owner, indentation, semicolons);
+        while (isOnNextLine || (hasNoJump && IsAtLineOfBody(owner, indentation)))
         {
-            isIndented |= IsIndentedUnder(owner);
+            if (IsAtStartOfLine())
+            {
+                // Errors on the next lines are reported, so those lines are not read again as something else.
+                _isHeaderLineLeft |= outer.IsOnHeaderLine;
+                indentation ??= IndentationOf(Current);
+            }
+
             isOnNextLine = false;
             if (_body.Kind == BodyKind.Members)
                 statements.Add(ParseStatement());
@@ -92,20 +105,20 @@ internal sealed partial class Parser
                 ParseStatementOf(statements, broken, owner);
 
             // A '}' as deep as the lines belongs to one of their statements.
-            while (isIndented && Check(TokenKind.CloseBrace) && IsAtStartOfLine() && IsIndentedUnder(owner)
+            while (Check(TokenKind.CloseBrace) && IsAtStartOfLine() && IsIndentedUnder(owner)
                 && TakeCloseBraceOf(broken, statements, semicolons))
             {
             }
 
-            TakeSemicolonOfBody(owner, isIndented, semicolons);
+            TakeSemicolonOfBody(owner, indentation, semicolons);
         }
 
         AddBodies(broken, statements);
-        _body = outer;
+        _body = outer with { IsOnHeaderLine = outer.IsOnHeaderLine && !_isHeaderLineLeft };
         _unbracedBodyError = error.Message;
 
-        // The rest of the statement is cut off with the string that it is in, which is already reported.
-        if (Check(TokenKind.InterpolationEnd) && Current.Span.Length == 0)
+        // The '}' of an interpolation may be meant as that of this body, or the string that it is in is cut off here.
+        if (Check(TokenKind.InterpolationEnd))
             throw error;
 
         if (Check(TokenKind.CloseBrace) && IsExtraCloseBrace(IndentationOfOwner(_body)))
@@ -121,14 +134,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reports that the <c>{</c> of a body is due at the current token, unless one was already missing before it
-    /// on its line in the same statement, as in <c>if a if b Print(1)</c>.
+    /// Reports that the <c>{</c> of a body is due at the current token, unless that of another header on its line
+    /// was already missing in the same statement, as in <c>if a if b Print(1)</c>.
     /// </summary>
     /// <returns>The exception that abandons the statement.</returns>
     private AbandonedSyntaxException MissingBody()
     {
         var previous = _missingOpenBrace;
-        if (previous < _topLevelStart || previous >= _position || !IsSameLineAndStatement())
+        if (previous < _topLevelStart || previous >= _position || IsAtStartOfLine(previous - _position) || !IsSameLineAndStatement())
             return MissingToken(TokenKind.OpenBrace);
 
         MissOpenBrace(_position);
@@ -153,7 +166,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses the rest of the line of <paramref name="owner"/>, where its <c>{</c> is due, as its body. When it is no
     /// whole statement (<see cref="IsAtEndOfRestOfLine"/>), as the <c>then</c> of <c>if a then</c>, it is an error
-    /// statement with <paramref name="message"/>, if the body or the next clause follows on the next line.
+    /// statement with <paramref name="message"/>, if the body or the next clause follows on the next line. No line but
+    /// that of <paramref name="owner"/> is parsed twice, so that the time stays linear.
     /// </summary>
     /// <returns>Whether the statement goes on after it. If not, nothing was taken.</returns>
     private bool ParseRestOfHeaderLine(Token owner, string message, ImmutableArray<Statement>.Builder statements)
@@ -164,31 +178,45 @@ internal sealed partial class Parser
         if (_body.IsOnHeaderLine)
             return ParseStatementOnLine(isInOther: true);
 
-        var (body, nesting, errors, taken) = (_body, _nesting, _diagnostics.Count, _takenCloseBraces.Count);
+        var (body, nesting, errors, taken, wasLineLeft) = (_body, _nesting, _diagnostics.Count, _takenCloseBraces.Count, _isHeaderLineLeft);
         _body = _body with { IsOnHeaderLine = true };
+        _isHeaderLineLeft = false;
         try
         {
-            if (ParseStatementOnLine(isInOther: false))
+            // What follows on a later line is reported after the statement.
+            if (ParseStatementOnLine(isInOther: false) || _isHeaderLineLeft)
             {
                 _body = body;
                 return true;
             }
         }
-        catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
+        catch (AbandonedSyntaxException abandoned) when (!_isHeaderLineLeft && RecoversFrom(abandoned, RecoveryScope.Statement))
         {
+        }
+        finally
+        {
+            _isHeaderLineLeft = wasLineLeft;
         }
 
         // The errors in it may only come from the '{', so none of them is reported.
         _diagnostics.Truncate(errors);
-        (_position, _body, _nesting, _lastErrorStart) = (start, body, nesting, _tokens[start].Span.Start);
+        (_body, _nesting, _lastErrorStart) = (body, nesting, _tokens[start].Span.Start);
+        statements.Clear();
+        for (var offset = start + 1 - _position; offset < 0; offset++)
+        {
+            // It goes on in brackets or after an operator. All of it is skipped with the statement.
+            if (IsAtStartOfLine(offset))
+                return false;
+        }
+
+        _position = start;
         if (_takenCloseBraces.Count > taken)
             _takenCloseBraces.RemoveWhere(position => position >= start);
-        statements.Clear();
         return SkipRestOfHeaderLine(owner, message, statements);
 
         bool ParseStatementOnLine(bool isInOther)
         {
-            if (!CanStartStatement())
+            if (!CanStartStatement() || IsAtStrayWord(owner))
                 return false;
 
             statements.Add(ParseStatement());
@@ -197,21 +225,17 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token ends the statement from token <paramref name="start"/> on, on the line of
-    /// <paramref name="owner"/>, and that statement can be its body. A name alone on the rest of the line is none,
-    /// but a word such as <c>then</c>. Neither is a call with a trailing lambda, as in <c>if a then { }</c>,
-    /// after a header, because its <c>{</c> may be the one that is due. When the statement of <paramref name="owner"/>
-    /// <paramref name="isInOther"/> body on that line, the next clause may be of the other one.
+    /// Whether the statement from token <paramref name="start"/> up to the current token, on the line of
+    /// <paramref name="owner"/>, is the whole body of <paramref name="owner"/>. It is not when other text follows it
+    /// on the line. A call with a trailing lambda is no body after a condition, as in <c>if a Foo() { }</c>, because
+    /// its <c>{</c> may be the one that is due. When <paramref name="owner"/> <paramref name="isInOther"/> body on that
+    /// line, the clause that follows may be of the other one.
     /// </summary>
     private bool IsAtEndOfRestOfLine(Token owner, int start, bool isInOther)
     {
         var first = _tokens[start].Kind;
-        if (_position == start + 1 && IsIdentifier(first) && IsAtStartOfLine())
-            return false;
-
-        var hasHeader = owner.Kind is not (TokenKind.DoKeyword or TokenKind.TryKeyword or TokenKind.FinallyKeyword);
         var isPlainExpression = !IsHardKeyword(first) || first is TokenKind.SelfKeyword or TokenKind.SuperKeyword;
-        if (hasHeader && isPlainExpression && Peek(-1).Kind == TokenKind.CloseBrace)
+        if (HasHeader(owner) && isPlainExpression && Peek(-1).Kind == TokenKind.CloseBrace)
             return false;
 
         return Check(TokenKind.Semicolon)
@@ -223,6 +247,43 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// Whether the current token, where the body of <paramref name="owner"/> is due on its line, is a word that Silk does
+    /// not have there and starts no body: a name alone on the rest of the line, as in <c>if a then</c>, a name with
+    /// another operand after it, as in <c>if a and (b)</c> or <c>if a then -1</c>, or a <c>do</c> alone or before a
+    /// <c>{</c>, as in <c>while a do { }</c>.
+    /// </summary>
+    private bool IsAtStrayWord(Token owner)
+    {
+        if (Check(TokenKind.DoKeyword))
+            return owner.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.ForKeyword
+                && (IsAtStartOfLine(1) || Peek(1).Kind == TokenKind.OpenBrace);
+        if (!IsIdentifier(Current.Kind))
+            return false;
+
+        if (IsAtStartOfLine(1))
+        {
+            _position++;
+            var isAlone = !IsAtLineContinuation();
+            _position--;
+            return isAlone;
+        }
+
+        return HasHeader(owner) && !IsAttachedToPrevious(1) && Peek(1).Kind switch
+        {
+            TokenKind.OpenParen or TokenKind.OpenBracket => true,
+            TokenKind.Plus or TokenKind.Minus or TokenKind.Dot => IsAttachedToPrevious(2) && Peek(2).Kind != TokenKind.Equals,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Whether a condition or other text comes between <paramref name="owner"/> and its body. After an <c>else</c>, one
+    /// may be meant whose <c>if</c> is missing.
+    /// </summary>
+    private static bool HasHeader(Token owner)
+        => owner.Kind is not (TokenKind.DoKeyword or TokenKind.TryKeyword or TokenKind.FinallyKeyword);
+
+    /// <summary>
     /// Whether the current token, right after a statement on its line, can follow the body without braces of
     /// <paramref name="owner"/>: it is the next clause, or goes on with the brackets that the whole statement is in.
     /// </summary>
@@ -231,9 +292,9 @@ internal sealed partial class Parser
             || (Current.Kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.Comma && IsInBracketsOfStatement);
 
     /// <summary>
-    /// Whether brackets are open here that a statement or member around the current token opened.
+    /// Whether brackets are open here that the statement or member around the current token opened.
     /// </summary>
-    private bool IsInBracketsOfStatement => BracketDepth > BracketDepthAt(_body.First);
+    private bool IsInBracketsOfStatement => BracketDepth > BracketDepthAt(_body.Construct);
 
     /// <summary>
     /// Skips the rest of the line of <paramref name="owner"/> as an error statement, when it has no braces and the
@@ -254,7 +315,7 @@ internal sealed partial class Parser
             && Current.Kind is not (TokenKind.OpenBrace or TokenKind.Semicolon or TokenKind.InterpolationStart));
 
         if (IsAtStartOfLine() && BracketDepth == BracketDepthAt(start)
-            && (IsAtNextClause(owner) || IsAtLineOfBody(owner, isIndented: false)))
+            && (IsAtNextClause(owner) || IsAtLineOfBody(owner, indentation: null)))
         {
             statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null));
             return true;
@@ -268,13 +329,13 @@ internal sealed partial class Parser
     /// Takes the <c>;</c> at the current token into the body without braces of <paramref name="owner"/>, when the
     /// statement goes on after it, as in <c>if a Print(1); else Print(2)</c>.
     /// </summary>
-    private void TakeSemicolonOfBody(Token owner, bool isIndented, ImmutableArray<Token>.Builder semicolons)
+    private void TakeSemicolonOfBody(Token owner, int? indentation, ImmutableArray<Token>.Builder semicolons)
     {
         if (!Check(TokenKind.Semicolon))
             return;
 
         var semicolon = Advance();
-        if (IsAtNextClause(owner) || IsAtLineOfBody(owner, isIndented))
+        if (IsAtNextClause(owner) || IsAtLineOfBody(owner, indentation))
             semicolons.Add(semicolon);
         else
             _position--;
@@ -314,34 +375,57 @@ internal sealed partial class Parser
     /// body. A declaration does so only when it is indented deeper: as the only statement of a body, it is of no use.
     /// </summary>
     private bool IsAtBodyOnNextLine(Token owner)
-        => IsAtLineOfBody(owner, isIndented: false)
+        => IsAtLineOfBody(owner, indentation: null)
             || (_body.Kind != BodyKind.Members
                 && CanStartStatement()
                 && !IsAtDeclarationStart()
-                && !IsAtDeclarationWithoutKeyword()
                 && !IsAtNextClause(owner)
                 && !IsAtNextEntry());
 
     /// <summary>
-    /// Whether the current token starts another statement of the body without braces of <paramref name="owner"/>: it is
-    /// on a line that is indented deeper than that of <paramref name="owner"/>, at the start or, if the body
-    /// <paramref name="isIndented"/> so, after a <c>;</c>. In brackets, nothing else can be on such a line, so any
-    /// indentation will do, unless the line may be of another body without braces around this one. A <c>{</c> there
-    /// may be the one that is due. Among the members of a type, neither an accessor nor a declaration other than a
-    /// <c>let</c> or <c>var</c> does so.
+    /// Whether the current token starts another statement of the body without braces of <paramref name="owner"/>, on a
+    /// new line or after a <c>;</c> (<see cref="IsInLinesOfBody"/>). A <c>{</c> may be the one that is due. Among the
+    /// members of a type, no declaration does so, except a <c>let</c> or <c>var</c>.
     /// </summary>
-    private bool IsAtLineOfBody(Token owner, bool isIndented)
-        => (IsAtStartOfLine()
-                ? IsIndentedUnder(owner)
-                    || (IsInBracketsOfStatement && _body.UnbracedDepth == _body.OuterUnbracedDepth + 1 && !IsAtDeclarationStart())
-                : isIndented && Peek(-1).Kind == TokenKind.Semicolon)
+    /// <param name="owner">The keyword that the body belongs to.</param>
+    /// <param name="indentation">The indentation of the first line of the body, if it has one.</param>
+    private bool IsAtLineOfBody(Token owner, int? indentation)
+        => IsInLinesOfBody(owner, indentation)
             && CanStartStatement()
             && !Check(TokenKind.OpenBrace)
             && !(_body.Kind == BodyKind.Members
                 && Current.Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)
-                && (IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword() || IsAtAccessor()))
+                && IsAtDeclarationStart())
             && !IsAtNextClause(owner)
             && !IsAtNextEntry();
+
+    /// <summary>
+    /// Whether a statement at the current token is in the body without braces of <paramref name="owner"/>:
+    /// <list type="bullet">
+    /// <item>on a line that is indented deeper than that of <paramref name="owner"/>, also after a <c>;</c></item>
+    /// <item>in the body of a <c>do</c> up to its <c>while</c>, after a <c>;</c> or on lines that are not indented</item>
+    /// <item>
+    /// where nothing else can be, in brackets, in an entry of a <c>when</c>, or after a <c>;</c> on the line of a member.
+    /// It is in the outermost body without braces there.
+    /// </item>
+    /// </list>
+    /// </summary>
+    private bool IsInLinesOfBody(Token owner, int? indentation)
+    {
+        var isDo = owner.Kind == TokenKind.DoKeyword;
+        var isOutermost = _body.UnbracedDepth == _body.OuterUnbracedDepth + 1;
+        var isAlone = isOutermost && (IsInBracketsOfStatement || _body.Kind == BodyKind.WhenEntries);
+        if (IsAtStartOfLine())
+            return IsIndentedUnder(owner)
+                || (isDo && indentation <= IndentationOf(owner))
+                || (isAlone && !IsAtDeclarationStart());
+
+        return Peek(-1).Kind == TokenKind.Semicolon
+            && (indentation > IndentationOf(owner)
+                || isDo
+                || isAlone
+                || (isOutermost && _body.Kind == BodyKind.Members && !IsAtDeclarationStart()));
+    }
 
     /// <summary>
     /// Whether the current token starts the next entry of the <c>when</c> whose entry is being parsed.
@@ -349,10 +433,7 @@ internal sealed partial class Parser
     private bool IsAtNextEntry()
         => _entryBodyDepth is { } depth && depth == BracketDepth && !IsAtDeclarationStart() && LeadsToArrow(_position);
 
-    /// <summary>
-    /// Whether the current token can start a statement. A member after a missing <c>}</c> is none.
-    /// </summary>
-    private bool CanStartStatement() => (CanStartExpression() || IsAtDeclarationStart()) && !IsAtMemberAfterMissingCloseBrace();
+    private bool CanStartStatement() => CanStartExpression() || IsAtDeclarationStart();
 
     private bool IsIndentedUnder(Token owner) => IndentationOf(Current) > IndentationOf(owner);
 }

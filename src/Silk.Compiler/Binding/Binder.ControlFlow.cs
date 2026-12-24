@@ -454,7 +454,7 @@ internal sealed partial class Binder
         // The parser already reported a broken iterable. The variable is still known in the body.
         var range = iterable as RangeExpression;
         var (lower, upper, elementType) = range is null
-            ? (new BoundErrorExpression(iterable), new BoundErrorExpression(iterable), BindBrokenElementType())
+            ? (BindExpression(iterable, context), BindExpression(iterable, context), BindBrokenElementType())
             : BindRangeBounds(range, syntax.VariableType, context);
 
         // The loop variable is scoped to the loop, outside the body's own scope, so

@@ -505,6 +505,7 @@ internal sealed partial class Parser
         while (!IsAtBodyEnd)
         {
             var start = _position;
+            _body = _body with { Construct = start };
             var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
                 ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember, keyword.Kind)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);

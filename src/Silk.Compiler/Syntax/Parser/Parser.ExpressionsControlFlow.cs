@@ -58,6 +58,7 @@ internal sealed partial class Parser
         while (!IsAtBodyEnd)
         {
             var previous = EnterNested("expression");
+            _body = _body with { Construct = _position };
             entries.Add(ParseWhenEntry());
             _nesting = _nesting with { Deepest = Math.Max(previous.Deepest, _nesting.Deepest) };
 

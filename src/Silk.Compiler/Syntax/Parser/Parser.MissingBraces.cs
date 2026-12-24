@@ -36,6 +36,7 @@ internal sealed partial class Parser
     /// one. The declarations of the file have none.
     /// </param>
     /// <param name="First">The position of the first token in it.</param>
+    /// <param name="Construct">The start of the statement, member, declaration or entry in it that is being parsed.</param>
     /// <param name="IsOnHeaderLine">
     /// Whether the rest of the line of a header without its <c>{</c> is being tried as its body
     /// (<see cref="ParseRestOfHeaderLine"/>).
@@ -43,13 +44,13 @@ internal sealed partial class Parser
     /// <param name="UnbracedDepth">How many bodies without braces (<see cref="ParseBody"/>) are around the current token.</param>
     /// <param name="OuterUnbracedDepth">How many of those are around this body.</param>
     private readonly record struct EnclosingBody(
-        BodyKind Kind, Token? Owner, int First, bool IsOnHeaderLine = false, int UnbracedDepth = 0, int OuterUnbracedDepth = 0)
+        BodyKind Kind, Token? Owner, int First, int Construct, bool IsOnHeaderLine = false, int UnbracedDepth = 0, int OuterUnbracedDepth = 0)
     {
         /// <summary>
         /// Gets the body of <paramref name="owner"/> that starts at token <paramref name="first"/> in this one.
         /// </summary>
         public EnclosingBody Enter(BodyKind kind, Token owner, int first)
-            => new(kind, owner, first, UnbracedDepth: UnbracedDepth, OuterUnbracedDepth: UnbracedDepth);
+            => new(kind, owner, first, first, UnbracedDepth: UnbracedDepth, OuterUnbracedDepth: UnbracedDepth);
     }
 
     /// <summary>
