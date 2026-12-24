@@ -228,6 +228,13 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let X Int get() = 5")]
     [InlineData("let X a shl 4")]
     [InlineData("let X Int shl 4")]
+    [InlineData("let X a.b shl 4")]
+    [InlineData("let X Int? shl 4")]
+    [InlineData("var X Int[] shl")]
+    [InlineData("let X List<Int> shl")]
+    // A word and a modifier after a keyword do not end it.
+    [InlineData("let static readonly private Int X = 5")]
+    [InlineData("var static volatile internal Int X = 5")]
     public void UseOfAVariableWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
     {
         foreach (var keyword in new[] { "class", "struct" })
@@ -270,6 +277,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func static F System.Int32 { return 1 }")]
     [InlineData("func let static Int F() { return 1 }")]
     [InlineData("func F Int throws { return 1 }")]
+    [InlineData("func F Int? throws { return 1 }")]
+    [InlineData("func F System.Random throws { return 1 }")]
     public void UseOfAFunctionWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
     {
         foreach (var keyword in new[] { "class", "struct" })
@@ -394,6 +403,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public static Config Config = Config(1)")]
     [InlineData("public static Config? Config = Config(1)")]
     [InlineData("let static Config Config = Config(1)")]
+    [InlineData("let static Config[] Config = Config(1)")]
+    [InlineData("let Config Config shl 4")]
+    [InlineData("let Config Int shl 4")]
     public void VariableNamedLikeAType_StillDeclaresItsName(string declaration)
         => AssertOnlySyntaxErrors($"class Config(let N: Int)\n{declaration}\nclass A {{\n{declaration}\n}}\nfunc Main() {{ Print(Config.Nope); Print(A().Config) }}");
 
@@ -409,6 +421,34 @@ public sealed class BinderErrorSyntaxTests
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
 
         Assert.Contains(DiagnosticDescriptors.Binder.UnknownMember, diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+    }
+
+    [Theory]
+    [InlineData("let W: Int static private Int T = 2")]
+    [InlineData("var W: Int static private Int T = 2")]
+    public void TextThatStartsWithAWordAfterAProperty_AbandonsIt(string declaration)
+        => AssertOnlySyntaxErrors($"class A {{\n{declaration}\n}}\nfunc Main() {{ Print(A().W) }}");
+
+    [Fact]
+    public void TextThatStartsWithAWordAfterATypeHeader_AbandonsTheType()
+        => AssertOnlySyntaxErrors("class C\nclass B extends private C\nfunc Main() { B(1) }");
+
+    [Theory]
+    [InlineData("public X by Make(1)")]
+    [InlineData("public Int X by Make(1)")]
+    [InlineData("public static Int X by Make(1)")]
+    [InlineData("let static Int X by Make(1)")]
+    public void FunctionThatABrokenPropertyDelegatesTo_IsStillChecked(string declaration)
+    {
+        const string Make = "func Make(n: Int): Int = n";
+        foreach (var source in new[]
+        {
+            $"{Make}\n{declaration}\nfunc Main() {{ Print(Make(\"a\")); Print(X) }}",
+            $"{Make}\nclass A {{\n{declaration}\nfunc F() {{ Print(Make(\"a\")); Print(X) }}\n}}\nfunc Main() {{ }}",
+        })
+        {
+            Assert.Same(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+        }
     }
 
     [Theory]

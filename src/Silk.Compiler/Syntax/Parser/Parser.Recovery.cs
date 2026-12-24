@@ -472,10 +472,13 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether <paramref name="skipped"/>, the tokens of an error in <paramref name="scope"/>, start no
-    /// declaration. An <c>init</c> or a <c>subscript</c> starts one only in a type.
+    /// declaration on the line of other code. An <c>init</c> or a <c>subscript</c> starts one only in a type. A
+    /// name before the modifiers starts none there, because it more likely belongs to the code before it, as the
+    /// <c>readonly</c> in <c>let static readonly private Int X</c>.
     /// </summary>
     private static bool StartsNoDeclaration(ImmutableArray<Token> skipped, RecoveryScope scope)
-        => AbandonedDeclaration.From(skipped) is not { Keyword: var keyword }
+        => skipped[0].Kind is TokenKind.Identifier or TokenKind.ByKeyword or TokenKind.FieldKeyword or TokenKind.ItKeyword
+            || AbandonedDeclaration.From(skipped) is not { Keyword: var keyword }
             || (scope != RecoveryScope.TypeMember && keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword);
 
     /// <summary>

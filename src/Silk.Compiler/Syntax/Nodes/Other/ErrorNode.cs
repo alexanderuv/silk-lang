@@ -13,6 +13,9 @@ internal sealed class ErrorNode(
     ImmutableArray<Token> skippedTokens,
     bool isAfterVar = false) : SyntaxNode
 {
+    // Read only once, because each creation of a type asks it of all broken members of the type.
+    private readonly TokenKind? _declarationKeyword = AbandonedDeclaration.From(skippedTokens)?.Keyword;
+
     public override TextSpan Span { get; } = span;
     public string Message { get; } = message;
 
@@ -76,7 +79,7 @@ internal sealed class ErrorNode(
     /// </summary>
     public bool MayDeclare(TokenKind keyword)
     {
-        if (Declaration?.Keyword == keyword)
+        if (_declarationKeyword == keyword)
             return true;
 
         var depth = 0;

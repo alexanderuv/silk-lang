@@ -1606,7 +1606,7 @@ public sealed class ParserErrorRecoveryTests
 
             var nodes = nodesOf(unit);
             Assert.IsType<FunctionDeclaration>(nodes[^1]);
-            return nodes[..^1].Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Names[^1].Value);
+            return nodes[..^1].Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Names[^1].Token.Value);
         }
     }
 
@@ -1642,8 +1642,9 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("a;")]
     public void ManyNamesInARow_TakeLinearTime(string names)
     {
-        // The first line is broken, so that all the others are skipped.
-        var source = "private static Int F )\n" + string.Concat(Enumerable.Repeat(names, 40_000)) + "\nfunc F() { }";
+        // The first line is broken, so that all the others are skipped. If each looked through all those after
+        // it, they would take a minute.
+        var source = "private static Int F )\n" + string.Concat(Enumerable.Repeat(names, 100_000)) + "\nfunc F() { }";
         var time = System.Diagnostics.Stopwatch.StartNew();
 
         var unit = Parse(source);

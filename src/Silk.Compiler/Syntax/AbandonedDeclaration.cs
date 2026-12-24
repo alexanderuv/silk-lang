@@ -14,21 +14,30 @@ namespace Silk.Compiler.Syntax;
 /// as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Names">
-/// The names that may be the declared one, in their order, or none when there is no name where it is due.
-/// A variable or function has several when names follow each other on its line, as in <c>let Int Count</c> or
-/// <c>public static Int Count</c>. The declared one is probably the last, but it is the first in
-/// <c>let Count Int</c>, and the others are types or words that Silk does not have
-/// (<see cref="NamesUnless"/>). One that can only be a type, as in <c>let static Int? Count</c>, is not here, and
-/// neither is any name before it. An extension function, as in <c>func String.F()</c>, has none, because its
-/// name alone means nothing.
+/// The name where the declared one is due, or none when there is none. A variable or function has several when
+/// names follow each other on its line, as in <c>let Int Count</c> or <c>public static Int Count</c>. The
+/// declared one is probably the last, but it is the first in <c>let Count Int</c>, and the others are types or
+/// words that Silk does not have (<see cref="NamesUnless"/>). An extension function, as in
+/// <c>func String.F()</c>, has none, because its name alone means nothing.
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
 /// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
 /// <c>var</c>, which one is right is not known.
 /// </param>
-internal readonly record struct AbandonedDeclaration(TokenKind Keyword, ImmutableArray<Token> Names, bool IsAssignable)
+internal readonly record struct AbandonedDeclaration(
+    TokenKind Keyword, ImmutableArray<AbandonedDeclaration.RowName> Names, bool IsAssignable)
 {
+    /// <summary>
+    /// A name in the row of names where the declared one is due.
+    /// </summary>
+    /// <param name="Token">The name.</param>
+    /// <param name="IsOnlyType">
+    /// Whether it can only be a type, because a <c>?</c>, <c>[]</c>, type arguments or a dot follows it and
+    /// then another name, as in <c>let Int? Count</c>.
+    /// </param>
+    public readonly record struct RowName(Token Token, bool IsOnlyType);
+
     /// <summary>
     /// Reads the declaration that <paramref name="tokens"/> start, or returns
     /// <see langword="null"/> when they start none.
@@ -42,13 +51,13 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
             return new AbandonedDeclaration(tokens[i].Kind, [], IsAssignable: true);
         if (!Parser.IsDeclarationKeyword(tokens[i].Kind))
         {
-            if (RowWithoutKeyword(tokens.AsSpan(), 0) is not { } names)
+            if (RowWithoutKeyword(tokens.AsSpan(), 0) is not { } rowWithoutKeyword)
                 return null;
 
-            var isFunction = IsFunctionName(tokens.AsSpan(), names[^1]);
-            RemoveTypes(tokens.AsSpan(), names, mayHaveTypeParameters: false);
             return new AbandonedDeclaration(
-                isFunction ? TokenKind.FuncKeyword : TokenKind.VarKeyword, [.. names.Select(name => tokens[name])], IsAssignable: true);
+                IsFunctionName(tokens.AsSpan(), rowWithoutKeyword[^1]) ? TokenKind.FuncKeyword : TokenKind.VarKeyword,
+                NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false),
+                IsAssignable: true);
         }
 
         // Its name may come after other keywords, as in 'let var X'. Without one, a keyword where the
@@ -77,21 +86,20 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
                 keyword--;
         }
 
+        var mayHaveTypeParameters = false;
         switch (tokens[keyword].Kind)
         {
             case TokenKind.LetKeyword or TokenKind.VarKeyword:
                 if (row.FindIndex(1, index => StartsDelegation(tokens.AsSpan(), index)) is var by and > 0)
                     row.RemoveRange(by, row.Count - by);
-                RemoveTypes(tokens.AsSpan(), row, mayHaveTypeParameters: false);
                 break;
 
             case TokenKind.FuncKeyword:
-                var last = row[^1];
-                RemoveTypes(tokens.AsSpan(), row, mayHaveTypeParameters: !IsFunctionName(tokens.AsSpan(), last));
-
                 // An extension function declares no name: the one before the dot is the type it extends, also
                 // after a type, as in 'func Int String.F()'. But in 'func F System.Int32 { }', where no
                 // parameters follow, that is the return type of F.
+                var last = row[^1];
+                mayHaveTypeParameters = !IsFunctionName(tokens.AsSpan(), last);
                 if (LastOfDottedName(tokens.AsSpan(), last) is var member && member != last)
                 {
                     row.RemoveAt(row.Count - 1);
@@ -111,10 +119,11 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
                 break;
         }
 
+        var names = NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters);
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
             || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
-            || !HasValue(tokens, row[0]);
-        return new AbandonedDeclaration(tokens[keyword].Kind, [.. row.Select(name => tokens[name])], isAssignable);
+            || !HasValue(tokens, row[names.TakeWhile(static name => name.IsOnlyType).Count()]);
+        return new AbandonedDeclaration(tokens[keyword].Kind, names, isAssignable);
     }
 
     /// <summary>
@@ -153,7 +162,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
     /// <summary>
     /// Gets the indexes of the names in a row that start with the one at <paramref name="start"/>: those that
     /// follow each other on its line, with nothing but modifiers and the rest of a type, such as <c>?</c> or
-    /// type arguments, between them. A <c>by</c> after the second one is the last, because a name after it is
+    /// type arguments, between them. A <c>by</c> after the first one is the last, because a name after it is
     /// more likely what a property delegates to, as in <c>public Int X by lazy</c>.
     /// </summary>
     private static List<int> Row(ReadOnlySpan<Token> tokens, int start)
@@ -169,7 +178,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
             end++;
 
         var line = tokens[..end];
-        while ((tokens[row[^1]].Kind != TokenKind.ByKeyword || row.Count < 3)
+        while ((tokens[row[^1]].Kind != TokenKind.ByKeyword || row.Count == 1)
             && PastType(line, row[^1]) is { } next
             && PastModifiers(line, next, includesInfix: false) is var name
             && name < end && Parser.IsIdentifier(line[name].Kind))
@@ -179,22 +188,26 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
     }
 
     /// <summary>
-    /// Removes the names from <paramref name="row"/> (<see cref="Row"/>) that can only be types, because a
-    /// <c>?</c>, <c>[]</c>, type arguments or a dot follows them, and all names before them. The last name stays.
-    /// With <paramref name="mayHaveTypeParameters"/>, a <c>&lt;</c> after a name shows nothing: the <c>&lt;T&gt;</c>
-    /// in <c>func F&lt;T&gt; Int = 1</c> may be the type parameters of <c>F</c>, whose <c>()</c> is missing.
+    /// Gets the names at the indexes in <paramref name="row"/> (<see cref="Row"/>), and which of them can only be
+    /// types. The last one may always be the declared name. With <paramref name="mayHaveTypeParameters"/>, a
+    /// <c>&lt;</c> after a name shows nothing: the <c>&lt;T&gt;</c> in <c>func F&lt;T&gt; Int = 1</c> may be the
+    /// type parameters of <c>F</c>, whose <c>()</c> is missing.
     /// </summary>
-    private static void RemoveTypes(ReadOnlySpan<Token> tokens, List<int> row, bool mayHaveTypeParameters)
+    private static ImmutableArray<RowName> NamesOf(ReadOnlySpan<Token> tokens, List<int> row, bool mayHaveTypeParameters)
     {
-        for (var i = row.Count - 2; i >= 0; i--)
+        var names = ImmutableArray.CreateBuilder<RowName>(row.Count);
+        for (var i = 0; i < row.Count; i++)
         {
-            if (tokens[row[i] + 1].Kind is TokenKind.Question or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.Dot
-                || (tokens[row[i] + 1].Kind == TokenKind.LessThan && !mayHaveTypeParameters))
+            var isOnlyType = i + 1 < row.Count && tokens[row[i] + 1].Kind switch
             {
-                row.RemoveRange(0, i + 1);
-                return;
-            }
+                TokenKind.Question or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.Dot => true,
+                TokenKind.LessThan => !mayHaveTypeParameters,
+                _ => false,
+            };
+            names.Add(new RowName(tokens[row[i]], isOnlyType));
         }
+
+        return names.MoveToImmutable();
     }
 
     /// <summary>
@@ -359,36 +372,29 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Immutabl
     /// Gets the first of <see cref="Names"/>, which is the only one in a declaration of a type, or
     /// <see langword="null"/> when there is none.
     /// </summary>
-    public Token? Name => Names is [var name, ..] ? name : null;
+    public Token? Name => Names is [var name, ..] ? name.Token : null;
 
     /// <summary>
-    /// Gets the names that the declaration may declare, each once: all <see cref="Names"/> but those that are types,
-    /// as <paramref name="isType"/> says. When the last two are both types, as in <c>public static Config Config</c>,
-    /// either may be the declared one, and so is a type that is the only name.
+    /// Gets the names that the declaration may declare, each once: all <see cref="Names"/> but those that are
+    /// types, as <paramref name="isType"/> says. Of two types next to each other, as in
+    /// <c>public static Config Config</c>, either may be the declared name, and so is a type that is the only name.
     /// </summary>
     public IEnumerable<string> NamesUnless(Func<string, bool> isType)
     {
+        bool[] areTypes = [.. Names.Select(name => name.IsOnlyType || name.Token.Value is string text && isType(text))];
         List<string> names = [];
-        var (areBothTypes, isPreviousType) = (false, true);
-        foreach (var token in Names)
+        for (var i = 0; i < areTypes.Length; i++)
         {
-            if (token.Value is not string name)
-                continue;
-
-            var isTypeName = isType(name);
-            areBothTypes = isTypeName && isPreviousType;
-            isPreviousType = isTypeName;
-            if (!isTypeName)
+            var isNextToType = i > 0 && areTypes[i - 1] || i + 1 < areTypes.Length && areTypes[i + 1];
+            if (!Names[i].IsOnlyType && Names[i].Token.Value is string name && (!areTypes[i] || isNextToType || areTypes.Length == 1))
                 names.Add(name);
         }
 
-        if (areBothTypes)
-            names.AddRange(Names.TakeLast(2).Select(static token => token.Value).OfType<string>());
         return names.Distinct();
     }
 
     /// <summary>
     /// Gets whether the declaration may declare <paramref name="name"/>.
     /// </summary>
-    public bool MayDeclare(string name) => Names.Any(token => name.Equals(token.Value));
+    public bool MayDeclare(string name) => Names.Any(candidate => !candidate.IsOnlyType && name.Equals(candidate.Token.Value));
 }
