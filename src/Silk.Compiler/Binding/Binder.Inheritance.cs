@@ -502,7 +502,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a class around <paramref name="scope"/> extends <paramref name="declaring"/>, so that the
     /// code there can use its <c>protected</c> members through <paramref name="type"/> (rule 4.5.6). A value must
-    /// be one of that class; a member that is used through a type, which <paramref name="isStatic"/> says, has none.
+    /// be one of that class, as <c>super</c> is; a member that is used through a type, which <paramref name="isStatic"/> says, has none.
     /// </summary>
     private bool IsInSubclass(TypeSymbol declaring, NamedType type, bool isStatic, Scope scope)
     {
@@ -511,7 +511,7 @@ internal sealed partial class Binder
             if (current is TypeScope { Type: ClassSymbol around }
                 && around != declaring
                 && _core.IsSubtype(around, declaring)
-                && (isStatic || _core.IsSubtype(type.Type, around)))
+                && (isStatic || type.IsSuper || _core.IsSubtype(type.Type, around)))
             {
                 return true;
             }

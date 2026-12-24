@@ -14,7 +14,7 @@ internal sealed class ErrorNode(
     bool isAfterVar = false) : SyntaxNode
 {
     // Read only once, because each creation of a type asks it of all broken members of the type.
-    private readonly (TokenKind Keyword, string? LastName)? _declared = AbandonedDeclaration.From(skippedTokens) is { } declaration
+    private readonly (TokenKind Keyword, string? LastName)? _declared = AbandonedDeclaration.FromErrorNode(skippedTokens) is { } declaration
         ? (declaration.Keyword, declaration.Names is [.., var last] ? last.Token.Value as string : null)
         : null;
 
@@ -36,7 +36,7 @@ internal sealed class ErrorNode(
     /// Gets the declaration the abandoned construct started, if it started one. After a <c>var</c>, an
     /// assignment to it may be right, whatever its own keyword is.
     /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens) is { } declaration
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens) is { } declaration
         ? declaration with { IsAssignable = declaration.IsAssignable || IsAfterVar }
         : null;
 

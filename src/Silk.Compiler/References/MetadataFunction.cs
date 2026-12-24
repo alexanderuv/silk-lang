@@ -60,7 +60,7 @@ internal abstract class MetadataFunction(
     /// Gets the override whose parameter names and defaults this member has, or
     /// <see langword="null"/> if they are its own.
     /// </summary>
-    protected MetadataFunction? NamedBy { get; init; }
+    public MetadataFunction? NamedBy { get; protected init; }
 
     /// <summary>
     /// Gets the name of the member with <paramref name="typeName"/> for the declaring type.

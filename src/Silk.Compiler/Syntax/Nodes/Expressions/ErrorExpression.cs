@@ -7,7 +7,7 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an abandoned statement, or the rest of a line skipped after a statement,
 /// as the expression of an expression statement; or an expression parsed on its own that
-/// failed.
+/// failed. It also stands for a member after a missing <c>}</c>, which is read as a statement.
 /// </summary>
 internal sealed class ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens) : Expression
 {

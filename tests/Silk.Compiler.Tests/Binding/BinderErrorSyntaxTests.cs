@@ -582,6 +582,63 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint({use})\n}}");
     }
 
+    // ---- A declaration after a stray token ----
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData("[")]
+    [InlineData("?[")]
+    [InlineData(".")]
+    [InlineData("?.")]
+    [InlineData(")")]
+    [InlineData("@")]
+    [InlineData("((")]
+    [InlineData("( .")]
+    [InlineData("5 [")]
+    [InlineData("(\n")]
+    public void DeclarationAfterAStrayToken_IsBound(string stray)
+    {
+        // Its uses report nothing, and its own errors are still reported.
+        AssertOnlyTypeMismatch(
+            $"class A {{\n{stray} private func F(): Int {{ return X }}\n{stray} var X: Int = 0\nfunc G(): String = F()\n}}\nfunc Main() {{ Print(A().X) }}");
+        AssertOnlyTypeMismatch($"{stray} class B {{ }}\n{stray} func Main() {{ Print(X); Print(B()) }}\n{stray} let X: Int = \"a\"");
+
+        static void AssertOnlyTypeMismatch(string source)
+            => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("(var X: Int = 0)", "X")]
+    [InlineData("[private var X: Int = 0]", "X")]
+    [InlineData("((let X: Int, let Y: Int))", "X")]
+    [InlineData("(func F(): Int = 1)", "F()")]
+    [InlineData("(func F(): Int { return 1 })", "F()")]
+    public void UseOfADeclarationInBrackets_AddsNoDiagnostic(string declaration, string use)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{declaration}\nfunc G() {{ Print(self.{use}); Print({use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print({use}) }}");
+    }
+
+    [Theory]
+    [InlineData("( class B { }")]
+    [InlineData(". class B { }")]
+    [InlineData("(class B { })")]
+    public void UseOfATypeAfterAStrayTokenOrInBrackets_AddsNoDiagnostic(string type)
+        => AssertOnlySyntaxErrors($"{type}\nfunc F(b: B) {{ Print(b) }}\nfunc Main() {{ F(B()) }}");
+
+    [Fact]
+    public void ConstructorAfterAStrayOpenBracket_IsBound()
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.TypeMismatch,
+            Assert.Single(AnalyzeWithSyntaxErrors("class A {\nlet N: Int\n( init(n: Int) { N = \"a\" }\n}\nfunc Main() { Print(A(1).N) }").Diagnostics).Descriptor);
+
+    [Theory]
+    [InlineData("( init(n: Int) { N = n }")]
+    [InlineData(". init(n: Int) { N = n }")]
+    [InlineData("(init(n: Int) { N = n })")]
+    public void ConstructorAfterAStrayTokenOrInBrackets_MayBeCalled(string constructor)
+        => AssertOnlySyntaxErrors($"class A {{\nlet N: Int\n{constructor}\n}}\nfunc Main() {{ Print(A(1).N) }}");
+
     // ---- A declaration with a modifier but without its keyword ----
 
     [Theory]

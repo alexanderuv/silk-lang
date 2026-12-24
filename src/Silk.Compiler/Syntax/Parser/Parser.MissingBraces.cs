@@ -21,6 +21,11 @@ internal sealed partial class Parser
     private (Token Owner, int First) _body;
 
     /// <summary>
+    /// Whether a member that is read as a statement is being parsed (<see cref="ParseMemberAsStatement"/>).
+    /// </summary>
+    private bool _isInMemberAsStatement;
+
+    /// <summary>
     /// Takes the <c>}</c> at the current token into a broken statement or member, unless it closes the body around
     /// that one, whose owner is indented by <paramref name="ownerIndentation"/>. It does not when the rest of the
     /// file closes more braces than are open here, and the lines do not show that it closes the body
@@ -198,8 +203,8 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token, where a statement starts, starts a member that is no statement: an <c>init</c>, a
     /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when the file never
-    /// closes the top-level declaration around it. The missing <c>}</c> is reported at the end of the file then, and
-    /// may be that of the body before the member.
+    /// closes the top-level declaration around it. The missing <c>}</c> may be that of the body before the member then,
+    /// and is reported at the end of the file, unless an error that is already reported left a <c>{</c> unmatched.
     /// </summary>
     private bool IsAtMemberAfterMissingCloseBrace()
     {
@@ -207,23 +212,32 @@ internal sealed partial class Parser
             return false;
 
         _braceBalance ??= new BraceBalance(_tokens);
-        return _braceBalance.NeverCloses(_position, _topLevelStart, _takenCloseBraces.Count);
+        return _braceBalance.NeverCloses(_position, _topLevelStart);
     }
 
     /// <summary>
     /// Parses the member at the current token (<see cref="IsAtMemberAfterMissingCloseBrace"/>), so that the errors in
-    /// it are reported, and returns it as a broken statement. The member itself is not reported.
+    /// it are reported, but not the member itself. The broken statement that is returned for it holds its tokens. One
+    /// inside another such member holds none, because the outer one does, and copying them at each level would take
+    /// quadratic time.
     /// </summary>
     private ExpressionStatement ParseMemberAsStatement()
     {
-        var start = _position;
-        var message = new Diagnostic(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, [], DescribeCurrent()).Message;
-        if (IsAtAccessor())
-            ParseAccessor();
-        else
-            ParseTypeMember(TokenKind.ClassKeyword);
+        var (start, isInOther) = (_position, _isInMemberAsStatement);
+        _isInMemberAsStatement = true;
+        try
+        {
+            if (IsAtAccessor())
+                ParseAccessor();
+            else
+                ParseTypeMember(TokenKind.ClassKeyword);
+        }
+        finally
+        {
+            _isInMemberAsStatement = isInOther;
+        }
 
-        return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
+        return new ExpressionStatement(new ErrorExpression(SpanFrom(start), "Misplaced member", isInOther ? [] : TokensFrom(start)), null);
     }
 
     /// <summary>

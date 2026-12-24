@@ -242,6 +242,23 @@ public sealed class CompilationTests
         { "person.silk", "0\nHi, I'm Alice\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
         {
+            "super.silk",
+            """
+            Rex makes a sound: woof
+            energy becomes 1002
+            Rex eats 2
+            energy becomes 1005
+            Rex eats 5
+            3 300
+            true
+            true
+            true
+            true
+            Dog, an Animal, a Dog
+
+            """
+        },
+        {
             "property-overrides.silk",
             """
             no sides
@@ -1304,10 +1321,32 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 12:5: An 'operator' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 13:5: An 'infix' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 15:21: A 'ref' parameter is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 16:26: A labeled 'self' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 17:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.ArgumentTypeMismatch.Id} 21:25: Argument for parameter 'Size' of 'Window': cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 28:5: A struct declared in a function is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/super.silk",
+            [
+                $"{Binder.AbstractMemberOfSuper.Id} 8:42: Cannot call 'Shape.Area' with 'super' because it is abstract",
+                $"{Binder.AbstractMemberOfSuper.Id} 10:23: Cannot call 'Shape.Sides' with 'super' because it is abstract",
+                $"{Binder.AbstractMemberOfSuper.Id} 11:28: Cannot call 'Shape.Sides' with 'super' because it is abstract",
+                $"{Binder.SuperWithoutMember.Id} 12:28: 'super' must be followed by '.' and a member",
+                $"{Binder.SuperWithoutMember.Id} 13:24: 'super' must be followed by '.' and a member",
+                $"{Binder.SuperWithoutMember.Id} 14:19: 'super' must be followed by '.' and a member",
+                $"{Binder.UnknownMember.Id} 15:28: The type 'Shape' has no member named 'Missing'",
+                $"{Binder.SuperInDefaultValue.Id} 16:33: 'super' cannot be used in a default value",
+                $"{Binder.SuperTypeNotListed.Id} 17:30: 'Square' does not list 'String' as a base type, so 'super<String>' is not available",
+                $"{Binder.SuperTypeNotListed.Id} 18:27: 'Square' does not list 'Square' as a base type, so 'super<Square>' is not available",
+                $"{Binder.UndefinedType.Id} 19:28: The type 'Circle' could not be found",
+                $"{Binder.UnknownTypeLabel.Id} 20:26: There is no enclosing type named 'Circle'",
+                $"{Binder.UnknownTypeLabel.Id} 20:47: There is no enclosing type named 'Shape'",
+                $"{Binder.TypeLabelWithoutObject.Id} 22:29: 'Square' has no object here; a nested class does not hold an object of the class around it",
+                $"{Binder.TypeLabelWithoutObject.Id} 22:50: 'Square' has no object here; a nested class does not hold an object of the class around it",
+                $"{Binder.SuperOutsideMember.Id} 27:5: 'super' can only be used in a member of a class, struct or interface",
+                $"{Binder.SelfOutsideMember.Id} 28:5: 'self' can be used only in a member of a type",
+                $"{Binder.SuperOutsideMember.Id} 31:19: 'super' can only be used in a member of a class, struct or interface",
             ]
         },
         {
@@ -1625,6 +1664,22 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedName.Id} 16:6: Expected function name",
                 $"{Parser.ExpectedName.Id} 20:9: Expected property name",
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'F': it takes 0",
+            ]
+        },
+        // One before the whole declaration leaves it bound, also a bracket that does not close.
+        {
+            "errors/stray-token-before-declaration.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 5:27: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 9:1: Unexpected '?.'",
+                $"{Parser.UnexpectedToken.Id} 10:1: Unexpected '.'",
+                $"{Parser.UnexpectedToken.Id} 11:1: Unexpected '('",
+                $"{Parser.UnexpectedToken.Id} 12:1: Unexpected '['",
+                $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
             ]
         },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.

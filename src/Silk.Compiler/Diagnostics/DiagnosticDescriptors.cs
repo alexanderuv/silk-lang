@@ -1612,6 +1612,61 @@ internal static class DiagnosticDescriptors
             title: "Setter of an 'override' with another visibility",
             messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super</c> that is used as a value (rule 5.5.9).</summary>
+        public static readonly DiagnosticDescriptor SuperWithoutMember = new(
+            id: "SILK2230",
+            title: "'super' without a member",
+            messageFormat: "'super' must be followed by '.' and a member",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super</c> in code that no type is around (rule 5.5.9).</summary>
+        public static readonly DiagnosticDescriptor SuperOutsideMember = new(
+            id: "SILK2231",
+            title: "'super' outside a member",
+            messageFormat: "'super' can only be used in a member of a class, struct or interface",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super</c> in the default value of a parameter (rule 4.16.4).</summary>
+        public static readonly DiagnosticDescriptor SuperInDefaultValue = new(
+            id: "SILK2232",
+            title: "'super' in a default value",
+            messageFormat: "'super' cannot be used in a default value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>super&lt;T&gt;</c> with a type that the type around it does not list (rule 5.5.9). Arguments: the type
+        /// around it and the type between the angle brackets.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SuperTypeNotListed = new(
+            id: "SILK2233",
+            title: "'super' of a type that is not listed",
+            messageFormat: "'{0}' does not list '{1}' as a base type, so 'super<{1}>' is not available",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of an <c>abstract</c> member on <c>super</c>, which has no implementation to run (rule 5.5.9). Arguments:
+        /// the type that declares the member, and its name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AbstractMemberOfSuper = new(
+            id: "SILK2234",
+            title: "'super' call of an 'abstract' member",
+            messageFormat: "Cannot call '{0}.{1}' with 'super' because it is abstract",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>self@T</c> or <c>super@T</c> with a name that no type around it has (rule 5.5.10). Argument: the name.</summary>
+        public static readonly DiagnosticDescriptor UnknownTypeLabel = new(
+            id: "SILK2235",
+            title: "No enclosing type of the name",
+            messageFormat: "There is no enclosing type named '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>self@T</c> or <c>super@T</c> with a type further out, whose object a nested one does not hold (rule 5.5.10). Argument: that type.</summary>
+        public static readonly DiagnosticDescriptor TypeLabelWithoutObject = new(
+            id: "SILK2236",
+            title: "Enclosing type without an object",
+            messageFormat: "'{0}' has no object here; a nested class does not hold an object of the class around it",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

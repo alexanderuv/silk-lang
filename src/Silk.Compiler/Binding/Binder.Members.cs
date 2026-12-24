@@ -63,6 +63,9 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckCanRead(TextSpan name, MetadataValueMember member, BoundExpression? receiver, BindingContext context)
     {
+        if (!CheckAccessorOfSuper(name, member, receiver, static property => property.Getter))
+            return false;
+
         if (member is MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
         {
             ReportObstacle(name, getter.DeclaringType, member.MemberName, obstacle);
@@ -178,7 +181,7 @@ internal sealed partial class Binder
         else if (member.IsStatic == isStatic)
         {
             if (syntax.TypeArguments is null)
-                return new ValueMemberMeaning(member, receiver);
+                return CheckPropertyOfSuper(member, receiver, name) ? new ValueMemberMeaning(member, receiver) : null;
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, name, syntax.Name, member.KindName);
             return null;
@@ -262,7 +265,7 @@ internal sealed partial class Binder
                 ReportUnsupported(callee.Span, "Calling a member");
                 break;
             case ValueMeaning { Value: var receiver } when CheckHasValue(receiver):
-                return BindMethodCall(syntax, callee, NamedTypeOf(receiver.Type), receiver, context);
+                return BindMethodCall(syntax, callee, TypeOfMembers(receiver), receiver, context);
         }
 
         return new BoundErrorExpression(syntax);
@@ -292,9 +295,15 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
+        if (type.IsSuper && callee.MemberName.Kind == TokenKind.InitKeyword)
+        {
+            ReportUnsupported(callee.Span, "'super.init(...)'");
+            return new BoundErrorExpression(syntax);
+        }
+
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = type.Type is ClassSymbol @class && MayInheritUnknownMember(@class, callee.Name, isStatic);
+        var mayMissInherited = (type.IsSuper ? context.EnclosingType : type.Type) is ClassSymbol @class && MayInheritUnknownMember(@class, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (IsDelegation(syntax)
@@ -501,10 +510,19 @@ internal sealed partial class Binder
     private ValueMemberSymbol? FindValueMember(
         NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
+        // The class may also inherit it from another type that its header lists, which has been reported.
+        if (type.IsSuper
+            && context.EnclosingType is { } user
+            && MayInheritUnknownMember(user, memberName, isStatic)
+            && !HasVisibleMember(type, memberName, context.Scope))
+        {
+            return null;
+        }
+
         if (type.Type is DeclaredTypeSymbol declared && owner.Type is DeclaredTypeSymbol declaringType)
         {
             if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
-                return FindProperty(declared, declaringType, memberName, name, isStatic, context.Scope);
+                return FindProperty(declared, declaringType, memberName, name, isStatic, context.Scope, type.IsSuper);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)
@@ -531,7 +549,7 @@ internal sealed partial class Binder
                     return null;
             }
 
-            var member = FindUsableMember(declaring, found.Name);
+            var member = FindUsableMember(declaring, found.Name, type.IsSuper);
             if (member.Obstacle is not { } obstacle)
                 return member;
 
@@ -550,13 +568,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
     /// declares. An override that no program can use leaves the property it overrides, whose accessors
-    /// run the override.
+    /// run the override, unless it is used on <c>super</c>.
     /// </summary>
-    private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name)
+    private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
     {
         var member = declaring.FindValueMember(name)
             ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
-        if (member.Obstacle is null)
+        if (member.Obstacle is null || isSuper)
             return member;
 
         for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
