@@ -162,7 +162,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsSetterPrivate => SetterVisibility == Visibility.Private;
 
     /// <summary>Gets whether the property is declared <c>override</c>.</summary>
-    public bool IsOverride => DeclaringType is ClassSymbol or InterfaceSymbol && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
+    public bool IsOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 
     /// <summary>
     /// Gets whether the property is <c>open</c>, so that a subclass can override it (rule 4.8).
@@ -205,8 +205,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public void Override(PropertySymbol overridden) => Overridden = overridden;
 
     /// <summary>
-    /// Gets the interface properties that this one implements in the interfaces that its class has, or overrides in those
-    /// that its interface extends. One of a class may also override one of a base class.
+    /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
+    /// in those that its interface extends. One of a class may also override one of a base class.
     /// </summary>
     public ImmutableArray<PropertySymbol> Implemented { get; private set; } = [];
 

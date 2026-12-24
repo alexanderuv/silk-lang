@@ -4,8 +4,8 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.Emit;
 
 /// <summary>
-/// The .NET interfaces that those of the program become, and the methods of the classes that implement them (runtime
-/// semantics 10.13).
+/// The .NET interfaces that those of the program become, and the methods of the classes and structs that implement them
+/// (runtime semantics 10.13).
 /// </summary>
 public sealed class EmitterInterfaceTests
 {
@@ -231,6 +231,8 @@ public sealed class EmitterInterfaceTests
     [InlineData("private open class In; private interface I : Top { override func F(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
     [InlineData("private open class In; private interface I : Top { override var P: In get() = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
     [InlineData("private open class In; private interface I { private func G(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedPrivate)]
+    [InlineData("private interface I { func F(n: Int = 1) = n }; struct S : I", TypeAttributes.NestedAssembly)]
+    [InlineData("private interface I; private struct S : I", TypeAttributes.NestedPrivate)]
     public void InterfaceOfAMoreVisibleClass_IsVisibleInTheAssembly(string members, TypeAttributes ofInterface, TypeAttributes? around = null)
         => WithTypes($"interface Top {{ func F(): Any = 1; var P: Any get() = 1 }}\nopen class Outer {{ {members} }}\nfunc Main() {{ }}", type =>
         {
@@ -245,6 +247,74 @@ public sealed class EmitterInterfaceTests
     [Fact]
     public void CallOfAnOverrideInAnInterface_NamesWhatItOverrides()
         => ILReader.AssertInOrder(ILReader.Instructions(Defaults, "Calls"), "call F$default", "callvirt F", "castclass String", "call F$super");
+
+    private const string Structs = """
+        interface Top { func Quiet() { } }
+        interface Source : Top {
+            func Read(): Any
+            func Step(by: Int = Count)
+            let Last: Any
+            let Name: Any
+            var Count: Int
+        }
+        struct Words(override let Last: String, override let Name: Any, override var Count: Int) : Source {
+            override mutating func Read(): String { Count += 1; return Last }
+            override mutating func Step(by: Int) { Count += by }
+            func Own() { }
+        }
+        struct Plain(let X: Int) : Top {
+            func Calls() { Quiet() }
+            func CallsSuper() { super.Quiet() }
+        }
+        func Changes(): Int { var words = Words("", 1, 1); words.Read(); words.Step(2); words.Count = 2; return words.Count }
+        func Fills() { var words = Words("", 1, 1); words.Step() }
+        func Converts(words: Words): Source = words
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// A struct lists its interfaces after <c>IEquatable</c>, and a method of it implements a member as one of a class that
+    /// cannot be extended does.
+    /// </summary>
+    [Fact]
+    public void StructWithInterfaces_ImplementsThemAsASealedClassDoes() => WithTypes(Structs, static type =>
+    {
+        const MethodAttributes Final = NewVirtual | MethodAttributes.Final;
+        Assert.Equal(["IEquatable`1", "Source", "Top"], type("Words").GetInterfaces().Select(static @interface => @interface.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                ("Own", default), ("Read", Final), ("Source.Read", Final), ("Source.get_Last", Final), ("Step", Final),
+                ("get_Count", Final), ("get_Last", Final), ("get_Name", Final), ("set_Count", Final),
+            ],
+            InheritanceOf(type("Words")).Where(static method => method.Name is not ("Copy" or "Copy$default" or "Equals" or "GetHashCode" or "ToString")));
+
+        // A method that changes the struct is not marked 'readonly', and neither is the one that calls it for the interface.
+        Assert.Equal(
+            ["Read", "Source.Read", "Step", "set_Count"],
+            type("Words").GetMethods(Declared)
+                .Where(static method => !method.CustomAttributes.Any(static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute"))
+                .Select(static method => method.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(typeof(object), type("Words").GetMethod("Source.Read", Declared)!.ReturnType);
+        Assert.Contains(type("Plain").CustomAttributes, static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute");
+    });
+
+    /// <summary>
+    /// A member of the struct itself runs on its address. A default of an interface runs on a boxed copy, which the runtime
+    /// makes unless it is called on <c>super</c> (runtime semantics 10.3).
+    /// </summary>
+    [Fact]
+    public void CallOnAStruct_IsBoxedOnlyForSuper()
+    {
+        var changes = ILReader.Instructions(Structs, "Changes");
+        // The one box is the argument for the property of type 'Any'.
+        Assert.Equal(["box Int32"], changes.Where(static instruction => instruction.StartsWith("box", StringComparison.Ordinal)));
+        ILReader.AssertInOrder(changes, "call Read", "call Step", "call set_Count", "call get_Count");
+
+        Assert.Equal(["ldarg.0", "constrained. Plain", "callvirt Quiet", "ret"], ILReader.Instructions(Structs, "Calls"));
+        Assert.Equal(["ldarg.0", "ldobj Plain", "box Plain", "call Quiet", "ret"], ILReader.Instructions(Structs, "CallsSuper"));
+        ILReader.AssertInOrder(ILReader.Instructions(Structs, "Fills"), "ldobj Words", "box Words", "call Step$default", "call Step");
+        Assert.Single(ILReader.Instructions(Structs, "Converts"), "box Words");
+    }
 
     private static (string Name, MethodAttributes Attributes)[] InheritanceOf(Type type)
         => [.. type.GetMethods(Declared).Select(static method => (method.Name, method.Attributes & Inheritance)).OrderBy(static method => method.Name, StringComparer.Ordinal)];

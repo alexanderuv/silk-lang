@@ -174,6 +174,9 @@ internal sealed class BoundCallExpression(
 
         return function switch
         {
+            // Only its default runs on a struct: any other member of an interface is one of the struct itself. A call on
+            // 'super' does not dispatch, so it needs an object.
+            { EnclosingType: InterfaceSymbol } => receiver is BoundSelfExpression { SuperType: not null } ? ReceiverPassing.Boxed : ReceiverPassing.ConstrainedAddress,
             AccessorSymbol or MethodSymbol or ConstructorSymbol => ReceiverPassing.Address,
             MetadataMethod { DeclaringType.IsValueType: true } => ReceiverPassing.Address,
             MetadataMethod { IsVirtual: true } => ReceiverPassing.ConstrainedAddress,

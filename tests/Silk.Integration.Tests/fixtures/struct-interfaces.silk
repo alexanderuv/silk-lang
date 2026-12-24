@@ -1,0 +1,78 @@
+// Structs that implement interfaces: which changes are kept, and which are made on a copy.
+interface Named {
+    let Name: String
+
+    func Greeting(word: String = "Hello"): String = "$word, $Name"
+}
+
+interface Shape {
+    func Area(): Int
+    let Side: Int
+
+    func Describe(): String = "side $Side, area ${Area()}"
+}
+
+struct Tile(override let Name: String, let Width: Int) : Named, Shape {
+    override func Area(): Int = Width * Width
+
+    override var Side: Int
+        get() = Width
+
+    func Label(): String = Greeting("Tile") + ", " + super.Describe()
+}
+
+interface Steps {
+    var Count: Int
+
+    func Step(by: Int = 1)
+
+    func Twice() {
+        Step()
+        Step()
+    }
+}
+
+struct Counter(override var Count: Int) : Steps {
+    override mutating func Step(by: Int) {
+        Count += by
+    }
+}
+
+// An interface can build on the default of another one.
+interface Polite : Named {
+    override func Greeting(word: String): String = super.Greeting(word) + "!"
+}
+
+struct Guest(override let Name: String) : Polite
+
+func Advance(steps: Steps) {
+    steps.Twice()
+    steps.Count += 10
+}
+
+func Main() {
+    let tile = Tile("blue", 3)
+    Print(tile.Label())
+    Print(tile.Greeting())
+    let shape: Shape = tile
+    Print("${shape.Describe()}, ${shape is Named}")
+    Print(Guest("Ann").Greeting("Welcome"))
+
+    var counter = Counter(0)
+    counter.Step()
+    counter.Step(by: 4)
+
+    // The struct is copied into an object, which both interface values refer to.
+    let steps: Steps = counter
+    let same = steps
+    Advance(same)
+    Print("$counter $steps ${same === steps}")
+
+    // 'as' makes another copy.
+    var back = steps as Counter
+    back.Step()
+    Print("$back $steps")
+
+    (counter as Steps).Twice()
+    Print(counter)
+}

@@ -35,10 +35,6 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public override string KindName => "struct";
 
     /// <inheritdoc/>
-    /// <remarks>Interfaces are not supported yet, so each type that is listed has been reported.</remarks>
-    public override bool HasUnknownSupertypes => Declaration.DelegationSpecifiers.Count > 0;
-
-    /// <inheritdoc/>
     public override bool IsValueType => true;
 
     /// <summary>

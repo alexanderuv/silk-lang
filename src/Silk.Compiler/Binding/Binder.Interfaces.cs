@@ -9,8 +9,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The interfaces that a type lists, their members, and how the members of a class implement them (rules 4.7.1 and 4.9
-/// to 4.10.5).
+/// The interfaces that a type lists, their members, and how the members of a class or struct implement them (rules 4.7.1 and
+/// 4.9 to 4.10.5).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -57,6 +57,39 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the interfaces that every struct of the program lists, and reports what is wrong with them. A type with a
+    /// constructor call or a <c>by</c> cannot be one.
+    /// </summary>
+    private void BindStructHeaders()
+    {
+        foreach (var type in _typesInOrder.OfType<StructSymbol>())
+        {
+            List<NamedTypeSymbol> listed = [];
+            var listsUnknownTypes = false;
+            foreach (var specifier in type.Declaration.DelegationSpecifiers)
+            {
+                var noInterface = specifier switch
+                {
+                    ConstructorDelegation constructor => constructor.OpenParen,
+                    InterfaceDelegation @interface => @interface.ByKeyword,
+                    _ => null,
+                };
+                if (noInterface is { Span: var span })
+                {
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
+                    listsUnknownTypes = true;
+                }
+                else
+                {
+                    listsUnknownTypes |= BindListedType(specifier.Type, type) is not { } found || !TryListInterface(found, specifier, type, listed);
+                }
+            }
+
+            type.DefineInterfaces([.. listed.OfType<InterfaceSymbol>()], listsUnknownTypes);
+        }
+    }
+
+    /// <summary>
     /// Adds <paramref name="found"/>, the interface that <paramref name="specifier"/> in the header of
     /// <paramref name="type"/> lists, to <paramref name="listed"/>, or reports why it cannot be listed there (rule 4.7.1).
     /// </summary>
@@ -82,7 +115,7 @@ internal sealed partial class Binder
         }
 
         if (constructor is null)
-            ReportUnsupported(span, type is ClassSymbol ? "Implementing a .NET interface" : "Extending a .NET interface");
+            ReportUnsupported(span, type is InterfaceSymbol ? "Extending a .NET interface" : "Implementing a .NET interface");
         return false;
     }
 
@@ -233,17 +266,19 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the public instance member that <paramref name="type"/> declares, or inherits from its base classes, with the
     /// name of <paramref name="member"/>, one of an interface, and for a method with its parameters, whatever its type is.
+    /// The generated methods of a struct count as declared.
     /// </summary>
     private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
         if (member is not FunctionSymbol method)
         {
-            var property = type.FindProperty(member.Name) ?? (type is ClassSymbol @class ? InheritedPropertiesOf(@class, member.Name).FirstOrDefault() : null);
+            var property = type.FindProperty(member.Name) ?? InheritedPropertiesOf(type, member.Name).FirstOrDefault();
             return property is PropertySymbol { Visibility: Visibility.Public } or MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false } ? property : null;
         }
 
         // The methods of 'Any' that it inherits as well never have the signature of an interface method.
         var found = type.Methods.Where(own => own.Name == method.Name)
+            .Concat(GeneratedMethodsOf(type, method.Name))
             .Concat(InheritedMethodsOf(type, method.Name))
             .FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
         return found is { Visibility: Visibility.Public } and not (MetadataMethod { IsStatic: true } or MetadataMethod { IsProtected: true }) ? found : null;
@@ -254,7 +289,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, one of an interface (rules 4.9.1 and 4.10).
     /// </summary>
     /// <returns>The member, or <see langword="null"/> if there is none or if it does not fit.</returns>
-    private ValueSymbol? FindImplementation(ClassSymbol type, ValueSymbol member)
+    private ValueSymbol? FindImplementation(DeclaredTypeSymbol type, ValueSymbol member)
     {
         var found = FindMemberLike(type, member);
         var fits = (found, member) switch
@@ -276,8 +311,8 @@ internal sealed partial class Binder
     private static bool HasSetter(ValueSymbol member) => member is PropertySymbol { HasSetter: true } or MetadataProperty { Setter: not null };
 
     /// <summary>
-    /// Gets the member of a class that <paramref name="member"/>, one of an interface, is implemented by, as the pairs of
-    /// methods that .NET matches: the methods themselves, or the accessors of the properties.
+    /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
+    /// pairs of methods that .NET matches: the methods themselves, or the accessors of the properties.
     /// </summary>
     private static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(ValueSymbol member, ValueSymbol implementation)
     {
@@ -297,9 +332,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the interface members that .NET would not match with the members of each class that implement them, once the
-    /// type of every member is known: .NET finds only a virtual method with exactly the same signature, in the closest class
-    /// that has one (runtime semantics 10.13). In an interface, it has a method apart for everything that is overridden.
+    /// Finds the interface members that .NET would not match with the members of each class or struct that implement them,
+    /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
+    /// closest class that has one (runtime semantics 10.13). In an interface, it has a method apart for everything that is
+    /// overridden.
     /// </summary>
     private void DefineBridges()
     {
@@ -309,7 +345,7 @@ internal sealed partial class Binder
             type.Bridges = [.. type.Methods.Concat<FunctionSymbol>(accessors).SelectMany(static own => own.CalledThrough.Select(overridden => (overridden, own)))];
         }
 
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             // An override in an interface is called through what it overrides, which is matched itself.
             type.Bridges =
@@ -324,9 +360,9 @@ internal sealed partial class Binder
             ];
         }
 
-        static bool HasOtherMethodLike(ClassSymbol type, FunctionSymbol implementation)
+        static bool HasOtherMethodLike(DeclaredTypeSymbol type, FunctionSymbol implementation)
         {
-            for (var current = type; current is not null && current != implementation.EnclosingType; current = current.BaseType as ClassSymbol)
+            for (var current = type as ClassSymbol; current is not null && current != implementation.EnclosingType; current = current.BaseType as ClassSymbol)
             {
                 if (current.DeclaresVirtualMethodLike(implementation))
                     return true;
@@ -445,9 +481,9 @@ internal sealed partial class Binder
     /// base class inherits together have been checked there. An interface may extend the interfaces of all of them. Of
     /// several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
-    private void CheckInheritedInterfaceMembers(ClassSymbol type)
+    private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
-        List<ValueSymbol> inherited = [.. (type.BaseType as ClassSymbol)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
         List<(ValueSymbol First, ValueSymbol Second, InterfaceSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
@@ -561,15 +597,16 @@ internal sealed partial class Binder
             && _core.IsSubtype(type, TypeOf(general));
 
     /// <summary>
-    /// Finds the abstract members of the interfaces that <paramref name="type"/>, a class that can be created, has and
-    /// leaves out (rule 4.10), and those with a body where an inherited member of the class, which wins over them (rule 4.11),
-    /// does not fit. One that an inherited member could implement but for its type is reported here, if no member could.
+    /// Finds the abstract members of the interfaces that <paramref name="type"/>, a struct or a class that can be created,
+    /// has and leaves out (rule 4.10), and those with a body where an inherited member of the class, which wins over them
+    /// (rule 4.11), does not fit. One that an inherited member could implement but for its type is reported here, if no
+    /// member could.
     /// </summary>
-    private List<ValueSymbol> FindMissingInterfaceMembers(ClassSymbol type)
+    private List<ValueSymbol> FindMissingInterfaceMembers(DeclaredTypeSymbol type)
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
         // reported for those that it lacks, so its subclasses are not reported for them again.
-        var checkedBase = type.BaseType as ClassSymbol;
+        var checkedBase = BaseClassOf(type);
         while (checkedBase is { IsAbstract: true })
             checkedBase = checkedBase.BaseType as ClassSymbol;
 
@@ -629,19 +666,21 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="member"/>, one of the class <paramref name="type"/> named at <paramref name="span"/>, is not
-    /// marked <c>override</c> though it implements <paramref name="implemented"/> (rule 4.9).
+    /// Reports that <paramref name="member"/>, one of the class or struct <paramref name="type"/> named at
+    /// <paramref name="span"/>, is not marked <c>override</c> though it implements <paramref name="implemented"/> (rule
+    /// 4.9).
     /// </summary>
-    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, TextSpan span, ClassSymbol type)
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, TextSpan span, DeclaredTypeSymbol type)
         => _diagnostics.Report(
             DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, NotesAt(implemented, type), member.Name, OwnerNameOf(implemented, type));
 
     /// <summary>
-    /// Checks that <paramref name="member"/>, a method or property of the class <paramref name="type"/> that overrides none of a
-    /// base class, fits every interface member that it implements, or reports why not (rules 4.9.1, 4.9.2 and 4.9.5).
+    /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
+    /// overrides none of a base class, fits every interface member that it implements, or reports why not (rules 4.9.1,
+    /// 4.9.2 and 4.9.5).
     /// </summary>
     /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
-    private bool CheckImplementation(ValueSymbol member, IReadOnlyList<Modifier> modifiers, ClassSymbol type)
+    private bool CheckImplementation(ValueSymbol member, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol type)
     {
         var implemented = ImplementedBy(member);
         var hasRightVisibility = CheckOverrideVisibility(modifiers, implemented.First(), Visibility.Public, type);

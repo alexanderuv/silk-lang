@@ -1077,20 +1077,34 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is { CanBeOverridden: true } declaration && call.Receiver is { } receiver)
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
-                // the 'this' of the method, not a copy of it.
-                Action loadReceiver = LoadSelf;
-                if (!call.IsSuperCall)
+                // the 'this' of the method, not a copy of it. The address of a struct that never changes is taken where it is
+                // needed (runtime semantics 11.5).
+                var isStruct = receiver.Type.IsValueType;
+                Action loadReceiver = () => EmitReceiver(call);
+                if (!call.IsSuperCall && !(isStruct && Places.HasFixedAddress(receiver)))
                 {
                     EmitReceiver(call);
                     var slot = _locals.Count;
-                    _locals.Add((receiver.Type, IsReference: false));
+                    _locals.Add((receiver.Type, IsReference: isStruct));
                     _il.StoreLocal(slot);
-                    loadReceiver = () => _il.LoadLocal(slot);
+                    loadReceiver = () => _il.LoadLocal(slot, isAddress: isStruct);
                 }
 
-                EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadReceiver);
-                EmitCallOnObject(call, FindTarget(call));
-                EmitCastOfResult(call);
+                // The defaults of an interface method are computed on an object, which for a struct is a copy.
+                Action loadObject = loadReceiver;
+                if (isStruct && call.ReceiverPassing != ReceiverPassing.Boxed)
+                {
+                    loadObject = () =>
+                    {
+                        loadReceiver();
+                        _il.OpCode(ILOpCode.Ldobj);
+                        _il.Token(_context.References.GetType(receiver.Type));
+                        EmitBox(receiver.Type);
+                    };
+                }
+
+                EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadObject, loadReceiver);
+                EmitCallInstruction(call, FindTarget(call));
                 return;
             }
 
@@ -1114,6 +1128,15 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 Visit(call.Arguments[i]);
         }
 
+        EmitCallInstruction(call, method);
+    }
+
+    /// <summary>
+    /// Emits the instruction that calls <paramref name="method"/>, the target of <paramref name="call"/>, once its receiver
+    /// and its arguments are on the stack.
+    /// </summary>
+    private void EmitCallInstruction(BoundCallExpression call, CallTarget method)
+    {
         switch (call.ReceiverPassing)
         {
             case var _ when call.InitializesReceiver:
@@ -1127,6 +1150,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 break;
             case ReceiverPassing.ConstrainedAddress:
                 _il.CallVirtual(method, constrainedType: _context.References.GetType(call.Receiver!.Type));
+                EmitCastOfResult(call);
                 break;
             // Also for a method that is not virtual, so that a call on null throws at the call.
             case ReceiverPassing.Reference or ReceiverPassing.Boxed:
@@ -1362,8 +1386,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <param name="function">The function that is called.</param>
     /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override or implement.</param>
     /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
-    /// <param name="loadReceiver">Pushes the object that a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
-    private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadReceiver = null)
+    /// <param name="loadObject">Pushes the object that the defaults are computed on, or <see langword="null"/> for a constructor.</param>
+    /// <param name="loadReceiver">Pushes what a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
+    private void EmitArgumentsAndDefaults(
+        FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadObject = null, Action? loadReceiver = null)
     {
         if (!_context.DefaultStubs.TryGetValue(declaration, out var stub))
             throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for '{function.DisplayName}'.");
@@ -1382,7 +1408,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.StoreLocal(firstSlot + i);
         }
 
-        loadReceiver?.Invoke();
+        loadObject?.Invoke();
         for (var i = 0; i < arguments.Length; i++)
         {
             if (declaration.Parameters[i].HasDefault)

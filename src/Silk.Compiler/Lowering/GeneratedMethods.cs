@@ -6,7 +6,7 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// The bodies of the generated methods that Silk code could express: the text form and <c>Copy</c> of a struct,
-/// and the methods of a class or interface that implement interface members by calling the ones that .NET would not find. They
+/// and the methods of a type that implement interface members by calling the ones that .NET would not find. They
 /// are lowered and emitted like the methods that the program declares.
 /// </summary>
 internal static class GeneratedMethods
@@ -67,9 +67,9 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, a class or an
-    /// interface, which calls the member that implements the one of the interface (runtime semantics 10.13). In an interface
-    /// it runs the override itself, and has no body if that has none.
+    /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
+    /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
+    /// itself, and has no body if that has none.
     /// </summary>
     public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
@@ -84,7 +84,8 @@ internal static class GeneratedMethods
                 [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
                 member.ReturnType,
                 visibility: Visibility.Private,
-                isAbstract: isInterface && implementation.IsAbstract)
+                isAbstract: isInterface && implementation.IsAbstract,
+                isMutating: implementation.IsMutating)
             {
                 ExplicitlyImplemented = member,
             };

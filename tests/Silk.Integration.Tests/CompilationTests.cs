@@ -421,6 +421,19 @@ public sealed class CompilationTests
             "true true false\ntrue\nfalse\ntrue\ntrue false\ntrue false false\na point, an object equal to it\n"
         },
         {
+            "struct-interfaces.silk",
+            """
+            Tile, blue, side 3, area 9
+            Hello, blue
+            side 3, area 9, true
+            Welcome, Ann!
+            Counter(Count=5) Counter(Count=17) true
+            Counter(Count=18) Counter(Count=17)
+            Counter(Count=5)
+
+            """
+        },
+        {
             "struct-generated-members.silk",
             """
             Point(X=1, Y=2)
@@ -1066,7 +1079,7 @@ public sealed class CompilationTests
                 $"{Binder.HidesInheritedMember.Id} 23:32: 'F' would hide the inherited method 'Abstract.F'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 24:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.MissingOverride.Id} 25:31: 'F' must be marked 'override' because it overrides 'A.F'",
-                $"{Binder.UnsupportedConstruct.Id} 26:43: 'super' in an interface is not yet supported by the compiler",
+                $"{Binder.SuperTypeNotListed.Id} 26:49: 'Nested' does not list 'B' as a base type, so 'super<B>' is not available",
                 $"{Binder.TypeMismatch.Id} 29:28: Cannot convert type 'Overrides' to 'Extends'",
                 $"{Binder.InaccessibleMember.Id} 31:13: 'Hidden' is private and cannot be used here",
             ]
@@ -1410,6 +1423,26 @@ public sealed class CompilationTests
         },
         // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
         {
+            "errors/struct-interfaces.silk",
+            [
+                $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 6:55: In an interface, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
+                $"{Binder.DefaultChangesCopy.Id} 11:20: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.DefaultChangesCopy.Id} 11:35: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 12:33: In a struct, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
+                $"{Binder.SuperTypeNotListed.Id} 13:26: 'Counter' does not list 'Loud' as a base type, so 'super<Loud>' is not available",
+                $"{Binder.MembersNotImplemented.Id} 15:8: 'Missing' does not implement 'Steps.Step(Int)' and 'Steps.Name: String'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 16:21: 'Name' must be marked 'override' because it implements 'Steps.Name'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 16:50: 'Step' must be marked 'override' because it implements 'Steps.Step'",
+                $"{Binder.DefaultValueInOverride.Id} 17:83: Parameter 'by' cannot have a default value in an override; the overridden member declares the defaults",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 18:33: 'Name' returns 'Int', but 'Steps.Name' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.ListsOnlyInterfaces.Id} 19:18: 'Extends' can list only interfaces, and 'Base' is not an interface",
+                $"{Binder.CannotCallMutatingMethod.Id} 23:13: Cannot call 'mutating' method 'Counter.Step' because 'counter' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.DefaultChangesCopy.Id} 24:13: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.CannotChangeMember.Id} 26:24: Cannot change 'N' because it belongs to a temporary copy",
+                $"{Binder.TypeMismatch.Id} 27:22: Cannot convert type 'Counter' to 'Loud'",
+            ]
+        },
+        {
             "errors/struct-invalid-forms.silk",
             [
                 $"{Binder.StructContainsItself.Id} 1:33: Struct 'Node' contains itself: Node -> Node; use a class for a recursive structure",
@@ -1428,7 +1461,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 13:31: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 14:5: Expected member declaration",
                 $"{Binder.StructListsOnlyInterfaces.Id} 16:43: A struct can list only interfaces after ':'",
-                $"{Binder.ModifierDoesNotApply.Id} 17:14: 'override' does not apply to a property",
+                $"{Binder.OverridesNoMember.Id} 17:27: 'Held' overrides nothing; no base type of 'Plain' has a member named 'Held'",
                 $"{Binder.ProtectedOutsideClass.Id} 17:38: 'protected' applies only to members of a class",
                 $"{Parser.ExpectedName.Id} 19:25: Expected parameter name",
                 $"{Parser.ExpectedTokenAfter.Id} 22:18: Expected ':' after parameter name",
@@ -1521,8 +1554,8 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 3:11: A generic struct is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:69: An interface on a struct is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:82: An interface on a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:69: Implementing a .NET interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:82: Implementing a .NET interface is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: An array property in a struct body is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 10:5: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",
