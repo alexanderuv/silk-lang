@@ -632,7 +632,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         }
 
         int? slot = null;
-        if (node.Type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface } && node.Then.Type.HasValue && node.Else.Type.HasValue)
+        if (node.Type is InterfaceSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Interface } && node.Then.Type.HasValue && node.Else.Type.HasValue)
         {
             slot = _locals.Count;
             _locals.Add((node.Type, IsReference: false));

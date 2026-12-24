@@ -98,8 +98,9 @@ internal sealed partial class Binder
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
-        foreach (var type in _classesAndStructs)
+        foreach (var type in _typesInOrder)
             BindTypeMembers(type);
+        CheckInterfaces();
         BindOverrides();
 
         // Properties come before functions, as in a type (see IsNameFree).
@@ -109,7 +110,7 @@ internal sealed partial class Binder
         {
             switch (declaration)
             {
-                case ClassOrStructDeclaration or PropertyDeclaration:
+                case TypeDeclaration or PropertyDeclaration:
                     break;
                 case FunctionDeclaration funcDecl:
                     BindFunctionDeclaration(funcDecl);
@@ -127,8 +128,10 @@ internal sealed partial class Binder
 
         // These infer the types of methods and properties, which may use any declaration.
         InferOverriddenTypes();
+        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+            CheckAbstractMembers(type);
         ReportSetterClashes();
-        foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
+        foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
         {
             var names = new TypeNames(path);
             _diagnostics.Report(
@@ -140,16 +143,17 @@ internal sealed partial class Binder
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
-        var types = _classesAndStructs.ConvertAll(BindConstruction);
+        var types = _typesInOrder.ConvertAll(BindConstruction);
         var properties = BindTopLevelInitializers();
         List<BoundFunction> boundFunctions =
         [
-            .. _classesAndStructs.SelectMany(BindAccessors),
+            .. _typesInOrder.SelectMany(BindAccessors),
             .. BindAccessors(type: null),
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
         CheckOverridesOfInferred();
         ReportInferenceCycles();
+        DefineBridges();
 
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
@@ -234,13 +238,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Creates the symbol of a top-level function, or of a method of <paramref name="declaringType"/>,
     /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
-    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead.
+    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead. One of an interface needs none.
     /// </summary>
     private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType)
     {
         var name = declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration.Body is null && !isAbstractMethod)
+        if (declaration.Body is null && !isAbstractMethod && declaringType is not InterfaceSymbol)
             _diagnostics.Report(declaringType is ClassSymbol ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
         var scope = BodyScopeOf(declaringType);
@@ -1342,7 +1346,7 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritUnknownMember(name, context);
+            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(name, context);
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 

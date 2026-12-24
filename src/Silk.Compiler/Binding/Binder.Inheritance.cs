@@ -26,12 +26,12 @@ internal sealed partial class Binder
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
 
     /// <summary>
-    /// Finds the base class of every class of the program, once every type name is declared and before
-    /// any member is, and reports what is wrong with it.
+    /// Finds the base class and the interfaces of every class and interface of the program, once every type name is
+    /// declared and before any member is, and reports what is wrong with them.
     /// </summary>
     private void BindBaseTypes()
     {
-        ImmutableArray<ClassSymbol> classes = [.. _classesAndStructs.OfType<ClassSymbol>()];
+        ImmutableArray<ClassSymbol> classes = [.. _typesInOrder.OfType<ClassSymbol>()];
         foreach (var type in classes)
             BaseTypeOf(type);
 
@@ -52,12 +52,13 @@ internal sealed partial class Binder
 
         foreach (var type in classes)
             CheckBaseClass(type);
+        BindInterfaceHeaders();
     }
 
     private void ReportBaseTypeCycle(ClassSymbol type, DelegationSpecifier specifier)
     {
         _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, specifier.Type.Span, type.Name);
-        type.DefineBaseType(TypeSymbol.Error, specifier, listsUnknownTypes: true);
+        type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
     }
 
     /// <summary>
@@ -99,13 +100,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the base class among the types that the header of <paramref name="type"/> lists. What is
-    /// listed besides it is reported, because interfaces are not supported yet.
+    /// Finds the base class and the interfaces among the types that the header of <paramref name="type"/> lists, in any order.
     /// </summary>
     private void BindHeader(ClassSymbol type)
     {
         TypeSymbol? baseType = null;
         DelegationSpecifier? baseSpecifier = null;
+        List<NamedTypeSymbol> interfaces = [];
         var listsUnknownTypes = false;
         foreach (var specifier in type.Declaration.DelegationSpecifiers)
         {
@@ -118,10 +119,9 @@ internal sealed partial class Binder
             {
                 listsUnknownTypes = true;
             }
-            else if (listed is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface })
+            else if (IsInterface(listed))
             {
-                ReportUnsupported(specifier.Type.Span, "An interface on a class");
-                listsUnknownTypes = true;
+                listsUnknownTypes |= !TryListInterface(listed, specifier, type, interfaces);
             }
             else if (baseType is null)
             {
@@ -142,14 +142,18 @@ internal sealed partial class Binder
                 (baseType, listsUnknownTypes) = (TypeSymbol.Error, true);
         }
 
-        type.DefineBaseType(baseType ?? (listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any), baseSpecifier, listsUnknownTypes);
+        type.DefineBaseTypes(
+            baseType ?? (listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any), baseSpecifier, [.. interfaces.OfType<InterfaceSymbol>()], listsUnknownTypes);
     }
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, a type that the header of <paramref name="type"/> lists.
     /// </summary>
-    /// <returns>An interface, a class of the program or a .NET class that can be extended, or <see langword="null"/> after reporting that it is none of them.</returns>
-    private NamedTypeSymbol? BindListedType(TypeSyntax syntax, ClassSymbol type)
+    /// <returns>
+    /// An interface or, for a class, also a class of the program or a .NET class that can be extended, or
+    /// <see langword="null"/> after reporting that it is none of them.
+    /// </returns>
+    private NamedTypeSymbol? BindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
     {
         var scope = _memberScopes[type];
         if (NamesOf(syntax) is not { } names)
@@ -163,6 +167,13 @@ internal sealed partial class Binder
             return null;
 
         var named = types[^1];
+        if (type is not ClassSymbol && !IsInterface(named.Type))
+        {
+            var (listing, listed) = TypeNames.Of(type, named.Type);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ListsOnlyInterfaces, syntax.Span, listing, listed);
+            return null;
+        }
+
         if (FindReasonNotToExtend(named) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, named.Name, reason);
@@ -237,14 +248,24 @@ internal sealed partial class Binder
         if (type.BaseSpecifier is not { Type.Span: var span } || type.BaseType is not { } baseType || type.HasUnknownSupertypes)
             return;
 
-        if (baseType is ClassSymbol { IsVisibilityKnown: true } baseClass && type.IsVisibilityKnown && FindLessVisible(baseClass, type.Visibility, type.DeclaringType) is not null)
-        {
-            var (name, extended) = TypeNames.Of(type, baseClass);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, span, extended, $"it is less visible than '{name}'");
-        }
+        if (baseType is ClassSymbol baseClass)
+            CheckExtendedTypeIsVisible(type, baseClass, span);
 
         if (!type.IsAbstract && type.DotNetBaseClass is { AbstractMembers.IsEmpty: false } dotNet)
             ReportUnsupported(span, $"Implementing the abstract members of '{dotNet.Name}'");
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="type"/> is not more visible than <paramref name="extended"/>, its base class or an
+    /// interface that it extends and lists at <paramref name="span"/> (rule 4.5.3).
+    /// </summary>
+    private void CheckExtendedTypeIsVisible(DeclaredTypeSymbol type, DeclaredTypeSymbol extended, TextSpan span)
+    {
+        if (!extended.IsVisibilityKnown || !type.IsVisibilityKnown || FindLessVisible(extended, type.Visibility, type.DeclaringType) is null)
+            return;
+
+        var (name, extendedName) = TypeNames.Of(type, extended);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, span, extendedName, $"it is less visible than '{name}'");
     }
 
     /// <summary>
@@ -274,13 +295,14 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Finds which of <paramref name="type"/> and the classes that it extends the member
+    /// Finds which of <paramref name="type"/>, the classes that it extends and the interfaces that it has the member
     /// <paramref name="name"/> is one of: the innermost that has one that the code in
     /// <paramref name="scope"/> can use, or one that failed.
     /// </summary>
     /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
     private NamedType FindOwner(NamedType type, string name, Scope scope)
-        => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, scope)) ?? type;
+        => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, scope))
+            ?? (type.Type is DeclaredTypeSymbol declared && FindInterfaceWith(declared, name, scope) is { } inherited ? NamedTypeOf(inherited) : type);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that the code
@@ -303,6 +325,7 @@ internal sealed partial class Binder
         var own = _memberScopes[type].LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
+            ?? (FindInterfaceWith(type, name, scope) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
             ?? own.FirstOrDefault();
 
         ValueSymbol? FindValue(NamedType declaring)
@@ -352,7 +375,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
         => type.HasUnknownSupertypes && (!isStatic || type is ClassSymbol)
-            || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name));
+            || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
+            || type.AllInterfaces.Any(inherited => HasFailedMember(inherited, name));
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a

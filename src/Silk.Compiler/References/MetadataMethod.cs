@@ -84,7 +84,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override int Arity { get; }
 
     /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
-    public bool IsVirtual { get; }
+    public override bool IsVirtual { get; }
 
     /// <summary>
     /// Gets whether no derived type can override the method though it <see cref="IsVirtual"/>: an override that is

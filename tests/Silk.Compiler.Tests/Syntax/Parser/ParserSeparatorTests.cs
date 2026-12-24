@@ -60,8 +60,7 @@ public sealed class ParserSeparatorTests
 
         var (members, semicolons) = type switch
         {
-            ClassOrStructDeclaration declaration => (declaration.Members, declaration.Semicolons),
-            InterfaceDeclaration declaration => (declaration.Members, declaration.Semicolons),
+            TypeDeclaration declaration => (declaration.Members, declaration.Semicolons),
             ObjectDeclaration declaration => (declaration.Members, declaration.Semicolons),
             _ => (Assert.IsType<ExtensionDeclaration>(type).Members, ((ExtensionDeclaration)type).Semicolons),
         };

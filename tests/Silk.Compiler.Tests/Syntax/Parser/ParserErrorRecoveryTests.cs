@@ -1627,8 +1627,7 @@ public sealed class ParserErrorRecoveryTests
 
     private static ImmutableArray<SyntaxNode> MembersOf(SyntaxNode declaration) => declaration switch
     {
-        ClassOrStructDeclaration type => type.Members,
-        InterfaceDeclaration type => type.Members,
+        TypeDeclaration type => type.Members,
         ObjectDeclaration type => type.Members,
         ExtensionDeclaration type => type.Members,
         _ => throw new ArgumentException($"A {declaration.GetType().Name} has no members.", nameof(declaration)),
@@ -2282,7 +2281,7 @@ public sealed class ParserErrorRecoveryTests
     {
         var unit = Parse($"{type} {{\n{members}\n}}");
 
-        var body = Assert.IsAssignableFrom<ClassOrStructDeclaration>(Assert.Single(unit.Declarations)).Members;
+        var body = Assert.IsAssignableFrom<TypeDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal(constructors, body.OfType<ConstructorDeclaration>().Count());
         Assert.Single(body.OfType<ErrorNode>());
     }

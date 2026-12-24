@@ -52,6 +52,10 @@ internal sealed partial class Binder
     /// </summary>
     private BoundDeclaredType BindConstruction(DeclaredTypeSymbol type)
     {
+        // An interface has none of what runs then, or it has been reported.
+        if (type is InterfaceSymbol)
+            return new BoundDeclaredType(type, [], baseCall: null, new BoundBlockStatement(null, []), []);
+
         BoundConstructor[] constructors = [.. type.Constructors.Select(BindConstructor)];
         ReportDelegationCycles(type, constructors);
         var baseCall = type is ClassSymbol @class ? BindBaseConstructorCall(@class) : null;

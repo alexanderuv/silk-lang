@@ -6,7 +6,8 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A type that the program declares: a <see cref="ClassSymbol"/> or a <see cref="StructSymbol"/>.
+/// A type that the program declares: a <see cref="ClassSymbol"/>, a <see cref="StructSymbol"/> or an
+/// <see cref="InterfaceSymbol"/>.
 /// </summary>
 /// <remarks>
 /// The members refer to types, and any type may be declared later in the file, so a type exists
@@ -28,7 +29,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <param name="declaration">The declaration.</param>
     /// <param name="inheritedMethods">The public methods of <c>Any</c> that the compiler does not override for the type.</param>
     protected DeclaredTypeSymbol(
-        string @namespace, ClassSymbol? declaringType, string name, ClassOrStructDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
+        string @namespace, ClassSymbol? declaringType, string name, TypeDeclaration declaration, ImmutableArray<MetadataMethod> inheritedMethods)
         : base(@namespace, name)
     {
         DeclaringType = declaringType;
@@ -46,7 +47,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public override string FullName => DeclaringType is { } outer ? $"{outer.FullName}.{Name}" : base.FullName;
 
     /// <summary>Gets the syntax of the declaration.</summary>
-    public ClassOrStructDeclaration Declaration { get; }
+    public TypeDeclaration Declaration { get; }
 
     /// <summary>Gets where the type can be used, as far as the types around it can be.</summary>
     public Visibility Visibility { get; }
@@ -58,10 +59,50 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public bool IsVisibilityKnown { get; }
 
     /// <summary>
-    /// Gets whether the type lists, or inherits from a class that lists, a type after its <c>:</c> that is
+    /// Gets whether the type lists, or inherits from a type that lists, a type after its <c>:</c> that is
     /// not known because it has been reported. What the type converts to and inherits is then not known either.
     /// </summary>
     public abstract bool HasUnknownSupertypes { get; }
+
+    /// <summary>
+    /// Gets the interfaces that the type lists after its <c>:</c>, each once and in source order, without those that
+    /// have been reported. There are none until the binder has found them.
+    /// </summary>
+    public ImmutableArray<InterfaceSymbol> Interfaces { get; protected set; } = [];
+
+    /// <summary>
+    /// Gets every interface that the values of the type also have: those that it lists and those that it inherits from
+    /// them and from its base classes, each once. An interface comes before those that it extends.
+    /// </summary>
+    public IEnumerable<InterfaceSymbol> AllInterfaces => WithInherited(ListedInterfaces);
+
+    /// <summary>
+    /// Gets the interfaces that the type or one of its base classes lists, its own first.
+    /// </summary>
+    protected virtual IEnumerable<InterfaceSymbol> ListedInterfaces => Interfaces;
+
+    /// <summary>
+    /// Gets <paramref name="interfaces"/> and all those that they extend, each once.
+    /// </summary>
+    protected static IEnumerable<InterfaceSymbol> WithInherited(IEnumerable<InterfaceSymbol> interfaces)
+    {
+        HashSet<InterfaceSymbol> seen = [];
+        Stack<InterfaceSymbol> pending = new(interfaces.Reverse());
+        while (pending.TryPop(out var next))
+        {
+            if (!seen.Add(next))
+                continue;
+
+            yield return next;
+            foreach (var inherited in next.Interfaces.Reverse())
+                pending.Push(inherited);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the type is <paramref name="other"/> or has it among <see cref="AllInterfaces"/>.
+    /// </summary>
+    public bool IsOrImplements(InterfaceSymbol other) => this == other || AllInterfaces.Contains(other);
 
     /// <summary>Gets what kind of type it is in messages, such as <c>struct</c>.</summary>
     public abstract string KindName { get; }
@@ -81,7 +122,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the primary constructor, which a type that declares no constructor has too (rule 4.4.10),
-    /// or <see langword="null"/> for a type that has only additional ones.
+    /// or <see langword="null"/> for a type that has only additional ones, and for an interface, which has none.
     /// </summary>
     public ConstructorSymbol? PrimaryConstructor { get; private set; }
 

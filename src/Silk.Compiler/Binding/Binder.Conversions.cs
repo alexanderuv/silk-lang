@@ -117,12 +117,12 @@ internal sealed partial class Binder
             || MayDeriveFrom(from, to);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a class or struct with supertypes that have been reported and
+    /// Gets whether <paramref name="type"/> is a type of the program with supertypes that have been reported and
     /// are not known, and <paramref name="supertype"/> may be one of them: an interface or, for a class, another class.
     /// </summary>
     private static bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
         => type is DeclaredTypeSymbol { HasUnknownSupertypes: true }
-            && (supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface }
+            && (IsInterface(supertype)
                 || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false });
 
     /// <summary>

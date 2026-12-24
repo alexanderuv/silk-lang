@@ -11,7 +11,7 @@ namespace Silk.Compiler.Lowering;
 /// build one outside tests. The type does not check its nodes: a node of a kind the lowerer
 /// rewrites fails when a <see cref="LoweredTreeVisitor"/> visits it.
 /// </remarks>
-/// <param name="types">Each class and struct that the program declares, with the code that creates its objects lowered, in source order.</param>
+/// <param name="types">Each type that the program declares, with the code that creates its objects lowered, in source order.</param>
 /// <param name="properties">The properties at the top level, with their initializers lowered.</param>
 /// <param name="functions">Every function and generated method, with its body and defaults lowered.</param>
 /// <param name="mainFunction">The lowered Main function, if the program has one.</param>
@@ -24,7 +24,7 @@ internal sealed class LoweredProgram(
     string @namespace)
 {
     /// <summary>
-    /// Gets each class and struct that the program declares, in source order, with its initializers,
+    /// Gets each type that the program declares, in source order, with its initializers,
     /// the bodies of its constructors and their parameter defaults lowered.
     /// </summary>
     public IReadOnlyList<BoundDeclaredType> Types { get; } = types;
@@ -36,7 +36,7 @@ internal sealed class LoweredProgram(
 
     /// <summary>
     /// Gets every function, with its body and parameter defaults lowered: those that the program
-    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its structs.
+    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its structs and classes.
     /// </summary>
     public IReadOnlyList<BoundFunction> Functions { get; } = functions;
 

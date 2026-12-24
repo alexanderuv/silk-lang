@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -7,7 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that those of a class override (rules 4.8 to 4.9.5), and what an <c>abstract</c> one cannot have.
+/// The properties that those of a class override or implement (rules 4.8 to 4.10.1), and what an <c>abstract</c> one cannot have.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -22,19 +23,20 @@ internal sealed partial class Binder
             return;
 
         CheckWrittenType(property);
-        if (!CheckSetterVisibility(property) || property.Overridden is not { } overridden)
+        if (!CheckSetterVisibility(property))
             return;
 
-        if (overridden is { HasSetter: true, IsSetterPrivate: false })
+        ImmutableArray<PropertySymbol> inherited = property.Overridden is { } ofBase ? [ofBase, .. property.Implemented] : property.Implemented;
+        if (inherited.FirstOrDefault(static other => other is { HasSetter: true, IsSetterPrivate: false }) is { } overridden)
             CheckVisibilityOfOverridingSetter(property, overridden, type);
-        else if (!overridden.HasSetter && property.CanBeOverridden && type.CanBeExtended)
+        else if (!inherited.IsEmpty && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type.CanBeExtended)
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
     }
 
     /// <summary>
     /// Checks that <paramref name="property"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
-    /// exactly when a base class has a property that it overrides, and that it can and fits, or reports why not. An
-    /// inferred type is checked when it is inferred.
+    /// exactly when a base class or an interface has a property that it overrides or implements, and that it can and fits,
+    /// or reports why not. An inferred type is checked when it is inferred.
     /// </summary>
     private void CheckPropertyOverride(PropertySymbol property, ClassSymbol type)
     {
@@ -46,10 +48,28 @@ internal sealed partial class Binder
         var inherited = FindInheritedProperty(type, property.Name);
         var mayBeUnknown = inherited is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false);
         var overridden = inherited as PropertySymbol;
+        // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
+        if (overridden is null or { Visibility: Visibility.Public })
+            property.Implement([.. InterfaceMembersLike(property, type).Cast<PropertySymbol>()]);
+        if (inherited is null && property.Implemented is [var implemented, ..])
+        {
+            if (property.IsOverride)
+                CheckImplementation(property, property.Modifiers, type);
+            else
+                ReportMissingOverride(property, implemented, span, type);
+            return;
+        }
+
         if (!property.IsOverride)
         {
             // One that hides a property that cannot be overridden is not an error yet.
-            if (mayBeUnknown || inherited is null or MetadataProperty { Obstacle: not null } || !CanBeOverridden(inherited))
+            if (mayBeUnknown || inherited is null or MetadataProperty { Obstacle: not null })
+                return;
+
+            // With 'override', one that implements a member would be an error too.
+            if (!property.Implemented.IsEmpty && FindReasonNotToOverride(inherited) is { } obstacle)
+                ReportCannotOverride(obstacle);
+            if (!CanBeOverridden(inherited))
                 return;
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(inherited, type), property.Name, OwnerNameOf(inherited, type));
@@ -71,8 +91,7 @@ internal sealed partial class Binder
         }
         else if (FindReasonNotToOverride(inherited) is { } reason)
         {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
+            ReportCannotOverride(reason);
         }
         else if (overridden is null)
         {
@@ -86,8 +105,12 @@ internal sealed partial class Binder
             // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
             if (overridden is { HasSetter: true, IsSetterUnknown: false, IsSetterPrivate: false } && !property.HasSetter)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
-            CheckOverrideTypeOnceKnown(property, overridden);
+            if (CheckOverrideTypeOnceKnown(property, overridden))
+                CheckTypeAgainst(property.Implemented, property);
         }
+
+        void ReportCannotOverride(string reason)
+            => _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
     }
 
     /// <summary>

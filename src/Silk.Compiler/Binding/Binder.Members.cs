@@ -294,7 +294,7 @@ internal sealed partial class Binder
 
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = type.Type is ClassSymbol @class && MayInheritUnknownMember(@class, callee.Name, isStatic);
+        var mayMissInherited = type.Type is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember((DeclaredTypeSymbol)type.Type, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (IsDelegation(syntax)
@@ -394,7 +394,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType is ClassSymbol { IsAbstract: true } ? [] : KnownConstructorsOf(declaredType);
+            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : KnownConstructorsOf(declaredType);
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
@@ -425,8 +425,9 @@ internal sealed partial class Binder
     {
         const string NoConstructor = "it has no public constructor";
         const string Abstract = "it is an abstract class";
+        const string Interface = "it is an interface";
         if (type.Type is DeclaredTypeSymbol)
-            return type.Type is ClassSymbol { IsAbstract: true } ? Abstract : null;
+            return type.Type is InterfaceSymbol ? Interface : type.Type is ClassSymbol { IsAbstract: true } ? Abstract : null;
 
         if (type.Definition is not { } definition)
             return NoConstructor;
@@ -434,7 +435,7 @@ internal sealed partial class Binder
         switch (definition.Kind)
         {
             case MetadataTypeKind.Interface:
-                return "it is an interface";
+                return Interface;
             case MetadataTypeKind.StaticClass:
                 return "it is a static class";
             case MetadataTypeKind.AbstractClass:

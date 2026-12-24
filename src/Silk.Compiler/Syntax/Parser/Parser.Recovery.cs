@@ -763,8 +763,7 @@ internal sealed partial class Parser
         _ => IsTypeWithoutBody(declaration) && text != TokenKind.CloseBrace,
     };
 
-    private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is ClassOrStructDeclaration { OpenBrace: null }
-        or InterfaceDeclaration { OpenBrace: null }
+    private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is TypeDeclaration { OpenBrace: null }
         or ObjectDeclaration { OpenBrace: null };
 
     /// <summary>

@@ -982,10 +982,14 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         {
             node.TypeParameters.Accept(this);
         }
-        if (node.BaseInterfaces.Count > 0)
+        if (node.PrimaryConstructor is not null)
+        {
+            node.PrimaryConstructor.Accept(this);
+        }
+        if (node.DelegationSpecifiers.Count > 0)
         {
             Append(": ");
-            PrintSeparatedList(node.BaseInterfaces, ", ");
+            PrintSeparatedList(node.DelegationSpecifiers, ", ");
         }
         foreach (var constraint in node.Constraints)
         {

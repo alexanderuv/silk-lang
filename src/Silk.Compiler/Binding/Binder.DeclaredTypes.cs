@@ -14,7 +14,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The classes and structs that the program declares (sections 4.2 and 4.3). Their names are declared
+/// The classes, structs and interfaces that the program declares (sections 4.2 to 4.4). Their names are declared
 /// first and their members next, before any function body is bound, so a type can be used before its
 /// declaration.
 /// </summary>
@@ -23,17 +23,17 @@ internal sealed partial class Binder
     // The types that the program declares at the top level, by name. The name of one whose declaration
     // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
-    // The classes and structs in source order, each before those nested in it, also those whose name is declared twice.
-    private readonly List<DeclaredTypeSymbol> _classesAndStructs = [];
-    // The names that the members of each class and struct have in its declaration.
+    // The classes, structs and interfaces in source order, each before those nested in it, also those whose name is declared twice.
+    private readonly List<DeclaredTypeSymbol> _typesInOrder = [];
+    // The names that the members of each type have in its declaration.
     private readonly Dictionary<DeclaredTypeSymbol, TypeScope> _memberScopes = [];
-    // The scope of the body of each class and struct, with the types nested in it. One that failed is
+    // The scope of the body of each type, with the types nested in it. One that failed is
     // there as an erroneous type, as in _declaredTypes.
     private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
 
     /// <summary>
     /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
-    /// and those nested in each class. Classes and structs with the same name and a different number of
+    /// and those nested in each class. Types with the same name and a different number of
     /// type parameters are different types (rule 8.0.2). Any other type, which is not supported, and one
     /// that the parser abandoned are declared by their names alone.
     /// </summary>
@@ -47,7 +47,7 @@ internal sealed partial class Binder
         HashSet<(string Name, int Arity)> seen = [];
         foreach (var syntax in declarations)
         {
-            if (syntax is not ClassOrStructDeclaration declaration)
+            if (syntax is not TypeDeclaration declaration)
             {
                 if (NameOfType(syntax)?.Value is string failed)
                     types[failed] = TypeSymbol.Error;
@@ -59,11 +59,12 @@ internal sealed partial class Binder
             {
                 ClassDeclaration @class => new ClassSymbol(_namespace, declaringType, name, @class, _core.MethodsOfAny),
                 StructDeclaration @struct => new StructSymbol(_namespace, declaringType, name, @struct, _core.MethodsInheritedByStructs),
+                InterfaceDeclaration @interface => new InterfaceSymbol(_namespace, declaringType, name, @interface, _core.MethodsOfAny),
                 _ => throw new UnreachableException($"Unexpected {declaration.Description}."),
             };
             var members = new TypeScope(declared, enclosing, _topLevelScope);
             var body = new TypeBodyScope(declared, members);
-            _classesAndStructs.Add(declared);
+            _typesInOrder.Add(declared);
             _memberScopes.Add(declared, members);
             _bodyScopes.Add(declared, body);
             declaringType?.AddNestedType(declared);
@@ -88,7 +89,7 @@ internal sealed partial class Binder
             }
             else
             {
-                // No name leads to a type in a struct, so the header does not report its uses either.
+                // No name leads to a type in a struct or an interface, so the header does not report its uses either.
                 DeclareFailedTypes(members, declaration.Members);
                 DeclareFailedTypes(body, declaration.Members);
             }
@@ -185,7 +186,7 @@ internal sealed partial class Binder
     /// that have been reported. <paramref name="isType"/> tells which name of an
     /// abandoned member is its type.
     /// </summary>
-    private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration, Func<string, bool> isType)
+    private static IEnumerable<string> NamesOfMembers(TypeDeclaration declaration, Func<string, bool> isType)
         => (declaration.PrimaryConstructor?.Parameters ?? [])
             .Where(static parameter => parameter.IsProperty)
             .Select(static parameter => parameter.Name.Value as string)
@@ -193,7 +194,7 @@ internal sealed partial class Binder
             .Concat(declaration.Members.SelectMany(member => NamesOf(member, isType)));
 
     /// <summary>
-    /// Gets whether the body of <paramref name="type"/> declares a class or struct with the name
+    /// Gets whether the body of <paramref name="type"/> declares a type with the name
     /// <paramref name="member"/>, that of a property or method, before it.
     /// </summary>
     private static bool IsNameOfEarlierType(Token member, DeclaredTypeSymbol? type)
@@ -202,7 +203,7 @@ internal sealed partial class Binder
             && nested.Start < member.Span.Start;
 
     /// <summary>
-    /// Declares in <paramref name="scope"/>, that of a struct or of a block, the types among
+    /// Declares in <paramref name="scope"/>, that of a struct, an interface or a block, the types among
     /// <paramref name="declarations"/>. No type can be declared there yet, and each is reported once,
     /// so they are declared by their names alone and their uses report nothing more.
     /// </summary>
@@ -221,8 +222,7 @@ internal sealed partial class Binder
     /// </summary>
     private static Token? NameOfType(SyntaxNode syntax) => syntax switch
     {
-        ClassOrStructDeclaration type => type.Name,
-        InterfaceDeclaration type => type.Name,
+        TypeDeclaration type => type.Name,
         ObjectDeclaration type => type.Name,
         EnumDeclaration type => type.Name,
         ErrorNode { Declaration: { IsType: true } type } => type.Name,
@@ -244,7 +244,14 @@ internal sealed partial class Binder
         var properties = ImmutableArray.CreateBuilder<PropertySymbol?>();
         HashSet<string> seen = [];
         var scope = _memberScopes[type];
-        foreach (var syntax in declaration.PrimaryConstructor?.Parameters ?? [])
+        if (type is InterfaceSymbol && declaration.PrimaryConstructor is { } primaryConstructor)
+        {
+            ReportNotInInterface(primaryConstructor.Span, "a primary constructor");
+            foreach (var parameter in primaryConstructor.Parameters.Where(static parameter => parameter.IsProperty))
+                DeclareFailedMember(type, parameter.Name.Value as string ?? "");
+        }
+
+        foreach (var syntax in type is InterfaceSymbol ? [] : declaration.PrimaryConstructor?.Parameters ?? [])
         {
             CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type, syntax.Name);
             var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
@@ -264,14 +271,14 @@ internal sealed partial class Binder
         }
 
         // Without any constructor, a type has one without parameters (rule 4.4.10).
-        if (declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration))
+        if (type is not InterfaceSymbol && (declaration.PrimaryConstructor is not null || !declaration.Members.Any(static member => member is ConstructorDeclaration)))
         {
             type.DefinePrimaryConstructor(parameters, properties.DrainToImmutable());
             CheckShownTypes(type.Constructors[0], modifiers: [], (declaration.PrimaryConstructor?.Parameters ?? []).Select(static parameter => parameter.Type), returnType: null);
         }
 
         (type as StructSymbol)?.DefineCopy();
-        // Those of a class have been bound already (see BindBaseTypes).
+        // Those of a class and of an interface have been bound already (see BindBaseTypes).
         foreach (var baseType in type is StructSymbol ? declaration.DelegationSpecifiers : [])
         {
             Token? noInterface = baseType switch
@@ -282,7 +289,7 @@ internal sealed partial class Binder
             };
             if (noInterface is { Span: var span })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
-            else
+            else if (BindListedType(baseType.Type, type) is not null)
                 ReportUnsupported(baseType.Span, "An interface on a struct");
         }
 
@@ -297,7 +304,7 @@ internal sealed partial class Binder
             if (nested is not null || member is ExtensionDeclaration)
             {
                 // It has members of its own, which are bound like those of any other type.
-                if (type is ClassSymbol && member is ClassOrStructDeclaration)
+                if (type is ClassSymbol && member is TypeDeclaration)
                     continue;
 
                 // The parser has reported one that it abandoned.
@@ -305,6 +312,8 @@ internal sealed partial class Binder
                 {
                     if (type is ClassSymbol)
                         ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
+                    else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
+                        ReportNotInInterface(nestedSpan, "a nested type");
                     else if (nested is { } nestedName)
                         _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
                 }
@@ -328,12 +337,23 @@ internal sealed partial class Binder
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
             BindMethodDeclaration(method, type);
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
-            BindConstructorDeclaration(constructor, type);
+        {
+            if (type is InterfaceSymbol)
+                ReportNotInInterface(constructor.InitKeyword.Span, "a constructor");
+            else
+                BindConstructorDeclaration(constructor, type);
+        }
+
         foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
-            CheckModifiers(block.Modifiers, ModifierTarget.InitializerBlock, type);
+        {
+            if (type is InterfaceSymbol)
+                ReportNotInInterface(block.InitKeyword.Span, "an 'init' block");
+            else
+                CheckModifiers(block.Modifiers, ModifierTarget.InitializerBlock, type);
+        }
 
         // Those of a class come after its own, which it does not have yet (see BindOverrides).
-        if (type is StructSymbol)
+        if (type is not ClassSymbol)
             DeclareMethodsOfAny(type);
 
         bool IsSupported(SyntaxNode member)
@@ -404,6 +424,12 @@ internal sealed partial class Binder
             return;
 
         _declaredFunctions.Add(method);
+        if (type is InterfaceSymbol)
+        {
+            BindInterfaceMethod(method, declaration, isNameFree);
+            return;
+        }
+
         if (type is ClassSymbol @class)
         {
             // What it overrides is known only once the base classes have their methods (see BindOverrides).
@@ -736,13 +762,13 @@ internal sealed partial class Binder
         => type.Type is DeclaredTypeSymbol declared && declared.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a class or struct of the program that declares or inherits an
-    /// <c>operator</c> method, or a class that may inherit one that is not known. The method, or the type that it
+    /// Gets whether <paramref name="type"/> is a type of the program that declares or inherits an
+    /// <c>operator</c> method, or a class or interface that may inherit one that is not known. The method, or the type that it
     /// would come from, has been reported.
     /// </summary>
     private bool MayHaveOperators(TypeSymbol type)
         => type is DeclaredTypeSymbol declared
-            && (type is ClassSymbol && declared.HasUnknownSupertypes
+            && (type is not StructSymbol && declared.HasUnknownSupertypes
                 || HierarchyOf(NamedTypeOf(declared))
                     .SelectMany(static declaring => (declaring.Type as DeclaredTypeSymbol)?.Declaration.Members ?? [])
                     .Any(static member => member switch
@@ -773,12 +799,11 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Describes <paramref name="declaration"/>, in the body of a class: a type other than a class or
-    /// struct, or an extension block, which is not supported yet.
+    /// Describes <paramref name="declaration"/>, in the body of a class: an enum, an object or an extension
+    /// block, which is not supported yet.
     /// </summary>
     private static string DescribeNestedDeclaration(SyntaxNode declaration) => declaration switch
     {
-        InterfaceDeclaration => "A nested interface",
         EnumDeclaration => "A nested enum",
         ObjectDeclaration => "A nested object",
         ExtensionDeclaration => "A nested extension block",
@@ -799,7 +824,10 @@ internal sealed partial class Binder
     /// <returns>The modifiers without those that do not fit the class or each other (see <see cref="CheckInheritanceModifiers"/>).</returns>
     private List<Modifier> CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null)
     {
+        const string InterfaceMember = "an interface member";
         var isInClass = type is ClassSymbol;
+        var isInInterface = type is InterfaceSymbol;
+        var isInterfaceMember = isInInterface && target != ModifierTarget.Type;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
         var isInheritable = target is ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript;
         var distinct = BindModifiers(modifiers);
@@ -813,12 +841,17 @@ internal sealed partial class Binder
                 case (ModifierKind.Protected, _) when target == ModifierTarget.Type ? type?.DeclaringType is null : !isInClass:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedOutsideClass, modifier.Span);
                     break;
+                // Every member of an interface is 'public' but one with a body, which may be 'private' (rule 4.10.2).
+                case (ModifierKind.Internal, _) when isInterfaceMember:
+                case (ModifierKind.Public or ModifierKind.Private, ModifierTarget.Setter) when isInterfaceMember:
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, InterfaceMember);
+                    break;
                 // How visible a setter may be also depends on the property (see CheckSetterVisibility).
                 case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
-                case (ModifierKind.Mutating, ModifierTarget.Method) when !isInClass:
+                case (ModifierKind.Mutating, ModifierTarget.Method) when type is StructSymbol:
                 case (ModifierKind.Override, ModifierTarget.Method):
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when isInClass:
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when isInClass || isInInterface:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol { HasUnknownSupertypes: true }:
@@ -832,12 +865,12 @@ internal sealed partial class Binder
                 case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method or ModifierTarget.Property) when isInClass:
                 case (ModifierKind.Open, ModifierTarget.PropertyParameter) when isInClass:
                     break;
-                case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
+                case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass || isInInterface:
                 case (ModifierKind.Const, ModifierTarget.Property):
                 case (ModifierKind.Open or ModifierKind.Override or ModifierKind.Abstract, ModifierTarget.Subscript) when isInClass:
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
-                case (ModifierKind.Local, ModifierTarget.Type) when !isInClass:
+                case (ModifierKind.Local, ModifierTarget.Type) when type is StructSymbol:
                     ReportUnsupported(modifier.Span, "A 'local struct'");
                     break;
                 case (ModifierKind.Operator or ModifierKind.Infix, ModifierTarget.Method):
@@ -846,7 +879,8 @@ internal sealed partial class Binder
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, target switch
                     {
-                        ModifierTarget.Type => $"a {type?.KindName}",
+                        ModifierTarget.Type => isInInterface ? "an interface" : $"a {type?.KindName}",
+                        _ when isInInterface => InterfaceMember,
                         ModifierTarget.Method => "a method",
                         // 'const' and 'abstract' apply to other properties, and 'mutating' to a setter, which only a
                         // property in the body can have.
@@ -930,7 +964,7 @@ internal sealed partial class Binder
     /// </summary>
     private enum ModifierTarget
     {
-        /// <summary>The class or struct itself.</summary>
+        /// <summary>The type itself.</summary>
         Type,
 
         /// <summary>A method.</summary>

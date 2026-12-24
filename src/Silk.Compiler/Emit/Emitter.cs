@@ -50,8 +50,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var metadata = new MetadataBuilder();
         var references = new MetadataReferences(metadata, _core);
 
-        // Every function is a static method of Program, and every method of a class or struct one
-        // of its type, followed by its $default stub when it has defaults. The accessors are defined
+        // Every function is a static method of Program, and every method of a type one
+        // of that type, followed by its $default stub when it has defaults. The accessors are defined
         // with their properties.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
@@ -120,11 +120,18 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MarkAsReadOnly(layout.GetHandle(method));
         }
 
-        var structOfType = types.OfType<EmittedStruct>().ToDictionary(static type => type.Type, static type => type.Symbol);
+        var symbols = types.ToDictionary(static type => type.Type, static type => type.Symbol);
         layout.Write(
             metadata,
             references,
-            interfaces: type => structOfType.TryGetValue(type, out var symbol) ? [references.GetEquatable(symbol)] : [],
+            // Runtime semantics 10.13.
+            interfaces: type => symbols.GetValueOrDefault(type) switch
+            {
+                StructSymbol symbol => [references.GetEquatable(symbol)],
+                ClassSymbol symbol => symbol.ReimplementedInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]),
+                InterfaceSymbol symbol => symbol.AllInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]),
+                _ => [],
+            },
             method => bodyOffsets[method]);
 
         // The table is sorted by the nested type (II.22.32), and so are the types.
@@ -140,10 +147,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var functions = functionsByType[type.Symbol].Select(static function => function.Symbol);
             foreach (var method in functions.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
+                var definition = layout.GetHandle(methods[method]);
+                if (method is MethodSymbol { ExplicitlyImplemented: { } implemented })
+                    metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[implemented]));
                 if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
-                var definition = layout.GetHandle(methods[method]);
                 metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[overridden]));
                 Mark(definition, references.GetPreserveBaseOverridesConstructor());
             }

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -154,7 +155,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsSetterPrivate => SetterVisibility == Visibility.Private;
 
     /// <summary>Gets whether the property is declared <c>override</c>.</summary>
-    public bool IsOverride => HasModifier(ModifierKind.Override);
+    public bool IsOverride => DeclaringType is ClassSymbol or InterfaceSymbol && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 
     /// <summary>
     /// Gets whether the property is <c>open</c>, so that a subclass can override it (rule 4.8).
@@ -163,9 +164,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <summary>
     /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
-    /// be created must override it (rule 4.24).
+    /// be created must override it (rule 4.24). One of an interface is when it has no body (rule 4.10.1).
     /// </summary>
-    public bool IsAbstract => HasModifier(ModifierKind.Abstract);
+    public bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && !HasCustomAccessor;
 
     /// <summary>
     /// Gets whether the property is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
@@ -174,10 +175,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsFinal => HasModifier(ModifierKind.Final) && !IsOpen && !IsAbstract;
 
     /// <summary>
-    /// Gets whether a subclass can override the property (rule 4.8). One that overrides another counts as an
-    /// <c>override</c> even where that modifier is missing, which is an error.
+    /// Gets whether a subclass can override the property (rule 4.8), or a class implement it if it is one of an interface.
+    /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
+    /// an error.
     /// </summary>
-    public bool CanBeOverridden => (IsOpen || IsAbstract || IsOverride || Overridden is not null) && !IsFinal;
+    public bool CanBeOverridden
+        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || DeclaringType is InterfaceSymbol) && !IsFinal;
 
     /// <summary>
     /// Gets the property of the closest base class that this one, a property of a class, overrides. It is
@@ -189,6 +192,17 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Makes <paramref name="overridden"/> the property that this one overrides.
     /// </summary>
     public void Override(PropertySymbol overridden) => Overridden = overridden;
+
+    /// <summary>
+    /// Gets the interface properties that this one, a property of a class, implements in the interfaces that its class
+    /// has. It may also override one of a base class.
+    /// </summary>
+    public ImmutableArray<PropertySymbol> Implemented { get; private set; } = [];
+
+    /// <summary>
+    /// Makes <paramref name="implemented"/> the interface properties that this one implements.
+    /// </summary>
+    public void Implement(ImmutableArray<PropertySymbol> implemented) => Implemented = implemented;
 
     /// <summary>
     /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
@@ -338,6 +352,21 @@ internal sealed class AccessorSymbol(
     /// an override adds (rule 4.9.5).
     /// </summary>
     public override AccessorSymbol? Overridden => this == Property.Setter ? Property.Overridden?.Setter : Property.Overridden?.Getter;
+
+    /// <summary>
+    /// Gets whether the accessor implements one of an interface property. The setter that a <c>var</c> adds to a <c>let</c>
+    /// of the interface does not.
+    /// </summary>
+    public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter || implemented.HasSetter);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// No subclass overrides a setter that an override adds when the property is <c>final</c> or the setter
+    /// <c>private</c>, so it is not virtual then.
+    /// </remarks>
+    public override bool IsVirtual
+        => (Property.IsOpen || Property.IsAbstract || Property.IsOverride)
+            && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
 
     /// <inheritdoc/>
     public override DeclaredTypeSymbol? EnclosingType => Property.DeclaringType;

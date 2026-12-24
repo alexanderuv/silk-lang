@@ -13,14 +13,14 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that the body of a class or struct, or the top level, declares (section 4.8): their types,
+/// The properties that the body of a type, or the top level, declares (section 4.8): their types,
 /// their initializers, and the accessors that the program writes, where <c>field</c> is the backing field.
 /// </summary>
 internal sealed partial class Binder
 {
     private const string FieldName = "field";
 
-    // The properties that the body of each class and struct declares, in source order, also those whose name is
+    // The properties that the body of each type declares, in source order, also those whose name is
     // taken, whose initializers and accessors are still bound for their own errors.
     private readonly Dictionary<DeclaredTypeSymbol, List<PropertySymbol>> _bodyProperties = [];
     // Those that the top level declares.
@@ -49,17 +49,21 @@ internal sealed partial class Binder
         if (syntax.ByKeyword is { } by)
             ReportUnsupported(by.Span, "A delegated property ('by')");
 
-        // An abstract property has neither a backing field nor bodies in which 'field' could mean one.
-        var isAbstract = type is ClassSymbol && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
+        // An abstract property has neither a backing field nor bodies in which 'field' could mean one. One of an
+        // interface never has the field, so there a use of 'field' is an error.
+        var isInInterface = type is InterfaceSymbol;
+        var isAbstract = isInInterface
+            ? syntax.Accessors is null or { Getter.Body: null, Setter.Body: null } or { Getter: null, Setter.Body: null } or { Getter.Body: null, Setter: null }
+            : type is ClassSymbol && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
         var fieldInGetter = isAbstract ? default : FindField(getter);
         var fieldInSetter = isAbstract ? default : FindField(setter);
         var hasUnknownAccessors = syntax.HasUnknownAccessors;
         var isGetterGenerated = getter is null ? !hasUnknownAccessors : getter.Body is null;
-        var isStored = !isAbstract && (isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null });
+        var isStored = !isAbstract && !isInInterface && (isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null });
         var mayBeStored = !isAbstract && !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
         // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
-        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var mayBeLet = isAbstract || isInInterface || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
         var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
@@ -68,8 +72,10 @@ internal sealed partial class Binder
         var overridable = type is ClassSymbol ? modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) : null;
         if (overridable is { Kind: ModifierKind.Abstract })
             CheckAbstractProperty(syntax, overridable);
+        if (isInInterface)
+            CheckInterfaceProperty(syntax, property);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
-        if (!property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
+        else if (!property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
             CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
@@ -124,7 +130,12 @@ internal sealed partial class Binder
     private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape)
     {
         if (syntax is { Type: null, Initializer: not null })
-            return new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle);
+        {
+            // The initializer is an error in an interface, so what it means does not matter.
+            return type is InterfaceSymbol
+                ? new PropertySymbol(type, syntax, shape, TypeSymbol.Error)
+                : new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle);
+        }
 
         var name = syntax.Name.Value as string ?? "";
         var propertyType = BindType(syntax.Type, BodyScopeOf(type));
@@ -182,7 +193,7 @@ internal sealed partial class Binder
 
         if (syntax.Initializer is { } initializer)
         {
-            if (!property.HasBackingField && !property.IsAbstract)
+            if (!property.HasBackingField && !property.IsAbstract && property.DeclaringType is not InterfaceSymbol)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InitializerWithoutBackingField, initializer.Span, property.Name);
             return true;
         }

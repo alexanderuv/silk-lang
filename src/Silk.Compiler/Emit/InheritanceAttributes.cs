@@ -4,7 +4,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The attributes that say what a method overrides and which subclass can override it (runtime semantics 10.13).
+/// The attributes that say what a method overrides or implements and which subclass can override it (runtime semantics 10.13).
 /// </summary>
 internal static class InheritanceAttributes
 {
@@ -15,28 +15,39 @@ internal static class InheritanceAttributes
         = MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Abstract | MethodAttributes.Final | MethodAttributes.CheckAccessOnOverride;
 
     /// <summary>
-    /// Gets the attributes of <paramref name="method"/>.
+    /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members
+    /// when its class cannot be extended, or a generated one that implements a member explicitly.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)
-        => method is { IsOpen: false, IsAbstract: false, IsOverride: false }
-            ? default
-            : Create(method, method.IsOverride, method.IsAbstract, method.IsFinal);
+    {
+        if (!method.IsVirtual)
+            return default;
+        if (method.ExplicitlyImplemented is not null)
+            return Create(method, isOverride: false, isAbstract: false, isFinal: true);
+
+        var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
+        return Create(method, method.IsOverride && !onlyImplements, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
+    }
 
     /// <summary>
-    /// Gets the attributes of <paramref name="accessor"/>. A setter that an override adds overrides nothing itself. No
-    /// subclass overrides it when the property is <c>final</c> or the setter <c>private</c>, so it is not virtual then.
+    /// Gets the attributes of <paramref name="accessor"/>. A setter that an override adds overrides and implements nothing
+    /// itself.
     /// </summary>
     public static MethodAttributes Of(AccessorSymbol accessor)
     {
-        var property = accessor.Property;
-        if (property is { IsOpen: false, IsAbstract: false, IsOverride: false })
+        if (!accessor.IsVirtual)
             return default;
 
+        var property = accessor.Property;
         var isOverride = accessor.Overridden is not null;
-        return !isOverride && (property.IsFinal || accessor.Visibility == Visibility.Private)
-            ? default
-            : Create(accessor, isOverride, property.IsAbstract, property.IsFinal);
+        return Create(
+            accessor,
+            isOverride,
+            property.IsAbstract,
+            property.IsFinal || !isOverride && accessor.ImplementsAnother && !CanBeExtended(property.DeclaringType));
     }
+
+    private static bool CanBeExtended(DeclaredTypeSymbol? type) => type is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
     /// Gets whether <paramref name="function"/> needs a <c>MethodImpl</c> row for the one that it overrides, and a slot of
@@ -53,20 +64,13 @@ internal static class InheritanceAttributes
 
         for (var type = BaseClassOf(function.EnclosingType); type is not null && type != overridden.EnclosingType; type = BaseClassOf(type))
         {
-            var accessors = type.Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-            if (type.Methods.Concat<FunctionSymbol>(accessors).Any(HidesOverridden))
+            if (type.DeclaresVirtualMethodLike(function))
                 return true;
         }
 
         return false;
 
         static ClassSymbol? BaseClassOf(DeclaredTypeSymbol? type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
-
-        bool HidesOverridden(FunctionSymbol other)
-            => other.Name == function.Name
-                && other.ReturnType == function.ReturnType
-                && other.Parameters.Select(static parameter => parameter.Type).SequenceEqual(function.Parameters.Select(static parameter => parameter.Type))
-                && (other is AccessorSymbol accessor ? Of(accessor) : Of((MethodSymbol)other)).HasFlag(MethodAttributes.Virtual);
     }
 
     private static MethodAttributes Create(FunctionSymbol function, bool isOverride, bool isAbstract, bool isFinal)

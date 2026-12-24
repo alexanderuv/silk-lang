@@ -55,6 +55,12 @@ internal class FunctionSymbol(
     public virtual FunctionSymbol? Overridden => null;
 
     /// <summary>
+    /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or
+    /// implements another.
+    /// </summary>
+    public virtual bool IsVirtual => false;
+
+    /// <summary>
     /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).
     /// </summary>
     public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType != ReturnType;
@@ -106,7 +112,7 @@ internal class FunctionSymbol(
     }
 
     /// <summary>
-    /// Gets the class or struct of the program that this function is a member of, whose members have a
+    /// Gets the type of the program that this function is a member of, whose members have a
     /// meaning by their names alone in it, or <see langword="null"/> if there is none.
     /// </summary>
     public virtual DeclaredTypeSymbol? EnclosingType => null;

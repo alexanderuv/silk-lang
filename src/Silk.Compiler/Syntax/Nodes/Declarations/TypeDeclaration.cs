@@ -6,9 +6,10 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents a class or struct declaration, which have the same parts.
+/// Represents a class, struct or interface declaration, which have the same parts. An interface has no use for
+/// some of them, such as a primary constructor, which the binder reports.
 /// </summary>
-internal abstract class ClassOrStructDeclaration(
+internal abstract class TypeDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token keyword,
     Token name,
@@ -25,7 +26,7 @@ internal abstract class ClassOrStructDeclaration(
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
 
     /// <summary>
-    /// Gets the <c>class</c> or <c>struct</c>.
+    /// Gets the <c>class</c>, <c>struct</c> or <c>interface</c>.
     /// </summary>
     public Token Keyword { get; } = keyword;
 

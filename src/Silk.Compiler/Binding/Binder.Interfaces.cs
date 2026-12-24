@@ -1,0 +1,590 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// The interfaces that a type lists, their members, and how the members of a class implement them (rules 4.7.1 and 4.9
+/// to 4.10.5).
+/// </summary>
+internal sealed partial class Binder
+{
+    // Where each type lists each of its interfaces.
+    private readonly Dictionary<(DeclaredTypeSymbol Type, InterfaceSymbol Listed), TextSpan> _listedInterfaces = [];
+    // The members that no one member can implement together, by the type that inherits them and has been reported.
+    private readonly Dictionary<DeclaredTypeSymbol, HashSet<ValueSymbol>> _conflictingMembers = [];
+
+    /// <summary>
+    /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them. Which
+    /// type a name means never depends on them, because an interface has no nested types.
+    /// </summary>
+    private void BindInterfaceHeaders()
+    {
+        ImmutableArray<InterfaceSymbol> interfaces = [.. _typesInOrder.OfType<InterfaceSymbol>()];
+        foreach (var type in interfaces)
+        {
+            List<NamedTypeSymbol> listed = [];
+            var listsUnknownTypes = false;
+            foreach (var specifier in type.Declaration.DelegationSpecifiers)
+                listsUnknownTypes |= BindListedType(specifier.Type, type) is not { } found || !TryListInterface(found, specifier, type, listed);
+            type.DefineInterfaces([.. listed.OfType<InterfaceSymbol>()], listsUnknownTypes);
+        }
+
+        var components = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces);
+        var cycles = interfaces
+            .Select(type => (Type: type, OnCycle: type.Interfaces.RemoveAll(listed => components[listed] != components[type])))
+            .Where(static cycle => !cycle.OnCycle.IsEmpty)
+            .ToList();
+        foreach (var (type, onCycle) in cycles)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, _listedInterfaces[(type, onCycle[0])], type.Name);
+            type.DefineInterfaces(type.Interfaces.RemoveRange(onCycle), listsUnknownTypes: true);
+        }
+
+        foreach (var type in interfaces)
+        {
+            foreach (var extended in type.Interfaces)
+                CheckExtendedTypeIsVisible(type, extended, _listedInterfaces[(type, extended)]);
+        }
+    }
+
+    /// <summary>
+    /// Adds <paramref name="found"/>, the interface that <paramref name="specifier"/> in the header of
+    /// <paramref name="type"/> lists, to <paramref name="listed"/>, or reports why it cannot be listed there (rule 4.7.1).
+    /// </summary>
+    /// <returns>Whether the interface is known. One of .NET is not supported yet.</returns>
+    private bool TryListInterface(NamedTypeSymbol found, DelegationSpecifier specifier, DeclaredTypeSymbol type, List<NamedTypeSymbol> listed)
+    {
+        var span = specifier.Type.Span;
+        if (listed.Contains(found))
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceListedTwice, span, found.Name);
+            return found is InterfaceSymbol;
+        }
+
+        listed.Add(found);
+        var constructor = specifier as ConstructorDelegation;
+        if (constructor is not null)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, found.Name);
+
+        if (found is InterfaceSymbol @interface)
+        {
+            _listedInterfaces.Add((type, @interface), span);
+            return true;
+        }
+
+        if (constructor is null)
+            ReportUnsupported(span, type is ClassSymbol ? "Implementing a .NET interface" : "Extending a .NET interface");
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is an interface, of the program or of .NET.
+    /// </summary>
+    private static bool IsInterface(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
+
+    /// <summary>
+    /// Finds which of the interfaces that <paramref name="type"/> has the member <paramref name="name"/> is one of, for
+    /// a type that has none of that name itself or from its base classes (rule 4.10.3). Where several have a property
+    /// of the name, one member implements them all, so it is the one that says the most about it: it has a setter, or
+    /// the most specific type.
+    /// </summary>
+    private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, Scope scope)
+    {
+        InterfaceSymbol? closest = null;
+        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, scope)))
+        {
+            if (closest is null
+                || closest.FindProperty(name) is { } known && inherited.FindProperty(name) is { } other && SaysMoreThan(other, known))
+            {
+                closest = inherited;
+            }
+        }
+
+        return closest;
+
+        bool SaysMoreThan(PropertySymbol property, PropertySymbol other)
+            => property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
+    }
+
+    /// <summary>
+    /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits from the interfaces that it has,
+    /// without those that it, or one of its base classes, implements. Of several with the same parameters, which one
+    /// member implements, it is the one with the most specific return type.
+    /// </summary>
+    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name)
+    {
+        List<FunctionSymbol> found = [];
+        foreach (var method in InterfaceMembersOf(type, name).OfType<MethodSymbol>())
+        {
+            var same = found.FindIndex(other => HaveSameSignature(other, method));
+            if (same < 0)
+                found.Add(method);
+            else if (HasMoreSpecificType(method, found[same]))
+                found[same] = method;
+        }
+
+        if (found.Count > 0)
+            found.RemoveAll(method => FindMemberLike(type, method) is not null);
+        return [.. found];
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.
+    /// </summary>
+    private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
+        => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other) && _core.IsSubtype(TypeOf(member), TypeOf(other));
+
+    /// <summary>
+    /// Gets the methods and properties <paramref name="name"/> of the interfaces that <paramref name="type"/> has, without
+    /// the <c>private</c> ones.
+    /// </summary>
+    private static IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name)
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name);
+
+    private static IEnumerable<ValueSymbol> PublicMembersOf(InterfaceSymbol type)
+        => type.Methods.Where(static method => method.Visibility != Visibility.Private)
+            .Concat<ValueSymbol>(type.Properties.Where(static property => property.Visibility != Visibility.Private));
+
+    /// <summary>
+    /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
+    /// of its methods or properties, and for a method with its parameters. These are the ones that it implements, or in an
+    /// interface overrides.
+    /// </summary>
+    private static IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
+        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member));
+
+    /// <summary>
+    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name, are two properties, or
+    /// two methods with the same parameters.
+    /// </summary>
+    private static bool AreSameMember(ValueSymbol first, ValueSymbol second)
+        => first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameSignature(method, other) : second is not FunctionSymbol;
+
+    /// <summary>
+    /// Finds the public instance member that <paramref name="type"/> declares, or inherits from its base classes, with the
+    /// name of <paramref name="member"/>, one of an interface, and for a method with its parameters, whatever its type is.
+    /// </summary>
+    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (member is not FunctionSymbol method)
+        {
+            var property = type.FindProperty(member.Name) ?? (type is ClassSymbol @class ? FindInheritedProperty(@class, member.Name) : null);
+            return property is PropertySymbol { Visibility: Visibility.Public } or MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false } ? property : null;
+        }
+
+        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+        var found = type.Methods.Where(own => own.Name == method.Name)
+            .Concat(InheritedMethodsOf(type, method.Name))
+            .FirstOrDefault(inherited => !IsGeneric(inherited) && HaveSameSignature(inherited, method));
+        return found is { Visibility: Visibility.Public } and not (MetadataMethod { IsStatic: true } or MetadataMethod { IsProtected: true }) ? found : null;
+    }
+
+    /// <summary>
+    /// Finds the member of <paramref name="type"/>, its own or one that it inherits from its base classes, that implements
+    /// <paramref name="member"/>, one of an interface (rules 4.9.1 and 4.10).
+    /// </summary>
+    /// <returns>The member, or <see langword="null"/> if there is none or if it does not fit.</returns>
+    private ValueSymbol? FindImplementation(ClassSymbol type, ValueSymbol member)
+    {
+        var found = FindMemberLike(type, member);
+        var fits = (found, member) switch
+        {
+            (MetadataMethod { Obstacle: not null } or MetadataMethod { MayReturnNull: true }, _) => false,
+            (MetadataProperty { Obstacle: not null } or MetadataProperty { MayBeNull: true }, _) => false,
+            (PropertySymbol own, PropertySymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
+            (MetadataProperty dotNet, PropertySymbol { HasSetter: true }) => dotNet.Setter is { Method: { IsProtected: false, IsInitOnly: false, Obstacle: null } },
+            _ => found is not null,
+        };
+        if (!fits || found is null)
+            return null;
+
+        var (actual, expected) = (TypeOf(found), TypeOf(member));
+        return actual == expected || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected) ? found : null;
+    }
+
+    private static bool HasSetter(ValueSymbol member) => member is PropertySymbol { HasSetter: true } or MetadataProperty { Setter: not null };
+
+    /// <summary>
+    /// Gets the member of a class that <paramref name="member"/>, one of an interface, is implemented by, as the pairs of
+    /// methods that .NET matches: the methods themselves, or the accessors of the properties.
+    /// </summary>
+    private static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> MethodsToMatch(ValueSymbol member, ValueSymbol implementation)
+    {
+        if (member is FunctionSymbol method)
+            return [(method, (FunctionSymbol)implementation)];
+
+        var property = (PropertySymbol)member;
+        var (getter, setter) = implementation switch
+        {
+            PropertySymbol own => (own.Getter, own.Setter),
+            MetadataProperty dotNet => (dotNet.Getter?.Method, dotNet.Setter?.Method),
+            _ => default((FunctionSymbol?, FunctionSymbol?)),
+        };
+        return new[] { (Member: (FunctionSymbol?)property.Getter, Implementation: getter), (Member: property.Setter, Implementation: setter) }
+            .Where(static pair => pair is { Member: not null, Implementation: not null })
+            .Select(static pair => (pair.Member!, pair.Implementation!));
+    }
+
+    /// <summary>
+    /// Finds the interface members that .NET would not match with the members of each class that implement them, once the
+    /// type of every member is known: .NET finds only a virtual method with exactly the same signature, in the closest class
+    /// that has one (runtime semantics 10.13).
+    /// </summary>
+    private void DefineBridges()
+    {
+        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        {
+            type.Bridges =
+            [
+                .. type.ReimplementedInterfaces
+                    .SelectMany(PublicMembersOf)
+                    .SelectMany(member => FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation) : [])
+                    .Where(pair => !pair.Implementation.IsVirtual
+                        || pair.Implementation.ReturnType != pair.Member.ReturnType
+                        || HasOtherMethodLike(type, pair.Implementation)),
+            ];
+        }
+
+        static bool HasOtherMethodLike(ClassSymbol type, FunctionSymbol implementation)
+        {
+            for (var current = type; current is not null && current != implementation.EnclosingType; current = current.BaseType as ClassSymbol)
+            {
+                if (current.DeclaresVirtualMethodLike(implementation))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private void ReportNotInInterface(TextSpan span, string part)
+        => _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceCannotHave, span, part);
+
+    /// <summary>
+    /// Adds <paramref name="method"/> to its interface, and reports what an interface cannot have or what is not
+    /// supported there yet.
+    /// </summary>
+    private void BindInterfaceMethod(MethodSymbol method, FunctionDeclaration declaration, bool isNameFree)
+    {
+        var type = method.DeclaringType;
+        CheckDefaultMember(declaration.Modifiers, declaration.Body is not null, declaration.Name.Span);
+        foreach (var parameter in declaration.Parameters)
+        {
+            if (parameter.DefaultValue is { Span: var span })
+                ReportUnsupported(span, "A default value in an interface");
+        }
+
+        if (HasSignatureOfAny(method) || HidesMethodOfAny(method))
+        {
+            // The methods of 'Any' are members of every value of the interface, so whether a call means this one is not known.
+            if (isNameFree)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, declaration.Name.Span, method.Name, "method", TypeSymbol.Any.Name);
+            DeclareFailedMember(type, method.Name);
+            return;
+        }
+
+        type.AddMethod(method, replaced: null);
+    }
+
+    /// <summary>
+    /// Checks the parts of <paramref name="property"/>, one of an interface, that <paramref name="syntax"/> declares: it has
+    /// no initializer and no backing field (rule 4.10.2), and bodies are not supported yet.
+    /// </summary>
+    private void CheckInterfaceProperty(PropertyDeclaration syntax, PropertySymbol property)
+    {
+        if (syntax.Initializer is { Span: var initializer })
+            ReportNotInInterface(initializer, "a property initializer");
+        PropertyAccessor?[] accessors = [syntax.Accessors?.Getter, syntax.Accessors?.Setter];
+        if (accessors.Select(FindFieldKeyword).FirstOrDefault(static field => field is not null) is { } field)
+            ReportNotInInterface(field, "a backing field");
+        else
+            CheckDefaultMember(syntax.Modifiers, property.HasCustomAccessor, syntax.Name.Span);
+    }
+
+    /// <summary>
+    /// Finds where <paramref name="accessor"/> uses <c>field</c>, unless it declares that name, which is reported itself.
+    /// </summary>
+    private static TextSpan? FindFieldKeyword(PropertyAccessor? accessor)
+    {
+        if (accessor?.Body is null || !FindField(accessor).IsUsed)
+            return null;
+
+        TextSpan? first = null;
+        Stack<SyntaxNode> pending = new([accessor.Body]);
+        while (pending.TryPop(out var node))
+        {
+            if (node is IdentifierExpression identifier && IsFieldKeyword(identifier.Identifier) && !(first?.Start < identifier.Span.Start))
+                first = identifier.Identifier.Span;
+            foreach (var child in node.Children)
+                pending.Push(child);
+        }
+
+        return first;
+    }
+
+    /// <summary>
+    /// Reports a <c>private</c> member of an interface, or one with a body, which are not supported yet. An
+    /// <c>override</c> is reported once it is known what it overrides (see <see cref="CheckInterfaceMembers"/>).
+    /// </summary>
+    private void CheckDefaultMember(IEnumerable<Modifier> modifiers, bool hasBody, TextSpan span)
+    {
+        if (modifiers.FirstOrDefault(static modifier => modifier.Kind is ModifierKind.Private or ModifierKind.Override) is { } modifier)
+        {
+            if (modifier.Kind == ModifierKind.Private)
+                ReportUnsupported(modifier.Span, "A 'private' interface member");
+        }
+        else if (hasBody)
+        {
+            ReportUnsupported(span, "An interface member with a body");
+        }
+    }
+
+    /// <summary>
+    /// Checks the members of every interface against those that it inherits, once all of them are declared.
+    /// </summary>
+    private void CheckInterfaces()
+    {
+        foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
+        {
+            CheckInterfaceMembers(type);
+            CheckInheritedInterfaceMembers(type);
+        }
+    }
+
+    /// <summary>
+    /// Checks the members of <paramref name="type"/> against those that it inherits from the interfaces that it extends, or
+    /// reports what is wrong: one that needs <c>override</c>, one that overrides nothing, or one that has the name of a
+    /// member of another kind (rules 4.9 and 4.9.4).
+    /// </summary>
+    private void CheckInterfaceMembers(InterfaceSymbol type)
+    {
+        foreach (var method in type.Methods)
+            Check(method, DeclarationOf(method).Name.Span, method.IsOverride, DeclarationOf(method).Modifiers);
+        foreach (var property in type.Properties.Where(property => !IsNameOfMethodOfAny(property.Name)))
+            Check(property, property.DeclaredAt, property.IsOverride, property.Modifiers);
+
+        void Check(ValueSymbol member, TextSpan span, bool isOverride, IEnumerable<Modifier> modifiers)
+        {
+            var overridden = InterfaceMembersLike(member, type).FirstOrDefault();
+            if (isOverride && overridden is not null)
+                ReportUnsupported(modifiers.First(static modifier => modifier.Kind == ModifierKind.Override).Span, "Overriding an interface member in an interface");
+            else if (overridden is not null)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), member.Name, OwnerNameOf(overridden, type));
+            else if (isOverride && !MayInheritUnknownMember(type, member.Name, isStatic: false))
+                ReportOverrideOfNothing(member, span);
+            else if (!isOverride && FindInheritedMember(type, member.Name) is var (declaring, kind, declaredAt) && (member is PropertySymbol || kind != "method"))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, NotesAt(declaredAt, declaring.Name, member.Name), member.Name, kind, declaring.Name);
+        }
+
+        void ReportOverrideOfNothing(ValueSymbol member, TextSpan span)
+        {
+            if (member is not MethodSymbol method)
+                ReportNothingToOverride(member.Name, type, span);
+            else if (method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error))
+                this.ReportOverrideOfNothing(method, span);
+        }
+    }
+
+    /// <summary>
+    /// Reports the interface members that <paramref name="type"/> inherits from two of the interfaces that it lists, or
+    /// from one and a base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5).
+    /// Those that one of its supertypes inherits together have been checked there.
+    /// </summary>
+    private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
+    {
+        List<ValueSymbol> inherited = [.. ((type as ClassSymbol)?.BaseType as ClassSymbol)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        foreach (var listed in type.Interfaces)
+        {
+            ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
+            foreach (var member in members)
+            {
+                // The type of a default property without an annotation is not known yet; such a property has been reported.
+                if (IsTypeInferred(member))
+                    continue;
+
+                var other = inherited.Find(other => !IsTypeInferred(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member));
+                if (other is not null && !IsInConflict(type, other))
+                    ReportConflict(type, other, member, _listedInterfaces[(type, listed)]);
+            }
+
+            inherited.AddRange(members);
+        }
+    }
+
+    /// <summary>
+    /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, which
+    /// <paramref name="type"/> inherits, the second from what it lists at <paramref name="span"/>.
+    /// </summary>
+    private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
+    {
+        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
+            _conflictingMembers.Add(type, conflicting = []);
+        conflicting.Add(first);
+        conflicting.Add(second);
+
+        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
+        ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
+        var (specific, general) = DifferByBoxing(first, second) ? (first, second) : (second, first);
+        if (DifferByBoxing(specific, general))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotImplement,
+                span,
+                notes,
+                names.Of(type),
+                QualifiedName(general),
+                $"its type and the type of '{QualifiedName(specific)}' differ by boxing, which is not yet supported");
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
+        }
+
+        string QualifiedName(ValueSymbol member) => $"{names.Of(OwnerOf(member))}.{member.Name}";
+
+        ImmutableArray<DiagnosticNote> NoteAt(ValueSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), member.Name);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> inherits <paramref name="member"/>, one of an interface, together with one that no
+    /// member can implement as well, which has been reported.
+    /// </summary>
+    private bool IsInConflict(DeclaredTypeSymbol type, ValueSymbol member)
+        => _conflictingMembers.Count > 0
+            && HierarchyOf(NamedTypeOf(type)).Select(static inherited => inherited.Type)
+                .Concat(type.AllInterfaces)
+                .OfType<DeclaredTypeSymbol>()
+                .Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Contains(member) is true);
+
+    /// <summary>
+    /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
+    /// <paramref name="second"/> (rule 4.9.1): that of one of them, or of an object that has both types.
+    /// </summary>
+    private bool CanHaveOneImplementation(ValueSymbol first, ValueSymbol second)
+    {
+        var (type, other) = (TypeOf(first), TypeOf(second));
+        if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error || MayDeriveFrom(type, other) || MayDeriveFrom(other, type))
+            return true;
+
+        return !HasSetter(first)
+            && !HasSetter(second)
+            && type is { HasValue: true, IsValueType: false }
+            && other is { HasValue: true, IsValueType: false }
+            && OperatorTable.CanBeOneObject(type, other, _core);
+    }
+
+    /// <summary>
+    /// Gets whether a value of the type of <paramref name="specific"/> converts to that of <paramref name="general"/> only by
+    /// boxing, so that rule 4.10.5 would allow one member for both.
+    /// </summary>
+    private bool DifferByBoxing(ValueSymbol specific, ValueSymbol general)
+        => !HasSetter(general) && TypeOf(specific) is { IsValueType: true } type && type != TypeOf(general) && _core.IsSubtype(type, TypeOf(general));
+
+    /// <summary>
+    /// Finds the abstract members of the interfaces that <paramref name="type"/>, a class that can be created, has and
+    /// leaves out (rule 4.10). One that an inherited member could implement but for its type is reported here, if no
+    /// member could. The interfaces of a base class that can be created itself have been checked there.
+    /// </summary>
+    private List<ValueSymbol> FindMissingInterfaceMembers(ClassSymbol type)
+    {
+        var checkedBase = type.BaseType as ClassSymbol;
+        while (checkedBase is { IsAbstract: true })
+            checkedBase = checkedBase.BaseType as ClassSymbol;
+
+        // What a member with an error was meant to implement is not missing.
+        HashSet<ValueSymbol> implemented =
+        [
+            .. HierarchyOf(NamedTypeOf(type))
+                .Select(static declaring => declaring.Type)
+                .OfType<ClassSymbol>()
+                .SelectMany(static declaring => declaring.Methods.Concat<ValueSymbol>(declaring.Properties))
+                .SelectMany(ImplementedBy),
+        ];
+        List<ValueSymbol> missing = [];
+        foreach (var member in type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? []).SelectMany(KnownAbstractMembersOf))
+        {
+            if (implemented.Contains(member) || IsInConflict(type, member) || FindImplementation(type, member) is not null)
+                continue;
+
+            if (FindMemberLike(type, member) is { } inherited and not (MetadataFunction { Obstacle: not null } or MetadataProperty { Obstacle: not null })
+                && !CanHaveOneImplementation(inherited, member)
+                && type.Interfaces.FirstOrDefault(listed => listed.IsOrImplements((InterfaceSymbol)OwnerOf(member))) is { } listed)
+            {
+                ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
+            }
+            else
+            {
+                missing.Add(member);
+            }
+        }
+
+        return missing;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="member"/>, one of the class <paramref name="type"/> named at <paramref name="span"/>, is not
+    /// marked <c>override</c> though it implements <paramref name="implemented"/> (rule 4.9).
+    /// </summary>
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, TextSpan span, ClassSymbol type)
+        => _diagnostics.Report(
+            DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, NotesAt(implemented, type), member.Name, OwnerNameOf(implemented, type));
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, a method or property of the class <paramref name="type"/> that overrides none of a
+    /// base class, fits every interface member that it implements, or reports why not (rules 4.9.1, 4.9.2 and 4.9.5).
+    /// </summary>
+    /// <returns>Whether nothing is reported. An inferred type is checked when it is inferred.</returns>
+    private bool CheckImplementation(ValueSymbol member, IReadOnlyList<Modifier> modifiers, ClassSymbol type)
+    {
+        var implemented = ImplementedBy(member);
+        var hasRightVisibility = CheckOverrideVisibility(modifiers, implemented.First(), Visibility.Public, type);
+        return CheckTypeAgainst(implemented, member) && hasRightVisibility;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/> has the setter and, if it is written, the type that each of
+    /// <paramref name="implemented"/> needs, or reports the first that it does not fit. An inferred type is checked when it is
+    /// inferred.
+    /// </summary>
+    private bool CheckTypeAgainst(IEnumerable<ValueSymbol> implemented, ValueSymbol member)
+    {
+        if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
+            && property.Overridden is not { HasSetter: true }
+            && implemented.OfType<PropertySymbol>().FirstOrDefault(static other => other is { HasSetter: true, IsSetterUnknown: false }) is { } withSetter)
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), property.Name, OwnerNameOf(withSetter, type));
+            return false;
+        }
+
+        return IsTypeInferred(member) || FitsImplemented(member, TypeOf(member), _diagnostics);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, that of <paramref name="member"/>, fits every interface member that it implements,
+    /// or reports the first that it does not fit to <paramref name="diagnostics"/>. Those that no one member fits have been
+    /// reported.
+    /// </summary>
+    private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
+        => ImplementedBy(member)
+            .Where(implemented => !IsTypeInferred(implemented) && !(DeclaringTypeOfMember(member) is { } declaring && IsInConflict(declaring, implemented)))
+            .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
+
+    private static IEnumerable<ValueSymbol> ImplementedBy(ValueSymbol member) => member switch
+    {
+        MethodSymbol method => method.Implemented,
+        PropertySymbol property => property.Implemented,
+        _ => [],
+    };
+
+    private static DeclaredTypeSymbol? DeclaringTypeOfMember(ValueSymbol member)
+        => member is PropertySymbol property ? property.DeclaringType : (member as FunctionSymbol)?.EnclosingType;
+}
