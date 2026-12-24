@@ -92,6 +92,19 @@ internal static class Places
     public static bool IsFieldOfCopy(BoundExpression argument) => argument is BoundFieldExpression { Receiver: { } receiver } && IsCopyOfProperty(receiver);
 
     /// <summary>
+    /// Gets whether <paramref name="call"/> is one of a <c>mutating</c> method on a struct read from a property.
+    /// </summary>
+    public static bool ChangesCopyOfReceiver(BoundCallExpression call)
+        => call is { Function.IsMutating: true, Receiver: { } receiver } && IsCopyOfProperty(receiver);
+
+    /// <summary>
+    /// Gets whether the argument at <paramref name="index"/> of <paramref name="call"/> passes a
+    /// field of a struct read from a property by reference.
+    /// </summary>
+    public static bool PassesFieldOfCopy(BoundCallExpression call, int index)
+        => call.ParameterOf(index).TakesVariable && IsFieldOfCopy(call.Arguments[index]);
+
+    /// <summary>
     /// Finds the reads of the properties and indexers that a change of <paramref name="value"/>, a
     /// struct that may change, is stored back through, from the right (rule 4.4.2). The path stops
     /// at an object, at a place, and at a struct that the setter of its property does not change.

@@ -1458,8 +1458,15 @@ internal sealed partial class Binder
             }
         }
 
+        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+        if (PropertyCopies.FindUndecidedRead(bound) is { } read)
+        {
+            ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");
+            return new BoundErrorExpression(syntax);
+        }
+
         ReportUsageNotices(call.Function, name);
-        return new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+        return bound;
     }
 
     /// <summary>

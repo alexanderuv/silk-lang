@@ -134,7 +134,8 @@ public sealed class SuperTests
                 open var P: Corner = Corner()
                 open var R: Pair = Pair(1, Corner(), Corner())
             }
-            class Sub : Base() {
+            class Below : Sub() { override var P: Corner = Corner() }
+            open class Sub : Base() {
                 override var P: Corner = Corner()
                 override var R: Pair = Pair(10, Corner(), Corner())
                 func Test() {
@@ -164,9 +165,14 @@ public sealed class SuperTests
                     Print("${R.A.X} ${super.R.B.X}")
                 }
             }
-            func Main() { Sub().Test(); Plain().Test() }
+            func Main() { Sub().Test(); Below().Test(); Plain().Test() }
             """,
             """
+            3 5
+            1 2
+            2 4 10 0
+            4 0
+            4 2 1 0
             3 5
             1 2
             2 4 10 0
@@ -176,6 +182,41 @@ public sealed class SuperTests
 
             """,
             WithLibrary);
+
+    /// <summary>
+    /// Whether the property on <c>super</c> is that of the object depends on the object where a subclass can override it, so a
+    /// call that changes both is an error. It is none where no subclass can, and the two changes can always be made apart.
+    /// </summary>
+    [Fact]
+    public void StructInAPropertyThatASubclassMayOverride_CannotChangeOnSuperAndOnTheObjectInOneCall()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class Base { open var P: Corner = Corner(); var Q: Corner = Corner(); open var R: Pair = Pair(Corner()) }
+            struct Pair(var A: Corner)
+            open class Mid : Base() {
+                func Test(other: Base) {
+                    ByReference.Swap(&super.P.X, &self.P.X)
+                    ByReference.Swap(&P.X, &super.P.X)
+                    ByReference.Swap(&super.P.X, &other.P.X)
+                    ByReference.Three(&super.R.A.X, &Q.X, &R.A.X)
+                    ByReference.Swap(&super.P.X, &super.P.X)
+                    ByReference.Swap(&super.P.X, &R.A.X)
+                    ByReference.Swap(&super.Q.X, &Q.X)
+                }
+            }
+            open class Final : Base() {
+                final override var P: Corner = Corner()
+                func Test() { ByReference.Swap(&super.P.X, &P.X) }
+            }
+            class Last : Mid() { func Own() { ByReference.Swap(&super.P.X, &P.X) } }
+            func Main() { }
+            """,
+            "SILK2015 6:39: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
+            "SILK2015 7:33: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
+            "SILK2015 8:39: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
+            "SILK2015 9:48: Changing property 'R' both with and without 'super' in one call is not yet supported by the compiler");
 
     /// <summary>
     /// The defaults are those of the method, computed once for the object, and its own body runs with them (rule 4.9.3).

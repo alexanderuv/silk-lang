@@ -272,18 +272,52 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets whether two reads are of one property. An override is the same one as what it overrides,
     /// because a call of either accessor runs that of the object. Only a call on <c>super</c> does not, so it reads
-    /// another property if the class that it is in overrides the one that it names.
+    /// another property if the class that it is in overrides the one that it names. Where only a subclass may do so, the
+    /// binder has rejected the call (see <see cref="FindUndecidedRead"/>).
     /// </summary>
     private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right)
-        => (OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b))
-            && (left.IsSuperCall == right.IsSuperCall || !IsOverriddenBeside(left.IsSuperCall ? left : right));
+        => HaveSameOrigin(left, right) && (left.IsSuperCall == right.IsSuperCall || !IsOverriddenBeside(left.IsSuperCall ? left : right));
+
+    private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
+        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
 
     /// <summary>
     /// Gets whether the class that <paramref name="read"/>, a read on <c>super</c>, is in overrides the property.
     /// </summary>
     private static bool IsOverriddenBeside(BoundCallExpression read)
-        => read is { Receiver.Type: DeclaredTypeSymbol type }
-            && type.FindProperty(read.Function is AccessorSymbol { Property.Name: var name } ? name : read.Property?.Name ?? "") is not null;
+        => read.Receiver is { Type: ClassSymbol type } && type.FindProperty(NameOf(read)) is not null;
+
+    /// <summary>
+    /// Finds a read of a property that <paramref name="call"/> changes a struct in and that it also changes one in on
+    /// <c>super</c>, where only the running program knows whether the two are one property: a subclass of the class that the
+    /// call is in may override it.
+    /// </summary>
+    /// <returns>The later one of the two reads, or <see langword="null"/> if there are none.</returns>
+    public static BoundCallExpression? FindUndecidedRead(BoundCallExpression call)
+    {
+        List<BoundCallExpression> reads = [];
+        if (Places.ChangesCopyOfReceiver(call) && call.Receiver is { } receiver)
+            reads.Add(FirstProperty(receiver));
+        reads.AddRange(call.Arguments.Where((_, i) => Places.PassesFieldOfCopy(call, i)).Select(FirstProperty));
+        return reads.Where((read, i) => reads.Take(i).Any(earlier => IsUndecided(earlier, read))).FirstOrDefault();
+
+        static bool IsUndecided(BoundCallExpression left, BoundCallExpression right)
+            => left.IsSuperCall != right.IsSuperCall
+                && HaveSameOrigin(left, right)
+                && (left.IsSuperCall ? left : right) is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: var getter } read
+                && getter is AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false }
+                && !IsOverriddenBeside(read);
+    }
+
+    /// <summary>
+    /// Gets the name of the property that <paramref name="read"/> reads.
+    /// </summary>
+    public static string NameOf(BoundCallExpression read) => read switch
+    {
+        { Function: AccessorSymbol { Property.Name: var name } } => name,
+        { Property.Name: var name } => name,
+        _ => throw new UnreachableException($"'{read.Function.Name}' reads no property."),
+    };
 
     private static FunctionSymbol OriginOf(FunctionSymbol getter)
     {
