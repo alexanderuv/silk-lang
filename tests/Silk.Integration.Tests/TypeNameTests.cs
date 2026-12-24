@@ -154,6 +154,45 @@ public sealed class TypeNameTests
         "SILK2177 4:20: 'Engine' is the name of a type",
         "SILK2177 4:51: 'Wheel' is the name of a type");
 
+    /// <summary>
+    /// The errors are about the property, not about the <c>protected</c> type that its name means.
+    /// </summary>
+    [Fact]
+    public async Task PropertyNamedLikeAProtectedNestedType_IsUsedThroughSelf()
+    {
+        AssertDiagnostics(
+            WithLibrary,
+            """
+            class Car : Vehicle() {
+                class In(var Engine: String) {
+                    init { Engine = "a" }
+                    func F() { Print(Engine); Print(Engine.Length); Engine = "b"; Engine.Nope }
+                }
+                func G() { Print(Engine) }
+            }
+            func Main() { }
+            """,
+            "SILK2178 3:16: 'Engine' is a type and cannot be used as a value; write 'self.Engine' for the property",
+            "SILK2178 4:26: 'Engine' is a type and cannot be used as a value; write 'self.Engine' for the property",
+            "SILK2178 4:41: 'Engine' is a type and cannot be used as a value; write 'self.Engine' for the property",
+            "SILK2178 4:57: 'Engine' is a type and cannot be used as a value; write 'self.Engine' for the property",
+            "SILK2015 4:71: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:22: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+        await AssertRunsAsync(
+            """
+            class Car : Vehicle() {
+                class In(var Engine: String) {
+                    init { self.Engine += "b" }
+                    func F(): String = "${self.Engine} ${self.Engine.Length}"
+                }
+            }
+            func Main() { Print(Car.In("a").F()) }
+            """,
+            "ab 2\n",
+            WithLibrary);
+    }
+
     [Fact]
     public Task MemberWithALeadingDot_IsNotTheTypeOfItsName() => AssertRunsAsync("""
         import System

@@ -279,7 +279,7 @@ internal sealed partial class Binder
     /// backing field of the property, unless a local or parameter is declared with that name (see
     /// <see cref="TryDeclareLocal"/>). A name of a property that may mean a member that is not known, or one
     /// that failed, is a variable of the error type, so that its uses report nothing more. A name that a
-    /// property shares with a type means the type (rule 6.26.1).
+    /// property or an inherited .NET field shares with a type means the type (rule 6.26.1).
     /// </summary>
     private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {

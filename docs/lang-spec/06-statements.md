@@ -479,7 +479,7 @@ func Example() {
 > **Rule 6.26.1:** Where a type is in scope, its name always means the type, in an expression as in an annotation. This holds for every type that a simple name can mean there (rules [4.3.3](04-declarations.md#type-name-lookup) and [4.6.6](04-declarations.md#nested-types)), whether it is declared in the program, imported, built in or one of `System`, and whatever number of type parameters it has.
 >
 > - A local variable, parameter, loop variable or top-level property cannot have the name of a type in scope. The parameters of a primary constructor without `let` or `var` are used in the body of their type, so they cannot have the name of a type nested there either.
-> - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. Its own or inherited, it is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. Which names are taken depends on the imports, and a property must not break when one is added.
+> - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. Its own or inherited, it is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. The same holds for an inherited .NET field. An inherited static .NET member with such a name is used through its class. Which names are taken depends on the imports, and a property must not break when one is added.
 > - A function can, because the constructors of the type are its overloads (rule 6.26.2). So a function named `Int` is not a duplicate of the type `Int`.
 
 ```silk

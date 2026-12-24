@@ -285,13 +285,22 @@ internal sealed partial class Binder
 
         NamedType? UseOnlyType(TypeLookup found)
         {
-            if (!found.IsErroneous
+            if (found is { IsErroneous: false } or { IsProtected: true }
                 && FindMemberHiddenByType(name, context) is { } hidden
-                && MayHaveMember(hidden, memberName, context.Scope)
-                && found.Types.All(type => LacksStaticMember(type, memberName, context.Scope)))
+                && MayHaveMember(hidden, memberName, context.Scope))
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfPropertyNamedLikeType, syntax.Identifier.Span, name, memberName, hidden.KindName);
-                return null;
+                // The members of a protected type of a base class are not known, so nothing is said about them.
+                if (found.IsProtected)
+                {
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeTypeWithoutSelf, syntax.Identifier.Span, name, hidden.KindName);
+                    return null;
+                }
+
+                if (found.Types.All(type => LacksStaticMember(type, memberName, context.Scope)))
+                {
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfPropertyNamedLikeType, syntax.Identifier.Span, name, memberName, hidden.KindName);
+                    return null;
+                }
             }
 
             return GetOnlyType(found, syntax.Span) is { } only ? UseType(only, syntax.Span) : null;
@@ -535,24 +544,23 @@ internal sealed partial class Binder
     private static Meaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
     /// <summary>
-    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed. The name
-    /// alone of a type may be meant for a property that has it, <paramref name="hidden"/> (rule 6.26.1).
+    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
     /// </summary>
-    private void ReportNotAValue(Meaning meaning, Expression syntax, ValueMemberSymbol? hidden = null)
+    private void ReportNotAValue(Meaning meaning, Expression syntax)
     {
         // The name of an import that failed has been reported there.
         if (meaning is NamedType type && type.Type == TypeSymbol.Error)
             return;
 
-        var span = syntax is IdentifierExpression identifier ? identifier.Identifier.Span : syntax.Span;
-        if (hidden is not null)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeTypeWithoutSelf, span, WrittenName(syntax), hidden.KindName);
-        else
-            _diagnostics.Report(meaning is NamespaceMeaning ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.TypeUsedAsValue, span, WrittenName(syntax));
+        _diagnostics.Report(
+            meaning is NamespaceMeaning ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue : DiagnosticDescriptors.Binder.TypeUsedAsValue,
+            syntax is IdentifierExpression identifier ? identifier.Identifier.Span : syntax.Span,
+            WrittenName(syntax));
     }
 
     /// <summary>
-    /// Reports that <paramref name="syntax"/>, which no value has as its name alone, names a type (rule 6.26.1).
+    /// Reports that <paramref name="syntax"/>, which no value has as its name alone, names a type. It may be
+    /// meant for a property or .NET field that has the name (rule 6.26.1).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportNameOfTypeAsValue(IdentifierExpression syntax, BindingContext context)
@@ -560,10 +568,12 @@ internal sealed partial class Binder
         if (LookUpType(syntax.Name, context.Scope) is not { } lookup)
             return false;
 
-        if (lookup.IsProtected)
+        if (lookup is { IsErroneous: false } or { IsProtected: true } && FindMemberHiddenByType(syntax.Name, context) is { } hidden)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeTypeWithoutSelf, syntax.Identifier.Span, syntax.Name, hidden.KindName);
+        else if (lookup.IsProtected)
             _ = GetOnlyType(lookup, syntax.Identifier.Span);
         else
-            ReportNotAValue(lookup.Types[0], syntax, FindMemberHiddenByType(syntax.Name, context));
+            ReportNotAValue(lookup.Types[0], syntax);
         return true;
     }
 
