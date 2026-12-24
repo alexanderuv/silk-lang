@@ -161,7 +161,7 @@ internal sealed partial class Binder
 
         // A call finds the override through each method between it and the first one (see 'MethodsOf').
         method.Override(closest);
-        var hasRightVisibility = CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
+        var hasRightVisibility = !method.IsVisibilityKnown || CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
         return CheckOverrideTypeOnceKnown(method, overridden) && hasRightVisibility && !hasDefaults;
     }
 

@@ -379,13 +379,19 @@ public sealed class BinderOverrideTests
     }
 
     /// <summary>
-    /// How visible the override is meant to be is not known, and it still has the default values.
+    /// How visible the overrides are meant to be is not known, and they still have the default values.
     /// </summary>
-    [Fact]
-    public void OverrideOfAPrivateMethodWithoutABody_IsNotReportedForItsVisibilityOrDefaults()
-        => AssertErrors(
-            "public open class A { private func F(n: Int = 1): Hidden\npublic open class B : A() { override func F(n: Int): Hidden = Hidden()\nfunc G() { F() } } }\nclass Hidden" + Main,
-            "SILK2195 1:36: Method 'F' must have a body or be marked 'abstract'");
+    [Theory]
+    [InlineData("", "private func F(n: Int = 1): Hidden", "", "SILK2195 2:14: Method 'F' must have a body or be marked 'abstract'")]
+    [InlineData("", "private func F(n: Int = 1): Hidden", "public ", "SILK2195 2:14: Method 'F' must have a body or be marked 'abstract'")]
+    [InlineData(" : Missing()", "private override func F(n: Int): Hidden = Hidden()", "", "SILK2014 1:23: The type 'Missing' could not be found")]
+    public void OverridesOfAPrivateMethodWithAnError_AreNotReportedForTheirVisibilityOrDefaults(string baseClass, string method, string modifier, string error)
+    {
+        var argument = baseClass.Length == 0 ? "" : "1";
+        AssertErrors(
+            $"public open class A{baseClass} {{\n{method}\npublic open class B : A() {{ {modifier}override func F(n: Int): Hidden = Hidden()\nfunc G() {{ F({argument}) }} }}\npublic open class C : B() {{ override func F(n: Int): Hidden = Hidden()\nfunc H() {{ F({argument}) }} }}\npublic class D : C() {{ private override func F(n: Int) = Hidden() }} }}\nclass Hidden{Main}",
+            error);
+    }
 
     /// <summary>
     /// No subclass sees a <c>private</c> method, so the error at its modifiers is the only one.
