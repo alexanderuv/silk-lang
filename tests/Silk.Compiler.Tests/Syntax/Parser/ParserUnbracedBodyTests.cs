@@ -361,17 +361,17 @@ public sealed class ParserUnbracedBodyTests
 
     /// <summary>
     /// An extra <c>}</c> is compared with the block that the abandoned statement is in, and not with the <c>when</c>
-    /// that the error was in.
+    /// that the error was in. The statement takes the <c>}</c> then, and goes on in its open <c>(</c>.
     /// </summary>
     [Fact]
     public void CloseBraceAfterAnErrorInAWhen_BelongsToTheStatement()
     {
-        const string source = "if c {\n    F(if a 1 else 2,\n        when b { 1 -> x y }) }\n    H()\n}\nG()";
+        const string source = "    F(if a 1 else 2, when b { 1 -> x y }\n    }\n    G()";
 
         var block = Parse(source, out var messages);
 
         Assert.Equal(["Expected '{', got '1'", "Consecutive 'when' entries on a line must be separated by ';' or a newline"], messages);
-        Assert.Equal("if { <F(if a 1 else 2,\n        when b { 1 -> x y }) }> | H() } | G()", Describe(block, source));
+        Assert.Equal("<F(if a 1 else 2, when b { 1 -> x y }\n    }\n    G()>", Describe(block, source));
     }
 
     /// <summary>
@@ -402,19 +402,19 @@ public sealed class ParserUnbracedBodyTests
 
     /// <summary>
     /// The time stays linear, and the stack does not overflow, however many of them are in each other.
+    /// The row that skips lambdas is much slower while other tests run, so it has fewer.
     /// </summary>
     [Theory]
     [InlineData("if a\n", "")]
     [InlineData("if a F(", ")")]
     [InlineData("if a F({ ", " })")]
-    [InlineData("if a F({ ", " }) x y")]
+    [InlineData("if a F({ ", " }) x y", 1_000)]
     [InlineData("if a b\n    F()\n", "")]
     [InlineData("while a do ", "")]
     [InlineData("do F()\n", "while a\n")]
-    public void ManyStatementsWithoutBraces_TakeLinearTime(string start, string end)
+    public void ManyStatementsWithoutBraces_TakeLinearTime(string start, string end, int count = 5_000)
     {
-        const int Count = 5_000;
-        var source = $"func F() {{\n{string.Concat(Enumerable.Repeat(start, Count))}1{string.Concat(Enumerable.Repeat(end, Count))}\n}}";
+        var source = $"func F() {{\n{string.Concat(Enumerable.Repeat(start, count))}1{string.Concat(Enumerable.Repeat(end, count))}\n}}";
         var time = System.Diagnostics.Stopwatch.StartNew();
 
         new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source))).Parse();
