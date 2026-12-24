@@ -610,6 +610,39 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
+    [InlineData(")")]
+    [InlineData("]")]
+    [InlineData("@")]
+    [InlineData("$")]
+    [InlineData("#")]
+    [InlineData(")) @")]
+    [InlineData("+")]
+    [InlineData("?.")]
+    [InlineData("Print(1); )")]
+    [InlineData("Print(1))")]
+    [InlineData("let a = 1 )")]
+    public void LocalDeclarationAfterAStrayToken_IsBound(string stray)
+    {
+        // Its uses report nothing, and its own errors are still reported.
+        foreach (var declaration in new[] { "let x: Int = \"a\"", "var x: Int = \"a\"; x = 2" })
+        {
+            var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($"func Main() {{\n{stray} {declaration}\nPrint(x)\n}}").Diagnostics);
+            Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
+        }
+    }
+
+    [Theory]
+    [InlineData("( let x = 1")]
+    [InlineData("( var x = 1")]
+    [InlineData("[ let x = 1")]
+    [InlineData("[ var x = 1")]
+    [InlineData("(let x = 1)")]
+    [InlineData("(var x: Int = 1)")]
+    [InlineData("[let x = 1]")]
+    public void UseOfALocalAfterAStrayOpenBracketOrInBrackets_AddsNoDiagnostic(string declaration)
+        => AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\nPrint(x)\n}}");
+
+    [Theory]
     [InlineData("(var X: Int = 0)", "X")]
     [InlineData("[private var X: Int = 0]", "X")]
     [InlineData("((let X: Int, let Y: Int))", "X")]

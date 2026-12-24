@@ -2846,6 +2846,79 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData(")", "SILK1002", "Unexpected ')'")]
+    [InlineData("]", "SILK1002", "Unexpected ']'")]
+    [InlineData("@", "SILK1002", "Unexpected '@'")]
+    [InlineData("$", "SILK0001", "Invalid character '$'")]
+    [InlineData("#", "SILK0001", "Invalid character '#'")]
+    [InlineData("?.", "SILK1002", "Unexpected '?.'")]
+    public void LocalDeclarationAfterAStrayToken_IsKept(string stray, string id, string message)
+    {
+        foreach (var (declaration, type) in new[]
+        {
+            ("let x = 1", typeof(LocalDeclarationStatement)),
+            ("private var x: Int", typeof(LocalDeclarationStatement)),
+            ("func F() { }", typeof(DeclarationStatement)),
+            ("class A { }", typeof(DeclarationStatement)),
+        })
+        {
+            var text = SourceText.From($"func Main() {{\n{stray} {declaration}\nPrint(1)\n}}");
+            var lexer = new Silk.Compiler.Lexer.Lexer(text);
+            var parser = new Silk.Compiler.Syntax.Parser(lexer);
+            var unit = parser.Parse();
+
+            var only = Assert.Single(parser.Diagnostics);
+            Assert.Equal((id, message, new TextSpan(14, stray.Length)), (only.Descriptor.Id, only.Message, only.Span));
+            TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+            var statements = BodyOf(Assert.Single(unit.Declarations)).Statements;
+            Assert.Equal([typeof(ExpressionStatement), type, typeof(ExpressionStatement)], statements.Select(static statement => statement.GetType()));
+            Assert.Equal(only.Span, Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statements[0]).Expression).Span);
+        }
+    }
+
+    [Theory]
+    [InlineData("let a = 1 )", 2)] // The text may be the rest of the local before it, which is abandoned too.
+    [InlineData("Print(1) )", 3)]
+    public void LocalAfterAStrayTokenOnTheLineOfAStatement_IsKept(string text, int count)
+    {
+        var unit = ParseWithOneError(
+            $"func Main() {{\n{text} let x = 1\n}}", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", ")", 13 + text.Length);
+
+        var statements = BodyOf(Assert.Single(unit.Declarations)).Statements;
+        Assert.Equal(count, statements.Length);
+        Assert.IsType<LocalDeclarationStatement>(statements[^1]);
+    }
+
+    [Theory]
+    [InlineData("= object { let y = 1 }", "=", "Unexpected '='")]
+    [InlineData("?.let { it }", "?.", "Unexpected '?.'")]
+    [InlineData("if a\n&& ! let y = b {\n}", "&", "Expected '{', got '&'")]
+    public void KeywordThatStartsNoLocalAfterAStrayToken_IsSkipped(string text, string at, string message)
+    {
+        var source = $"func Main() {{\n{text}\n}}";
+
+        var unit = ParseWithOneError(source, message[0] == 'U' ? "SILK1002" : "SILK1001", message, at);
+
+        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, text);
+    }
+
+    [Theory]
+    [InlineData(") ")]
+    [InlineData(") let x = 1; ")]
+    [InlineData(") let x = 1 ")]
+    [InlineData("?. let ")]
+    [InlineData(") private ")]
+    public void ManyStrayTokensInABlock_TakeLinearTime(string text)
+    {
+        var source = $"func Main() {{\n{string.Concat(Enumerable.Repeat(text, 100_000))}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Parse(source);
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData(".init")]
     [InlineData(".class.name")]
     [InlineData(".let")]

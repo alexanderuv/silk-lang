@@ -1827,6 +1827,20 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
             ]
         },
+        // So does one before a local. A bracket that does not close takes the statements after it.
+        {
+            "errors/stray-token-before-local.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 2:5: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 3:5: Unexpected '@'",
+                $"{Lexer.InvalidCharacter.Id} 4:5: Invalid character '$'",
+                $"{Lexer.InvalidCharacter.Id} 5:5: Invalid character '#'",
+                $"{Binder.TypeMismatch.Id} 5:20: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 11:7: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 16:5: Unexpected '['",
+                $"{Parser.UnexpectedToken.Id} 21:6: Unexpected 'let'",
+            ]
+        },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
         {
             "errors/word-that-is-no-modifier.silk",
