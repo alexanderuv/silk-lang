@@ -1628,7 +1628,7 @@ internal sealed partial class Binder
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        var defaults = candidates.InheritedDefaults?.GetValueOrDefault(function);
+        var defaults = candidates.FindInheritedDefaults(function);
         if (MapArguments(list, function, defaults) is not { } mapping)
             return null;
 

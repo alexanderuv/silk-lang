@@ -39,9 +39,10 @@ internal sealed class MetadataMethod : MetadataFunction
         ImmutableArray<TypeSymbol> parameterTypes,
         TypeSymbol returnType,
         bool isInitOnly,
-        MemberObstacle? obstacle)
-        : base(name, parameters, returnType, declaringType, obstacle)
+        MemberObstacle? ownObstacle)
+        : base(name, parameters, returnType, declaringType, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
     {
+        OwnObstacle = ownObstacle;
         Handle = handle;
         Arity = arity;
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
@@ -59,6 +60,7 @@ internal sealed class MetadataMethod : MetadataFunction
     private MetadataMethod(MetadataMethod method, MetadataMethod declaration)
         : base(method.Name, method.ParametersNamedBy(declaration), method.ReturnType, method.DeclaringType, method.Obstacle)
     {
+        OwnObstacle = method.OwnObstacle;
         Handle = method.Handle;
         Arity = method.Arity;
         IsStatic = method.IsStatic;
@@ -76,6 +78,12 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
+
+    /// <summary>
+    /// Gets the <see cref="MetadataFunction.Obstacle"/> that the method has whether or not
+    /// <see cref="MetadataFunction.DeclaringType"/> is generic. Without one, only code that names that type is a problem.
+    /// </summary>
+    public MemberObstacle? OwnObstacle { get; }
 
     /// <summary>Gets whether only subclasses can call the method, because it is not public.</summary>
     public bool IsProtected { get; }
@@ -239,8 +247,6 @@ internal sealed class MetadataMethod : MetadataFunction
 
         var obstacle = MemberObstacle.Worst(declaringType.UnknownFeatureObstacle, FindObstacle(reader, definition, signature.Header));
         obstacle = MemberObstacle.Worst(obstacle, signature.ReturnType.Obstacle);
-        if (declaringType.Arity > 0)
-            obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.GenericTypes);
         if (signature.ReturnType.IsByReference)
             obstacle = MemberObstacle.Worst(obstacle, MemberObstacle.RefReturns);
 
