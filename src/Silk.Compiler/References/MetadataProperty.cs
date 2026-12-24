@@ -62,7 +62,7 @@ internal sealed class MetadataProperty : MetadataValueMember
     public bool IsVisibleToDerivedTypes => Getter is { IsVisibleToDerivedTypes: true } || Setter is { IsVisibleToDerivedTypes: true };
 
     /// <inheritdoc/>
-    public override bool MayBeNull => Getter?.Method is { MayReturnNull: true };
+    public override ValueNullability Nullability => Getter?.Method?.ReturnNullability ?? ValueNullability.NotNull;
 
     /// <inheritdoc/>
     public override string KindName => "property";

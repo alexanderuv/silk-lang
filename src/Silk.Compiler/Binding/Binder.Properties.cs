@@ -413,6 +413,7 @@ internal sealed partial class Binder
 
         var value = BindToInfer(property, () => BindInitializer(property));
         _boundInitializers.Add(property, value);
+        RecordPlatformValue(property, value);
         if (_inInferenceCycles.Contains(property))
             return TypeSymbol.Error;
         if (value.Type is ArrayTypeSymbol && property is { DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false })
@@ -477,6 +478,8 @@ internal sealed partial class Binder
         {
             TryDeclareLocal(parameter.Name, accessor.Parameters[0], context);
             CheckSetterParameterType(parameter, accessor.Property);
+            if (parameter.Type is null && _platformSymbols.Contains(accessor.Property))
+                _platformSymbols.Add(accessor.Parameters[0]);
         }
 
         var body = BindFunctionBodyStatements(syntax, syntax.Body, context, out _);
