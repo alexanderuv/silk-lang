@@ -598,6 +598,62 @@ public sealed class BinderExplicitMemberTests
             "SILK2014 3:71: The type 'Missing' could not be found",
             "SILK2014 4:11: The type 'Foo' could not be found");
 
+    /// <summary>
+    /// While a type is not known, nothing says that the member would implement one again.
+    /// </summary>
+    [Fact]
+    public void MemberWhoseTypeHasAnError_IsNotMissingOverride()
+        => AssertErrors(
+            """
+            interface A { func F(): String; let P: String }
+            open class C : A { override func A.F() = "c"; override let A.P = "c" }
+            class D : C(), A { func F(): Unknown = 5; let P: Unknown = 5 }
+            class E : C(), A { func F() = Missing(); let P = Missing() }
+            interface I : A { override func A.F() = "i" }
+            interface J : I { func F(): Unknown }
+            class G : C(), A { func F() = H().F() }
+            class H { func F() = G().F() }
+            interface Z { func F(): Unknown }
+            open class OfZ : Z { override func Z.F() = 5 }
+            class K : OfZ(), Z { func F(): Int = 5 }
+            func Main() { }
+            """,
+            "SILK2014 3:30: The type 'Unknown' could not be found",
+            "SILK2014 3:50: The type 'Unknown' could not be found",
+            "SILK2002 4:31: The function 'Missing' does not exist",
+            "SILK2002 4:50: The function 'Missing' does not exist",
+            "SILK2014 6:29: The type 'Unknown' could not be found",
+            "SILK2028 7:25: The return type of 'G.F' cannot be inferred because its body depends on it; add a return type annotation\n7:31: 'G.F' calls 'H.F' here",
+            "SILK2028 8:16: The return type of 'H.F' cannot be inferred because its body depends on it; add a return type annotation\n8:22: 'H.F' calls 'G.F' here",
+            "SILK2014 9:25: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// A class that inherits an explicit implementation is not reported for an override in an interface that has an error.
+    /// </summary>
+    [Fact]
+    public void ErrorInAnInterface_IsNotReportedAgainForTheInheritedImplementation()
+        => AssertErrors(
+            """
+            interface A { func F(): Any; func G(): String }
+            interface Wrong : A { override func G(): Int = 5 }
+            interface One : A { override func F(): String = "1" }
+            interface Two : A { override func F(): String = "2" }
+            interface Both : One, Two
+            open class C : A { override func A.F() = "c"; override func A.G() = "c" }
+            class D : C(), Wrong
+            class E : C(), Both
+            func Main() { }
+            """,
+            "SILK2126 2:42: 'G' returns 'Int', but 'A.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:35: 'A.G' is declared here",
+            "SILK2267 5:23: 'Both' inherits 'F' from both 'One' and 'Two'; override it to choose one\n3:35: 'One.F' is declared here\n4:35: 'Two.F' is declared here");
+
+    /// <summary>
+    /// An accessor with an error may be the setter that the property of the interface has.
+    /// </summary>
+    [Fact]
+    public void SetterForAPropertyWithABrokenAccessor_IsNotReported()
+        => AssertSyntaxErrors(1, "interface A {\nlet P: Int\n    [X] set(v)\n}\nclass C : A { override var A.P: Int = 1 }\nfunc Main() { }");
+
     [Theory]
     [InlineData("override let A.P: Int = 1\n    static get() = 1")]
     [InlineData("override var A.P: Int = 1\n    [X] set(v)")]

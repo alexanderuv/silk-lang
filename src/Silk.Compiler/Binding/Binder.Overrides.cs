@@ -527,12 +527,10 @@ internal sealed partial class Binder
     /// overrides, or reports that it does not. It counts as fitting while the type of the overridden member is not known.
     /// </summary>
     private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
-    {
-        return (!_overrides.TryGetValue(member, out var overridden)
+        => (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
                 || CheckOverrideType(member, type, overridden, _programDiagnostics))
             && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
-    }
 
     /// <summary>
     /// Gets the return type of a method, or the type of a property.

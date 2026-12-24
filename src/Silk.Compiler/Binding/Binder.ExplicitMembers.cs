@@ -181,7 +181,7 @@ internal sealed partial class Binder
         {
             property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
             property.TakeTypeOf((ValueMemberSymbol)target);
-            if (property is { TypeSyntax: null, DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
+            if (property is { TypeSyntax: null, DeclaringType: StructSymbol } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
             {
                 // Two of them would be compared by reference (rule 4.4.5).
                 ReportUnsupported(span, "An array property in a struct body");
@@ -219,7 +219,7 @@ internal sealed partial class Binder
                 .Where(method => method.Name == name && method.Parameters.Count == count && (method.IsVirtual || !method.IsStatic))
                 .Select(static method => method.DeclarationObstacle)
                 .FirstOrDefault(static reason => reason is not null) is { } ofMethod ? ofMethod
-            : @interface.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event
+            : @interface.FindOtherMember(name) is { Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event
             : null;
 
     /// <summary>
@@ -385,13 +385,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members that have the parameters and the type of one that is implemented explicitly, and that their type
-    /// would implement again if they were marked <c>override</c> (rule 4.10.6), once the types of all can be inferred.
+    /// would implement again if they were marked <c>override</c> (rule 4.10.6), once the types of all can be inferred. Where a
+    /// type has an error, the member may be meant to be apart.
     /// </summary>
     private void CheckMembersBesideExplicit()
     {
-        foreach (var (member, type) in _membersBesideExplicit.Where(beside => !_failedOverrides.Contains(beside.Member)))
+        foreach (var (member, type) in _membersBesideExplicit.Where(beside => !_failedOverrides.Contains(beside.Member) && TypeOf(beside.Member) != TypeSymbol.Error))
         {
-            var fitting = FindMembersListedAgain(member, type).FirstOrDefault(shared => shared.All(other => Fits(member, other)));
+            var fitting = FindMembersListedAgain(member, type).FirstOrDefault(shared => shared.All(other => TypeOf(other) != TypeSymbol.Error && Fits(member, other)));
             if (!fitting.IsDefault)
                 ReportMissingOverride(member, fitting[0], type);
         }

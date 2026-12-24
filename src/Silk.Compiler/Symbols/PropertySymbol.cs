@@ -420,7 +420,7 @@ internal sealed class AccessorSymbol(
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
-        => Property.ExplicitName is null ? [] : [.. FindImplementedSlots()];
+        => Property.ExplicitName is null ? [] : FindImplementedSlots();
 
     // Those of them that override nothing themselves.
     private ImmutableArray<FunctionSymbol> FindImplementedSlots() =>

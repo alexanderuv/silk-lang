@@ -409,6 +409,8 @@ public sealed class EmitterInterfaceTests
             interface W : A { override func A.F(): String = ""; override func A.G() { } }
             abstract class OfW : W
             open class OfOfW : OfW() { open func F(): String = "" }
+            open class OfI : I { override func G() { } }
+            open class OfOfI : OfI() { open func F(): String = "" }
             func Main() { }
             """,
             static reader =>
@@ -423,6 +425,8 @@ public sealed class EmitterInterfaceTests
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
                 Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfOfW"));
                 Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
+                // Below a class that is not abstract, the runtime does not look again.
+                Assert.Empty(ImplementationsOf(reader, "OfOfI"));
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "C"));
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "I"));
             });

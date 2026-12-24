@@ -264,7 +264,7 @@ public sealed class ExplicitImplementationTests
     /// <summary>
     /// A class that lists the interface again cannot implement the member with an override whose type does not fit. The one of
     /// the base class still runs, also when the type is inferred but the overridden member shows that it cannot fit, or when
-    /// only the setter is missing or is less visible.
+    /// only the setter is missing or is less visible, or when it fits only one of the members that share an implementation.
     /// </summary>
     [Fact]
     public Task OverrideThatDoesNotFitTheInterfaceListedAgain_LeavesTheExplicitMember() => AssertRunsAsync(
@@ -283,14 +283,20 @@ public sealed class ExplicitImplementationTests
                 protected set
         }
         class D : C(), More { override func F(): String = "D"; override func G() = "D.G"; override let P: Int = 5; override var Q: Int = 8 }
+        interface Root { func F(): Any }
+        interface Narrow : Root { override func F(): String }
+        open class E : Narrow { override func Narrow.F(): String = "E"; open func F(): Any = "open" }
+        class FitsOnlyTheRoot : E(), Narrow { override func F(): Any = "root" }
         func Main() {
             let d = D()
             let a: A = d
             a.P += 10
+            let e = FitsOnlyTheRoot()
+            Print("${(e as Root).F()} ${(e as Narrow).F()} ${e.F()}")
             Print("${a.F()} ${a.G()} ${a.P} ${a.Q} ${d.F()} ${d.G()} ${d.P} ${d.Q}")
         }
         """,
-        "1 2 13 6 D D.G 5 8\n");
+        "E E root\n1 2 13 6 D D.G 5 8\n");
 
     /// <summary>
     /// The interface members that override one another have one implementation in .NET, whichever of them is named.
@@ -691,6 +697,10 @@ public sealed class ExplicitImplementationTests
         class Plain : Fresh(), IWorker { override func Work(hours: Int): String = "plain $hours" }
         open class Copier : LooseCopier(), ICloneable { override func ICloneable.Clone(): Any = "explicit" }
         class Overrides : Copier() { override func Clone(): String = "override" }
+        interface Kept : IDisposable { override func IDisposable.Dispose() { Print("not used") } }
+        class Keeps : Hermit(), Kept
+        interface Settled : ILoudGreeter, IQuietGreeter { override var IGreeter.Greeting: String get() = "Settled" }
+        class Settles : Settled { override let Target: String = "" }
         func Work(worker: IWorker) { Print(worker.Work(1)) }
         func Main() {
             Print(Clients.Greet(Own()))
@@ -700,6 +710,8 @@ public sealed class ExplicitImplementationTests
             Print(Clients.Greet(Both()))
             Work(OfWorker()); Work(Idle()); Work(Sleeping()); Work(Again()); Work(Inherits()); Work(Plain())
             Print("${Again().Work(1)} ${Clients.Copy(Copier())} ${Clients.Copy(Overrides())} ${Overrides().Clone()}")
+            Keeps().Dispose()
+            Print(Clients.Greet(Settles()))
         }
         """,
         """
@@ -715,6 +727,82 @@ public sealed class ExplicitImplementationTests
         again 1
         plain 1
         public 1 explicit explicit override
+        hermit disposed
+        Settled Settled!Settled!
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// An explicit implementation is for all the members that share it, also if the .NET base class implements one of them, in
+    /// whatever order an interface joins them and whichever of them the declaration names.
+    /// </summary>
+    [Fact]
+    public Task ExplicitMemberThatJoinsInterfaces_ReplacesTheOneOfADotNetBaseClass() => AssertRunsAsync(
+        """
+        import System
+        interface Closer { func Dispose() }
+        interface CloserFirst : Closer, IDisposable { override func Dispose() }
+        interface CloserLast : IDisposable, Closer { override func Dispose() }
+        class First : Hermit(), CloserFirst { override func CloserFirst.Dispose() { Print("first") } }
+        class FirstRoot : Hermit(), CloserFirst { override func Closer.Dispose() { Print("first root") } }
+        class Last : Hermit(), CloserLast { override func CloserLast.Dispose() { Print("last") } }
+        open class LastRoot : Hermit(), CloserLast { override func Closer.Dispose() { Print("last root") } }
+        class Inherits : LastRoot(), IDisposable
+        class Again : LastRoot(), CloserFirst { override func CloserFirst.Dispose() { Print("again") } }
+
+        interface Job { func Work(hours: Int): String }
+        interface JobFirst : Job, IWorker { override func Work(hours: Int): String }
+        interface JobLast : IWorker, Job { override func Work(hours: Int): String }
+        class Hidden : Worker(), JobFirst { override func JobFirst.Work(hours: Int): String = "hidden $hours" }
+        class Open : OpenWorker(), JobLast { override func Job.Work(hours: Int): String = "open $hours" }
+
+        interface Greets { let Greeting: String }
+        interface GreetsFirst : Greets, IGreeter { override let Greeting: String }
+        interface GreetsLast : IGreeter, Greets { override let Greeting: String }
+        class OfGrump : Grump(), GreetsFirst { override let IGreeter.Greeting: String = "grump" }
+        class OfGeneric : Sleeper(), GreetsFirst { override let GreetsFirst.Greeting: String = "generic" }
+        class OfGenericRoot : Sleeper(), GreetsLast { override let Greets.Greeting: String = "generic root" }
+        class OfOverride : Hero(), GreetsFirst { override let GreetsFirst.Greeting: String = "override" }
+
+        func Close(value: IDisposable) { Clients.Use(value); (value as Closer).Dispose() }
+        func Work(value: IWorker) { Print("${value.Work(1)}, ${(value as Job).Work(2)}") }
+        func Greet(value: IGreeter) { Print("${value.Greeting}, ${(value as Greets).Greeting}") }
+        func Main() {
+            Close(First()); Close(FirstRoot()); Close(Last()); Close(LastRoot()); Close(Inherits()); Close(Again())
+            Work(Hidden()); Work(Open())
+            Print("${Hidden().Work(3)}, ${Open().Work(3)}")
+            Greet(OfGrump()); Greet(OfGeneric()); Greet(OfGenericRoot()); Greet(OfOverride())
+            Print(OfOverride().Greeting)
+        }
+        """,
+        """
+        using
+        first
+        first
+        using
+        first root
+        first root
+        using
+        last
+        last
+        using
+        last root
+        last root
+        using
+        last root
+        last root
+        using
+        again
+        again
+        hidden 1, hidden 2
+        open 1, open 2
+        public 3, virtual 3
+        grump, grump
+        generic, generic
+        generic root, generic root
+        override, override
+        Brave
 
         """,
         WithLibrary);
@@ -796,6 +884,8 @@ public sealed class ExplicitImplementationTests
         }
         struct N(titles: IShelf) : IShelf { override let IShelf.Titles = titles.Titles }
         class O(titles: IShelf) : IShelf { override let IShelf.Titles = titles.Titles }
+        class P : IGreeter { override let Target: String = ""; override func IGreeter.Quote(): String = "" }
+        class Q : IOpenSecret, ISecret { override func ISecret.Read(secret: ISecret): String = "" }
         func Main() { C().Name(); F().Dispose(); Print(M(1).Greeting) }
         """,
         "SILK2226 4:27: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
@@ -815,9 +905,11 @@ public sealed class ExplicitImplementationTests
         "SILK2226 26:11: 'J' cannot implement 'IEvent.Changed' because Silk cannot declare events yet",
         "SILK2267 28:25: 'L' inherits 'Greeting' from both 'ILoudGreeter' and 'K'; override it to choose one",
         "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
-        "SILK2315 35:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
-        "SILK2315 35:31: 'F' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '(... as IDisposable)'",
-        "SILK2285 35:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
+        "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
+        "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
+        "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
+        "SILK2315 37:31: 'F' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '(... as IDisposable)'",
+        "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
 
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """
