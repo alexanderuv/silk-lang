@@ -391,6 +391,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let X, Y { get; set; }")]
     [InlineData("let Int X, Y")]
     [InlineData("let Int X, Int Y")]
+    [InlineData("let Int X, List<Int>? Y")]
+    [InlineData("let X, Y by lazy { 1 }")]
+    [InlineData("let X, Y get() = 1")]
+    [InlineData("let X, private Y: Int")]
     [InlineData("let X, $Y: Int")]
     [InlineData("let $X, \"Y\": Int")]
     [InlineData("let (X, Y) = 5")]
@@ -481,6 +485,14 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let X A && Q")]
     [InlineData("let X A + Q")]
     [InlineData("let X 5 + Q")]
+    [InlineData("let X \"Q\" == 1")]
+    [InlineData("let X = 1, Y A + Q")]
+    [InlineData("let X = 1, Y 5 * Q")]
+    [InlineData("let X, Y Q - 1")]
+    [InlineData("let X = 1, Q + 1")]
+    [InlineData("let X = 1, Q == 1")]
+    [InlineData("let X = 1, -Q")]
+    [InlineData("let X = 1, (Q)")]
     [InlineData("let X 5 * Q")]
     [InlineData("let X \"a\" + Q")]
     [InlineData("let X \"a ${1} b\" - Q")]
@@ -518,6 +530,8 @@ public sealed class BinderErrorSyntaxTests
 
     [Theory]
     [InlineData("let : System.Int32 = 5")]
+    [InlineData("let X: Int, System.Int32 Y")]
+    [InlineData("let X: Int, System.Int32")]
     [InlineData("func (a: Int) -> System.Int32 { }")]
     public void NamespaceOfTheTypeOfADeclarationWithoutAName_IsStillANamespace(string declaration)
     {
@@ -1365,6 +1379,15 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("foo")]
     [InlineData("let = 5")]
     [InlineData("func () = 1")]
+    [InlineData("let : Int = 5")]
+    [InlineData("func -> Int { }")]
+    [InlineData("let $set(v) { }")]
+    [InlineData("var *set(value) { field = value }")]
+    [InlineData("let $get(): Int = 1")]
+    [InlineData("func $get() = 1")]
+    [InlineData("func \"get\"() = 1")]
+    [InlineData("var \"set\"(v) { }")]
+    [InlineData("let : Int get() = 1")]
     public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown(string line)
     {
         foreach (var property in new[] { "var X: Int", "let X: Int", "var X: Int = 1" })

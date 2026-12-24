@@ -179,8 +179,9 @@ internal readonly partial record struct AbandonedDeclaration(
             if (keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
                 return inType;
 
-            // An extension and an extension function have a name that they do not declare.
-            return names.Length > 0 || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
+            // An extension and an extension function have a name that they do not declare. The name in
+            // 'let : Int = 5' is probably a type.
+            return names.Any(static name => !name.IsAfterColon) || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
         }
 
         if (name == span.Length || !Parser.IsIdentifier(span[name].Kind))
@@ -558,7 +559,7 @@ internal readonly partial record struct AbandonedDeclaration(
     /// Gets the names that the declaration may declare, each once: all <see cref="Names"/> but those that are
     /// types, as <paramref name="isType"/> says. Of two types next to each other in a row, as in
     /// <c>public static Config Config</c>, either may be the declared name, and so is a type that is the only name of
-    /// its row, unless it comes after a <c>:</c> (<see cref="RowName.IsAfterColon"/>).
+    /// its row, unless it comes after a <c>:</c> or <c>-></c> (<see cref="RowName.IsAfterColon"/>).
     /// </summary>
     public IEnumerable<string> NamesUnless(Func<string, bool> isType)
     {
