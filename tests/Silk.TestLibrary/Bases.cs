@@ -290,6 +290,16 @@ public class Signpost
     public new virtual string ToString() => "Signpost";
 }
 
+/// <summary>A class with methods that take a number or null, which are not those that take a number.</summary>
+public class Dial
+{
+    /// <summary>Can be overridden.</summary>
+    public virtual string Turn(int? steps) => $"Dial.Turn {steps ?? 0}";
+
+    /// <summary>Cannot be overridden.</summary>
+    public string Read(int? unit) => $"Dial.Read {unit ?? 0}";
+}
+
 /// <summary>A class with members that only its own assembly, or a subclass, can use.</summary>
 public class Vault
 {

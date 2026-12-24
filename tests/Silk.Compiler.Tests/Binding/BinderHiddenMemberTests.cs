@@ -103,6 +103,34 @@ public sealed class BinderHiddenMemberTests
             $"SILK2129 3:{inMiddle.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' would hide the inherited {kind} 'A.F'\n{declaredAt}: 'A.F' is declared here");
 
     /// <summary>
+    /// The same holds for a use by the name alone, in the class and in those that extend it.
+    /// </summary>
+    [Theory]
+    [InlineData("var F: Int = 1", "func F(): String = \"\"", "property", "1:20")]
+    [InlineData("func F(): Int = 1", "var F: String = \"\"", "method", "1:21")]
+    [InlineData("func F(): Int = 1", "func F(): String = \"\"", "method", "1:21")]
+    public void UseByNameOfAMemberThatHidesAnother_IsNotReported(string inBase, string inMiddle, string kind, string declaredAt)
+    {
+        const string Uses = "func Read(): Int = F\nfunc Call(): Int = F()\nfunc Change() { F = 2; F++; F += 1; F.Length; self.F = 2; F(1, 2) }\nfunc Own(): Int = self.F()";
+        AssertErrors(
+            $"open class A {{ {inBase} }}\nopen class B : A() {{\n{inMiddle}\n{Uses} }}\nclass C : B() {{ {Uses.Replace("func ", "func In", StringComparison.Ordinal)} }}\nfunc Use(c: C) {{ let n: Int = c.F() }}{Main}",
+            $"SILK2129 3:{inMiddle.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' would hide the inherited {kind} 'A.F'\n{declaredAt}: 'A.F' is declared here");
+    }
+
+    /// <summary>
+    /// A class nested in its base class sees the <c>private</c> members of that (rule 4.5.2), so it cannot hide them.
+    /// </summary>
+    [Theory]
+    [InlineData("private func F() { }", "func F() { }", "SILK2129 3:6: 'F' would hide the inherited method 'A.F'\n2:14: 'A.F' is declared here")]
+    [InlineData("private let F: Int = 1", "let F: Int = 1", "SILK2129 3:5: 'F' would hide the inherited property 'A.F'\n2:13: 'A.F' is declared here")]
+    [InlineData("private class F", "let F: Int = 1", "SILK2129 3:5: 'F' would hide the inherited type 'A.F'\n2:15: 'A.F' is declared here")]
+    [InlineData("private func F() { }", "override func F() { }", "SILK2196 3:15: Cannot override 'A.F' because it is not 'open'\n2:14: 'A.F' is declared here")]
+    [InlineData("private open func F() { }", "override func F() { }", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
+    [InlineData("private open func F() { }", "func F() { }", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
+    public void PrivateMember_IsHiddenInAClassNestedInItsOwn(string inBase, string inNested, string error)
+        => AssertErrors($"open class A {{\n{inBase}; class B : A() {{\n{inNested} }} }}{Main}", error);
+
+    /// <summary>
     /// The first member is the one that a class further down would still hide once the one in the middle has another name.
     /// </summary>
     [Fact]
@@ -160,6 +188,33 @@ public sealed class BinderHiddenMemberTests
     [InlineData("class Synchronized", "SILK2129 2:7: 'Synchronized' would hide the inherited method 'TextWriter.Synchronized'")]
     public void MemberThatHidesOneOfADotNetClass_IsReported(string member, string error)
         => AssertErrors($"class C : System.IO.StringWriter() {{\n{member} }}{Main}", error);
+
+    /// <summary>
+    /// The parameters of a method of a generic class have the types that the subclass gives it.
+    /// </summary>
+    [Theory]
+    [InlineData("func Contains(item: MailAddress): Bool = true", "SILK2129 3:6: 'Contains' would hide the inherited method 'Collection.Contains'")]
+    [InlineData("func RemoveAt(index: Int) { }", "SILK2129 3:6: 'RemoveAt' would hide the inherited method 'Collection.RemoveAt'")]
+    [InlineData("func ClearItems() { }", "SILK2122 3:6: 'ClearItems' must be marked 'override' because it overrides 'Collection.ClearItems'")]
+    public void MethodThatHidesOneOfAGenericDotNetClass_IsReported(string method, string error)
+        => AssertErrors($"import System.Net.Mail\nclass C : MailAddressCollection() {{\n{method} }}{Main}", error);
+
+    /// <summary>
+    /// An override with other parameters than such a method, whose own ones may have no name in Silk.
+    /// </summary>
+    [Theory]
+    [InlineData("Contains(item: Int)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
+    [InlineData("Contains(item: MailAddress)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
+    [InlineData("InsertItem(item: Int)", "SILK2125 3:15: 'InsertItem(Int)' overrides nothing; 'MailAddressCollection' declares 'InsertItem(Int, MailAddress)'")]
+    [InlineData("SetItem(index: Int, item: MailAddress)", "SILK2015 3:15: Overriding a method of a .NET class is not yet supported by the compiler")]
+    public void OverrideOfAMethodOfAGenericDotNetClass_IsReported(string method, string error)
+        => AssertErrors($"import System.Net.Mail\nclass C : MailAddressCollection() {{\noverride func {method} {{ }} }}{Main}", error);
+
+    [Theory]
+    [InlineData("func Contains(item: Any): Bool = true")]
+    [InlineData("func Contains(item: C): Bool = true")]
+    public void OverloadOfAMethodOfAGenericDotNetClass_IsNotReported(string method)
+        => AssertNoDiagnostics($"import System.Net.Mail\nclass C : MailAddressCollection() {{\n{method} }}{Main}");
 
     [Fact]
     public void PropertyOfThePrimaryConstructor_ThatHidesOneOfADotNetClass_SuggestsAPlainParameter()

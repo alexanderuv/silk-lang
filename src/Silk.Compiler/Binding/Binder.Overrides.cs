@@ -14,6 +14,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    private const string OverrideOfDotNetMethod = "Overriding a method of a .NET class";
+
     // The methods of each class in source order, with whether their names are free. What they override is
     // known only once every class has its methods.
     private readonly Dictionary<ClassSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsOfClasses = [];
@@ -78,7 +80,7 @@ internal sealed partial class Binder
     {
         var declaration = DeclarationOf(method);
         var span = declaration.Name.Span;
-        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => !IsGeneric(inherited) && HaveSameSignature(inherited, method));
+        var overridden = InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
         if (!method.IsOverride)
         {
             if (HidesMethodOfAny(method))
@@ -129,7 +131,7 @@ internal sealed partial class Binder
         {
             if (!hasDefaults)
             {
-                ReportUnsupported(span, overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'" : "Overriding a method of a .NET class");
+                ReportUnsupported(span, overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'" : OverrideOfDotNetMethod);
             }
 
             return false;
@@ -147,9 +149,36 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out.
-    /// The <c>private</c> ones, which no subclass sees, are not among them, and neither are the .NET ones that a
-    /// subclass in another assembly cannot use.
+    /// Gets whether <paramref name="inherited"/>, a method that <paramref name="type"/> inherits, has the parameter types
+    /// of <paramref name="method"/>, one of that type. Those of a .NET method are compared as the runtime does, since Silk
+    /// has no type for some of them, such as one of a generic base class or a <c>Nullable</c>.
+    /// </summary>
+    private bool HasParametersOf(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
+    {
+        if (inherited is not MetadataMethod dotNet)
+            return HaveSameSignature(inherited, method);
+        if (IsGeneric(dotNet) || dotNet.Parameters.Count != method.Parameters.Count)
+            return false;
+
+        var typeArguments = type is ClassSymbol { DotNetBaseClass: { } extended } ? extended.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) : [];
+        return dotNet.IdentifyParameters(typeArguments).Zip(method.Parameters).Index().All(pair =>
+        {
+            var (identity, parameter) = pair.Item;
+            var other = dotNet.Parameters[pair.Index];
+            return parameter.IsVararg == other.IsVararg && parameter.ReferenceKind == other.ReferenceKind && identity == IdentityOf(parameter);
+        });
+
+        // A type that the program declares is not that of a .NET parameter.
+        string? IdentityOf(ParameterSymbol parameter)
+            => parameter.Type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(parameter.Type).Definition is { } definition
+                ? $"{TypeIdentityProvider.IdentityOf(definition)}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
+                : null;
+    }
+
+    /// <summary>
+    /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
+    /// without those that it cannot use (see <see cref="IsInheritedMethod"/>). The .NET ones that a subclass in another
+    /// assembly cannot use are not among them either.
     /// </summary>
     private IEnumerable<FunctionSymbol> InheritedMethodsOf(DeclaredTypeSymbol type, string name)
     {
@@ -159,7 +188,7 @@ internal sealed partial class Binder
             bases = bases.Append(NamedTypeOf(TypeSymbol.Any));
 
         return bases.SelectMany(declaring => declaring.Type is DeclaredTypeSymbol declared
-            ? declared.Methods.Where(method => method.Name == name && method.Visibility != Visibility.Private)
+            ? declared.Methods.Where(method => method.Name == name && IsInheritedMethod(method, type))
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
@@ -212,8 +241,8 @@ internal sealed partial class Binder
         var type = method.DeclaringType;
         ImmutableArray<FunctionSymbol> inherited = [.. InheritedMethodsOf(type, method.Name)];
 
-        // It may be the one that this is meant to override.
-        if (inherited.Any(static other => other.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)))
+        // One with a parameter type that has been reported may be the one that this is meant to override.
+        if (inherited.Any(static other => other is MethodSymbol && other.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)))
             return;
 
         // So may a 'private' one that is 'open' or 'abstract', which has been reported.
@@ -226,15 +255,29 @@ internal sealed partial class Binder
             return;
         }
 
-        if ((inherited.FirstOrDefault(static other => FindReasonNotToOverride(other) is null) ?? inherited.FirstOrDefault()) is { } closest)
+        var overridable = inherited.Where(static other => FindReasonNotToOverride(other) is null);
+        if ((overridable.FirstOrDefault(static other => !HasObstacle(other)) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
         {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverridesNoSignature,
-                span,
-                NotesAt(closest, type),
-                SignatureInItsType(method),
-                OwnerNameOf(closest, type),
-                SignatureInItsType(closest));
+            // Silk may have no name for a type in its parameters, so the two may look the same.
+            if (!HasObstacle(closest))
+            {
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.OverridesNoSignature,
+                    span,
+                    NotesAt(closest, type),
+                    SignatureInItsType(method),
+                    OwnerNameOf(closest, type),
+                    SignatureInItsType(closest));
+            }
+            else if (FindReasonNotToOverride(closest) is { } reason)
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(closest, type), method.Name, reason);
+            }
+            else
+            {
+                ReportUnsupported(span, OverrideOfDotNetMethod);
+            }
+
             return;
         }
 
@@ -251,6 +294,8 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
         }
+
+        static bool HasObstacle(FunctionSymbol inherited) => inherited is MetadataMethod { Obstacle: not null };
     }
 
     /// <summary>

@@ -182,8 +182,8 @@ internal sealed partial class Binder
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
-        // One that is no candidate, but is why the call fails, still says what the arguments are for.
-        var uses = mayTakeAnyType
+        // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
+        var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
@@ -435,7 +435,10 @@ internal sealed partial class Binder
             .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
-            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)));
+        {
+            return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)),
+                IsApplicable: unusableAccepting.Count > 0);
+        }
 
         if (levels is [[var only]])
             return new(only, [only], IsApplicable: false);
@@ -813,8 +816,8 @@ internal sealed partial class Binder
     /// a member that is not a candidate, that member, or <see langword="null"/>.
     /// </param>
     /// <param name="IsApplicable">
-    /// Whether the selected overload accepts the arguments. One that does not is selected only
-    /// so that the call reports its argument problems against it.
+    /// Whether the selected overload, or <paramref name="Unusable"/>, accepts the arguments. An overload that does
+    /// not is selected only so that the call reports its argument problems against it.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

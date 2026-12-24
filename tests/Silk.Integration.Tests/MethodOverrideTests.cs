@@ -305,6 +305,29 @@ public sealed class MethodOverrideTests
             """,
             TestReferences.WithLibrary);
 
+    /// <summary>
+    /// <c>Int</c> and <c>Int?</c> are different parameter types (rule 4.17.1).
+    /// </summary>
+    [Fact]
+    public Task MethodBesideOneThatTakesNull_IsAnOverload()
+        => AssertRunsAsync(
+            """
+            class Knob : Dial() {
+                func Turn(steps: Int): String = "Knob.Turn $steps"
+                func Read(unit: Int): String = "Knob.Read $unit"
+            }
+            func Main() { let knob = Knob(); Print("${knob.Turn(1)} ${knob.Read(2)}") }
+            """,
+            "Knob.Turn 1 Knob.Read 2\n",
+            TestReferences.WithLibrary);
+
+    [Fact]
+    public void OverrideOfAMethodThatTakesNull_IsNotYetSupported()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class Knob : Dial() { override func Turn(steps: Int): String = \"\" }\nfunc Main() { }",
+            "SILK2015 1:37: Overriding a method of a .NET class is not yet supported by the compiler");
+
     [Theory]
     [InlineData("func Opened() { }", "2:6: 'Opened' would hide the inherited event 'Vault.Opened'")]
     [InlineData("class Opened", "2:7: 'Opened' would hide the inherited event 'Vault.Opened'")]

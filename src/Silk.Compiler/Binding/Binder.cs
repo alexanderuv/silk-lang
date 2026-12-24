@@ -1414,6 +1414,9 @@ internal sealed partial class Binder
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
             return new BoundErrorExpression(syntax);
+        // Another member of the name in the same type, which has been reported, may be the one that is meant.
+        if (call.Function is MethodSymbol { DeclaringType: var declaring } && HasFailedMember(declaring, call.Function.Name))
+            return new BoundErrorExpression(syntax);
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 

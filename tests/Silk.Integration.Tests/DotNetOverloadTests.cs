@@ -271,6 +271,8 @@ public sealed class DotNetOverloadTests
     [InlineData("Twins.Equals(1, if true { 1 } else { \"a\" })", "SILK2067 2:7: 'Twins.Equals' is not static; use it through a value of type 'Twins'")]
     [InlineData("Twins.ReferenceEquals(true ? 1 : \"a\", 1)", "SILK2068 2:7: 'Twins.ReferenceEquals' needs 'ref' returns, which is not yet supported by the compiler")]
     [InlineData("Twins.Weigh(true ? 1 : \"a\", 1)", "SILK2068 2:7: 'Twins.Weigh' needs 'ref' returns, which is not yet supported by the compiler")]
+    [InlineData("System.IO.MemoryStream().Write(true ? 1 : 2)", "SILK2068 2:26: 'MemoryStream.Write' needs 'ref struct' types, which is not yet supported by the compiler")]
+    [InlineData("System.IO.MemoryStream().Write(true ? 1 : \"a\")", "SILK2068 2:26: 'MemoryStream.Write' needs 'ref struct' types, which is not yet supported by the compiler")]
     public void CallOfAMemberThatIsNotACandidate_ReportsNothingAboutTheBranchesOfAnArgument(string call, string expected) => AssertErrors(call, expected);
 
     [Fact]
