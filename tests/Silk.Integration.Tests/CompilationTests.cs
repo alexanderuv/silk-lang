@@ -1064,6 +1064,8 @@ public sealed class CompilationTests
         { "errors/missing-initializer.silk", [$"{Parser.UnexpectedToken.Id} 3:1: Unexpected '}}'"] },
         // 'Main' may be in what the missing '}' takes in, so it is not reported as missing.
         { "errors/missing-close-brace.silk", [$"{Parser.ExpectedToken.Id} 6:1: Expected '}}', got end of file"] },
+        // The members after a missing '}' are read as statements, but are no errors of their own.
+        { "errors/missing-close-brace-before-init.silk", [$"{Parser.ExpectedToken.Id} 10:1: Expected '}}', got end of file"] },
         // The '}' of a member without its '{' belongs to the member, so the members after it are bound.
         {
             "errors/member-without-open-brace.silk",

@@ -110,7 +110,8 @@ internal sealed partial class Parser
     private readonly HashSet<int> _takenCloseBraces = [];
 
     /// <summary>
-    /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>.
+    /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>, or when a
+    /// statement starts like a member (<see cref="IsAtMemberAfterMissingCloseBrace"/>).
     /// </summary>
     private BraceBalance? _braceBalance;
 
@@ -784,8 +785,9 @@ internal sealed partial class Parser
         if (isRest && statements[^1] is DeclarationStatement)
             _missingOpenBrace = textStart;
 
-        // An error statement that ends on its line is a type that the declaration in the text abandoned.
-        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression })
+        // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
+        // that is read as a statement, which has no body after the text.
+        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);
@@ -1473,6 +1475,15 @@ internal sealed partial class Parser
         /// </summary>
         public bool ClosesMoreThanIsOpen(int position, int topLevelStart, int takenCloseBraces)
             => _lowest[position] < _open[topLevelStart] - takenCloseBraces;
+
+        /// <summary>
+        /// Whether the file has no <c>}</c>, from token <paramref name="position"/> on, that closes the outermost
+        /// braces opened since token <paramref name="topLevelStart"/>, where none are open. A <c>}</c> is taken into
+        /// a broken member or statement only when there is one (<see cref="ClosesMoreThanIsOpen"/>), so those taken
+        /// do not matter. It is unknown in an interpolation, and then the answer is <see langword="false"/>.
+        /// </summary>
+        public bool NeverCloses(int position, int topLevelStart)
+            => _lowest[position] is not int.MaxValue and var lowest && lowest > _open[topLevelStart];
     }
 
     internal static TokenKind? CloserOf(TokenKind kind) => kind switch
