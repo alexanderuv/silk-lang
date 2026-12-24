@@ -493,6 +493,42 @@ public sealed class ExplicitImplementationTests
 
         """);
 
+    /// <summary>
+    /// Among overloads, a call on the type or on <c>super</c> leaves out a method that is implemented explicitly, except one that
+    /// the type implements itself, on <c>super</c>. A call on the interface ranks them as always (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task OverloadThatIsImplementedExplicitly_RanksOnlyOnItsInterface() => AssertRunsAsync(
+        """
+        interface Shape { func Scale(by: Int): String = "Shape" }
+        interface Solid : Shape { func Scale(by: Long): String = "Solid" }
+        class OfShape : Solid {
+            override func Shape.Scale(by: Int): String = "OfShape"
+            func Calls() = "${Scale(2)} ${super.Scale(2)} ${super<Solid>.Scale(2)}"
+        }
+        class OfSolid : Solid {
+            override func Solid.Scale(by: Long): String = "OfSolid"
+            func Calls() = "${Scale(2)} ${super.Scale(2)} ${super<Solid>.Scale(2)}"
+        }
+        interface Default : Solid { override func Solid.Scale(by: Long): String = "Default" }
+        struct OfDefault : Default { func Calls() = "${Scale(2)} ${super.Scale(2)} ${super<Default>.Scale(2)}" }
+        func Show(solid: Solid) { Print("${solid.Scale(2)} ${(solid as Shape).Scale(2)}") }
+        func Main() {
+            Show(OfShape()); Show(OfSolid()); Show(OfDefault())
+            Print("${OfShape().Calls()}, ${OfSolid().Calls()}, ${OfDefault().Calls()}")
+            let default: Default = OfDefault()
+            Print("${OfSolid().Scale(2)} ${default.Scale(2)}")
+        }
+        """,
+        """
+        Solid OfShape
+        OfSolid Shape
+        Default Shape
+        Solid Solid Solid, Shape Solid Solid, Shape Shape Shape
+        Shape Shape
+
+        """);
+
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """
         interface Reader {
