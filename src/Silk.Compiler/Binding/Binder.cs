@@ -464,6 +464,8 @@ internal sealed partial class Binder
 
         var (function, bodyType) = BindToInfer(symbol, () => (BindFunction(symbol, out var type), type));
         _boundFunctions[symbol] = function;
+        if (ReturnedValueOf(function) is { } value)
+            RecordPlatformValue(symbol, value);
         if (_inInferenceCycles.Contains(symbol) || bodyType is null)
             return TypeSymbol.Error;
 
@@ -655,6 +657,12 @@ internal sealed partial class Binder
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
     }
+
+    /// <summary>
+    /// Finds the value that the body of <paramref name="function"/> returns if it is an expression.
+    /// </summary>
+    private static BoundExpression? ReturnedValueOf(BoundFunction function)
+        => function.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }] ? value : null;
 
     private static ImmutableArray<ConstantValue?> ConstantsOf(BoundExpression?[] defaults)
         => [.. defaults.Select(static value => value?.ConstantValue)];
@@ -915,6 +923,8 @@ internal sealed partial class Binder
         if (syntax.Accessors is not null)
             boundInitializer ??= new BoundErrorExpression(syntax);
         var variable = new VariableSymbol(name, type, isMutable, hasInitializer: boundInitializer is not null);
+        if (declaredType is null && boundInitializer is not null)
+            RecordPlatformValue(variable, boundInitializer);
 
         if (!TryDeclareLocal(syntax.Name, variable, context))
         {

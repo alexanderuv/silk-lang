@@ -19,7 +19,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         TypeSymbol type,
         FieldAttributes attributes,
         bool isVolatile,
-        bool mayBeNull,
+        ValueNullability nullability,
         ConstantValue? constant,
         MemberObstacle? obstacle)
         : base(declaringType, name, type, attributes.HasFlag(FieldAttributes.Static), obstacle)
@@ -28,7 +28,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
         IsConstant = attributes.HasFlag(FieldAttributes.Literal);
         IsReadOnly = attributes.HasFlag(FieldAttributes.InitOnly);
         IsVolatile = isVolatile;
-        MayBeNull = mayBeNull;
+        Nullability = nullability;
         Constant = constant;
     }
 
@@ -52,7 +52,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
     public bool IsVolatile { get; }
 
     /// <inheritdoc/>
-    public override bool MayBeNull { get; }
+    public override ValueNullability Nullability { get; }
 
     /// <inheritdoc/>
     public override string KindName => IsConstant ? "constant" : "field";
@@ -110,7 +110,7 @@ internal sealed class MetadataField : MetadataValueMember, IFieldSymbol
                 reader, type.Type, customAttributes, () => NullableAnnotations.FindContext(reader, definition.GetDeclaringType())),
             definition.Attributes,
             type.IsVolatile,
-            !type.Type.IsValueType && NullableAnnotations.MayBeNull(reader, definition),
+            type.Type.IsValueType ? ValueNullability.NotNull : NullableAnnotations.OfField(reader, definition),
             constant,
             obstacle);
     }
