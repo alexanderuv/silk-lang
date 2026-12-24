@@ -1990,6 +1990,36 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("let ", "$ ")]
+    [InlineData("let ", "(")]
+    [InlineData("let ", "() ")]
+    [InlineData("let ", "< ")]
+    [InlineData("let ", "\"${")]
+    [InlineData("let X", ", Y")]
+    [InlineData("let X", ", Y<")]
+    [InlineData("let X", ", (")]
+    [InlineData("let X", " $ Y")]
+    [InlineData("let X = 1", " < a,")]
+    [InlineData("func ", "(a) ")]
+    [InlineData("func ", "(")]
+    [InlineData("class ", "<")]
+    public void ManyStrayTokensOrNamesInAList_TakeLinearTime(string start, string tokens)
+    {
+        // Looking for the end of the line, or for that of the brackets, again at each one takes minutes.
+        var source = $"class C {{\n{start}{string.Concat(Enumerable.Repeat(tokens, 100_000))}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        foreach (var node in parser.Parse().Declarations)
+        {
+            if (node is ClassDeclaration type)
+                Assert.All(type.Members.OfType<ErrorNode>(), static member => _ = member.Declaration);
+        }
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData("class C(\nlet X: Int,\nprivate Int Y,\nlet Z: Int\n)", "SILK1012", "Expected ':' after parameter name", "Y")]
     [InlineData("class C(\nlet X: Int\nprivate Int Y,\nlet Z: Int\n)", "SILK1001", "Expected ')', got 'private'", "private")]
     [InlineData("class C {\ninit(\na: Int,\nprivate Int b,\nlet c: Int\n) { }\n}", "SILK1007", "Expected parameter name", "private")]

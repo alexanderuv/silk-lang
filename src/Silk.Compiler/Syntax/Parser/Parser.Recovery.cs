@@ -1240,7 +1240,7 @@ internal sealed partial class Parser
             => _lowest[position] < _open[topLevelStart] - memberCloseBraces;
     }
 
-    private static TokenKind? CloserOf(TokenKind kind) => kind switch
+    internal static TokenKind? CloserOf(TokenKind kind) => kind switch
     {
         TokenKind.OpenParen => TokenKind.CloseParen,
         TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,
