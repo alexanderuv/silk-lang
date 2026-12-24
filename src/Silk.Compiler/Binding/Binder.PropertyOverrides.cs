@@ -17,76 +17,110 @@ internal sealed partial class Binder
     /// </summary>
     private void BindPropertyOverride(PropertySymbol property, ClassSymbol type)
     {
-        CheckPropertyOverride(property, type);
+        if (!CheckPropertyOverride(property, type, out var overridden))
+            _failedOverrides.Add(property);
         if (!property.IsOverride)
             return;
 
         CheckWrittenType(property);
-        if (!CheckSetterVisibility(property) || property.Overridden is not { } overridden)
+        if (!CheckSetterVisibility(property) || overridden is null)
             return;
 
         if (overridden is { HasSetter: true, IsSetterPrivate: false })
-            CheckVisibilityOfOverridingSetter(property, overridden, type);
+        {
+            if (!CheckVisibilityOfOverridingSetter(property, overridden, type))
+                _failedOverrides.Add(property);
+        }
         else if (!overridden.HasSetter && property.CanBeOverridden && type.CanBeExtended)
+        {
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
+        }
     }
 
     /// <summary>
     /// Checks that <paramref name="property"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
-    /// exactly when a base class has a property that it overrides, and that it can and fits, or reports why not. An
-    /// inferred type is checked when it is inferred.
+    /// exactly when a base class has a property that it overrides, and that it can and fits, or reports why not.
     /// </summary>
-    private void CheckPropertyOverride(PropertySymbol property, ClassSymbol type)
+    /// <param name="property">The property.</param>
+    /// <param name="type">Its class.</param>
+    /// <param name="overridden">The property that an <c>override</c> is compared with (see <see cref="FindOverridden"/>), if there is one.</param>
+    /// <returns>
+    /// <see langword="false"/> if the overrides below the property cannot be compared with it, because it has an error here
+    /// or could not be compared itself. An inferred type is checked when it is inferred, and a property that hides a member
+    /// or is named like one that every class has is reported elsewhere.
+    /// </returns>
+    private bool CheckPropertyOverride(PropertySymbol property, ClassSymbol type, out PropertySymbol? overridden)
     {
+        overridden = null;
+
         // A property named like a method that every class has is reported itself.
         if (IsNameOfMethodOfAny(property.Name))
-            return;
+            return true;
 
         var span = property.DeclaredAt;
-        var inherited = FindInheritedProperty(type, property.Name);
-        var overridden = inherited as PropertySymbol;
+        var (closest, inherited) = FindOverridden(InheritedPropertiesOf(type, property.Name));
         if (!property.IsOverride)
         {
+            if (inherited is null || !CanBeOverridden(inherited))
+                inherited = closest;
+
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
             if (inherited is null || !CanBeOverridden(inherited))
-                return;
+                return true;
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(inherited, type), property.Name, OwnerNameOf(inherited, type));
-            if (overridden is not null)
-                property.Override(overridden);
-            return;
+            if (inherited is PropertySymbol declared)
+                property.Override(declared);
+            return false;
         }
 
-        if (inherited is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false))
-            return;
+        if (closest is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false))
+            return true;
 
-        if (inherited is null)
+        if (closest is null)
         {
             // It may be meant to be only 'open', or to override a 'private' one that is 'open' or 'abstract'. Each has been reported.
             var isReported = property.IsOpen || HierarchyOf(NamedTypeOf(type)).Skip(1)
                 .Any(declaring => (declaring.Type as ClassSymbol)?.FindProperty(property.Name) is { Visibility: Visibility.Private, CanBeOverridden: true });
             if (!isReported)
                 ReportNothingToOverride(property, type, span);
+            return false;
         }
-        else if (FindReasonNotToOverride(inherited) is { } reason)
+
+        // The error at the closest one also explains why there is nothing that this one can override.
+        if (inherited is null || inherited != closest && inherited is not PropertySymbol { CanBeOverridden: true })
+        {
+            if (closest is PropertySymbol failed)
+                property.Override(failed);
+            return false;
+        }
+
+        if (FindReasonNotToOverride(inherited) is { } reason)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
+            return false;
         }
-        else if (overridden is null)
+
+        overridden = inherited as PropertySymbol;
+        if (overridden is null)
         {
             ReportUnsupported(span, "Overriding a property of a .NET class");
+            return false;
         }
-        else
-        {
-            property.Override(overridden);
-            CheckOverrideVisibility(property.Modifiers, overridden, overridden.Visibility, type);
 
-            // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
-            if (overridden is { HasSetter: true, IsSetterUnknown: false, IsSetterPrivate: false } && !property.HasSetter)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
-            CheckOverrideTypeOnceKnown(property, overridden);
+        // This gives it the visibility of the setter that it is compared with, not that of a property which failed.
+        property.Override(overridden);
+        var isValid = CheckOverrideVisibility(property.Modifiers, overridden, overridden.Visibility, type);
+
+        // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
+        if (overridden is { HasSetter: true, IsSetterUnknown: false, IsSetterPrivate: false } && !property.HasSetter)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
+            isValid = false;
         }
+
+        return CheckOverrideTypeOnceKnown(property, overridden) && isValid;
     }
 
     /// <summary>
@@ -116,10 +150,11 @@ internal sealed partial class Binder
     /// Checks that a visibility that the setter of <paramref name="property"/> is given is that of the setter of
     /// <paramref name="overridden"/>, or reports that it is not (rule 4.9.5).
     /// </summary>
-    private void CheckVisibilityOfOverridingSetter(PropertySymbol property, PropertySymbol overridden, ClassSymbol type)
+    /// <returns>Whether nothing is reported.</returns>
+    private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, PropertySymbol overridden, ClassSymbol type)
     {
         if (FindSetterVisibility(property) is not { } modifier || modifier.Kind.Visibility == overridden.SetterVisibility)
-            return;
+            return true;
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideSetterVisibilityMismatch,
@@ -128,35 +163,35 @@ internal sealed partial class Binder
             property.Name,
             overridden.SetterVisibility.Keyword,
             OwnerNameOf(overridden, type));
+        return false;
     }
 
     /// <summary>
-    /// Finds the closest property <paramref name="name"/> that <paramref name="type"/> inherits: a
-    /// <see cref="PropertySymbol"/> or a <see cref="MetadataProperty"/>. One that it cannot use (see
-    /// <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) is passed over, and so is a .NET one that a subclass
-    /// in another assembly cannot use.
+    /// Gets the properties <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out:
+    /// each a <see cref="PropertySymbol"/>, or a <see cref="MetadataProperty"/>, which is the last. Those that it cannot
+    /// use (see <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
+    /// .NET ones that a subclass in another assembly cannot use.
     /// </summary>
-    private ValueMemberSymbol? FindInheritedProperty(ClassSymbol type, string name)
+    private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(ClassSymbol type, string name)
     {
         foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
-                    return property;
+                    yield return property;
             }
             else if (FindMember(declaring, name) is (var owner, { Kind: MetadataMemberKind.PropertyOrField })
                 && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
             {
-                return dotNet;
+                yield return dotNet;
+                yield break;
             }
         }
-
-        return null;
     }
 
     /// <summary>
-    /// Gets why no class can override <paramref name="inherited"/>, a result of <see cref="FindInheritedProperty"/>
+    /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>
     /// (rule 4.8), or <see langword="null"/> if one can, or if that is not known because its accessors are not <c>public</c>.
     /// </summary>
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
