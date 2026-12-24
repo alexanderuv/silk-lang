@@ -355,7 +355,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that what <paramref name="syntax"/> names, a type or a function with type
     /// arguments, is not yet supported. A type is meant before a function, which has no type parameters,
-    /// since a call that may mean a generic function reports nothing (<see cref="Scope.MayMeanFailedFunction"/>).
+    /// since a call that may mean a generic function reports nothing about it (<see cref="Scope.MayMeanFailedFunction"/>).
     /// </summary>
     /// <param name="syntax">The name and its type arguments.</param>
     /// <param name="functions">The functions of the name that a call may mean.</param>

@@ -931,8 +931,8 @@ internal sealed partial class Binder
     /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
-    /// function still reports nothing (<see cref="Scope.MayMeanFailedFunction"/>). The name of a type is declared
-    /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
+    /// function still reports only what is wrong in its arguments (<see cref="Scope.MayMeanFailedFunction"/>). The
+    /// name of a type is declared earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
     /// all names that it may have are declared when it is not known which one is right (<see cref="NamesOfAbandoned"/>).
     /// </summary>
     /// <param name="scope">The scope.</param>
@@ -1359,7 +1359,7 @@ internal sealed partial class Binder
         }
 
         if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
-            return new BoundErrorExpression(syntax);
+            return BindCallOfFailed(syntax, context);
 
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
@@ -1382,7 +1382,7 @@ internal sealed partial class Binder
         {
             return GetOnlyType(types, nameSpan) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
-                : new BoundErrorExpression(syntax);
+                : BindCallOfFailed(syntax, context);
         }
 
         if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
@@ -1416,6 +1416,17 @@ internal sealed partial class Binder
                 break;
         }
 
+        return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a call of a function, a type or a member of a type or value whose declaration has been reported, or that
+    /// may be one of it. Nothing about the function is known, so only the errors in the arguments are reported.
+    /// </summary>
+    private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
+    {
+        foreach (var argument in syntax.Arguments)
+            BindArgument(argument, ExpressionUse.Misplaced, context);
         return new BoundErrorExpression(syntax);
     }
 

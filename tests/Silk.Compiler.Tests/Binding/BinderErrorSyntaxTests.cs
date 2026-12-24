@@ -1455,6 +1455,22 @@ public sealed class BinderErrorSyntaxTests
         Assert.Equal([error], AnalyzeWithSyntaxErrors($"func Main() {{\n    {use}\n}}\n{open}").Diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 
+    /// <summary>
+    /// What such a call means is not known, but its arguments are.
+    /// </summary>
+    [Theory]
+    [InlineData("Print(Nope)", "func Print() { }")]
+    [InlineData("H(Nope)", "func H() { }")]
+    [InlineData("H(1, 2, .X, if Nope { .Y } else { .Z })", "func H() { }")]
+    [InlineData("G(a: 1, b: G(Nope))", "func G() { }")]
+    [InlineData("B(Nope)", "class B { }")]
+    [InlineData("Console.WriteLine(Nope)", "class Console { }")]
+    [InlineData("Console.WriteLine(Nope)", "let Console: Int = 1")]
+    public void CallOfANameDeclaredAfterAMissingCloseBrace_ReportsOnlyTheErrorsInItsArguments(string call, string declaration)
+        => Assert.Equal(
+            ["The name 'Nope' does not exist in the current context"],
+            AnalyzeWithSyntaxErrors($"func H(a: Int) {{ }}\nfunc Main() {{ {call} }}\nclass A {{\n    {declaration}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
+
     [Theory]
     [InlineData("a.G")] // A member that is only used.
     [InlineData("G(1)")]
@@ -1463,6 +1479,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("Print(\"func G() { }\")")]
     [InlineData("extension G { }")]
     [InlineData("func G.H() { }")]
+    [InlineData("let a = infix\n    G = 1")]
+    [InlineData("return extension\n    G = 1")]
+    [InlineData("if true {\n        let G = 1\n        let a = \"${ { a\"\n    }")] // The '{' ends with the string.
     public void NameOnlyUsedAfterAMissingCloseBrace_IsReported(string statement)
         => Assert.Equal(
             ["The function 'G' does not exist"],

@@ -43,7 +43,7 @@ internal readonly partial record struct AbandonedDeclaration
     /// </summary>
     private static bool StartsDeclaration(ReadOnlySpan<Token> tokens, int index)
     {
-        if (index == 0 || IsModifierOrKeyword(tokens[index - 1].Kind))
+        if (index == 0 || IsAfterModifierOrKeyword(tokens, index))
             return false;
 
         var (previous, startsLine) = (tokens[index - 1].Kind, tokens[index - 1].IsLastOnLineBefore(tokens[index]));
@@ -61,8 +61,16 @@ internal readonly partial record struct AbandonedDeclaration
     private static bool StartsStatement(ReadOnlySpan<Token> tokens, int index)
         => index > 0
             && tokens[index - 1].IsLastOnLineBefore(tokens[index])
-            && !IsModifierOrKeyword(tokens[index - 1].Kind)
+            && !IsAfterModifierOrKeyword(tokens, index)
             && (Parser.IsIdentifier(tokens[index].Kind) || Parser.IsHardKeyword(tokens[index].Kind));
+
+    /// <summary>
+    /// Gets whether the token at <paramref name="index"/> goes on with the modifiers and keywords of a declaration
+    /// before it. An <c>infix</c> or <c>extension</c> that ends a line is more likely a name.
+    /// </summary>
+    private static bool IsAfterModifierOrKeyword(ReadOnlySpan<Token> tokens, int index)
+        => IsModifierOrKeyword(tokens[index - 1].Kind)
+            && !(Parser.IsIdentifier(tokens[index - 1].Kind) && tokens[index - 1].IsLastOnLineBefore(tokens[index]));
 
     private static bool IsModifierOrKeyword(TokenKind kind) => Parser.IsModifier(kind) || Parser.IsDeclarationKeyword(kind);
 }
