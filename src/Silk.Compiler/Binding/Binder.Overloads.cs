@@ -398,26 +398,9 @@ internal sealed partial class Binder
                 && AcceptsAll(fit with { Mapping = mapping }))
             : null;
 
-        // Without those of interfaces that others extend. Several methods of the program's interfaces with the same
-        // parameters are one candidate, which is found again among those that are left.
-        List<Fit> CandidatesAmong(List<Fit> applicable)
-        {
-            if (applicable.Count < 2)
-                return applicable;
-            if (candidates.Inheriting is not { } inheriting || !applicable.TrueForAll(fit => inheriting.HasFromInterface(fit.Function)))
-                return WithoutExtended(applicable, static fit => fit.Function);
-
-            return FitsOf(InterfaceMethodsOf(inheriting.Type, inheriting.Name, candidates.IsSuper, inheriting.Site, IsApplicable));
-
-            bool IsApplicable(FunctionSymbol method)
-                => applicable.Exists(fit => fit.Function == method || HaveSameSignature(fit.Function, method)) && FitsOf([method]).Exists(AcceptsAll);
-
-            List<Fit> FitsOf(ImmutableArray<FunctionSymbol> functions) => FittingByArityAndNames(functions, names, candidates.InheritedDefaults);
-        }
-
         // The applicable candidates of the innermost level that has any.
         var innermostApplicable = fittingByLevel
-            .Select(fits => CandidatesAmong(fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null)))
+            .Select(fits => WithoutExtended(fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null), candidates))
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
@@ -458,6 +441,56 @@ internal sealed partial class Binder
             ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+    }
+
+    /// <summary>
+    /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
+    /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
+    /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
+    /// left out only where that is so for each of them (rule 4.17.6). On <c>super</c>, an abstract method of an interface
+    /// counts only where no default accepts the arguments (rule 5.5.9).
+    /// </summary>
+    private static List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
+    {
+        if (applicable.Count < 2)
+            return applicable;
+
+        var found = applicable.ConvertAll(fit => (Fit: fit, Members: InterfaceMembersLike(fit.Function)));
+        if (candidates.IsSuper && found.Exists(static candidate => candidate.Members.Exists(static member => !member.IsAbstract)))
+        {
+            foreach (var (_, members) in found)
+                members.RemoveAll(static member => member.IsAbstract);
+            found.RemoveAll(static candidate => candidate.Members.Count == 0);
+        }
+
+        var declarations = found.ConvertAll(static candidate => DeclarationsOf(candidate.Fit.Function, candidate.Members));
+        return [.. found.Where((_, i) => !declarations[i].All(IsExtended)).Select(static candidate => candidate.Fit)];
+
+        // A candidate stands for every method with its parameters that the type has from its interfaces.
+        List<MethodSymbol> InterfaceMembersLike(FunctionSymbol function)
+            => function is MethodSymbol { DeclaringType: InterfaceSymbol }
+                ? [.. candidates.InterfaceMembers.Where(member => HaveSameSignature(member, function))]
+                : [];
+
+        // An override in an interface is at the level of what it overrides, which can be in several interfaces.
+        static List<FunctionSymbol> DeclarationsOf(FunctionSymbol function, List<MethodSymbol> members)
+            => members.Count == 0
+                ? [function]
+                : [.. members.SelectMany(static member => member.CalledThrough is { IsEmpty: false } overridden ? overridden : [member])];
+
+        bool IsExtended(FunctionSymbol declaration)
+            => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
+
+        static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
+        {
+            // Where the type of a parameter is not known, neither is whether the method fits the call.
+            (MethodSymbol { DeclaringType: InterfaceSymbol type }, MethodSymbol { DeclaringType: InterfaceSymbol extended })
+                => type != extended && type.IsOrImplements(extended) && !HasFailedParameterType(function),
+            // An override in a .NET class is at the level of the base class, so only interfaces are compared.
+            (MetadataFunction { DeclaringType.Kind: MetadataTypeKind.Interface } dotNet, MetadataFunction extended)
+                => dotNet.IsInMoreDerivedTypeThan(extended),
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -846,24 +879,10 @@ internal sealed partial class Binder
         public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
-        /// Gets the type of the program that the methods of a call are looked up in, or <see langword="null"/> if they are
-        /// not those of one.
+        /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones.
+        /// A candidate can stand for several of them (see <see cref="InterfaceMethodsOf"/>).
         /// </summary>
-        public InheritingLookup? Inheriting { get; init; }
-    }
-
-    /// <summary>
-    /// The lookup of a method in a type of the program, for the methods that the type inherits from its interfaces (see
-    /// <see cref="InterfaceMethodsOf"/>).
-    /// </summary>
-    private readonly record struct InheritingLookup(DeclaredTypeSymbol Type, string Name, UseSite Site)
-    {
-        /// <summary>
-        /// Gets whether <paramref name="function"/>, one of the methods, is at the level of those that the type inherits from
-        /// its interfaces. An interface has its own methods at another one, except its overrides.
-        /// </summary>
-        public bool HasFromInterface(FunctionSymbol function)
-            => function is MethodSymbol { DeclaringType: InterfaceSymbol declaring } && (declaring != Type || IsOverrideInInterface(function));
+        public ImmutableArray<MethodSymbol> InterfaceMembers { get; init; } = [];
     }
 
     /// <summary>

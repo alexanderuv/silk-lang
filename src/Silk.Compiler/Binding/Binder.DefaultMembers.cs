@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
-using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Text;
 
@@ -99,23 +98,10 @@ internal sealed partial class Binder
     /// without if none has any, and the methods that <paramref name="type"/> declares itself do not count.
     /// </param>
     /// <param name="site">The use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
-    /// <param name="isApplicable">
-    /// Gets whether a method accepts the arguments of a call, or <see langword="null"/> to get the methods whatever the
-    /// arguments are. With it, they are those that the call chooses among (see <see cref="WithoutExtended"/>).
-    /// </param>
-    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(
-        DeclaredTypeSymbol type, string name, bool isSuper, UseSite site, Func<FunctionSymbol, bool>? isApplicable = null)
+    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        List<MethodSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper, site)
-            .OfType<MethodSymbol>()
-            .Concat(type.AllInterfaces
-                .SelectMany(static inherited => inherited.Methods)
-                .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)))];
-        if (isApplicable is not null)
-            methods = WithoutExtended(methods.FindAll(method => isApplicable(Named(method))), static method => method);
-
         List<MethodSymbol> found = [];
-        foreach (var method in methods.Where(static method => method.Visibility != Visibility.Private))
+        foreach (var method in EffectiveMembersOf(type, name, isSuper, site).OfType<MethodSymbol>())
         {
             // It takes the place of all those that it says more than.
             var same = found.FindAll(other => HaveSameSignature(other, method) && !AreDistinct(other, method));
@@ -128,10 +114,10 @@ internal sealed partial class Binder
 
         if (type is not InterfaceSymbol && found.Count > 0)
             found.RemoveAll(IsImplementedByType);
-        found.AddRange(methods.Where(static method => method.Visibility == Visibility.Private));
-        return [.. found.Select(Named).Distinct()];
-
-        FunctionSymbol Named(MethodSymbol method) => isSuper ? (FunctionSymbol)NamedOnSuper(method, site) : method;
+        found.AddRange(type.AllInterfaces
+            .SelectMany(static inherited => inherited.Methods)
+            .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));
+        return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(MethodSymbol first, MethodSymbol second)
             => isSuper
@@ -145,35 +131,6 @@ internal sealed partial class Binder
             => isSuper
                 ? InheritedMethodsOf(type, name).Any(inherited => HasParametersOf(inherited, method, type))
                 : FindMemberLike(type, method) is not null;
-    }
-
-    /// <summary>
-    /// Gets those of <paramref name="candidates"/>, which are at one level and accept the arguments of a call, that the call
-    /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
-    /// of a base class is where one of a derived class fits (rule 4.17.6).
-    /// </summary>
-    /// <param name="candidates">The candidates.</param>
-    /// <param name="functionOf">Gets the method or indexer of a candidate.</param>
-    private static List<T> WithoutExtended<T>(List<T> candidates, Func<T, FunctionSymbol> functionOf)
-    {
-        return candidates.FindAll(candidate => !DeclarationsOf(candidate).All(IsExtended));
-
-        bool IsExtended(FunctionSymbol declaration)
-            => candidates.Exists(other => DeclarationsOf(other).Any(closer => IsInExtending(closer, declaration)));
-
-        // An override in an interface is at the level of what it overrides, which can be in several interfaces.
-        ImmutableArray<FunctionSymbol> DeclarationsOf(T candidate)
-            => functionOf(candidate) is var function && function.CalledThrough is { IsEmpty: false } overridden ? overridden : [function];
-
-        static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
-        {
-            (MethodSymbol { DeclaringType: InterfaceSymbol type }, MethodSymbol { DeclaringType: InterfaceSymbol extended })
-                => type != extended && type.IsOrImplements(extended),
-            // An override in a .NET class is at the level of the base class, so only interfaces are compared.
-            (MetadataFunction { DeclaringType.Kind: MetadataTypeKind.Interface } dotNet, MetadataFunction extended)
-                => dotNet.IsInMoreDerivedTypeThan(extended),
-            _ => false,
-        };
     }
 
     /// <summary>

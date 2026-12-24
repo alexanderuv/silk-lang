@@ -1234,7 +1234,7 @@ public sealed class BinderInterfaceTests
     [InlineData("C : L")]
     [InlineData("C : I, L")]
     [InlineData("C : Low")]
-    [InlineData("C : L, J", "SILK2056 6:20: The call to 'L.F' is ambiguous between 2 overloads\n2:24: Candidate: L.F(a: String, b: Any)\n4:20: Candidate: J.F(a: Any, b: String)")]
+    [InlineData("C : L, J", "SILK2056 6:20: The call to 'L.F' is ambiguous between 2 overloads\n2:24: Candidate: L.F(a: String, b: Any)\n1:20: Candidate: I.F(a: Any, b: String)")]
     public void OverloadsOfAnExtendingInterface_AreNotAmbiguousWithTheOthers(string header, params string[] errors)
         => AssertErrors(
             $$"""
@@ -1249,24 +1249,57 @@ public sealed class BinderInterfaceTests
             errors);
 
     /// <summary>
-    /// A call that leaves out one of two methods with the same parameters has the return type of the other, though a type
-    /// that inherits both has the more specific one otherwise (rules 4.9.1 and 4.17.6).
+    /// A method that several interfaces declare stays one method where only one of them is extended, so a call takes the return
+    /// type that fits all the declarations, and is an error where there is none or where their default values differ
+    /// (rules 4.9.1 and 4.17.6).
     /// </summary>
     [Theory]
-    [InlineData("L, B")]
-    [InlineData("B, L")]
-    public void MethodOfAnExtendedInterface_DoesNotStandForAnother(string interfaces)
+    [InlineData("x: Int): Dog", "x: Int): Animal", "SILK2009 6:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int): Animal", "x: Int): Dog", "SILK2009 6:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int): Int", "x: Int): String", "SILK2227 6:34: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("x: Int, y: Int = 1): Bool", "x: Int, y: Int = 2): Bool", "SILK2227 6:34: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    public void MethodOfSeveralInterfaces_StaysOneMethod(string first, string second, string error)
         => AssertErrors(
             $$"""
-            interface A { func F(x: Int): Dog }
-            interface B { func F(x: Int): Animal }
-            interface L : A { func F(x: Long, y: Int = 0): String }
-            interface K : {{interfaces}}
+            interface A { func F({{first}} }
+            interface B { func F({{second}} }
+            interface L : A { func F(x: Long): String }
+            interface K : L, B
             open class Animal; class Dog : Animal()
-            func Use(k: K, x: Int) { let n: Bool = k.F(x) }
+            func Use(k: K) { let n: Bool = k.F(1) }
             func Main() { }
             """,
-            "SILK2009 6:40: Cannot convert type 'Animal' to 'Bool'");
+            error);
+
+    /// <summary>
+    /// Whether an overload whose parameter type is not known fits is not known either, so nothing follows from the choice.
+    /// </summary>
+    [Fact]
+    public void OverloadOfAnExtendingInterfaceWithAnUnknownType_DoesNotDecideTheCall()
+        => AssertErrors(
+            $"interface I {{ func F(x: Int): Int = 1 }}\ninterface L : I {{ func F(x: Missing): String = \"L\" }}\nclass C : L\nfunc Use() {{ let n: Int = C().F(1) }}{Main}",
+            "SILK2014 2:29: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// Two defaults with the same parameters are ambiguous on <c>super</c>, also where an interface that extends one of them has
+    /// an overload that fits (rule 5.5.9).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : L, B", "'A.F' or 'B.F'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("struct C : B, L", "'B.F' or 'A.F'", "2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
+    [InlineData("interface C : L, B", "'A.F' or 'B.F'", "1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    public void SeveralDefaultsOnSuper_AreAmbiguousBesideAnExtendingInterface(string header, string defaults, string notes)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int): String = "A" }
+            interface B { func F(x: Int): String = "B" }
+            interface L : A { func F(x: Long): String = "L" }
+            {{header}} {
+                override func F(x: Int): String = super.F(1)
+            }
+            func Main() { }
+            """,
+            $"SILK2269 5:45: 'super.F' could mean {defaults}; name one with 'super<T>'\n{notes}");
 
     /// <summary>
     /// Overloads of two interfaces are ambiguous as those of one type are.

@@ -463,6 +463,79 @@ public sealed class DefaultMemberTests
             $"{expected} {expected} {expected}\n");
 
     /// <summary>
+    /// On <c>super</c>, an abstract method leaves out no default that fits, whether its interface extends the one of the
+    /// default or is unrelated. The defaults themselves are chosen among as in any other call (rules 4.17.6 and 5.5.9).
+    /// </summary>
+    [Fact]
+    public Task AbstractOverload_LeavesOutNoDefaultOnSuper()
+        => AssertRunsAsync(
+            """
+            interface I { func F(x: Int): String = "I" }
+            interface L : I { func F(x: Long): String }
+            interface Again : I { override func F(x: Int): String; func F(x: Double): String = "Again" }
+            interface J { func F(x: Int): String }
+            interface K { func F(x: Long): String = "K" }
+            interface Low : K { func F(x: Double): String = "Low" }
+            class C : L { override func F(x: Long): String = "C"; func Calls(): String = super.F(1) + F(1) }
+            struct S : L { override func F(x: Long): String = "S"; func Calls(): String = super.F(1) + F(1) }
+            interface M : L { func Calls(): String = super.F(1) + F(1) }
+            class OfM : M { override func F(x: Long): String = "OfM" }
+            class Unrelated : J, K { override func F(x: Int): String = "own"; func Calls(): String = super.F(1) + F(1) }
+            class Abstract : Again { override func F(x: Int): String = "own"; func Calls(): String = super.F(1) + F(1) }
+            class SharedByTwo : J, Shared, Low { override func F(x: Int): String = "own"; override func F(x: Long): String = "long"; func Calls(): String = super.F(1) + F(1) }
+            interface Shared { func F(x: Long): String }
+            func Main() {
+                Print("${C().Calls()} ${S().Calls()} ${OfM().Calls()}")
+                Print("${Unrelated().Calls()} ${Abstract().Calls()} ${SharedByTwo().Calls()}")
+            }
+            """,
+            """
+            IC IS IOfM
+            Kown Againown Lowown
+
+            """);
+
+    /// <summary>
+    /// An extending interface comes first only for the calls that its method fits, by the number of arguments, by their names
+    /// and by what a conditional or a member of the expected type can be (rule 4.17.6). It does so also where the code cannot
+    /// see the interface that declares the method.
+    /// </summary>
+    [Fact]
+    public Task ExtendingInterface_ComesFirstOnlyWhereItsMethodFits()
+        => AssertRunsAsync(
+            """
+            import System
+            interface I {
+                func F(x: Int): String = "I"
+                func G(a: Int): String = "I"
+                func H(day: DayOfWeek): String = "I"
+            }
+            interface L : I {
+                func F(x: Long, y: Int = 2): String = "L$y"
+                func G(b: Long): String = "L"
+                func H(text: String): String = "L"
+            }
+            class C : L
+            class Outer {
+                private interface Hidden : I { func F(x: Long): String = "Hidden" }
+                open class Shown : Hidden { func Inside(): String = F(1) }
+            }
+            func Main() {
+                let c = C()
+                let yes = true
+                Print("${c.F(1)} ${c.F(1, 3)} ${c.F(x: 1)} ${c.F(yes ? 1 : 2)} ${c.F(yes ? 1 : 2L)}")
+                Print("${c.G(1)} ${c.G(a: 1)} ${c.G(b: 1)} ${c.H(.Monday)} ${c.H("")}")
+                Print("${Outer.Shown().F(1)} ${Outer.Shown().Inside()}")
+            }
+            """,
+            """
+            L2 L3 L2 L2 L2
+            L I L I L
+            I Hidden
+
+            """);
+
+    /// <summary>
     /// In a call, the defaults come after the members of the class and its base classes, whatever their parameters are (rule 4.10.3).
     /// </summary>
     [Fact]

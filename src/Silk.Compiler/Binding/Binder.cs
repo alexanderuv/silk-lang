@@ -1394,7 +1394,7 @@ internal sealed partial class Binder
                 candidates = candidates with
                 {
                     InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
-                    Inheriting = new InheritingLookup(type, name, site),
+                    InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<MethodSymbol>()],
                 };
             }
 
