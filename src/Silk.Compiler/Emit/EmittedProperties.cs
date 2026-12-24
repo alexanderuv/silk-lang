@@ -6,7 +6,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The definitions of the properties of a class or struct, or of those at the top level, which are
+/// The definitions of the properties of a type, or of those at the top level, which are
 /// static: for each its accessors and, if it has one, its private backing field.
 /// </summary>
 internal sealed class EmittedProperties

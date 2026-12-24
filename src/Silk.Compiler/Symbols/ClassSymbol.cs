@@ -6,7 +6,8 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A class that the program declares. It extends at most one class, of the program or of .NET (rule 4.7.1).
+/// A class that the program declares. It extends at most one class, of the program or of .NET, and implements any number
+/// of interfaces (rule 4.7.1).
 /// </summary>
 /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
 /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
@@ -68,6 +69,9 @@ internal sealed class ClassSymbol(
     {
         get
         {
+            if (ListedInterfaces.Any(static listed => listed.HasUnknownSupertypes))
+                return true;
+
             for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
             {
                 if (type._listsUnknownTypes || type.BaseType is null || type.BaseType == Error)
@@ -79,17 +83,52 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
-    /// Sets the class that this one extends. Following the base classes never leads back to a class.
+    /// Sets the class that this one extends and the interfaces that it implements. Following the base classes never leads
+    /// back to a class.
     /// </summary>
     /// <param name="baseType">The <see cref="BaseType"/>.</param>
     /// <param name="specifier">The <see cref="BaseSpecifier"/>.</param>
+    /// <param name="interfaces">The <see cref="DeclaredTypeSymbol.Interfaces"/>.</param>
     /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
-    public void DefineBaseType(TypeSymbol baseType, DelegationSpecifier? specifier, bool listsUnknownTypes)
+    public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
     {
+        Interfaces = interfaces;
         BaseType = baseType;
         BaseSpecifier = specifier;
         _listsUnknownTypes = listsUnknownTypes;
     }
+
+    /// <inheritdoc/>
+    protected override IEnumerable<InterfaceSymbol> ListedInterfaces
+    {
+        get
+        {
+            for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+            {
+                foreach (var listed in type.Interfaces)
+                    yield return listed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the interfaces whose members .NET has to match with those of this class again (runtime semantics 10.13): the
+    /// ones that it lists, with all those that they extend, and the ones that a member which it declares implements a
+    /// member of, also when a base class already lists them.
+    /// </summary>
+    public IEnumerable<InterfaceSymbol> ReimplementedInterfaces
+        => WithInherited(Interfaces)
+            .Concat(Methods.SelectMany(static method => method.Implemented).Select(static member => member.DeclaringType)
+                .Concat(Properties.SelectMany(static property => property.Implemented).Select(static member => member.DeclaringType))
+                .OfType<InterfaceSymbol>())
+            .Distinct();
+
+    /// <summary>
+    /// Gets the interface members that .NET would not match with the member of the class that implements them, each with
+    /// that one (runtime semantics 10.13). The class gets a generated method for each. The binder sets them once the
+    /// type of every member is known.
+    /// </summary>
+    public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> Bridges { get; set; } = [];
 
     /// <summary>
     /// Gets whether this class is <paramref name="other"/> or extends it, directly or through other classes.
@@ -106,7 +145,21 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
-    /// Gets the classes and structs that the body declares, in source order, also those whose name is taken.
+    /// Gets whether the class declares a virtual method that .NET takes for <paramref name="function"/>, one of another
+    /// class: it has the same .NET name and signature. A method can be named like the accessor of a property, such as
+    /// <c>get_Name</c>.
+    /// </summary>
+    public bool DeclaresVirtualMethodLike(FunctionSymbol function)
+    {
+        var accessors = Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
+        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name
+            && other.ReturnType == function.ReturnType
+            && other.Parameters.Select(static parameter => parameter.Type).SequenceEqual(function.Parameters.Select(static parameter => parameter.Type))
+            && other.IsVirtual);
+    }
+
+    /// <summary>
+    /// Gets the types that the body declares, in source order, also those whose name is taken.
     /// </summary>
     public IReadOnlyList<DeclaredTypeSymbol> NestedTypes => _nestedTypes;
 

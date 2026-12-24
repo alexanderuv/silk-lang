@@ -119,7 +119,7 @@ public sealed class BinderStructFormTests
     [Fact]
     public void OverrideInAStructWithInterfaces_IsNotReported()
         => AssertErrors(
-            "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\nfunc Main() { S(1).F() }",
+            "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\ninterface I\nfunc Main() { S(1).F() }",
             "SILK2015 1:33: An interface on a struct is not yet supported by the compiler");
 
     [Theory]
@@ -292,6 +292,7 @@ public sealed class BinderStructFormTests
             func F(n: Int) { self.F("") }
             }
             func Main() { S.C; S.D() }
+            interface I
             """,
             "SILK2015 1:46: An interface on a struct is not yet supported by the compiler",
             "SILK2001 1:23: The name 'A' does not exist in the current context",
@@ -329,7 +330,8 @@ public sealed class BinderStructFormTests
             "SILK2015 3:11: A generic struct is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("interface System")]
+    [InlineData("enum System { A }")]
+    [InlineData("interface System<T>")]
     [InlineData("class System<T>")]
     [InlineData("struct System<T>")]
     public void ImportOfANamespace_WithTheNameOfATypeThatFailed_IsNotLost(string declaration)

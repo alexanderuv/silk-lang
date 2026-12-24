@@ -159,6 +159,7 @@ internal sealed partial class Binder
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
+        type = WithMemberOfSuper(type, syntax.Name, context);
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
         if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
@@ -322,13 +323,18 @@ internal sealed partial class Binder
 
         if (type.IsSuper && callee.MemberName.Kind == TokenKind.InitKeyword)
         {
-            ReportMisplacedBaseCall(callee, (DeclaredTypeSymbol)receiver!.Type);
+            ReportMisplacedBaseCall(callee, (DeclaredTypeSymbol)receiver!.Type, type.Type);
             return new BoundErrorExpression(syntax);
         }
 
+        var baseType = type.Type;
+        type = WithMemberOfSuper(type, callee.Name, context);
+        var isOfListedInterface = type.Type != baseType;
+
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = (type.IsSuper ? context.EnclosingType : type.Type) is ClassSymbol @class && MayInheritUnknownMember(@class, callee.Name, isStatic);
+        var mayMissInherited = (type.IsPlainSuper ? context.EnclosingType : type.Type) is DeclaredTypeSymbol inheriting and not StructSymbol
+            && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (IsDelegation(syntax)
@@ -346,7 +352,9 @@ internal sealed partial class Binder
         if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
             return new BoundErrorExpression(syntax);
 
-        var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
+        var methods = isOfListedInterface
+            ? [MethodsOfListedInterfaces(callee.Name, context)]
+            : MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
@@ -428,7 +436,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return declaredType is ClassSymbol { IsAbstract: true } ? [] : KnownConstructorsOf(declaredType);
+            return declaredType is ClassSymbol { IsAbstract: true } or InterfaceSymbol ? [] : KnownConstructorsOf(declaredType);
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
@@ -459,8 +467,9 @@ internal sealed partial class Binder
     {
         const string NoConstructor = "it has no public constructor";
         const string Abstract = "it is an abstract class";
+        const string Interface = "it is an interface";
         if (type.Type is DeclaredTypeSymbol)
-            return type.Type is ClassSymbol { IsAbstract: true } ? Abstract : null;
+            return type.Type is InterfaceSymbol ? Interface : type.Type is ClassSymbol { IsAbstract: true } ? Abstract : null;
 
         if (type.Definition is not { } definition)
             return NoConstructor;
@@ -468,7 +477,7 @@ internal sealed partial class Binder
         switch (definition.Kind)
         {
             case MetadataTypeKind.Interface:
-                return "it is an interface";
+                return Interface;
             case MetadataTypeKind.StaticClass:
                 return "it is a static class";
             case MetadataTypeKind.AbstractClass:
@@ -536,7 +545,7 @@ internal sealed partial class Binder
         NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
         // The class may also inherit it from another type that its header lists, which has been reported.
-        if (type.IsSuper
+        if (type.IsPlainSuper
             && context.EnclosingType is { } user
             && MayInheritUnknownMember(user, memberName, isStatic)
             && !HasVisibleMember(type, memberName, context.Scope))

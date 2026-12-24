@@ -1,10 +1,11 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A method of a class or struct, which the program declares in the body of the type or the compiler
+/// A method of a class, struct or interface, which the program declares in the body of the type or the compiler
 /// generates. It is called on a value of the type, which is <c>self</c> in its body and in the
 /// default values of its parameters.
 /// </summary>
@@ -32,15 +33,18 @@ internal sealed class MethodSymbol(
     private readonly Visibility _declaredVisibility = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
 
     /// <inheritdoc/>
-    /// <remarks>An override has the visibility of the method it overrides, and any other modifier is an error (rule 4.9.2).</remarks>
-    public override Visibility Visibility => Overridden?.Visibility ?? _declaredVisibility;
+    /// <remarks>
+    /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error
+    /// (rule 4.9.2). Only a <c>public</c> one implements another.
+    /// </remarks>
+    public override Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <inheritdoc/>
     public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
 
     /// <summary>
-    /// Gets whether the method overrides one of a base type: it is declared <c>override</c>, or
-    /// generated in place of one that is (rule 4.4.6).
+    /// Gets whether the method overrides one of a base type or implements one of an interface: it is declared
+    /// <c>override</c>, or generated in place of one that is (rule 4.4.6).
     /// </summary>
     public bool IsOverride { get; init; } = HasModifier(declaration, ModifierKind.Override);
 
@@ -51,9 +55,14 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Gets whether the method is <c>abstract</c>, so that it has no body and the subclasses that can be created
-    /// must override it (rule 4.24).
+    /// must override it (rule 4.24). One of an interface is when it has no body (rule 4.8.1).
     /// </summary>
-    public bool IsAbstract { get; } = declaringType is ClassSymbol && HasModifier(declaration, ModifierKind.Abstract);
+    public bool IsAbstract { get; } = declaringType switch
+    {
+        ClassSymbol => HasModifier(declaration, ModifierKind.Abstract),
+        InterfaceSymbol => declaration is { Body: null },
+        _ => false,
+    };
 
     /// <summary>
     /// Gets whether the method has no body but is not <c>abstract</c>, which it may be meant to be. The missing body has
@@ -68,10 +77,20 @@ internal sealed class MethodSymbol(
     public bool IsFinal => HasModifier(Declaration, ModifierKind.Final) && !IsOpen && !IsAbstract;
 
     /// <summary>
-    /// Gets whether a subclass can override the method (rule 4.8). One that overrides another counts as an
-    /// <c>override</c> even where that modifier is missing, which is an error.
+    /// Gets whether a subclass can override the method (rule 4.8), or a class implement it if it is one of an interface.
+    /// One that overrides or implements another counts as an <c>override</c> even where that modifier is missing, which is
+    /// an error.
     /// </summary>
-    public bool CanBeOverridden => (IsOpen || IsAbstract || IsOverride || Overridden is not null) && !IsFinal;
+    public bool CanBeOverridden
+        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || DeclaringType is InterfaceSymbol) && !IsFinal;
+
+    /// <inheritdoc/>
+    public override bool IsVirtual
+        => ExplicitlyImplemented is not null
+            || IsOpen
+            || IsAbstract
+            || IsOverride
+            || DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 
     private FunctionSymbol? _overridden;
 
@@ -81,6 +100,18 @@ internal sealed class MethodSymbol(
     /// <see cref="Override"/> has set it.
     /// </remarks>
     public override FunctionSymbol? Overridden => _overridden;
+
+    /// <summary>
+    /// Gets the interface methods that this one, a method of a class, implements in the interfaces that its class has. It
+    /// may also override one of a base class.
+    /// </summary>
+    public ImmutableArray<MethodSymbol> Implemented { get; private set; } = [];
+
+    /// <summary>
+    /// Gets the interface member that this method, one of the <see cref="ClassSymbol.Bridges"/>, implements whatever its
+    /// own name is, or <see langword="null"/> for any other method.
+    /// </summary>
+    public FunctionSymbol? ExplicitlyImplemented { get; init; }
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.
@@ -109,9 +140,10 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Gets whether <see cref="Visibility"/> is the one that is meant. It is not if the method, or one that it overrides,
-    /// is meant to override a <c>private</c> method, which has an error of its own.
+    /// is meant to override a <c>private</c> method, which has an error of its own. One that implements another is always
+    /// <c>public</c>.
     /// </summary>
-    public bool IsVisibilityKnown => !_isMeantToOverridePrivate && Overridden is not MethodSymbol { IsVisibilityKnown: false };
+    public bool IsVisibilityKnown => !Implemented.IsEmpty || !_isMeantToOverridePrivate && Overridden is not MethodSymbol { IsVisibilityKnown: false };
 
     /// <summary>
     /// Makes <paramref name="overridden"/>, which has the same parameter types, the method that this one overrides, and
@@ -131,6 +163,11 @@ internal sealed class MethodSymbol(
                 parameter.InheritDefault();
         }
     }
+
+    /// <summary>
+    /// Makes <paramref name="implemented"/> the interface methods that this one implements.
+    /// </summary>
+    public void Implement(ImmutableArray<MethodSymbol> implemented) => Implemented = implemented;
 
     private static bool HasModifier(FunctionDeclaration? declaration, ModifierKind kind)
         => declaration?.Modifiers.Any(modifier => modifier.Kind == kind) ?? false;

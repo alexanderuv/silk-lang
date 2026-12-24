@@ -20,7 +20,7 @@ internal sealed class StructDeclaration(
     ImmutableArray<SyntaxNode> members,
     ImmutableArray<Token> semicolons,
     Token? closeBrace)
-    : ClassOrStructDeclaration(
+    : TypeDeclaration(
         modifiers, structKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
     public override string Description => "struct declaration";

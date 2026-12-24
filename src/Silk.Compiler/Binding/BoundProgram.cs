@@ -28,7 +28,12 @@ internal sealed class BoundProgram(
     public IReadOnlyList<StructSymbol> Structs { get; } = [.. types.Select(static type => type.Symbol).OfType<StructSymbol>()];
 
     /// <summary>
-    /// Gets each class and struct that the program declares, in source order.
+    /// Gets the classes that the program declares, in source order.
+    /// </summary>
+    public IReadOnlyList<ClassSymbol> Classes { get; } = [.. types.Select(static type => type.Symbol).OfType<ClassSymbol>()];
+
+    /// <summary>
+    /// Gets each type that the program declares, in source order.
     /// </summary>
     public IReadOnlyList<BoundDeclaredType> Types { get; } = types;
 

@@ -808,7 +808,7 @@ public sealed class ParserDeclarationTests
         Assert.Equal("Printable", iface.Name.Value);
         Assert.Empty(iface.Modifiers);
         Assert.Null(iface.TypeParameters);
-        Assert.Empty(iface.BaseInterfaces.Items);
+        Assert.Empty(iface.DelegationSpecifiers.Items);
         Assert.Empty(iface.Members);
     }
 
@@ -827,7 +827,21 @@ public sealed class ParserDeclarationTests
     {
         var iface = ParseInterface("interface AdvancedPrintable: Printable, Serializable { }");
 
-        Assert.Equal(2, iface.BaseInterfaces.Count);
+        Assert.Equal(2, iface.DelegationSpecifiers.Count);
+        Assert.All(iface.DelegationSpecifiers, static specifier => Assert.IsType<InterfaceDelegation>(specifier));
+    }
+
+    /// <summary>
+    /// A primary constructor and constructor arguments parse, so that the binder can say that an interface has none.
+    /// </summary>
+    [Fact]
+    public void Parse_Interface_WithConstructorParts()
+    {
+        var iface = ParseInterface("interface Named(let Name: String): Printable() { func F() }");
+
+        Assert.NotNull(iface.PrimaryConstructor);
+        Assert.IsType<ConstructorDelegation>(Assert.Single(iface.DelegationSpecifiers));
+        Assert.Single(iface.Members);
     }
 
     #endregion

@@ -107,7 +107,7 @@ public sealed class BinderBaseConstructorTests
 
     [Theory]
     [InlineData("class C : Missing { init() { super.init(1) }; init(x: Int) { }; func F() { super.init() } }", "SILK2014 1:11: The type 'Missing' could not be found")]
-    [InlineData("struct S : Missing { init() { super.init(1) } }", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    [InlineData("struct S : Missing { init() { super.init(1) } }", "SILK2014 1:12: The type 'Missing' could not be found")]
     public void BaseTypeThatIsNotKnown_IsTheOnlyError(string declaration, string error) => AssertErrors(declaration + Main, error);
 
     /// <summary>
@@ -139,6 +139,19 @@ public sealed class BinderBaseConstructorTests
 
     private const string Shape =
         "open class Shape(open let Id: Int) { open func Draw(n: Int = 1) { }; open var Level: Int = 1; open let Text: String = \"a\"; func Plain() { }; var Stored: Int = 1 }\n\n";
+
+    /// <summary>
+    /// A subclass supplies the member of an interface that an abstract class leaves out, and can override one that an
+    /// <c>open</c> class implements.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class C : I {\ninit() { F(); self.P } }", "3:10 F", "3:20 P")]
+    [InlineData("abstract class C : I {\ninit { F(); P } }", "3:8 F", "3:13 P")]
+    [InlineData("open class C : Shape, I {\ninit() { super.init(1); F(); P }; override func F(): Int = 1; override let P: Int = 1 }", "3:25 F", "3:30 P")]
+    [InlineData("open class C : I {\ninit() { F(); P }; final override func F(): Int = 1; final override let P: Int = 1 }")]
+    [InlineData("class C : I {\ninit() { F(); P }; override func F(): Int = 1; override let P: Int = 1 }")]
+    public void InterfaceMemberThatASubclassCanSupply_IsAWarningDuringConstruction(string declaration, params string[] warnings)
+        => AssertWarnings($"interface I {{ func F(): Int; let P: Int }}; open class Shape(n: Int)\n{declaration}{Main}", warnings);
 
     /// <summary>
     /// The names are those that the warnings are about, in source order.

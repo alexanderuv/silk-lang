@@ -41,13 +41,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports <paramref name="callee"/>, the <c>super.init</c> of a call in the code of <paramref name="type"/> that is
-    /// not the one that <see cref="FindBaseCall"/> finds.
+    /// not the one that <see cref="FindBaseCall"/> finds. <paramref name="superType"/> is the type whose constructor it
+    /// names, if that is known.
     /// </summary>
-    private void ReportMisplacedBaseCall(MemberExpression callee, DeclaredTypeSymbol type)
+    private void ReportMisplacedBaseCall(MemberExpression callee, DeclaredTypeSymbol type, TypeSymbol? superType = null)
     {
         var span = callee.MemberName.Span;
-        if (type is not ClassSymbol { BaseSpecifier: not null })
+        if (type is not ClassSymbol { BaseSpecifier: not null } && !type.HasUnknownSupertypes)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallWithoutBaseClass, span, type.Name);
+        else if (superType is InterfaceSymbol listed)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallOfInterface, span, listed.Name);
         else if (type.Declaration.PrimaryConstructor is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallWithPrimaryConstructor, span);
         else
@@ -129,8 +132,14 @@ internal sealed partial class Binder
         }
 
         var callee = (MemberAccessExpression)call.Callee;
-        if (BindSuperExpression((SuperExpression)callee.Target, context, isMemberUsed: true) is BoundErrorExpression)
+        if (BindSuperExpression((SuperExpression)callee.Target, context, isMemberUsed: true) is not BoundSelfExpression { SuperType: var superType })
             return null;
+
+        if (superType is InterfaceSymbol)
+        {
+            ReportMisplacedBaseCall(callee, type, superType);
+            return null;
+        }
 
         if (callee.TypeArguments is not null)
         {

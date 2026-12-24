@@ -108,7 +108,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
     /// first: the methods of the type that the code is in, those that it inherits from each class that it
-    /// extends and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
+    /// extends, from its interfaces and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
     /// levels that have none.
     /// </summary>
     /// <remarks>
@@ -669,6 +669,8 @@ internal sealed partial class Binder
         var displayName = candidates[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
+        else if (best.All(method => method is MethodSymbol { DeclaringType: InterfaceSymbol } && HaveSameSignature(method, best[0])))
+            ReportAmbiguousMember(best[0], best[1], name);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);
     }

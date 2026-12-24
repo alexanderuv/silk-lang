@@ -6,7 +6,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of a class that would hide an inherited one, which is an error (rule 4.9.4).
+/// The members of a class or an interface that would hide an inherited one, which is an error (rule 4.9.4).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -130,7 +130,11 @@ internal sealed partial class Binder
             }
         }
 
-        return null;
+        // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
+        // marked 'override' to do so.
+        var ofInterface = InterfaceMembersOf(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
+            && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol));
+        return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
         bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || HasParametersOf(inherited, method, type);
     }
