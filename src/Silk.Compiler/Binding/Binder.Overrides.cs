@@ -50,7 +50,7 @@ internal sealed partial class Binder
                     BindPropertyOverride(property, current);
                 foreach (var (method, isNameFree) in _methodsOfClasses.GetValueOrDefault(current, []))
                     BindOverride(method, isNameFree, current);
-                CheckHiddenMembers(current);
+                CheckHidingMembers(current);
                 DeclareMethodsOfAny(current);
                 CheckAbstractMembers(current);
             }
@@ -92,7 +92,7 @@ internal sealed partial class Binder
             }
 
             if (overridden is null || FindReasonNotToOverride(overridden) is not null)
-                return !ReportHiddenMember(type, method, span);
+                return !ReportHidingMember(type, method, span);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden, type), method.Name, OwnerNameOf(overridden, type));
             if (CanOverrideNow(overridden))
@@ -280,7 +280,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportNothingToOverride(Symbol member, DeclaredTypeSymbol type, TextSpan span)
     {
-        if (ReportHiddenMember(type, member, span))
+        if (ReportHidingMember(type, member, span))
             return;
 
         var name = member.Name;
@@ -493,17 +493,16 @@ internal sealed partial class Binder
             return;
 
         HashSet<ValueSymbol> overridden = [.. MembersOverriddenBy(type)];
-        // The names of the members that were meant to override something, which has been reported.
-        HashSet<string> failed = [.. NamesOfFailedOverrides(type)];
+        List<ClassSymbol> subclasses = [type];
         Stack<IEnumerable<ValueSymbol>> missing = [];
         for (var current = type.BaseType as ClassSymbol; current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
         {
             missing.Push([.. current.Methods.Where(IsKnownAbstractMethod)
                 .Concat<ValueSymbol>(current.Properties.Where(IsKnownAbstractProperty))
-                .Where(member => !overridden.Contains(member) && !failed.Contains(member.Name))
+                .Where(member => !overridden.Contains(member) && !subclasses.Exists(subclass => HasFailedOverride(subclass, member.Name)))
                 .OrderBy(static member => DeclaredAtOf(member)?.Start)]);
             overridden.UnionWith(MembersOverriddenBy(current));
-            failed.UnionWith(NamesOfFailedOverrides(current));
+            subclasses.Add(current);
         }
 
         ValueSymbol[] symbols = [.. missing.SelectMany(static level => level)];
@@ -519,16 +518,15 @@ internal sealed partial class Binder
             type.Name,
             members is [.. var others, var last] && others.Length > 0 ? $"{string.Join(", ", others)} and {last}" : members[0]);
 
-        IEnumerable<string> NamesOfFailedOverrides(ClassSymbol declaring)
-            => declaring.Methods
-                .Where(static method => method is { IsOverride: true, Overridden: null })
-                .Concat<ValueSymbol>(declaring.Properties.Where(static property => property is { IsOverride: true, Overridden: null }))
-                .Select(static member => member.Name)
+        // Whether a member of the class was meant to override one of the name, or hides it, which has been reported.
+        bool HasFailedOverride(ClassSymbol declaring, string name)
+            => HasFailedMember(declaring, name)
+                || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null } && method.Name == name)
+                || declaring.Properties.Any(property => property is { IsOverride: true, Overridden: null } && property.Name == name)
                 // It lacks 'let' or 'var', which has been reported.
-                .Concat((declaring.Declaration.PrimaryConstructor?.Parameters ?? [])
-                    .Where(static parameter => !parameter.IsProperty && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override))
-                    .Select(static parameter => parameter.Name.Value as string ?? ""))
-                .Concat(declaring.Declaration.Members.SelectMany(member => NamesOf(member, static _ => false)).Where(name => HasFailedMember(declaring, name)));
+                || declaring.Declaration.PrimaryConstructor?.Parameters.Any(parameter => !parameter.IsProperty
+                    && parameter.Name.Value as string == name
+                    && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)) == true;
 
         string SignatureOf(ValueSymbol member)
             => $"{names.Of(OwnerOf(member))}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";

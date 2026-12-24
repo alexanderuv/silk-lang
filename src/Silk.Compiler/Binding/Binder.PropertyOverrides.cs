@@ -47,7 +47,7 @@ internal sealed partial class Binder
         var overridden = inherited as PropertySymbol;
         if (!property.IsOverride)
         {
-            // One that hides another member is reported once the methods of the class are known (see 'CheckHiddenMembers').
+            // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
             if (inherited is null || !CanBeOverridden(inherited))
                 return;
 

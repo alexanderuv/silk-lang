@@ -15,18 +15,18 @@ internal sealed partial class Binder
     /// Its methods, and what its properties override, have been checked (see <see cref="CheckOverride"/> and
     /// <see cref="CheckPropertyOverride"/>).
     /// </summary>
-    private void CheckHiddenMembers(ClassSymbol type)
+    private void CheckHidingMembers(ClassSymbol type)
     {
         foreach (var property in type.Properties)
         {
             if (!property.IsOverride && !IsNameReported(property.Name))
-                ReportHiddenMember(type, property, property.DeclaredAt);
+                ReportHidingMember(type, property, property.DeclaredAt);
         }
 
         foreach (var nested in type.NestedTypes.DistinctBy(static nested => nested.Name))
         {
             if (!IsNameReported(nested.Name))
-                ReportHiddenMember(type, nested, nested.Declaration.Name.Span);
+                ReportHidingMember(type, nested, nested.Declaration.Name.Span);
         }
 
         // It is that of the class, of a member that every class has, or of another member of the class.
@@ -40,9 +40,9 @@ internal sealed partial class Binder
     /// not known then, so the uses report nothing more.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportHiddenMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
+    private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
     {
-        if (FindHiddenMember(type, member) is not var (declaring, hidden, kind, declaredAt))
+        if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind, declaredAt))
             return false;
 
         var name = member.Name;
@@ -80,7 +80,7 @@ internal sealed partial class Binder
     /// The type that declares the member, the member itself if it is one of the program or a .NET property, its kind,
     /// and where the program declares it, or <see langword="null"/> if there is none.
     /// </returns>
-    private (TypeSymbol Declaring, Symbol? Member, string Kind, TextSpan? DeclaredAt)? FindHiddenMember(DeclaredTypeSymbol type, Symbol member)
+    private (TypeSymbol Declaring, Symbol? Member, string Kind, TextSpan? DeclaredAt)? FindMemberHiddenBy(DeclaredTypeSymbol type, Symbol member)
     {
         const string Method = "method";
         const string Type = "type";

@@ -201,13 +201,22 @@ public sealed class BinderHiddenMemberTests
             "SILK2129 3:36: 'G' would hide the inherited property 'B.G'\n2:42: 'B.G' is declared here");
 
     /// <summary>
-    /// An abstract method cannot be overridden beside another member of its name, which explains why it is left out.
+    /// An abstract member cannot be overridden beside another member of its name, which explains why it is left out, also
+    /// in a class further down.
     /// </summary>
-    [Fact]
-    public void MemberThatHidesAnAbstractMethod_IsTheOnlyError()
-        => AssertErrors(
-            "abstract class A { abstract func F() }\nclass B : A() { let F: Int = 1 }" + Main,
-            "SILK2129 2:21: 'F' would hide the inherited method 'A.F'\n1:34: 'A.F' is declared here");
+    [Theory]
+    [InlineData("func F()", "class B : A() {\nlet F: Int = 1 }", "method", 5)]
+    [InlineData("func F()", "class B : A() {\nclass F }", "method", 7)]
+    [InlineData("func F(): Int", "class B(\nlet F: Int) : A()", "method", 5)]
+    [InlineData("func F(): Int", "class B(\noverride let F: Int) : A()", "method", 14)]
+    [InlineData("let F: Int", "class B : A() {\nclass F }", "property", 7)]
+    [InlineData("let F: Int", "class B : A() {\nfunc F() { } }", "property", 6)]
+    public void MemberThatHidesAnAbstractOne_IsTheOnlyError(string inBase, string subclass, string kind, int column)
+    {
+        var error = $"SILK2129 3:{column}: 'F' would hide the inherited {kind} 'A.F'\n1:{29 + inBase.IndexOf('F', StringComparison.Ordinal)}: 'A.F' is declared here";
+        AssertErrors($"abstract class A {{ abstract {inBase} }}\n{subclass}{Main}", error);
+        AssertErrors($"abstract class A {{ abstract {inBase} }}\nabstract {subclass}\nclass C{(subclass.Contains("class B(", StringComparison.Ordinal) ? " : B(1)" : " : B()")}{Main}", error);
+    }
 
     /// <summary>
     /// The error at either member is the only one, because what the name should mean is not known.
