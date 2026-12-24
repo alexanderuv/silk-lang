@@ -247,6 +247,17 @@ public sealed class BinderDefaultMemberTests
             "SILK2269 10:80: 'super.C' could mean 'Other.C' or 'Top.C'; name one with 'super<T>'\n3:38: 'Other.C' is declared here\n2:94: 'Top.C' is declared here");
 
     /// <summary>
+    /// A default on <c>super</c> does not have the default values of an interface that it does not override.
+    /// </summary>
+    [Theory]
+    [InlineData("super")]
+    [InlineData("super<A>")]
+    public void DefaultOnSuper_HasNoDefaultValuesOfAnotherInterface(string super)
+        => AssertErrors(
+            $"interface A {{ func F(n: Int): Int = n }}\ninterface B {{ func F(n: Int = 5): Int }}\nclass C : A, B {{\noverride func F(n: Int): Int = {super}.F() }}{Main}",
+            $"SILK2050 4:{super.Length + 35}: No argument for parameter 'n' of 'A.F'");
+
+    /// <summary>
     /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
     /// </summary>
     [Fact]

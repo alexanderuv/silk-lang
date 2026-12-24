@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 

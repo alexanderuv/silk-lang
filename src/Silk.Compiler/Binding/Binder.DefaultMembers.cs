@@ -150,13 +150,21 @@ internal sealed partial class Binder
             var member = type.PlainSuperOf is null
                 ? FindMemberLike(@class, declared) as FunctionSymbol
                 : InheritedMethodsOf(@class, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
-            if (type.IsSuper)
-                member ??= InterfaceMethodsOf(@class, name, isSuper: true, site).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
+            if (member is null && type.IsSuper && FindRunning(declared) is { } running && running.DefaultsDeclarations.Contains(declared))
+                member = (FunctionSymbol)NamedOnSuper(running, site);
             if (member is { HasDefaults: false })
                 (found ??= []).TryAdd(member, declared);
         }
 
         return found;
+
+        // One with a body comes before one without.
+        MethodSymbol? FindRunning(MethodSymbol declared)
+            => EffectiveMembersOf(@class, name, isSuper: true, site)
+                .OfType<MethodSymbol>()
+                .Where(inherited => HasParametersOf(inherited, declared, @class))
+                .OrderBy(static inherited => inherited.IsAbstract)
+                .FirstOrDefault();
     }
 
     /// <summary>
