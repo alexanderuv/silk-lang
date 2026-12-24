@@ -257,13 +257,22 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the value of <paramref name="property"/> has a member <paramref name="name"/> that is
-    /// visible in <paramref name="scope"/>, or may have it because its type is not known. While a type is
-    /// being inferred, that of the property is not, because it may depend on the first.
+    /// visible in <paramref name="scope"/>, or may have it because its type or the members of that type are
+    /// not known. While a type is being inferred, that of the property is not, because it may depend on the first.
     /// </summary>
     private bool MayHaveMember(PropertySymbol property, string name, Scope scope)
         => !property.IsTypeKnown && _beingInferred.Count > 0
             || property.Type == TypeSymbol.Error
-            || HasVisibleMember(NamedTypeOf(property.Type), name, scope);
+            || NamedTypeOf(property.Type) is var type && (HasVisibleMember(type, name, scope) || MayHaveUnknownMember(type, name));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, in which no member <paramref name="name"/> is found, may still
+    /// have one: its declaration failed, or it is inherited from a type that is not known.
+    /// </summary>
+    private bool MayHaveUnknownMember(NamedType type, string name)
+        => type.Type is DeclaredTypeSymbol declared
+            ? HasFailedMember(declared, name) || ListsTypes(declared)
+            : type.Definition is { LookupLevels.Missing: not null };
 
     /// <summary>
     /// Gets whether nothing in <paramref name="type"/> that is visible in <paramref name="scope"/> can be
@@ -279,12 +288,12 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (type.Type is DeclaredTypeSymbol declared)
-            return !HasFailedMember(declared, name) && !ListsTypes(declared);
+        if (type.Type is DeclaredTypeSymbol)
+            return !MayHaveUnknownMember(type, name);
 
         return FindMember(type, name) switch
         {
-            null => type.Definition is not { LookupLevels.Missing: not null },
+            null => !MayHaveUnknownMember(type, name),
             (_, null or { IsPublic: false }) => true,
             var (declaring, member) => declaring.FindValueMember(member.Name) is { IsStatic: false },
         };

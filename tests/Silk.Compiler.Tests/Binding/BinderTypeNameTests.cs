@@ -204,6 +204,24 @@ public sealed class BinderTypeNameTests
             "SILK2179 2:41: The type 'Path' has no accessible static member named 'Nope'; write 'self.Path' for the property");
 
     [Fact]
+    public void MemberThatThePropertyMayInherit_IsMeantForTheProperty()
+        => AssertErrors(
+            "class P : Base\nclass C(let Version: P) { func F() { Version.Foo } }\nfunc Main() { }",
+            "SILK2015 1:11: A base type of a class is not yet supported by the compiler",
+            "SILK2179 2:38: The type 'Version' has no accessible static member named 'Foo'; write 'self.Version' for the property");
+
+    [Fact]
+    public void MemberOfThePropertyThatTheParserAbandoned_IsMeantForTheProperty()
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors(
+            "struct P { let Foo Int = 1 }\nclass C(let Version: P) { func F() { Version.Foo } }\nfunc Main() { }");
+
+        Assert.Equal(
+            "The type 'Version' has no accessible static member named 'Foo'; write 'self.Version' for the property",
+            Assert.Single(diagnostics).Message);
+    }
+
+    [Fact]
     public void MemberOfAPropertyWhoseTypeIsInferred_AddsNoErrorAboutTheInference()
         => AssertErrors(
             """
