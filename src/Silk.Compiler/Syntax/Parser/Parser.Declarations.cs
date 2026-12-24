@@ -30,7 +30,7 @@ internal sealed partial class Parser
         {
             var start = _position;
             _topLevelStart = start;
-            _memberCloseBraces.Clear();
+            _takenCloseBraces.Clear();
             var keyword = Current.Span;
             SyntaxNode node;
             switch (Current.Kind)
@@ -273,7 +273,7 @@ internal sealed partial class Parser
         FunctionBody? body = null;
         if (Check(TokenKind.OpenBrace))
         {
-            body = ParseBlockFunctionBody();
+            body = ParseBlockFunctionBody(funcKeyword);
         }
         else if (Check(TokenKind.Equals))
         {
@@ -449,9 +449,9 @@ internal sealed partial class Parser
         return new TypeConstraint(typeParameter, colon, typeBounds.ToImmutable(), ampersands.ToImmutable(), null, null);
     }
 
-    private BlockFunctionBody ParseBlockFunctionBody()
+    private BlockFunctionBody ParseBlockFunctionBody(Token keyword)
     {
-        var block = ParseBlock();
+        var block = ParseBlock(keyword);
         return new BlockFunctionBody(block);
     }
 

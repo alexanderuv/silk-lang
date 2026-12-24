@@ -13,7 +13,7 @@ internal sealed partial class Parser
     {
         var ifKeyword = Advance(); // if
         var condition = ParseConditionExpression();
-        var thenBranch = ParseBlock();
+        var thenBranch = ParseBlock(ifKeyword);
 
         Token? elseKeyword = null;
         SyntaxNode? elseBranch = null;
@@ -31,7 +31,7 @@ internal sealed partial class Parser
             }
             else
             {
-                elseBranch = ParseBlock();
+                elseBranch = ParseBlock(elseKeyword.Value);
             }
         }
 
@@ -151,7 +151,7 @@ internal sealed partial class Parser
     private SyntaxNode ParseWhenBody()
     {
         if (Check(TokenKind.OpenBrace))
-            return ParseBlock();
+            return ParseBlock(Current);
 
         var statement = WithEntryBodyAt(BracketDepth, ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
@@ -160,7 +160,7 @@ internal sealed partial class Parser
     private TryExpression ParseTryExpression()
     {
         var tryKeyword = Advance(); // try
-        var body = ParseBlock();
+        var body = ParseBlock(tryKeyword);
 
         var catchClauses = ImmutableArray.CreateBuilder<CatchClause>();
         while (Check(TokenKind.CatchKeyword))
@@ -172,7 +172,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.FinallyKeyword))
         {
             var finallyKeyword = Advance();
-            var finallyBody = ParseBlock();
+            var finallyBody = ParseBlock(finallyKeyword);
             finallyClause = new FinallyClause(finallyKeyword, finallyBody);
         }
 
@@ -195,7 +195,7 @@ internal sealed partial class Parser
             exceptionType = ParseTypeSyntax();
         }
 
-        var body = ParseBlock();
+        var body = ParseBlock(catchKeyword);
 
         return new CatchClause(catchKeyword, name, colon, exceptionType, body);
     }
@@ -374,7 +374,7 @@ internal sealed partial class Parser
             ? ParseLambdaParameters()
             : (SeparatedList<LambdaParameter>.Empty, []);
 
-        var (statements, semicolons) = ParseStatementList();
+        var (statements, semicolons) = ParseStatementList(openBrace);
         var closeBrace = ExpectCloseBrace();
         return new LambdaExpression(openBrace, parameters, arrowTokens, statements, semicolons, closeBrace);
     }
