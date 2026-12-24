@@ -474,9 +474,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether which of <paramref name="applicable"/> a call is for depends on the supertypes of a class,
-    /// struct or interface that have been reported and are not known: one of them takes a value as such a
-    /// supertype, and <paramref name="chosen"/> does not take the value's own type.
+    /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes of a class, struct or
+    /// interface that have been reported and are not known: one of them takes a value as such a supertype, and
+    /// <paramref name="chosen"/> does not take the value's own type.
     /// </summary>
     /// <param name="applicable">The candidates of one level that accept the arguments.</param>
     /// <param name="chosen">The one that was chosen, or <see langword="null"/> if the call is ambiguous.</param>
@@ -485,8 +485,7 @@ internal sealed partial class Binder
     {
         var chosenFit = applicable.Where(fit => fit.Function == chosen).Cast<Fit?>().SingleOrDefault();
         return valueTypes.Index().Any(argument => argument.Item.Any(type =>
-            type is DeclaredTypeSymbol { HasUnknownSupertypes: true }
-                && chosenFit?.ParameterTypeFor(argument.Index) != type
+            chosenFit?.ParameterTypeFor(argument.Index) != type
                 && applicable.Exists(fit => MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
     }
 
@@ -859,8 +858,8 @@ internal sealed partial class Binder
     /// not is selected only so that the call reports its argument problems against it.
     /// </param>
     /// <param name="DependsOnUnknownTypes">
-    /// Whether another overload could be the one that is meant, depending on supertypes that have been reported and
-    /// are not known. Nothing more is then reported about the call.
+    /// Whether the choice relies on supertypes that have been reported and are not known. Nothing more is then
+    /// reported about the call.
     /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,

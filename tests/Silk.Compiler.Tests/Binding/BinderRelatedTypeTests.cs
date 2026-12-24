@@ -276,13 +276,14 @@ public sealed class BinderRelatedTypeTests
         "SILK2014 12:14: The type 'Missing' could not be found");
 
     /// <summary>
-    /// Which overload a conditional is for is not known when the class of one of its branches has a base type that is not
-    /// known, whatever the type of the conditional: neither an ambiguity nor the type of the call is reported.
+    /// Which overload a call is for is not known when an argument, or a branch of one, has a class whose base type is not
+    /// known, whatever the type of the whole argument: neither an ambiguity nor the type of the call is reported.
     /// </summary>
     [Theory]
     [InlineData("F(c ? lost : rect)")]
     [InlineData("F(c ? rect : lost)")]
     [InlineData("F(if c { rect } else { lost })")]
+    [InlineData("F(if c { c ? rect : lost } else { rect })")]
     [InlineData("F(when { c -> rect; !c -> { let x = 1; lost }; else -> rect })")]
     [InlineData("F(when { c -> rect; else -> lost })")]
     [InlineData("F(c ? rect : c ? rect : lost)")]
@@ -290,10 +291,10 @@ public sealed class BinderRelatedTypeTests
     [InlineData("Calls().F(c ? lost : rect)")]
     [InlineData("Calls(c ? lost : rect)")]
     [InlineData("Two(c ? lost : rect, c ? 1 : 2)")]
-    [InlineData("Two(lost, c ? 1 : 2)")] // The literals fit both overloads, also after they became a Long
+    [InlineData("Two(lost, c ? 1 : 2)")] // The literals fit Long and Double
     [InlineData("let s: String = G(c ? lost : rect)")] // G(Named), which gives an Int, is chosen if Lost is Named
     [InlineData("let s: String = G(c ? lost : animal)")]
-    public void ConditionalWithABranchOfAnUnknownBaseType_IsForNoKnownOverload(string statement) => AssertErrors(
+    public void CallWithAnUnknownBaseType_IsForNoKnownOverload(string statement) => AssertErrors(
         $$"""
         {{InTest($"let lost = Lost(); let cycle = any as Cycle; {statement}")}}
         class Lost : Missing { }
@@ -316,8 +317,8 @@ public sealed class BinderRelatedTypeTests
         "SILK2189 6:19: The base types of 'Cycle' lead back to 'Cycle'");
 
     /// <summary>
-    /// The unknown base type cannot change the call when the chosen overload takes the class itself, when there is only
-    /// one, or when another argument keeps every other one from fitting.
+    /// The choice does not rely on the unknown base type when the chosen overload takes the class itself, when there is
+    /// only one, or when every overload that accepts the arguments takes the value as <c>Any</c>.
     /// </summary>
     [Theory]
     [InlineData("F(c ? lost : lost)")]
@@ -327,7 +328,7 @@ public sealed class BinderRelatedTypeTests
     [InlineData("H(5 as Any, c ? lost : rect)")]
     [InlineData("H(c ? 5 as Any : 2, lost)")]
     [InlineData("F(part as Any)")]
-    public void ConditionalWithABranchOfAnUnknownBaseType_IsForTheOverloadThatNoBaseTypeCanChange(string call) => AssertErrors(
+    public void CallWithAnUnknownBaseType_IsForTheOverloadThatDoesNotRelyOnIt(string call) => AssertErrors(
         $$"""
         {{InTest($"let lost = Lost(); let part = Part(1); let s: String = {call}")}}
         class Lost : Missing { }; struct Part(let X: Int) : Gone
