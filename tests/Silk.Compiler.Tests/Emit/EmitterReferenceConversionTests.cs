@@ -95,6 +95,13 @@ public sealed class EmitterReferenceConversionTests
         ILReader.AssertInOrder(nested, "ldarg.1", "stloc.0", "ldarg.2", "stloc.1", "ldarg.3", "stloc.1", "ldloc.1", "stloc.0", "ldloc.0", "ret");
     }
 
+    [Fact]
+    public void StructOfTheProgram_IsBoxedBeforeItMeetsAClass()
+        => Assert.Equal(
+            ["ldarg.0", "brfalse label", "ldarg.1", "stloc.0", "br label", "ldarg.2", "box Dot", "stloc.0", "ldloc.0", "ret"],
+            ILReader.Instructions(
+                "interface Shape { }; class Rect : Shape { }; struct Dot(let X: Int) : Shape\nfunc Main() { }\nfunc F(c: Bool, r: Rect, d: Dot): Shape = c ? r : d", "F"));
+
     /// <summary>IL verification finds the base class that two classes share, so their objects can stay on the stack.</summary>
     [Fact]
     public void ObjectsOfClassesOfTheProgram_MeetOnTheStackAsTheirBaseClass()

@@ -27,6 +27,8 @@ public sealed class RelatedTypeTests
 
         """;
 
+    private const string StructTypes = $"{Types}struct Square(var Side: Int) : Shape {{ override func Area(): Int = Side * Side }}\n";
+
     private static Task AssertBodyRunsAsync(string body, string expectedOutput)
         => AssertRunsAsync($"{Types}func Main() {{\n{body}\n}}", expectedOutput);
 
@@ -221,4 +223,45 @@ public sealed class RelatedTypeTests
             Print("${first === second} ${first == second} ${first === copy} ${marker == first}")
         }
         """, "false true true true\n", WithLibrary);
+
+    /// <summary>
+    /// A struct of the program is boxed where it meets a class, also when the interface is the type of the other branch
+    /// and not an expected one.
+    /// </summary>
+    [Fact]
+    public Task StructOfTheProgram_MeetsAClassInAConditional() => AssertRunsAsync(StructTypes + """
+        func Choose(c: Bool): Shape = c ? Rect(1, 2) : Square(3)
+        func Main() {
+            let rect: Shape = Rect(1, 1)
+            for i in 0..<2 {
+                let c = i == 0
+                var square = Square(4)
+                let a: Shape = if c { square } else { Rect(2, 5) }
+                let b: Shape = when i { 0 -> Rect(2, 5); else -> square }
+                let d: Any = c ? square : Rect(1, 1)
+                let e = c ? square : rect
+                square.Side = 9
+                Print("${Choose(c).Area()} ${a.Area()} ${b.Area()} ${d is Square} ${e.Area()}")
+            }
+        }
+        """, "2 16 10 true 16\n9 10 16 false 1\n");
+
+    /// <summary>
+    /// Two conversions of a struct give two objects, which are equal, and the struct is compared with both by its value.
+    /// </summary>
+    [Fact]
+    public Task StructOfTheProgram_IsEqualToButNotTheSameAsItsOtherConversion() => AssertRunsAsync(StructTypes + """
+        func Show(x: Any): String = "any"
+        func Show(x: Shape): String = "shape"
+        func Main() {
+            let square = Square(2)
+            let first: Shape = square
+            let second: Shape = square
+            let same = first
+            Print("${first === second} ${first !== second} ${first === same} ${first == second}")
+            Print("${square == first} ${first == square} ${first == Square(3)}")
+            Print(when first { Square(3) -> "three"; square -> "two"; else -> "none" })
+            Print("${Show(square)} ${Show(square as Any)}")
+        }
+        """, "false true true true\ntrue true false\ntwo\nshape any\n");
 }
