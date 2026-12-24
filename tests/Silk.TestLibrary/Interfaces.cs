@@ -761,6 +761,57 @@ public class Murmur<T> : Whisper<T>
 /// <summary>Inherits both members from generic classes.</summary>
 public class Sleeper : Murmur<int>;
 
+/// <summary>An interface of whose property a class can implement one accessor.</summary>
+public interface IVolume
+{
+    /// <summary>Has a body for each accessor.</summary>
+    int Volume { get => -1; set { } }
+}
+
+/// <summary>Implements only the getter.</summary>
+public class Display : IVolume
+{
+    /// <summary>Is hidden.</summary>
+    public int Volume => 5;
+}
+
+/// <summary>A generic class that hides the property.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Dimmer<T> : Display
+{
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual int Volume { get => 6; set { } }
+}
+
+/// <summary>Overrides only the setter.</summary>
+public class Knob : Dimmer<int>
+{
+    /// <inheritdoc/>
+    public override int Volume { set { } }
+}
+
+/// <summary>Implements only the setter.</summary>
+public class Receiver : IVolume
+{
+    /// <summary>Is hidden.</summary>
+    public int Volume { set { } }
+}
+
+/// <summary>A generic class that hides the property.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Fader<T> : Receiver
+{
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual int Volume { get => 6; set { } }
+}
+
+/// <summary>Overrides only the getter.</summary>
+public class Slider : Fader<int>
+{
+    /// <inheritdoc/>
+    public override int Volume => 7;
+}
+
 /// <summary>An interface that implements a member which <see cref="IWorldGreeter"/> implements too.</summary>
 public interface IMarsGreeter : IGreeter
 {

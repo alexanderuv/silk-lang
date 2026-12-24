@@ -1203,6 +1203,28 @@ public sealed class DotNetInterfaceTests
             "SILK2068 5:19: 'Rack.Store' needs generic types, which is not yet supported by the compiler");
 
     /// <summary>
+    /// If the .NET base class implements only one accessor of an interface property, the class needs a bridge for both, so that
+    /// they belong to one property.
+    /// </summary>
+    [Fact]
+    public void PropertyOfAGenericDotNetClass_WithOneAccessorThatIsImplemented_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Audible : IVolume { override var Volume: Int }
+            class A : Knob(), IVolume
+            class B : Knob(), Audible
+            class C : Slider(), IVolume
+            class D : Slider(), Audible
+            func Main() { }
+            """,
+            "SILK2068 3:19: 'Dimmer.Volume' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 4:19: 'Dimmer.Volume' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 5:21: 'Fader.Volume' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 6:21: 'Fader.Volume' needs generic types, which is not yet supported by the compiler");
+
+    /// <summary>
     /// C# declares a default value in the class and in the interface. A call has that of its receiver's type (rule 4.9.3).
     /// </summary>
     [Fact]
