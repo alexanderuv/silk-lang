@@ -64,7 +64,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Gets whether the type lists, or inherits from a type that lists, a type after its <c>:</c> that is
     /// not known because it has been reported. What the type converts to and inherits is then not known either.
     /// </summary>
-    public virtual bool HasUnknownSupertypes => ListsUnknownTypes || AllInterfaces.Any(static inherited => inherited.ListsUnknownTypes);
+    public virtual bool HasUnknownSupertypes => ListsUnknownTypes || AllInterfaces.Any(static inherited => inherited is DeclaredTypeSymbol { ListsUnknownTypes: true });
 
     /// <summary>
     /// Gets whether the type itself lists a type after its <c>:</c> that is not known because it has been reported.
@@ -75,14 +75,15 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Gets the interfaces that the type lists after its <c>:</c>, each once and in source order, without those that
     /// have been reported. There are none until the binder has found them.
     /// </summary>
-    public ImmutableArray<InterfaceSymbol> Interfaces { get; private set; } = [];
+    /// <remarks>Each is an <see cref="InterfaceSymbol"/> or a <see cref="MetadataTypeSymbol"/>.</remarks>
+    public ImmutableArray<NamedTypeSymbol> Interfaces { get; private set; } = [];
 
     /// <summary>
     /// Sets the interfaces that the type lists. Following those of an interface never leads back to it.
     /// </summary>
     /// <param name="interfaces">The <see cref="Interfaces"/>.</param>
     /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
-    public void DefineInterfaces(ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
+    public void DefineInterfaces(ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
     {
         Interfaces = interfaces;
         ListsUnknownTypes = listsUnknownTypes;
@@ -93,33 +94,38 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// them and from its base classes, each once. They are in the order of the headers, each followed by those that it
     /// extends and that have not come yet.
     /// </summary>
-    public IEnumerable<InterfaceSymbol> AllInterfaces => WithInherited(ListedInterfaces);
+    /// <remarks>
+    /// Those that only a .NET base class has are not among them. That class implements their members itself, so a member of
+    /// the program implements one only if the program lists the interface (rule 4.10.3).
+    /// </remarks>
+    public IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
     /// <summary>
     /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own (runtime semantics
     /// 10.13): every one that it has, except that a class leaves out what only its base class lists.
     /// </summary>
-    public virtual IEnumerable<InterfaceSymbol> ReimplementedInterfaces => AllInterfaces;
+    public virtual IEnumerable<NamedTypeSymbol> ReimplementedInterfaces => AllInterfaces;
 
     /// <summary>
     /// Gets the interfaces that the type or one of its base classes lists, its own first.
     /// </summary>
-    protected virtual IEnumerable<InterfaceSymbol> ListedInterfaces => Interfaces;
+    protected virtual IEnumerable<NamedTypeSymbol> ListedInterfaces => Interfaces;
 
     /// <summary>
     /// Gets <paramref name="interfaces"/> and all those that they extend, each once.
     /// </summary>
-    protected static IEnumerable<InterfaceSymbol> WithInherited(IEnumerable<InterfaceSymbol> interfaces)
+    protected static IEnumerable<NamedTypeSymbol> WithInherited(IEnumerable<NamedTypeSymbol> interfaces)
     {
-        HashSet<InterfaceSymbol> seen = [];
-        Stack<InterfaceSymbol> pending = new(interfaces.Reverse());
+        HashSet<NamedTypeSymbol> seen = [];
+        Stack<NamedTypeSymbol> pending = new(interfaces.Reverse());
         while (pending.TryPop(out var next))
         {
             if (!seen.Add(next))
                 continue;
 
             yield return next;
-            foreach (var inherited in next.Interfaces.Reverse())
+            IEnumerable<NamedTypeSymbol> extended = next is MetadataTypeSymbol dotNet ? dotNet.ExtendedInterfaces : ((DeclaredTypeSymbol)next).Interfaces;
+            foreach (var inherited in extended.Reverse())
                 pending.Push(inherited);
         }
     }
@@ -127,7 +133,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the type is <paramref name="other"/> or has it among <see cref="AllInterfaces"/>.
     /// </summary>
-    public bool IsOrImplements(InterfaceSymbol other) => this == other || AllInterfaces.Contains(other);
+    public bool IsOrImplements(NamedTypeSymbol other) => this == other || AllInterfaces.Contains(other);
 
     /// <summary>
     /// Gets whether .NET code outside of the places where Silk code can use this nested type needs it: it is an interface that a

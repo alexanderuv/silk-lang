@@ -53,7 +53,7 @@ abstract class Printed {
 }
 class Page : Printed()
 class Log : System.IO.StringWriter() {
-    override func Flush() { }
+    override func Flush(): Int = 1
 }
 
 func Main() {

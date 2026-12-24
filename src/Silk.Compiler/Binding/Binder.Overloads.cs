@@ -407,7 +407,7 @@ internal sealed partial class Binder
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsOnDotNetType);
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
@@ -451,13 +451,13 @@ internal sealed partial class Binder
     /// a default is among them at any level (rule 5.5.9). On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
     /// declares are at another level than those that it inherits.
     /// </summary>
-    private static IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel, Candidates candidates)
+    private IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel, Candidates candidates)
     {
         return applicableByLevel.Exists(level => level.Exists(fit => IsOfInterface(fit, isAbstract: false)))
             ? applicableByLevel.Select(level => level.FindAll(fit => !IsOfInterface(fit, isAbstract: true)))
             : applicableByLevel;
 
-        bool IsOfInterface(Fit fit, bool isAbstract) => candidates.InterfaceMethodsFor(fit.Function) is [var first, ..] && first.IsAbstract == isAbstract;
+        bool IsOfInterface(Fit fit, bool isAbstract) => InterfaceMethodsFor(fit.Function, candidates) is [var first, ..] && first.IsAbstract == isAbstract;
     }
 
     /// <summary>
@@ -466,7 +466,7 @@ internal sealed partial class Binder
     /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
     /// left out only where that is so for each of them (rule 4.17.6).
     /// </summary>
-    private static List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
+    private List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
     {
         if (applicable.Count < 2)
             return applicable;
@@ -476,7 +476,7 @@ internal sealed partial class Binder
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
         List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            => candidates.InterfaceMethodsFor(function) is { Count: > 0 } methods
+            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods
                 ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
                 : [function];
 
@@ -485,14 +485,33 @@ internal sealed partial class Binder
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
-            // Where the type of a parameter is not known, neither is whether the method fits the call.
-            (MethodSymbol { DeclaringType: InterfaceSymbol type }, MethodSymbol { DeclaringType: InterfaceSymbol extended })
-                => type != extended && type.IsOrImplements(extended) && !HasFailedParameterType(function),
             // An override in a .NET class is at the level of the base class, so only interfaces are compared.
             (MetadataFunction { DeclaringType.Kind: MetadataTypeKind.Interface } dotNet, MetadataFunction extended)
                 => dotNet.IsInMoreDerivedTypeThan(extended),
+            // Where the type of a parameter is not known, neither is whether the method fits the call.
+            ({ ContainingType: InterfaceSymbol type }, { ContainingType: { IsInterface: true } extended })
+                => ExtendedBy(type).Contains(extended) && !HasFailedParameterType(function),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// Gets the interface methods that <paramref name="function"/>, one of <paramref name="candidates"/>, stands for: those of
+    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or not among them.
+    /// On <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
+    /// function that is not one of an interface.
+    /// </summary>
+    private List<FunctionSymbol> InterfaceMethodsFor(FunctionSymbol function, Candidates candidates)
+    {
+        if (function.ContainingType is not { IsInterface: true })
+            return [];
+
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private
+            ? []
+            : [.. candidates.InterfaceMembers.Where(member => HaveSameParameters(member, function))];
+        if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
+            methods.RemoveAll(static member => member.IsAbstract);
+        return methods.Count > 0 ? methods : [function];
     }
 
     /// <summary>
@@ -500,7 +519,7 @@ internal sealed partial class Binder
     /// <see cref="ResolveOverload"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn)
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isOnDotNetType)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
@@ -518,7 +537,7 @@ internal sealed partial class Binder
             best = withoutDefaults;
 
         // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
-        if (best.Count > 1 && !best[0].FillsFromADefault && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
+        if (best.Count > 1 && !best[0].FillsFromADefault && !isOnDotNetType && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
             return new(one, [one]);
 
         return best.Count == 1
@@ -559,7 +578,7 @@ internal sealed partial class Binder
     /// <see cref="Candidates.InheritedDefaults"/>).
     /// </summary>
     private static List<Fit> FittingByArityAndNames<TFunction>(
-        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? inheritedDefaults = null)
+        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? inheritedDefaults = null)
         where TFunction : FunctionSymbol
         => [.. functions
             .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, inheritedDefaults?.GetValueOrDefault(function)?.Parameters)))
@@ -732,16 +751,17 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
-    /// <param name="isSuper">Whether the call is one on <c>super</c>.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<FunctionSymbol> best, bool isSuper)
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> best)
     {
         // Overloads share a name, but .NET ones that are inherited have different types.
-        var displayName = candidates[0].DisplayName;
+        ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
+        var displayName = all[0].DisplayName;
         if (best.IsEmpty)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
-        else if (best.All(method => method is MethodSymbol { DeclaringType: InterfaceSymbol } && HaveSameSignature(method, best[0])))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
+        else if ((candidates.IsSuper || !candidates.IsOnDotNetType)
+            && best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0])))
         {
-            if (isSuper)
+            if (candidates.IsSuper)
                 ReportAmbiguousSuper(best[0].Name, best, name);
             else
                 ReportAmbiguousMember(best[0], best[1], name);
@@ -871,6 +891,12 @@ internal sealed partial class Binder
         /// </summary>
         public bool MayMissConstructors { get; init; }
 
+        /// <summary>
+        /// Gets whether they are methods of a .NET type. It may implement those of unrelated interfaces differently, so a call
+        /// never means either of them.
+        /// </summary>
+        public bool IsOnDotNetType { get; init; }
+
         /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
         public bool IsSuper { get; init; }
 
@@ -878,30 +904,13 @@ internal sealed partial class Binder
         /// Gets those that have the default values of an interface method, which they implement only in the class that the call
         /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
         /// </summary>
-        public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
+        public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
         /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones.
         /// A candidate can stand for several of them (see <see cref="InterfaceMethodsOf"/>).
         /// </summary>
-        public ImmutableArray<MethodSymbol> InterfaceMembers { get; init; } = [];
-
-        /// <summary>
-        /// Gets the interface methods that <paramref name="function"/>, one of the candidates, stands for: those of
-        /// <see cref="InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or not among them. On
-        /// <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
-        /// function that is not one of an interface of the program.
-        /// </summary>
-        public List<MethodSymbol> InterfaceMethodsFor(FunctionSymbol function)
-        {
-            if (function is not MethodSymbol { DeclaringType: InterfaceSymbol } method)
-                return [];
-
-            List<MethodSymbol> methods = method.Visibility == Visibility.Private ? [] : [.. InterfaceMembers.Where(member => HaveSameSignature(member, method))];
-            if (IsSuper && methods.Exists(static member => !member.IsAbstract))
-                methods.RemoveAll(static member => member.IsAbstract);
-            return methods.Count > 0 ? methods : [method];
-        }
+        public ImmutableArray<FunctionSymbol> InterfaceMembers { get; init; } = [];
     }
 
     /// <summary>

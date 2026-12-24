@@ -19,7 +19,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     private readonly TypeSymbol? _type;
     private readonly InferredType? _inferredType;
     // The interface property that has the type, if this one implements it explicitly and does not say another.
-    private PropertySymbol? _typeSource;
+    private ValueMemberSymbol? _typeSource;
     private readonly BackingFieldSymbol? _backingField;
     // What the modifiers of the property and of its setter say, or null for a setter without any.
     private readonly Visibility _declaredVisibility;
@@ -99,6 +99,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
     public DeclaredTypeSymbol? DeclaringType { get; }
 
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? ContainingType => DeclaringType;
+
     /// <summary>
     /// Gets the declaration in the body of the type or at the top level, or <see langword="null"/> for a
     /// parameter of the primary constructor.
@@ -134,13 +137,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool IsTypeInferred => _typeSource is null && _inferredType is not null;
 
     /// <summary>Gets whether a read of <see cref="Type"/> infers nothing.</summary>
-    public bool IsTypeKnown => _typeSource?.IsTypeKnown ?? _inferredType?.IsKnown ?? true;
+    public bool IsTypeKnown => _typeSource is not null ? _typeSource is not PropertySymbol { IsTypeKnown: false } : _inferredType?.IsKnown ?? true;
 
     /// <summary>
     /// Gives this property, which implements <paramref name="implemented"/> explicitly, the type of that one if its own would
     /// be inferred (rule 4.10.6). The initializer is then checked against it.
     /// </summary>
-    public void TakeTypeOf(PropertySymbol implemented)
+    public void TakeTypeOf(ValueMemberSymbol implemented)
     {
         if (IsTypeInferred)
             _typeSource = implemented;
@@ -160,14 +163,14 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets whether the property has a setter. A <c>let</c> has none, and neither has a <c>var</c>
     /// with only a getter that does not use a backing field.
     /// </summary>
-    public bool HasSetter { get; }
+    public override bool HasSetter { get; }
 
-    /// <summary>Gets where the property can be used, and read.</summary>
+    /// <inheritdoc/>
     /// <remarks>
     /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error
     /// (rule 4.9.2). Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
     /// </remarks>
-    public Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
+    public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <summary>
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
@@ -177,15 +180,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// A setter that overrides another has the visibility of that one (rule 4.9.5), unless that is <c>private</c>, which is
     /// an error there. One of an interface is <c>public</c>.
     /// </remarks>
-    public Visibility SetterVisibility
+    public override Visibility SetterVisibility
         => ExplicitName is not null ? Visibility.Private
             : Implemented.Any(static implemented => implemented.HasSetter) ? Visibility.Public
-            : Overridden is { HasSetter: true, IsSetterPrivate: false } overridden ? overridden.SetterVisibility
+            : Overridden is { HasSetter: true, SetterVisibility: not Visibility.Private and var ofOverridden } ? ofOverridden
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
-
-    /// <summary>Gets whether only the class that declares the property can assign it. No property can override it then.</summary>
-    public bool IsSetterPrivate => SetterVisibility == Visibility.Private;
 
     /// <summary>Gets whether the property is declared <c>override</c>.</summary>
     public bool IsOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
@@ -199,7 +199,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
     /// be created must override it (rule 4.24). One of an interface is when it has no body (rule 4.10.1).
     /// </summary>
-    public bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
+    public override bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
 
     /// <summary>
     /// Gets whether the property is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
@@ -223,23 +223,25 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// where that has an error of its own. It is <see langword="null"/> if there is none, and until <see cref="Override"/>
     /// has set it.
     /// </summary>
-    public PropertySymbol? Overridden { get; private set; }
+    /// <remarks>It is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
+    public ValueMemberSymbol? Overridden { get; private set; }
 
     /// <summary>
     /// Makes <paramref name="overridden"/> the property that this one overrides.
     /// </summary>
-    public void Override(PropertySymbol overridden) => Overridden = overridden;
+    public void Override(ValueMemberSymbol overridden) => Overridden = overridden;
 
     /// <summary>
     /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
     /// in those that its interface extends. One of a class may also override one of a base class.
     /// </summary>
-    public ImmutableArray<PropertySymbol> Implemented { get; private set; } = [];
+    /// <remarks>Each is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
+    public ImmutableArray<ValueMemberSymbol> Implemented { get; private set; } = [];
 
     /// <summary>
     /// Makes <paramref name="implemented"/> the interface properties that this one implements or overrides.
     /// </summary>
-    public void Implement(ImmutableArray<PropertySymbol> implemented) => Implemented = implemented;
+    public void Implement(ImmutableArray<ValueMemberSymbol> implemented) => Implemented = implemented;
 
     /// <summary>
     /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,
@@ -279,6 +281,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// property's type is known before the method is asked for.
     /// </summary>
     public AccessorSymbol? Setter => HasSetter ? field ??= CreateSetter() : null;
+
+    /// <inheritdoc/>
+    public override FunctionSymbol GetMethod => Getter;
+
+    /// <inheritdoc/>
+    public override FunctionSymbol? SetMethod => Setter;
 
     /// <summary>Gets whether the property has a backing field.</summary>
     public bool HasBackingField => _backingField is not null;
@@ -396,13 +404,13 @@ internal sealed class AccessorSymbol(
     /// Gets the accessor that this one overrides, or <see langword="null"/> if there is none, as for a setter that
     /// an override adds (rule 4.9.5).
     /// </summary>
-    public override AccessorSymbol? Overridden => this == Property.Setter ? Property.Overridden?.Setter : Property.Overridden?.Getter;
+    public override FunctionSymbol? Overridden => this == Property.Setter ? Property.Overridden?.SetMethod : Property.Overridden?.GetMethod;
 
     /// <summary>
     /// Gets whether the accessor implements one of an interface property. The setter that a <c>var</c> adds to a <c>let</c>
     /// of the interface does not.
     /// </summary>
-    public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter || implemented.HasSetter);
+    public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter ? implemented.GetMethod is not null : implemented.HasSetter);
 
     /// <inheritdoc/>
     public override bool IsAbstract => Property.IsAbstract;
@@ -418,8 +426,8 @@ internal sealed class AccessorSymbol(
     private ImmutableArray<FunctionSymbol> FindImplementedSlots() =>
     [
         .. Property.Implemented
-            .Select(implemented => this == Property.Getter ? implemented.Getter : implemented.Setter)
-            .OfType<AccessorSymbol>()
+            .Select(implemented => this == Property.Getter ? implemented.GetMethod : implemented.SetMethod)
+            .OfType<FunctionSymbol>()
             .Where(static accessor => accessor.CalledThrough.IsEmpty),
     ];
 

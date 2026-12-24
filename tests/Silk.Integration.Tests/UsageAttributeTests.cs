@@ -15,9 +15,11 @@ public sealed class UsageAttributeTests
     /// Asserts that a <c>Main</c> of <paramref name="body"/>, which starts on line 2, compiles
     /// with exactly the warnings <paramref name="expected"/> and prints <paramref name="output"/>.
     /// </summary>
-    private static async Task AssertWarnsAndRunsAsync(string body, string output, params string[] expected)
+    private static Task AssertWarnsAndRunsAsync(string body, string output, params string[] expected)
+        => AssertProgramWarnsAndRunsAsync($"func Main() {{\n{body}\n}}", output, expected);
+
+    private static async Task AssertProgramWarnsAndRunsAsync(string source, string output, params string[] expected)
     {
-        var source = $"func Main() {{\n{body}\n}}";
         var text = SourceText.From(source);
         var diagnostics = new Compilation(text, "program", WithLibrary).Compile(new InMemoryAssemblyOutput());
         Assert.False(diagnostics.HasErrors);
@@ -49,6 +51,15 @@ public sealed class UsageAttributeTests
         "SILK2076 2:17: 'OldBox' is obsolete: Use Dated.",
         "SILK2076 2:26: 'OldBox' is obsolete: Use Dated.",
         "SILK2076 4:14: 'OldBox' is obsolete: Use Dated.");
+
+    [Fact]
+    public Task ObsoleteInterface_IsAWarningInAHeader() => AssertProgramWarnsAndRunsAsync("""
+        class A : System.IOldGauge
+        interface B : System.IOldGauge
+        func Main() { Print(A().Read()) }
+        """, "old\n",
+        "SILK2076 1:18: 'IOldGauge' is obsolete: use IGauge",
+        "SILK2076 2:22: 'IOldGauge' is obsolete: use IGauge");
 
     [Fact]
     public Task ObsoleteType_IsNotNamedByAValueOfItsName() => AssertWarnsAndRunsAsync("""

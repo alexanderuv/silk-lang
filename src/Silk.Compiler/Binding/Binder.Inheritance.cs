@@ -54,6 +54,8 @@ internal sealed partial class Binder
             CheckBaseClass(type);
         BindInterfaceHeaders();
         BindStructHeaders();
+        foreach (var type in _typesInOrder)
+            CheckRequiredDotNetMembers(type);
     }
 
     private void ReportBaseTypeCycle(ClassSymbol type, DelegationSpecifier specifier)
@@ -122,7 +124,7 @@ internal sealed partial class Binder
             }
             else if (listed.IsInterface)
             {
-                listsUnknownTypes |= !TryListInterface(listed, specifier, type, interfaces);
+                ListInterface(listed, specifier, type, interfaces);
             }
             else if (baseType is null)
             {
@@ -144,7 +146,7 @@ internal sealed partial class Binder
         }
 
         type.DefineBaseTypes(
-            baseType ?? (listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any), baseSpecifier, [.. interfaces.OfType<InterfaceSymbol>()], listsUnknownTypes);
+            baseType ?? (listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any), baseSpecifier, [.. interfaces], listsUnknownTypes);
     }
 
     /// <summary>
@@ -230,6 +232,7 @@ internal sealed partial class Binder
         switch (definition.Kind)
         {
             case MetadataTypeKind.Interface:
+                // Whether a type has the members that it requires is known later (see 'CheckRequiredDotNetMembers').
                 return null;
             case MetadataTypeKind.Struct:
                 return "it is a struct";
@@ -245,13 +248,14 @@ internal sealed partial class Binder
         return definition.IsSealed ? "it is a sealed .NET class"
             : definition.Obstacle is not null ? null
             : definition.ConstructorsForSubclasses.IsEmpty ? "it has no accessible constructor"
-            : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? $"its abstract member '{member}' is not accessible"
+            : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? ReasonForInaccessible(member)
             : null;
     }
 
+    private static string ReasonForInaccessible(string member) => $"its abstract member '{member}' is not accessible";
+
     /// <summary>
-    /// Checks that <paramref name="type"/> is not more visible than its base class (rules 4.5.3 and
-    /// 4.7.1), and that it does not leave out .NET members that it has to implement.
+    /// Checks that <paramref name="type"/> is not more visible than its base class (rules 4.5.3 and 4.7.1).
     /// </summary>
     private void CheckBaseClass(ClassSymbol type)
     {
@@ -260,9 +264,6 @@ internal sealed partial class Binder
 
         if (baseType is NamedTypeSymbol baseClass)
             CheckExtendedTypeIsVisible(type, baseClass, span);
-
-        if (!type.IsAbstract && type.DotNetBaseClass is { AbstractMembers.IsEmpty: false } dotNet)
-            ReportUnsupported(span, $"Implementing the abstract members of '{dotNet.Name}'");
     }
 
     /// <summary>
@@ -367,9 +368,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds what <paramref name="member"/>, a .NET member that the class around <paramref name="context"/>
-    /// inherits, belongs to where <paramref name="syntax"/> uses it by its name alone: <c>self</c>, or
-    /// nothing if it is static. Reports why it cannot be used there.
+    /// Finds what <paramref name="member"/>, a .NET member that the type around <paramref name="context"/>
+    /// inherits from a class or an interface, belongs to where <paramref name="syntax"/> uses it by its name alone:
+    /// <c>self</c>, or nothing if it is static. Reports why it cannot be used there.
     /// </summary>
     private ValueMemberMeaning? ResolveInheritedMember(MetadataValueMember member, IdentifierExpression syntax, BindingContext context)
     {
@@ -382,7 +383,12 @@ internal sealed partial class Binder
         if (member.IsStatic)
             return new ValueMemberMeaning(member, null);
 
-        return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression self ? new ValueMemberMeaning(member, self) : null;
+        var span = syntax.Identifier.Span;
+        return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
+            && !ReportAmbiguousProperty(type, member, span, new UseSite(context.Scope, type))
+            && CheckDefaultOnStruct(member, self, span)
+                ? new ValueMemberMeaning(member, self)
+                : null;
     }
 
     /// <summary>
@@ -393,7 +399,7 @@ internal sealed partial class Binder
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
         => type.HasUnknownSupertypes && (!isStatic || type is ClassSymbol)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
-            || type.AllInterfaces.Any(inherited => HasFailedMember(inherited, name));
+            || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a

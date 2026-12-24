@@ -1,5 +1,6 @@
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
 
 namespace Silk.Integration.Tests;
 
@@ -606,6 +607,217 @@ public sealed class ExplicitImplementationTests
         Shape Shape
 
         """);
+
+    /// <summary>
+    /// C# code runs the explicit member of a .NET interface, with another member of the name beside it and without one. A member
+    /// without a written type has the type of the interface member.
+    /// </summary>
+    [Fact]
+    public Task MembersOfDotNetInterfaces_RunFromCSharp() => AssertRunsAsync(
+        """
+        import System
+        class Stream : IDisposable {
+            override func IDisposable.Dispose() { Print("closed") }
+            func Dispose(n: Int) { Print("disposed $n") }
+        }
+        class Quiet : IDisposable { override func System.IDisposable.Dispose() { Print("quiet") } }
+        struct Value(var N: Int) : IDisposable, ICloneable {
+            override mutating func IDisposable.Dispose() { N += 1; Print(N) }
+            override func ICloneable.Clone(): String = "copy"
+            func Clone(): Value = self
+        }
+        class Gauge : IGauge {
+            override let IGauge.Level: Int = 4
+            override var IGauge.Unit: String = "m"
+            override func IGauge.Raise(by: Int, note: String): Int = by
+            let Level: String = "own"
+        }
+        class Short : IGauge, ICloneable {
+            override let IGauge.Level = 7
+            override var IGauge.Unit = "k"
+            override func IGauge.Raise(by: Int, note: String) = by + 1
+            override func ICloneable.Clone() = 8
+        }
+        func Main() {
+            let stream = Stream()
+            stream.Dispose(3)
+            Clients.Use(stream)
+            (stream as IDisposable).Dispose()
+            Clients.Use(Quiet())
+            Clients.Use(Value(1))
+            Print("${Clients.Copy(Value(1))} ${Value(1).Clone().N}")
+            Print("${Clients.Read(Gauge())} ${Gauge().Level} ${(Gauge() as IGauge).Raise()}")
+            Print("${Clients.Read(Short())} ${Clients.Copy(Short())}")
+        }
+        """,
+        """
+        disposed 3
+        using
+        closed
+        closed
+        using
+        quiet
+        using
+        2
+        copy 1
+        4 ms 5 1 own 5
+        7 ks 6 2 8
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// An explicit default for a .NET interface comes before the body in that interface, and after what a .NET base class has
+    /// for the member, also if no program can name that.
+    /// </summary>
+    [Fact]
+    public Task ExplicitMemberOfADotNetInterface_ComesAfterTheOnesOfADotNetBaseClass() => AssertRunsAsync(
+        """
+        import System
+        interface Named : IGreeter { override var IGreeter.Greeting: String get() = "Named, $Target" }
+        interface Lazy : IWorker { override func IWorker.Work(hours: Int): String = "lazy $hours" }
+        class Own : Named { override let Target: String = "own" }
+        class OfHermit : Hermit(), Named
+        class OfGrump : Grump(), Named
+        class OfBold : Bold(), Named
+        class Both : ILoudGreeter, Named { override let Target: String = "both"; override let IGreeter.Greeting: String = "Both" }
+        class OfWorker : Worker(), Lazy
+        class Idle : Lazy { func Work(hours: Int): Int = hours }
+        abstract class Resting : Lazy
+        open class Sleeping : Resting() { open func Work(hours: Int): String = "sleeping $hours" }
+        open class Again : Worker(), IWorker { override func IWorker.Work(hours: Int): String = "again $hours" }
+        class Inherits : Again(), IWorker
+        open class Fresh : OpenWorker(), IWorker { override func IWorker.Work(hours: Int): String = "fresh $hours" }
+        class Plain : Fresh(), IWorker { override func Work(hours: Int): String = "plain $hours" }
+        open class Copier : LooseCopier(), ICloneable { override func ICloneable.Clone(): Any = "explicit" }
+        class Overrides : Copier() { override func Clone(): String = "override" }
+        func Work(worker: IWorker) { Print(worker.Work(1)) }
+        func Main() {
+            Print(Clients.Greet(Own()))
+            Print(Clients.Greet(OfHermit()))
+            Print(Clients.Greet(OfGrump()))
+            Print(Clients.Greet(OfBold()))
+            Print(Clients.Greet(Both()))
+            Work(OfWorker()); Work(Idle()); Work(Sleeping()); Work(Again()); Work(Inherits()); Work(Plain())
+            Print("${Again().Work(1)} ${Clients.Copy(Copier())} ${Clients.Copy(Overrides())} ${Overrides().Clone()}")
+        }
+        """,
+        """
+        Named, own Named, own!Named, own!
+        Named, hermit Named, hermit!Named, hermit!
+        Grr Grr!Grr!
+        Bold Bold!Bold!
+        Both Both!Both!
+        explicit 1
+        lazy 1
+        lazy 1
+        again 1
+        again 1
+        plain 1
+        public 1 explicit explicit override
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// A .NET interface can hide a member of the one that it extends. The two are apart, so each can have its own
+    /// implementation. A member that an interface of the program overrides has one with it.
+    /// </summary>
+    [Fact]
+    public Task HidingMembersOfDotNetInterfaces_AreImplementedApart() => AssertRunsAsync(
+        """
+        import System
+        class First : ITextOrigin { override let IOrigin.Value: Any = 1; override let Value: String = "text" }
+        class Second : ITextOrigin, INumberOrigin {
+            override let IOrigin.Value: String = "origin"
+            override let ITextOrigin.Value: String = "text"
+            override let INumberOrigin.Value: Int = 3
+        }
+        interface Resource : IDisposable, ICloneable { override func Dispose(); override func Clone(): String }
+        class File : Resource { override func IDisposable.Dispose() { Print("file") }; override func Resource.Clone(): String = "copy" }
+        func Main() {
+            Print(Clients.Values(First()))
+            Print("${Clients.Values(Second())} ${(Second() as INumberOrigin).Value}")
+            let resource: Resource = File()
+            resource.Dispose()
+            Clients.Use(resource)
+            Print("${resource.Clone().Length} ${Clients.Copy(resource)}")
+        }
+        """,
+        """
+        text 1
+        text origin 3
+        file
+        using
+        file
+        4 copy
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// What Silk cannot declare cannot be implemented explicitly either (rule 10.5.4), and the error says why.
+    /// </summary>
+    [Fact]
+    public void MembersOfDotNetInterfaces_AreCheckedLikeThoseOfTheProgram() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System
+        class A : IGreeter {
+            override let Target: String = ""
+            override let IGreeter.Nick: String = ""
+            override func IGreeter.Quote(text: String): String = text
+            override func IGreeter.Echo(value: Int): Int = value
+            override func IGreeter.Missing() { }
+        }
+        class B : ISignals {
+            override let ISignals.Rang: Int = 1
+            override func ISignals.Zero(): Int = 1
+        }
+        class C : ILabeled {
+            override func ILabeled.Name(): String = "c"
+            override func ILabeled.Shout(): String = ""
+        }
+        class D : IDefaultIn { override func IDefaultIn.Peek(value: Int): Int = 1 }
+        class E : IWideStamp { override func IWideStamp.Mark(text: String): String = text }
+        class F : IDisposable {
+            func IDisposable.Dispose() { }
+            override func System.IDisposable.Dispose() { }
+        }
+        class G : Hermit() { override func IDisposable.Dispose() { } }
+        class H : ILetter { override let ILetter.Letter: String = "" }
+        class I : IWorker { override func IWorker.Work(hours: Int) = hours }
+        class J : Demanding.IInherited { override func IDisposable.Dispose() { } }
+        interface K : IGreeter { override var IGreeter.Greeting: String get() = "" }
+        class L : ILoudGreeter, K { override let Target: String = "" }
+        struct M(var N: Int) : ICountedGreeter {
+            override let Target: String = ""
+            override mutating func ICountedGreeter.Count() { N += 1 }
+        }
+        struct N(titles: IShelf) : IShelf { override let IShelf.Titles = titles.Titles }
+        class O(titles: IShelf) : IShelf { override let IShelf.Titles = titles.Titles }
+        func Main() { C().Name(); F().Dispose(); Print(M(1).Greeting) }
+        """,
+        "SILK2226 4:27: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+        "SILK2226 5:28: 'A' cannot implement 'IGreeter.Quote' because its signature has a nullable type, which is not yet supported",
+        "SILK2226 6:28: 'A' cannot implement 'IGreeter.Echo' because Silk cannot declare generic methods yet",
+        "SILK2313 7:28: 'IGreeter' has no member that 'IGreeter.Missing' could implement",
+        "SILK2226 10:27: 'B' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+        "SILK2226 11:28: 'B' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
+        "SILK2226 15:28: 'C' cannot implement 'ILabeled.Shout' because it is not virtual in .NET",
+        "SILK2226 17:49: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
+        "SILK2313 18:49: 'IWideStamp' has no member that 'IWideStamp.Mark' could implement",
+        "SILK2310 20:22: 'IDisposable.Dispose' must be marked 'override' because it implements an interface member",
+        "SILK2320 21:38: 'F' already implements 'IDisposable.Dispose' explicitly",
+        "SILK2311 23:36: 'G' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
+        "SILK2211 24:42: Property 'Letter' must have a setter because 'ILetter.Letter' has one",
+        "SILK2009 25:62: Cannot convert type 'Int' to 'String'",
+        "SILK2226 26:11: 'J' cannot implement 'IEvent.Changed' because Silk cannot declare events yet",
+        "SILK2267 28:25: 'L' inherits 'Greeting' from both 'ILoudGreeter' and 'K'; override it to choose one",
+        "SILK2015 33:57: An array property in a struct body is not yet supported by the compiler",
+        "SILK2315 35:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
+        "SILK2315 35:31: 'F' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '(... as IDisposable)'",
+        "SILK2285 35:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
 
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """

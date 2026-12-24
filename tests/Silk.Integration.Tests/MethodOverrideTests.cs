@@ -129,12 +129,23 @@ public sealed class MethodOverrideTests
             "SILK2196 2:19: Cannot override 'Monument.ToString' because it is marked 'final'",
             "SILK2196 3:19: Cannot override 'Monument.CompareTo' because it is not virtual in .NET");
 
+    /// <summary>
+    /// The method of <c>Any</c> is another one, which is not overridden.
+    /// </summary>
     [Fact]
-    public void DotNetMethodThatHidesOneOfAny_CannotBeOverriddenYet()
-        => AssertDiagnostics(
-            TestReferences.WithLibrary,
-            "class Arrow : System.Signpost() { override func ToString(): String = \"arrow\" }\nfunc Main() { Arrow() }",
-            "SILK2015 1:49: Overriding a method of a .NET class is not yet supported by the compiler");
+    public Task DotNetMethodThatHidesOneOfAny_IsOverridden()
+        => AssertRunsAsync(
+            """
+            import System
+            class Arrow : Signpost() { override func ToString(): String = "arrow to " + super.ToString() }
+            func Main() {
+                let signpost: Signpost = Arrow()
+                let any: Any = signpost
+                Print("${signpost.ToString()}, ${any.ToString()}")
+            }
+            """,
+            "arrow to Signpost, Arrow\n",
+            TestReferences.WithLibrary);
 
     /// <summary>
     /// The <c>$default</c> method that fills in an argument, and an <c>internal</c> method, which .NET code cannot override.
@@ -336,10 +347,10 @@ public sealed class MethodOverrideTests
             func Main() { }
             """,
             "SILK2201 2:19: 'Turn()' overrides nothing; 'Dial' declares 'Turn' with other parameters",
-            "SILK2201 3:19: 'Turn(Int)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
-            "SILK2201 4:19: 'Turn(String)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2196 3:19: Cannot override 'Dial.Turn' because its signature has a nullable type, which is not yet supported",
+            "SILK2196 4:19: Cannot override 'Dial.Turn' because its signature has a nullable type, which is not yet supported",
             "SILK2201 5:19: 'Read(Int)' overrides nothing; 'Dial' declares 'Read' with other parameters",
-            "SILK2201 6:19: 'Sum(Int)' overrides nothing; 'Dial' declares 'Sum' with other parameters");
+            "SILK2196 6:19: Cannot override 'Dial.Sum' because Silk cannot declare 'params' parameters yet");
 
     [Theory]
     [InlineData("func Opened() { }", "2:6: 'Opened' would hide the inherited event 'Vault.Opened'")]
@@ -488,12 +499,13 @@ public sealed class MethodOverrideTests
             """);
 
     /// <summary>
-    /// The error shows that the .NET method is generic, which the override is not.
+    /// The error shows that the .NET method is generic if the override has other parameters too.
     /// </summary>
     [Fact]
     public void OverrideOfAGenericDotNetMethod_ShowsItsTypeParameters()
         => AssertDiagnostics(
             TestReferences.WithLibrary,
-            "class Knob : Dial() { override func Set(steps: Int) { } }\nfunc Main() { }",
-            "SILK2125 1:37: 'Set(Int)' overrides nothing; 'Dial' declares 'Set<TUnit, TScale>(Int)'");
+            "class Knob : Dial() { override func Set(steps: Int) { }; override func Set() { } }\nfunc Main() { }",
+            "SILK2196 1:37: Cannot override 'Dial.Set' because Silk cannot declare generic methods yet",
+            "SILK2125 1:72: 'Set()' overrides nothing; 'Dial' declares 'Set<TUnit, TScale>(Int)'");
 }

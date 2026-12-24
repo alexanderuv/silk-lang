@@ -319,6 +319,77 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Equal(expected, string.Join(", ", method.IdentifyParameters([])));
     }
 
+    /// <summary>
+    /// The members that a type leaves without a body, with why no program can implement one. What an interface declares
+    /// explicitly is a body for a member of another one.
+    /// </summary>
+    [Theory]
+    [InlineData("Form", "Area, Corners")]
+    [InlineData("PartialForm", "Corners")]
+    [InlineData("FullForm", "")]
+    [InlineData("Vehicle", "")]
+    [InlineData("IGreeter", "Target")]
+    [InlineData("ISilentGreeter", "")]
+    [InlineData("IGauge", "Level, Unit, Raise")]
+    [InlineData("IComparable", "CompareTo: its signature has a nullable type, which is not yet supported")]
+    public void AbstractMembers_AreThoseThatATypeLeavesOut(string typeName, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var members = FindType(core.References, "System", typeName).AbstractMembers;
+
+        Assert.Equal(expected, string.Join(", ", members.Select(static member => member.Name + (member.Obstacle is null ? "" : $": {member.Obstacle}"))));
+        Assert.All(members, static member => Assert.True(member.IsAccessible));
+    }
+
+    [Theory]
+    [InlineData("IGreeter", "")]
+    [InlineData("ILoudGreeter", "IGreeter.get_Greeting")]
+    [InlineData("IWorldGreeter", "IGreeter.get_Target")]
+    [InlineData("ISilentGreeter", "abstract IGreeter.get_Greeting")]
+    [InlineData("OpenWorker", "IWorker.Work")]
+    [InlineData("Service", "")]
+    public void ExplicitImplementations_AreThoseDeclaredExplicitly(string typeName, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var overridden = FindType(core.References, "System", typeName).ExplicitImplementations;
+
+        Assert.Equal(expected, string.Join(", ", overridden.Select(static other => $"{(other.IsAbstract ? "abstract " : "")}{other.Overridden.DeclaringType.Name}.{other.Overridden.Name}")));
+    }
+
+    [Theory]
+    [InlineData("ISecondIn", "Int")]
+    [InlineData("ITextResources", "String, String")]
+    public void ExplicitImplementations_AreFoundByTheirParameters(string typeName, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var overridden = Assert.Single(FindType(core.References, "System", typeName).ExplicitImplementations).Overridden;
+
+        Assert.Equal(expected, string.Join(", ", overridden.ParameterTypes.Select(static type => type.ToString())));
+    }
+
+    [Theory]
+    [InlineData("Worker", "IWorker.Work", true)]
+    [InlineData("Service", "IService.Serve", true)]
+    [InlineData("Grump", "IGreeter.get_Greeting", true)]
+    [InlineData("Optimist", "IGreeter.get_Greeting", true)]
+    [InlineData("Bold", "IGreeter.get_Greeting", false)]
+    [InlineData("Hermit", "IGreeter.Greet", false)]
+    [InlineData("Hermit", "IWorker.Work", false)]
+    [InlineData("Sentry", "IService.Serve", false)]
+    public void Implements_IsWhatTheClassDoesItself(string typeName, string method, bool expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+        var (@interface, name) = (method.Split('.')[0], method.Split('.')[1]);
+
+        var type = FindType(core.References, "System", @interface);
+        var member = type.Methods.Concat(type.Properties.Select(static property => property.GetMethod).OfType<MetadataMethod>()).First(other => other.Name == name);
+
+        Assert.Equal(expected, FindType(core.References, "System", typeName).Implements(member));
+    }
+
     [Fact]
     public void Parameters_AreIdentifiedWithTheTypeArgumentsOfABaseClass()
     {

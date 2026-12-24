@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
@@ -17,7 +18,7 @@ internal sealed partial class Binder
 {
     // The explicit implementations that each type declares, in source order, with the interface before their names. What they
     // implement is known only once every interface has its members.
-    private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, InterfaceSymbol Interface)>> _explicitMembersToAdd = [];
+    private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
     // The members without 'override' that are like one which a base class or an interface implements explicitly, and which their
     // type can implement again, with that type. The types of both tell whether 'override' is missing.
     private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
@@ -44,7 +45,7 @@ internal sealed partial class Binder
         var written = WrittenName(syntax.Type);
         var explicitName = new ExplicitName(written, written, member);
         var named = BindType(syntax.Type, _bodyScopes[type]);
-        if (named is InterfaceSymbol @interface && type.Interfaces.Any(listed => listed.IsOrImplements(@interface)))
+        if (named is NamedTypeSymbol { IsInterface: true } @interface && type.Interfaces.Any(listed => ExtendedBy(listed).Prepend(listed).Contains(@interface)))
             return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
         // The member may be meant to be one of the type. Its uses report nothing more.
@@ -137,7 +138,7 @@ internal sealed partial class Binder
     /// <paramref name="interface"/> that it is for, or reports what is wrong with it.
     /// </summary>
     /// <returns>Whether nothing is reported.</returns>
-    private bool BindExplicitMember(ValueSymbol member, InterfaceSymbol @interface, DeclaredTypeSymbol type)
+    private bool BindExplicitMember(ValueSymbol member, NamedTypeSymbol @interface, DeclaredTypeSymbol type)
     {
         var name = ExplicitNameOf(member)!;
         var span = DeclaredAtOf(member)!.Value;
@@ -145,9 +146,13 @@ internal sealed partial class Binder
         if (Array.Find(named, other => AreSameMember(other, member)) is not { } target)
         {
             // One that has been reported may be the one that is meant.
-            if (!HasFailedMember(@interface, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
+            if (@interface is MetadataTypeSymbol dotNet && FindUndeclarableLike(dotNet, name.Member, member) is { } reason)
             {
-                IEnumerable<ValueSymbol> similar = named.Length > 0 ? named : InterfaceMembersOf(@interface, name.Member);
+                ReportUndeclarableMember(type, dotNet, name.Member, reason, span);
+            }
+            else if (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
+            {
+                var similar = named.Length > 0 ? named : ExtendedBy(@interface).SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name);
             }
@@ -163,6 +168,9 @@ internal sealed partial class Binder
             return false;
         }
 
+        if (ReportUndeclarableDefault(target, [target], span, type))
+            return false;
+
         // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
         var isValid = IsMarkedOverride(member);
         if (!isValid)
@@ -171,10 +179,17 @@ internal sealed partial class Binder
         var implemented = FindSharedMembers(target, type);
         if (member is PropertySymbol property)
         {
-            property.Implement([.. implemented.Cast<PropertySymbol>()]);
-            property.TakeTypeOf((PropertySymbol)target);
+            property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
+            property.TakeTypeOf((ValueMemberSymbol)target);
+            if (property is { TypeSyntax: null, DeclaringType: StructSymbol, HasBackingField: true, MayLackBackingField: false } && ((ValueMemberSymbol)target).Type is ArrayTypeSymbol)
+            {
+                // Two of them would be compared by reference (rule 4.4.5).
+                ReportUnsupported(span, "An array property in a struct body");
+                isValid = false;
+            }
+
             if (property is { HasSetter: true, IsSetterUnknown: false }
-                && property.Implemented.All(static other => other is { HasSetter: false, IsSetterUnknown: false }))
+                && property.Implemented.All(static other => other is { HasSetter: false } and not PropertySymbol { IsSetterUnknown: true }))
             {
                 var setter = property.Declaration?.Accessors?.Setter?.Keyword.Span ?? span;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithSetter, setter, NotesAt(target, type), name.Name);
@@ -184,14 +199,28 @@ internal sealed partial class Binder
         else
         {
             var method = (MethodSymbol)member;
-            method.Implement([.. implemented.Cast<MethodSymbol>()]);
-            method.TakeReturnTypeOf((MethodSymbol)target);
+            Implement(method, type, implemented, compared: null);
+            method.TakeReturnTypeOf((FunctionSymbol)target);
             isValid &= !ReportDefaultValues(DeclarationOf(method), target, type);
         }
 
         type.AddExplicitMember(member);
         return isValid & CheckTypeAgainst(implemented, member);
     }
+
+    /// <summary>
+    /// Finds why no program can implement the member <paramref name="name"/> of <paramref name="interface"/> that
+    /// <paramref name="member"/> is meant for although it has no such parameters (rule 10.5.4).
+    /// </summary>
+    /// <returns>The reason (see <see cref="UndeclarableMember"/>), or <see langword="null"/> if there is no such member.</returns>
+    private static string? FindUndeclarableLike(MetadataTypeSymbol @interface, string name, ValueSymbol member)
+        => member is FunctionSymbol { Parameters.Count: var count }
+            && @interface.Methods
+                .Where(method => method.Name == name && method.Parameters.Count == count && (method.IsVirtual || !method.IsStatic))
+                .Select(static method => method.DeclarationObstacle)
+                .FirstOrDefault(static reason => reason is not null) is { } ofMethod ? ofMethod
+            : @interface.FindOtherMember(name) is { IsPublic: true, Kind: MetadataMemberKind.Event } ? UndeclarableMember.Event
+            : null;
 
     /// <summary>
     /// Gets <paramref name="member"/>, one of an interface that <paramref name="type"/> has, and all those of its interfaces
@@ -234,7 +263,7 @@ internal sealed partial class Binder
         // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
         var shared = FindSharedMembers(member, type);
         var first = type;
-        for (var current = type; current is not null && shared.Any(other => current.IsOrImplements((InterfaceSymbol)OwnerOf(other))); current = BaseClassOf(current))
+        for (var current = type; current is not null && shared.Any(other => current.IsOrImplements(other.ContainingType!)); current = BaseClassOf(current))
         {
             first = current;
             if (!includesOwn && current == type)
@@ -247,7 +276,7 @@ internal sealed partial class Binder
         }
 
         // One that it declares itself is linked to the member if it implements it.
-        return InheritsMemberLike(first, member) ? null : FindClosestOverrides(type, member).Find(IsExplicit);
+        return InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member) ? null : FindClosestOverrides(type, member).Find(IsExplicit);
     }
 
     /// <summary>
@@ -271,7 +300,7 @@ internal sealed partial class Binder
     /// </summary>
     private static List<ValueSymbol> FindClosestOverrides(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        List<ValueSymbol> overrides = [.. type.AllInterfaces.SelectMany(MembersOf).Where(other => ImplementedBy(other).Contains(member))];
+        List<ValueSymbol> overrides = [.. type.AllInterfaces.OfType<InterfaceSymbol>().SelectMany(MembersOf).Where(other => ImplementedBy(other).Contains(member))];
         InterfaceSymbol[] declaring = [.. overrides.Select(OwnerOf).Cast<InterfaceSymbol>()];
         overrides.RemoveAll(overridden => declaring.Any(other => other.AllInterfaces.Contains(OwnerOf(overridden))));
         return overrides;
@@ -332,7 +361,7 @@ internal sealed partial class Binder
         if (_explicitMembersToAdd.Count == 0)
             return [];
 
-        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => listed.AllInterfaces.Prepend(listed))];
+        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => ExtendedBy(listed).Prepend(listed))];
         List<ValueSymbol> hidden =
         [
             .. type.AllInterfaces
@@ -481,7 +510,7 @@ internal sealed partial class Binder
     /// nor implements them again. If the base class is <c>abstract</c>, .NET looks again for each member that no class
     /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
     /// </summary>
-    private IEnumerable<InterfaceSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
+    private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
         => _explicitMembersToAdd.Count == 0 || BaseClassOf(type) is not { IsAbstract: true }
             ? []
             : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
@@ -510,7 +539,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInheritedExplicitMembers(DeclaredTypeSymbol type)
     {
-        if (!type.AllInterfaces.Any(static inherited => inherited.ExplicitMembers.Any()))
+        if (!type.AllInterfaces.OfType<InterfaceSymbol>().Any(static inherited => inherited.ExplicitMembers.Any()))
             return;
 
         foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => !ImplementedBy(member).Any()))
@@ -534,5 +563,5 @@ internal sealed partial class Binder
     /// The name of a member that implements one of an interface explicitly, and the interface, or <see langword="null"/> after
     /// an error.
     /// </summary>
-    private readonly record struct ExplicitTarget(ExplicitName Name, InterfaceSymbol? Interface);
+    private readonly record struct ExplicitTarget(ExplicitName Name, NamedTypeSymbol? Interface);
 }

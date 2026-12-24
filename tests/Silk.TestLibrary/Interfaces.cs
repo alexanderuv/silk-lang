@@ -1,0 +1,800 @@
+namespace System;
+
+/// <summary>An interface whose members can be implemented in several ways.</summary>
+public interface IGauge
+{
+    /// <summary>Gets the level.</summary>
+    int Level { get; }
+
+    /// <summary>Gets or sets the unit.</summary>
+    string Unit { get; set; }
+
+    /// <summary>Raises the level.</summary>
+    int Raise(int by = 5, string note = "up");
+}
+
+/// <summary>An interface with default members.</summary>
+public interface IGreeter
+{
+    /// <summary>Gets who is greeted.</summary>
+    string Target { get; }
+
+    /// <summary>Gets a greeting.</summary>
+    string Greeting => $"Hello, {Target}";
+
+    /// <summary>Greets a number of times.</summary>
+    string Greet(int times = 2) => string.Concat(Linq.Enumerable.Repeat($"{Greeting}!", times));
+
+    /// <summary>Has a type parameter, but need not be implemented.</summary>
+    T Echo<T>(T value) => value;
+
+    /// <summary>May be given null, but need not be implemented.</summary>
+    string Quote(string? text) => $"<{text}>";
+
+    /// <summary>May be null, but need not be implemented.</summary>
+    string? Nick => null;
+}
+
+/// <summary>An interface that gives an inherited member another body.</summary>
+public interface ILoudGreeter : IGreeter
+{
+    string IGreeter.Greeting => $"HELLO, {Target}";
+}
+
+/// <summary>An interface that gives the same member yet another body.</summary>
+public interface IQuietGreeter : IGreeter
+{
+    string IGreeter.Greeting => $"hello, {Target}";
+}
+
+/// <summary>An interface whose body for an inherited member calls a member of its own.</summary>
+public interface ICountedGreeter : IGreeter
+{
+    /// <summary>Counts a greeting.</summary>
+    void Count();
+
+    string IGreeter.Greeting
+    {
+        get
+        {
+            Count();
+            return $"Counted, {Target}";
+        }
+    }
+}
+
+/// <summary>An interface that implements an inherited abstract member.</summary>
+public interface IWorldGreeter : IGreeter
+{
+    string IGreeter.Target => "world";
+}
+
+/// <summary>An interface that takes the body of an inherited member away.</summary>
+public interface ISilentGreeter : IGreeter
+{
+    abstract string IGreeter.Greeting { get; }
+}
+
+/// <summary>A class that implements members of its interfaces only explicitly.</summary>
+public class Hermit : IGreeter, IDisposable
+{
+    string IGreeter.Target => "hermit";
+
+    void IDisposable.Dispose() => Console.WriteLine("hermit disposed");
+}
+
+/// <summary>A class with members like those of <see cref="IGauge"/>, which it does not implement.</summary>
+public class ManualGauge
+{
+    /// <summary>Gets the level.</summary>
+    public int Level => 3;
+
+    /// <summary>Gets or sets the unit.</summary>
+    public virtual string Unit { get; set; } = "bar";
+
+    /// <summary>Raises the level.</summary>
+    public int Raise(int by, string note) => Level + by;
+}
+
+/// <summary>Two interfaces, of which the second hides a member of the first.</summary>
+public interface IOrigin
+{
+    /// <summary>Gets the value.</summary>
+    object Value { get; }
+}
+
+/// <summary>An interface that returns a more specific type.</summary>
+public interface ITextOrigin : IOrigin
+{
+    /// <summary>Gets the value as text.</summary>
+    new string Value { get; }
+}
+
+/// <summary>An interface whose member differs from the hidden one by boxing.</summary>
+public interface INumberOrigin : IOrigin
+{
+    /// <summary>Gets the value as a number.</summary>
+    new int Value { get; }
+}
+
+/// <summary>Members that use objects only through their interfaces and base classes.</summary>
+public static class Clients
+{
+    /// <summary>Disposes of an object, as a C# <c>using</c> does.</summary>
+    public static void Use(IDisposable resource)
+    {
+        using (resource)
+            Console.WriteLine("using");
+    }
+
+    /// <summary>Copies an object.</summary>
+    public static object Copy(ICloneable value) => value.Clone();
+
+    /// <summary>Uses every member of an <see cref="IGauge"/>.</summary>
+    public static string Read(IGauge gauge)
+    {
+        gauge.Unit += "s";
+        return $"{gauge.Level} {gauge.Unit} {gauge.Raise()} {gauge.Raise(1, "one")}";
+    }
+
+    /// <summary>Gets what the interface supplies.</summary>
+    public static string Supply(IWords words) => words.Supply();
+
+    /// <summary>Greets through the interface.</summary>
+    public static string Greet(IGreeter greeter) => $"{greeter.Greeting} {greeter.Greet()}";
+
+    /// <summary>Reads both values.</summary>
+    public static string Values(ITextOrigin source) => $"{source.Value} {((IOrigin)source).Value}";
+}
+
+/// <summary>A class whose members a program can override, and that calls them itself.</summary>
+public abstract class Recorder
+{
+    /// <summary>Must be implemented.</summary>
+    public abstract string Title { get; }
+
+    /// <summary>Can be assigned only by subclasses.</summary>
+    public virtual int Volume { get; protected set; } = 1;
+
+    /// <summary>Gets a more general type than an override can.</summary>
+    public virtual object Source => "tape";
+
+    /// <summary>Has default values of several types.</summary>
+    public virtual string Record(int seconds = 30, string label = "take", DayOfWeek day = DayOfWeek.Friday, char side = 'A', double speed = 1.5)
+        => $"{seconds} {label} {day} {side} {speed.ToString(Globalization.CultureInfo.InvariantCulture)}";
+
+    /// <summary>Has default values that metadata has no constant of.</summary>
+    public virtual string Pay(decimal price = 2.5m, DateTime day = default) => $"{price.ToString(Globalization.CultureInfo.InvariantCulture)} {day.Year}";
+
+    /// <summary>Must be implemented too.</summary>
+    protected abstract int Count(string what);
+
+    /// <summary>Can be overridden by subclasses in other assemblies as a <c>protected</c> member.</summary>
+    protected internal virtual string Mark() => "recorder";
+
+    /// <summary>Copies the recorder.</summary>
+    public virtual Recorder Copy() => this;
+
+    /// <summary>Uses every member.</summary>
+    public string Report()
+    {
+        Volume += 10;
+        return $"{Title} {Volume} {Source} {Record()} {Pay()} {Count("x")} {Mark()} {Copy().Title}";
+    }
+}
+
+/// <summary>A class with virtual members that no program can override yet.</summary>
+public class Intricate
+{
+    /// <summary>Is an event.</summary>
+    public virtual event Action? Changed;
+
+    /// <summary>Can be assigned only while the object is created.</summary>
+    public virtual int Start { get; init; }
+
+    /// <summary>May be null.</summary>
+    public virtual string? Nick => null;
+
+    /// <summary>Has a type parameter.</summary>
+    public virtual T Echo<T>(T value) => value;
+
+    /// <summary>Has an <c>out</c> parameter.</summary>
+    public virtual bool Find(string key, out int value) => (value = key.Length) > 0;
+
+    /// <summary>Has a <c>ref</c> parameter.</summary>
+    public virtual void Grow(ref int value) => value++;
+
+    /// <summary>Has an <c>in</c> parameter.</summary>
+    public virtual int Peek(in int value) => value;
+
+    /// <summary>Has a <c>params</c> parameter.</summary>
+    public virtual int Sum(params int[] values) => values.Length;
+
+    /// <summary>May be given null.</summary>
+    public virtual string Quote(string? text) => $"<{text}>";
+
+    /// <summary>May be given no number.</summary>
+    public virtual string Number(int? value) => $"{value}";
+
+    /// <summary>Has a generic type.</summary>
+    public virtual int Length(Collections.Generic.List<int> values) => values.Count;
+
+    /// <summary>Has a <c>ref struct</c> type.</summary>
+    public virtual int Width(ReadOnlySpan<char> text) => text.Length;
+
+    /// <summary>Has a delegate type.</summary>
+    public virtual void Run(Threading.ThreadStart action) => action();
+
+    /// <summary>Raises the event.</summary>
+    public void Raise() => Changed?.Invoke();
+}
+
+/// <summary>Interfaces that require a member which no program can declare yet.</summary>
+public static class Demanding
+{
+    /// <summary>Requires an event.</summary>
+    public interface IEvent
+    {
+        /// <summary>Is an event.</summary>
+        event Action Changed;
+    }
+
+    /// <summary>Requires an indexer.</summary>
+    public interface IIndexer
+    {
+        /// <summary>Is an indexer.</summary>
+        int this[int index] { get; }
+    }
+
+    /// <summary>Requires a static member.</summary>
+    public interface IStatic
+    {
+        /// <summary>Is static.</summary>
+        static abstract int Zero();
+    }
+
+    /// <summary>Requires a generic method.</summary>
+    public interface IGenericMethod
+    {
+        /// <summary>Has a type parameter.</summary>
+        T Echo<T>(T value);
+    }
+
+    /// <summary>Requires a property that is assigned only while the object is created.</summary>
+    public interface IInit
+    {
+        /// <summary>Is assigned only then.</summary>
+        int Start { get; init; }
+    }
+
+    /// <summary>Requires a method with an <c>out</c> parameter.</summary>
+    public interface IOut
+    {
+        /// <summary>Has an <c>out</c> parameter.</summary>
+        bool Find(string key, out int value);
+    }
+
+    /// <summary>Requires a method with a <c>ref</c> parameter.</summary>
+    public interface IRef
+    {
+        /// <summary>Has a <c>ref</c> parameter.</summary>
+        void Grow(ref int value);
+    }
+
+    /// <summary>Requires a method with an <c>in</c> parameter.</summary>
+    public interface IIn
+    {
+        /// <summary>Has an <c>in</c> parameter.</summary>
+        int Peek(in int value);
+    }
+
+    /// <summary>Requires a method with a <c>params</c> parameter.</summary>
+    public interface IParams
+    {
+        /// <summary>Has a <c>params</c> parameter.</summary>
+        int Sum(params int[] values);
+    }
+
+    /// <summary>Requires a method that may be given null.</summary>
+    public interface INullable
+    {
+        /// <summary>May be given null.</summary>
+        string Quote(string? text);
+    }
+
+    /// <summary>Requires a property that may have no number.</summary>
+    public interface INullableValue
+    {
+        /// <summary>May have none.</summary>
+        int? Number { get; }
+    }
+
+    /// <summary>Requires a method with a generic type.</summary>
+    public interface IGenericType
+    {
+        /// <summary>Has a generic type.</summary>
+        Collections.Generic.List<int> Values();
+    }
+
+    /// <summary>Requires a method with a <c>ref struct</c> type.</summary>
+    public interface IRefStruct
+    {
+        /// <summary>Has a <c>ref struct</c> type.</summary>
+        int Width(ReadOnlySpan<char> text);
+    }
+
+    /// <summary>Is generic.</summary>
+    /// <typeparam name="T">What it supplies.</typeparam>
+    public interface ISupplier<T>
+    {
+        /// <summary>Has a type parameter as its type.</summary>
+        T Supply();
+    }
+
+    /// <summary>Requires a member through an interface that it extends.</summary>
+    public interface IInherited : IDisposable, IEvent;
+
+    /// <summary>Requires a member that no other assembly can see.</summary>
+    public interface IHidden
+    {
+        /// <summary>Is not accessible.</summary>
+        internal void Hide();
+    }
+
+    /// <summary>Requires an event of its subclasses.</summary>
+    public abstract class Base
+    {
+        /// <summary>Is an event.</summary>
+        public abstract event Action Changed;
+    }
+
+    /// <summary>Has the event of <see cref="IEvent"/>, which it does not implement.</summary>
+    public class Eventful
+    {
+        /// <summary>Is an event.</summary>
+        public virtual event Action? Changed;
+
+        /// <summary>Raises the event.</summary>
+        public void Raise() => Changed?.Invoke();
+    }
+}
+
+/// <summary>A class with a property that cannot be read.</summary>
+public class Mailbox
+{
+    /// <summary>Can only be assigned.</summary>
+    public virtual string Letter { set => Console.WriteLine($"Mailbox got {value}"); }
+
+    /// <summary>Assigns the property.</summary>
+    public void Deliver(string letter) => Letter = letter;
+}
+
+/// <summary>An interface with a property that cannot be read.</summary>
+public interface ISlot
+{
+    /// <summary>Can only be assigned.</summary>
+    string Letter { set; }
+
+    /// <summary>Assigns the property.</summary>
+    void Drop(string letter) => Letter = letter;
+}
+
+/// <summary>An interface with a body for a method that no program can declare.</summary>
+public interface IDefaultIn
+{
+    /// <summary>Has an <c>in</c> parameter.</summary>
+    int Peek(in int value) => value;
+}
+
+/// <summary>An interface that gives the method another body.</summary>
+public interface IFirstIn : IDefaultIn
+{
+    int IDefaultIn.Peek(in int value) => value + 1;
+}
+
+/// <summary>An interface that gives the method yet another body.</summary>
+public interface ISecondIn : IDefaultIn
+{
+    int IDefaultIn.Peek(in int value) => value + 2;
+}
+
+/// <summary>An interface that implements one of several methods with the same name, of an interface in another assembly.</summary>
+public interface ITextResources : Resources.IResourceWriter
+{
+    void Resources.IResourceWriter.AddResource(string name, string? value) { }
+}
+
+/// <summary>An interface with one method.</summary>
+public interface IWorker
+{
+    /// <summary>Works.</summary>
+    string Work(int hours);
+}
+
+/// <summary>A class with a public method beside the one that implements its interface.</summary>
+public class Worker : IWorker
+{
+    string IWorker.Work(int hours) => $"explicit {hours}";
+
+    /// <summary>Does not implement the interface.</summary>
+    public string Work(int hours) => $"public {hours}";
+}
+
+/// <summary>A class with a public virtual method beside the one that implements its interface.</summary>
+public class OpenWorker : IWorker
+{
+    string IWorker.Work(int hours) => $"explicit {hours}";
+
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string Work(int hours) => $"virtual {hours}";
+}
+
+/// <summary>A class with a public method that could not implement its interface.</summary>
+public class OddWorker : IWorker
+{
+    string IWorker.Work(int hours) => $"explicit {hours}";
+
+    /// <summary>Returns something else than the method of the interface.</summary>
+    public int Work(int hours) => hours;
+}
+
+/// <summary>A class that leaves a member to an interface which gives it another body.</summary>
+public class QuietHermit : IQuietGreeter
+{
+    /// <summary>Gets who is greeted.</summary>
+    public string Target => "quiet hermit";
+}
+
+/// <summary>An interface with an abstract member that only other interfaces can use.</summary>
+public interface IGuarded
+{
+    /// <summary>Is not accessible to a class.</summary>
+    protected void Guard();
+}
+
+/// <summary>A class that has the member because an interface implements it.</summary>
+public class Sentry : ISelfGuarded;
+
+/// <summary>An interface that implements a member which no class can implement.</summary>
+public interface ISelfGuarded : IGuarded
+{
+    void IGuarded.Guard() { }
+}
+
+/// <summary>A class that implements the member itself, although an interface does it too.</summary>
+public class Keeper : ISelfGuarded
+{
+    void IGuarded.Guard() { }
+}
+
+/// <summary>A class with a method like that of <see cref="IGuarded"/>, which it does not have.</summary>
+public class Fence
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual void Guard() { }
+}
+
+/// <summary>An interface that implements the member in another way.</summary>
+public interface IGuardedTwice : IGuarded
+{
+    void IGuarded.Guard() { }
+}
+
+/// <summary>An interface with an abstract member that only its assembly can use.</summary>
+public interface ISecret
+{
+    /// <summary>Is not accessible to another assembly.</summary>
+    internal string Secret { get; }
+
+    /// <summary>Reads the member.</summary>
+    static string Read(ISecret secret) => secret.Secret;
+}
+
+/// <summary>An interface that implements the member.</summary>
+public interface IOpenSecret : ISecret
+{
+    string ISecret.Secret => "open";
+}
+
+/// <summary>An interface with a setter that only other interfaces can use.</summary>
+public interface IGuardedSetter
+{
+    /// <summary>Can be read by a program.</summary>
+    int Value { get; protected set; }
+}
+
+/// <summary>An interface with members that nothing can override.</summary>
+public interface ILabeled
+{
+    /// <summary>Gets a name.</summary>
+    string Name();
+
+    /// <summary>Is not virtual.</summary>
+    sealed string Shout() => $"{Name()}!";
+
+    /// <summary>Is not virtual either.</summary>
+    sealed string Label => $"<{Name()}>";
+}
+
+/// <summary>An interface with a property like that of <see cref="Mailbox"/>, which can also be read.</summary>
+public interface ILetter
+{
+    /// <summary>Gets or sets the letter.</summary>
+    string Letter { get; set; }
+}
+
+/// <summary>An interface that declares a default value.</summary>
+public interface IService
+{
+    /// <summary>Serves.</summary>
+    string Serve(int count = 4);
+}
+
+/// <summary>A class that repeats the default value of its interface, as C# classes do, with another value.</summary>
+public class Service : IService
+{
+    /// <inheritdoc/>
+    public virtual string Serve(int count = 9) => $"service {count}";
+
+    /// <summary>Serves through the interface.</summary>
+    public static string Use(IService service) => service.Serve();
+}
+
+/// <summary>An interface with members of kinds that no program can declare, which need not be implemented.</summary>
+public interface ISignals
+{
+    /// <summary>Is an event.</summary>
+    event Action Rang { add { } remove { } }
+
+    /// <summary>Is static.</summary>
+    static virtual int Zero() => 0;
+
+    /// <summary>Can be used.</summary>
+    string Describe() => "signals";
+}
+
+/// <summary>An interface that gives the members other bodies.</summary>
+public interface IFirstSignals : ISignals
+{
+    event Action ISignals.Rang { add { } remove { } }
+
+    static int ISignals.Zero() => 1;
+}
+
+/// <summary>An interface that gives the members yet other bodies.</summary>
+public interface ISecondSignals : ISignals
+{
+    event Action ISignals.Rang { add { } remove { } }
+
+    static int ISignals.Zero() => 2;
+}
+
+/// <summary>An interface that extends a generic one and says again that its member has no body.</summary>
+public interface INumbers : Collections.Generic.IEnumerable<int>
+{
+    abstract Collections.Generic.IEnumerator<int> Collections.Generic.IEnumerable<int>.GetEnumerator();
+
+    /// <summary>Gets a name.</summary>
+    string Name() => "numbers";
+}
+
+/// <summary>A class with the members of a generic interface.</summary>
+public class Numbers : INumbers
+{
+    /// <inheritdoc/>
+    public Collections.Generic.IEnumerator<int> GetEnumerator()
+    {
+        yield return 1;
+        yield return 2;
+    }
+
+    Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>An interface that extends a generic one and implements its member.</summary>
+public interface IWords : Demanding.ISupplier<string>
+{
+    string Demanding.ISupplier<string>.Supply() => "word";
+
+    /// <summary>Must be implemented.</summary>
+    int Count();
+}
+
+/// <summary>A class whose property is abstract.</summary>
+public abstract class Lamp
+{
+    /// <summary>Must be implemented.</summary>
+    public abstract int Light { get; set; }
+
+    /// <summary>Makes it brighter.</summary>
+    public int Brighten() => Light += 1;
+}
+
+/// <summary>A class that implements only one of the accessors.</summary>
+public abstract class FixedLamp : Lamp
+{
+    /// <inheritdoc/>
+    public override int Light { get => 5; }
+}
+
+/// <summary>An interface that is not to be used.</summary>
+[Obsolete("use IGauge")]
+public interface IOldGauge
+{
+    /// <summary>Can be used.</summary>
+    string Read() => "old";
+}
+
+/// <summary>An interface with a property and a method that <see cref="ICalendar"/> has too.</summary>
+public interface IClock
+{
+    /// <summary>Has the name of its type.</summary>
+    DayOfWeek DayOfWeek { get; }
+
+    /// <summary>Has a default value.</summary>
+    string Tell(int hour = 1);
+}
+
+/// <summary>An interface that is not related to <see cref="IClock"/>.</summary>
+public interface ICalendar
+{
+    /// <summary>Has another type than the one of the clock.</summary>
+    string DayOfWeek { get; }
+
+    /// <summary>Has another default value.</summary>
+    string Tell(int hour = 2);
+}
+
+/// <summary>A class whose method differs from that of <see cref="ICloneable"/> only in its return type.</summary>
+public class LooseCopier
+{
+    /// <summary>Does not implement the interface as it is.</summary>
+    public virtual string Clone() => "loose";
+}
+
+/// <summary>A class with a public property beside the one that implements its interface.</summary>
+public class HiddenPane : IFramed
+{
+    Area IFramed.Area { get; set; }
+
+    /// <summary>Does not implement the interface.</summary>
+    public Area Area { get; set; }
+}
+
+/// <summary>An interface with a member like that of <see cref="IGreeter"/> which no program can declare.</summary>
+public interface INicknamed
+{
+    /// <summary>Has a nullable type.</summary>
+    string? Nick => "named";
+}
+
+/// <summary>An interface with an array parameter that is not a <c>params</c> one.</summary>
+public interface ISummer
+{
+    /// <summary>Adds numbers.</summary>
+    int Sum(int[] numbers) => -1;
+
+    /// <summary>Calls the method.</summary>
+    static int Use(ISummer summer) => summer.Sum([1, 2, 3]);
+}
+
+/// <summary>A class whose property can be read only by subclasses.</summary>
+public class Dropbox
+{
+    /// <summary>Gets or sets the letter.</summary>
+    public virtual string Letter { protected get; set; } = "";
+}
+
+/// <summary>A class that implements a member explicitly to which two interfaces give a body.</summary>
+public class Grump : IQuietGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "grump";
+
+    string IGreeter.Greeting => "Grr";
+}
+
+/// <summary>A class that implements a member with a body.</summary>
+public class Optimist : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "optimist";
+
+    /// <inheritdoc/>
+    public virtual string Greeting => "Yes";
+}
+
+/// <summary>A class that leaves a member with a body to the interface.</summary>
+public class Shy : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "shy";
+}
+
+/// <summary>A class with a member like that of the interface, which it does not list, so that it does not implement it.</summary>
+public class Bold : Shy
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string Greeting => "Bold";
+}
+
+/// <summary>An interface that implements a member which <see cref="IWorldGreeter"/> implements too.</summary>
+public interface IMarsGreeter : IGreeter
+{
+    string IGreeter.Target => "mars";
+}
+
+/// <summary>A class that leaves an abstract member of its interface to another interface.</summary>
+public class Globe : IWorldGreeter;
+
+/// <summary>A class without default values that implements an interface which has one.</summary>
+public class PlainService : IService
+{
+    /// <summary>Has the default value only through the interface.</summary>
+    public virtual string Serve(int count) => $"plain {count}";
+}
+
+/// <summary>A class with a method like that of <see cref="IService"/>, which it does not have, and a default value.</summary>
+public class Server
+{
+    /// <summary>Has the same default value as the method of the interface.</summary>
+    public virtual string Serve(int count = 4) => $"server {count}";
+}
+
+/// <summary>A class that implements its interface explicitly.</summary>
+public class Original : ICloneable
+{
+    object ICloneable.Clone() => "copy";
+}
+
+/// <summary>An interface with an overloaded member.</summary>
+public interface IStamp
+{
+    /// <summary>Is left out where that of an interface that extends this one fits.</summary>
+    string Mark(int value) => $"IStamp {value}";
+
+    /// <summary>Has parameters that no other overload accepts.</summary>
+    string Mark(string text) => $"IStamp {text}";
+}
+
+/// <summary>An interface that overloads the member of the one that it extends.</summary>
+public interface IWideStamp : IStamp
+{
+    /// <summary>Comes before the one of the extended interface.</summary>
+    string Mark(long value) => $"IWideStamp {value}";
+}
+
+/// <summary>An interface that extends the same one, with an overload that has no body.</summary>
+public interface IBlankStamp : IStamp
+{
+    /// <summary>Must be implemented.</summary>
+    string Mark(double value);
+}
+
+/// <summary>An interface whose method an unrelated interface has too.</summary>
+public interface IDial
+{
+    /// <summary>Is one method with that of <see cref="IKnob"/>.</summary>
+    string Turn(int value);
+}
+
+/// <summary>An interface that overloads the method of the one that it extends.</summary>
+public interface IWideDial : IDial
+{
+    /// <summary>Does not come before that of <see cref="IKnob"/>.</summary>
+    string Turn(long value);
+}
+
+/// <summary>An interface that is not related to the others.</summary>
+public interface IKnob
+{
+    /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
+    string Turn(int value);
+}
+
+/// <summary>An interface with an array property.</summary>
+public interface IShelf
+{
+    /// <summary>Gets the titles.</summary>
+    string[] Titles { get; }
+}

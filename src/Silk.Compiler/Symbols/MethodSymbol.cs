@@ -132,11 +132,12 @@ internal sealed class MethodSymbol(
     /// Gets the interface methods that this one implements in the interfaces that its class or struct has, or overrides in
     /// those that its interface extends. One of a class may also override one of a base class.
     /// </summary>
-    public ImmutableArray<MethodSymbol> Implemented { get; private set; } = [];
+    /// <remarks>Each is a <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>.</remarks>
+    public ImmutableArray<FunctionSymbol> Implemented { get; private set; } = [];
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough
-        => DeclaringType is InterfaceSymbol && ExplicitName is null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty)] : [];
+        => DeclaringType is InterfaceSymbol && ExplicitName is null ? [.. Implemented.Where(static method => method is not MethodSymbol { Implemented.IsEmpty: false })] : [];
 
     private readonly FunctionSymbol? _implementedByBridge;
 
@@ -147,7 +148,7 @@ internal sealed class MethodSymbol(
     /// </remarks>
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
         => _implementedByBridge is not null ? [_implementedByBridge]
-            : ExplicitName is not null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty)]
+            : ExplicitName is not null ? [.. Implemented.Where(static method => method is not MethodSymbol { Implemented.IsEmpty: false })]
             : [];
 
     /// <summary>
@@ -160,7 +161,7 @@ internal sealed class MethodSymbol(
     /// <param name="isMutating">Whether it changes the struct that it is in.</param>
     public static MethodSymbol CreateBridge(DeclaredTypeSymbol declaringType, FunctionSymbol member, bool isAbstract, bool isMutating)
         // The full name of the interface tells apart those of two that have the same name.
-        => new(declaringType, $"{member.EnclosingType?.FullName}.{member.Name}", member, isAbstract, isMutating);
+        => new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}", member, isAbstract, isMutating);
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
@@ -194,19 +195,18 @@ internal sealed class MethodSymbol(
     public override string DisplayName => $"{DeclaringType.Name}.{Name}";
 
     /// <summary>
-    /// Gets the method of the program that declares the default values of this one: one that it overrides or implements,
-    /// directly or not, or itself if none of those has any (rule 4.9.3).
+    /// Gets the method that declares the default values of this one: one that it overrides or implements, directly or not,
+    /// or itself if none of those has any (rule 4.9.3). Those of a <see cref="References.MetadataMethod"/> are the constants
+    /// in its metadata.
     /// </summary>
-    public MethodSymbol DefaultsDeclaration => DefaultsDeclarations.FirstOrDefault(this);
+    public FunctionSymbol DefaultsDeclaration => DefaultsDeclarations.FirstOrDefault(this);
 
-    /// <summary>
-    /// Gets every method of the program that gives this one default values, itself included. More than one is an error.
-    /// </summary>
-    public IEnumerable<MethodSymbol> DefaultsDeclarations
+    /// <inheritdoc/>
+    public override IEnumerable<FunctionSymbol> DefaultsDeclarations
     {
         get
         {
-            if (Overridden is MethodSymbol overridden)
+            if (Overridden is { } overridden)
                 return overridden.DefaultsDeclarations.Union(_defaultsOfImplemented);
 
             return !Implemented.IsEmpty ? _defaultsOfImplemented : HasDefaults ? [this] : [];
@@ -214,7 +214,7 @@ internal sealed class MethodSymbol(
     }
 
     // Those of the implemented methods, which are found once: each of them has those that it overrides itself in its list.
-    private ImmutableArray<MethodSymbol> _defaultsOfImplemented = [];
+    private ImmutableArray<FunctionSymbol> _defaultsOfImplemented = [];
 
     private bool _isMeantToOverridePrivate;
 
@@ -242,17 +242,18 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Makes <paramref name="implemented"/> the interface methods that this one implements, or overrides if it is one of an
-    /// interface, and gives this one their default values.
+    /// interface, and gives this one the default values of <paramref name="defaults"/>, which declare those that it has from
+    /// them.
     /// </summary>
-    public void Implement(ImmutableArray<MethodSymbol> implemented)
+    public void Implement(ImmutableArray<FunctionSymbol> implemented, ImmutableArray<FunctionSymbol> defaults)
     {
         Implemented = implemented;
         // A call names the interface member, and has its default values.
         if (ExplicitName is not null)
             return;
 
-        _defaultsOfImplemented = [.. implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct()];
-        foreach (var method in implemented)
+        _defaultsOfImplemented = defaults;
+        foreach (var method in defaults)
             InheritDefaults(method);
     }
 

@@ -146,6 +146,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets the methods that only the assembly of the type can call, or only the type itself. No program can use them, but one
+    /// of an interface that is abstract needs an implementation.
+    /// </summary>
+    private ImmutableArray<MetadataMethod> InaccessibleMethods
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadMethods(reader, static method => !IsPublic(method) && !IsProtectedAccess(method.Attributes)));
+            return field;
+        }
+    }
+
+    /// <summary>
     /// Gets the constructors that the constructor of a subclass in another assembly can call, in metadata order.
     /// </summary>
     public ImmutableArray<MetadataMethod> ConstructorsForSubclasses =>
@@ -157,16 +171,85 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the abstract members that a class which extends this one must implement: those that the class,
-    /// or one that it derives from, declares and that no class between them overrides.
+    /// or one that it derives from, declares and that no class between them overrides. For an interface they are its own,
+    /// without those of the interfaces that it extends.
     /// </summary>
     public ImmutableArray<AbstractMember> AbstractMembers
     {
         get
         {
             if (field.IsDefault)
-                field = Kind == MetadataTypeKind.AbstractClass ? FindAbstractMembers() : [];
+                field = Kind is MetadataTypeKind.AbstractClass or MetadataTypeKind.Interface ? FindAbstractMembers() : [];
             return field;
         }
+    }
+
+    /// <summary>
+    /// Gets the interfaces that this one, an interface, extends, directly or not. A constructed one is there as its generic
+    /// definition.
+    /// </summary>
+    public ImmutableArray<MetadataTypeSymbol> ExtendedInterfaces => Kind == MetadataTypeKind.Interface ? LookupLevels.Types[1] : [];
+
+    /// <summary>
+    /// Gets the public properties that the type itself declares and that are used on an object, in metadata order, without
+    /// the indexers.
+    /// </summary>
+    public ImmutableArray<MetadataProperty> Properties
+    {
+        get
+        {
+            if (field.IsDefault)
+            {
+                var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
+                    .Where(handle => !HasParameters(reader, handle) && AccessOf(reader, handle) == MethodAttributes.Public)
+                    .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
+                field = [.. names.Select(FindValueMember).OfType<MetadataProperty>().Where(static property => !property.IsStatic)];
+            }
+
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets the methods and accessors of interfaces that the type itself declares explicitly, as C# does in
+    /// <c>string IBase.F() => "";</c>, and that no program can name. A class implements them. An interface that extends the
+    /// other gives them another body, or takes their body away.
+    /// </summary>
+    public ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ExplicitImplementations
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(ReadExplicitImplementations);
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
+    /// interface, itself. It may also leave one with a body to the interface.
+    /// </summary>
+    public bool Implements(MetadataMethod method)
+    {
+        if (!Supertypes.Types.Contains(method.DeclaringType))
+            return false;
+
+        // A public method implements it only for a class that lists the interface and is, or extends, the declaring one.
+        var isListed = false;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            isListed |= declaring.Assembly.Read(declaring.ResolveInterfaces)
+                .Any(listed => listed.Type == method.DeclaringType || listed.Type?.ExtendedInterfaces.Contains(method.DeclaringType) is true);
+            if (declaring.ExplicitImplementations.Any(own => own.Overridden == method)
+                || isListed && declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
+            {
+                return true;
+            }
+        }
+
+        // It must, unless one of its interfaces has a body.
+        return method.IsAbstract && !Supertypes.Types.Any(type
+            => type.Kind == MetadataTypeKind.Interface && type.ExplicitImplementations.Any(own => own.Overridden == method && !own.IsAbstract));
     }
 
     /// <summary>
@@ -561,13 +644,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var members = ImmutableArray.CreateBuilder<AbstractMember>();
         // The signatures that a class further in overrides.
         HashSet<(string Name, int Arity, string Parameters)> overridden = [];
-        foreach (var type in LookupLevels.Types.SelectMany(static level => level))
+        foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(type);
             type.Assembly.Read(reader =>
             {
+                List<MethodDefinitionHandle> remaining = [];
+
+                // One that an interface declares explicitly without a body stands for the member of another interface (see
+                // ExplicitImplementations), which is the one to implement.
+                HashSet<EntityHandle> explicitlyDeclared = type.Kind != MetadataTypeKind.Interface ? []
+                    : [.. reader.GetTypeDefinition(type._handle).GetMethodImplementations().Select(handle => reader.GetMethodImplementation(handle).MethodBody)];
                 foreach (var handle in reader.GetTypeDefinition(type._handle).GetMethods())
                 {
+                    if (explicitlyDeclared.Contains(handle))
+                        continue;
+
                     var method = reader.GetMethodDefinition(handle);
                     if (!method.Attributes.HasFlag(MethodAttributes.Virtual))
                         continue;
@@ -576,7 +668,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
                     var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
                     if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key))
-                        members.Add(new AbstractMember(NameOf(method, name), IsPublic(method) || IsProtectedAccess(method.Attributes)));
+                        remaining.Add(handle);
 
                     // A new method of the signature hides those further out, which the overrides of it leave alone.
                     if (MetadataMethod.OverridesAnother(reader, method))
@@ -585,15 +677,125 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                         overridden.Remove(key);
                 }
 
+                members.AddRange(type.DescribeAbstractMembers(reader, remaining));
                 return true;
             });
         }
 
         return members.DrainToImmutable();
+    }
 
-        // The accessors of a property are named get_Name and set_Name, and those of an event add_Name and remove_Name.
-        static string NameOf(MethodDefinition method, string name)
-            => method.Attributes.HasFlag(MethodAttributes.SpecialName) ? name[(name.IndexOf('_', StringComparison.Ordinal) + 1)..] : name;
+    /// <summary>
+    /// Describes the member that <paramref name="method"/>, one that this type declares, belongs to, as if the method were
+    /// abstract.
+    /// </summary>
+    public AbstractMember DescribeMemberOf(MetadataMethod method) => Assembly.Read(reader => DescribeAbstractMembers(reader, [method.Handle])).Single();
+
+    /// <summary>
+    /// Gets the members that <paramref name="methods"/>, abstract ones that this type declares, belong to: the methods
+    /// themselves, or the properties and events whose accessors they are.
+    /// </summary>
+    private IEnumerable<AbstractMember> DescribeAbstractMembers(MetadataReader reader, List<MethodDefinitionHandle> methods)
+    {
+        if (methods.Count == 0)
+            return [];
+
+        var definition = reader.GetTypeDefinition(_handle);
+        Dictionary<MethodDefinitionHandle, EntityHandle> owners = [];
+        foreach (var handle in definition.GetProperties())
+        {
+            var accessors = reader.GetPropertyDefinition(handle).GetAccessors();
+            AddOwner(accessors.Getter, handle);
+            AddOwner(accessors.Setter, handle);
+        }
+
+        foreach (var handle in definition.GetEvents())
+        {
+            var accessors = reader.GetEventDefinition(handle).GetAccessors();
+            AddOwner(accessors.Adder, handle);
+            AddOwner(accessors.Remover, handle);
+        }
+
+        return [.. methods.GroupBy(method => owners.GetValueOrDefault(method, method)).Select(member => Describe(member.Key, [.. member]))];
+
+        void AddOwner(MethodDefinitionHandle accessor, EntityHandle owner)
+        {
+            if (!accessor.IsNil)
+                owners.TryAdd(accessor, owner);
+        }
+
+        AbstractMember Describe(EntityHandle member, ImmutableArray<MethodDefinitionHandle> abstractMethods)
+        {
+            // C# implements a 'protected' member of an interface with a public one, which Silk does not support.
+            var usable = Kind == MetadataTypeKind.Interface ? Methods : Methods.Concat(ProtectedMethods);
+            ImmutableArray<MetadataMethod> accessible = [.. usable.Where(method => abstractMethods.Contains(method.Handle))];
+            var isStatic = reader.GetMethodDefinition(abstractMethods[0]).Attributes.HasFlag(MethodAttributes.Static);
+            var (name, symbol, obstacle) = member.Kind switch
+            {
+                HandleKind.EventDefinition => (reader.GetString(reader.GetEventDefinition((EventDefinitionHandle)member).Name), null, UndeclarableMember.Event),
+                HandleKind.PropertyDefinition => DescribeProperty((PropertyDefinitionHandle)member),
+                _ => (reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)member).Name),
+                    accessible.FirstOrDefault(),
+                    accessible.FirstOrDefault()?.DeclarationObstacle),
+            };
+            return new AbstractMember(
+                this, name, accessible.Length == abstractMethods.Length, [.. abstractMethods.Select(FindMethod)], symbol, isStatic ? UndeclarableMember.StaticAbstract : obstacle);
+        }
+
+        (string Name, ValueSymbol? Symbol, string? Obstacle) DescribeProperty(PropertyDefinitionHandle handle)
+        {
+            if (HasParameters(reader, handle))
+                return (MetadataIndexer.SilkName, null, UndeclarableMember.Indexer);
+
+            var name = reader.GetString(reader.GetPropertyDefinition(handle).Name);
+            var property = FindValueMember(name) as MetadataProperty;
+            return (name, property, property?.DeclarationObstacle);
+        }
+    }
+
+    private ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ReadExplicitImplementations(MetadataReader reader)
+    {
+        var overridden = ImmutableArray.CreateBuilder<(MetadataMethod Overridden, bool IsAbstract)>();
+        foreach (var handle in reader.GetTypeDefinition(_handle).GetMethodImplementations())
+        {
+            var implementation = reader.GetMethodImplementation(handle);
+            if (implementation.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, implementation.MethodDeclaration) is { } method)
+            {
+                var body = reader.GetMethodDefinition((MethodDefinitionHandle)implementation.MethodBody);
+                overridden.Add((method, body.Attributes.HasFlag(MethodAttributes.Abstract)));
+            }
+        }
+
+        return overridden.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.
+    /// </summary>
+    private MetadataMethod FindMethod(MethodDefinitionHandle handle) => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods).First(method => method.Handle == handle);
+
+    /// <summary>
+    /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row of this type, refers to, whatever its
+    /// visibility is. In a constructed type, whose methods have other parameter types there, it is one with as many parameters.
+    /// </summary>
+    private MetadataMethod? FindDeclaration(MetadataReader reader, EntityHandle declaration)
+    {
+        if (declaration.Kind == HandleKind.MethodDefinition)
+        {
+            var handle = (MethodDefinitionHandle)declaration;
+            return _references.GetSymbol(Assembly, reader.GetMethodDefinition(handle).GetDeclaringType()).FindMethod(handle);
+        }
+
+        var member = reader.GetMemberReference((MemberReferenceHandle)declaration);
+        if (Resolve(reader, member.Parent).Type is not { } type)
+            return null;
+
+        var name = reader.GetString(member.Name);
+        var signature = member.DecodeMethodSignature(IdentityProvider, []);
+        return type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods).FirstOrDefault(method => method.Name == name
+            && method.Arity == signature.GenericParameterCount
+            && method.Parameters.Count == signature.ParameterTypes.Length
+            && (type.Arity > 0 || method.IdentifySignature([]).ParameterTypes.SequenceEqual(signature.ParameterTypes)));
     }
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)

@@ -79,7 +79,8 @@ internal static class InheritanceAttributes
     {
         if (function.Overridden is not { } overridden)
             return false;
-        if (function.HasMoreSpecificReturnType)
+        // Not every language names the accessors of a property like Silk and C# do.
+        if (function.HasMoreSpecificReturnType || function.Name != overridden.Name)
             return true;
 
         for (var type = BaseClassOf(function.EnclosingType); type is not null && type != overridden.EnclosingType; type = BaseClassOf(type))

@@ -1038,7 +1038,7 @@ internal sealed partial class Binder
     /// </summary>
     private static PropertySymbol WithVisibleSetter(PropertySymbol property, UseSite site)
     {
-        for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden)
+        for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden as PropertySymbol)
         {
             if (IsVisible(declared.SetterVisibility, declared.DeclaringType, site))
                 return declared;

@@ -410,7 +410,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             call = StoreReceiver(call, declarations);
         if (!call.IsInParameterOrder && call.ParameterForArgument is { } parameterForArgument)
             call = PassInParameterOrder(call, parameterForArgument, declarations);
-        if (call is { Receiver.Type.IsValueType: true, Function.EnclosingType: InterfaceSymbol })
+        if (call is { Receiver.Type: StructSymbol, Function.ContainingType.IsInterface: true })
             call = StoreArguments(call, declarations);
         if (call.Function.Parameters.Any(static parameter => parameter.IsIn))
             call = StoreReferencedValues(call);

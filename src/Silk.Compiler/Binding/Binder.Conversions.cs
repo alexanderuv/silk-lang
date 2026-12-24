@@ -125,7 +125,8 @@ internal sealed partial class Binder
         => type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
             && (supertype.IsInterface
                 || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false }
-                || SelfAndSupertypesOf(declared).Any(inheriting
+                // It has 'Any' in any case.
+                || supertype != TypeSymbol.Any && SelfAndSupertypesOf(declared).Any(inheriting
                     => _rejectedSupertypes.GetValueOrDefault(inheriting)?.Exists(rejected => _core.IsSubtype(rejected, supertype)) is true));
 
     /// <summary>

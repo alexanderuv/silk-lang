@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Binding;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -32,4 +33,12 @@ internal readonly record struct EmittedParameter(
     /// </summary>
     public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, BoundCallable declaration)
         => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(parameter.Name, parameter.Type, declaration.DefaultConstants[i]))];
+
+    /// <summary>
+    /// Gets the parameters of <paramref name="callable"/>, which overrides or implements <paramref name="declaration"/>, a
+    /// .NET method, with the constants of that. A default without a constant, such as that of a <c>Decimal</c>, is left out.
+    /// </summary>
+    public static ImmutableArray<EmittedParameter> Of(BoundCallable callable, MetadataMethod declaration)
+        => [.. callable.Parameters.Select((parameter, i) => new EmittedParameter(
+            parameter.Name, parameter.Type, declaration.Parameters[i] is { HasDefault: true } optional ? declaration.ReadDefault(optional).Constant : null))];
 }

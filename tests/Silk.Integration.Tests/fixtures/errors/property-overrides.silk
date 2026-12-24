@@ -48,7 +48,7 @@ open class Base {
 class Closed { open let Inner: Int = 1 }
 
 class Failure : System.Exception("failure") {
-    override var Message: String get() = "no message"
+    override var Message: Int get() = 1
 }
 
 func Main() {

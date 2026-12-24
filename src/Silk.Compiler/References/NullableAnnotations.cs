@@ -53,6 +53,25 @@ internal static class NullableAnnotations
     }
 
     /// <summary>
+    /// Gets whether the parameter <paramref name="ordinal"/> of <paramref name="method"/>, one of a reference type, says that
+    /// null may be passed for it.
+    /// </summary>
+    public static bool AcceptsNull(MetadataReader reader, MethodDefinitionHandle method, int ordinal)
+    {
+        var definition = reader.GetMethodDefinition(method);
+        byte? annotation = null;
+        if (FindParameter(reader, definition, ordinal + 1) is { } parameter)
+        {
+            var attributes = parameter.GetCustomAttributes();
+            if (MetadataAttributes.Has(reader, attributes, CodeAnalysis, "AllowNullAttribute"))
+                return true;
+            annotation = OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
+        }
+
+        return (annotation ?? FindContext(reader, definition)) == Nullable;
+    }
+
+    /// <summary>
     /// Gets what <paramref name="field"/>, which is of a reference type, says about null.
     /// </summary>
     public static ValueNullability OfField(MetadataReader reader, FieldDefinition field)

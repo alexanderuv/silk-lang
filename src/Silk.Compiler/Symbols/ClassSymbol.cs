@@ -68,7 +68,7 @@ internal sealed class ClassSymbol(
     {
         get
         {
-            if (ListedInterfaces.Any(static listed => listed.HasUnknownSupertypes))
+            if (ListedInterfaces.Any(static listed => listed is DeclaredTypeSymbol { HasUnknownSupertypes: true }))
                 return true;
 
             for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
@@ -89,7 +89,7 @@ internal sealed class ClassSymbol(
     /// <param name="specifier">The <see cref="BaseSpecifier"/>.</param>
     /// <param name="interfaces">The <see cref="DeclaredTypeSymbol.Interfaces"/>.</param>
     /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
-    public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
+    public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<NamedTypeSymbol> interfaces, bool listsUnknownTypes)
     {
         DefineInterfaces(interfaces, listsUnknownTypes);
         BaseType = baseType;
@@ -97,7 +97,7 @@ internal sealed class ClassSymbol(
     }
 
     /// <inheritdoc/>
-    protected override IEnumerable<InterfaceSymbol> ListedInterfaces
+    protected override IEnumerable<NamedTypeSymbol> ListedInterfaces
     {
         get
         {
@@ -114,12 +114,13 @@ internal sealed class ClassSymbol(
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
     /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>.
     /// </remarks>
-    public override IEnumerable<InterfaceSymbol> ReimplementedInterfaces
+    public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
-            .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented).Select(static member => member.DeclaringType)
-                .Concat(AllProperties.SelectMany(static property => property.Implemented).Select(static member => member.DeclaringType))
-                .Concat(Bridges.Select(static bridge => bridge.Member.EnclosingType))
-                .OfType<InterfaceSymbol>())
+            .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
+                .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
+                .Concat(Bridges.Select(static bridge => bridge.Member))
+                .Select(static member => member.ContainingType)
+                .OfType<NamedTypeSymbol>())
             .Distinct();
 
     /// <summary>

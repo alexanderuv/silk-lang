@@ -369,7 +369,7 @@ public sealed class BinderOverrideTests
     [InlineData("Y", "private func F() { }", "SILK2129 2:14: 'F' would hide the inherited property 'Y.F'\n6:20: 'Y.F' is declared here")]
     [InlineData("Missing", "private override func F() { }", "SILK2014 1:16: The type 'Missing' could not be found")]
     [InlineData("System.IO.StringWriter", "private func Flush() { }", "SILK2122 2:14: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'")]
-    [InlineData("System.IO.StringWriter", "private override func Flush() { }", "SILK2015 2:23: Overriding a method of a .NET class is not yet supported by the compiler")]
+    [InlineData("System.IO.StringWriter", "private override func Flush() { }", "SILK2163 2:1: 'Flush' must be 'public' like 'TextWriter.Flush'")]
     public void PrivateMethodThatDoesNotFitItsBaseClass_IsLinkedToNoOverride(string baseClass, string method, string error)
     {
         var name = method.Contains("Flush", StringComparison.Ordinal) ? "Flush" : "F";
@@ -455,10 +455,10 @@ public sealed class BinderOverrideTests
     }
 
     /// <summary>
-    /// The methods of a .NET base class other than those of <c>Any</c> cannot be overridden yet.
+    /// The methods of a .NET base class are overridden like those of a class of the program.
     /// </summary>
     [Theory]
-    [InlineData("System.IO.StringWriter", "override func Flush() { }", "SILK2015 2:15: Overriding a method of a .NET class is not yet supported by the compiler")]
+    [InlineData("System.IO.StringWriter", "override func Flush(): Int = 1", "SILK2126 2:24: 'Flush' returns 'Int', but 'TextWriter.Flush' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("System.IO.StringWriter", "func Flush() { }", "SILK2122 2:6: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'")]
     [InlineData("System.IO.StringWriter", "override func Dispose() { }", "SILK2196 2:15: Cannot override 'TextWriter.Dispose' because it is not virtual in .NET")]
     [InlineData("System.IO.StringWriter", "override func Encoding(): Int = 1", "SILK2129 2:15: 'Encoding' would hide the inherited property 'StringWriter.Encoding'")]

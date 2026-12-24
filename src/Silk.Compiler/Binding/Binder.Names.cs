@@ -184,7 +184,7 @@ internal sealed partial class Binder
         levels.Add(ofAny);
         return levels;
 
-        // Of the .NET methods, a class overrides only those of 'Any', which a .NET base class may have overridden too.
+        // The .NET classes between the one that first declares a method and the closest may override it too.
         FunctionSymbol OverrideOf(FunctionSymbol method)
             => method is MetadataMethod ? overrides.FirstOrDefault(pair => pair.Key is MetadataMethod && HaveSameSignature(pair.Key, method)).Value ?? method : method;
     }
@@ -327,7 +327,7 @@ internal sealed partial class Binder
 
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
-        var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user
+        var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
             && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null);
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
