@@ -1921,6 +1921,17 @@ internal static class DiagnosticDescriptors
             title: "Member of 'Any' on 'super' outside a class",
             messageFormat: "In {0}, 'super' reaches only the defaults of interfaces, and '{1}' is a member of 'Any'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A default value of an interface method that a call on a struct uses, and that may change the copy of the struct that
+        /// it is computed on, which loses the change (rule 4.4.1.2). Arguments: the parameter, the struct, and its <c>mutating</c>
+        /// member.
+        /// </summary>
+        public static readonly DiagnosticDescriptor DefaultValueChangesCopy = new(
+            id: "SILK2290",
+            title: "Default value may change a copy of a struct",
+            messageFormat: "The default value of '{0}' may change a copy of '{1}', because '{1}.{2}' is 'mutating'; pass an argument for it",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

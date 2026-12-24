@@ -189,8 +189,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, does not lose a change if it is a default
     /// interface member and <paramref name="receiver"/> is a struct, or reports that it may (rule 4.4.1.2): it runs on a copy
-    /// of the struct, and can call a <c>mutating</c> member with which the struct implements one of the same interface or
-    /// of one that this extends.
+    /// of the struct, and can call a <c>mutating</c> member of it (see <see cref="FindChangeFrom"/>).
     /// </summary>
     /// <param name="member">The method or property.</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
@@ -200,20 +199,13 @@ internal sealed partial class Binder
         if (receiver?.Type is not StructSymbol type || DeclaringTypeOfMember(member) is not InterfaceSymbol named)
             return true;
 
-        // The default that a call through the interface runs can be in an interface that the code cannot see. There is none if
-        // the member is abstract, so that the struct has to implement it. On 'super' the member itself runs, because a struct
-        // sees every interface that it lists.
-        var ofInterface = WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
-            .Find(static candidate => !IsAbstract(candidate));
-        if ((receiver is BoundSelfExpression { SuperType: not null } ? member : ofInterface) is not { } running)
+        // On 'super' the member itself runs, because a struct sees every interface that it lists.
+        var ofInterface = FindRunningDefault(type, member);
+        if ((receiver is BoundSelfExpression { SuperType: not null } ? member : ofInterface) is not { } running
+            || FindChangeFrom(type, (InterfaceSymbol)OwnerOf(running)) is not { } mutating)
+        {
             return true;
-
-        var ofRunning = (InterfaceSymbol)OwnerOf(running);
-        var mutating = type.Methods.Where(method => method.IsMutating && method.Implemented.Any(MayBeCalled))
-            .Concat<ValueSymbol>(type.Properties.Where(property => property.HasMutatingSetter && property.Implemented.Any(implemented => implemented.HasSetter && MayBeCalled(implemented))))
-            .MinBy(static changing => DeclaredAtOf(changing)?.Start);
-        if (mutating is null)
-            return true;
+        }
 
         // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
         var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
@@ -228,8 +220,48 @@ internal sealed partial class Binder
             mutating.Name,
             isSameThroughInterface ? $"; call it on '(... as {names.Of(named)})'" : "");
         return false;
+    }
 
-        bool MayBeCalled(ValueSymbol implemented) => ofRunning.IsOrImplements((InterfaceSymbol)OwnerOf(implemented));
+    /// <summary>
+    /// Finds the default that a call of <paramref name="member"/>, one of an interface, through that interface runs on
+    /// <paramref name="type"/> if the struct does not implement the member itself. It can be in an interface that the code
+    /// cannot see.
+    /// </summary>
+    /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
+    private static ValueSymbol? FindRunningDefault(StructSymbol type, ValueSymbol member)
+        => WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
+            .Find(static candidate => !IsAbstract(candidate));
+
+    /// <summary>
+    /// Finds the first member of <paramref name="type"/> that changes the struct and that a default in
+    /// <paramref name="start"/> may call (rule 4.4.1.2): a <c>mutating</c> implementation of a member of that interface, of one
+    /// that it extends, or of one with a default that overrides a member of these and runs on the struct.
+    /// </summary>
+    /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
+    private ValueSymbol? FindChangeFrom(StructSymbol type, InterfaceSymbol start)
+    {
+        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type)];
+        if (changing.Count == 0)
+            return null;
+
+        HashSet<InterfaceSymbol> reached = [];
+        Stack<InterfaceSymbol> pending = new([start]);
+        while (pending.TryPop(out var next))
+        {
+            if (!reached.Add(next))
+                continue;
+
+            foreach (var extended in next.AllInterfaces)
+                pending.Push(extended);
+            foreach (var member in PublicMembersOf(next))
+            {
+                if (FindRunningDefault(type, member) is { } running && running != member && !HasMemberLike(type, member))
+                    pending.Push((InterfaceSymbol)OwnerOf(running));
+            }
+        }
+
+        return changing.Find(member => ImplementedBy(member)
+            .Any(implemented => implemented is not PropertySymbol { HasSetter: false } && reached.Contains((InterfaceSymbol)OwnerOf(implemented))));
     }
 
     /// <summary>

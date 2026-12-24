@@ -26,3 +26,32 @@ func Main() {
     (steps as Counter).N = 1
     let loud: Loud = counter
 }
+
+interface Numbered {
+    func Next(): Int
+    func Show(n: Int = Next())
+    func Reset() { }
+    func Restart() { Reset() }
+}
+interface Rewinding : Numbered {
+    func Rewind()
+    override func Reset() { Rewind() }
+}
+struct Ticket(var N: Int) : Numbered {
+    override mutating func Next(): Int { N += 1; return N }
+    override func Show(n: Int) { Print(n) }
+}
+struct Tape(var N: Int) : Rewinding {
+    override func Next(): Int = N + 1
+    override func Show(n: Int) { Print(n) }
+    override mutating func Rewind() { N = 0 }
+}
+
+func Changes() {
+    var ticket = Ticket(0)
+    ticket.Show()
+    ticket.Show(ticket.Next())
+    var tape = Tape(5)
+    tape.Show()
+    tape.Restart()
+}

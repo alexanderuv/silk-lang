@@ -183,7 +183,35 @@ s.Twice()             // changes that object twice more
 c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2)
 ```
 
-> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. When the struct implements a member of the same interface, or of one it extends, with a `mutating` member, the call is an error, because the default may call that member and the change would be lost. Convert the struct to the interface first and use that value: `let s: Steps = c`.
+> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. The call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member:
+>
+> - the interface of the default, and those that it extends
+> - an interface of the struct with a default that overrides a member of the interfaces in this list and runs for the struct, and those that this interface extends
+>
+> Convert the struct to the interface first and use that value: `let s: Steps = c`.
+>
+> The default values of an interface method (Rule 4.9.3) are also computed on a copy. A call on a struct that omits an argument is an error when the default value does either of these. Pass the argument instead:
+>
+> - It uses a member on `self`, written or implied, that is or may reach a `mutating` implementation: the member is one, or it is a default whose call would be an error above.
+> - It uses `self` in any other way than as the receiver of a member (as a value, in a cast, as an argument, in an `if` or in a local), and the struct has a `mutating` implementation of a member of any of its interfaces.
+>
+> A cast inside a default member, inside another function that such a member gives `self` to, or of an object that such a member returns, does not count: a change made to the copy through it, by another interface of the struct, is lost without an error.
+
+```silk
+interface Numbered {
+    func Next(): Int
+    func Show(n: Int = Next(), by: Int = 1)
+}
+
+struct Ticket(var N: Int) : Numbered {
+    override mutating func Next(): Int { N += 1; return N }
+    override func Show(n: Int, by: Int) { Print("$n $by") }
+}
+
+var t = Ticket(0)
+t.Show(t.Next())      // t.N is 1; the default value of 'by' changes nothing
+t.Show()              // ERROR: Next would change a copy of t (Rule 4.4.1.2)
+```
 
 ### Structs Inside Properties and Subscripts
 
