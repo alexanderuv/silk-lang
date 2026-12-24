@@ -2610,6 +2610,217 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("(")]
+    [InlineData("[")]
+    [InlineData("?[")]
+    [InlineData(".")]
+    [InlineData("?.")]
+    [InlineData("( .", "(")]
+    [InlineData("[ (", "[")]
+    [InlineData("5 (", "5")]
+    public void DeclarationAfterAStrayOpenBracketOrDot_IsKept(string stray, string? first = null)
+    {
+        foreach (var declaration in new[] { "let X: Int = (1)", "private var X: Int", "func X(a: Int) { }", "class X(let Y: Int) { }" })
+        {
+            var topLevel = ParseWithOneError($"{stray} {declaration}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{first ?? stray}'", stray);
+            var member = ParseWithOneError($"class C {{\n{stray} {declaration}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", stray);
+
+            foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+            {
+                Assert.Collection(nodes,
+                    error => Assert.IsType<ErrorNode>(error),
+                    kept => Assert.IsNotType<ErrorNode>(kept),
+                    next => Assert.IsType<FunctionDeclaration>(next));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("(var X: Int = 0)")]
+    [InlineData("[private var X: Int = 0]")]
+    [InlineData("(let X: Int,\nlet Y: Int) { }")]
+    [InlineData("(func X() {\n})")]
+    [InlineData(".init(1)")]
+    [InlineData(". private init(a: Int) { }")]
+    [InlineData(".let { it }")]
+    public void KeywordInBracketsThatCloseOrUsedAsAMember_StartsNoDeclaration(string text)
+    {
+        var unit = ParseWithOneError($"class C {{\n{text}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.IsType<ErrorNode>(error),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("foo\n(")]
+    [InlineData("foo\n.")]
+    [InlineData("foo\n[ .")]
+    [InlineData("foo(1)\n(")]
+    [InlineData("[A,\n")]
+    public void DeclarationAfterAStrayTokenOnTheLineAfterBrokenText_IsKept(string text)
+    {
+        var unit = ParseWithOneError($"class C {{\n{text} let X: Int = (1)\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text.TrimEnd());
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.IsType<ErrorNode>(error),
+            kept => Assert.IsType<PropertyDeclaration>(kept),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData(".")]
+    public void MemberAfterAStrayTokenOnTheLineOfAnother_IsKept(string stray)
+    {
+        var unit = ParseWithOneError(
+            $"class C {{\nfunc F() {{ }} {stray} let X: Int = 1\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", stray, "class C {\nfunc F() { } ".Length);
+
+        Assert.Equal(
+            [typeof(FunctionDeclaration), typeof(ErrorNode), typeof(PropertyDeclaration), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Select(static member => member.GetType()));
+    }
+
+    [Theory]
+    [InlineData(".init")]
+    [InlineData(".class.name")]
+    [InlineData(".let")]
+    [InlineData(".let<Int>({ it })")]
+    [InlineData(".init + 1")]
+    [InlineData(".init to 5")]
+    [InlineData(".subscript And b")]
+    [InlineData(".var = 5")]
+    public void KeywordAsAMemberNameOnTheLineAfterBrokenText_StartsNoDeclaration(string line)
+    {
+        foreach (var broken in new[] { "func F(): Int = foo(1 2)", "func F(): Int = foo(1 2) { 1 }" })
+        {
+            var unit = ParseWithOneError($"class C {{\n{broken}\n{line}\nfunc G() {{ }}\n}}", "SILK1001", "Expected ')', got '2'", "2");
+
+            Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+                error => Assert.IsType<ErrorNode>(error),
+                next => Assert.IsType<FunctionDeclaration>(next));
+        }
+    }
+
+    [Theory]
+    [InlineData("class T", "[", "let A: Int, let B: Int) { }")]
+    [InlineData("class T", "[", "var A: Int) {\nfunc F(): Int = A\n}")]
+    [InlineData("class T $\n", "", "( let A: Int\n, let B: Int\n) { }")]
+    [InlineData("class T $\n", "", "( let A: Int,\nlet B: Int\n) { }")]
+    [InlineData("class T $\n", "", "(\nlet A: Int\nlet B: Int\n) { }")]
+    public void ParametersAfterABrokenHeader_StartNoDeclaration(string header, string at, string rest)
+    {
+        foreach (var (before, after) in new[] { ("", ""), ("class C {\n", "\n}") })
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(
+                SourceText.From($"{before}{header}{at}{rest}\nfunc G() {{ }}{after}")));
+
+            var unit = parser.Parse();
+
+            // The lexer reports the '$' itself.
+            Assert.Equal(before.Length + header.Length - (at.Length == 0 ? 2 : 0), Assert.Single(parser.Diagnostics).Span.Start);
+            var nodes = before.Length == 0 ? unit.Declarations : Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+            Assert.IsType<FunctionDeclaration>(nodes[^1]);
+            Assert.All(nodes.SkipLast(1), static node => Assert.IsType<ErrorNode>(node));
+        }
+    }
+
+    /// <summary>
+    /// The <c>}</c> of a statement without its <c>{</c> is counted once, although it is read twice: also while
+    /// the parser looks for the end of the bracket.
+    /// </summary>
+    [Theory]
+    [InlineData("( ")]
+    [InlineData("(\n")]
+    [InlineData("[ ")]
+    [InlineData(". ")]
+    [InlineData("@ ")]
+    public void MissingOpenBraceInAMemberAfterAStrayToken_LeavesTheMemberOpen(string stray)
+    {
+        const string body = "() {\n        if a Print(1) }\n        let b = 1\n    }\n";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(
+            SourceText.From($"class C {{\n    {stray}func F{body}    {stray}func G{body}    func H() {{ }}\n}}\nfunc Main() {{ }}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(4, parser.Diagnostics.Count());
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(FunctionDeclaration), typeof(ErrorNode), typeof(FunctionDeclaration), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(unit.Declarations[0]).Members.Select(static member => member.GetType()));
+    }
+
+    /// <summary>
+    /// A bracket alone on its line may start a list of parameters without a <c>,</c>, so any closer closes it.
+    /// </summary>
+    [Fact]
+    public void StrayOpenBracketOnALineOfItsOwn_IsClosedInALaterMember()
+    {
+        var unit = ParseWithOneError(
+            "class C {\n(\nvar X: Int = 0\nfunc F() { }\nfunc G() { } )\nfunc H() { }\n}", "SILK1014", "Expected member declaration",
+            "(\nvar X: Int = 0\nfunc F() { }\nfunc G() { } )");
+
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Select(static member => member.GetType()));
+    }
+
+    [Theory]
+    [InlineData("( let X: Int = 1; ( func F() { }")]
+    [InlineData("( let X: Int = 1; func F() { }")]
+    [InlineData("( let X: Int = 1; . func F() { }")]
+    public void StrayOpenBracketBeforeAMember_EndsAtTheNextOneOnItsLine(string members)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"class C {{ {members} }}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [typeof(PropertyDeclaration), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members
+                .Where(static member => member is not ErrorNode).Select(static member => member.GetType()));
+        Assert.Equal(members.Count(static c => c is '(' or '.') - 1, parser.Diagnostics.Count());
+    }
+
+    [Fact]
+    public void StrayOpenBracketBeforeAMember_IsNotClosedInALaterOne()
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(
+            SourceText.From("class C {\n( var X: Int = 0\nfunc F() { }\nfunc G() { } )\n}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(2, parser.Diagnostics.Count());
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(PropertyDeclaration), typeof(FunctionDeclaration), typeof(FunctionDeclaration), typeof(ErrorNode)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Select(static member => member.GetType()));
+    }
+
+    [Theory]
+    [InlineData("( var X: Int = 0\n")]
+    [InlineData(". var X: Int = 0\n")]
+    [InlineData("( var X: Int = 0; ")]
+    [InlineData("( let X: Int ; ; ")]
+    [InlineData("( func F() { } ")]
+    [InlineData("( var X: Int = f(; ")]
+    [InlineData(". var X: Int = f(; ")]
+    [InlineData("( init(; ")]
+    [InlineData(". func F(\n")]
+    [InlineData(". func F(a: Int { }\n")]
+    [InlineData("( . ")]
+    [InlineData("( .let { } ")]
+    public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)
+    {
+        // Looking for the end of the brackets up to the end of the body from each one takes minutes.
+        var source = $"class C {{\n{string.Concat(Enumerable.Repeat(text, 100_000))}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Parse(source);
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData("func X() a.", "a.")]
     [InlineData("func X() a?.", "a?.")]
     public void DeclarationOnTheLineAfterADot_IsKept(string incomplete, string text)
