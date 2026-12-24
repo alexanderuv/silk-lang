@@ -93,6 +93,11 @@ internal sealed partial class Parser
     private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
 
     /// <summary>
+    /// How far <see cref="IsAtBody"/> has read the abandoned statement that it last looked at.
+    /// </summary>
+    private BodyScan? _bodyScan;
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -767,7 +772,8 @@ internal sealed partial class Parser
     /// <paramref name="start"/>, on its line, as one error statement with one diagnostic over the skipped
     /// tokens. When they start no declaration and may be the rest of the one before them
     /// (<see cref="MayContinue"/>), or are the broken value of a <c>return</c>
-    /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too.
+    /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too. A body on the
+    /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
     /// </summary>
     private void SkipAfterStatement(ImmutableArray<Statement>.Builder statements, int start)
     {
@@ -775,13 +781,17 @@ internal sealed partial class Parser
         SkipAbandoned(textStart, RecoveryScope.Statement);
         var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
-        if (textStart == _bareReturnEnd
-            || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind)))
-            statements.RemoveAt(statements.Count - 1);
-        else
-            start = textStart;
+        var isRest = textStart == _bareReturnEnd
+            || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
-        statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null));
+        // An error statement that ends on its line is a type that the declaration in the text abandoned.
+        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression })
+            SkipAbandoned(start, RecoveryScope.Statement);
+        if (isRest)
+            statements.RemoveAt(statements.Count - 1);
+
+        var errorStart = isRest ? start : textStart;
+        statements.Add(new ExpressionStatement(new ErrorExpression(SpanFrom(errorStart), message, TokensFrom(errorStart)), null));
     }
 
     /// <summary>
@@ -1031,8 +1041,8 @@ internal sealed partial class Parser
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
     /// statement and no declaration, not even one without its keyword, so the next statement does
-    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A type keeps its
-    /// body (<see cref="IsAtBodyOfType"/>). A declaration or member ends where the next one starts, which
+    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A function or type keeps its
+    /// body (<see cref="IsAtBody"/>). A declaration or member ends where the next one starts, which
     /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>object</c>
     /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
     /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>).
@@ -1040,7 +1050,7 @@ internal sealed partial class Parser
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
-            || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBodyOfType(start)
+            || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBody(start)
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression()
                     || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
         RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
@@ -1048,26 +1058,61 @@ internal sealed partial class Parser
     };
 
     /// <summary>
-    /// Whether the current token, at the start of a line, is the <c>{</c> of the type that the abandoned
-    /// statement started at token <paramref name="start"/> declares: no other braces came before it, except those
-    /// of a default value, which are in brackets or have a <c>,</c> or the <c>)</c> of the parameters after them.
+    /// Whether the current token, at the start of a line, is the <c>{</c> of the function or type that the
+    /// abandoned statement started at token <paramref name="start"/> declares: no other braces came before it,
+    /// and no value after the <c>=</c> or <c>=></c> of a function, except those of a default value, which are in
+    /// brackets or have a <c>,</c> or the <c>)</c> of the parameters after them. Every <c>{</c> that starts a line
+    /// asks this, so the statement is read on from the last one (<see cref="_bodyScan"/>).
     /// </summary>
-    private bool IsAtBodyOfType(int start)
+    private bool IsAtBody(int start)
     {
-        if (!Check(TokenKind.OpenBrace) || AbandonedDeclaration.From(TokensFrom(start)) is not { IsType: true })
+        if (!Check(TokenKind.OpenBrace))
             return false;
 
-        var awaited = new AwaitedClosers();
-        var hasBody = false;
-        for (var i = start; i < _position; i++)
+        if (_bodyScan is not { } scan || scan.Start != start || scan.Position > _position)
+            _bodyScan = scan = new BodyScan(start, AbandonedDeclaration.From(TokensFrom(start)));
+        if (!scan.IsFunction && !scan.IsType)
+            return false;
+
+        for (; scan.Position < _position; scan.Position++)
         {
-            var kind = _tokens[i].Kind;
-            if (awaited.Count == 0)
-                hasBody = kind == TokenKind.OpenBrace || (hasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
-            awaited.Track(kind);
+            var kind = _tokens[scan.Position].Kind;
+            if (scan.Awaited.Count == 0)
+            {
+                scan.HasBody = kind == TokenKind.OpenBrace
+                    || (scan.IsFunction && kind == TokenKind.Equals && HasValueAfter(scan.Position))
+                    || (scan.HasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
+            }
+
+            scan.Awaited.Track(kind);
         }
 
-        return !hasBody;
+        return !scan.HasBody;
+
+        bool HasValueAfter(int equals)
+        {
+            var value = _tokens[equals + 1].Kind == TokenKind.GreaterThan ? equals + 2 : equals + 1;
+            return value < _position;
+        }
+    }
+
+    /// <summary>
+    /// What <see cref="IsAtBody"/> knows of the abandoned statement started at token <paramref name="start"/>,
+    /// which starts <paramref name="declaration"/>, from its tokens before <see cref="Position"/>.
+    /// </summary>
+    private sealed class BodyScan(int start, AbandonedDeclaration? declaration)
+    {
+        public int Start { get; } = start;
+
+        public bool IsFunction { get; } = declaration is { Keyword: TokenKind.FuncKeyword };
+
+        public bool IsType { get; } = declaration is { IsType: true };
+
+        public int Position { get; set; } = start;
+
+        public bool HasBody { get; set; }
+
+        public AwaitedClosers Awaited { get; } = new();
     }
 
     /// <summary>

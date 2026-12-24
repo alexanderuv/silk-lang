@@ -697,6 +697,15 @@ public sealed class BinderErrorSyntaxTests
         => AssertSyntaxErrors(1, "func Main() {\nclass L private constructor(let X: Int)\nlet l = L(1)\nPrint(l.X)\n}");
 
     [Theory]
+    [InlineData("func X(Int n)\n{\nPrint(Missing)\n}", "X()")]
+    [InlineData("func X() foo\n{\nPrint(Missing)\n}", "X()")]
+    [InlineData("class X N: Int)\n{\nfunc F(): Int = N\n}", "Print(X(1).F())")]
+    [InlineData("struct X N: Int)\n{\nfunc F(): Int = N\n}", "Print(X(1).F())")]
+    [InlineData("class X let N: Int\n{\nfunc F(): Int = N\n}", "Print(X(1).F())")]
+    public void BodyOnTheLineAfterABrokenLocalHeader_AddsNoDiagnostic(string declaration, string use)
+        => AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\n{use}\n}}");
+
+    [Theory]
     [InlineData("private X")]
     [InlineData("private X\n: Int = 1")]
     [InlineData("X: Int = 1")]

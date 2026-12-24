@@ -720,7 +720,28 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A(let N Int = F({ 1 }))\n{\n    init { }\n}")]
     [InlineData("class A let N: () -> Int = { 1 })\n{\n    init { }\n}")]
     [InlineData("class A let N: Int = if a { 1 } else { 2 }, let M: Int)\n{\n    init { }\n}")]
-    public void BodyOnTheLineAfterABrokenTypeHeaderInABlock_BelongsToTheType(string declaration)
+    [InlineData("class A N: Int)\n{\n    func F() { }\n}")]
+    [InlineData("struct A N: Int)\n{\n    func F() { }\n}")]
+    [InlineData("class A foo\n{\n    func F() { }\n}")]
+    [InlineData("func X(Int n)\n{\n    G()\n}")]
+    [InlineData("private func X<T>(Int n): Int where T : A\n{\n    return 1\n}")]
+    [InlineData("private X(Int n)\n{\n    G()\n}")]
+    [InlineData("func X(\n    Int n,\n    Int m = 1\n)\n{\n    G()\n}")]
+    [InlineData("func X(f: () -> Unit = { }, Int n)\n{\n    G()\n}")]
+    [InlineData("func X n: Int = 1, m: Int)\n{\n    G()\n}")]
+    [InlineData("func X(Int n) // Not yet its body.\n\n{\n    G()\n}")]
+    [InlineData("func X(Int n)\n{\n    let let\n}")]
+    [InlineData("func X(Int n) =\n{\n    G()\n}")]
+    [InlineData("func X(Int n) =>\n{\n    G()\n}")]
+    [InlineData("func X(n: Int): Int =>\n{\n    G()\n}")]
+    [InlineData("class A(let N Int), f: () -> Int =\n{ 1 })\n{\n    init { }\n}")]
+    [InlineData("class A N: () -> Int =\n{ 1 })\n{\n    init { }\n}")]
+    [InlineData("func X f: () -> Int =\n{ 1 })\n{\n    G()\n}")]
+    [InlineData("func X f: () -> Int =\n{ 1 }, Int n)\n{\n    G()\n}")]
+    [InlineData("func X\n{\n    G()\n}")]
+    [InlineData("func\n{\n    G()\n}")]
+    [InlineData("func X() foo\n{\n    G()\n}")]
+    public void BodyOnTheLineAfterABrokenHeaderInABlock_BelongsToTheDeclaration(string declaration)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{declaration}\nG()\n}}")));
         var statements = BodyOf(Assert.Single(parser.Parse().Declarations)).Statements;
@@ -730,14 +751,46 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(declaration.Length, statements[0].Span.Length);
     }
 
-    [Fact]
-    public void BlockAfterABrokenTypeWithABodyInABlock_IsAStatementOfItsOwn()
+    /// <summary>
+    /// The declaration after the header is an error statement of its own, and the body belongs to it.
+    /// </summary>
+    [Theory]
+    [InlineData("class A ", "let N: Int")]
+    [InlineData("class A ", "let N: Int = 1")]
+    [InlineData("struct A ", "private Int N = 1")]
+    [InlineData("class A ", "func F()")]
+    [InlineData("let a = 1 ", "func X(Int n)")]
+    [InlineData("let a = 1 ", "class A N: Int)")]
+    public void BodyOnTheLineAfterTwoDeclarationsInABlock_BelongsToTheSecond(string first, string second)
     {
-        const string type = "class A(let N Int) { } x";
-        var statements = BodyOf(Assert.Single(Parse($"func F() {{\n{type}\n{{ G() }}\n}}").Declarations)).Statements;
+        var source = $"func F() {{\n{first}{second}\n{{\n    G()\n}}\nG()\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        var statements = BodyOf(Assert.Single(parser.Parse().Declarations)).Statements;
 
-        Assert.Equal(2, statements.Length);
-        Assert.Equal(type.Length, statements[0].Span.Length);
+        Assert.Single(parser.Diagnostics);
+        Assert.Equal(3, statements.Length);
+        AssertAbandoned(statements[1], source, $"{second}\n{{\n    G()\n}}");
+    }
+
+    [Theory]
+    [InlineData("class A(let N Int) { } x")]
+    [InlineData("class A N: Int) { }")]
+    [InlineData("class A { } N: Int)")]
+    [InlineData("func X(Int n) { G() }")]
+    [InlineData("func X(Int n)\n{\n    G()\n}")]
+    [InlineData("func X(Int n) = 1")]
+    [InlineData("func X(Int n) => 1")]
+    [InlineData("func X(): Int = 1 foo")]
+    [InlineData("func X(Int n);")]
+    [InlineData("func X(Int n)\nlet a = 1")]
+    public void BlockFurtherDownFromABrokenHeaderInABlock_IsAStatementOfItsOwn(string before)
+    {
+        const string block = "{ G() }";
+        var source = $"func F() {{\n{before}\n{block}\n}}";
+        var last = BodyOf(Assert.Single(Parse(source).Declarations)).Statements[^1];
+
+        Assert.IsType<LambdaExpression>(Assert.IsType<ExpressionStatement>(last).Expression);
+        Assert.Equal(source.LastIndexOf(block, StringComparison.Ordinal), last.Span.Start);
     }
 
     /// <summary>
@@ -2063,6 +2116,22 @@ public sealed class ParserErrorRecoveryTests
         }
 
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("func X(Int N)")]
+    [InlineData("class X(Int N)")]
+    public void ManyBracesAfterABrokenHeaderInABlock_TakeLinearTime(string header)
+    {
+        // Reading the statement from its start again at each '{' takes minutes.
+        var source = $"func Main() {{\n{header}\n{string.Concat(Enumerable.Repeat("{ },\n", 40_000))}}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+        Assert.Single(parser.Diagnostics);
     }
 
     [Theory]
