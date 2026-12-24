@@ -512,7 +512,8 @@ internal sealed partial class Parser
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, is a
     /// keyword of a statement or an expression that has braces after it, and not a keyword used as a name. It is
     /// a name when it is written against a <c>.</c>, where a declaration's name is due (<see cref="IsNameInHeader"/>),
-    /// and before a token that cannot follow the keyword, as in <c>Foo&lt;if></c>. An <c>object</c> counts only
+    /// and before a token that cannot follow the keyword, as in <c>Foo&lt;if></c>, or a <c>.</c> written against
+    /// it, as in <c>if.Foo</c>. An <c>object</c> counts only
     /// as a value, because it can be a parameter's name too.
     /// </summary>
     private bool HasBracesAfter(int offset)
@@ -525,6 +526,7 @@ internal sealed partial class Parser
                 or TokenKind.CatchKeyword or TokenKind.FinallyKeyword || IsLoopKeyword(kind))
             && (IsIdentifier(next) || IsExpressionStart(next) || next is TokenKind.LetKeyword or TokenKind.VarKeyword)
             && !(previous is (TokenKind.Dot or TokenKind.QuestionDot) && IsAttachedToPrevious(offset))
+            && !(next == TokenKind.Dot && IsAttachedToPrevious(offset + 1))
             && !(IsDeclarationKeyword(previous) && !IsAtStartOfLine(offset) && IsNameInHeader(previous, offset));
     }
 
@@ -532,7 +534,7 @@ internal sealed partial class Parser
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
     /// line that is more likely a statement than more of the header: it starts an expression, after a token
     /// that a header can end with, or after a <c>.</c>, if it is no name (rule 5.5.8). These continue the
-    /// header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
+    /// header: a <c>(</c>, a <c>.</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
     /// <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a type, and a parameter, which is a name
     /// with a <c>:</c> after it or, <paramref name="inBrackets"/>, with another name.
     /// </summary>
@@ -546,7 +548,7 @@ internal sealed partial class Parser
                     && next is not (TokenKind.Colon or TokenKind.OpenBrace or TokenKind.Question or TokenKind.Comma or TokenKind.GreaterThan)
                     && !(inBrackets && IsIdentifier(next))
                 : IsExpressionStart(kind)
-                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus));
+                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus or TokenKind.Dot));
     }
 
     /// <summary>

@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Asymmetric continuation: an operator at the END of a line continues the
 /// expression onto the next line; an operator at the START of a line does not.
 /// Newlines inside '(' or '[' are suppressed. A line that starts with '.', '?.', '??' or
-/// a lone '?' continues the expression, since no statement starts with any of them.
+/// a lone '?' continues the expression. <see cref="ParserImplicitMemberTests"/> has the exception, in a <c>when</c>.
 /// </summary>
 public sealed class ParserTerminatorTests
 {

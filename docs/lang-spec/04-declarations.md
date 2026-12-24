@@ -945,7 +945,7 @@ Log("x", 1)      // "one": both fit equally well, and this one has no vararg
 Log("x", 1, 2)   // "many"
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, or, for an argument such as `.Monday`, that type must have the member ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default.
 >
 > Specificity is compared parameter by parameter: an exact match beats a conversion, then the parameter type that converts implicitly to the other and not the reverse wins, and then an integer type beats a floating-point type for an argument of an integer type. So `null` prefers `String?` to `Any?`.
 

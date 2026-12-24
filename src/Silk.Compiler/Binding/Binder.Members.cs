@@ -36,7 +36,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reads the member that <paramref name="syntax"/> was found to mean, or reports why it has no value.
     /// </summary>
-    private BoundExpression BindMemberRead(MemberAccessExpression syntax, Meaning meaning, BindingContext context)
+    private BoundExpression BindMemberRead(MemberExpression syntax, Meaning meaning, BindingContext context)
     {
         switch (meaning)
         {
@@ -116,7 +116,7 @@ internal sealed partial class Binder
 
         var position = (value.Syntax is CallExpression call ? call.Callee : value.Syntax) switch
         {
-            MemberAccessExpression member => member.MemberName.Span,
+            MemberExpression member => member.MemberName.Span,
             IndexExpression subscript => subscript.OpenBracket.Span,
             _ => throw new UnreachableException("A .NET member is named after a dot, or has no name between brackets."),
         };
@@ -149,7 +149,7 @@ internal sealed partial class Binder
     /// The member, or <see langword="null"/> after reporting that there is none, that no program
     /// can use it, or that it is static where one of a value is needed, or the other way around.
     /// </returns>
-    private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
+    private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
         if (isStatic && ReportTypeKeyword(syntax) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
@@ -182,7 +182,7 @@ internal sealed partial class Binder
     /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
     /// Nothing is reported for a value that may inherit one of its own from a type that is listed.
     /// </summary>
-    private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
+    private void ReportWrongKind(MemberExpression syntax, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
@@ -207,7 +207,7 @@ internal sealed partial class Binder
     /// constructor (rule 5.5.8), which are not members of the type and not yet supported.
     /// </summary>
     /// <returns>Whether <paramref name="syntax"/>, a member of a type, is one of them.</returns>
-    private bool ReportTypeKeyword(MemberAccessExpression syntax)
+    private bool ReportTypeKeyword(MemberExpression syntax)
     {
         if (!IsTypeKeyword(syntax.Name))
             return false;
@@ -268,8 +268,14 @@ internal sealed partial class Binder
     /// <param name="type">The type of the receiver, or the type that is before the dot.</param>
     /// <param name="receiver">The value the method is called on, or <see langword="null"/> for a static method.</param>
     /// <param name="context">The context at the call.</param>
+    /// <param name="isCandidate">Gets whether a method can be a candidate, or <see langword="null"/> if all can.</param>
     private BoundExpression BindMethodCall(
-        CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
+        CallExpression syntax,
+        MemberExpression callee,
+        NamedType type,
+        BoundExpression? receiver,
+        BindingContext context,
+        Func<FunctionSymbol, bool>? isCandidate = null)
     {
         var isStatic = receiver is null;
         if (isStatic && ReportTypeKeyword(callee))
@@ -296,7 +302,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
+        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
@@ -474,7 +480,7 @@ internal sealed partial class Binder
     /// method of the name, that <paramref name="syntax"/> names, or reports why the program cannot
     /// use what has the name. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
-    private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, bool isStatic, BindingContext context)
+    private ValueMemberSymbol? FindValueMember(NamedType type, MemberExpression syntax, bool isStatic, BindingContext context)
     {
         var name = syntax.MemberName.Span;
         if (type.Type is DeclaredTypeSymbol declared)

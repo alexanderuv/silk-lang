@@ -270,6 +270,15 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         return null;
     }
 
+    public override object? VisitImplicitMemberExpression(ImplicitMemberExpression node)
+    {
+        Append(".");
+        Append(node.Name);
+        node.TypeArguments?.Accept(this);
+
+        return null;
+    }
+
     public override object? VisitCallExpression(CallExpression node)
     {
         node.Callee.Accept(this);

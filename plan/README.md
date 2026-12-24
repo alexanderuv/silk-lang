@@ -80,7 +80,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A .NET value that is annotated as nullable can be ignored, and a property, field, indexer or array element of that kind assigned, but any other use is an error until V8. An array whose elements may be null is an `Array<String?>`, and an `Array<String>` converts to it only as an argument of a .NET member. Members without annotations are used as non-null.
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
-  - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
+  - A line that starts with `.` or `?.` continues the expression before it. `else ->` after an `if`, and `.Name ->` after the body of an entry, start a `when` entry.
+  - Where the type is known, its name can be left out before a static member: `let d: DayOfWeek = .Monday`, `Plan(.Friday)`, `d == .Monday`, `let v: Version = .Parse("1.2")`, `when d { .Saturday, .Sunday -> 0; else -> 8 }`.
 - **V5 (structs)** is complete; its done-when program runs.
   - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration.
   - A constructor parameter can have a default, which sees the parameters before it but not `self`: `struct Box(let W: Int, let H: Int = W)`. .NET sees literal defaults as optional parameters, and a constructor without parameters when all have defaults. The constructor and the top-level functions of its name are overloads of each other.

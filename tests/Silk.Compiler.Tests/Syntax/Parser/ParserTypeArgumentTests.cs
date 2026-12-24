@@ -97,7 +97,6 @@ public sealed class ParserTypeArgumentTests
     [InlineData("List<(Int) -> Int??>(1)", "Consecutive statements on a line must be separated by ';' or a newline")]
     [InlineData("List<Int ?>(1)", "Expected an expression after '?' in a ternary")]
     [InlineData("List<Int ?.() -> Bool>(1)", "Expected member name")]
-    [InlineData("List<Int> .Foo()", "Unexpected '.'")]
     [InlineData("n<Int>...5", "Unexpected '.'")]
     [InlineData("n<Int>..<5", "Unexpected '.'")]
     [InlineData("n<Int>", "Unexpected '}'")]
@@ -106,6 +105,17 @@ public sealed class ParserTypeArgumentTests
         ParseBlock(statement, out var diagnostics);
 
         Assert.Equal(message, Assert.Single(diagnostics).Message);
+    }
+
+    [Fact]
+    public void DotAfterASpace_StartsAMemberOfTheExpectedType()
+    {
+        // Rule 5.5.12: a '>' that no '.' touches ends no type arguments, so it compares.
+        var comparison = Assert.IsType<BinaryExpression>(ParseExpression("List<Int> .Foo()", out var diagnostics));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(BinaryOperatorKind.GreaterThan, comparison.Operator.Kind);
+        Assert.IsType<ImplicitMemberExpression>(Assert.IsType<CallExpression>(comparison.Right).Callee);
     }
 
     [Fact]
