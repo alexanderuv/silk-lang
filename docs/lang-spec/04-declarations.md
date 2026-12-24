@@ -195,7 +195,7 @@ c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2
 > - It uses a member on `self`, written or implied, that is or may reach a `mutating` implementation: the member is one, or it is a default whose call would be an error above.
 > - It uses `self` in any other way than as the receiver of a member (as a value, in a cast, as an argument, in an `if` or in a local), and the struct has a `mutating` implementation of a member of any of its interfaces.
 >
-> A cast inside a default member, or inside another function that such a member gives `self` to, does not count: a change that it makes to the copy through another interface of the struct is lost without an error.
+> A cast inside a default member, inside another function that such a member gives `self` to, or of an object that such a member returns, does not count: a change made to the copy through it, by another interface of the struct, is lost without an error.
 
 ```silk
 interface Numbered {

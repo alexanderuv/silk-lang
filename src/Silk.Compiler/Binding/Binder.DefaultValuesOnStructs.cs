@@ -146,8 +146,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds out whether a default value of an interface method may change <c>self</c> where that is an object that holds a
-    /// struct. It cannot assign a property of <c>self</c>, but a member that it uses on <c>self</c> may change the struct. Where it uses <c>self</c> in any other way, what happens to
-    /// the object is not followed, and every <c>mutating</c> implementation counts.
+    /// struct. A default value cannot assign a property of <c>self</c>, but a member that it uses on <c>self</c> may change the
+    /// struct. Where it uses <c>self</c> in any other way, what happens to the object is not followed, and every
+    /// <c>mutating</c> implementation counts.
     /// </summary>
     /// <param name="binder">The binder.</param>
     /// <param name="checker">What knows the default values of the program.</param>
