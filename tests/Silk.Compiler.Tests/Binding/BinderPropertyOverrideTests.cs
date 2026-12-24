@@ -437,9 +437,13 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open let P: Int", "P = 1", 0)]
     public void FirstAssignmentsOfAnOpenProperty_AreFound(string property, string statements, int expected)
     {
-        var program = AssertNoDiagnostics($"open class A(let C: Bool) {{\n{property}\ninit {{ {statements} }}\nfunc F() {{ self.G() }}\nfunc G() {{ }} }}{Main}");
+        var (program, _) = Bind($"open class A(let C: Bool) {{\n{property}\ninit {{ {statements} }}\nfunc F() {{ self.G() }}\nfunc G() {{ }} }}{Main}");
+        Assert.Empty(program.Diagnostics);
 
-        Assert.Equal(expected, FlowAnalysis.Analyze(Lowerer.Lower(program)).FirstAssignments.Count);
+        // Each of the other assignments runs the override of a subclass, which is a warning (rule 4.7.4).
+        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program));
+        Assert.All(flow.Diagnostics, static diagnostic => Assert.Equal("SILK2245", diagnostic.Descriptor.Id));
+        Assert.Equal(expected, flow.FirstAssignments.Count);
     }
 
     /// <summary>
@@ -448,6 +452,6 @@ public sealed class BinderPropertyOverrideTests
     [Fact]
     public void AbstractPropertyDuringConstruction_NeedsEveryPropertyAssigned()
         => AssertErrors(
-            "abstract class A {\nabstract var P: Int\nlet Q: Int\ninit { P = 1; Q = 2; P = Q }\n}" + Main,
+            "abstract class A {\nabstract var P: Int\nlet Q: Int\ninit { P = 1; Q = 2 }\n}" + Main,
             "SILK2144 4:8: 'P' cannot be used until property 'Q' is assigned");
 }

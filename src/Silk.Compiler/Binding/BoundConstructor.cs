@@ -4,19 +4,26 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// A constructor of a class or struct with the default values of its parameters. Unless it
-/// <see cref="Delegates"/>, it gives each property that it declares the value of its parameter and runs
-/// the <see cref="BoundDeclaredType.Initializers"/> of the type. Then it runs its <see cref="Body"/>.
+/// <see cref="Delegates"/>, it gives each property that it declares the value of its parameter, and runs its
+/// <see cref="BaseCall"/> and the <see cref="BoundDeclaredType.Initializers"/> of the type (rule 4.7.3).
+/// Then it runs its <see cref="Body"/>.
 /// </summary>
 /// <param name="symbol">The constructor.</param>
 /// <param name="defaults">For each parameter, its default value, or <see langword="null"/>.</param>
 /// <param name="defaultConstants">For each parameter, the constant of its default, or <see langword="null"/>.</param>
-/// <param name="body">The body.</param>
+/// <param name="baseCall">The call of the constructor of the base class, or <see langword="null"/>.</param>
+/// <param name="body">The body, without <paramref name="baseCall"/>.</param>
 /// <param name="delegates">Whether another constructor of the type initializes the object.</param>
 /// <exception cref="ArgumentException">
 /// <paramref name="defaults"/> and <paramref name="defaultConstants"/> do not fit the parameters (see <see cref="BoundCallable"/>).
 /// </exception>
 internal sealed class BoundConstructor(
-    ConstructorSymbol symbol, IReadOnlyList<BoundExpression?> defaults, IReadOnlyList<ConstantValue?> defaultConstants, BoundBlockStatement body, bool delegates)
+    ConstructorSymbol symbol,
+    IReadOnlyList<BoundExpression?> defaults,
+    IReadOnlyList<ConstantValue?> defaultConstants,
+    BoundBlockStatement? baseCall,
+    BoundBlockStatement body,
+    bool delegates)
     : BoundCallable(symbol.Parameters, defaults, defaultConstants)
 {
     /// <summary>
@@ -25,7 +32,15 @@ internal sealed class BoundConstructor(
     public ConstructorSymbol Symbol { get; } = symbol;
 
     /// <summary>
-    /// Gets the body of an additional constructor. That of the primary constructor is empty.
+    /// Gets the call of the constructor of the base class, the only statement of the block: the one in the header for
+    /// the primary constructor, and <c>super.init(...)</c> for an additional one, also where it is left out
+    /// (rule 4.7.2). It is <see langword="null"/> in a type that lists no base class, in a constructor that
+    /// <see cref="Delegates"/>, and after an error that has been reported.
+    /// </summary>
+    public BoundBlockStatement? BaseCall { get; } = baseCall;
+
+    /// <summary>
+    /// Gets the body of an additional constructor, without the <see cref="BaseCall"/>. That of the primary constructor is empty.
     /// </summary>
     public BoundBlockStatement Body { get; } = body;
 

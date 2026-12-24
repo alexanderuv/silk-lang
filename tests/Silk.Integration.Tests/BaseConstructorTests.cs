@@ -1,0 +1,187 @@
+using Silk.Compiler;
+using Silk.Compiler.Text;
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Constructors that call the one of the base class with <c>super.init(...)</c> or leave the call out (rule 4.7.2), the
+/// order in which the parts of an object are constructed (rule 4.7.3), and the overrides that run meanwhile (rule 4.7.4).
+/// </summary>
+public sealed class BaseConstructorTests
+{
+    /// <summary>
+    /// The example under "Calling the Base Constructor" in chapter 4 of the specification.
+    /// </summary>
+    [Fact]
+    public Task SpecExample() => AssertRunsAsync(
+        """
+        open class Animal(let Name: String) {
+            open func Speak(): String = "..."
+        }
+        class Cat : Animal {
+            let Lives: Int
+
+            init(name: String, lives: Int) {
+                super.init(name)
+                Lives = lives
+            }
+        }
+        func Main() {
+            let cat = Cat("Tom", 9)
+            Print("${cat.Name} ${cat.Lives} ${cat.Speak()}")
+        }
+        """,
+        "Tom 9 ...\n");
+
+    [Fact]
+    public Task TwoConstructors_CallTheBaseClassAndEachOther() => AssertRunsAsync(
+        """
+        open class Animal(let Name: String, let Legs: Int = 4)
+        class Dog : Animal {
+            let Age: Int
+            init(n: String) { super.init(n); Age = 0; Print("Dog($n)") }
+            init(n: String, age: Int) { super.init(Legs: 3, Name: n); Age = age; Print("Dog($n, $age)") }
+            init() { self.init("Rex"); Print("Dog()") }
+            func Show() { Print("$Name $Legs $Age") }
+        }
+        func Main() { Dog("Ada").Show(); Dog("Bob", 2).Show(); Dog().Show() }
+        """,
+        "Dog(Ada)\nAda 4 0\nDog(Bob, 2)\nBob 3 2\nDog(Rex)\nDog()\nRex 4 0\n");
+
+    /// <summary>
+    /// The call that is left out is one of a constructor that needs no arguments, also one with only defaults or a
+    /// <c>protected</c> one, and it runs before the initializers.
+    /// </summary>
+    [Fact]
+    public Task OmittedCall_RunsAConstructorThatNeedsNoArguments() => AssertRunsAsync(
+        """
+        func Default(): Int { Print("default"); return 7 }
+        open class Empty { init { Print("Empty") } }
+        open class Defaults(let A: Int = Default(), let B: String = "b") { init { Print("Defaults $A $B") } }
+        open class Guarded {
+            init(n: Int) { Print("Guarded($n)") }
+            protected init() { Print("Guarded()") }
+        }
+        class A : Empty { init(n: Int) { Print("A $n") } }
+        class B : Defaults { let C: Int = A + 1; init { Print("B block") }; init(n: Int) { if n > 1 { return }; Print("B $n $C") } }
+        class C : Guarded { init() { } }
+        class D : Guarded { init() { super.init(3) } }
+        func Main() { A(1); B(1); B(2); C(); D() }
+        """,
+        "Empty\nA 1\ndefault\nDefaults 7 b\nB block\nB 1 8\ndefault\nDefaults 7 b\nB block\nGuarded()\nGuarded(3)\n");
+
+    [Fact]
+    public Task ArgumentsThatBranch_AreEvaluatedOnce() => AssertRunsAsync(
+        """
+        func T(n: Int): Int { Print("T$n"); return n }
+        open class Base(let N: Int, let S: String)
+        class C : Base {
+            init(n: Int) {
+                super.init(S: when T(n) { 1 -> "one"; else -> { let half = n / 2; "half $half" } }, N: if n > 1 { T(n + 1) } else { -n })
+                Print("$N $S")
+            }
+        }
+        func Main() { C(1); C(6) }
+        """,
+        "T1\n-1 one\nT6\nT7\n7 half 3\n");
+
+    [Fact]
+    public Task DotNetBaseClass_IsConstructed() => AssertRunsAsync(
+        """
+        class Failure : Exception {
+            let Code: Int
+            init(message: String, code: Int) { super.init("$message ($code)"); Code = code }
+            init(code: Int) { Code = code }
+        }
+        class Car : Vehicle {
+            init(speed: Int) { super.init(speed, true) }
+            init(name: String) { super.init(speed: 3, name: name); Print("Car") }
+            init() { }
+        }
+        func Main() {
+            Print(Failure("lost", 4).Message)
+            Print(Failure(5).Code)
+            Print(Car(50).Describe())
+            Print(Car("van").Describe())
+            Print(Car().Describe())
+        }
+        """,
+        """
+        lost (4)
+        5
+        Vehicle: fast
+        fast at 50 on 4
+        Vehicle: van
+        Car
+        van at 3 on 4
+        Vehicle: vehicle
+        vehicle at 10 on 4
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// An omitted call of an obsolete constructor is reported at the constructor that makes it.
+    /// </summary>
+    [Fact]
+    public void ObsoleteBaseConstructor_IsAWarning() => AssertDiagnostics(
+        WithLibrary,
+        "class A : Awkward { init() { } }\nclass B : Awkward { init() { super.init() } }\nclass C : Awkward { init() { super.init(1) } }\nfunc Main() { Missing() }",
+        "SILK2076 1:21: 'Awkward' is obsolete: Pass a number.",
+        "SILK2076 2:36: 'Awkward' is obsolete: Pass a number.",
+        "SILK2002 4:15: The function 'Missing' does not exist");
+
+    /// <summary>
+    /// The override runs before the other properties of its class are assigned, but after those of its primary
+    /// constructor are. The first assignment of a property runs no override.
+    /// </summary>
+    [Fact]
+    public async Task MemberThatCanBeOverridden_RunsTheOverrideDuringConstruction()
+    {
+        const string Source = """
+            abstract class Shape {
+                let First: Int = 1
+                open var Level: Int
+                abstract func Area(): Int
+                open let Sides: Int = 0
+                init { Level = 1; Print("block ${Area()} $Sides") }
+                init(n: Int) { Level = n; Print("body ${self.Area()}") }
+            }
+            open class Square(let Side: Int) : Shape(5) {
+                let Scale: Int = 10
+                var Seen: Int = 3
+                override let Sides: Int = 4
+                override var Level: Int = 0
+                    set(value) { Print("level $value with $Side $Scale $Seen"); field = value }
+                final override func Area(): Int { Print("area with $Side $Scale $Seen"); return Side * Scale }
+                init { Print("square ${Area()}") }
+            }
+            func Main() { Print(Square(2).Area()) }
+            """;
+        var text = SourceText.From(Source);
+        var diagnostics = new Compilation(text, "program").Compile(new InMemoryAssemblyOutput());
+
+        Assert.False(diagnostics.HasErrors);
+        Assert.Equal(
+            [("SILK2245", "Area", (6, 38)), ("SILK2245", "Sides", (6, 46)), ("SILK2245", "Level", (7, 20)), ("SILK2245", "Area", (7, 50))],
+            diagnostics.Select(diagnostic => (
+                diagnostic.Descriptor.Id, text.GetText(diagnostic.Span).TrimStart('$'), text.GetLineAndColumn(diagnostic.Span.Start))));
+        await AssertRunsAsync(
+            Source,
+            """
+            area with 2 0 0
+            block 0 0
+            level 5 with 2 0 0
+            area with 2 0 0
+            body 0
+            area with 2 10 3
+            square 20
+            area with 2 10 3
+            20
+
+            """);
+    }
+}

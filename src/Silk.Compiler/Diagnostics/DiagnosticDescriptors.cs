@@ -1667,6 +1667,57 @@ internal static class DiagnosticDescriptors
             title: "Enclosing type without an object",
             messageFormat: "'{0}' has no object here; a nested class does not hold an object of the class around it",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The arguments of a base constructor in the header of a class that has only <c>init(...)</c> constructors
+        /// (rule 4.7.2). Arguments: the class and its base class.
+        /// </summary>
+        public static readonly DiagnosticDescriptor BaseConstructorCalledInHeader = new(
+            id: "SILK2240",
+            title: "Base constructor called in the header",
+            messageFormat: "'{0}' calls its base constructor with 'super.init(...)'; list '{1}' without parentheses",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super.init(...)</c> that is not at the start of an <c>init(...)</c> constructor (rule 4.7.2).</summary>
+        public static readonly DiagnosticDescriptor BaseCallIsNotFirst = new(
+            id: "SILK2241",
+            title: "'super.init(...)' in the wrong place",
+            messageFormat: "'super.init(...)' must be the first statement of an 'init(...)' constructor",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super.init(...)</c> in a class whose header calls the base constructor (rule 4.7.2).</summary>
+        public static readonly DiagnosticDescriptor BaseCallWithPrimaryConstructor = new(
+            id: "SILK2242",
+            title: "'super.init(...)' in a class with a primary constructor",
+            messageFormat: "A class with a primary constructor calls its base constructor in its header, not with 'super.init(...)'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>super.init(...)</c> in a type that lists no base class (rule 4.7.2). Argument: the type.</summary>
+        public static readonly DiagnosticDescriptor BaseCallWithoutBaseClass = new(
+            id: "SILK2243",
+            title: "'super.init(...)' without a base class",
+            messageFormat: "'{0}' has no base class whose constructor 'super.init(...)' could call",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A constructor without <c>super.init(...)</c>, where the base class has none that could be called for it
+        /// (rule 4.7.2). Argument: the base class.
+        /// </summary>
+        public static readonly DiagnosticDescriptor BaseCallMissing = new(
+            id: "SILK2244",
+            title: "Missing 'super.init(...)'",
+            messageFormat: "The constructor must call 'super.init(...)' because '{0}' has no accessible constructor without arguments",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use on <c>self</c> of a member that a subclass can override, in the code that creates the object (rule 4.7.4).
+        /// Argument: the member.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridableMemberInConstruction = new(
+            id: "SILK2245",
+            title: "Member that can be overridden is used during construction",
+            messageFormat: "Using '{0}' during construction runs a subclass's override before the subclass's own properties are assigned",
+            severity: DiagnosticSeverity.Warning);
     }
 
     /// <summary>
