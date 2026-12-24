@@ -140,7 +140,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var functions = functionsByType[type.Symbol].Select(static function => function.Symbol);
             foreach (var method in functions.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
-                if (method is not { HasMoreSpecificReturnType: true, Overridden: { } overridden })
+                if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
                 var definition = layout.GetHandle(methods[method]);

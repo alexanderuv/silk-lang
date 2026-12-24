@@ -141,11 +141,17 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
     /// property (rule 4.22.6).
     /// </summary>
-    /// <remarks>A setter that overrides another has the visibility of that one (rule 4.9.5).</remarks>
+    /// <remarks>
+    /// A setter that overrides another has the visibility of that one (rule 4.9.5), unless that is <c>private</c>, which is
+    /// an error there.
+    /// </remarks>
     public Visibility SetterVisibility
-        => Overridden is { HasSetter: true } overridden ? overridden.SetterVisibility
+        => Overridden is { HasSetter: true, IsSetterPrivate: false } overridden ? overridden.SetterVisibility
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
+
+    /// <summary>Gets whether only the class that declares the property can assign it. No property can override it then.</summary>
+    public bool IsSetterPrivate => SetterVisibility == Visibility.Private;
 
     /// <summary>Gets whether the property is declared <c>override</c>.</summary>
     public bool IsOverride => HasModifier(ModifierKind.Override);

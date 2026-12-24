@@ -405,7 +405,8 @@ internal sealed partial class Binder
             return true;
         }
 
-        // The annotation helps only where it makes the value of the body fit.
+        // The annotation helps only where it makes the value of the body fit. The message is about a return type, so a
+        // property gets the general one.
         var fitsWithAnnotation = member is FunctionSymbol { IsReturnTypeInferred: true } method
             && _boundFunctions.GetValueOrDefault(method)?.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
             && CanConvert(value, expected);
@@ -531,6 +532,10 @@ internal sealed partial class Binder
                 .Where(static method => method is { IsOverride: true, Overridden: null })
                 .Concat<ValueSymbol>(declaring.Properties.Where(static property => property is { IsOverride: true, Overridden: null }))
                 .Select(static member => member.Name)
+                // It lacks 'let' or 'var', which has been reported.
+                .Concat((declaring.Declaration.PrimaryConstructor?.Parameters ?? [])
+                    .Where(static parameter => !parameter.IsProperty && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override))
+                    .Select(static parameter => parameter.Name.Value as string ?? ""))
                 .Concat(declaring.Declaration.Members.SelectMany(member => NamesOf(member, static _ => false)).Where(name => HasFailedMember(declaring, name)));
 
         string SignatureOf(ValueSymbol member)

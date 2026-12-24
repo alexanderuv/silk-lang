@@ -25,9 +25,9 @@ internal sealed partial class Binder
         if (!CheckSetterVisibility(property) || property.Overridden is not { } overridden)
             return;
 
-        if (overridden.HasSetter)
+        if (overridden is { HasSetter: true, IsSetterPrivate: false })
             CheckVisibilityOfOverridingSetter(property, overridden, type);
-        else if (property.CanBeOverridden && type.CanBeExtended)
+        else if (!overridden.HasSetter && property.CanBeOverridden && type.CanBeExtended)
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
     }
 
@@ -84,23 +84,18 @@ internal sealed partial class Binder
             CheckOverrideVisibility(property.Modifiers, overridden, overridden.Visibility, type);
 
             // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
-            if (overridden is { HasSetter: true, IsSetterUnknown: false } && overridden.SetterVisibility != Visibility.Private && !property.HasSetter)
+            if (overridden is { HasSetter: true, IsSetterUnknown: false, IsSetterPrivate: false } && !property.HasSetter)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
             CheckOverrideTypeOnceKnown(property, overridden);
         }
     }
 
     /// <summary>
-    /// Checks that the property that <paramref name="syntax"/> declares has no initializer and no accessor with a body if
-    /// it is <c>abstract</c>, or reports each (rule 4.10.1).
+    /// Checks that the property that <paramref name="syntax"/> declares, one of a class with the modifier
+    /// <paramref name="abstract"/>, has no initializer and no accessor with a body, or reports each (rule 4.10.1).
     /// </summary>
-    /// <param name="syntax">The declaration.</param>
-    /// <param name="modifiers">Its modifiers without those that are wrong themselves.</param>
-    private void CheckAbstractProperty(PropertyDeclaration syntax, List<Modifier> modifiers)
+    private void CheckAbstractProperty(PropertyDeclaration syntax, Modifier @abstract)
     {
-        if (modifiers.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is not { } @abstract)
-            return;
-
         var name = syntax.Name.Value as string ?? "";
         if (syntax.Initializer is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, name, "an initializer");
@@ -173,7 +168,7 @@ internal sealed partial class Binder
     };
 
     private static bool CanBeOverridden(ValueMemberSymbol inherited)
-        => FindReasonNotToOverride(inherited) is null && inherited is not MetadataProperty { Getter.Method: null, Setter.Method: null };
+        => FindReasonNotToOverride(inherited) is null && !(inherited is MetadataProperty property && AccessorOf(property) is null);
 
     private static FunctionSymbol? AccessorOf(MetadataProperty property) => property.Getter?.Method ?? property.Setter?.Method;
 }

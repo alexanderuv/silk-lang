@@ -204,6 +204,41 @@ public sealed class PropertyOverrideTests
             "name 9\nlong name 3\nlong name 3\n");
 
     /// <summary>
+    /// A method can have the name that an accessor has in .NET. What each override overrides does not change by that, also
+    /// further down.
+    /// </summary>
+    [Fact]
+    public Task MethodNamedLikeAnAccessor_IsNotMixedUpWithIt()
+        => AssertRunsAsync(
+            """
+            open class A { open var P: Int = 1
+                open func get_Q(): Int = 1 }
+            open class B : A() {
+                open func get_P(): Int = 77
+                open func set_P(value: Int) { Print("method $value") }
+                open var Q: Int = 2
+            }
+            open class C : B() {
+                override var P: Int = 5
+                    set(v) { Print("P $v"); field = v }
+                override func get_Q(): Int = 3
+            }
+            class D : C() {
+                override var P: Int get() = 6 set(v) { Print("D $v") }
+            }
+            func Show(a: A, b: B, c: C) {
+                a.P = 5
+                b.set_P(8)
+                Print("${a.P} ${b.P} ${c.P} ${b.get_P()} ${a.get_Q()} ${b.get_Q()} ${b.Q} ${c.Q}")
+            }
+            func Main() {
+                Show(C(), C(), C())
+                Show(D(), D(), D())
+            }
+            """,
+            "P 5\nmethod 8\n5 5 5 77 3 3 2 2\nD 5\nmethod 8\n6 6 6 77 3 3 2 2\n");
+
+    /// <summary>
     /// The base class uses the setter that it declares, also on an object of the subclass, and the override runs.
     /// </summary>
     [Fact]

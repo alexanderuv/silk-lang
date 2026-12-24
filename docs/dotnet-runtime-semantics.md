@@ -569,6 +569,8 @@ A virtual method that is `internal` and not `final` is also `strict`, as in C#, 
 
 **More specific return types.** An override of a base-class method, or of a getter, with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
 
+**Methods named like accessors.** The CLR finds what a method without `newslot` overrides by name and signature, in the closest base class. A class between an override and the property it overrides may have a virtual method such as `get_Name()`, or the reverse. The override then gets the same flags, `MethodImpl` and attribute as one with a more specific return type, so that it overrides the right member.
+
 **Casts.** `as` is `castclass` for a reference type and `unbox.any` for a value type. `castclass` lets null through, so a null test that throws `NullReferenceException` comes first. `unbox.any` accepts a boxed enum as its underlying integer type and the reverse, so a cast to an integer type, an enum or a type parameter that may be one of them tests with `isinst` first.
 
 ### 10.14 `try` Inside an Expression

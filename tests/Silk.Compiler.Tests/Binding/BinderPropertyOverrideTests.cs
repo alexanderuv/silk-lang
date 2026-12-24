@@ -115,6 +115,31 @@ public sealed class BinderPropertyOverrideTests
     public void OpenOrAbstractPropertyWithAWrongPart_IsReportedOnce(string property, params string[] errors)
         => AssertErrors($"abstract class A {{\n{property}\nfunc F(a: A) {{ a.P }} }}{Main}", errors);
 
+    /// <summary>
+    /// A modifier that applies only in a class has no other effect elsewhere.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract let P: Int = 1", "'abstract'")]
+    [InlineData("abstract var P: Int get() = 1", "'abstract'")]
+    [InlineData("open var P: Int = 1\nprivate set", "'open'")]
+    public void OpenOrAbstractPropertyOutsideAClass_IsReportedOnce(string property, string modifier)
+    {
+        AssertErrors($"struct S {{\n{property}\n}}{Main}", $"SILK2109 2:1: {modifier} does not apply to a property");
+        AssertErrors($"{property}{Main}", $"SILK2109 1:1: {modifier} does not apply to a property");
+    }
+
+    /// <summary>
+    /// The <c>private</c> setter is the mistake, so what overrides it is as visible as it says.
+    /// </summary>
+    [Theory]
+    [InlineData("override var P: Int = 2", "B().P = 3")]
+    [InlineData("override var P: Int = 2\ninternal set", "B().P = 3")]
+    [InlineData("override let P: Int = 2", "B().P")]
+    public void OverrideOfAPropertyWithAPrivateSetter_IsNotReported(string member, string use)
+        => AssertErrors(
+            $"open class A {{\nopen var P: Int = 1\nprivate set\n}}\nclass B : A() {{\n{member}\n}}\nfunc Main() {{ {use} }}",
+            "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter");
+
     [Fact]
     public void AbstractProperty_HasAccessorsWithoutBodies_AndNoBackingField()
     {
@@ -165,6 +190,12 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("override let P: Long = 1L", $"SILK2126 2:33: 'P' returns 'Long', but 'A.P' returns 'Int'; {Returns}\n1:33: 'A.P' is declared here")]
     public void AbstractProperty_IsNotReportedAsMissingAfterItsCause(string member, string error)
         => AssertErrors($"abstract class A {{ abstract let P: Int }}\nclass B : A() {{ {member} }}{Main}", error);
+
+    [Fact]
+    public void OverridingParameterWithoutLetOrVar_ExplainsTheMissingProperty()
+        => AssertErrors(
+            "abstract class A { abstract let P: Int }\nclass B(override P: Int) : A()" + Main,
+            "SILK2109 2:9: 'override' does not apply to a constructor parameter without 'let' or 'var'");
 
     [Fact]
     public void FinalOverride_CannotBeOverridden_ButAnotherOverrideCan()
@@ -282,6 +313,16 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("override let ToString: Int = 1", "SILK2121 2:14: A property cannot be named 'ToString', because every class has a member with that name")]
     public void PropertyOfADotNetClass_IsReported(string property, string error)
         => AssertErrors($"class C : System.IO.StringWriter() {{\n{property} }}{Main}", error);
+
+    /// <summary>
+    /// Whether a <c>protected</c> .NET property is virtual is not known, so one that only gets its name is not reported.
+    /// </summary>
+    [Theory]
+    [InlineData("let DesignMode: Int = 1")]
+    [InlineData("let Events: Int = 1")]
+    [InlineData("let CanRaiseEvents: Int = 1")]
+    public void PropertyWithTheNameOfAProtectedDotNetProperty_IsNotReported(string property)
+        => AssertNoDiagnostics($"class C : System.ComponentModel.Component() {{ {property} }}{Main}");
 
     /// <summary>
     /// The assignments that store in the field are those where the property is not assigned on every path (rule 4.22.4).

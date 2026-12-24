@@ -64,13 +64,13 @@ internal sealed partial class Binder
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
-        CheckAbstractProperty(syntax, modifiers);
+        // In a struct or at the top level, the modifiers have been reported.
+        var overridable = type is ClassSymbol ? modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) : null;
+        if (overridable is { Kind: ModifierKind.Abstract })
+            CheckAbstractProperty(syntax, overridable);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
-        if (!property.IsOverride && CheckSetterVisibility(property)
-            && modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) is { } overridable)
-        {
+        if (!property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
             CheckSetterIsNotPrivate(property, overridable);
-        }
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
