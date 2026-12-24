@@ -1,0 +1,9 @@
+let $Size: Int = 1
+
+func Main() {
+    let x = #5
+    let y: Int = x
+    Print(y) # Print(1)
+    let z = 0x
+    let s = )
+}

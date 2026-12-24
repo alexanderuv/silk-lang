@@ -132,6 +132,70 @@ public sealed class ParserDiagnosticTests
     }
 
     [Theory]
+    // SILK0001 InvalidCharacter: where a value, name, type, operator, separator or declaration is due
+    [InlineData("let x = #5", "SILK0001", "#")]
+    [InlineData("let $Size: Int = 1", "SILK0001", "$")]
+    [InlineData("let x: #Int = 1", "SILK0001", "#")]
+    [InlineData("let x = 1 # 2", "SILK0001", "#")]
+    [InlineData("#", "SILK0001", "#")]
+    [InlineData("import #", "SILK0001", "#")]
+    [InlineData("import a #", "SILK0001", "#")]
+    [InlineData("func F(#a: Int) { }", "SILK0001", "#")]
+    [InlineData("func F(a: Int #) { }", "SILK0001", "#")]
+    [InlineData("func F() # { }", "SILK0001", "#")]
+    [InlineData("func F() { # }", "SILK0001", "#")]
+    [InlineData("func F() { G() # H() }", "SILK0001", "#")]
+    [InlineData("func F() { G(1 # 2) }", "SILK0001", "#")]
+    [InlineData("func F() { when (1) { 1 -> 2 # } }", "SILK0001", "#")]
+    [InlineData("func F() = \"${#}\"", "SILK0001", "#")]
+    [InlineData("class # { }", "SILK0001", "#")]
+    [InlineData("class C # { }", "SILK0001", "#")]
+    [InlineData("class C { # }", "SILK0001", "#")]
+    [InlineData("class C { let x: Int # }", "SILK0001", "#")]
+    [InlineData("class C { public # }", "SILK0001", "#")]
+    // SILK0002 UnterminatedString: a raw one is no value, and an empty one ends where the file does
+    [InlineData("let x = \"\"\"abc", "SILK0002", "\"\"\"abc")]
+    [InlineData("func F() { }\n\"\"\"abc", "SILK0002", "\"\"\"abc")]
+    [InlineData("func F() { G(\"", "SILK0002", "")]
+    // SILK0004 NumericOverflow, SILK0006 InvalidCharacterLiteral, SILK0007 InvalidNumericLiteral,
+    // SILK0009 UnterminatedEscapedIdentifier and SILK0010 InvalidEscapedIdentifier
+    [InlineData("func F() { G() 99999999999999999999 }", "SILK0004", "99999999999999999999")]
+    [InlineData("func F(a: 'ab') { }", "SILK0006", "'ab'")]
+    [InlineData("let x = 0x", "SILK0007", "0x")]
+    [InlineData("func F() { G() `a }", "SILK0009", "`a")]
+    [InlineData("func F() { G() `` }", "SILK0010", "``")]
+    public void LexerError_IsTheOnlyOneAtItsPosition(string source, string expectedId, string expectedText)
+    {
+        var diagnostic = SingleParserDiagnostic(source);
+
+        Assert.Equal(expectedId, diagnostic.Descriptor.Id);
+        var start = expectedText.Length == 0 ? source.Length : source.IndexOf(expectedText, StringComparison.Ordinal);
+        Assert.Equal(new TextSpan(start, expectedText.Length), diagnostic.Span);
+    }
+
+    [Theory]
+    [InlineData("func F() = \"${1 +\nfunc G() = 1")]
+    [InlineData("func F() = \"${(1\nfunc G() = 1")]
+    public void InterpolationCutOffAtItsLineBreak_IsReportedOnlyAsAnUnterminatedString(string source)
+    {
+        var diagnostic = SingleParserDiagnostic(source);
+
+        Assert.Equal("Unterminated string literal", diagnostic.Message);
+        Assert.Equal(new TextSpan(source.IndexOf('\n', StringComparison.Ordinal), 0), diagnostic.Span);
+    }
+
+    [Fact]
+    public void ParserErrorAwayFromALexerError_IsStillReported()
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("let x = ) #\nlet y = #\nlet z = )")));
+        parser.Parse();
+
+        Assert.Equal(
+            ["Invalid character '#'", "Invalid character '#'", "Unexpected ')'", "Unexpected ')'"],
+            parser.Diagnostics.Select(static d => d.Message));
+    }
+
+    [Theory]
     [InlineData("a[]", "Unexpected ']'")]
     [InlineData("a[0, ]", "Unexpected ']'")]
     [InlineData("a?[]", "Unexpected ']'")]
@@ -167,43 +231,25 @@ public sealed class ParserDiagnosticTests
         Assert.Equal(new TextSpan(14, 1), diagnostic.Span);
     }
 
-    [Theory]
-    [InlineData("func F() = \"${1 +\nfunc G() = 1", "SILK1002", "Unexpected end of string")]
-    [InlineData("func F() = \"${(1\nfunc G() = 1", "SILK1001", "Expected ')', got end of string")]
-    public void InterpolationCutOffAtItsLineBreak_IsDescribedAsTheEndOfTheString(string source, string id, string message)
+    [Fact]
+    public void InterpolationCutOffByAStringInsideIt_IsDescribedAsTheEndOfTheString()
     {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
+        const string source = "func F() = \"${(1 + \"a\nfunc G() = 1";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         parser.Parse();
 
-        // Both errors are at the line break, where the string ends; none follow it.
-        var lineBreak = new TextSpan(source.IndexOf('\n', StringComparison.Ordinal), 0);
+        // The inner string is reported at its content, and the missing ')' at the line break.
         Assert.Collection(
             parser.Diagnostics,
             d =>
             {
                 Assert.Equal("Unterminated string literal", d.Message);
-                Assert.Equal(lineBreak, d.Span);
+                Assert.Equal(new TextSpan(source.IndexOf('a', StringComparison.Ordinal), 1), d.Span);
             },
             d =>
             {
-                Assert.Equal(id, d.Descriptor.Id);
-                Assert.Equal(message, d.Message);
-                Assert.Equal(lineBreak, d.Span);
+                Assert.Equal("Expected ')', got end of string", d.Message);
+                Assert.Equal(new TextSpan(source.IndexOf('\n', StringComparison.Ordinal), 0), d.Span);
             });
-    }
-
-    [Theory]
-    [InlineData("func F() {\n    let s = \"\"\"abc\nline two\n")]
-    [InlineData("func F() { let s = \"\"\"abc }")]
-    [InlineData("func F() { }\n\"\"\"abc")]
-    public void UnterminatedRawString_IsDescribedNotQuoted(string source)
-    {
-        var lexer = new Silk.Compiler.Lexer.Lexer(SourceText.From(source));
-        var parser = new Silk.Compiler.Syntax.Parser(lexer);
-        parser.Parse();
-
-        var unexpected = Assert.Single(parser.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Parser.UnexpectedToken);
-        Assert.Equal("Unexpected invalid token", unexpected.Message);
     }
 }

@@ -43,6 +43,7 @@ internal sealed partial class Parser(Lexer.Lexer lexer)
         _tokens.AddRange(_lexer.Tokenize());
 
         _diagnostics.AddRange(_lexer.Diagnostics);
+        _lexerErrorStarts.UnionWith(_lexer.Diagnostics.Select(static diagnostic => diagnostic.Span.Start));
         _tokensInitialized = true;
     }
 }
