@@ -613,6 +613,59 @@ public sealed class DefaultMemberTests
             "dogdogdogwoofwoof\n");
 
     /// <summary>
+    /// A default can test and cast <c>self</c>, which has the type of the interface, for the class of the object or for another
+    /// interface, in its body, in a getter and in a default value (rule 3.15).
+    /// </summary>
+    [Fact]
+    public async Task Default_TestsAndCastsSelf()
+    {
+        var result = await RunAsync(
+            """
+            interface Named { let Name: String }
+            interface Pet {
+                func Kind(): String = when (self) {
+                    is Dog -> "dog ${(self as Dog).Name}"
+                    is Named -> "named ${(self as Named).Name}"
+                    else -> "pet"
+                }
+                var IsDog: Bool get() = self is Dog
+                var IsWild: Bool get() = self !is Named
+                func Size(): Any = 7
+                func Grow(by: Int = Size() as Int): Int = by + (self.Size() as Int)
+                func ToDog(): Dog = self as Dog
+            }
+            open class Dog(override let Name: String) : Pet, Named
+            class Puppy(name: String) : Dog(name) {
+                override func Kind(): String = "small " + super.Kind()
+                override func Size(): Any = 2
+            }
+            class Cat(override let Name: String) : Pet, Named
+            class Fish : Pet
+            func Show(pet: Pet) { Print("${pet.Kind()}, ${pet.IsDog}, ${pet.IsWild}, ${pet.Grow()}, ${pet.Grow(1)}") }
+            func Main() {
+                Show(Dog("Rex"))
+                Show(Puppy("Bo"))
+                Show(Cat("Tom"))
+                Show(Fish())
+                Print(Puppy("Al").ToDog().Name)
+                Print(Fish().ToDog().Name)
+            }
+            """);
+
+        Assert.Equal(
+            """
+            dog Rex, true, false, 14, 8
+            small dog Bo, true, false, 4, 3
+            named Tom, false, false, 14, 8
+            pet, false, true, 14, 8
+            Al
+
+            """,
+            result.Output);
+        Assert.IsType<InvalidCastException>(result.Exception);
+    }
+
+    /// <summary>
     /// A property that a hidden interface overrides is assigned on <c>super</c> as it is read.
     /// </summary>
     [Theory]

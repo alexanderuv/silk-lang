@@ -121,7 +121,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = ParseOperandType();
+            var type = ParseFullTypeSyntax();
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 

@@ -1,13 +1,14 @@
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The object <see cref="Operand"/> refers to as one of <see cref="Type"/>, which it is known to be:
-/// the same object, or, for a value type, the value in the box. Only the lowerer makes it, after a
-/// <see cref="BoundTypeTestExpression"/>. A conversion that holds for every value of the type of
-/// its operand is a <see cref="BoundConversionExpression"/>.
+/// The object <see cref="Operand"/> refers to as one of <see cref="Type"/>: the same object, or, for a
+/// value type, the value in the box. It is an <c>as</c> of the program, which is checked, or one that
+/// the lowerer makes after a <see cref="BoundTypeTestExpression"/>, of an object that is known to be of
+/// the type. An implicit conversion is a <see cref="BoundConversionExpression"/>.
 /// </summary>
 internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 {
@@ -17,8 +18,9 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
     /// <param name="syntax">The syntax of the expression that needs the cast.</param>
     /// <param name="operand">The object, of a reference type.</param>
     /// <param name="type">The type of the result.</param>
+    /// <param name="isChecked">Whether the cast fails for null and for an object of another type (see <see cref="IsChecked"/>).</param>
     /// <exception cref="ArgumentException"><paramref name="operand"/> is of a value type.</exception>
-    public BoundCastExpression(SyntaxNode syntax, BoundExpression operand, TypeSymbol type)
+    public BoundCastExpression(SyntaxNode syntax, BoundExpression operand, TypeSymbol type, bool isChecked = false)
     {
         if (operand.Type.IsValueType)
             throw new ArgumentException($"A value of type '{operand.Type.Name}' is not an object.", nameof(operand));
@@ -26,6 +28,7 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
         Syntax = syntax;
         Operand = operand;
         Type = type;
+        IsChecked = isChecked;
     }
 
     /// <inheritdoc/>
@@ -44,4 +47,17 @@ internal sealed class BoundCastExpression : BoundExpression, ILoweredNode
 
     /// <inheritdoc/>
     public override TypeSymbol Type { get; }
+
+    /// <summary>
+    /// Gets whether the cast throws <c>System.NullReferenceException</c> for null and
+    /// <c>System.InvalidCastException</c> for an object that is not one of <see cref="Type"/> (rule 3.15.1).
+    /// </summary>
+    public bool IsChecked { get; }
+
+    /// <summary>
+    /// Gets whether the object must be tested before the value is taken out of its box, because .NET takes a boxed enum
+    /// for a value of its underlying integer type, and the reverse. The IL of the test branches.
+    /// </summary>
+    public bool NeedsTypeTest
+        => IsChecked && (Type.IsInteger || Type == TypeSymbol.NInt || Type == TypeSymbol.NUInt || Type is MetadataTypeSymbol { Kind: MetadataTypeKind.Enum });
 }

@@ -15,6 +15,11 @@ internal sealed partial class Parser
     /// </summary>
     private readonly Dictionary<int, bool> _haveArrow = [];
 
+    /// <summary>
+    /// Parses a type (<c>type</c> in <c>silk.ebnf</c>). A <c>?</c> written against it makes it nullable. After
+    /// <c>is</c> or <c>as</c>, one with whitespace before it is left to start a ternary (rule 5.9.7), and a
+    /// <c>&lt;</c> starts type arguments and is no comparison (rule 5.5.12).
+    /// </summary>
     private TypeSyntax ParseFullTypeSyntax()
     {
         var outer = EnterNested("type");
@@ -230,22 +235,6 @@ internal sealed partial class Parser
             TokenKind.OpenBrace => !ctx.IsTrailingLambdaSuppressed,
             _ => false,
         };
-    }
-
-    /// <summary>
-    /// Parses the type operand of <c>is</c> or <c>as</c>, or of a <c>when</c> entry's
-    /// <c>is</c> condition. As in any type, a <c>?</c> written against the type makes it
-    /// nullable (<c>x as Int?</c>); a <c>?</c> with whitespace before it is left to start
-    /// a ternary (<c>x as Int ? a : b</c>), which a <c>when</c> entry's <c>is</c>
-    /// condition cannot hold.
-    /// </summary>
-    private TypeSyntax ParseOperandType()
-    {
-        var type = ParseTypeSyntax();
-        if (Check(TokenKind.Question) && IsAttachedToPrevious())
-            type = new NullableTypeSyntax(type, Advance());
-
-        return type;
     }
 
     /// <summary>

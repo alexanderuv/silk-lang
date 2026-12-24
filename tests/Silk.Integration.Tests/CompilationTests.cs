@@ -455,6 +455,31 @@ public sealed class CompilationTests
             """
         },
         { "variables.silk", "Silk\n" },
+        // The operand of each test and cast is evaluated once, and the first matching `when` entry runs.
+        {
+            "type-tests.silk",
+            """
+            true true true false true
+            40 12 1
+            next pen
+            true
+            next World
+            World, 90 pages
+            true true false false
+            7 true
+            true blue
+            true 2
+            4
+            10 4 8
+            false true Friday
+            atlas
+            item
+            seven number text price something else
+            next World
+            matched once
+
+            """
+        },
         {
             "visibility.silk",
             """
@@ -1597,6 +1622,35 @@ public sealed class CompilationTests
         { "errors/return-in-interpolation.silk", [$"{Binder.ExpressionHasNoValue.Id} 2:17: An expression of type 'Nothing' does not produce a value"] },
         // What is wrong with a property is reported at its declaration, and its uses report only what they do wrong themselves.
         {
+            "errors/type-tests.silk",
+            [
+                $"{Binder.TypeTestNeverSucceeds.Id} 8:9: A value of type 'String' can never be a 'Int'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 9:9: A value of type 'Dog' can never be a 'Cat'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 10:9: A value of type 'Dog' can never be a 'Cat'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 11:9: A value of type 'Cat' can never be a 'Shape'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 12:11: A value of type 'Shape' can never be a 'Cat'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 13:11: A value of type 'Point' can never be a 'Shape'",
+                $"{Binder.TypeTestNeverSucceeds.Id} 14:11: A value of type 'Shape' can never be a 'Point'",
+                $"{Binder.TypeTestAlwaysSame.Id} 16:9: The result of this test is always 'true'",
+                $"{Binder.TypeTestAlwaysSame.Id} 17:7: The result of this test is always 'false'",
+                $"{Binder.CastBetweenNumbers.Id} 19:8: 'as' does not convert numbers; use 'ToInt()' to convert 'Long' to 'Int'",
+                $"{Binder.CastBetweenNumbers.Id} 20:7: 'as' does not convert numbers; use 'ToLong()' to convert 'Int' to 'Long'",
+                $"{Binder.TestedTypeHasNoValues.Id} 21:10: 'Unit' cannot follow 'is' because it has no values to test for",
+                $"{Binder.TestedTypeHasNoValues.Id} 22:10: 'Nothing' cannot follow 'as' because it has no values to test for",
+                $"{Binder.CastTypeHasNoNestedType.Id} 23:14: 'Dog' has no nested type 'Name'; use '(... as Dog).Name' to read the member",
+                $"{Binder.CastTypeHasNoNestedType.Id} 24:14: 'Dog' has no nested type 'Bark'; use '(... as Dog).Bark' to read the member",
+                $"{Binder.UnsupportedExpression.Id} 25:5: An 'as?' cast is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 26:10: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 27:10: A nullable type is not yet supported by the compiler",
+                $"{Binder.DuplicateWhenValue.Id} 30:9: 'is Dog' is already covered by an earlier 'when' entry",
+                $"{Binder.TypeTestNeverSucceeds.Id} 31:9: A value of type 'Animal' can never be a 'Point'",
+                $"{Binder.WhenConditionNeedsSubject.Id} 33:12: An 'is' condition needs a 'when' subject to test",
+                $"{Binder.MissingReturnValue.Id} 36:6: Function 'Missing' must return a value of type 'Int'",
+                $"{Binder.TypeTestAlwaysSame.Id} 36:38: The result of this test is always 'true'",
+                $"{Binder.WhenExpressionMissingElse.Id} 37:34: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            ]
+        },
+        {
             "errors/top-level-properties.silk",
             [
                 $"{Binder.TopLevelPropertyWithoutInitializer.Id} 1:5: Top-level property 'Missing' must have an initializer",
@@ -1886,6 +1940,20 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 11:1: Unexpected '('",
                 $"{Parser.UnexpectedToken.Id} 12:1: Unexpected '['",
                 $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
+            ]
+        },
+        // So does one before a local. A bracket that does not close takes the statements after it.
+        {
+            "errors/stray-token-before-local.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 2:5: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 3:5: Unexpected '@'",
+                $"{Lexer.InvalidCharacter.Id} 4:5: Invalid character '$'",
+                $"{Lexer.InvalidCharacter.Id} 5:5: Invalid character '#'",
+                $"{Binder.TypeMismatch.Id} 5:20: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 11:7: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 16:5: Unexpected '['",
+                $"{Parser.UnexpectedToken.Id} 21:6: Unexpected 'let'",
             ]
         },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.

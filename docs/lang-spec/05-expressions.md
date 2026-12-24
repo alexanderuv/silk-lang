@@ -322,7 +322,7 @@ a ?? b ?? c       // a ?? (b ?? c)
 | `a is T` | Type check | True if a is of type T |
 | `a !is T` | Negated type check | True if a is not of type T |
 
-`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`. Both levels are left-associative.
+`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`. Both levels are left-associative. An operator that binds tighter cannot follow the type of an `is` ([rule 3.15.3](03-types.md#37-type-checking-and-casting)).
 
 ```silk
 5 in 1...10     // true

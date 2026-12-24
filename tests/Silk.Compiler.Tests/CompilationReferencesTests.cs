@@ -312,6 +312,11 @@ public sealed class CompilationReferencesTests : IDisposable
     [InlineData("Print(1 < Thing.M())", "SILK2070 22: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("Print(-Thing.M())", "SILK2070 20: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
     [InlineData("Print(Thing.Many() === Guid().GetType().GetInterfaces())", "SILK2070 33: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(Thing.M() is System.IO.Stream)", "SILK2070 30: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(System.IO.Stream.Null !is Thing)", "SILK2070 42: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Thing.M() as System.IO.Stream", "SILK2070 24: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced")]
+    [InlineData("Print(Thing.M() is IDisposable)")]
+    [InlineData("Print(Thing.M() is Int)", "SILK2275 30: A value of type 'Thing' can never be a 'Int'")]
     [InlineData("Print(Thing.Many() === \"a\".ToCharArray())", "SILK2020 33: Operator '===' cannot be applied to operands of type 'Array<Thing!>' and 'Array<Char>'")]
     public void ConversionOrComparison_WhenABaseTypeIsNotReferenced_NamesTheAssemblyOfTheBaseType(string statement, params string[] expected)
     {
