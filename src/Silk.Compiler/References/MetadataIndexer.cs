@@ -32,9 +32,6 @@ internal sealed class MetadataIndexer : MetadataFunction
         NamedBy = declaration;
     }
 
-    /// <summary>Gets whether only subclasses can use the indexer.</summary>
-    public bool IsProtected => _accessor.IsProtected;
-
     /// <summary>Gets the property in metadata.</summary>
     public MetadataProperty Property { get; }
 
@@ -48,8 +45,8 @@ internal sealed class MetadataIndexer : MetadataFunction
     public override bool IsOverride => _accessor.IsOverride;
 
     /// <summary>
-    /// Creates the indexer that <paramref name="property"/>, a public one with parameters, is. Its
-    /// parameters are those of an accessor that its own type declares, not of an inherited one.
+    /// Creates the indexer that <paramref name="property"/>, a public or <c>protected</c> one with parameters, is.
+    /// Its parameters are those of an accessor that its own type declares, not of an inherited one.
     /// </summary>
     public static MetadataIndexer Create(MetadataProperty property)
     {
@@ -61,17 +58,8 @@ internal sealed class MetadataIndexer : MetadataFunction
         // The last parameter of a setter is the value.
         return setter is not null
             ? new MetadataIndexer(property, setter, setter.Parameters.Count - 1, property.Obstacle)
-            : throw new BadImageFormatException("A public property has a public accessor.");
+            : throw new BadImageFormatException("A public property has a public accessor, and a protected one a protected accessor.");
     }
-
-    /// <summary>
-    /// Creates the indexer that <paramref name="property"/>, one with parameters that only subclasses can use, is.
-    /// </summary>
-    /// <param name="property">The property, which has no <see cref="MetadataAccessor.Method"/>, since those are public.</param>
-    /// <param name="accessor">The <c>protected</c> getter, or the setter if it has none.</param>
-    /// <param name="isSetter">Whether it is the setter, whose last parameter is the value.</param>
-    public static MetadataIndexer CreateProtected(MetadataProperty property, MetadataMethod accessor, bool isSetter)
-        => new(property, accessor, accessor.Parameters.Count - (isSetter ? 1 : 0), MemberObstacle.Worst(property.Obstacle, accessor.Obstacle));
 
     /// <inheritdoc/>
     public override ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments)

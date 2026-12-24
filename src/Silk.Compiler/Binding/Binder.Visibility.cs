@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
@@ -14,14 +15,13 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program. The
-    /// program is one file, so it can use every top-level declaration (rule 4.5.2). A
-    /// <c>protected</c> member cannot be used in subclasses yet, so it is like a <c>private</c> one (rule 4.5.6).
+    /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program, apart from what a
+    /// subclass can use of a base class. The program is one file, so it can use every top-level declaration (rule 4.5.2).
     /// </summary>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="scope">The scope of the code.</param>
-    private static bool IsVisible(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
+    private static bool IsVisibleWithoutInheritance(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
     {
         if (declaringType is null || visibility is Visibility.Public or Visibility.Internal)
             return true;
@@ -35,49 +35,128 @@ internal sealed partial class Binder
         return false;
     }
 
-    private static bool IsVisible(FunctionSymbol function, Scope scope) => IsVisible(function.Visibility, function.EnclosingType, scope);
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> can use a member of the program that is not a constructor: it is
+    /// visible there, or it is a <c>protected</c> one that the code can use as that of a subclass (rule 4.5.6).
+    /// </summary>
+    /// <param name="visibility">The visibility of the member.</param>
+    /// <param name="declaringType">The type that declares it, or <see langword="null"/> at the top level.</param>
+    /// <param name="site">The use.</param>
+    private static bool IsVisible(Visibility visibility, DeclaredTypeSymbol? declaringType, UseSite site)
+        => IsVisibleWithoutInheritance(visibility, declaringType, site.Scope)
+            || visibility == Visibility.Protected && declaringType is not null && IsUsableInSubclass(declaringType, site);
+
+    private static bool IsVisible(FunctionSymbol method, UseSite site) => IsVisible(method.Visibility, method.EnclosingType, site);
+
+    /// <summary>
+    /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
+    /// subclass can call a <c>protected</c> one only for the base part of its objects (rule 4.5.6).
+    /// </summary>
+    private static bool IsConstructorVisible(FunctionSymbol constructor, Scope scope)
+        => IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope);
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, if it can use
     /// the type that it is nested in.
     /// </summary>
     private static bool IsVisible(TypeSymbol type, Scope scope)
-        => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, scope);
+        => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, new UseSite(scope, Receiver: null));
+
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> can use <paramref name="accessor"/> of a .NET property.
+    /// </summary>
+    private static bool IsVisible(MetadataAccessor accessor, UseSite site)
+        => accessor.Method is { } method && (!method.IsProtected || IsUsableInSubclass(method.DeclaringType, site));
+
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> is in a subclass of <paramref name="declaring"/> and can use
+    /// the <c>protected</c> members of that class there (rule 4.5.6): it needs none of its objects, or it uses one that is
+    /// of the subclass.
+    /// </summary>
+    private static bool IsUsableInSubclass(TypeSymbol declaring, UseSite site)
+        => SubclassesAround(declaring, site.Scope).Any(around => site.Receiver is null || site.Receiver is ClassSymbol receiver && receiver.IsOrExtends(around));
+
+    /// <summary>
+    /// Gets the classes around <paramref name="scope"/>, innermost first, that extend <paramref name="declaring"/>.
+    /// </summary>
+    private static IEnumerable<ClassSymbol> SubclassesAround(TypeSymbol declaring, Scope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeScope { Type: ClassSymbol around } && around.Extends(declaring))
+                yield return around;
+        }
+    }
 
     /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
-    /// in <paramref name="scope"/> can use, is that of a member, its own or an inherited one, that is not
-    /// visible there (rule 4.5.7). It is used through the type itself if <paramref name="isStatic"/>.
+    /// at <paramref name="site"/> can use, is that of a member, its own or an inherited one, that is not
+    /// visible there (rule 4.5.7).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, bool isStatic, Scope scope)
+    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
     {
-        var named = NamedTypeOf(type);
-        if (ReportProtectedMember(named, name, span, isStatic, scope))
-            return true;
-
-        if (HierarchyOf(named).Select(declaring => FindHiddenVisibility(declaring, name, scope)).FirstOrDefault(static hidden => hidden is not null) is not { } visibility)
+        // One that the code could use on another object says more than one that it cannot use at all.
+        var hidden = HierarchyOf(NamedTypeOf(type))
+            .Select(declaring => FindHiddenMember(declaring, name, site))
+            .OfType<HiddenMember>()
+            .OrderByDescending(member => FindClassOfReceiver(member, site) is not null)
+            .FirstOrDefault();
+        if (hidden is null)
             return false;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+        ReportInaccessible(span, name, hidden, site);
         return true;
     }
 
     /// <summary>
-    /// Gets the visibility, as Silk writes it, of the property, method or nested type <paramref name="name"/>
-    /// that <paramref name="type"/> itself has and that the code in <paramref name="scope"/> cannot use, or
-    /// <see langword="null"/> if there is none. A .NET type also has those that it inherits.
+    /// Finds the property, method or nested type <paramref name="name"/> that <paramref name="type"/> itself has and that
+    /// the code at <paramref name="site"/> cannot use, or returns <see langword="null"/> if there is none. A .NET type
+    /// also has those that it inherits.
     /// </summary>
-    private string? FindHiddenVisibility(NamedType type, string name, Scope scope)
+    private HiddenMember? FindHiddenMember(NamedType type, string name, UseSite site)
     {
         if (type.Type is not DeclaredTypeSymbol declared)
-            return FindMember(type, name) is (_, { IsPublic: false } member) ? member.Visibility : null;
+            return FindMember(type, name, site) is { IsUsable: false } found ? found.AsHidden() : null;
 
-        if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, scope))
-            return nested.Visibility.Keyword;
-        if (declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, scope))
-            return property.Visibility.Keyword;
-        return declared.FindMethods(name).FirstOrDefault(method => !IsVisible(method, scope))?.Visibility.Keyword;
+        Visibility? visibility = _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope) ? nested.Visibility
+            : declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, site) ? property.Visibility
+            : declared.FindMethods(name).FirstOrDefault(method => !IsVisible(method, site))?.Visibility;
+        return visibility is { } hidden ? new HiddenMember(declared, hidden.Keyword) : null;
+    }
+
+    /// <summary>
+    /// Finds the class that the receiver must be of for the code at <paramref name="site"/> to use
+    /// <paramref name="member"/>: the innermost class around it that extends the one that declares the member. There is
+    /// none if another receiver would not help.
+    /// </summary>
+    private static ClassSymbol? FindClassOfReceiver(HiddenMember member, UseSite site)
+        => member.Visibility == Visibility.Protected.Keyword && !IsUsableInSubclass(member.Declaring, site)
+            ? SubclassesAround(member.Declaring, site.Scope).FirstOrDefault()
+            : null;
+
+    /// <summary>
+    /// Says why the code at <paramref name="site"/> cannot use <paramref name="accessor"/>: its visibility, with the
+    /// receiver that it needs if another one would help.
+    /// </summary>
+    private static string DescribeVisibility(HiddenMember accessor, UseSite site)
+        => FindClassOfReceiver(accessor, site) is { Name: var name } ? $"{accessor.Visibility}; in '{name}' it needs a receiver of type '{name}'" : accessor.Visibility;
+
+    /// <summary>
+    /// Reports that the code at <paramref name="site"/> cannot use the member <paramref name="name"/>, named at
+    /// <paramref name="span"/>, which <paramref name="member"/> describes.
+    /// </summary>
+    private void ReportInaccessible(TextSpan span, string name, HiddenMember member, UseSite site)
+    {
+        if (FindClassOfReceiver(member, site) is { } needed)
+        {
+            var (declaring, @class) = TypeNames.Of(member.Declaring, needed);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ProtectedMemberOfOtherReceiver, span, declaring, name, @class);
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, member.Visibility);
+        }
     }
 
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)
@@ -123,8 +202,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
     /// declaration can be used, or reports to <paramref name="diagnostics"/> that it is not (rule 4.5.3).
-    /// Every type of .NET that a program can name is <c>public</c>. Nothing is reported for a visibility
-    /// that is not known, because its modifiers are errors.
+    /// Nothing is reported for a visibility that is not known, because its modifiers are errors.
     /// </summary>
     /// <param name="diagnostics">Where the error is reported.</param>
     /// <param name="name">The name of the declaration.</param>
@@ -135,15 +213,18 @@ internal sealed partial class Binder
     private static void CheckShownType(
         DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
-        if (shown is not DeclaredTypeSymbol { IsVisibilityKnown: true } type
+        while (shown is ArrayTypeSymbol array)
+            shown = array.ElementType;
+        if (shown is not NamedTypeSymbol type
+            || type is DeclaredTypeSymbol { IsVisibilityKnown: false }
             || declaringType is { IsVisibilityKnown: false }
             || visibility is not { } known)
         {
             return;
         }
 
-        if (FindLessVisible(type, known, declaringType) is { } limit)
-            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, limit.Visibility.Keyword);
+        if (FindLessVisible(type, known, declaringType) is var (limit, less))
+            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, less.Keyword);
     }
 
     /// <summary>
@@ -153,33 +234,44 @@ internal sealed partial class Binder
     /// <param name="shown">The type that is shown.</param>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that the declaration is a member of, or <see langword="null"/> at the top level.</param>
-    /// <returns>The innermost type that is not, or <see langword="null"/> if they all are.</returns>
-    private static DeclaredTypeSymbol? FindLessVisible(DeclaredTypeSymbol shown, Visibility visibility, DeclaredTypeSymbol? declaringType)
+    /// <returns>The innermost type that is not and its visibility, or <see langword="null"/> if they all are.</returns>
+    private static (NamedTypeSymbol Type, Visibility Visibility)? FindLessVisible(NamedTypeSymbol shown, Visibility visibility, DeclaredTypeSymbol? declaringType)
     {
-        for (var limit = shown; limit is not null; limit = limit.DeclaringType)
+        for (var limit = shown; limit is not null;)
         {
-            if (!IsLimitedBy(limit, visibility, declaringType))
-                return limit;
+            // A program cannot name a .NET type that is neither public nor protected.
+            var (visibilityOfLimit, outer) = limit switch
+            {
+                DeclaredTypeSymbol declared => (declared.Visibility, (NamedTypeSymbol?)declared.DeclaringType),
+                MetadataTypeSymbol { IsProtected: true, DeclaringType: var declaring } => (Visibility.Protected, declaring),
+                _ => (Visibility.Public, (limit as MetadataTypeSymbol)?.DeclaringType),
+            };
+            if (!IsLimitedBy(visibilityOfLimit, outer, visibility, declaringType))
+                return (limit, visibilityOfLimit);
+
+            limit = outer;
         }
 
         return null;
     }
 
     /// <summary>
-    /// Gets whether the visibility of <paramref name="limit"/> covers every place where a declaration can
-    /// be used, because its own visibility, or that of a type around it, ends there or before.
+    /// Gets whether the visibility <paramref name="limit"/> of a type that <paramref name="outer"/> declares covers
+    /// every place where a declaration can be used, because its own visibility, or that of a type around it, ends there
+    /// or before.
     /// </summary>
-    private static bool IsLimitedBy(DeclaredTypeSymbol limit, Visibility visibility, DeclaredTypeSymbol? declaringType)
+    private static bool IsLimitedBy(Visibility limit, NamedTypeSymbol? outer, Visibility visibility, DeclaredTypeSymbol? declaringType)
     {
         while (true)
         {
-            var isCovered = (limit.Visibility, visibility) switch
+            var isCovered = (limit, visibility) switch
             {
                 (Visibility.Public, _) => true,
                 (Visibility.Internal, Visibility.Internal or Visibility.Private) => true,
-                (Visibility.Protected, Visibility.Protected) => declaringType == limit.DeclaringType,
+                (Visibility.Protected, Visibility.Protected) => IsOrExtends(declaringType, outer),
                 // A top-level 'private' type is visible in the file that names it.
-                (Visibility.Protected or Visibility.Private, Visibility.Private) => limit.DeclaringType is null || IsInside(declaringType, limit.DeclaringType),
+                (Visibility.Private, Visibility.Private) => outer is null || TypesAround(declaringType).Contains(outer),
+                (Visibility.Protected, Visibility.Private) => TypesAround(declaringType).Any(around => IsOrExtends(around, outer)),
                 _ => false,
             };
             if (isCovered || declaringType is null)
@@ -187,20 +279,17 @@ internal sealed partial class Binder
 
             (visibility, declaringType) = (declaringType.Visibility, declaringType.DeclaringType);
         }
+
+        static bool IsOrExtends(DeclaredTypeSymbol? type, NamedTypeSymbol? other) => type == other || other is not null && type is ClassSymbol @class && @class.Extends(other);
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is <paramref name="outer"/> or is nested in it, at any depth.
+    /// Gets <paramref name="type"/> and the types that it is nested in, innermost first.
     /// </summary>
-    private static bool IsInside(DeclaredTypeSymbol? type, DeclaredTypeSymbol outer)
+    private static IEnumerable<DeclaredTypeSymbol> TypesAround(DeclaredTypeSymbol? type)
     {
         for (var current = type; current is not null; current = current.DeclaringType)
-        {
-            if (current == outer)
-                return true;
-        }
-
-        return false;
+            yield return current;
     }
 
     /// <summary>
@@ -237,4 +326,39 @@ internal sealed partial class Binder
         if (property.Declaration is { Type.Span: var span })
             CheckShownType(_diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, property.Type, span);
     }
+
+    /// <summary>
+    /// The use of a member, which decides together with the visibility of the member whether the code can use it.
+    /// </summary>
+    /// <param name="Scope">The scope of the code.</param>
+    /// <param name="Receiver">
+    /// The type of the object that the member is used on, or <see langword="null"/> if a subclass can use a
+    /// <c>protected</c> member whatever that is: on <c>super</c>, and where the member needs no object because it is
+    /// static or a type.
+    /// </param>
+    private readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
+    {
+        /// <summary>
+        /// Gets the use in <paramref name="scope"/> of a member of <paramref name="type"/>: through the type itself if
+        /// <paramref name="isStatic"/>, and otherwise on a value of it.
+        /// </summary>
+        public static UseSite Of(NamedType type, bool isStatic, Scope scope) => new(scope, isStatic || type.IsSuper ? null : type.Type);
+
+        /// <summary>
+        /// Gets the use in <paramref name="scope"/> of a member of <paramref name="receiver"/>, or of a static one or one of
+        /// the top level if that is <see langword="null"/>.
+        /// </summary>
+        public static UseSite Of(BoundExpression? receiver, Scope scope)
+            => new(scope, receiver is BoundSelfExpression { SuperType: not null } ? null : receiver?.Type);
+
+        /// <summary>Gets the same use of a member that needs no object if <paramref name="isStatic"/>.</summary>
+        public UseSite ForMember(bool isStatic) => isStatic ? this with { Receiver = null } : this;
+    }
+
+    /// <summary>
+    /// A member that some code cannot use.
+    /// </summary>
+    /// <param name="Declaring">The type that declares it.</param>
+    /// <param name="Visibility">Its visibility as Silk writes it.</param>
+    private sealed record HiddenMember(TypeSymbol Declaring, string Visibility);
 }

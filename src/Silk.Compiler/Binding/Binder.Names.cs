@@ -45,12 +45,9 @@ internal sealed partial class Binder
     {
         foreach (var declaring in HierarchyOf(outer))
         {
-            // A protected one hides those further out, although it is not supported yet.
-            if (FindProtectedNestedType(declaring, name, scope) is not null)
-                return null;
             if (FindOwnNestedType(declaring, name, scope) is { } nested)
                 return nested;
-            if (DeclaresMember(declaring, name, scope))
+            if (DeclaresMember(declaring, name, new UseSite(scope, Receiver: null)))
                 return null;
         }
 
@@ -64,37 +61,62 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
-            : FindMember(outer, name) is var (declaring, member)
-            && member is { Kind: MetadataMemberKind.NestedType, IsPublic: true }
+            : FindMember(outer, name, new UseSite(scope, Receiver: null)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
                 : null;
 
     /// <summary>
-    /// Finds the innermost public member <paramref name="name"/> of <paramref name="type"/> and
-    /// the type that declares it, or, if there is none, the innermost one that is not public,
-    /// which hides nothing. The member is <see langword="null"/> if it is a public method.
+    /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that the code at
+    /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
+    /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
+    /// public members can be used.
     /// </summary>
-    private static (MetadataTypeSymbol Declaring, MetadataMember? Member)? FindMember(NamedType type, string name)
+    private static FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
         if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
-            return (definition, null);
+            return new FoundMember(definition, Member: null, IsUsable: true);
 
-        (MetadataTypeSymbol Declaring, MetadataMember? Member)? inaccessible = null;
+        FoundMember? hidden = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(method => IsNamed(method, name)))
-                return (declaring, null);
+            if (declaring.Methods.Any(method => IsNamed(method, name)) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+                return new FoundMember(declaring, Member: null, IsUsable: true);
 
             if (declaring.FindOtherMember(name) is not { } member)
                 continue;
 
-            if (member.IsPublic)
-                return (declaring, member);
-            inaccessible ??= (declaring, member);
+            var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
+            if (found.IsUsable)
+                return found;
+            if (hidden is null || site is { } here && FindClassOfReceiver(hidden.AsHidden(), here) is null && FindClassOfReceiver(found.AsHidden(), here) is not null)
+                hidden = found;
         }
 
-        return inaccessible;
+        return hidden;
+    }
+
+    /// <summary>
+    /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
+    /// the code at <paramref name="site"/> can use. Finalizers are no members in Silk (section 3.1).
+    /// </summary>
+    private static IEnumerable<MetadataMethod> ProtectedMethodsOf(MetadataTypeSymbol declaring, string name, UseSite site)
+        => declaring.ProtectedMethods.Where(method => IsNamed(method, name)
+            && method is not { Name: "Finalize", Parameters: [], IsVirtual: true }
+            && IsUsableInSubclass(declaring, site.ForMember(method.IsStatic)));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> of <paramref name="declaring"/>, one that is not a method, is a
+    /// <c>protected</c> one that the code at <paramref name="site"/> can use.
+    /// </summary>
+    private static bool IsProtectedMemberUsable(MetadataTypeSymbol declaring, MetadataMember member, UseSite site)
+    {
+        if (member.Kind == MetadataMemberKind.Method || member.Visibility != Visibility.Protected.Keyword)
+            return false;
+
+        var isStatic = member.Kind is MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType
+            || member.Kind == MetadataMemberKind.PropertyOrField && declaring.FindValueMember(member.Name) is { IsStatic: true };
+        return IsUsableInSubclass(declaring, site.ForMember(isStatic));
     }
 
     /// <summary>
@@ -102,9 +124,8 @@ internal sealed partial class Binder
     /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
     /// classes that a class of the program extends, also without methods, one for all the interfaces that a type of the
     /// program has (rule 4.10.3), and those of <c>Any</c> are the last. The conversion members that the compiler supplies
-    /// come before those of .NET. The <c>protected</c> methods of a base class that the code can use take part too, and
-    /// a call that chooses one is reported (see <see cref="IsProtectedInBaseClass"/>). An override takes the place of the
-    /// method that it overrides, at the level that first declared it.
+    /// come before those of .NET. An override takes the place of the method that it overrides, at the level that first
+    /// declared it.
     /// </summary>
     /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
     /// <param name="name">The name.</param>
@@ -115,6 +136,7 @@ internal sealed partial class Binder
     /// <param name="scope">The scope of the use.</param>
     private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, bool? isStatic, Scope scope)
     {
+        var site = UseSite.Of(type, isStatic ?? false, scope);
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
         // For each overridden method, the override of it that a call names.
@@ -128,15 +150,15 @@ internal sealed partial class Binder
                 {
                     // The code in a base class may not be able to use the override itself, only what it overrides. A call
                     // on 'super' names the method that runs.
-                    var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
+                    var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
                         overrides.Add(overridden, named);
-                    else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic ?? false, scope))
+                    else if (IsVisible(named, site))
                         level.Add(named);
                 }
 
                 levels.Add(level.DrainToImmutable());
-                ofAny = [.. declared.FindMethods(name).Where(method => declared.IsMethodOfAny(method) && IsVisible(method, scope)).Select(OverrideOf)];
+                ofAny = [.. declared.FindMethods(name).Where(method => declared.IsMethodOfAny(method) && IsVisible(method, site)).Select(OverrideOf)];
                 continue;
             }
 
@@ -145,8 +167,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name))
-                    .Concat(owner.ProtectedMethods.Where(method => IsNamed(method, name) && IsInSubclass(owner, type, isStatic ?? method.IsStatic, scope))))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name)).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
         }
@@ -169,7 +190,7 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportInaccessibleMemberOfAny(string name, TextSpan span)
     {
-        if (FindMember(NamedTypeOf(_core.Object), name) is not (_, { IsPublic: false } member))
+        if (FindMember(NamedTypeOf(_core.Object), name) is not { IsUsable: false, Member: { } member })
             return false;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, member.Name, member.Visibility);
@@ -178,21 +199,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
-    /// <see cref="FindOwner"/>, that is visible in <paramref name="scope"/> is a method.
+    /// <see cref="FindOwner"/>, that the code at <paramref name="site"/> can use is a method.
     /// </summary>
-    private static bool HasMethod(NamedType owner, string name, Scope scope)
+    private static bool HasMethod(NamedType owner, string name, UseSite site)
         => owner.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, scope))
-            : FindMember(owner, name) is (_, null);
+            ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
+            : FindMember(owner, name, site) is { Member: null };
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that is visible in
-    /// <paramref name="scope"/>.
+    /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that the code at
+    /// <paramref name="site"/> can use.
     /// </summary>
-    private bool HasVisibleMember(NamedType type, string name, Scope scope)
-        => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, scope))
+    private bool HasVisibleMember(NamedType type, string name, UseSite site)
+        => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
             || type.Type is DeclaredTypeSymbol declared
-                && (FindInterfaceWith(declared, name, scope) is not null || declared.FindMethods(name).Any(method => IsVisible(method, scope)));
+                && (FindInterfaceWith(declared, name, site) is not null || declared.FindMethods(name).Any(method => IsVisible(method, site)));
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -243,10 +264,6 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
         var value = LookUpValue(syntax, context);
-
-        // It cannot be used yet, which reading it reports, but it hides what is further out.
-        if (value is not (VariableSymbol or ParameterSymbol) && FindProtectedValue(name, context) is { } protectedValue)
-            value = protectedValue;
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -302,7 +319,7 @@ internal sealed partial class Binder
                 || IsTypeKeyword(memberName)
                 || !isNamespace
                 || !NamespaceHas(name, memberName)
-                || types.Types.Any(type => HasVisibleMember(type, memberName, context.Scope))))
+                || types.Types.Any(type => HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)))))
         {
             return GetOnlyType(types, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
         }
@@ -339,17 +356,18 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsUsedThroughType(NamedType type, string name, Scope scope)
     {
-        // A protected type is reported as not yet supported, but only when it is used through its type.
-        if (FindNestedType(type, name, scope) is not null || HierarchyOf(type).Any(declaring => FindProtectedNestedType(declaring, name, scope) is not null))
+        if (FindNestedType(type, name, scope) is not null)
             return true;
-        if (IsTypeKeyword(name))
-            return !HasVisibleMember(type, name, scope);
 
-        var owner = FindOwner(type, name, scope);
+        var site = UseSite.Of(type, isStatic: false, scope);
+        if (IsTypeKeyword(name))
+            return !HasVisibleMember(type, name, site);
+
+        var owner = FindOwner(type, name, site);
         if (owner.Type is DeclaredTypeSymbol declared && declared.FindProperty(name) is not null)
             return false;
 
-        return FindMember(owner, name) is (var declaring, { Kind: MetadataMemberKind.PropertyOrField })
+        return FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
             ? declaring.FindValueMember(name) is { IsStatic: true }
             : HasStaticMethod(type, name, scope);
     }
@@ -433,7 +451,7 @@ internal sealed partial class Binder
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
-            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, scope) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, new UseSite(scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             // A declaration that failed has been reported.
             return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
@@ -467,9 +485,9 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportHiddenMember(type, name, span, isStatic: false, context.Scope)
+            && (ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
-                || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span))
+                || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
             return;
@@ -486,10 +504,11 @@ internal sealed partial class Binder
     /// and that is neither a value nor a method: an event or a generic type, which no program can use yet.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportUnusableInheritedMember(ClassSymbol type, string name, TextSpan span)
+    private bool ReportUnusableInheritedMember(ClassSymbol type, string name, TextSpan span, Scope scope)
     {
         if (type.DotNetBaseClass is not { } dotNet
-            || FindMember(NamedTypeOf(dotNet), name) is not (var declaring, { IsPublic: true, Kind: MetadataMemberKind.Event or MetadataMemberKind.GenericNestedType } member))
+            || FindMember(NamedTypeOf(dotNet), name, new UseSite(scope, type)) is not
+                { IsUsable: true, Declaring: var declaring, Member: { Kind: MetadataMemberKind.Event or MetadataMemberKind.GenericNestedType } member })
         {
             return false;
         }
@@ -634,13 +653,9 @@ internal sealed partial class Binder
         var lookup = LookUpType(parts[0], scope);
         var (types, next) = FindTypeByName(parts, lookup, scope);
 
-        // A declaration that failed has been reported, but not a protected type of a base class.
+        // A declaration that failed has been reported.
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
-        {
-            if (lookup is { IsProtected: true } type)
-                _ = GetOnlyType(type, names[0].Span);
             return [];
-        }
 
         if (names.Any(static name => name.TypeArguments is not null))
         {
@@ -667,9 +682,7 @@ internal sealed partial class Binder
 
             var isUnknownSimpleName = types.IsEmpty && lookup is null && !HasNamespace(parts[0]);
             if (types is [.., var around]
-                ? around.Type is DeclaredTypeSymbol declaring
-                    ? ReportHiddenMember(declaring, parts[next], names[next].Span, isStatic: true, scope)
-                    : ReportProtectedMember(around, parts[next], names[next].Span, isStatic: true, scope)
+                ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
                 : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
             {
                 return [];
@@ -677,11 +690,11 @@ internal sealed partial class Binder
 
             // The name after those of the types that were found may be there, but not be one a program can use.
             var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? ClassesAround(scope).Select(NamedTypeOf) : [])
-                .Select(outer => FindMember(HierarchyOf(outer).Last(), parts[next])?.Member)
-                .FirstOrDefault(static member => member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
-            if (member is { IsPublic: false })
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
-            else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
+                .Select(outer => FindMember(HierarchyOf(outer).Last(), parts[next], new UseSite(scope, Receiver: null)))
+                .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+            if (member is { IsUsable: false, Member: { } hiddenType })
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
+            else if (member is { Member.Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
@@ -713,11 +726,11 @@ internal sealed partial class Binder
     private bool ReportHiddenInheritedType(string name, TextSpan span, Scope scope)
     {
         var inheriting = ClassesAround(scope).FirstOrDefault(type => HierarchyOf(NamedTypeOf(type)).Skip(1).Any(IsHiddenHere));
-        return inheriting is not null && ReportHiddenMember(inheriting, name, span, isStatic: true, scope);
+        return inheriting is not null && ReportHiddenMember(inheriting, name, span, new UseSite(scope, Receiver: null));
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol
-            : FindMember(declaring, name) is (_, { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false });
+            : FindMember(declaring, name, new UseSite(scope, Receiver: null)) is { IsUsable: false, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType };
     }
 
     /// <summary>
@@ -866,6 +879,19 @@ internal sealed partial class Binder
     /// <param name="Member">The member.</param>
     /// <param name="Receiver">The value whose member it is, or <see langword="null"/> for a static one.</param>
     private sealed record ValueMemberMeaning(ValueMemberSymbol Member, BoundExpression? Receiver) : Meaning;
+
+    /// <summary>
+    /// A member of a .NET type that some code names.
+    /// </summary>
+    /// <param name="Declaring">The type that declares it.</param>
+    /// <param name="Member">What it is, or <see langword="null"/> for a method that can be used.</param>
+    /// <param name="IsUsable">Whether the code can use it, as far as its visibility is concerned.</param>
+    private sealed record FoundMember(MetadataTypeSymbol Declaring, MetadataMember? Member, bool IsUsable)
+    {
+        /// <summary>Gets the member, which cannot be used, for an error.</summary>
+        public HiddenMember AsHidden()
+            => new(Declaring.SilkType, Member?.Visibility ?? throw new UnreachableException("Only a method that can be used has no description."));
+    }
 
     /// <summary>The methods of a name, which can only be called.</summary>
     /// <param name="Method">The first of them.</param>

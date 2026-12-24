@@ -200,7 +200,6 @@ public sealed class SharedNameTests
     /// What is before the dot is the type where a value would not have the member, also for one that cannot be used.
     /// </summary>
     [Theory]
-    [InlineData("Gauge.Reset()", "SILK2015 2:7: Using a 'protected' member of a base class is not yet supported by the compiler")]
     [InlineData("Gauge.Read(true)", "SILK2055 2:7: No overload of 'Gauge.Read' accepts these arguments")]
     [InlineData("Gauge.Read(missing)", "SILK2001 2:12: The name 'missing' does not exist in the current context")]
     [InlineData("Gauge.Missing()", "SILK2065 2:7: The type 'Gauge' has no member named 'Missing'")]
@@ -209,12 +208,15 @@ public sealed class SharedNameTests
         => AssertDiagnostics(WithLibrary, $"class Meter(let Other: Int) : Gauge() {{ func F(Gauge: Gauge) {{\n{statement} }} }}\nfunc Main() {{ }}", expected);
 
     [Fact]
-    public void ProtectedNestedType_IsUsedThroughTheType() => AssertDiagnostics(WithLibrary, """
+    public Task ProtectedMemberForSubclasses_IsUsedThroughTheType() => AssertRunsAsync("""
         class Car : Vehicle() {
-            func F(Vehicle: Vehicle) { Vehicle.Engine() }
+            func F(Vehicle: Vehicle) { Print(Vehicle.Engine()) }
         }
-        func Main() { }
-        """, "SILK2015 2:40: Using a 'protected' member of a base class is not yet supported by the compiler");
+        class Meter : Gauge() {
+            func F(Gauge: Gauge) { Print(Gauge.Reset()) }
+        }
+        func Main() { Car().F(Vehicle()); Meter().F(Gauge()) }
+        """, "Vehicle: vehicle\nVehicle: vehicle\nSystem.Vehicle+Engine\nreset\n", WithLibrary);
 
     /// <summary>
     /// A <c>DateTime?</c> is not a <c>DateTime</c>, since that is a value type.
@@ -228,7 +230,7 @@ public sealed class SharedNameTests
         """, "SILK2068 2:16: 'Edition.DateTime' needs Nullable<T>, which is not yet supported by the compiler");
 
     /// <summary>
-    /// A <c>protected</c> property cannot be used yet, but hides a type of its name as any other does.
+    /// A <c>protected</c> property hides a type of its name as any other does.
     /// </summary>
     [Theory]
     [InlineData("Edition", "")]
@@ -240,22 +242,20 @@ public sealed class SharedNameTests
                 func F() {
                     Random.Shared
                     Random.Shared.Next()
-                    Guid.ToString()
                 }
             }
             func Main() { }
             {{declaration}}
             """,
-            "SILK2015 3:9: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 4:9: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:9: Using a 'protected' member of a base class is not yet supported by the compiler");
+            "SILK2250 3:16: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type",
+            "SILK2250 4:16: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type");
 
         await AssertRunsAsync($$"""
             class Book : {{baseClass}}() {
-                func F() { Print(Guid.Empty == Guid.Parse("00000000-0000-0000-0000-000000000000")) }
+                func F() { Print("$Random ${Guid.Empty == Guid.Parse("00000000-0000-0000-0000-000000000000")} ${Guid.ToString().Length}") }
             }
             func Main() { Book().F() }
             {{declaration}}
-            """, "true\n", WithLibrary);
+            """, "4 true 36\n", WithLibrary);
     }
 }

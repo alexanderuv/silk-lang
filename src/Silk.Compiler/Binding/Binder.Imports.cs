@@ -136,8 +136,8 @@ internal sealed partial class Binder
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
         => outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
-            : FindMember(outer, name) is var (declaring, member)
-            && member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: true }
+            : FindMember(outer, name) is
+                { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
                 ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
                 : null;
 
@@ -174,7 +174,7 @@ internal sealed partial class Binder
                 // The class may inherit the type from one that is reported.
                 return;
             }
-            else if (ReportHiddenMember(declared, name, parts[known].Span, isStatic: true, _topLevelScope))
+            else if (ReportHiddenMember(declared, name, parts[known].Span, new UseSite(_topLevelScope, Receiver: null)))
             {
                 return;
             }
@@ -182,7 +182,7 @@ internal sealed partial class Binder
         else if (type is not null)
         {
             var member = FindMember(type, names[known]);
-            if (member?.Member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false } hidden)
+            if (member is { IsUsable: false, Member: { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType } hidden })
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, parts[known].Span, hidden.Name, hidden.Visibility);
                 return;
@@ -209,7 +209,7 @@ internal sealed partial class Binder
 
         static bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
             ? NamesOfMembers(declared.Declaration, static _ => false).Contains(name)
-            : FindMember(declaring, name) is (_, null or { IsPublic: true });
+            : FindMember(declaring, name) is { IsUsable: true };
     }
 
     /// <summary>
@@ -235,10 +235,7 @@ internal sealed partial class Binder
                 return new TypeLookup(name, level, [NamedTypeOf(type)]);
             if (current is TypeBodyScope { Type: ClassSymbol { BaseType: var baseType } around } && baseType != TypeSymbol.Any && FindInheritedType(around) is var (depth, inherited))
             {
-                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited ?? NamedTypeOf(TypeSymbol.Error)])
-                {
-                    IsProtected = inherited is null,
-                };
+                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited]);
             }
 
             if (current is TypeScope)
@@ -247,14 +244,11 @@ internal sealed partial class Binder
 
         return null;
 
-        // The depth is that of the level where MethodsOf has the methods of the same type. There is no
-        // type for a protected one, which is not supported yet but hides those further out.
-        (int Depth, NamedType? Type)? FindInheritedType(ClassSymbol type)
+        // The depth is that of the level where MethodsOf has the methods of the same type.
+        (int Depth, NamedType Type)? FindInheritedType(ClassSymbol type)
         {
             foreach (var (depth, declaring) in HierarchyOf(NamedTypeOf(type)).Index().Skip(1))
             {
-                if (FindProtectedNestedType(declaring, name, scope) is { } levelOfProtected)
-                    return (depth + levelOfProtected, null);
                 if (FindOwnNestedType(declaring, name, scope) is not { } nested)
                     continue;
 
@@ -290,8 +284,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the one type that <paramref name="lookup"/> found, or
     /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
-    /// The result of an import that failed is <see langword="null"/> too, and so is a type that is not
-    /// supported because it is a <c>protected</c> one of a base class, which is reported.
+    /// The result of an import that failed is <see langword="null"/> too.
     /// </summary>
     private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span)
     {
@@ -302,8 +295,6 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (lookup.IsProtected)
-            ReportUnsupported(span, ProtectedMemberOfBaseClass);
         return lookup.IsErroneous ? null : lookup.Types[0];
     }
 
@@ -374,12 +365,6 @@ internal sealed partial class Binder
     {
         /// <summary>Gets whether the name can mean more than one type.</summary>
         public bool IsAmbiguous => Types.Length > 1;
-
-        /// <summary>
-        /// Gets whether the name is that of a <c>protected</c> type of a base class, which the code could use if that
-        /// were supported (rule 4.5.6). It is erroneous too, but a use of it is still to be reported.
-        /// </summary>
-        public bool IsProtected { get; init; }
 
         /// <summary>Gets whether the name is that of an import or a declaration that failed and has been reported.</summary>
         public bool IsErroneous => Types[0].Type == TypeSymbol.Error;

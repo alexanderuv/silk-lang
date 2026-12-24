@@ -1,0 +1,47 @@
+open class Animal(let Name: String) {
+    protected var Secret: Int = 1
+    var Age: Int = 0
+        protected set
+    protected class Chip(let Code: Int)
+
+    protected init(name: String, age: Int) : self(name) { Age = age }
+
+    protected open func Rest(hours: Int = 8) { Age += hours }
+}
+
+open class Dog(name: String) : Animal(name, 1) {
+    func Compare(other: Animal, dog: Dog): Int {
+        other.Secret
+        other.Secret = 2
+        other.Secret++
+        other.Rest()
+        other.Age = 3
+        return dog.Secret + self.Secret + super.Secret + Chip(1).Code
+    }
+
+    func Show(): Chip = Chip(2)
+}
+
+class Puppy : Dog("puppy") {
+    func Play(animal: Animal, dog: Dog) { animal.Secret; dog.Secret }
+
+    class Toy {
+        func Throw(dog: Dog, puppy: Puppy): Int { dog.Rest(); return puppy.Secret }
+    }
+}
+
+open class Base {
+    protected init(size: Int) { }
+}
+
+class Sub : Base(1) {
+    func Copy(): Base = Base(1)
+}
+
+func Main() {
+    let dog = Dog("Rex")
+    dog.Secret
+    dog.Rest()
+    dog.Age = 2
+    Dog.Chip(1)
+}

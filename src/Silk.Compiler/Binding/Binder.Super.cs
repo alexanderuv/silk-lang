@@ -127,12 +127,13 @@ internal sealed partial class Binder
     /// </summary>
     private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
     {
-        if (!type.IsPlainSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
+        var site = new UseSite(context.Scope, Receiver: null);
+        if (!type.IsPlainSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, site))
             return type;
 
         var listed = user.Interfaces.Select(NamedTypeOf)
-            .Where(listed => HasVisibleMember(listed, name, context.Scope))
-            .OrderBy(listed => HasMethod(FindOwner(listed, name, context.Scope), name, context.Scope))
+            .Where(listed => HasVisibleMember(listed, name, site))
+            .OrderBy(listed => HasMethod(FindOwner(listed, name, site), name, site))
             .FirstOrDefault();
         return listed is null ? type : listed with { IsSuper = true, IsPlainSuper = true };
     }

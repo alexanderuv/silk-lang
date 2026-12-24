@@ -75,19 +75,15 @@ internal sealed partial class Binder
 
         // A class of the program has the indexers of the .NET class that it extends.
         var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
+        var site = UseSite.Of(receiver, context.Scope);
         var candidates = SplitCandidates(type
-            .FindMembers(declaring => declaring.Indexers.Concat(
-                IsInSubclass(declaring, NamedTypeOf(receiver.Type), isStatic: false, context.Scope) ? declaring.ProtectedIndexers : []))
+            .FindMembers(declaring => IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
             .Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
-            if (BindArguments(list, candidates, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments })
-                return null;
-            if (!indexer.IsProtected)
-                return new IndexerTarget(indexer, receiver, [.. arguments]);
-
-            ReportUnsupported(list.Name, ProtectedMemberOfBaseClass);
-            return null;
+            return BindArguments(list, candidates, context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
+                ? new IndexerTarget(indexer, receiver, [.. arguments])
+                : null;
         }
 
         // The indexer may be one of a base type that the references do not have.
