@@ -568,8 +568,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Finds the member that <paramref name="syntax"/> uses on <c>self</c>, which is where the member that it calls,
-    /// reads or assigns starts: <c>Item</c> in <c>self.Item.Count = 1</c>. A subscript has no name, and is found at its <c>[</c>.
+    /// Finds the member of <c>self</c> that <paramref name="syntax"/> calls, reads or assigns, and where it is named:
+    /// <c>Item</c> in <c>self.Item = item</c>. A subscript has no name, and is found at its <c>[</c>. There is none in
+    /// <c>self.Item.Count = 1</c>, which assigns a member of another value.
     /// </summary>
     private static (string? Name, TextSpan Span) FindMemberOfSelf(SyntaxNode syntax) => syntax switch
     {
@@ -578,9 +579,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         CallExpression call => FindMemberOfSelf(call.Callee),
         ParenthesizedExpression parenthesized => FindMemberOfSelf(parenthesized.Expression),
         MemberAccessExpression member when IsSelf(member.Target) => (member.Name, member.MemberName.Span),
-        MemberAccessExpression member => FindMemberOfSelf(member.Target),
         IndexExpression subscript when IsSelf(subscript.Target) => (MetadataIndexer.SilkName, subscript.OpenBracket.Span),
-        IndexExpression subscript => FindMemberOfSelf(subscript.Target),
         IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
         _ => (null, syntax.Span),
     };
