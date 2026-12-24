@@ -10,8 +10,9 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
-/// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or <c>&lt;</c> follows its name, and
-/// as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
+/// <c>public Count: Int = 5</c> or <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or
+/// <c>&lt;</c> follows its name, and as a <c>var</c> otherwise. Of several keywords it is the last, but
+/// <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Names">
 /// The name where the declared one is due, or none when there is none. A variable or function has several when
@@ -133,16 +134,27 @@ internal readonly record struct AbandonedDeclaration(
     public static bool StartsWithoutKeyword(ReadOnlySpan<Token> tokens, int start) => RowWithoutKeyword(tokens, start) is not null;
 
     /// <summary>
-    /// Gets the names of the declaration without a keyword that starts at <paramref name="start"/>: two or more
-    /// in a row (<see cref="Row"/>), the last of which is declared, as in <c>public Int Count</c> or
-    /// <c>public static Int Count</c>. It has a modifier before one of them, but not always before the first, as in
-    /// <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in an expression, as in
-    /// <c>infix And b</c>, the last name must be that of a function.
+    /// Gets the names of the declaration without a keyword that starts at <paramref name="start"/>. It has either
+    /// of these forms:
+    /// <list type="bullet">
+    /// <item>A modifier and one name, with a <c>:</c>, <c>(</c>, <c>&lt;</c>, <c>=</c> or <c>{</c> after it on its
+    /// line, as in <c>public Count: Int</c>. The modifier may be an <c>infix</c>, although
+    /// <c>infix And (b)</c> may be a call in an expression too.</item>
+    /// <item>Two or more names in a row (<see cref="Row"/>), the last of which is declared, as in
+    /// <c>public Int Count</c> or <c>public static Int Count</c>. It has a modifier before one of them, but not
+    /// always before the first, as in <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in
+    /// an expression, as in <c>infix And b</c>, the last name must be that of a function.</item>
+    /// </list>
     /// </summary>
     /// <returns>The indexes of the names, or <see langword="null"/> when there is no such declaration.</returns>
     private static List<int>? RowWithoutKeyword(ReadOnlySpan<Token> tokens, int start)
     {
         var first = PastModifiers(tokens, start);
+
+        // The last modifier may be the name, as in 'private infix: Int'.
+        if (first > start && Parser.IsIdentifier(tokens[first - 1].Kind)
+            && !(first < tokens.Length && Parser.IsIdentifier(tokens[first].Kind)))
+            first--;
         if (first >= tokens.Length || !Parser.IsIdentifier(tokens[first].Kind))
             return null;
 
@@ -153,11 +165,20 @@ internal readonly record struct AbandonedDeclaration(
         foreach (var token in tokens[first..row[^1]])
             hasModifier |= Parser.IsModifier(token.Kind) && !Parser.IsIdentifier(token.Kind);
 
-        return row.Count > 1 && hasModifier
-            && (first == start || tokens[first - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, row[^1]))
-                ? row
-                : null;
+        var isDeclaration = row.Count == 1
+            ? HasDeclarationAfterName(tokens, first)
+            : first == start || tokens[first - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, row[^1]);
+        return hasModifier && isDeclaration ? row : null;
     }
+
+    /// <summary>
+    /// Gets whether the token after the name at <paramref name="index"/>, on its line, shows that the name is that
+    /// of a declaration.
+    /// </summary>
+    private static bool HasDeclarationAfterName(ReadOnlySpan<Token> tokens, int index)
+        => index + 1 < tokens.Length
+            && !tokens[index].IsLastOnLineBefore(tokens[index + 1])
+            && tokens[index + 1].Kind is TokenKind.Colon or TokenKind.OpenParen or TokenKind.LessThan or TokenKind.Equals or TokenKind.OpenBrace;
 
     /// <summary>
     /// Gets the indexes of the names in a row that start with the one at <paramref name="start"/>: those that

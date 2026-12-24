@@ -60,6 +60,18 @@ internal static class BinderTestHelper
     /// </summary>
     public static void AssertOnlySyntaxErrors(string source) => Assert.Empty(AnalyzeWithSyntaxErrors(source).Diagnostics);
 
+    /// <summary>
+    /// Asserts that the parser reports exactly <paramref name="count"/> errors in <paramref name="source"/>, and that
+    /// binding and flow analysis add none.
+    /// </summary>
+    public static void AssertSyntaxErrors(int count, string source)
+    {
+        var parser = new Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+        Assert.Equal(count, parser.Diagnostics.Count());
+        AssertOnlySyntaxErrors(source);
+    }
+
     public static Diagnostic AssertSingleError(string source, DiagnosticDescriptor expected, int line, int column)
     {
         var (_, diagnostics, text) = Analyze(source);

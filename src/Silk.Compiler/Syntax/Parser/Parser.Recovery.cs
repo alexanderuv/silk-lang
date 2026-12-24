@@ -76,6 +76,17 @@ internal sealed partial class Parser
     private int _missingOpenBrace = -1;
 
     /// <summary>
+    /// The name of the class or struct whose members are being parsed, or <see langword="null"/> in any other
+    /// body. Only an error that abandons the whole top-level declaration leaves it set.
+    /// </summary>
+    private string? _constructedTypeName;
+
+    /// <summary>
+    /// The start of the member that <see cref="IsMeantAsConstructor"/> last looked at, and its answer.
+    /// </summary>
+    private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -735,6 +746,9 @@ internal sealed partial class Parser
                 }
             }
 
+            if (awaited.Count == 0 && _position > start && SkipInitOfBrokenConstructor(start, scope))
+                continue;
+
             var kind = Current.Kind;
             if ((inConstructor || awaited.Count == 0) && _position > start && IsAtRecoveryPoint(start, scope)
                 && (!inConstructor || IsConstructorUnclosed(awaited)))
@@ -776,7 +790,7 @@ internal sealed partial class Parser
     /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
     /// declaration starts, outside any braces and strings opened since. One without a keyword, as in
-    /// <c>private Int x</c>, may be a parameter.
+    /// <c>private x: Int</c>, may be a parameter.
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
@@ -792,6 +806,8 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             var inBraces = awaited.Contains(TokenKind.CloseBrace);
             var isOutside = !inBraces && !awaited.Contains(TokenKind.StringEnd);
+            if (isOutside && SkipInitOfBrokenConstructor(start, scope))
+                continue;
             awaited.Track(kind);
 
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
@@ -851,7 +867,7 @@ internal sealed partial class Parser
     /// Whether the declaration that the current token starts shows that the <c>)</c> of the primary
     /// constructor before it is missing. It does when it has a name, starts a line and is in no
     /// braces or string opened in the constructor. A <c>let</c> or <c>var</c> does not, because it
-    /// may be a parameter, and neither does one without a keyword, as in <c>private Int x</c>. A keyword with
+    /// may be a parameter, and neither does one without a keyword, as in <c>private x: Int</c>. A keyword with
     /// no name after it stands where a parameter's name is due, or starts an <c>object</c> expression.
     /// </summary>
     private bool IsConstructorUnclosed(AwaitedClosers awaited)
@@ -915,18 +931,20 @@ internal sealed partial class Parser
     /// the current token. A statement ends at a <c>;</c>, which its
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
-    /// statement, so the next statement does not fail at it again with no diagnostic of its
-    /// own; a <c>;</c> is never kept. A type keeps its body (<see cref="IsAtBodyOfType"/>). A declaration or
-    /// member ends where the next one starts, which is not at a keyword used as a name
-    /// (<see cref="IsAtKeywordAsName"/>), at an <c>object</c> expression (<see cref="IsAtObjectExpression"/>) or
-    /// at an <c>init</c> that belongs to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
+    /// statement and no declaration, not even one without its keyword, so the next statement does
+    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A type keeps its
+    /// body (<see cref="IsAtBodyOfType"/>). A declaration or member ends where the next one starts, which
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>object</c>
+    /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
+    /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBodyOfType(start)
-                && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtInitOfBrokenConstructor(start),
+                && (Current.Span.Start != _lastErrorStart || CanStartExpression()
+                    || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName() && !IsAtObjectExpression()) || IsAtDirectiveStart(start),
     };
 
@@ -1005,24 +1023,64 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
+    /// Skips the <c>init</c> that the current token starts, with any modifiers before it, when it belongs to the
     /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
-    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
-    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
+    /// It is skipped in one step, so that the time stays linear in the modifiers. It belongs to the member in two
+    /// cases:
+    /// <list type="bullet">
+    /// <item>It follows the <c>:</c> after the parameters of any member, on its line, where only a type can be.</item>
+    /// <item>The member is a constructor, or was meant as one (<see cref="IsMeantAsConstructor"/>), and the
+    /// <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.</item>
+    /// </list>
     /// </summary>
-    private bool IsAtInitOfBrokenConstructor(int start)
+    /// <returns>Whether it skipped anything.</returns>
+    private bool SkipInitOfBrokenConstructor(int start, RecoveryScope scope)
     {
-        var init = OffsetPastModifiers();
-        if (Peek(init).Kind != TokenKind.InitKeyword
-            || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || IsAtStartOfLine()
-            || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
+        if (scope != RecoveryScope.TypeMember || IsAtStartOfLine() || !(Check(TokenKind.InitKeyword) || IsModifier(Current.Kind)))
             return false;
 
-        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
-            == TokenKind.InitKeyword;
+        var init = OffsetPastModifiers();
+        if (Peek(init).Kind != TokenKind.InitKeyword)
+            return false;
+
+        var belongsToMember = Peek(-1).Kind == TokenKind.Colon && Peek(-2).Kind == TokenKind.CloseParen
+            ? !Enumerable.Range(1, init).Any(IsAtStartOfLine)
+            : Peek(-1).Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
+                && LineOf(Peek(init).Span.Start) == LineOf(_lastErrorStart)
+                && IsMeantAsConstructor(start);
+        if (belongsToMember)
+            _position += init + 1;
+        return belongsToMember;
 
         int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
+    }
+
+    /// <summary>
+    /// Whether the member started at token <paramref name="start"/> is a constructor or was meant as one: it is
+    /// an <c>init</c>, also after a <c>func</c>, or is written like a function with the name of its class or
+    /// struct, as in <c>public A(s: String)</c>. Unlike <see cref="ErrorNode.MayDeclareConstructorOf"/>, it
+    /// looks only past plain words before the name, and past no type with a <c>?</c> or type arguments.
+    /// Every <c>init</c> on the member's line asks this, so the answer is found only once
+    /// (<see cref="_meantAsConstructor"/>).
+    /// </summary>
+    private bool IsMeantAsConstructor(int start)
+    {
+        if (_meantAsConstructor.Start != start)
+            _meantAsConstructor = (start, IsMeant());
+        return _meantAsConstructor.IsMeant;
+
+        bool IsMeant()
+        {
+            var first = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
+            if (_tokens[first].Kind == TokenKind.InitKeyword)
+                return true;
+
+            var end = _tokens.FindIndex(first, static token => !IsModifier(token.Kind) && !IsIdentifier(token.Kind));
+            return _tokens[end].Kind is TokenKind.OpenParen or TokenKind.LessThan
+                && end - 1 > start
+                && _constructedTypeName is { } name
+                && name.Equals(_tokens[end - 1].Value);
+        }
     }
 
     /// <summary>

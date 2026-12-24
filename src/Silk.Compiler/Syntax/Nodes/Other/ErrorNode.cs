@@ -14,7 +14,9 @@ internal sealed class ErrorNode(
     bool isAfterVar = false) : SyntaxNode
 {
     // Read only once, because each creation of a type asks it of all broken members of the type.
-    private readonly TokenKind? _declarationKeyword = AbandonedDeclaration.From(skippedTokens)?.Keyword;
+    private readonly (TokenKind Keyword, string? LastName)? _declared = AbandonedDeclaration.From(skippedTokens) is { } declaration
+        ? (declaration.Keyword, declaration.Names is [.., var last] ? last.Token.Value as string : null)
+        : null;
 
     public override TextSpan Span { get; } = span;
     public string Message { get; } = message;
@@ -79,7 +81,7 @@ internal sealed class ErrorNode(
     /// </summary>
     public bool MayDeclare(TokenKind keyword)
     {
-        if (_declarationKeyword == keyword)
+        if (_declared?.Keyword == keyword)
             return true;
 
         var depth = 0;
@@ -97,6 +99,15 @@ internal sealed class ErrorNode(
 
         return false;
     }
+
+    /// <summary>
+    /// Gets whether the tokens, those of a member of the type <paramref name="typeName"/>, may declare a
+    /// constructor: they may have an <c>init</c> (<see cref="MayDeclare"/>), or they are written like a function
+    /// with the name of the type, as in <c>public A(n: Int) { }</c>. In <c>public A Create()</c> that name is
+    /// the return type.
+    /// </summary>
+    public bool MayDeclareConstructorOf(string typeName)
+        => _declared == (TokenKind.FuncKeyword, typeName) || MayDeclare(TokenKind.InitKeyword);
 
     public override string Description => "invalid syntax";
 
