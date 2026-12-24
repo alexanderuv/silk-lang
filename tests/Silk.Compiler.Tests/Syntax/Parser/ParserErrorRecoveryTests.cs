@@ -2890,6 +2890,22 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("class A ) let x = 1\n{ }")]
+    [InlineData("interface I ) let x: Int\n{\n}")]
+    [InlineData("func F(a: Int)) let b: Int) { }")]
+    [InlineData("class A ) let N: Int) { }")]
+    public void LocalAfterAStrayTokenOnTheLineOfAHeader_BelongsToIt(string text)
+    {
+        var source = $"func Main() {{\n{text}\n}}";
+
+        var unit = ParseWithOneError(
+            source, "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline",
+            ")", source.IndexOf(") let", StringComparison.Ordinal));
+
+        AssertAbandoned(Assert.Single(BodyOf(Assert.Single(unit.Declarations)).Statements), source, text);
+    }
+
+    [Theory]
     [InlineData("= object { let y = 1 }", "=", "Unexpected '='")]
     [InlineData("?.let { it }", "?.", "Unexpected '?.'")]
     [InlineData("if a\n&& ! let y = b {\n}", "&", "Expected '{', got '&'")]

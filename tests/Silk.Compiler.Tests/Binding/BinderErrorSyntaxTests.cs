@@ -621,6 +621,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("Print(1); )")]
     [InlineData("Print(1))")]
     [InlineData("let a = 1 )")]
+    [InlineData("return )")]
+    [InlineData(";")]
+    [InlineData("let a = 1;;")]
+    [InlineData("if true\nPrint(1)\n}")]
     public void LocalDeclarationAfterAStrayToken_IsBound(string stray)
     {
         // Its uses report nothing, and its own errors are still reported.

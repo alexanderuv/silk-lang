@@ -770,7 +770,8 @@ internal sealed partial class Parser
     /// (<see cref="MayContinue"/>), or are the broken value of a <c>return</c>
     /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too. A body on the
     /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
-    /// A declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>) is not skipped.
+    /// A declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>) is not skipped, except after
+    /// the header of a function or type.
     /// </summary>
     private void SkipAfterStatement(ImmutableArray<Statement>.Builder statements, int start)
     {
@@ -782,13 +783,13 @@ internal sealed partial class Parser
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
         // The body of a function or type is due before the text, so no braces from there on are it.
-        if (isRest && statements[^1] is DeclarationStatement)
+        var isAfterHeader = isRest && statements[^1] is DeclarationStatement;
+        if (isAfterHeader)
             _missingOpenBrace = textStart;
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
         // that is read as a statement, which has no body after the text.
-        if (!IsAtDeclarationAfterStrays(text)
-            && (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } }))
+        if (isAfterHeader || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);
@@ -965,11 +966,14 @@ internal sealed partial class Parser
     private static bool IsStrayToken(TokenKind kind) => kind != TokenKind.Comma && !IsIdentifier(kind) && !IsHardKeyword(kind);
 
     /// <summary>
-    /// Whether the current token starts a declaration on the line of <paramref name="skipped"/>, the tokens of a
-    /// broken statement before it that are all stray, as in <c>) let x = 1</c>. It is a statement of its own then.
+    /// Whether the current token starts a declaration on the line of <paramref name="previous"/>, the statement
+    /// before it, which has nothing but stray tokens, as in <c>) let x = 1</c>. It is a statement of its own then.
     /// </summary>
-    private bool IsAtDeclarationAfterStrays(ImmutableArray<Token> skipped)
-        => !IsAtStartOfLine() && IsAtDeclarationStart() && skipped.All(static token => IsStrayToken(token.Kind));
+    private bool IsAtDeclarationAfterStrays(Statement previous)
+        => previous is ExpressionStatement { Expression: ErrorExpression error }
+            && !IsAtStartOfLine()
+            && IsAtDeclarationStart()
+            && error.SkippedTokens.All(static token => IsStrayToken(token.Kind));
 
     /// <summary>
     /// Skips to the end of the brackets that the member or declaration started at token

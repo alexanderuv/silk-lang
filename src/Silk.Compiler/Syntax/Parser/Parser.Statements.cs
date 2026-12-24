@@ -47,7 +47,7 @@ internal sealed partial class Parser
                 // or end of block. What follows a statement on its line without ';' is
                 // skipped as an error, but not a declaration after stray tokens.
                 if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
-                    && !(statements[^1] is ExpressionStatement { Expression: ErrorExpression error } && IsAtDeclarationAfterStrays(error.SkippedTokens)))
+                    && !IsAtDeclarationAfterStrays(statements[^1]))
                     SkipAfterStatement(statements, positionBefore);
                 KeepIfBodyIsDue(statements, broken);
             }
