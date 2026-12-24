@@ -7,6 +7,10 @@ Implement the work described by the spec, tickets or issue you were given. Branc
 
 Fetch, then work on a branch of your own from the newest code the work builds on; where a branch or pull request for the work already exists, continue it. Use /tdd where possible, at pre-agreed seams.
 
+Change the repo only in the worktree you start in, never in the main checkout. If you start in the main checkout, hand back when a coordinator started you, and otherwise work in a free lane of /implement-epic. Note the worktree's path with `pwd`. Whenever you are continued after a stop, you may wake up in another folder: from then on begin every Bash command with `cd <that path> &&`, and use absolute paths under it for files. Give the reviewer the path and this rule.
+
+Keep every scratch file, copy of the repo and build output that is outside your worktree in one folder named after the issue, and have the reviewer use it too.
+
 Run typechecking regularly, single test files regularly, and the full test suite once at the end.
 
 Commit your work, and open a pull request.
@@ -17,4 +21,4 @@ Start a fresh reviewer agent on the pull request. Fix every finding, nits includ
 
 ## Hand back
 
-Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.
+Delete the scratch folder once the review approves. Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.
