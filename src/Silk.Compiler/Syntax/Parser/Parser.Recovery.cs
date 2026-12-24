@@ -77,7 +77,8 @@ internal sealed partial class Parser
     private int _bareReturnEnd = -1;
 
     /// <summary>
-    /// The position of the last token that an error was reported at because a <c>{</c> was due there.
+    /// The position of the last token that an error was reported at because a <c>{</c> was due there, or that
+    /// follows the header of a local function or type on its line, where one could be.
     /// </summary>
     private int _missingOpenBrace = -1;
 
@@ -104,12 +105,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The positions of each <c>}</c> since <see cref="_topLevelStart"/> that was taken into a broken member
-    /// whose <c>{</c> is missing (<see cref="TakeCloseBraces"/>). They close nothing else.
+    /// or statement whose <c>{</c> is missing (<see cref="TakeCloseBrace"/>). They close nothing else.
     /// </summary>
-    private readonly HashSet<int> _memberCloseBraces = [];
+    private readonly HashSet<int> _takenCloseBraces = [];
 
     /// <summary>
-    /// The braces of the file, counted when the first broken member ends at a <c>}</c>.
+    /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>.
     /// </summary>
     private BraceBalance? _braceBalance;
 
@@ -148,6 +149,7 @@ internal sealed partial class Parser
                 return statement;
 
             _nesting = nesting;
+            _missingOpenBrace = _position;
             var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
             return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
@@ -377,9 +379,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started at
-    /// token <paramref name="start"/>, while it does not close the type around the member. It may be the
-    /// member's own when the member opened no body, the rest of the file closes more braces than are open here,
-    /// and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are no body
+    /// token <paramref name="start"/>, while it does not close the type around the member
+    /// (<see cref="TakeCloseBrace"/>). It may be the member's own when the member opened no body. Braces are no body
     /// in a member that an error found without its <c>{</c>, or in text that starts no member: there they
     /// belong to statements. In any other member, <see cref="HasOwnBody"/> tells. Text after the <c>}</c> on
     /// its line that starts no member belongs to the same broken member, with what follows it up to the next
@@ -396,13 +397,8 @@ internal sealed partial class Parser
             return member;
 
         var end = _position;
-        _braceBalance ??= new BraceBalance(_tokens);
-        while (Check(TokenKind.CloseBrace)
-            && _braceBalance.ClosesMoreThanIsOpen(_position, _topLevelStart, _memberCloseBraces.Count)
-            && !IsLinedUpWithType(typeIndentation))
+        while (TakeCloseBrace(typeIndentation))
         {
-            _memberCloseBraces.Add(_position);
-            Advance();
             if ((!IsAtStartOfLine() && !IsAtMemberStart())
                 || (isProperty && IsAtAccessor()))
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
@@ -519,7 +515,7 @@ internal sealed partial class Parser
                     i = EndOfString(i);
                 else if (_tokens[i].Kind == TokenKind.OpenBrace)
                     depth++;
-                else if (_tokens[i].Kind == TokenKind.CloseBrace && --depth == 0)
+                else if (_tokens[i].Kind == TokenKind.CloseBrace && !_takenCloseBraces.Contains(i) && --depth == 0)
                     return i;
             }
 
@@ -611,31 +607,31 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the lines show that the <c>}</c> at the current token closes the type indented by
-    /// <paramref name="typeIndentation"/> (<see cref="IndentationOfType"/>) and not the broken member before
-    /// it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
-    /// that is indented no deeper than the type, or when the next token, after the type's <c>;</c> if there is
-    /// one, starts one. A <c>}</c> there must be less deep than the type, because at the same depth it may be the
-    /// one that closes the type.
+    /// Whether the lines show that the <c>}</c> at the current token closes the body whose owner is indented by
+    /// <paramref name="ownerIndentation"/> (<see cref="IndentationOfOwner"/>) and not the broken member or statement
+    /// before it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
+    /// that is indented no deeper than the owner, or when the next token, after a <c>;</c> if there is
+    /// one, starts one. A <c>}</c> there must be less deep than the owner, because at the same depth it may be the
+    /// one that closes the body.
     /// </summary>
-    private bool IsLinedUpWithType(int? typeIndentation)
+    private bool IsLinedUpWithOwner(int? ownerIndentation)
     {
-        if (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
+        if (IsAtStartOfLine() && IndentationOf(Current) <= ownerIndentation)
             return true;
 
         var offset = Peek(1).Kind == TokenKind.Semicolon && !IsAtStartOfLine(1) ? 2 : 1;
         return IsAtStartOfLine(offset)
             && IndentationOf(Peek(offset)) is var next
-            && (Peek(offset).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation);
+            && (Peek(offset).Kind == TokenKind.CloseBrace ? next < ownerIndentation : next <= ownerIndentation);
     }
 
     /// <summary>
-    /// The indentation of the type that has <paramref name="keyword"/> and whose first member is at the
-    /// current token, or <see langword="null"/> when that member starts a line that is indented no deeper,
-    /// so that the lines show nothing.
+    /// The indentation of the owner of a body, a type or a construct with statements, that has
+    /// <paramref name="keyword"/> and whose first member or statement is at token <paramref name="first"/>, or
+    /// <see langword="null"/> when that one starts a line that is indented no deeper, so that the lines show nothing.
     /// </summary>
-    private int? IndentationOfType(Token keyword)
-        => IndentationOf(keyword) is var type && IsAtStartOfLine() && IndentationOf(Current) <= type ? null : type;
+    private int? IndentationOfOwner(Token keyword, int first)
+        => IndentationOf(keyword) is var owner && IsAtStartOfLine(first - _position) && IndentationOf(_tokens[first]) <= owner ? null : owner;
 
     /// <summary>
     /// The number of spaces and tabs that the line of <paramref name="token"/> starts with. A tab counts as
@@ -783,6 +779,10 @@ internal sealed partial class Parser
         var isRest = textStart == _bareReturnEnd
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
+        // The body of a function or type is due before the text, so no braces from there on are it.
+        if (isRest && statements[^1] is DeclarationStatement)
+            _missingOpenBrace = textStart;
+
         // An error statement that ends on its line is a type that the declaration in the text abandoned.
         if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression })
             SkipAbandoned(start, RecoveryScope.Statement);
@@ -806,11 +806,17 @@ internal sealed partial class Parser
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
     /// it, outside any braces and strings. Skipping also stops before a <c>}</c> that closes the
-    /// enclosing block or type body, or the end of the interpolation the construct is in. A
+    /// enclosing block or type body, or the end of the interpolation the construct is in, but not one that
+    /// belongs to a statement whose <c>{</c> is missing (<see cref="TakeCloseBraceOf(DueBodies, RecoveryScope, AwaitedClosers)"/>). A
     /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
-    private void SkipAbandoned(int start, RecoveryScope scope)
+    /// <param name="start">The first token of the construct, or the <c>}</c> that a statement goes on after.</param>
+    /// <param name="scope">Where the construct is.</param>
+    /// <param name="bodies">What was read of a statement whose <c>}</c> is at <paramref name="start"/>, if it is one.</param>
+    private void SkipAbandoned(int start, RecoveryScope scope, DueBodies? bodies = null)
     {
+        bodies ??= new DueBodies(start);
+
         var awaited = new AwaitedClosers();
         var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
         if (scope != RecoveryScope.Statement && openConstructor is null)
@@ -819,7 +825,7 @@ internal sealed partial class Parser
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
-            if (_memberCloseBraces.Contains(i))
+            if (_takenCloseBraces.Contains(i))
                 continue;
             if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
                     or TokenKind.StringStart or TokenKind.StringEnd
@@ -859,8 +865,11 @@ internal sealed partial class Parser
 
             var kind = Current.Kind;
             if ((inConstructor || awaited.Count == 0) && _position > start && IsAtRecoveryPoint(start, scope)
-                && (!inConstructor || IsConstructorUnclosed(awaited)))
+                && (!inConstructor || IsConstructorUnclosed(awaited))
+                && !(scope == RecoveryScope.Statement && IsAtMoreOf(bodies)))
                 return;
+            if (kind == TokenKind.CloseBrace && TakeCloseBraceOf(bodies, scope, awaited))
+                continue;
             if (!awaited.Contains(TokenKind.InterpolationEnd)
                 && (kind == TokenKind.InterpolationEnd
                     || (kind == TokenKind.CloseBrace && (scope is RecoveryScope.Statement or RecoveryScope.TypeMember)
@@ -904,7 +913,11 @@ internal sealed partial class Parser
     {
         var awaited = new AwaitedClosers();
         for (var i = start; i < _position; i++)
-            awaited.Track(_tokens[i].Kind);
+        {
+            if (!_takenCloseBraces.Contains(i))
+                awaited.Track(_tokens[i].Kind);
+        }
+
         if (awaited.Contains(TokenKind.CloseBrace) || awaited.Contains(TokenKind.StringEnd))
             return;
 
@@ -963,7 +976,8 @@ internal sealed partial class Parser
         var awaited = new AwaitedClosers();
         for (var i = open; i < _position; i++)
         {
-            awaited.Track(_tokens[i].Kind);
+            if (!_takenCloseBraces.Contains(i))
+                awaited.Track(_tokens[i].Kind);
             if (awaited.Count == 0)
                 return null;
         }
@@ -1328,6 +1342,15 @@ internal sealed partial class Parser
                 while (popped != kind);
             }
         }
+
+        /// <summary>
+        /// Pops up to <paramref name="count"/> of the innermost closers, while they are of parentheses or brackets.
+        /// </summary>
+        public void CloseBrackets(int count)
+        {
+            for (; count > 0 && _closers.TryPeek(out var closer) && closer is TokenKind.CloseParen or TokenKind.CloseBracket; count--)
+                _counts[_closers.Pop()]--;
+        }
     }
 
     /// <summary>
@@ -1376,11 +1399,11 @@ internal sealed partial class Parser
 
         /// <summary>
         /// Whether the file closes more braces from token <paramref name="position"/> on than are open there.
-        /// None are open at token <paramref name="topLevelStart"/>, and <paramref name="memberCloseBraces"/>
-        /// of the <c>}</c> since then belong to members that opened none.
+        /// None are open at token <paramref name="topLevelStart"/>, and <paramref name="takenCloseBraces"/>
+        /// of the <c>}</c> since then belong to members or statements that opened none.
         /// </summary>
-        public bool ClosesMoreThanIsOpen(int position, int topLevelStart, int memberCloseBraces)
-            => _lowest[position] < _open[topLevelStart] - memberCloseBraces;
+        public bool ClosesMoreThanIsOpen(int position, int topLevelStart, int takenCloseBraces)
+            => _lowest[position] < _open[topLevelStart] - takenCloseBraces;
     }
 
     internal static TokenKind? CloserOf(TokenKind kind) => kind switch

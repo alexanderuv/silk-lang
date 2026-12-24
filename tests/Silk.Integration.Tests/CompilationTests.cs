@@ -1083,6 +1083,23 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
             ]
         },
+        // The '}' of a statement without its '{' belongs to the statement, so the rest of the member and those after it are bound.
+        {
+            "errors/statement-without-open-brace.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 3:18: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 6:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 11:13: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 13:22: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 17:39: Expected '{{', got 'return'",
+                $"{Parser.ExpectedToken.Id} 22:13: Expected '{{', got '1'",
+                $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 31:23: Expected '{{', got '3'",
+                $"{Parser.ExpectedToken.Id} 36:13: Expected '{{', got 'if'",
+                $"{Binder.UndefinedBinaryOperator.Id} 38:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 42:14: Expected '{{', got 'Print'",
+            ]
+        },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the

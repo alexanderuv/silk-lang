@@ -1637,6 +1637,276 @@ public sealed class ParserErrorRecoveryTests
         Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
     }
 
+    /// <summary>
+    /// The <c>}</c> of a statement whose <c>{</c> is missing belongs to the statement, because the file closes one
+    /// brace more than it opens. The body, the members after it and the declarations after them stay whole.
+    /// </summary>
+    [Theory]
+    [InlineData("if a Print(1) }", "Print")]
+    [InlineData("if a\n    Print(1)\n    Print(2)\n}", "Print")]
+    [InlineData("if a Print(1)\n    Print(2)\n}", "Print")]
+    [InlineData("if a\n    Print(1) }", "Print")]
+    [InlineData("if a Print(1); Print(2) }", "Print")]
+    [InlineData("if a Print(1) } else { Print(2) }", "Print")]
+    [InlineData("if a Print(1) } else Print(2) }", "Print")]
+    [InlineData("if a Print(1) } else if b { Print(2) } else Print(3) }", "Print")]
+    [InlineData("if a { Print(1) } else Print(2) }", "Print(2)")]
+    [InlineData("if a\n    Print(1)\n}\nelse\n    Print(2)\n}", "Print")]
+    [InlineData("if a if b Print(1) } }", "if b")]
+    [InlineData("if a if b { Print(1) } }", "if b")]
+    [InlineData("if a Print({ 1 }) }", "Print")]
+    [InlineData("if a Print(\"${F({ 1 })}\") }", "Print")]
+    [InlineData("if a Print(1) } Print(2)", "Print")]
+    [InlineData("if a > }", "}", "SILK1002", "Unexpected '}'")]
+    [InlineData("if a\n}", "}")]
+    [InlineData("while a Print(1) }", "Print")]
+    [InlineData("x@ while a Print(1) }", "Print")]
+    [InlineData("for i in 0..<3 Print(i) }", "Print")]
+    [InlineData("for (i, j) in a\n    Print(i)\n}", "Print")]
+    [InlineData("do Print(1) } while a", "Print")]
+    [InlineData("do\n    Print(1)\n}\nwhile a", "Print")]
+    [InlineData("when a 1 -> Print(1) }", "1")]
+    [InlineData("when a 1 -> Print(1); else -> Print(2) }", "1")]
+    [InlineData("when a\n    1,\n    2 -> Print(1);\n    is Foo<Int> -> { Print(2) }\n    3 ->\n        Print(3)\n    else -> Print(4)\n}", "1")]
+    [InlineData("when a {\n    1 -> if b Print(1) } else { Print(2) }\n    else -> Print(3)\n}", "Print")]
+    [InlineData("when a {\n    1 -> if b\n        Print(1)\n    }\n    else -> Print(3)\n}", "Print")]
+    [InlineData("when a { 1 -> if b Print(1) }; else -> Print(3) }", "Print")]
+    [InlineData("try Print(1) } catch { Print(2) }", "Print")]
+    [InlineData("try { Print(1) } catch e: Exception Print(2) }", "Print(2)")]
+    [InlineData("try { Print(1) } finally Print(2) }", "Print(2)")]
+    [InlineData("let x = if a 1 } else { 2 }", "1")]
+    [InlineData("Print(if a 1 } else { 2 })", "1")]
+    [InlineData("let x = object\n    func Q() { }\n}", "func", "SILK1012", "Expected '{' after 'object' header")]
+    [InlineData("if (a Print(1) }", "Print", "SILK1001", "Expected ')', got 'Print'")]
+    [InlineData("if (a\n    Print(1)\n}", "Print", "SILK1001", "Expected ')', got 'Print'")]
+    [InlineData("func L() Print(1) }", "Print(1)", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("func L() a.Each { Print(1) } }", "a.Each { Print(1) }", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("class K func Q() { } }", "func", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("class K let X: Int = 1 }", "let", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("struct K init() { } }", "init", "SILK1002", "Unexpected 'init'")]
+    public void StatementWithAMissingOpenBrace_TakesItsCloseBrace(string statement, string at, string id = "SILK1001", string? message = null)
+    {
+        // What comes before the statements of a body, what is after them, and how deep they are.
+        (string Before, string After, int Depth)[] bodies =
+        [
+            ("class C {\n    func F() {", "\n    }\n    func G() { }\n}", 2),
+            ("class C\n{\n    func F()\n    {", "\n    }\n    func G() { }\n}", 2),
+            ("class C {\n    func F(\n            a: Int,\n            b: Int) {", "\n    }\n    func G() { }\n}", 2),
+            ("class C {\n    init(a: Int) {", "\n    }\n    func G() { }\n}", 2),
+            ("class C {\n    init {", "\n    }\n    func G() { }\n}", 2),
+            ("struct C {\n    var X: Int\n        get() {", "\n        }\n        set(v) { }\n    func G() { }\n}", 3),
+            ("class C {\n    func F() {\n        if c {", "\n        } else { }\n    }\n    func G() { }\n}", 3),
+            ("class C {\n    func F() {\n        if c { } else {", "\n        }\n    }\n    func G() { }\n}", 3),
+            ("class C {\n    func F() {\n        when c {\n            1 -> {", "\n            }\n            else -> 2\n        }\n    }\n    func G() { }\n}", 4),
+            ("class C {\n    func F() {\n        c.Each {", "\n        }\n    }\n    func G() { }\n}", 3),
+            ("class C {\nfunc F() {", "\n}\nfunc G() { }\n}", 0), // Lines that are not indented show nothing.
+        ];
+        foreach (var (before, after, depth) in bodies)
+        {
+            var indentation = $"\n{new string(' ', 4 * depth)}";
+            var start = $"{before}{indentation}Print(0){indentation}";
+            var type = $"{start}{statement.Replace("\n", indentation, StringComparison.Ordinal)}{indentation}Print(9){after}";
+
+            var unit = ParseWithOneError($"{type}\nfunc H() {{ }}", id, message ?? $"Expected '{{', got '{at.Split('(', ' ')[0]}'", MessageSpan(), type.IndexOf(at, start.Length, StringComparison.Ordinal));
+
+            Assert.Collection(unit.Declarations,
+                declaration => Assert.Equal(new TextSpan(0, type.Length), declaration.Span),
+                last => Assert.IsType<FunctionDeclaration>(last));
+            var members = MembersOf(unit.Declarations[0]);
+            Assert.Equal(2, members.Length);
+            Assert.IsNotType<ErrorNode>(members[0]);
+            Assert.IsType<FunctionDeclaration>(members[1]);
+        }
+
+        // Only unexpected text is reported whole. Other errors are at one token.
+        string MessageSpan() => id == "SILK1006" ? at : at.Split('(', ' ')[0];
+    }
+
+    [Theory]
+    [InlineData("if a\nPrint(1); Print(2)\n}\nelse {\nPrint(3)\n}")]
+    [InlineData("for i in 0..<3\nif i > 1 { Print(i) }\n}")]
+    [InlineData("when a\n1 -> Print(1)\nelse -> Print(2)\n}")]
+    [InlineData("if a Print(1) }")]
+    public void StatementWithAMissingOpenBrace_IsAbandonedWithItsBody(string statement)
+    {
+        var source = $"func F() {{\nPrint(0);\n{statement}; Print(8)\nPrint(9)\n}}";
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        var unit = parser.Parse();
+
+        Assert.Single(parser.Diagnostics);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+        var body = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Collection(body.Statements,
+            static first => Assert.IsType<ExpressionStatement>(first),
+            broken => AssertAbandoned(broken, source, statement),
+            static next => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(next).Expression),
+            static last => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(last).Expression));
+        Assert.Equal(2, body.Semicolons.Length);
+    }
+
+    /// <summary>
+    /// Each <c>}</c> belongs to the last statement without its <c>{</c> that is indented no deeper.
+    /// </summary>
+    [Fact]
+    public void StatementsWithMissingOpenBraces_InEachOther_EachTakeTheirCloseBrace()
+    {
+        const string inner = "if a\n        while b\n            Print(1)\n        }\n        Print(2)\n    }";
+        const string source = $"func F() {{\n    {inner}\n    Print(3)\n}}\nfunc H() {{ }}";
+        var text = SourceText.From(source);
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(["Expected '{', got 'while'", "Expected '{', got 'Print'"], parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Collection(BodyOf(unit.Declarations[0]).Statements,
+            broken => AssertAbandoned(broken, source, inner),
+            static last => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(last).Expression));
+    }
+
+    [Theory]
+    [InlineData("func F(a: Int): Int = when a {\n        1 -> if b 2 } else { 3 }\n        else -> 4\n    }", "2")]
+    [InlineData("let X: Int = when a { 1 -> if b 2 } else { 3 }; else -> 4 }", "2")]
+    [InlineData("var X: Int\n        get() = when a {\n            1 -> if b\n                2\n            } else { 3 }\n            else -> 4\n        }", "2")]
+    public void ExpressionWithAMissingOpenBrace_InAWhenOfAMember_TakesItsCloseBrace(string member, string at)
+    {
+        var type = $"class C {{\n    {member}\n    func G() {{ }}\n}}";
+        foreach (var source in (string[])[$"{type}\nfunc H() {{ }}", $"{member}\nfunc G() {{ }}"])
+        {
+            var unit = ParseWithOneError(source, "SILK1001", $"Expected '{{', got '{at}'", at, source.IndexOf(at, StringComparison.Ordinal));
+
+            Assert.Equal(2, unit.Declarations.Length);
+            Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+        }
+    }
+
+    /// <summary>
+    /// Without an extra <c>}</c>, the one after a statement without its <c>{</c> closes the body around it.
+    /// </summary>
+    [Theory]
+    [InlineData("if a Print(1)")]
+    [InlineData("if a\n        Print(1)")]
+    [InlineData("while a Print(1)")]
+    [InlineData("if a Print(1) else Print(2)")]
+    [InlineData("when a\n        1 -> Print(1)\n        else -> Print(2)")]
+    public void StatementWithoutItsBraces_LeavesTheBodyItsCloseBrace(string statement)
+    {
+        foreach (var member in (string[])[$"func F() {{\n    {statement}\n    }}", $"func F() {{ {statement} }}"])
+        {
+            var source = $"class C {{\n    {member}\n    func G() {{ }}\n}}";
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+            var unit = parser.Parse();
+
+            Assert.Single(parser.Diagnostics);
+            Assert.Equal([member.Length, "func G() { }".Length], MembersOf(Assert.Single(unit.Declarations)).Select(static member => member.Span.Length));
+        }
+    }
+
+    /// <summary>
+    /// The <c>-></c> of a function type does not make a declaration an entry of the <c>when</c> before it.
+    /// </summary>
+    [Theory]
+    [InlineData("when a Print(1)\n", "let f: (Int) -> Int = g")]
+    [InlineData("when a Print(1); ", "let f: (Int) -> Int = g")]
+    [InlineData("when a\n1 -> Print(1)\nelse -> Print(2)\n", "let f: (Int) -> Int = g")]
+    [InlineData("let x = when a\n1 -> 1; else -> 2; ", "func L(): (Int) -> Int { }")]
+    [InlineData("when a\n1 -> Print(1)\n", "public f: (Int) -> Int = g", 2)]
+    public void DeclarationAfterAWhenWithoutItsBraces_IsKept(string statement, string declaration, int errors = 1)
+    {
+        var source = $"func F() {{\n{statement}{declaration}\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(errors, parser.Diagnostics.Count());
+        var body = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, body.Statements.Length);
+        Assert.Equal(new TextSpan(source.IndexOf(declaration, StringComparison.Ordinal), declaration.Length), body.Statements[1].Span);
+    }
+
+    /// <summary>
+    /// When the lines show that the <c>}</c> after a broken statement closes the body, the extra one is a later one.
+    /// </summary>
+    [Theory]
+    [InlineData("func F() {\n    if a Print(1)\n}")]
+    [InlineData("func F() {\n    if a Print(1) }")]
+    [InlineData("func F() {\n    if a\n        Print(1)\n}")]
+    [InlineData("func F()\n{\n    if a\n        Print(1)\n}")]
+    [InlineData("func F(\n        a: Bool,\n        b: Int) {\n    if a\n        Print(1)\n}")]
+    [InlineData("func F() {\n    if a {\n        if b Print(1)\n    }\n}")]
+    [InlineData("func F() {\n    when a {\n        1 -> if b Print(1)\n    }\n}")]
+    [InlineData("func F() {\n    if a Print(1) }\n}")] // It has the one of the function on the next line.
+    public void ExtraCloseBraceInALaterDeclaration_IsNotTheOneAfterABrokenStatement(string function)
+    {
+        var source = $"{function}\nfunc H() {{ }} }}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(new TextSpan(0, function.Length), Assert.IsType<FunctionDeclaration>(unit.Declarations[0]).Span);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+        Assert.Equal("Unexpected '}'", parser.Diagnostics.Last().Message);
+        Assert.Equal(source.Length - 1, parser.Diagnostics.Last().Span.Start);
+    }
+
+    /// <summary>
+    /// Which <c>}</c> is the extra one after a statement with its braces is not known: the first one closes the body.
+    /// </summary>
+    [Theory]
+    [InlineData("if a { Print(1) } }")]
+    [InlineData("if a { Print(1) } else { Print(2) } }")]
+    [InlineData("if a { Print(1) } $ }")]
+    [InlineData("do { Print(1) } while }")]
+    [InlineData("a.if Print(1) }")]
+    public void ExtraCloseBraceAfterAStatementWithItsBraces_ClosesTheBody(string statement)
+    {
+        var function = $"func F() {{\n    {statement}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{function}\n    Print(3)\n}}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(new TextSpan(0, function.Length), Assert.IsType<FunctionDeclaration>(unit.Declarations[0]).Span);
+    }
+
+    /// <summary>
+    /// The brackets that are open in the body end with it, so the next line is a statement of its own.
+    /// </summary>
+    [Fact]
+    public void BracketInAStatementWithAMissingOpenBrace_EndsAtItsCloseBrace()
+    {
+        const string source = "func F() {\n    if a Print((1 }\n    let x = 1\n}";
+
+        var unit = ParseWithOneError(source, "SILK1001", "Expected '{', got 'Print'", "Print");
+
+        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
+            broken => AssertAbandoned(broken, source, "if a Print((1 }"),
+            static next => Assert.IsType<LocalDeclarationStatement>(next));
+    }
+
+    [Theory]
+    [InlineData("if a Print(1) }\n", "")]
+    [InlineData("if a\n", "}\n")]
+    [InlineData("if a\nPrint(1)\n} else\n", "}\n")]
+    [InlineData("if a ", "}")]
+    [InlineData("if a Print(( ", "}")]
+    [InlineData("when a\n1 -> 2\n", "}\n")]
+    [InlineData("when a 1,\n", "")]
+    public void ManyStatementsWithAMissingOpenBrace_TakeLinearTime(string statement, string end)
+    {
+        // Reading the statements from the first one again at each '}' takes minutes.
+        const int Count = 50_000;
+        var source = $"func F() {{\n{string.Concat(Enumerable.Repeat(statement, Count))}{string.Concat(Enumerable.Repeat(end, Count))}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source))).Parse();
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
     private static ImmutableArray<SyntaxNode> MembersOf(SyntaxNode declaration) => declaration switch
     {
         TypeDeclaration type => type.Members,

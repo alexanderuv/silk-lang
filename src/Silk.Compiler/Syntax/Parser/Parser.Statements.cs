@@ -12,39 +12,56 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
-    private Block ParseBlock()
+    /// <summary>
+    /// Parses the block of the construct that has <paramref name="owner"/>, its keyword, or the <c>{</c> itself.
+    /// </summary>
+    private Block ParseBlock(Token owner)
     {
         var openBrace = Expect(TokenKind.OpenBrace);
-        var (statements, semicolons) = ParseStatementList();
+        var (statements, semicolons) = ParseStatementList(owner);
         var closeBrace = ExpectCloseBrace();
         return new Block(openBrace, statements, semicolons, closeBrace);
     }
 
     /// <summary>
     /// Parses the statements after a <c>{</c>, up to its end (<see cref="IsAtBodyEnd"/>),
-    /// which is left unconsumed, with the <c>;</c> written after them.
+    /// which is left unconsumed, with the <c>;</c> written after them. A <c>}</c> that belongs to a statement
+    /// whose <c>{</c> is missing does not end them.
     /// </summary>
-    private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList()
+    private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList(Token owner)
     {
+        var outer = _body;
+        _body = (owner, _position);
+        List<BrokenStatement> broken = [];
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
 
-        while (!IsAtBodyEnd)
+        while (true)
         {
             var positionBefore = _position;
-            statements.Add(ParseStatementOrRecover());
+            if (!IsAtBodyEnd)
+            {
+                statements.Add(ParseStatementOrRecover());
 
-            // Statement terminator: explicit ';', a newline before the next token,
-            // or end of block. What follows a statement on its line without ';' is
-            // skipped as an error.
-            if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
-                SkipAfterStatement(statements, positionBefore);
+                // Statement terminator: explicit ';', a newline before the next token,
+                // or end of block. What follows a statement on its line without ';' is
+                // skipped as an error.
+                if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
+                    SkipAfterStatement(statements, positionBefore);
+                KeepIfBodyIsDue(statements, broken);
+            }
+            else if (!TakeCloseBraceOf(broken, statements, semicolons))
+            {
+                break;
+            }
 
             if (Check(TokenKind.Semicolon))
                 semicolons.Add(Advance());
             Debug.Assert(_position > positionBefore, "A statement consumed no token.");
         }
 
+        AddBodies(broken, statements);
+        _body = outer;
         return (statements.ToImmutable(), semicolons.ToImmutable());
     }
 
@@ -263,7 +280,7 @@ internal sealed partial class Parser
             var pattern = ParseDestructuringPattern();
             var patternIn = ExpectAfter(TokenKind.InKeyword, "variable");
             var patternIterable = ParseConditionExpression();
-            var patternBody = ParseBlock();
+            var patternBody = ParseBlock(forKeyword);
             return new ForStatement(label, atToken, forKeyword, null, null, pattern,
                 null, null, patternIn, patternIterable, patternBody);
         }
@@ -282,7 +299,7 @@ internal sealed partial class Parser
 
         var inKeyword = ExpectAfter(TokenKind.InKeyword, "variable");
         var iterable = ParseConditionExpression();
-        var body = ParseBlock();
+        var body = ParseBlock(forKeyword);
 
         return new ForStatement(label, atToken, forKeyword, bindingKeyword, variableName, null,
             colon, variableType, inKeyword, iterable, body);
@@ -308,7 +325,7 @@ internal sealed partial class Parser
     {
         var whileKeyword = Advance(); // while
         var condition = ParseConditionExpression();
-        var body = ParseBlock();
+        var body = ParseBlock(whileKeyword);
 
         return new WhileStatement(label, atToken, whileKeyword, condition, body);
     }
@@ -316,7 +333,7 @@ internal sealed partial class Parser
     private DoWhileStatement ParseDoWhileStatement(Token? label, Token? atToken)
     {
         var doKeyword = Advance(); // do
-        var body = ParseBlock();
+        var body = ParseBlock(doKeyword);
         var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "'do' block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 

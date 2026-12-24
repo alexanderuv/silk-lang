@@ -1,0 +1,50 @@
+class A {
+    func F(a: Int) {
+        if a > 1 Print(a) }
+    }
+    init(x: Int) { }
+    func G(): Int = "s"
+}
+class B {
+    init {
+        for i in 0..<3
+            Print(i)
+        }
+        let y: Int = "s"
+    }
+    var P: Int
+        get() {
+            if true { return 1 } else return 2 }
+        }
+    func G(a: Int): Int {
+        let r: Int
+        when a
+            1 -> r = 1
+            else -> r = 2
+        }
+        return r
+    }
+    func H(): Int = "s"
+}
+struct S {
+    func F(a: Int): Int = when a {
+        1 -> if a > 0 3 } else { 4 }
+        else -> 5
+    }
+    func G(a: Int) {
+        while a > 1
+            if a > 2 { Print(a) }
+        }
+        Print("s" * 2)
+    }
+}
+func F(a: Int) {
+    if a > 1 Print(a) } else Print(2) }
+}
+func Main() {
+    A(1).G()
+    B().G(1)
+    Print(B().P)
+    Print(S().F(1))
+    F(1)
+}
