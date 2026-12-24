@@ -18,8 +18,9 @@ internal sealed partial class Binder
     private readonly Dictionary<(DeclaredTypeSymbol Type, InterfaceSymbol Listed), TextSpan> _listedInterfaces = [];
     // The methods and properties whose types are inferred and must then fit the interface members that they implement.
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
-    // The members that no one member can implement together, by the type that inherits them and has been reported.
-    private readonly Dictionary<DeclaredTypeSymbol, HashSet<ValueSymbol>> _conflictingMembers = [];
+    // One of the interface members that no one member can implement together, by the type that inherits them and has been
+    // reported. It stands for all those with its name and parameters.
+    private readonly Dictionary<DeclaredTypeSymbol, List<ValueSymbol>> _conflictingMembers = [];
 
     /// <summary>
     /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them. Which
@@ -441,28 +442,33 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
-    /// base class inherits together have been checked there. An interface may extend the interfaces of all of them.
+    /// base class inherits together have been checked there. An interface may extend the interfaces of all of them. Of
+    /// several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
     private void CheckInheritedInterfaceMembers(ClassSymbol type)
     {
         List<ValueSymbol> inherited = [.. (type.BaseType as ClassSymbol)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        List<(ValueSymbol First, ValueSymbol Second, InterfaceSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
             ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
             foreach (var member in members)
             {
+                if (!IsReported(member))
+                {
+                    conflicts.AddRange(inherited
+                        .Where(other => !IsReported(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member))
+                        .Select(other => (other, member, listed)));
+                }
+
                 inherited.Add(member);
-                if (IsReported(member))
-                    continue;
-
-                var other = inherited.Find(other => !IsReported(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member));
-                if (other is null)
-                    continue;
-
-                if (!IsInConflict(type, other))
-                    ReportConflict(type, other, member, _listedInterfaces[(type, listed)]);
-                AddConflict(type, other, member);
             }
+        }
+
+        foreach (var (first, second, listed) in conflicts.OrderBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First)))
+        {
+            if (!IsInConflict(type, second))
+                ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
     }
 
@@ -473,11 +479,15 @@ internal sealed partial class Binder
     private bool IsReported(ValueSymbol member) => IsTypeInferred(member) || _failedOverrides.Contains(member);
 
     /// <summary>
-    /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, which
-    /// <paramref name="type"/> inherits, the second from what it lists at <paramref name="span"/>.
+    /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, one of an interface,
+    /// which <paramref name="type"/> inherits, the second from what it lists at <paramref name="span"/>.
     /// </summary>
     private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
     {
+        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
+            _conflictingMembers.Add(type, conflicting = []);
+        conflicting.Add(second);
+
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
         var (specific, general) = DifferByBoxing(first, second) ? (first, second) : (second, first);
@@ -502,24 +512,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records that <paramref name="type"/> inherits both <paramref name="first"/> and <paramref name="second"/>, although no
-    /// member can implement both (see <see cref="IsInConflict"/>).
-    /// </summary>
-    private void AddConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second)
-    {
-        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
-            _conflictingMembers.Add(type, conflicting = []);
-        conflicting.Add(first);
-        conflicting.Add(second);
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> inherits <paramref name="member"/>, one of an interface, together with one that no
-    /// member can implement as well, which has been reported.
+    /// Gets whether <paramref name="member"/> is one of an interface, and no member can implement all those with its name and
+    /// parameters that <paramref name="type"/> inherits, which has been reported.
     /// </summary>
     private bool IsInConflict(DeclaredTypeSymbol type, ValueSymbol member)
         => _conflictingMembers.Count > 0
-            && SelfAndSupertypesOf(type).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Contains(member) is true);
+            && DeclaringTypeOfMember(member) is InterfaceSymbol
+            && SelfAndSupertypesOf(type).Any(inherited => _conflictingMembers.GetValueOrDefault(inherited)?.Exists(other => other.Name == member.Name && AreSameMember(other, member)) is true);
 
     /// <summary>
     /// Gets whether there is a type that a member can have which implements or overrides both <paramref name="first"/> and
@@ -649,12 +648,25 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/>, that of <paramref name="member"/>, fits every interface member that it implements,
     /// or reports the first that it does not fit to <paramref name="diagnostics"/>. Those that no one member fits have been
-    /// reported.
+    /// reported, and so have those that the member of a base class, which <paramref name="member"/> overrides, does not fit.
     /// </summary>
     private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => ImplementedBy(member)
-            .Where(implemented => !IsTypeInferred(implemented) && !(DeclaringTypeOfMember(member) is { } declaring && IsInConflict(declaring, implemented)))
+            .Where(implemented => !IsTypeInferred(implemented)
+                && !(DeclaringTypeOfMember(member) is { } declaring && IsInConflict(declaring, implemented))
+                && !IsCheckedInBaseClass(member, implemented))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> overrides one of a base class that implements <paramref name="implemented"/> or has
+    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces.
+    /// </summary>
+    private bool IsCheckedInBaseClass(ValueSymbol member, ValueSymbol implemented)
+        => member is MethodSymbol { Overridden: not null } or PropertySymbol { Overridden: not null }
+            && SelfAndSupertypesOf(DeclaringTypeOfMember(member)!)
+                .OfType<ClassSymbol>()
+                .Skip(1)
+                .Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements((InterfaceSymbol)OwnerOf(implemented)));
 
     private static bool HasFailedParameterType(ValueSymbol member)
         => member is FunctionSymbol method && method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error);

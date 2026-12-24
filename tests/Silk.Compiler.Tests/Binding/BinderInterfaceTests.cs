@@ -1014,6 +1014,99 @@ public sealed class BinderInterfaceTests
     }
 
     /// <summary>
+    /// In whatever order a class lists three interfaces, it gets one error for each member, and none for its uses.
+    /// <c>K</c> has a type that a member could share with each of the others, or it conflicts with <c>J</c> alone.
+    /// </summary>
+    [Theory]
+    [InlineData("Version", "Random", "IFormattable", "I", "J")]
+    [InlineData("Any", "Int", "String", "J", "K")]
+    public void ConflictBetweenTwoOfThreeInterfaces_IsReportedOnce(string typeInI, string typeInJ, string typeInK, string one, string other)
+    {
+        string[] orders = ["I, J, K", "I, K, J", "J, I, K", "J, K, I", "K, I, J", "K, J, I"];
+        Assert.All(orders, order =>
+        {
+            var (first, second) = order.IndexOf(one, StringComparison.Ordinal) < order.IndexOf(other, StringComparison.Ordinal) ? (one, other) : (other, one);
+            var column = 20 + order.IndexOf(second, StringComparison.Ordinal);
+            AssertErrors(
+                $$"""
+                interface I { func F(): {{typeInI}}
+                let P: {{typeInI}} }
+                interface J { func F(): {{typeInJ}}
+                let P: {{typeInJ}} }
+                interface K { func F(): {{typeInK}}
+                let P: {{typeInK}} }
+                abstract class C : {{order}} { func G() { let a: Bool = F(); let b: Bool = P; self.P.Missing; self.F().Missing() } }
+                abstract class D : C(), K { func H() { let a: Bool = F(); let b: Bool = P } }
+                """ + Main,
+                Conflict("F", 0, 20),
+                Conflict("P", 1, 5));
+
+            string Conflict(string name, int line, int nameColumn)
+                => $"SILK2225 7:{column}: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{LineOf(first) + line}:{nameColumn}: '{first}.{name}' is declared here\n{LineOf(second) + line}:{nameColumn}: '{second}.{name}' is declared here";
+        });
+
+        static int LineOf(string type) => 1 + 2 * (type[0] - 'I');
+    }
+
+    /// <summary>
+    /// A class that can be created is reported for an inherited member whose type does not fit, and the overrides of it in
+    /// subclasses are not. An <c>abstract</c> class leaves that to its subclasses.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C : A(), I", Conflict)]
+    [InlineData("open class C : A(), I; abstract class E : C()", Conflict, "", "E")]
+    [InlineData("abstract class C : A(), I", OfTheOverride)]
+    [InlineData("open class C : A()", OfTheOverride, ", I")]
+    public void MemberOfABaseClassThatDoesNotFit_IsReportedOnce(string classes, string error, string listed = "", string baseClass = "C")
+        => AssertErrors($"interface I {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\n{classes}\nclass D : {baseClass}(){listed} {{\noverride func F(): Int = 2 }}{Main}", error);
+
+    /// <inheritdoc cref="MemberOfABaseClassThatDoesNotFit_IsReportedOnce"/>
+    [Fact]
+    public void PropertyOfABaseClassThatDoesNotFit_IsReportedOnce()
+        => AssertErrors(
+            $"interface I {{ let P: String }}\nopen class A {{ open let P: Int = 1 }}\nopen class C : A(), I\nclass D : C() {{ override let P: Int = 2 }}{Main}",
+            "SILK2225 3:21: 'C' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n2:25: 'A.P' is declared here\n1:19: 'I.P' is declared here");
+
+    /// <summary>
+    /// The base class is reported for the member that it lacks, which says nothing about the type of the one in the subclass.
+    /// </summary>
+    [Fact]
+    public void ImplementationBelowAClassThatLacksIt_IsStillCheckedForItsType()
+        => AssertErrors(
+            $"interface I {{ func F(): String }}\nopen class C : I\nclass D : C() {{\noverride func F(): Int = 2 }}{Main}",
+            "SILK2198 2:12: 'C' does not implement 'I.F(): String'",
+            "SILK2126 4:20: 'F' returns 'Int', but 'I.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'I.F' is declared here");
+
+    /// <summary>
+    /// Other overloads, and the members of a base class, are known although two members of interfaces are in conflict.
+    /// </summary>
+    [Fact]
+    public void ConflictOfInterfaceMembers_SaysNothingAboutOtherMembers()
+        => AssertErrors(
+            """
+            interface I { func F(): Int; func F(n: Int): Int; let P: Int }
+            interface J { func F(): String; let P: String }
+            open class A { let P: Int = 1 }
+            abstract class C : A(), I, J {
+                func G() {
+                    let a: Bool = F()
+                    let b: Bool = F(1)
+                    let c: Bool = P
+                }
+            }
+            """ + Main,
+            "SILK2225 4:28: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2225 4:28: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:55: 'I.P' is declared here\n2:37: 'J.P' is declared here",
+            "SILK2009 7:23: Cannot convert type 'Int' to 'Bool'",
+            "SILK2009 8:23: Cannot convert type 'Int' to 'Bool'");
+
+    private const string Conflict =
+        "SILK2225 3:21: 'C' cannot inherit both 'A.F' and 'I.F' because no return type fits both\n2:26: 'A.F' is declared here\n1:20: 'I.F' is declared here";
+
+    private const string OfTheOverride =
+        "SILK2126 5:20: 'F' returns 'Int', but 'I.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'I.F' is declared here";
+
+    /// <summary>
     /// A member that has been reported, or whose type has, does not make the uses ambiguous.
     /// </summary>
     [Theory]
