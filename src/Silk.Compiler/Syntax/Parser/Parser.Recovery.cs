@@ -93,6 +93,12 @@ internal sealed partial class Parser
     private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
 
     /// <summary>
+    /// The start of the abandoned statement that <see cref="IsAtBody"/> last found a body of, and the position of
+    /// the body's <c>{</c>. Braces after it are not looked at again, so that the time stays linear.
+    /// </summary>
+    private (int Start, int OpenBrace) _bodyOfAbandoned = (-1, -1);
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -993,12 +999,15 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token, at the start of a line, is the <c>{</c> of the function or type that the
     /// abandoned statement started at token <paramref name="start"/> declares: no other braces came before it,
-    /// and no value after the <c>=</c> of a function, except those of a default value, which are in brackets or
-    /// have a <c>,</c> or the <c>)</c> of the parameters after them.
+    /// and no value after the <c>=</c> or <c>=></c> of a function, except those of a default value, which are in
+    /// brackets or have a <c>,</c> or the <c>)</c> of the parameters after them. The statement has only one body
+    /// (<see cref="_bodyOfAbandoned"/>).
     /// </summary>
     private bool IsAtBody(int start)
     {
-        if (!Check(TokenKind.OpenBrace) || AbandonedDeclaration.From(TokensFrom(start)) is not { } declaration)
+        if (!Check(TokenKind.OpenBrace)
+            || (_bodyOfAbandoned.Start == start && _bodyOfAbandoned.OpenBrace < _position)
+            || AbandonedDeclaration.From(TokensFrom(start)) is not { } declaration)
             return false;
 
         var isFunction = declaration.Keyword == TokenKind.FuncKeyword;
@@ -1013,14 +1022,24 @@ internal sealed partial class Parser
             if (awaited.Count == 0)
             {
                 hasBody = kind == TokenKind.OpenBrace
-                    || (isFunction && kind == TokenKind.Equals && i + 1 < _position)
+                    || (isFunction && kind == TokenKind.Equals && HasValueAfter(i))
                     || (hasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
             }
 
             awaited.Track(kind);
         }
 
-        return !hasBody;
+        if (hasBody)
+            return false;
+
+        _bodyOfAbandoned = (start, _position);
+        return true;
+
+        bool HasValueAfter(int equals)
+        {
+            var value = _tokens[equals + 1].Kind == TokenKind.GreaterThan ? equals + 2 : equals + 1;
+            return value < _position;
+        }
     }
 
     /// <summary>
