@@ -203,7 +203,7 @@ internal sealed partial class Binder
         else if (type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic: false))
             return;
         else if (type.HiddenByValue is var (hiddenName, kind))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, type.Name, name, hiddenName, kind);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, span, NameBeforeDot(type, context), name);
     }
@@ -585,12 +585,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="type"/> has no member <paramref name="name"/>, and, where the type or namespace that
-    /// has it is hidden by the value before the dot, that the name there means the value (rule 6.26.3).
+    /// has it is hidden by the value before the dot, that the name there means the value (rule 6.26.3). A type that shares
+    /// its simple name with the value has its full name in that message.
     /// </summary>
     private void ReportUnknownMember(NamedType type, string name, TextSpan span)
     {
         if (type.HiddenByValue is var (hiddenName, kind))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, type.Name, name, hiddenName, kind);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
     }

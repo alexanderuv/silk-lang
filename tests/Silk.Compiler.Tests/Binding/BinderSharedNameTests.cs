@@ -94,6 +94,15 @@ public sealed class BinderSharedNameTests
     public void Error_IsAboutTheValueUnlessTheTypeHasTheMember(string statements, string expected)
         => AssertErrors($"func Main() {{\n{statements}\n}}", expected);
 
+    /// <summary>
+    /// The type of the value is not the one that its name would mean, so the message gives the full name.
+    /// </summary>
+    [Theory]
+    [InlineData("Guid.ReferenceEquals(1, 2)", "SILK2251 2:34: 'System.Guid.ReferenceEquals' is static, and 'Guid' is a value here, not a type")]
+    [InlineData("Guid.Entry()", "SILK2250 2:34: The type 'System.Guid' has no member named 'Entry'; 'Guid' is a value here, not a type")]
+    public void ValueWhoseTypeSharesItsSimpleNameWithTheHiddenOne_HasAFullTypeNameInTheError(string statement, string expected)
+        => AssertErrors($"class Guid {{ class Entry }}\nfunc F(Guid: System.Guid) {{ {statement} }}\nfunc Main() {{ }}", expected);
+
     [Fact]
     public void ImportThatFailed_DoesNotMatterToAValueOfItsName()
         => AssertErrors(
