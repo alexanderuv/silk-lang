@@ -1,0 +1,76 @@
+// Reading and assigning a property runs the accessors of the object's own class, also through a base type.
+abstract class Shape(open let Name: String) {
+    abstract let Area: Double
+    abstract var Scale: Int
+        protected set
+    open var Tag: String = "none"
+    open let Sides: Int = Log("no sides", 0)
+    open var Largest: Shape get() = self
+
+    init { Print("creating a shape") }
+
+    func Grow(by: Int) { Scale += by; Scale++ }
+    func Describe(): String = "$Name: area $Area, scale $Scale, $Sides sides, tag $Tag"
+}
+
+class Square(let Side: Double) : Shape("square") {
+    // A stored property overrides the computed or abstract one, with a field of its own.
+    override var Scale: Int = 1
+    override var Area: Double get() = Side * Side
+    override let Sides: Int = Log("four sides", 4)
+    // The type is more specific, so the side of the largest square can be read.
+    override var Largest: Square get() = self
+    override var Tag: String = "flat"
+        set(value) { Print("tag $field becomes $value"); field = value }
+}
+
+open class Circle(override let Name: String, let Radius: Double) : Shape("") {
+    override var Area: Double get() = 3.0 * Radius * Radius
+    override var Scale: Int
+        get() = 10
+        set(value) { Print("a circle keeps its scale, not $value") }
+}
+
+class Dot() : Circle("dot", 0.0) {
+    final override var Tag: String get() = "tiny" set(value) { }
+    // The setter that it adds belongs to 'Dot'; a 'Shape' has none.
+    override var Sides: Int = 1
+}
+
+// The first assignment in the class stores in its own field, and the second runs the override.
+open class Counter {
+    open var Count: Int
+    init {
+        Count = 1
+        Count = 2
+    }
+}
+
+class LoudCounter : Counter() {
+    override var Count: Int = 100
+        set(value) { Print("count $value"); field = value }
+}
+
+func Main() {
+    let square = Square(2.0)
+    Change(square)
+    Print(square.Largest.Side)
+    Change(Circle("circle", 1.0))
+    let dot = Dot()
+    dot.Sides = 7
+    Change(dot)
+
+    Print(Counter().Count)
+    Print(LoudCounter().Count)
+}
+
+func Change(shape: Shape) {
+    shape.Grow(2)
+    shape.Tag += "!"
+    Print(shape.Describe())
+}
+
+func Log(text: String, value: Int): Int {
+    Print(text)
+    return value
+}

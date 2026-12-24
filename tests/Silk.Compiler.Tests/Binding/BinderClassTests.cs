@@ -72,11 +72,12 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("open")]
     [InlineData("override")]
-    public void ModifierOfAPropertyThatIsNotYetSupported_IsReportedOnce(string modifier)
+    [InlineData("abstract")]
+    public void ModifierOfASubscriptThatIsNotYetSupported_IsReported(string modifier)
         => AssertErrors(
-            $"open class C(\n{modifier} let P: Int) {{\n{modifier} let Q: Int = P }}\nfunc Main() {{ C(1).Q }}",
+            $"abstract class C {{\n{modifier} subscript(i: Int): Int {{ get() = i }} }}\nfunc Main() {{ }}",
             $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
-            $"SILK2015 3:1: The modifier '{modifier}' is not yet supported by the compiler");
+            $"SILK2015 2:1: A subscript is not yet supported by the compiler");
 
     [Fact]
     public void Final_IsTheDefault_AndPublicToo()

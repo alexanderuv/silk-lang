@@ -1575,6 +1575,43 @@ internal static class DiagnosticDescriptors
             title: "'override' with other parameters than a .NET method",
             messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}' with other parameters",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A property with another type than the one it overrides, where either has a setter (rule 4.9.1). Arguments: the
+        /// name, the type of the overridden property, and the type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridePropertyTypeMismatch = new(
+            id: "SILK2210",
+            title: "'override' with another property type",
+            messageFormat: "Property '{0}' must have type '{1}' like '{2}.{0}', because it has a setter",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A property without a setter that overrides one with a setter (rule 4.9.5). Arguments: the name, and the type
+        /// that declares the overridden property.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverrideWithoutSetter = new(
+            id: "SILK2211",
+            title: "'override' without a setter",
+            messageFormat: "Property '{0}' must have a setter because '{1}.{0}' has one",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>private</c> setter that no subclass could override (rule 4.9.5). Arguments: the modifier of the property and its name.</summary>
+        public static readonly DiagnosticDescriptor PrivateSetterOfOverridableProperty = new(
+            id: "SILK2212",
+            title: "'private' setter of a property that can be overridden",
+            messageFormat: "'{0}' property '{1}' cannot have a 'private' setter",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A setter with another visibility than the one it overrides (rule 4.9.5). Arguments: the property, the
+        /// visibility of the overridden setter, and the type that declares it.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverrideSetterVisibilityMismatch = new(
+            id: "SILK2213",
+            title: "Setter of an 'override' with another visibility",
+            messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

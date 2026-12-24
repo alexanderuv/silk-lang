@@ -255,8 +255,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            var property = new PropertySymbol(
-                type, parameter.Name, parameter.Type, syntax.IsVar, Visibility.Of(syntax.Modifiers, type), syntax.Name.Span);
+            var property = new PropertySymbol(type, syntax, parameter.Type);
             properties.Add(property);
             CheckPropertyName(property, type);
 
@@ -486,9 +485,9 @@ internal sealed partial class Binder
             if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
-            var hasValidModifiers = CheckOverrideVisibility(method, declaration, replaced) && mutating is null;
+            var hasValidModifiers = CheckOverrideVisibility(declaration.Modifiers, replaced, replaced.Visibility, type) && mutating is null;
             if (!method.IsReturnTypeInferred)
-                return CheckOverrideReturnType(method, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
+                return CheckOverrideType(method, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
             _overrides.Add(method, replaced);
             return hasValidModifiers;
         }
@@ -819,6 +818,7 @@ internal sealed partial class Binder
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating, ModifierTarget.Method) when !isInClass:
                 case (ModifierKind.Override, ModifierTarget.Method):
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when isInClass:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol { HasUnknownSupertypes: true }:
@@ -829,12 +829,12 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating, ModifierTarget.Type):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
-                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method) when isInClass:
+                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method or ModifierTarget.Property) when isInClass:
+                case (ModifierKind.Open, ModifierTarget.PropertyParameter) when isInClass:
                     break;
                 case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
                 case (ModifierKind.Const, ModifierTarget.Property):
-                case (ModifierKind.Open or ModifierKind.Override, _) when isInClass && isInheritable:
-                case (ModifierKind.Abstract, not ModifierTarget.PropertyParameter) when isInClass && isInheritable:
+                case (ModifierKind.Open or ModifierKind.Override or ModifierKind.Abstract, ModifierTarget.Subscript) when isInClass:
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Type) when !isInClass:
@@ -970,13 +970,31 @@ internal sealed partial class Binder
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
-            _ = TypeOf(property, span);
-            return property;
+            var usable = WithVisibleSetter(property, scope);
+            _ = TypeOf(usable, span);
+            return usable;
         }
 
         if (!MayInheritUnknownMember(type, name, isStatic) && !ReportHiddenMember(type, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
+    }
+
+    /// <summary>
+    /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code in
+    /// <paramref name="scope"/> can use, or the property itself if there is none. The code in a base class can use the
+    /// <c>protected</c> setter that it declares, but not the one that overrides it. Properties with a setter have the
+    /// same type as what they override (rule 4.9.1).
+    /// </summary>
+    private static PropertySymbol WithVisibleSetter(PropertySymbol property, Scope scope)
+    {
+        for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden)
+        {
+            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, scope))
+                return declared;
+        }
+
+        return property;
     }
 
     /// <summary>

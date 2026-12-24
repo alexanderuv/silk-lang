@@ -111,14 +111,15 @@ public sealed class Compilation
             // Phase 4: Flow analysis, reported with the binder's diagnostics
             semanticDiagnostics = new DiagnosticBag();
             semanticDiagnostics.AddRange(boundProgram.Diagnostics);
-            semanticDiagnostics.AddRange(FlowAnalysis.Analyze(loweredProgram));
+            var flow = FlowAnalysis.Analyze(loweredProgram);
+            semanticDiagnostics.AddRange(flow.Diagnostics);
 
             var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
             if (diagnostics.HasErrors)
                 return (diagnostics, default);
 
             // Phase 5: Emission, to memory
-            return (diagnostics, _emit(loweredProgram, core));
+            return (diagnostics, _emit(FirstAssignmentRewriter.Rewrite(loweredProgram, flow.FirstAssignments), core));
         }
         catch (UnreadableReferenceException exception)
         {

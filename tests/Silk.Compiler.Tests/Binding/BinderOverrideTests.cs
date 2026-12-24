@@ -104,6 +104,7 @@ public sealed class BinderOverrideTests
     [InlineData("abstract private func F()", "SILK2162 2:10: 'abstract' and 'private' cannot be combined")]
     [InlineData("open final let P: Int = 1", "SILK2162 2:6: 'open' and 'final' cannot be combined")]
     [InlineData("open override let P: Int = 1", "SILK2162 2:6: 'open' and 'override' cannot be combined")]
+    [InlineData("open override func F() { }", "SILK2162 2:6: 'open' and 'override' cannot be combined")]
     [InlineData("private open let P: Int = 1", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
     [InlineData("abstract func F() { }", "SILK2194 2:1: Abstract member 'F' cannot have a body")]
     [InlineData("open abstract func F(): Int { }", "SILK2162 2:6: 'open' and 'abstract' cannot be combined")]

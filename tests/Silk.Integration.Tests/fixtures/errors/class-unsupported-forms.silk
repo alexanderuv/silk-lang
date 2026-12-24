@@ -5,7 +5,7 @@ open class Shape(let Name: String, vararg let Sides: Int) {
 }
 abstract class Base { abstract var Id: Int }
 sealed class Circle(let Radius: Double) : Base(), Drawable, Named by Radius {
-    override let Id: Int = 1
+    override var Id: Int = 1
     operator func Plus(other: Circle): Circle = other
     infix func And(other: Circle): Circle = other
     subscript(i: Int): Int { get() = i }

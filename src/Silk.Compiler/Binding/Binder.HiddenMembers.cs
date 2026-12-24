@@ -1,7 +1,6 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
-using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -13,14 +12,14 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member.
-    /// Its methods are checked together with what they override (see <see cref="CheckOverride"/>).
+    /// Its methods, and what its properties override, have been checked (see <see cref="CheckOverride"/> and
+    /// <see cref="CheckPropertyOverride"/>).
     /// </summary>
     private void CheckHiddenMembers(ClassSymbol type)
     {
         foreach (var property in type.Properties)
         {
-            // That 'override' is not supported yet has been reported.
-            if (!IsNameReported(property.Name) && !HasModifier(property, ModifierKind.Override))
+            if (!property.IsOverride && !IsNameReported(property.Name))
                 ReportHiddenMember(type, property, property.DeclaredAt);
         }
 
@@ -49,7 +48,7 @@ internal sealed partial class Binder
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
         var notes = NotesAt(declaredAt, owner, name);
-        if (hidden is PropertySymbol or MetadataProperty && member is PropertySymbol property && ParameterOf(property) is { LetOrVar: { } keyword } parameter)
+        if (hidden is PropertySymbol or MetadataProperty && member is PropertySymbol { Declaration: null, TypeSyntax: { } parameterType } property)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.ConstructorPropertyHidesInherited,
@@ -57,8 +56,8 @@ internal sealed partial class Binder
                 notes,
                 name,
                 owner,
-                _source.GetText(parameter.Type.Span),
-                _source.GetText(keyword.Span));
+                _source.GetText(parameterType.Span),
+                property.IsMutable ? "var" : "let");
         }
         else
         {
@@ -73,9 +72,9 @@ internal sealed partial class Binder
     /// Finds the closest member that <paramref name="type"/> inherits and that <paramref name="member"/>, a method,
     /// property or nested type of it, would hide: one with the same name, except that a method hides only a
     /// method with the same parameter types, and that a nested type can have the name of another. A member that the
-    /// type cannot use does not count (see <see cref="IsInherited"/>), and neither does a .NET one that a subclass in
-    /// another assembly cannot use. A name that failed in a base class, or a property there that can be overridden,
-    /// which is not supported yet, has been reported.
+    /// type cannot use does not count (see <see cref="IsInherited(Visibility, DeclaredTypeSymbol, DeclaredTypeSymbol)"/>),
+    /// and neither does a .NET one that a subclass in another assembly cannot use. A name that failed in a base class has
+    /// been reported, and so has a property that should override the inherited one.
     /// </summary>
     /// <returns>
     /// The type that declares the member, the member itself if it is one of the program or a .NET property, its kind,
@@ -92,14 +91,14 @@ internal sealed partial class Binder
             {
                 if (HasFailedMember(declared, name))
                     continue;
-                if (declared.FindProperty(name) is { } property && IsInherited(property.Visibility, declared, type))
+                if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                 {
-                    return member is PropertySymbol && (HasModifier(property, ModifierKind.Open) || HasModifier(property, ModifierKind.Abstract) || HasModifier(property, ModifierKind.Override))
+                    return member is PropertySymbol && CanBeOverridden(property)
                         ? null
                         : (declared, property, property.KindName, property.DeclaredAt);
                 }
 
-                if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInheritedMethod(method, type) && Hides(method)) is { } hidden)
+                if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInherited(method, type) && Hides(method)) is { } hidden)
                     return hidden.MayBeAbstract ? null : (declared, hidden, Method, hidden.DeclaredAt);
                 if (member is not TypeSymbol && _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
                     return (declared, nested, Type, nested.Declaration.Name.Span);
@@ -118,7 +117,7 @@ internal sealed partial class Binder
                     case MetadataMemberKind.Event:
                         return (owner.SilkType, null, "event", null);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value:
-                        return (owner.SilkType, value, value.KindName, null);
+                        return member is PropertySymbol && CanBeOverridden(value) ? null : (owner.SilkType, value, value.KindName, null);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type, null);
                 }
@@ -142,16 +141,13 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class. A <c>private</c> one
     /// that is <c>open</c> or <c>abstract</c> has been reported, and which of the two is meant is not known.
     /// </summary>
-    private bool IsInheritedMethod(MethodSymbol method, DeclaredTypeSymbol type)
+    private bool IsInherited(MethodSymbol method, DeclaredTypeSymbol type)
         => IsInherited(method.Visibility, method.DeclaringType, type) && !(method.Visibility == Visibility.Private && (method.IsOpen || method.IsAbstract));
 
-    /// <summary>
-    /// Gets the parameter of the primary constructor that declares <paramref name="property"/>, or
-    /// <see langword="null"/> for a property in the body.
-    /// </summary>
-    private static PrimaryConstructorParameter? ParameterOf(PropertySymbol property)
-        => property.DeclaringType?.Declaration.PrimaryConstructor?.Parameters.FirstOrDefault(parameter => parameter.Name.Span == property.DeclaredAt);
-
-    private static bool HasModifier(PropertySymbol property, ModifierKind kind)
-        => (property.Declaration?.Modifiers ?? ParameterOf(property)?.Modifiers ?? []).Any(modifier => modifier.Kind == kind);
+    /// <inheritdoc cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>
+    /// <param name="property">The property.</param>
+    /// <param name="type">The type that inherits it.</param>
+    private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type)
+        => IsInherited(property.Visibility, property.DeclaringType!, type)
+            && !(property.Visibility == Visibility.Private && (property.IsOpen || property.IsAbstract));
 }

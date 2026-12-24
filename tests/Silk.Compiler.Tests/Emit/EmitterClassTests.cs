@@ -512,16 +512,93 @@ public sealed class EmitterClassTests
                 MethodsOf(reader, "B"));
             Assert.Equal([("Inner", Internal | MethodAttributes.Virtual | MethodAttributes.Final)], MethodsOf(reader, "C"));
             Assert.Empty(reader.TypeDefinitions.SelectMany(type => reader.GetTypeDefinition(type).GetMethodImplementations()));
-            Assert.All(
-                reader.MethodDefinitions.Select(reader.GetMethodDefinition),
-                static method => Assert.Equal(method.Attributes.HasFlag(MethodAttributes.Abstract), method.RelativeVirtualAddress == 0));
+            AssertOnlyAbstractMethodsHaveNoBody(reader);
         });
-
-        static IEnumerable<(string, MethodAttributes)> MethodsOf(MetadataReader reader, string type)
-            => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition)
-                .Select(method => (reader.GetString(method.Name), method.Attributes))
-                .Where(static method => method.Item1 != ".ctor");
     }
+
+    /// <summary>
+    /// The accessors have the flags of the property, except for a setter that an override adds, which overrides nothing
+    /// (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void AccessorOfAClass_IsVirtualOnlyWhereItsPropertyIsOpenOrAnOverride()
+    {
+        const MethodAttributes Accessor = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        const MethodAttributes Protected = MethodAttributes.Family | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        const MethodAttributes Internal = MethodAttributes.Assembly | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        const MethodAttributes Open = MethodAttributes.Virtual | MethodAttributes.NewSlot;
+        const MethodAttributes Strict = MethodAttributes.CheckAccessOnOverride;
+        const string Source = """
+            abstract class A(open let Header: Int) {
+                var Plain: Int = 1
+                open let Read: Int = 1
+                open let Last: Int = 1
+                open let Own: Int = 1
+                abstract var Abstract: Int
+                    protected set
+                internal open var Inner: Int = 1
+            }
+            abstract class B(override let Header: Int) : A(1) {
+                override var Read: Int = 1
+                final override var Last: Int = 1
+                final override var Own: Int = 1
+                    private set
+                override var Abstract: Int = 1
+                final override var Inner: Int get() = 1 set(v) { }
+            }
+            func Main() { }
+            """;
+        Inspect(Source, static reader =>
+        {
+            Assert.Equal(
+                [
+                    ("get_Header", Accessor | Open),
+                    ("get_Plain", Accessor),
+                    ("set_Plain", Accessor),
+                    ("get_Read", Accessor | Open),
+                    ("get_Last", Accessor | Open),
+                    ("get_Own", Accessor | Open),
+                    ("get_Abstract", Accessor | Open | MethodAttributes.Abstract),
+                    ("set_Abstract", Protected | Open | MethodAttributes.Abstract),
+                    ("get_Inner", Internal | Open | Strict),
+                    ("set_Inner", Internal | Open | Strict),
+                ],
+                MethodsOf(reader, "A"));
+            Assert.Equal(
+                [
+                    ("get_Header", Accessor | MethodAttributes.Virtual),
+                    ("get_Read", Accessor | MethodAttributes.Virtual),
+                    ("set_Read", Accessor | Open),
+                    ("get_Last", Accessor | MethodAttributes.Virtual | MethodAttributes.Final),
+                    ("set_Last", Accessor),
+                    ("get_Own", Accessor | MethodAttributes.Virtual | MethodAttributes.Final),
+                    ("set_Own", MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.SpecialName),
+                    ("get_Abstract", Accessor | MethodAttributes.Virtual),
+                    ("set_Abstract", Protected | MethodAttributes.Virtual),
+                    ("get_Inner", Internal | MethodAttributes.Virtual | MethodAttributes.Final),
+                    ("set_Inner", Internal | MethodAttributes.Virtual | MethodAttributes.Final),
+                ],
+                MethodsOf(reader, "B"));
+            Assert.Equal(
+                ["<Header>k__BackingField", "<Plain>k__BackingField", "<Read>k__BackingField", "<Last>k__BackingField", "<Own>k__BackingField", "<Inner>k__BackingField"],
+                FindType(reader, "A").GetFields().Select(field => reader.GetString(reader.GetFieldDefinition(field).Name)));
+            AssertOnlyAbstractMethodsHaveNoBody(reader);
+
+            // Like in C#, only an accessor that the compiler writes is marked.
+            Assert.All(
+                reader.MethodDefinitions.Select(reader.GetMethodDefinition).Where(static method => method.Attributes.HasFlag(MethodAttributes.Abstract)),
+                method => Assert.Empty(method.GetCustomAttributes()));
+        });
+    }
+
+    /// <summary>
+    /// The first assignment in the constructor of a class that can be extended runs no override (rule 4.22.4).
+    /// </summary>
+    [Fact]
+    public void FirstAssignmentOfAnOpenProperty_StoresInTheField()
+        => Assert.Equal(
+            ["ldarg.0", "call Object::.ctor", "ldarg.0", "ldc.i4.1", "stfld <X>k__BackingField", "ldarg.0", "ldc.i4.2", "callvirt set_X", "ret"],
+            ILReader.Instructions("open class A { open var X: Int\ninit { X = 1; X = 2 } }\nfunc Main() { }", ".ctor"));
 
     /// <summary>
     /// An override with a more specific return type has a slot of its own, connected to the method that it overrides
@@ -536,21 +613,29 @@ public sealed class EmitterClassTests
             override func G(): A = self }
             open class A { open func F(): A = self
             open func G(): A = self }
+            class Q : P() { override let X: B = B()
+            override let Y: A = B() }
+            open class P { open let X: A = A()
+            open let Y: A = A() }
             func Main() { }
             """;
         Inspect(Source, static reader =>
         {
             const MethodAttributes Covariant = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual | MethodAttributes.NewSlot;
             Assert.Equal(
-                [("C.F", "B.F", Covariant | MethodAttributes.Final), ("B.F", "A.F", Covariant)],
+                [
+                    ("C.F", "B.F", Covariant | MethodAttributes.Final),
+                    ("B.F", "A.F", Covariant),
+                    ("Q.get_X", "P.get_X", Covariant | MethodAttributes.SpecialName),
+                ],
                 from type in reader.TypeDefinitions
                 from handle in reader.GetTypeDefinition(type).GetMethodImplementations()
                 let row = reader.GetMethodImplementation(handle)
                 select (NameOf(reader, row.MethodBody), NameOf(reader, row.MethodDeclaration), reader.GetMethodDefinition((MethodDefinitionHandle)row.MethodBody).Attributes));
             Assert.Equal(
-                ["C.F", "B.F"],
+                ["C.F", "B.F", "Q.get_X"],
                 reader.MethodDefinitions
-                    .Where(method => AttributesOf(reader, reader.GetMethodDefinition(method).GetCustomAttributes()) == "PreserveBaseOverridesAttribute")
+                    .Where(method => AttributesOf(reader, reader.GetMethodDefinition(method).GetCustomAttributes()).Contains("PreserveBaseOverridesAttribute"))
                     .Select(method => NameOf(reader, method)));
         });
 
@@ -633,4 +718,14 @@ public sealed class EmitterClassTests
                 "ldloc.0", "ldloc.1", "ldloc.2", "ldloc.3", "callvirt F", "ret",
             ],
             InstructionsOf(OverriddenDefaults, "C", "Call", "b"));
+
+    private static IEnumerable<(string, MethodAttributes)> MethodsOf(MetadataReader reader, string type)
+        => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition)
+            .Select(method => (reader.GetString(method.Name), method.Attributes))
+            .Where(static method => method.Item1 != ".ctor");
+
+    private static void AssertOnlyAbstractMethodsHaveNoBody(MetadataReader reader)
+        => Assert.All(
+            reader.MethodDefinitions.Select(reader.GetMethodDefinition),
+            static method => Assert.Equal(method.Attributes.HasFlag(MethodAttributes.Abstract), method.RelativeVirtualAddress == 0));
 }

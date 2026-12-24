@@ -83,6 +83,11 @@ internal sealed class MetadataMethod : MetadataFunction
     /// <inheritdoc/>
     public override int Arity { get; }
 
+    /// <summary>Gets the names of the type parameters of the method itself, <see cref="Arity"/> of them.</summary>
+    public ImmutableArray<string> TypeParameterNames => DeclaringType.Assembly.Read(reader => ImmutableArray.CreateRange(
+        reader.GetMethodDefinition(Handle).GetGenericParameters()
+            .Select(handle => reader.GetString(reader.GetGenericParameter(handle).Name))));
+
     /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
     public bool IsVirtual { get; }
 

@@ -56,19 +56,18 @@ internal abstract class EmittedDeclaredType
             : new EmittedClass((ClassSymbol)type.Symbol, type, methods);
 
     /// <summary>
-    /// Gets what a call of each constructor, of each generated accessor and of each method that is not
-    /// one of the functions invokes.
+    /// Gets what a call of each constructor, and of each method that is neither one of the functions nor an accessor,
+    /// invokes.
     /// </summary>
     /// <param name="layout">The layout, which has <see cref="Type"/>.</param>
     public virtual IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
         =>
         [
             .. _constructors.Select(constructor => KeyValuePair.Create<FunctionSymbol, CallTarget>(constructor.Bound.Symbol, layout.GetCreationTarget(constructor.Method))),
-            .. _properties.GetCallTargets(layout),
         ];
 
-    /// <inheritdoc cref="EmittedProperties.GetCustomAccessors"/>
-    public IEnumerable<KeyValuePair<FunctionSymbol, EmittedMethod>> GetCustomAccessors() => _properties.GetCustomAccessors();
+    /// <inheritdoc cref="EmittedProperties.GetAccessors"/>
+    public IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors() => _properties.GetAccessors();
 
     /// <inheritdoc cref="EmittedProperties.GetBackingFields"/>
     public IEnumerable<KeyValuePair<BackingFieldSymbol, FieldDefinitionHandle>> GetBackingFields(MetadataLayout layout)

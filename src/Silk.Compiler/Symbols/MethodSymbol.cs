@@ -73,17 +73,14 @@ internal sealed class MethodSymbol(
     /// </summary>
     public bool CanBeOverridden => (IsOpen || IsAbstract || IsOverride || Overridden is not null) && !IsFinal;
 
-    /// <summary>
-    /// Gets the method of the closest base class that this one, a method of a class, overrides: a
-    /// <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>. It is <see langword="null"/> if there is none,
-    /// and until <see cref="Override"/> has set it.
-    /// </summary>
-    public FunctionSymbol? Overridden { get; private set; }
+    private FunctionSymbol? _overridden;
 
-    /// <summary>
-    /// Gets whether this overrides a method that returns another type, of which its own is a subtype (rule 4.9.1).
-    /// </summary>
-    public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType != ReturnType;
+    /// <inheritdoc/>
+    /// <remarks>
+    /// It is a <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>, and <see langword="null"/> until
+    /// <see cref="Override"/> has set it.
+    /// </remarks>
+    public override FunctionSymbol? Overridden => _overridden;
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.
@@ -114,7 +111,7 @@ internal sealed class MethodSymbol(
     /// </summary>
     public void Override(FunctionSymbol overridden)
     {
-        Overridden = overridden;
+        _overridden = overridden;
         foreach (var (parameter, inherited) in Parameters.Zip(overridden.Parameters))
         {
             if (inherited.HasDefault)

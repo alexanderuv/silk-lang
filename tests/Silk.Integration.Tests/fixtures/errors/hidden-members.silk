@@ -19,13 +19,26 @@ class Tile(size: Double) : Rect(size, size) {
 }
 class Label(let Color: String) : Rect(1.0, 1.0)
 
-class Failure(var Message: String) : System.Exception(Message) {
+class Failure(var HResult: Int) : System.Exception("") {
     func Source() { }
 }
 class Log : System.IO.StringWriter() {
     let Null: Int = 1
     func Dispose() { }
     class Write
+}
+
+abstract class Shape(open let Name: String) {
+    open var Tag: String = ""
+    abstract let Sides: Int
+}
+open class Round(let Name: String) : Shape(Name) {
+    override let Sides: Int = 1
+    final override var Tag: String = "round"
+}
+class Circle(let Tag: String) : Round("circle") {
+    let Sides: Int = 0
+    func Name(): String = "circle"
 }
 
 func Main() {

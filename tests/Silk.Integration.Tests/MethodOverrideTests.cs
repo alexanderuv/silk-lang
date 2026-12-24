@@ -452,4 +452,48 @@ public sealed class MethodOverrideTests
             }
             """,
             "Derived 1 10, Derived 6 5, Derived 1 10, Derived 6 5, Derived 2 1, Derived 1 2 Derived 3 10\n");
+
+    /// <summary>
+    /// A default reads the property of the object's own class, and stays out of the way of a property that is a parameter.
+    /// </summary>
+    [Fact]
+    public Task DefaultOfAnOpenMethod_UsesTheOverrideOfAProperty()
+        => AssertRunsAsync(
+            """
+            open class Shape(open let Size: Int) {
+                open var Scale: Int = 1
+                private let Kind: String = "shape"
+                open func Grow(by: Int = Size * Scale, kind: String = Kind): String = "$kind by $by"
+            }
+            class Square(override let Size: Int, scale: Int) : Shape(100) {
+                override var Scale: Int = scale
+                    set(value) { field = value * 2 }
+                let Kind: String = "square"
+                override func Grow(amount: Int, what: String): String = "$Kind: $what grows by $amount"
+            }
+            func Main() {
+                let square = Square(3, 2)
+                let shape: Shape = square
+                Print("${square.Grow()}, ${shape.Grow()}")
+                shape.Scale = 5
+                Print("${shape.Grow()}, ${shape.Grow(kind: "it")}, ${square.Grow(amount: 1)}")
+                Print(Shape(4).Grow())
+            }
+            """,
+            """
+            square: shape grows by 6, square: shape grows by 6
+            square: shape grows by 30, square: it grows by 30, square: shape grows by 1
+            shape by 4
+
+            """);
+
+    /// <summary>
+    /// The error shows that the .NET method is generic, which the override is not.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAGenericDotNetMethod_ShowsItsTypeParameters()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class Knob : Dial() { override func Set(steps: Int) { } }\nfunc Main() { }",
+            "SILK2125 1:37: 'Set(Int)' overrides nothing; 'Dial' declares 'Set<TUnit, TScale>(Int)'");
 }

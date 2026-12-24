@@ -51,8 +51,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var references = new MetadataReferences(metadata, _core);
 
         // Every function is a static method of Program, and every method of a class or struct one
-        // of its type, followed by its $default stub when it declares defaults. The accessors that the
-        // program writes are defined with their properties.
+        // of its type, followed by its $default stub when it declares defaults. The accessors are defined
+        // with their properties.
         var methods = new Dictionary<FunctionSymbol, EmittedMethod>();
         var stubs = new Dictionary<FunctionSymbol, EmittedMethod>();
         var functions = _program.Functions.ToDictionary(static function => function.Symbol);
@@ -67,7 +67,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         [
             .. _program.Types.Select(type => EmittedDeclaredType.Create(type, DefineMethods(type.Symbol), references)),
         ];
-        foreach (var (accessor, method) in topLevel.Properties.GetCustomAccessors().Concat(types.SelectMany(static type => type.GetCustomAccessors())))
+        foreach (var (accessor, method) in topLevel.Properties.GetAccessors().Concat(types.SelectMany(static type => type.GetAccessors())))
             methods.Add(accessor, method);
         var layout = MetadataLayout.Create([topLevel.Type, .. types.Select(static type => type.Type)]);
 
@@ -81,7 +81,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             references,
             methods
                 .Select(pair => KeyValuePair.Create(pair.Key, layout.GetCallTarget(pair.Value)))
-                .Concat(topLevel.Properties.GetCallTargets(layout))
                 .Concat(types.SelectMany(type => type.GetCallTargets(layout)))
                 .ToDictionary(),
             stubs
@@ -141,9 +140,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         // The table is sorted by the type (II.22.27).
         foreach (var type in types)
         {
-            foreach (var method in functionsByType[type.Symbol].Select(static function => function.Symbol).OfType<MethodSymbol>())
+            var ownMethods = functionsByType[type.Symbol].Select(static function => function.Symbol);
+            foreach (var method in ownMethods.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
-                if (method is not { HasMoreSpecificReturnType: true, Overridden: MethodSymbol overridden })
+                if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
                 var definition = layout.GetHandle(methods[method]);
@@ -229,7 +229,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             function.Symbol.Name,
             VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
             {
-                MethodSymbol method => FunctionAttributes | InheritanceAttributesOf(method),
+                MethodSymbol method => FunctionAttributes | InheritanceAttributes.Of(method),
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
             EmittedParameter.Of(function, declaration),
@@ -237,27 +237,4 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },
         };
-
-    /// <summary>
-    /// Gets the attributes that say what <paramref name="method"/> overrides and which subclass can override it
-    /// (runtime semantics 10.13).
-    /// </summary>
-    private static MethodAttributes InheritanceAttributesOf(MethodSymbol method)
-    {
-        if (method is { IsOpen: false, IsAbstract: false, IsOverride: false })
-            return default;
-
-        var attributes = MethodAttributes.Virtual;
-        // The runtime finds what a method overrides by its whole signature, so one with another return type needs a
-        // slot of its own, which a MethodImpl row connects.
-        if (!method.IsOverride || method.HasMoreSpecificReturnType)
-            attributes |= MethodAttributes.NewSlot;
-        if (method.IsAbstract)
-            attributes |= MethodAttributes.Abstract;
-        if (method.IsFinal)
-            attributes |= MethodAttributes.Final;
-        else if (method.Visibility == Visibility.Internal)
-            attributes |= MethodAttributes.CheckAccessOnOverride;
-        return attributes;
-    }
 }

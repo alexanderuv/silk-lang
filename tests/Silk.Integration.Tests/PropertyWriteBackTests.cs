@@ -392,6 +392,26 @@ public sealed class PropertyWriteBackTests
         ByReference.GetBoth({arguments})
         """, trace);
 
+    /// <summary>
+    /// The same for a property of a Silk class: both arguments use the accessors of the object's own class.
+    /// </summary>
+    [Fact]
+    public Task FieldsOfASilkPropertyAndItsOverride_KeepBothChanges() => AssertRunsAsync("""
+        open class A { open var P: Area = Area() }
+        open class B : A() { override var P: Area = Area()
+            get() { Print("get"); return field }
+            set(v) { Print("set ${v.X} ${v.Y}"); field = v } }
+        class C : B()
+        func Fill(a: A, b: B, c: C) {
+            ByReference.GetBoth(&a.P.X, &b.P.Y)
+            ByReference.GetBoth(&c.P.Y, &a.P.X)
+        }
+        func Main() {
+            let c = C()
+            Fill(c, c, c)
+        }
+        """, "get\nset 1 2\nget\nset 2 1\n", WithLibrary);
+
     [Fact]
     public Task FieldsOfAPropertyAndItsOverride_KeepBothChanges() => AssertRunsAsync("""
         func Fill(pane: Pane, sub: SubPane) { ByReference.GetBoth(&pane.Area.X, &sub.Area.Y) }

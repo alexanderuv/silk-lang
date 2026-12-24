@@ -299,6 +299,9 @@ public class Dial
     /// <summary>Cannot be overridden.</summary>
     public string Read(int? unit) => $"Dial.Read {unit ?? 0}";
 
+    /// <summary>Has type parameters that its parameter does not use.</summary>
+    public virtual void Set<TUnit, TScale>(int steps) { }
+
     /// <summary>Takes any number of them.</summary>
     public virtual int Sum(params int?[] steps) => steps.Sum() ?? 0;
 }

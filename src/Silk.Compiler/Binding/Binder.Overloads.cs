@@ -721,9 +721,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>.
+    /// Renders <c>F(Int, vararg String)</c>, without the type that declares <paramref name="member"/>. One of a generic
+    /// .NET method, which overrides only another generic one, is <c>F&lt;T&gt;(Int, vararg String)</c>.
     /// </summary>
-    private static string SignatureInItsType(FunctionSymbol member) => member.Name + ParameterTypes(member, new TypeNames(TypesIn(member)));
+    private static string SignatureInItsType(FunctionSymbol member)
+    {
+        var typeParameters = member is MetadataMethod { Arity: > 0 } generic ? $"<{string.Join(", ", generic.TypeParameterNames)}>" : "";
+        return $"{member.Name}{typeParameters}{ParameterTypes(member, new TypeNames(TypesIn(member)))}";
+    }
 
     private static string ParameterTypes(FunctionSymbol function, TypeNames typeNames)
         => $"({string.Join(", ", function.Parameters.Select(p => $"{VarargPrefix(p)}{ReferencePrefix(p)}{typeNames.Of(p.Type)}"))})";

@@ -1,0 +1,60 @@
+abstract class Animal
+class Dog : Animal()
+
+abstract class Shape(open let Name: String) {
+    abstract let Area: Double
+    abstract var Scale: Int
+        protected set
+    abstract func Draw()
+    open let Sides: Int = 0
+    open var Tag: String = ""
+    open var Owner: Animal = Dog()
+    let Id: Int = 1
+    abstract let Wrong: Int = 1
+    abstract var Computed: Int get() = 1
+    abstract let Untyped
+    abstract var Hidden: Int
+        private set
+    open var Own: Int = 1
+        private set
+    func Missing(): Int
+}
+
+class Square : Shape("square")
+
+abstract class Circle : Shape("circle") {
+    override let Area: Int = 1
+    let Sides: Int = 1
+    override let Tag: String = "round"
+    override var Owner: Dog = Dog()
+    override let Id: Int = 2
+    override var Scale: Int = 1
+        private set
+    override let Radius: Double = 1.0
+    final override let Name: String = "circle"
+}
+
+class Dot : Circle() {
+    override let Name: String = "dot"
+}
+
+class Added : Base() {
+    override var Value: Int = 2
+}
+open class Base {
+    open let Value: Int = 1
+}
+
+class Closed { open let Inner: Int = 1 }
+
+class Failure : System.Exception("failure") {
+    override var Message: String get() = "no message"
+}
+
+func Main() {
+    let added = Added()
+    added.Value = 3
+    let base: Base = added
+    base.Value = 4
+    Print(Shape("shape").Area)
+}
