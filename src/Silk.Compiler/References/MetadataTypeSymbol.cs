@@ -499,21 +499,34 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <returns>The method, or <see langword="null"/> if a program can use none of them.</returns>
     public MetadataMethod? FindUsableMethod(MetadataMethod method)
     {
-        var parameters = method.IdentifyParameters(LookupLevels.TypeArgumentsOf(method.DeclaringType));
         var current = method;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
         {
             if (current.Obstacle is null || !current.IsOverride)
                 break;
 
-            current = declaring.Methods.FirstOrDefault(other => other.IsVirtual
-                && other.Name == method.Name
-                && other.Arity == method.Arity
-                && other.IdentifyParameters(LookupLevels.TypeArgumentsOf(declaring)).SequenceEqual(parameters)) ?? current;
+            current = declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) ?? current;
         }
 
         return current.Obstacle is null ? current : null;
     }
+
+    /// <summary>
+    /// Gets whether the class that declares <paramref name="method"/>, this one or one that it extends, has another virtual
+    /// method with the same name and, for the type arguments, the same parameters. The runtime may take that one for the
+    /// implementation of an interface member.
+    /// </summary>
+    public bool HasOtherMethodLike(MetadataMethod method)
+        => method.DeclaringType.Methods.Any(other => other != method && other.IsVirtual && HaveSameParameters(other, method));
+
+    /// <summary>
+    /// Gets whether two methods of this class or of those that it extends have the same name and parameters here.
+    /// </summary>
+    private bool HaveSameParameters(MetadataMethod first, MetadataMethod second)
+        => first.Name == second.Name
+            && first.Arity == second.Arity
+            && first.IdentifyParameters(LookupLevels.TypeArgumentsOf(first.DeclaringType))
+                .SequenceEqual(second.IdentifyParameters(LookupLevels.TypeArgumentsOf(second.DeclaringType)));
 
     /// <summary>
     /// Finds the indexer that one of this type's overrides, as <see cref="FindOverriddenProperty"/>

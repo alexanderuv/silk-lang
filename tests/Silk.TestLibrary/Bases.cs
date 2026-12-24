@@ -406,6 +406,9 @@ public class Socket
 
     /// <summary>Is hidden.</summary>
     public string Close() => "Socket.Close";
+
+    /// <summary>Is hidden, and not overridden.</summary>
+    public virtual string Test() => "Socket.Test";
 }
 
 /// <summary>A generic class with members of its own, which a program cannot name yet.</summary>
@@ -433,8 +436,8 @@ public class Cable<T> : Socket
     /// <summary>Is not virtual.</summary>
     public new string Close() => "Cable.Close";
 
-    /// <summary>Is virtual.</summary>
-    public virtual string Test() => "Cable.Test";
+    /// <summary>Is virtual, and overrides nothing.</summary>
+    public new virtual string Test() => "Cable.Test";
 
     /// <summary>Takes the type parameter.</summary>
     public virtual string Wrap(T value) => $"Cable.Wrap {value}";
@@ -448,6 +451,62 @@ public class Cable<T> : Socket
 
 /// <summary>Inherits every member from a generic class.</summary>
 public class Wire : Cable<int>;
+
+/// <summary>A class with a method that a generic class hides.</summary>
+public class Tray
+{
+    /// <summary>Is hidden, and not overridden.</summary>
+    public virtual string Pick(int item) => $"Tray {item}";
+}
+
+/// <summary>Has members whose parameters depend on the type argument.</summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+public class Rack<T> : Tray
+{
+    /// <summary>Hides the one of the base class for one type argument.</summary>
+    public virtual string Pick(T item) => $"Rack.Pick {item}";
+
+    /// <summary>Is overridden for one type argument.</summary>
+    public virtual string Take(T item) => $"Rack.Take {item}";
+
+    /// <summary>Has the same parameters as the next one for one type argument.</summary>
+    public virtual string Store(int item) => $"Rack.Store {item}";
+
+    /// <summary>Has the same parameters as the one before for one type argument.</summary>
+    public virtual string Store(T item) => $"Rack.Store any {item}";
+}
+
+/// <summary>Gives its base class another type argument than its first.</summary>
+/// <typeparam name="TFirst">Not used.</typeparam>
+/// <typeparam name="TSecond">The type of an item.</typeparam>
+public class Shelf<TFirst, TSecond> : Rack<TSecond>;
+
+/// <summary>Overrides methods for the type arguments.</summary>
+public class Board : Shelf<string, int>
+{
+    /// <summary>Is an overload.</summary>
+    public virtual string Take(string item) => $"Board.Take text {item}";
+
+    /// <inheritdoc/>
+    public override string Take(int item) => $"Board.Take {item}";
+}
+
+/// <summary>Overrides methods in a generic class again.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Plank<T> : Board
+{
+    /// <inheritdoc/>
+    public override string Take(string item) => $"Plank.Take text {item}";
+
+    /// <inheritdoc/>
+    public override string Take(int item) => $"Plank.Take {item}";
+
+    /// <inheritdoc/>
+    public override string Pick(int item) => $"Plank.Pick {item}";
+}
+
+/// <summary>Inherits from several generic classes.</summary>
+public class Desk : Plank<string>;
 
 /// <summary>Overrides only the getter of a property.</summary>
 public class WideWire : Cable<int>

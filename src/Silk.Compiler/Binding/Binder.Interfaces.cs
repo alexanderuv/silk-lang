@@ -532,15 +532,23 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the .NET method because of which <paramref name="found"/>, the member of <paramref name="type"/> that fits
     /// <paramref name="member"/>, one of an interface, does not implement it yet: its signature has a generic type or a type
-    /// parameter, or the type needs a bridge that would have to name the generic class of the method.
+    /// parameter, or the type needs a bridge that would have to name the generic class of the method. For an override in an
+    /// interface, the type needs one for each member that it is called through.
     /// </summary>
     /// <returns>The method or accessor, or <see langword="null"/> if there is none.</returns>
     private MetadataMethod? FindMethodThatNeedsGenericTypes(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol found)
-        => MethodsToMatch(member, found)
-            .Where(pair => pair.Implementation is MetadataMethod { Obstacle: not null } method
-                && (method.OwnObstacle is not null || NeedsBridge(type, pair.Member, method) && FindCalledByBridge(type, pair.Member, method) is null))
-            .Select(static pair => (MetadataMethod)pair.Implementation)
-            .FirstOrDefault();
+    {
+        return MethodsToMatch(member, found)
+            .Where(static pair => pair.Implementation is MetadataMethod { Obstacle: not null })
+            .Select(static pair => (pair.Member, Method: (MetadataMethod)pair.Implementation))
+            .FirstOrDefault(pair => pair.Method.OwnObstacle is not null
+                || pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Any(called => IsOutOfReach(called, pair.Method)))
+            .Method;
+
+        bool IsOutOfReach(FunctionSymbol called, MetadataMethod method)
+            => NeedsBridge(type, called, method) ? FindCalledByBridge(type, called, method) is null
+                : ((ClassSymbol)type).DotNetBaseClass!.HasOtherMethodLike(method);
+    }
 
     /// <summary>
     /// Gets whether nothing but generic types keeps <paramref name="member"/>, if it is one of .NET, from implementing one of an
