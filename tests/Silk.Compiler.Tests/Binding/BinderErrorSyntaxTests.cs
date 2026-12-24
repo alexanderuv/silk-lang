@@ -598,15 +598,14 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("( .")]
     [InlineData("5 [")]
     [InlineData("(\n")]
+    [InlineData("private )")]
+    [InlineData("private :")]
     public void DeclarationAfterAStrayToken_IsBound(string stray)
     {
         // Its uses report nothing, and its own errors are still reported.
-        AssertOnlyTypeMismatch(
+        AssertOnlyMismatch(
             $"class A {{\n{stray} private func F(): Int {{ return X }}\n{stray} var X: Int = 0\nfunc G(): String = F()\n}}\nfunc Main() {{ Print(A().X) }}");
-        AssertOnlyTypeMismatch($"{stray} class B {{ }}\n{stray} func Main() {{ Print(X); Print(B()) }}\n{stray} let X: Int = \"a\"");
-
-        static void AssertOnlyTypeMismatch(string source)
-            => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
+        AssertOnlyMismatch($"{stray} class B {{ }}\n{stray} func Main() {{ Print(X); Print(B()) }}\n{stray} let X: Int = \"a\"");
     }
 
     [Theory]
@@ -658,6 +657,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("((let X: Int, let Y: Int))", "X")]
     [InlineData("(func F(): Int = 1)", "F()")]
     [InlineData("(func F(): Int { return 1 })", "F()")]
+    [InlineData("private (var X: Int = 0)", "X")]
+    [InlineData("public final [func F(): Int = 1]", "F()")]
     public void UseOfADeclarationInBrackets_AddsNoDiagnostic(string declaration, string use)
     {
         AssertOnlySyntaxErrors($"class A {{\n{declaration}\nfunc G() {{ Print(self.{use}); Print({use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
@@ -668,6 +669,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("( class B { }")]
     [InlineData(". class B { }")]
     [InlineData("(class B { })")]
+    [InlineData("private ( class B { }")]
+    [InlineData("private (class B { })")]
     public void UseOfATypeAfterAStrayTokenOrInBrackets_AddsNoDiagnostic(string type)
         => AssertOnlySyntaxErrors($"{type}\nfunc F(b: B) {{ Print(b) }}\nfunc Main() {{ F(B()) }}");
 
@@ -681,8 +684,124 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("( init(n: Int) { N = n }")]
     [InlineData(". init(n: Int) { N = n }")]
     [InlineData("(init(n: Int) { N = n })")]
+    [InlineData("private ( init(n: Int) { N = n }")]
+    [InlineData("private . init(n: Int) { N = n }")]
+    [InlineData("private (init(n: Int) { N = n })")]
     public void ConstructorAfterAStrayTokenOrInBrackets_MayBeCalled(string constructor)
         => AssertOnlySyntaxErrors($"class A {{\nlet N: Int\n{constructor}\n}}\nfunc Main() {{ Print(A(1).N) }}");
+
+    [Theory]
+    [InlineData("private (")]
+    [InlineData("private [")]
+    [InlineData("private ?[")]
+    [InlineData("private .")]
+    [InlineData("private ?.")]
+    [InlineData("public final (")]
+    [InlineData("private ( .")]
+    [InlineData("( private (")]
+    [InlineData("private ( private")]
+    public void UseOfADeclarationAfterModifiersAndAStrayToken_AddsNoDiagnostic(string text)
+    {
+        AssertSyntaxErrors(1, $"class A {{\n{text} var X: Int = 0\nfunc G() {{ X = 1; Print(self.X) }}\n}}\nfunc Main() {{ Print(A().X) }}");
+        AssertSyntaxErrors(1, $"class A {{\n{text} func F(a: Int): Int {{ return a }}\nfunc G(): Int = F(1)\n}}\nfunc Main() {{ A().F(1) }}");
+        AssertSyntaxErrors(1, $"class A {{\n{text} init(n: Int) {{ }}\n}}\nfunc Main() {{ A(1) }}");
+        AssertSyntaxErrors(1, $"{text} class B {{ }}\nfunc Main() {{ let b: B = B(); Print(b) }}");
+        AssertSyntaxErrors(1, $"{text} let X: Int = 0\nfunc Main() {{ Print(X) }}");
+        AssertSyntaxErrors(1, $"{text} func Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("class A {\noverride ( func ToString(): String = \"a\"\n}")]
+    [InlineData("class A {\nprivate class K { }\nprivate ( let P: K = K()\n}")]
+    [InlineData("abstract class A {\nabstract . func F(): Int\n}\nclass B : A() {\noverride func F(): Int = 1\n}")]
+    [InlineData("open class A {\nopen ( func F(): Int = 1\n}\nclass B : A() {\noverride func F(): Int = 1\n}")]
+    [InlineData("open ( class A { }\nclass B : A() { }")]
+    public void ModifiersBeforeAStrayToken_AddNoDiagnostic(string source) => AssertSyntaxErrors(1, $"{source}\nfunc Main() {{ }}");
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData("[")]
+    [InlineData(".")]
+    [InlineData("?.")]
+    public void DeclarationsAfterModifiersAndAStrayToken_AreOneErrorEach(string stray)
+    {
+        var declarations = $"private {stray} var X: Int = 0\nprivate {stray} func F(): Int = 1\npublic final {stray} private let Y: Int = 0";
+        AssertSyntaxErrors(3, $"class A {{\n{declarations}\nfunc G(): Int = X + F() + Y\n}}\nfunc Main() {{ }}");
+        AssertSyntaxErrors(3, $"{declarations}\nfunc Main() {{ Print(X + F() + Y) }}");
+        AssertSyntaxErrors(2, $"class A {{\nfunc B(a: Int\nprivate {stray} var X: Int = 0\nfunc G(): Int = X\n}}\nfunc Main() {{ }}");
+        AssertSyntaxErrors(1, $"class A {{\ninit(\nprivate {stray} let x: Int\n) {{ }}\nfunc G(): Int = 1\n}}\nfunc Main() {{ A(1).G() }}");
+        AssertSyntaxErrors(1, $"class A {{\ninit(a: Int,\nprivate {stray} let x: Int\n) {{ }}\nfunc G(): Int = 1\n}}\nfunc Main() {{ A(1).G() }}");
+    }
+
+    // ---- A type's keyword before the name of a type ----
+
+    [Theory]
+    [InlineData("let A: class Int = 1")]
+    [InlineData("let A: struct Int = 1")]
+    [InlineData("let A: interface Int = 1")]
+    [InlineData("let A: private class Int = 1")]
+    [InlineData("let A: class Int")]
+    [InlineData("let A: class Int { get; }")]
+    [InlineData("let A: class List<Int> = [1]")]
+    [InlineData("let A: List<class Int> = [1]")]
+    [InlineData("let A: (String, class Int) -> Int = 1")]
+    [InlineData("func F(x: class Int) { }")]
+    [InlineData("func F(x: String, y: struct Int): Int { return y }")]
+    [InlineData("func F(x: class Int) return x }")]
+    [InlineData("func F(): struct Int { return 1 }")]
+    [InlineData("let A = 1 as class Int")]
+    [InlineData("let A = 1 as? class Int")]
+    [InlineData("let A = 1 is class Int")]
+    [InlineData("func F(x: ref class Int) { }")]
+    [InlineData("func F(x: class Int): class Int { return x }")]
+    [InlineData("func F(x: class Int, y: struct Int) { }")]
+    [InlineData("let A: class Int = 1 as class Int")]
+    [InlineData("let A: (class Int) -> private class Int")]
+    public void TypeKeywordBeforeTheNameOfAType_HidesNoErrorsOfOtherMembers(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct", "interface" })
+            AssertOnlyMismatch($"{keyword} C {{\n{declaration}\nfunc Last(): Int = \"bad\"\n}}\nfunc Main() {{ }}");
+        AssertOnlyMismatch($"class C {{\nclass D {{\n{declaration}\n}}\nfunc Last(): Int = \"bad\"\n}}\nfunc Main() {{ }}");
+        AssertOnlyMismatch($"{declaration}\nfunc Last(): Int = \"bad\"\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("class D { }\nclass C {\nlet A: class D = 1\nfunc Last(): D = \"bad\"\n}")]
+    [InlineData("class C {\nlet A: class D = 1\nfunc Last(): D = \"bad\"\n}\nclass D { }")]
+    [InlineData("class C {\nlet A: class D = 1\nfunc Last(): D = \"bad\"\nclass D { }\n}")]
+    [InlineData("extension class Int { }\nfunc Last(): Int = \"bad\"")]
+    [InlineData("class C {\nlet A: class Exception = 1\nfunc Last(): Exception = \"bad\"\n}")]
+    public void TypeKeywordBeforeTheNameOfADeclaredType_HidesNoErrorsOfItsUses(string source)
+        => AssertOnlyMismatch($"{source}\nfunc Main() {{ }}");
+
+    [Theory]
+    [InlineData("class C {\nlet A: class D { }\nlet B: D = D()\n}\nfunc Main() { C.D() }")]
+    [InlineData("struct C {\nlet A: class D { }\nlet B: D = D()\n}\nfunc Main() { }")]
+    [InlineData("class C : D() {\nlet A: class E { }\n}\nlet A: class D { }\nfunc Main() { let d: D = D() }")]
+    [InlineData("let A: class D { let X: Int = 1 } , class E { }\nfunc Main() { E() }")]
+    [InlineData("class C : B.Q() {\nlet A: class E { }\n}\nclass B {\nlet Z: class Q { }\n}\nfunc Main() { }")]
+    [InlineData("class P : B() {\nclass C : Q() {\nlet A: class E { }\n}\n}\nopen class B {\nlet Z: class Q { }\n}\nfunc Main() { }")]
+    [InlineData("import C.D\nclass C {\nlet A: class D { }\n}\nfunc Main() { }")]
+    [InlineData("namespace N\nimport N.D\nlet A: class D { }\nfunc Main() { }")]
+    [InlineData("import D.X\nlet A: class D { }\nfunc Main() { }")]
+    [InlineData("import A.D\nlet g: class C { }\nopen class A : C() { }\nfunc Main() { }")]
+    [InlineData("import System.Text.StringBuilder\nlet A: class StringBuilder = 1\nfunc Main() { StringBuilder().Append(1) }")]
+    [InlineData("open class B {\nopen class D { }\n}\nclass C : B() {\nlet A: class D = 1\nlet E: D = D()\n}\nfunc Main() { }")]
+    public void TypeAfterAMissingType_IsDeclared(string source) => AssertOnlySyntaxErrors(source);
+
+    [Theory]
+    [InlineData("let A: class Int = 1, var B: Int = 2", "B")]
+    [InlineData("let A: class Int, func B(): Int = 2", "B()")]
+    [InlineData("let A: (class Int, let B: Int = 2", "B")]
+    [InlineData("let A: class Int = 1, let B: class Int = 2", "B")]
+    public void DeclarationOnTheLineAfterATypeKeywordBeforeAType_IsDeclared(string declarations, string use)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{declarations}\nfunc F(): Int = {use}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{declarations}\nfunc Main() {{ Print({use}) }}");
+    }
+
+    private static void AssertOnlyMismatch(string source)
+        => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
 
     // ---- A declaration with a modifier but without its keyword ----
 

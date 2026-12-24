@@ -2800,6 +2800,54 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("private (", "(")]
+    [InlineData("private [", "[")]
+    [InlineData("private ?[", "?[")]
+    [InlineData("private .", ".")]
+    [InlineData("private ?.", "?.")]
+    [InlineData("public final (", "(")]
+    [InlineData("private ( .", "(")]
+    public void DeclarationAfterModifiersAndAStrayOpenBracketOrDot_IsAbandonedToo_AndDeclaresItsName(string text, string stray)
+    {
+        var at = text.IndexOf(stray, StringComparison.Ordinal);
+        foreach (var declaration in new[] { "let X: Int = (1)", "private var X: Int", "func X(a: Int) {\n}", "class X(let Y: Int) { }" })
+        {
+            var topLevel = ParseWithOneError($"{text} {declaration}\nfunc G() {{ }}", "SILK1013", "Expected declaration after modifiers", stray, at);
+            var member = ParseWithOneError(
+                $"class C {{\n{text} {declaration}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", stray, "class C {\n".Length + at);
+
+            foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
+            {
+                Assert.Collection(nodes,
+                    node =>
+                    {
+                        var error = Assert.IsType<ErrorNode>(node);
+                        Assert.Equal(text.Length + 1 + declaration.Length, error.Span.Length);
+                        Assert.Equal("X", error.Declaration?.Name?.Value);
+                    },
+                    next => Assert.IsType<FunctionDeclaration>(next));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("private (var X: Int = 0)")]
+    [InlineData("private (private var X: Int = 0)")]
+    [InlineData("private [func X() {\n}]")]
+    [InlineData("private .init(1)")]
+    [InlineData("private .let { it }")]
+    public void KeywordAfterModifiersInBracketsThatCloseOrUsedAsAMember_StartsNoDeclaration(string text)
+    {
+        var at = "private ".Length;
+        var unit = ParseWithOneError(
+            $"class C {{\n{text}\nfunc G() {{ }}\n}}", "SILK1014", "Expected member declaration", text.Substring(at, 1), "class C {\n".Length + at);
+
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            error => Assert.Equal(text.Length, Assert.IsType<ErrorNode>(error).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    [Theory]
     [InlineData("(var X: Int = 0)")]
     [InlineData("[private var X: Int = 0]")]
     [InlineData("(let X: Int,\nlet Y: Int) { }")]
@@ -3062,9 +3110,27 @@ public sealed class ParserErrorRecoveryTests
     [InlineData(". func F(a: Int { }\n")]
     [InlineData("( . ")]
     [InlineData("( .let { } ")]
+    [InlineData("private ( var X: Int = 0\n")]
+    [InlineData("private ( var X: Int = 0 ")]
+    [InlineData("private . var X: Int = 0\n")]
+    [InlineData("private ( var X: Int = 0\nfunc F() { }\n")]
+    [InlineData("private ( ")]
+    [InlineData("private . ")]
+    [InlineData("private .\n")]
+    [InlineData("private ( [ private .\n")]
     public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)
     {
         // Looking for the end of the brackets up to the end of the body from each one takes minutes.
+        AssertTakesLinearTime(text);
+    }
+
+    [Theory]
+    [InlineData("let A: class Int = 1\n")]
+    [InlineData("let A: class Int = 1 as class Int ")]
+    public void ManyTypeKeywordsBeforeTypes_TakeLinearTime(string text) => AssertTakesLinearTime(text);
+
+    private static void AssertTakesLinearTime(string text)
+    {
         var source = $"class C {{\n{string.Concat(Enumerable.Repeat(text, 100_000))}\nfunc F() {{ }}\n}}";
         var time = System.Diagnostics.Stopwatch.StartNew();
 
