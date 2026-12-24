@@ -93,10 +93,9 @@ internal sealed partial class Parser
     private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
 
     /// <summary>
-    /// The start of the abandoned statement that <see cref="IsAtBody"/> last found a body of, and the position of
-    /// the body's <c>{</c>. Braces after it are not looked at again, so that the time stays linear.
+    /// How far <see cref="IsAtBody"/> has read the abandoned statement that it last looked at.
     /// </summary>
-    private (int Start, int OpenBrace) _bodyOfAbandoned = (-1, -1);
+    private BodyScan? _bodyScan;
 
     /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
@@ -1062,46 +1061,58 @@ internal sealed partial class Parser
     /// Whether the current token, at the start of a line, is the <c>{</c> of the function or type that the
     /// abandoned statement started at token <paramref name="start"/> declares: no other braces came before it,
     /// and no value after the <c>=</c> or <c>=></c> of a function, except those of a default value, which are in
-    /// brackets or have a <c>,</c> or the <c>)</c> of the parameters after them. The statement has only one body
-    /// (<see cref="_bodyOfAbandoned"/>).
+    /// brackets or have a <c>,</c> or the <c>)</c> of the parameters after them. Every <c>{</c> that starts a line
+    /// asks this, so the statement is read on from the last one (<see cref="_bodyScan"/>).
     /// </summary>
     private bool IsAtBody(int start)
     {
-        if (!Check(TokenKind.OpenBrace)
-            || (_bodyOfAbandoned.Start == start && _bodyOfAbandoned.OpenBrace < _position)
-            || AbandonedDeclaration.From(TokensFrom(start)) is not { } declaration)
+        if (!Check(TokenKind.OpenBrace))
             return false;
 
-        var isFunction = declaration.Keyword == TokenKind.FuncKeyword;
-        if (!isFunction && !declaration.IsType)
+        if (_bodyScan is not { } scan || scan.Start != start || scan.Position > _position)
+            _bodyScan = scan = new BodyScan(start, AbandonedDeclaration.From(TokensFrom(start)));
+        if (!scan.IsFunction && !scan.IsType)
             return false;
 
-        var awaited = new AwaitedClosers();
-        var hasBody = false;
-        for (var i = start; i < _position; i++)
+        for (; scan.Position < _position; scan.Position++)
         {
-            var kind = _tokens[i].Kind;
-            if (awaited.Count == 0)
+            var kind = _tokens[scan.Position].Kind;
+            if (scan.Awaited.Count == 0)
             {
-                hasBody = kind == TokenKind.OpenBrace
-                    || (isFunction && kind == TokenKind.Equals && HasValueAfter(i))
-                    || (hasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
+                scan.HasBody = kind == TokenKind.OpenBrace
+                    || (scan.IsFunction && kind == TokenKind.Equals && HasValueAfter(scan.Position))
+                    || (scan.HasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
             }
 
-            awaited.Track(kind);
+            scan.Awaited.Track(kind);
         }
 
-        if (hasBody)
-            return false;
-
-        _bodyOfAbandoned = (start, _position);
-        return true;
+        return !scan.HasBody;
 
         bool HasValueAfter(int equals)
         {
             var value = _tokens[equals + 1].Kind == TokenKind.GreaterThan ? equals + 2 : equals + 1;
             return value < _position;
         }
+    }
+
+    /// <summary>
+    /// What <see cref="IsAtBody"/> knows of the abandoned statement started at token <paramref name="start"/>,
+    /// which starts <paramref name="declaration"/>, from its tokens before <see cref="Position"/>.
+    /// </summary>
+    private sealed class BodyScan(int start, AbandonedDeclaration? declaration)
+    {
+        public int Start { get; } = start;
+
+        public bool IsFunction { get; } = declaration is { Keyword: TokenKind.FuncKeyword };
+
+        public bool IsType { get; } = declaration is { IsType: true };
+
+        public int Position { get; set; } = start;
+
+        public bool HasBody { get; set; }
+
+        public AwaitedClosers Awaited { get; } = new();
     }
 
     /// <summary>

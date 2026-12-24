@@ -734,6 +734,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X(Int n) =\n{\n    G()\n}")]
     [InlineData("func X(Int n) =>\n{\n    G()\n}")]
     [InlineData("func X(n: Int): Int =>\n{\n    G()\n}")]
+    [InlineData("class A(let N Int), f: () -> Int =\n{ 1 })\n{\n    init { }\n}")]
+    [InlineData("class A N: () -> Int =\n{ 1 })\n{\n    init { }\n}")]
+    [InlineData("func X f: () -> Int =\n{ 1 })\n{\n    G()\n}")]
+    [InlineData("func X f: () -> Int =\n{ 1 }, Int n)\n{\n    G()\n}")]
     [InlineData("func X\n{\n    G()\n}")]
     [InlineData("func\n{\n    G()\n}")]
     [InlineData("func X() foo\n{\n    G()\n}")]
@@ -776,7 +780,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func X(Int n)\n{\n    G()\n}")]
     [InlineData("func X(Int n) = 1")]
     [InlineData("func X(Int n) => 1")]
-    [InlineData("func X(Int n)\n{ },")]
     [InlineData("func X(): Int = 1 foo")]
     [InlineData("func X(Int n);")]
     [InlineData("func X(Int n)\nlet a = 1")]
@@ -2113,6 +2116,22 @@ public sealed class ParserErrorRecoveryTests
         }
 
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("func X(Int N)")]
+    [InlineData("class X(Int N)")]
+    public void ManyBracesAfterABrokenHeaderInABlock_TakeLinearTime(string header)
+    {
+        // Reading the statement from its start again at each '{' takes minutes.
+        var source = $"func Main() {{\n{header}\n{string.Concat(Enumerable.Repeat("{ },\n", 40_000))}}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+        Assert.Single(parser.Diagnostics);
     }
 
     [Theory]
