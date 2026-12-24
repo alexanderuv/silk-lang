@@ -132,7 +132,7 @@ public sealed class BinderInheritanceTests
     [Theory]
     [InlineData("C().Own(Print(1))", "SILK2016 5:23: An expression of type 'Unit' does not produce a value")]
     [InlineData("C().Own(n: 1, n: 2)", "SILK2048 5:29: Parameter 'n' of 'C.Own' is given more than one argument")]
-    [InlineData("C().Two(\"a\", \"b\")", "SILK2056 5:19: The call to 'C.Two' is ambiguous between 2 overloads\n3:6: Candidate: C.Two(a: Any, b: String)\n3:38: Candidate: C.Two(a: String, b: Any)")]
+    [InlineData("C().Two(\"a\", \"b\")", "SILK2056 5:19: The call to 'C.Two' is ambiguous between 2 overloads\n3:6: Candidate: C.Two(a: Any, b: String)\n3:39: Candidate: C.Two(a: String, b: Any)")]
     [InlineData("C().Own(\"\")", "SILK2007 5:23: Argument for parameter 'n' of 'C.Own': cannot convert type 'String' to 'Int'")]
     [InlineData("C().Based(\"\")", "SILK2007 5:25: Argument for parameter 'n' of 'Base.Based': cannot convert type 'String' to 'Int'")]
     [InlineData("C().Missing", "SILK2065 5:19: The type 'C' has no member named 'Missing'")]
@@ -149,7 +149,7 @@ public sealed class BinderInheritanceTests
             $$"""
             open class Base { func Based(n: Int) { } }
             class C : Base() { func Own(n: Int) { }
-            func Two(a: Any, b: String) { } func Two(a: String, b: Any) { } }
+            func Two(a: Any, b: String) { }; func Two(a: String, b: Any) { } }
             class Other
             func Main() { {{statement}} }
             """,

@@ -18,15 +18,17 @@ namespace Silk.Compiler.Syntax;
 /// The name where the declared one is due, or none when there is none. A variable or function has several when
 /// names follow each other on its line, as in <c>let Int Count</c> or <c>public static Int Count</c>. The
 /// declared one is probably the last, but it is the first in <c>let Count Int</c>, and the others are types or
-/// words that Silk does not have (<see cref="NamesUnless"/>). An extension function, as in
-/// <c>func String.F()</c>, has none, because its name alone means nothing.
+/// words that Silk does not have (<see cref="NamesUnless"/>). A list of variables, as in <c>let X, Y: Int</c> or
+/// <c>let (P, Q) = 5</c>, has a row for each. Tokens before the name that cannot start one, as in <c>let $Size</c>
+/// or <c>func (a: A) F()</c>, are passed over. An extension function, as in <c>func String.F()</c>, has none,
+/// because its name alone means nothing.
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
 /// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
-/// <c>var</c>, which one is right is not known.
+/// <c>var</c>, which one is right is not known. A list is assignable when one of its variables has no value.
 /// </param>
-internal readonly record struct AbandonedDeclaration(
+internal readonly partial record struct AbandonedDeclaration(
     TokenKind Keyword, ImmutableArray<AbandonedDeclaration.RowName> Names, bool IsAssignable)
 {
     /// <summary>
@@ -37,7 +39,12 @@ internal readonly record struct AbandonedDeclaration(
     /// Whether it can only be a type, because a <c>?</c>, <c>[]</c>, type arguments or a dot follows it and
     /// then another name, as in <c>let Int? Count</c>.
     /// </param>
-    public readonly record struct RowName(Token Token, bool IsOnlyType);
+    /// <param name="StartsRow">Whether it is the first name of its row.</param>
+    /// <param name="IsAfterColon">
+    /// Whether a <c>:</c> or <c>-></c> comes before it and no <c>:</c> after it, as in <c>let : Int = 5</c>. It is
+    /// then the declared name only if it names no type.
+    /// </param>
+    public readonly record struct RowName(Token Token, bool IsOnlyType = false, bool StartsRow = false, bool IsAfterColon = false);
 
     /// <summary>
     /// Reads the declaration that <paramref name="tokens"/> start, or returns
@@ -61,24 +68,15 @@ internal readonly record struct AbandonedDeclaration(
                 IsAssignable: true);
         }
 
-        // Its name may come after other keywords, as in 'let var X'. Without one, a keyword where the
-        // name is due, as in 'let class: Int', is the name: a member can be used by it.
-        var keyword = i;
-        var start = i + 1;
-        while (start < tokens.Length && !Parser.IsIdentifier(tokens[start].Kind)
-            && (Parser.IsModifier(tokens[start].Kind) || Parser.IsDeclarationKeyword(tokens[start].Kind)))
-        {
-            if (Parser.IsDeclarationKeyword(tokens[start].Kind))
-                keyword = start;
-            start++;
-        }
+        if (FindFirstName(tokens.AsSpan(), i) is not { } first)
+            return new AbandonedDeclaration(tokens[i].Kind, [], IsAssignable: true);
 
-        if (start == tokens.Length || !Parser.IsIdentifier(tokens[start].Kind))
-            (keyword, start) = (i, i + 1);
-        if (start == tokens.Length || !(Parser.IsIdentifier(tokens[start].Kind) || Parser.IsHardKeyword(tokens[start].Kind)))
-            return new AbandonedDeclaration(tokens[keyword].Kind, [], IsAssignable: true);
+        var keyword = first.Keyword;
+        var row = Row(tokens.AsSpan(), first.Name);
+        if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
+            && RowAfterStrayTokens(tokens.AsSpan(), row[^1]) is { } later)
+            row.AddRange(later);
 
-        var row = Row(tokens.AsSpan(), start);
         if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword
             && tokens[i..keyword].Any(static token => token.Kind == TokenKind.FuncKeyword)
             && IsFunctionName(tokens.AsSpan(), row[^1]))
@@ -91,9 +89,7 @@ internal readonly record struct AbandonedDeclaration(
         switch (tokens[keyword].Kind)
         {
             case TokenKind.LetKeyword or TokenKind.VarKeyword:
-                if (row.FindIndex(1, index => StartsDelegation(tokens.AsSpan(), index)) is var by and > 0)
-                    row.RemoveRange(by, row.Count - by);
-                break;
+                return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword));
 
             case TokenKind.FuncKeyword:
                 // An extension function declares no name: the one before the dot is the type it extends, also
@@ -101,7 +97,11 @@ internal readonly record struct AbandonedDeclaration(
                 // parameters follow, that is the return type of F.
                 var last = row[^1];
                 mayHaveTypeParameters = !IsFunctionName(tokens.AsSpan(), last);
-                if (LastOfDottedName(tokens.AsSpan(), last) is var member && member != last)
+                if (first.IsAfterColon && !(last + 1 < tokens.Length && tokens[last + 1].Kind == TokenKind.OpenParen))
+                {
+                    row.Clear(); // It is the return type.
+                }
+                else if (LastOfDottedName(tokens.AsSpan(), last) is var member && member != last)
                 {
                     row.RemoveAt(row.Count - 1);
                     if (HasParameters(tokens.AsSpan(), member))
@@ -120,11 +120,7 @@ internal readonly record struct AbandonedDeclaration(
                 break;
         }
 
-        var names = NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters);
-        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
-            || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
-            || !HasValue(tokens, row[names.TakeWhile(static name => name.IsOnlyType).Count()]);
-        return new AbandonedDeclaration(tokens[keyword].Kind, names, isAssignable);
+        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true);
     }
 
     /// <summary>
@@ -183,8 +179,9 @@ internal readonly record struct AbandonedDeclaration(
             if (keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
                 return inType;
 
-            // An extension and an extension function have a name that they do not declare.
-            return names.Length > 0 || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
+            // An extension and an extension function have a name that they do not declare. The name in
+            // 'let : Int = 5' is probably a type.
+            return names.Any(static name => !name.IsAfterColon) || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
         }
 
         if (name == span.Length || !Parser.IsIdentifier(span[name].Kind))
@@ -334,13 +331,20 @@ internal readonly record struct AbandonedDeclaration(
     /// Gets the indexes of the names in a row that start with the one at <paramref name="start"/>: those that
     /// follow each other on its line, with nothing but modifiers and the rest of a type, such as <c>?</c> or
     /// type arguments, between them. A <c>by</c> after the first one is the last, because a name after it is
-    /// more likely what a property delegates to, as in <c>public Int X by lazy</c>.
+    /// more likely what a property delegates to, as in <c>public Int X by lazy</c>. A name in a literal may be the
+    /// first one, as in <c>let "Size" Int</c>.
     /// </summary>
     private static List<int> Row(ReadOnlySpan<Token> tokens, int start)
     {
-        List<int> row = [start];
         if (!Parser.IsIdentifier(tokens[start].Kind))
-            return row;
+        {
+            var next = tokens[start].Kind is TokenKind.StringContent or TokenKind.InterpolatedIdentifier ? start + 2 : start + 1;
+            return !Parser.IsHardKeyword(tokens[start].Kind) && IsNameAt(tokens, next) && !tokens[next - 1].IsLastOnLineBefore(tokens[next])
+                ? [start, .. Row(tokens, next)]
+                : [start];
+        }
+
+        List<int> row = [start];
 
         // Nothing past this end is looked at, so that the time stays linear when many rows are read.
         var end = start + 1;
@@ -376,7 +380,7 @@ internal readonly record struct AbandonedDeclaration(
                 TokenKind.LessThan => !mayHaveTypeParameters,
                 _ => false,
             };
-            names.Add(new RowName(tokens[row[i]], isOnlyType));
+            names.Add(new RowName(NameToken(tokens[row[i]]), isOnlyType, StartsRow: i == 0));
         }
 
         return names.MoveToImmutable();
@@ -457,7 +461,7 @@ internal readonly record struct AbandonedDeclaration(
                     i += 2;
                     break;
                 case TokenKind.LessThan:
-                    if (PastTypeArguments(tokens, i) is not { } end)
+                    if (PastTypeArguments(tokens, i, out _) is not { } end)
                         return null;
                     i = end;
                     break;
@@ -472,21 +476,22 @@ internal readonly record struct AbandonedDeclaration(
     /// <summary>
     /// Gets the index after the <c>&gt;</c> that closes the <c>&lt;</c> at <paramref name="start"/>, or
     /// <see langword="null"/> when something that is in no type comes first. The <c>&gt;</c> of a function
-    /// type's <c>-&gt;</c> closes nothing.
+    /// type's <c>-&gt;</c> closes nothing. <paramref name="stop"/> is the index of what comes first, or that after
+    /// the <c>&gt;</c>.
     /// </summary>
-    private static int? PastTypeArguments(ReadOnlySpan<Token> tokens, int start)
+    private static int? PastTypeArguments(ReadOnlySpan<Token> tokens, int start, out int stop)
     {
         var depth = 0;
-        for (var i = start; i < tokens.Length; i++)
+        for (stop = start; stop < tokens.Length; stop++)
         {
-            switch (tokens[i].Kind)
+            switch (tokens[stop].Kind)
             {
                 case TokenKind.LessThan:
                     depth++;
                     break;
-                case TokenKind.GreaterThan when tokens[i - 1].Kind != TokenKind.Minus:
+                case TokenKind.GreaterThan when tokens[stop - 1].Kind != TokenKind.Minus:
                     if (--depth == 0)
-                        return i + 1;
+                        return ++stop;
                     break;
                 case var kind when !MayBeInTypeArguments(kind):
                     return null;
@@ -552,8 +557,9 @@ internal readonly record struct AbandonedDeclaration(
 
     /// <summary>
     /// Gets the names that the declaration may declare, each once: all <see cref="Names"/> but those that are
-    /// types, as <paramref name="isType"/> says. Of two types next to each other, as in
-    /// <c>public static Config Config</c>, either may be the declared name, and so is a type that is the only name.
+    /// types, as <paramref name="isType"/> says. Of two types next to each other in a row, as in
+    /// <c>public static Config Config</c>, either may be the declared name, and so is a type that is the only name of
+    /// its row, unless it comes after a <c>:</c> or <c>-></c> (<see cref="RowName.IsAfterColon"/>).
     /// </summary>
     public IEnumerable<string> NamesUnless(Func<string, bool> isType)
     {
@@ -561,8 +567,10 @@ internal readonly record struct AbandonedDeclaration(
         List<string> names = [];
         for (var i = 0; i < areTypes.Length; i++)
         {
-            var isNextToType = i > 0 && areTypes[i - 1] || i + 1 < areTypes.Length && areTypes[i + 1];
-            if (!Names[i].IsOnlyType && Names[i].Token.Value is string name && (!areTypes[i] || isNextToType || areTypes.Length == 1))
+            var (isFirst, isLast) = (Names[i].StartsRow, i + 1 == areTypes.Length || Names[i + 1].StartsRow);
+            var isNextToType = !isFirst && areTypes[i - 1] || !isLast && areTypes[i + 1];
+            var isOnlyName = isFirst && isLast && !Names[i].IsAfterColon;
+            if (!Names[i].IsOnlyType && Names[i].Token.Value is string name && (!areTypes[i] || isNextToType || isOnlyName))
                 names.Add(name);
         }
 

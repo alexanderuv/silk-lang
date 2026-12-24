@@ -18,9 +18,10 @@ internal sealed class StructDeclaration(
     ImmutableArray<TypeConstraintClause> constraints,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
+    ImmutableArray<Token> semicolons,
     Token? closeBrace)
     : ClassOrStructDeclaration(
-        modifiers, structKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, closeBrace)
+        modifiers, structKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
     public override string Description => "struct declaration";
 

@@ -395,7 +395,6 @@ public sealed class BinderClassTests
     }
 
     [Theory]
-    [InlineData("class A;")]
     [InlineData("class A }")]
     [InlineData("class A\nfoo(1)")]
     [InlineData("class A\nfun G() { }")]
@@ -409,7 +408,6 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("var X: Int\n    get() = 1 5\n    set(v) { }")]
-    [InlineData("var X: Int\n    get() = 1;\n    set(v) { }")]
     [InlineData("var X: Int get() { return 1 } set(v) { } 5")]
     public void UnexpectedTextAfterAnAccessor_AbandonsTheProperty_WhoseUsesReportNothing(string property)
     {
@@ -421,8 +419,8 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("let X: Int 1\nfunc H(a: Int) Int = a")]
     [InlineData("let X Int = 1\nfunc H(a: Int) -> Int { return a }")]
-    [InlineData("var X: Int { return 1 }\nfunc H(a: Int);")]
-    [InlineData("let X: Int;\nfunc H(a: Int): Int = \"a\" 5")]
+    [InlineData("var X: Int { return 1 }\nfunc H(a: Int); { }")]
+    [InlineData("let X: Int 1\nfunc H(a: Int): Int = \"a\" 5")]
     public void UnexpectedTextAfterAPropertyOrFunctionHeader_AbandonsIt_AndItsUsesReportNothing(string members)
     {
         AssertOnlySyntaxErrors($"class C {{\n{members}\ninit() {{ }}\n}}\nfunc Main() {{ Print(C().H(1) + C().X) }}");
@@ -432,7 +430,7 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData("func H(a: Int) Int = a")]
-    [InlineData("func H(a: Int): Int = a;")]
+    [InlineData("func H(a: Int): Int; { return a }")]
     public void UnexpectedTextAfterAFunction_LeavesCallsOfItsOverloadsUnreported(string function)
     {
         AssertOnlySyntaxErrors($"class C {{\n{function}\nfunc H(a: String): String = a\n}}\nfunc Main() {{ Print(C().H(1)) }}");

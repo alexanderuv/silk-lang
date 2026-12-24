@@ -325,6 +325,263 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G() + H()) }}");
     }
 
+    // ---- A declaration with tokens before its name that cannot start one ----
+
+    [Theory]
+    // Invalid characters and operators.
+    [InlineData("let $X: Int = 1", "X")]
+    [InlineData("var #X: Int = 1", "X")]
+    [InlineData("let $%$ X = 1", "X")]
+    [InlineData("let *X: Int = 1", "X")]
+    [InlineData("let -X = 1", "X")]
+    [InlineData("let @X: Int { get; set; }", "X")]
+    [InlineData("let ) ] X: Int = 1", "X")]
+    [InlineData("let <X: Int = 1", "X")]
+    [InlineData("let ?.X by lazy { 1 }", "X")]
+    [InlineData("let :X: Int = 1", "X")]
+    [InlineData("let :X = 1", "X")]
+    [InlineData("let -> X = 1", "X")]
+    [InlineData("private let $X: Int\nget() = 1", "X")]
+    [InlineData("let private $X: Int = 1", "X")]
+    [InlineData("let $private X: Int = 1", "X")]
+    [InlineData("var let $X: Int = 1", "X")]
+    [InlineData("let $Int X = 1", "X")]
+    // Literals. A string or a character has a name itself.
+    [InlineData("let 2nd: Int = 1", "nd")]
+    [InlineData("let 1.5 X = 1", "X")]
+    [InlineData("let \"X\": Int = 1", "X")]
+    [InlineData("let \"X\" = 1", "X")]
+    [InlineData("let \"$X\" = 1", "X")]
+    [InlineData("let \"\"\"X\"\"\" = 1", "X")]
+    [InlineData("let 'X' = 1", "X")]
+    [InlineData("let \"X\" Int = 1", "X")]
+    [InlineData("let \"a\" X = 1", "X")]
+    [InlineData("let \"a ${1} b\" X = 1", "X")]
+    // Keywords that are not the name.
+    [InlineData("let if X = 1", "X")]
+    [InlineData("let true X: Int = 1", "X")]
+    // Brackets before the name are no part of it.
+    [InlineData("let [Int] X = [1]", "X")]
+    [InlineData("let (a: Int) X = 1", "X")]
+    [InlineData("let <T> X: Int = 1", "X")]
+    // After other words.
+    [InlineData("let static $X: Int = 1", "X")]
+    [InlineData("let Int* X = 1", "X")]
+    [InlineData("let Int *X = 1", "X")]
+    [InlineData("let static \"X\": Int = 1", "X")]
+    [InlineData("let List<Int>? &X = [1]", "X")]
+    [InlineData("let extern \"C\" X: Int", "X")]
+    public void UseOfAVariableWithStrayTokensBeforeItsName_AddsNoDiagnostic(string declaration, string name)
+        => AssertOnlySyntaxErrorsForUses(declaration, name);
+
+    [Theory]
+    [InlineData("let X, Y: Int")]
+    [InlineData("var X, Y: Int = 5")]
+    [InlineData("let X = 1, Y = 2")]
+    [InlineData("let X: Int, Y: Int")]
+    [InlineData("let X: List<Int> = [1, 2], Y: Int = F(1, 2)")]
+    [InlineData("let X: Unknown<Int, String>, Y: Int")]
+    [InlineData("let X = 1 < 2, Y = 2")]
+    [InlineData("let X = 1 < 2, Z: List<Int> = [1], Y = 2")]
+    [InlineData("let X = a < b, List<Int> Y")]
+    [InlineData("let X = \"a, ${F(1, 2)}\", Y = 2")]
+    [InlineData("let X by lazy { 1 }, Y = 2")]
+    [InlineData("let X Int by lazy { 1 }, Y = 2")]
+    [InlineData("let X, Z, Y")]
+    [InlineData("let X, Y { get; set; }")]
+    [InlineData("let Int X, Y")]
+    [InlineData("let Int X, Int Y")]
+    [InlineData("let Int X, List<Int>? Y")]
+    [InlineData("let X, Y by lazy { 1 }")]
+    [InlineData("let X, Y get() = 1")]
+    [InlineData("let X, private Y: Int")]
+    [InlineData("let X, $Y: Int")]
+    [InlineData("let $X, \"Y\": Int")]
+    [InlineData("let (X, Y) = 5")]
+    [InlineData("let (X: Int, Y: Int) = 5")]
+    [InlineData("let (Int X, Int Y) = 5")]
+    [InlineData("let (let X, let Y) = 5")]
+    [InlineData("let private (X, Y) = 5")]
+    [InlineData("let private {X, Y} = 5")]
+    [InlineData("let var (X, Y) = 5")]
+    [InlineData("var let (X, Y) = 5")]
+    [InlineData("let let (X, Y) = 5")]
+    [InlineData("let ((X, Z), Y) = 5")]
+    [InlineData("let [X, Y] = 5")]
+    [InlineData("let {X, Y} = 5")]
+    public void UsesOfTheVariablesInAList_AddNoDiagnostic(string declaration)
+    {
+        AssertOnlySyntaxErrorsForUses(declaration, "X");
+        AssertOnlySyntaxErrorsForUses(declaration, "Y");
+    }
+
+    [Theory]
+    [InlineData("func (a: Int) F() { }")]
+    [InlineData("func (a: Int) F(): Int { return 1 }")]
+    [InlineData("func (a *Int) F() { }")]
+    [InlineData("func (a: Map<Int, (Int) -> Int>) F() { }")]
+    [InlineData("func (let a: Int) F() { }")]
+    [InlineData("func () Int F() { }")]
+    [InlineData("func (a: Int) $F() { }")]
+    [InlineData("func (F() { }")]
+    [InlineData("private func (a: Int) F() { }")]
+    [InlineData("func private (a: Int) F() { }")]
+    [InlineData("func <T> F(a: T) { }")]
+    [InlineData("func <T : Comparable<T>> F(a: T): T = a")]
+    [InlineData("func [T] F(a: T) { }")]
+    [InlineData("func *F() { }")]
+    [InlineData("func $F(): Int = 1")]
+    [InlineData("func : F() { }")]
+    [InlineData("func \"F\"() { }")]
+    [InlineData("func self.F() { }")]
+    [InlineData("func if F() { }")]
+    [InlineData("func let $F() { }")]
+    [InlineData("func static $F() { }")]
+    [InlineData("func Int* F() { }")]
+    [InlineData("func extern \"C\" F() { }")]
+    [InlineData("func static \"F\"() { }")]
+    [InlineData("func -> F() { }")]
+    public void UseOfAFunctionWithStrayTokensBeforeItsName_AddsNoDiagnostic(string declaration)
+        => AssertOnlySyntaxErrorsForUses(declaration, "F()");
+
+    [Theory]
+    [InlineData("class $T { }")]
+    [InlineData("class 2T(let X: Int) { }")]
+    [InlineData("class \"T\" { }")]
+    [InlineData("class <U> T { }")]
+    [InlineData("class (let X: Int) T { }")]
+    [InlineData("class $T(\nlet X: Int\n) {\nfunc G() { }\n}")]
+    [InlineData("struct *T { let X: Int }")]
+    [InlineData("struct $T(let X: Int)")]
+    [InlineData("interface $T { }")]
+    [InlineData("object $T { }")]
+    [InlineData("enum $T { A }")]
+    public void UseOfATypeWithStrayTokensBeforeItsName_AddsNoDiagnostic(string declaration)
+    {
+        AssertOnlySyntaxErrors($"{declaration}\nfunc F(t: T) {{ Print(t) }}\nfunc Main() {{ T(1).X = T() }}");
+        AssertOnlySyntaxErrors($"class A {{\n{declaration}\nfunc F(t: T) {{ Print(t) }}\n}}\nfunc Main() {{ A.T(1).X = A.T() }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nT(1).X = T()\n}}");
+    }
+
+    [Theory]
+    [InlineData("func $Main() { }")]
+    [InlineData("func (a: Int) Main() { }")]
+    [InlineData("func \"Main\"() { }")]
+    public void MainWithStrayTokensBeforeItsName_IsNotMissing(string main) => AssertOnlySyntaxErrors(main);
+
+    [Theory]
+    [InlineData("let $\nQ")] // The name must be on the line.
+    [InlineData("let = Q")] // It is the value.
+    [InlineData("let { Q }")] // It is in the body.
+    [InlineData("func $(Q: Int) { }")]
+    [InlineData("func (Q: Int) { }")]
+    [InlineData("let X = F(1, Q) )")]
+    [InlineData("let X: Unknown<Int, Q> = 1 )")]
+    [InlineData("let X: Unknown<Int, Q = 1")]
+    [InlineData("let X 'Q'")]
+    // Nor is a name in a value without its '='.
+    [InlineData("let X A * Q")]
+    [InlineData("let X A*Q")]
+    [InlineData("let X A && Q")]
+    [InlineData("let X A + Q")]
+    [InlineData("let X 5 + Q")]
+    [InlineData("let X \"Q\" == 1")]
+    [InlineData("let X = 1, Y A + Q")]
+    [InlineData("let X = 1, Y 5 * Q")]
+    [InlineData("let X, Y Q - 1")]
+    [InlineData("let X = 1, Q + 1")]
+    [InlineData("let X = 1, Q == 1")]
+    [InlineData("let X = 1, -Q")]
+    [InlineData("let X = 1, (Q)")]
+    [InlineData("let X = 1, (Int) Q")]
+    [InlineData("let X = 1, [Int] Q")]
+    [InlineData("let X = 1, <T> Q")]
+    [InlineData("let X = 1, { 1 } Q")]
+    [InlineData("let X = 1, \"a ${1}\" Q")]
+    // A keyword with a '(' after it stands where the name is due.
+    [InlineData("let $null(Q) = 5")]
+    [InlineData("let X 5 * Q")]
+    [InlineData("let X \"a\" + Q")]
+    [InlineData("let X \"a ${1} b\" - Q")]
+    [InlineData("class $T(let Q: Int)")]
+    [InlineData("class (let Q: Int) { }")]
+    public void NameThatIsNotWhereTheDeclaredOneIsDue_IsNotDeclared(string declaration)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{declaration}\n}}\nfunc Main() {{ Print(A().Q) }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let : Config = 5")]
+    [InlineData("let $: Config = 5")]
+    [InlineData("func : Config { }")]
+    [InlineData("func (a: Int): Config { }")]
+    [InlineData("func +(a: Config): Config { }")]
+    [InlineData("func -> Config { }")]
+    [InlineData("func (a: Int) -> Config { }")]
+    [InlineData("class : Config { }")]
+    public void TypeOfADeclarationWithoutAName_IsStillChecked(string declaration)
+    {
+        const string Config = "class Config(let N: Int)";
+        foreach (var source in new[]
+        {
+            $"{Config}\n{declaration}\nfunc Main() {{ Config(1, 2) }}",
+            $"{Config} {{\n{declaration}\n}}\nfunc Main() {{ Config(1, 2) }}",
+        })
+        {
+            var (_, diagnostics) = AnalyzeWithSyntaxErrors(source);
+            Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+        }
+    }
+
+    [Theory]
+    [InlineData("let : System.Int32 = 5")]
+    [InlineData("let X: Int, System.Int32 Y")]
+    [InlineData("let X: Int, System.Int32")]
+    [InlineData("func (a: Int) -> System.Int32 { }")]
+    public void NamespaceOfTheTypeOfADeclarationWithoutAName_IsStillANamespace(string declaration)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{declaration}\nfunc Main() {{ System.Math.Nope(1) }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("let $X = 5", true)]
+    [InlineData("let (X, Y) = 5", true)]
+    [InlineData("let X = 1, Y = 2", true)]
+    [InlineData("let $X: Int", false)]
+    [InlineData("let X, Y = 5", false)]
+    [InlineData("let X = 5, Y: Int", false)]
+    [InlineData("let $var X = 5", false)]
+    [InlineData("let (var X, Y) = 5", false)]
+    [InlineData("let (Y, var X) = 5", false)]
+    [InlineData("let Y = 1, var X = 2", false)]
+    [InlineData("var $X = 5", false)]
+    public void AssignmentToALetWithStrayTokens_IsReportedWhenItHasAValue(string declaration, bool isReported)
+    {
+        // At the top level, 'let $var X' is two declarations.
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"func Main() {{\n{declaration}\nX = 2\n}}");
+
+        Assert.Equal(isReported ? [DiagnosticDescriptors.Binder.CannotAssignToLet] : [], diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="use"/>, of what <paramref name="declaration"/> declares, adds no diagnostic to
+    /// the syntax errors in a class, in a struct, at the top level and in a function.
+    /// </summary>
+    private static void AssertOnlySyntaxErrorsForUses(string declaration, string use)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertOnlySyntaxErrors($"{keyword} A {{\n{declaration}\nfunc G() {{ Print(self.{use}); Print({use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
+        }
+
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print({use}) }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint({use})\n}}");
+    }
+
     // ---- A declaration with a modifier but without its keyword ----
 
     [Theory]
@@ -1098,6 +1355,33 @@ public sealed class BinderErrorSyntaxTests
     public void EntryPointBesideAnAbandonedDeclaration_IsCheckedWhenItIsKnown(string source, string error)
         => Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
 
+    /// <summary>
+    /// A <c>;</c> before the rest of a function or property reports nothing about what the declaration lacks.
+    /// </summary>
+    [Theory]
+    [InlineData("func X(): Int; { return 1 }")]
+    [InlineData("func X(): Int; = 5")]
+    [InlineData("func X(); : Int { return 1 }")]
+    [InlineData("func X(); -> Int = 1")]
+    [InlineData("func X();; { }")]
+    public void RestOfAFunctionAfterASemicolon_ReportsNothingMore(string function)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{function}\n}}\nfunc Main() {{ Print(A().X()) }}");
+        AssertOnlySyntaxErrors($"{function}\nfunc Main() {{ Print(X()) }}");
+    }
+
+    [Theory]
+    [InlineData("var X; : Int = 1")]
+    [InlineData("var X; = 1")]
+    [InlineData("var X: Int; = 1")]
+    [InlineData("var X: Int get() = 1; set(v) { }")]
+    [InlineData("var X: Int get() = 1; private set")]
+    public void RestOfAPropertyAfterASemicolon_ReportsNothingMore(string property)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{property}\n}}\nfunc Main() {{ Print(A().X); A().X = 2 }}");
+        AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ Print(X); X = 2 }}");
+    }
+
     // ---- A broken line that may be an accessor of the property before it ----
 
     [Theory]
@@ -1122,6 +1406,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("static func get() = 1")]
     [InlineData("func get() = 1 let Q: Int = 1")]
     [InlineData("; get() = 1")]
+    [InlineData("; get() = 1; let Q: Int = 1")]
+    [InlineData("; getter() = 1; let Q: Int = 1")]
+    [InlineData("foo; let Q: Int = 1")]
+    [InlineData("; private set")]
     [InlineData(") get() = 1")]
     [InlineData("getter() = 1")]
     [InlineData("Get() = 1")]
@@ -1129,6 +1417,15 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("foo")]
     [InlineData("let = 5")]
     [InlineData("func () = 1")]
+    [InlineData("let : Int = 5")]
+    [InlineData("func -> Int { }")]
+    [InlineData("let $set(v) { }")]
+    [InlineData("var *set(value) { field = value }")]
+    [InlineData("let $get(): Int = 1")]
+    [InlineData("func $get() = 1")]
+    [InlineData("func \"get\"() = 1")]
+    [InlineData("var \"set\"(v) { }")]
+    [InlineData("let : Int get() = 1")]
     public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown(string line)
     {
         foreach (var property in new[] { "var X: Int", "let X: Int", "var X: Int = 1" })
@@ -1181,7 +1478,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public Int F() = 1")]
     [InlineData("[A] private Y: Int")]
     [InlineData("[A] let Y: Int = 1")]
-    [InlineData("; let Y: Int = 1")]
+    [InlineData(";; let Y: Int = 1")]
     [InlineData("let let Y: Int = 1")]
     [InlineData("let class: Int = 1")]
     [InlineData("let get: Int = 1")]
