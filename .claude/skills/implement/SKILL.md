@@ -7,7 +7,7 @@ Implement the work described by the spec, tickets or issue you were given. Branc
 
 Fetch, then work on a branch of your own from the newest code the work builds on; where a branch or pull request for the work already exists, continue it. Use /tdd where possible, at pre-agreed seams.
 
-The worktree you start in is the only place you change anything, never the main checkout. Note its path with `pwd`, and give it to the reviewer. Whenever you are continued after a stop, you may wake up in another folder: from then on begin every Bash command with `cd <that path> &&`, and use absolute paths under it for files.
+Change the repo only in the worktree you start in, never in the main checkout. If you start in the main checkout, hand back when a coordinator started you, and otherwise work in a free lane of /implement-epic. Note the worktree's path with `pwd`. Whenever you are continued after a stop, you may wake up in another folder: from then on begin every Bash command with `cd <that path> &&`, and use absolute paths under it for files. Give the reviewer the path and this rule.
 
 Keep every scratch file, copy of the repo and build output that is outside your worktree in one folder named after the issue, and have the reviewer use it too.
 
