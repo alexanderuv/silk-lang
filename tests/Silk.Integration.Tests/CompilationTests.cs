@@ -1523,6 +1523,8 @@ public sealed class CompilationTests
                 $"{Binder.DefaultChangesCopy.Id} 24:13: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
                 $"{Binder.CannotChangeMember.Id} 26:24: Cannot change 'N' because it belongs to a temporary copy",
                 $"{Binder.TypeMismatch.Id} 27:22: Cannot convert type 'Counter' to 'Loud'",
+                $"{Binder.DefaultValueChangesCopy.Id} 52:12: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it",
+                $"{Binder.DefaultChangesCopy.Id} 56:10: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(... as Numbered)'",
             ]
         },
         // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.

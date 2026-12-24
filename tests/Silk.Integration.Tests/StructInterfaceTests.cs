@@ -159,6 +159,131 @@ public sealed class StructInterfaceTests
 
             """);
 
+    private const string Numbered =
+        """
+        interface Numbered {
+            func Next(): Int
+            func Show(n: Int = Next(), by: Int = 1)
+            func Reset() { }
+            func Restart() { Reset() }
+        }
+        interface Rewinding : Numbered {
+            func Rewind()
+            override func Reset() { Rewind() }
+        }
+        struct Ticket(var N: Int) : Numbered {
+            override mutating func Next(): Int { N += 1; return N }
+            override func Show(n: Int, by: Int) { Print("$n $by $N") }
+        }
+        struct Tape(var N: Int) : Rewinding {
+            override func Next(): Int = N + 1
+            override func Show(n: Int, by: Int) { Print("$n $by $N") }
+            override mutating func Rewind() { N = 0 }
+        }
+
+        """;
+
+    /// <summary>
+    /// A default value that calls a <c>mutating</c> implementation, and a default that reaches one through an override in
+    /// another interface, cannot be used on the struct, because they would change a copy of it (rule 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("var t = Ticket(0); t.Show(by: 2)", "SILK2290 21:22: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it")]
+    [InlineData("var t = Tape(5); t.Restart()", "SILK2285 21:20: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(... as Numbered)'")]
+    public void ChangeOfACopy_IsAnError(string statements, string error)
+        => AssertDiagnostics($"{Numbered}func Main() {{\n{statements} }}", error);
+
+    /// <summary>
+    /// What <see cref="ChangeOfACopy_IsAnError"/> forbids works with an argument, and through the interface. A default value
+    /// that changes nothing works on the struct too.
+    /// </summary>
+    [Fact]
+    public Task ChangeOfACopy_IsAvoidedWithAnArgumentOrTheInterface()
+        => AssertRunsAsync(
+            Numbered +
+            """
+            func Main() {
+                var ticket = Ticket(0)
+                ticket.Show(ticket.Next())
+                let numbered: Numbered = ticket
+                numbered.Show()
+                numbered.Show()
+                Print(ticket)
+                var tape = Tape(5)
+                tape.Show()
+                let other: Numbered = tape
+                other.Restart()
+                Print("$tape $other")
+            }
+            """,
+            """
+            1 1 1
+            2 1 2
+            3 1 3
+            Ticket(N=1)
+            6 1 5
+            Tape(N=5) Tape(N=0)
+
+            """);
+
+    private const string Casting =
+        """
+        interface Stepping { func Step(): Int; var Pace: Int }
+        interface Sized { let Size: Int }
+        interface Shown { func Show(n: Int = DEFAULT) }
+        struct Walker(override var Pace: Int) : Stepping, Sized, Shown {
+            override mutating func Step(): Int { Pace += 1; return Pace }
+            override var Size: Int
+                get() = Pace * 2
+            override func Show(n: Int) { Print("$n $Pace") }
+        }
+        func Go(stepping: Stepping): Int = stepping.Step()
+        func Measure(sized: Sized): Int = sized.Size
+        func Zero(): Int = 0
+        func Main() {
+            var walker = Walker(1)
+            walker.Show()
+        }
+        """;
+
+    /// <summary>
+    /// A default value that uses <c>self</c> as a value is an error on a struct with a <c>mutating</c> implementation, also for
+    /// another interface (rule 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Go(self as Stepping)")]
+    [InlineData("((if (Zero() == 0) { self } else { self }) as Stepping).Step()")]
+    [InlineData("if (true) { var stepping: Any = 1; stepping = self; (stepping as Stepping).Step() } else { 1 }")]
+    [InlineData("if (true) { (self as Stepping).Pace += 4; 1 } else { 1 }")]
+    [InlineData("Measure(self as Sized)")]
+    public void DefaultValueThatUsesSelfAsAValue_IsAnErrorOnAStructThatMayChange(string value)
+        => AssertDiagnostics(
+            Casting.Replace("DEFAULT", value, StringComparison.Ordinal),
+            "SILK2290 15:12: The default value of 'n' may change a copy of 'Walker', because 'Walker.Pace' is 'mutating'; pass an argument for it");
+
+    /// <summary>
+    /// A struct without a <c>mutating</c> implementation can use every default value.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueThatUsesSelfAsAValue_RunsOnAStructThatNeverChanges()
+        => AssertRunsAsync(
+            """
+            interface Sized { let Size: Int }
+            interface Shown { func Show(n: Int = Measure(self as Sized), text: String = "${self}") }
+            struct Box(override let Size: Int, var Label: String) : Sized, Shown {
+                override func Show(n: Int, text: String) { Print("$n $text") }
+                mutating func Rename() { Label = "b" }
+            }
+            func Measure(sized: Sized): Int = sized.Size
+            func Main() {
+                var box = Box(3, "a")
+                box.Show()
+                box.Rename()
+                box.Show()
+            }
+            """,
+            "3 Box(Size=3, Label=a)\n3 Box(Size=3, Label=b)\n");
+
     /// <summary>
     /// A struct without a <c>mutating</c> implementation can use the defaults of the interface, on a copy (rule 4.4.1.2).
     /// </summary>
