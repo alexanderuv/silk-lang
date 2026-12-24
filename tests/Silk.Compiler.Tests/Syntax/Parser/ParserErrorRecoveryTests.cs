@@ -625,6 +625,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A let object: Int, let init: Int) { }", "let")]
     [InlineData("class A let N: Int = 1 +\n    2, let M: Int) { }", "let")]
     [InlineData("class A let N: Int = a.\n    F(1), let M: Int) { }", "let")]
+    [InlineData("class A let N: Map<\n    Int,\n    Int\n>, let M: Int) { }", "let")]
     [InlineData("class A let N: Any = object { }, let M: Int { let P: Int = 1 }", "let")]
     [InlineData("class A let N: Map<String, Int>, let M: Int) { }", "let")]
     [InlineData("class A let N: Bool = a < b, let M: Int { }", "let")]

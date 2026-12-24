@@ -250,9 +250,9 @@ internal sealed partial class Parser
     /// The index of the token after the parameters that start at the current token, after the header of a type,
     /// and whose <c>(</c> is missing, as in <c>class A let N: Int) { }</c>. They end after their <c>)</c>. Without
     /// one, they end at a <c>;</c>, at the end of the enclosing body, at any declaration but a <c>let</c> or
-    /// <c>var</c>, at one of those after braces, and at a new line, unless it starts with a <c>,</c>, <c>)</c> or
-    /// <c>{</c> or the line before it is unfinished: it ends in a <c>,</c>, or in a token such as <c>+</c> or
-    /// <c>.</c> and no <c>let</c>, <c>var</c> or modifier follows.
+    /// <c>var</c>, at one of those after braces, and at a new line, unless it starts with a <c>,</c>, a <c>)</c>, a
+    /// <c>{</c> or the <c>></c> of type arguments, or the line before it is unfinished: it ends in a <c>,</c>, or
+    /// in a token such as <c>+</c> or <c>.</c> and no <c>let</c>, <c>var</c> or modifier follows.
     /// </summary>
     /// <returns>
     /// The index, or <see langword="null"/> when no <c>)</c> or <c>,</c> outside brackets and type arguments shows
@@ -321,6 +321,7 @@ internal sealed partial class Parser
             return kind is TokenKind.Semicolon or TokenKind.CloseBrace or TokenKind.InterpolationEnd
                 || (startsLine && previous != TokenKind.Comma
                     && kind is not (TokenKind.CloseParen or TokenKind.Comma or TokenKind.OpenBrace)
+                    && !(kind == TokenKind.GreaterThan && typeArguments > 0)
                     && (startsParameter || IsModifier(previous) || MayEndHeaderPart(offset - 1)))
                 || (previous == TokenKind.CloseBrace && startsParameter)
                 || StartsOtherDeclaration();
