@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 
@@ -74,16 +75,18 @@ internal sealed partial class Parser
     /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
     /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A
     /// <c>.</c>, <c>?.</c>, <c>??</c> or lone <c>?</c> continues the expression from the start
-    /// of a line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does.
+    /// of a line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does,
+    /// unless a <c>.</c> starts the next entry of a <c>when</c> (<see cref="IsAtEntryWithLeadingDot"/>).
     /// </remarks>
     private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
-        => CurrentIsSoftTerminator(ctx) && !IsAtLineContinuation() ? null : MatchInfixOperator();
+        => CurrentIsSoftTerminator(ctx) && (!IsAtLineContinuation() || IsAtEntryWithLeadingDot())
+            ? null
+            : MatchInfixOperator();
 
     /// <summary>
     /// Whether the current token, at the start of a line, continues the expression before
     /// it: a <c>.</c>, <c>?.</c> or <c>??</c>, or a lone <c>?</c>, which starts the branches of a
-    /// ternary. No statement starts with any of them. The <c>.</c> of a range operator
-    /// continues nothing.
+    /// ternary. The <c>.</c> of a range operator continues nothing.
     /// </summary>
     private bool IsAtLineContinuation()
         => MatchInfixOperator() is { Tokens: [TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion or TokenKind.Question] };
@@ -161,6 +164,9 @@ internal sealed partial class Parser
 
             // Identifier
             _ when IsAtIdentifier() => ParseIdentifierExpression(ctx),
+
+            // Member of the expected type. Two dots are those of a range without its start.
+            TokenKind.Dot when Peek(1).Kind != TokenKind.Dot => ParseImplicitMemberExpression(ctx),
 
             // Parenthesized expression
             TokenKind.OpenParen => ParseParenthesizedOrGroupedExpression(ctx),
@@ -289,7 +295,7 @@ internal sealed partial class Parser
         TokenKind.ReturnKeyword or TokenKind.BreakKeyword or TokenKind.ContinueKeyword or TokenKind.ThrowKeyword or
         TokenKind.ForKeyword or TokenKind.WhileKeyword or TokenKind.DoKeyword or
         TokenKind.SelfKeyword or TokenKind.SuperKeyword or TokenKind.ObjectKeyword or TokenKind.StackallocKeyword or
-        TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen;
+        TokenKind.Backslash or TokenKind.OpenBrace or TokenKind.OpenParen or TokenKind.Dot;
 
     /// <summary>
     /// Reports a loop, labeled or not, or a label with no loop, where an expression is
@@ -315,19 +321,34 @@ internal sealed partial class Parser
     private Expression ParseMemberAccess(Expression target, in ExpressionContext ctx)
     {
         var operatorToken = Advance(); // . or ?.
-        var memberName = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedName, "member");
-        var typeArguments = IsAtTypeArguments(ctx) ? ParseTypeArgumentList() : null;
-        var result = new MemberAccessExpression(target, operatorToken, memberName, typeArguments);
-
-        // Check for trailing lambda: obj.method { ... } or obj?.method { ... }
-        // Suppressed where a top-level '{' opens a body (see ExpressionContext).
-        if (!ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace))
-        {
-            return ParseTrailingLambdaCall(result);
-        }
-
-        return result;
+        var (memberName, typeArguments) = ParseNameAfterDot(ctx);
+        return ParseTrailingLambdaOf(new MemberAccessExpression(target, operatorToken, memberName, typeArguments), ctx);
     }
+
+    /// <summary>
+    /// Parses a member of the expected type, <c>.Monday</c>. The arguments of a call follow it as
+    /// they follow any callee.
+    /// </summary>
+    private Expression ParseImplicitMemberExpression(in ExpressionContext ctx)
+    {
+        var dot = Advance(); // .
+        var (memberName, typeArguments) = ParseNameAfterDot(ctx);
+        return ParseTrailingLambdaOf(new ImplicitMemberExpression(dot, memberName, typeArguments), ctx);
+    }
+
+    private (Token MemberName, TypeArgumentList? TypeArguments) ParseNameAfterDot(in ExpressionContext ctx)
+    {
+        var memberName = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedName, "member");
+        return (memberName, IsAtTypeArguments(ctx) ? ParseTypeArgumentList() : null);
+    }
+
+    /// <summary>
+    /// Parses the trailing lambda after <paramref name="member"/>, as in <c>obj.method { ... }</c>, or
+    /// returns <paramref name="member"/> if it has none or a top-level <c>{</c> opens a body here (see
+    /// <see cref="ExpressionContext"/>).
+    /// </summary>
+    private Expression ParseTrailingLambdaOf(MemberExpression member, in ExpressionContext ctx)
+        => !ctx.IsTrailingLambdaSuppressed && Check(TokenKind.OpenBrace) ? ParseTrailingLambdaCall(member) : member;
 
     private Expression ParseCallExpression(Expression callee, in ExpressionContext ctx)
     {

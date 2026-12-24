@@ -120,7 +120,7 @@ internal sealed partial class Binder
 
         var position = (value.Syntax is CallExpression call ? call.Callee : value.Syntax) switch
         {
-            MemberAccessExpression member => member.MemberName.Span,
+            MemberExpression member => member.MemberName.Span,
             IdentifierExpression inherited => inherited.Identifier.Span,
             IndexExpression subscript => subscript.OpenBracket.Span,
             _ => throw new UnreachableException("A .NET member is used by its name, or has no name between brackets."),
@@ -154,7 +154,7 @@ internal sealed partial class Binder
     /// The member, or <see langword="null"/> after reporting that there is none, that no program
     /// can use it, or that it is static where one of a value is needed, or the other way around.
     /// </returns>
-    private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
+    private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
@@ -218,7 +218,7 @@ internal sealed partial class Binder
     /// constructor (rule 5.5.8), which are not members of the type and not yet supported.
     /// </summary>
     /// <returns>Whether <paramref name="syntax"/>, a member of a type, is one of them.</returns>
-    private bool ReportTypeKeyword(MemberAccessExpression syntax)
+    private bool ReportTypeKeyword(MemberExpression syntax)
     {
         if (!IsTypeKeyword(syntax.Name))
             return false;
@@ -279,8 +279,14 @@ internal sealed partial class Binder
     /// <param name="type">The type of the receiver, or the type that is before the dot.</param>
     /// <param name="receiver">The value the method is called on, or <see langword="null"/> for a static method.</param>
     /// <param name="context">The context at the call.</param>
+    /// <param name="isCandidate">Gets whether a method can be a candidate, or <see langword="null"/> if all can.</param>
     private BoundExpression BindMethodCall(
-        CallExpression syntax, MemberAccessExpression callee, NamedType type, BoundExpression? receiver, BindingContext context)
+        CallExpression syntax,
+        MemberExpression callee,
+        NamedType type,
+        BoundExpression? receiver,
+        BindingContext context,
+        Func<FunctionSymbol, bool>? isCandidate = null)
     {
         var isStatic = receiver is null;
         if (isStatic && ReportTypeKeyword(callee))
@@ -307,7 +313,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name, isStatic, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
+        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);

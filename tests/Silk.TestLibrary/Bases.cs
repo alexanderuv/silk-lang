@@ -241,3 +241,34 @@ public class PartlyHiding : Partly
         set => Written = value;
     }
 }
+
+/// <summary>A class with static members of its own type, some of which only subclasses can use.</summary>
+public class Depot(DayOfWeek day)
+{
+    /// <summary>Takes a number instead.</summary>
+    public Depot(int number)
+        : this((DayOfWeek)number)
+    {
+    }
+
+    /// <summary>Gets the day it opens.</summary>
+    public DayOfWeek Day { get; } = day;
+
+    /// <summary>Gets one that everyone can use.</summary>
+    public static Depot Central { get; } = new(DayOfWeek.Tuesday);
+
+    /// <summary>Gets one that only subclasses can use.</summary>
+    protected static Depot Spare { get; } = new(DayOfWeek.Sunday);
+
+    /// <summary>Creates one for a number.</summary>
+    public static Depot Make(int number) => new(number);
+
+    /// <summary>Creates one, only for subclasses.</summary>
+    protected static Depot Make() => new(DayOfWeek.Sunday);
+
+    /// <summary>Creates one, only for subclasses, and has no other overload.</summary>
+    protected static Depot Build() => new(DayOfWeek.Sunday);
+
+    /// <summary>A nested type that only subclasses can use.</summary>
+    protected class Bay;
+}

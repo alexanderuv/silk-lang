@@ -1424,6 +1424,30 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be used in this initializer because it is not initialized yet",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
+            id: "SILK2183",
+            title: "Type of a member is not known",
+            messageFormat: "Nothing here says which type '.{0}' is a member of; write the type before the '.'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member with a leading dot that is not of the expected type (rule 5.5.13). Arguments: the
+        /// expected type, the member and the type of the member.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MemberOfOtherType = new(
+            id: "SILK2184",
+            title: "Member is not of the expected type",
+            messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>.init(...)</c> in a constructor that is meant to call another one (rule 4.6).</summary>
+        public static readonly DiagnosticDescriptor DelegationWithoutSelf = new(
+            id: "SILK2185",
+            title: "Call of another constructor without 'self'",
+            messageFormat: "A constructor calls another one with 'self.init(...)'; write 'self' before the '.'",
+            severity: DiagnosticSeverity.Error);
+
         /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Argument: that class.</summary>
         public static readonly DiagnosticDescriptor FinalClassExtended = new(
             id: "SILK2186",

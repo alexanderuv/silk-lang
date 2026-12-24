@@ -704,6 +704,128 @@ public sealed class ClassInheritanceTests
             "10\n19\n");
 
     /// <summary>
+    /// The parameter of the base constructor that an argument fills gives the type of a member with a leading dot
+    /// (rule 5.5.13), also where it decides between several constructors.
+    /// </summary>
+    [Fact]
+    public Task BaseConstructorArgument_CanBeAMemberOfTheExpectedType()
+        => AssertRunsAsync(
+            """
+            class A : Depot(.Monday)
+            class B(day: DayOfWeek) : Depot(if day == .Friday { .Saturday } else { day })
+            class C : Depot(.Parse("4"))
+            open class Base(let Day: DayOfWeek, let Text: String = .Empty) {
+                init(number: Int) { self.init(.Thursday, "number $number") }
+            }
+            class D : Base(.Wednesday)
+            class E : Base(.Parse("7"))
+            class F : Depot(1) {
+                func Use(): DayOfWeek {
+                    let made: Depot = .Make(5)
+                    return made.Day
+                }
+                func Shared(): DayOfWeek {
+                    let shared: Depot = .Central
+                    return shared.Day
+                }
+            }
+            func Main() {
+                Print(A().Day)
+                Print(B(.Friday).Day)
+                Print(C().Day)
+                Print(D().Day)
+                Print("${E().Day} ${E().Text}")
+                Print(F().Use())
+                Print(F().Shared())
+            }
+            """,
+            "Monday\nSaturday\nThursday\nWednesday\nThursday number 7\nFriday\nTuesday\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A <c>protected</c> static member of the expected type is reported as such in a subclass, also where it decides
+    /// between overloads, unless a public overload fits. Elsewhere it cannot be used.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberOfTheExpectedType_IsNotYetSupported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            func Take(depot: Depot): Int = 1
+            func Take(number: Int): Int = 2
+            func Take(text: String): Int = 3
+            class V : Depot(1) {
+                func F() {
+                    let a: Depot = .Make()
+                    let b: Depot = .Build()
+                    let c: Depot = .Spare
+                    Take(.Build())
+                    Take(.Spare)
+                    Take(.Make())
+                    let d: Depot = .Bay
+                    let e: Depot = .Bay()
+                    let f: V = .Make(1)
+                    let g: V = .Central
+                    let h: V = .Spare
+                }
+            }
+            func Main() {
+                let a: Depot = .Build()
+                let b: Depot = .Spare
+                let c: Depot = .Bay
+                let d: Depot = .Bay()
+                let e: Depot = .Make()
+                Take(.Spare)
+            }
+            """,
+            "SILK2015 6:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 9:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 11:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 12:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 13:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2009 14:21: Cannot convert type 'Depot' to 'V'",
+            "SILK2009 15:21: Cannot convert type 'Depot' to 'V'",
+            "SILK2015 16:21: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 20:21: 'Build' is protected and cannot be used here",
+            "SILK2066 21:21: 'Spare' is protected and cannot be used here",
+            "SILK2066 22:21: 'Bay' is protected and cannot be used here",
+            "SILK2066 23:21: 'Bay' is protected and cannot be used here",
+            "SILK2050 24:26: No argument for parameter 'number' of 'Depot.Make'",
+            "SILK2055 25:5: No overload of 'Take' accepts these arguments");
+
+    /// <summary>
+    /// A class whose base class is not known may have any member, so nothing more is reported.
+    /// </summary>
+    [Fact]
+    public void MemberOfAnExpectedTypeWithAnUnknownBaseClass_IsNotReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Unknown()
+            class W : V(1)
+            class X : Unknown(.Monday)
+            class Y : Depot(.Nothing2)
+            class Z : Depot(.Make)
+            func Take(v: V): Int = 1
+            func Take(n: Int): Int = 2
+            func Main() {
+                let a: V = .Name
+                let b: V = .Name()
+                let c: V = .Equals(1, 2)
+                Take(.Name)
+                Take(.Name())
+            }
+            """,
+            "SILK2014 1:11: The type 'Unknown' could not be found",
+            "SILK2186 2:11: Class 'V' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2014 3:11: The type 'Unknown' could not be found",
+            "SILK2055 4:11: No overload of 'Depot' accepts these arguments",
+            "SILK2055 5:11: No overload of 'Depot' accepts these arguments");
+
+    /// <summary>
     /// An inherited .NET member that is used by its name alone gets the errors and warnings of one after a dot.
     /// </summary>
     [Fact]
