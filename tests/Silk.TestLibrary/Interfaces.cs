@@ -740,6 +740,27 @@ public class Quiet<T> : Shy
 /// <summary>Inherits the member of a generic class.</summary>
 public class Mouse : Quiet<int>;
 
+/// <summary>A generic class that implements a member explicitly.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Whisper<T> : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "whisper";
+
+    string IGreeter.Greeting => "psst";
+}
+
+/// <summary>A generic class with a member like the one that its base class implements explicitly.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Murmur<T> : Whisper<T>
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string Greeting => "Murmur";
+}
+
+/// <summary>Inherits both members from generic classes.</summary>
+public class Sleeper : Murmur<int>;
+
 /// <summary>An interface that implements a member which <see cref="IWorldGreeter"/> implements too.</summary>
 public interface IMarsGreeter : IGreeter
 {

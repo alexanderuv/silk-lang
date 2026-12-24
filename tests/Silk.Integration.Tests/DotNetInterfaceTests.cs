@@ -1057,6 +1057,11 @@ public sealed class DotNetInterfaceTests
             class F : Wire(), Opener
             interface Taker { func Take(item: Int): Any }
             class G : Desk(), Taker
+            interface Greeted { let Greeting: String }
+            interface Both : IGreeter, Greeted { override let Greeting: String }
+            class H : Sleeper(), Both
+            interface Counter { func Count(item: Int): Int }
+            class I : IntTally(), Counter
             func Show(own: Own) { own.Width += 1; Print("${own.Test()} ${own.Width}") }
             func Main() {
                 let a: Labelled = A()
@@ -1077,6 +1082,10 @@ public sealed class DotNetInterfaceTests
                 Print("${f.Open()} ${f.Plug} ${(f as General).Open()} ${(f as General).Plug}")
                 let g: Taker = G()
                 Print(g.Take(4))
+                let h: Both = H()
+                Print("${(h as IGreeter).Greeting} ${(h as Greeted).Greeting}")
+                let i: Counter = I()
+                Print(i.Count(1))
             }
             """,
             """
@@ -1089,6 +1098,8 @@ public sealed class DotNetInterfaceTests
             Brave
             Cable.Open Cable.Plug Cable.Open Cable.Plug
             Plank.Take 4
+            psst Murmur
+            2
 
             """,
             WithLibrary);

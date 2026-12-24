@@ -476,6 +476,20 @@ public class Rack<T> : Tray
     public virtual string Store(T item) => $"Rack.Store any {item}";
 }
 
+/// <summary>Has overloads that only their return types tell apart for one type argument.</summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+public class Tally<T>
+{
+    /// <summary>Counts from the item.</summary>
+    public virtual int Count(int item) => item + 1;
+
+    /// <summary>Has another return type.</summary>
+    public virtual string Count(T item) => $"Tally {item}";
+}
+
+/// <summary>Inherits overloads with the same parameters.</summary>
+public class IntTally : Tally<int>;
+
 /// <summary>Gives its base class another type argument than its first.</summary>
 /// <typeparam name="TFirst">Not used.</typeparam>
 /// <typeparam name="TSecond">The type of an item.</typeparam>

@@ -513,11 +513,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether the class that declares <paramref name="method"/>, this one or one that it extends, has another virtual
-    /// method with the same name and, for the type arguments, the same parameters. The runtime may take that one for the
+    /// method with the same name and, for the type arguments, the same signature. The runtime may take that one for the
     /// implementation of an interface member.
     /// </summary>
     public bool HasOtherMethodLike(MetadataMethod method)
-        => method.DeclaringType.Methods.Any(other => other != method && other.IsVirtual && HaveSameParameters(other, method));
+    {
+        var typeArguments = LookupLevels.TypeArgumentsOf(method.DeclaringType);
+        return method.DeclaringType.Methods.Any(other => other != method
+            && other.IsVirtual
+            && HaveSameParameters(other, method)
+            && other.IdentifySignature(typeArguments).ReturnType == method.IdentifySignature(typeArguments).ReturnType);
+    }
 
     /// <summary>
     /// Gets whether two methods of this class or of those that it extends have the same name and parameters here.

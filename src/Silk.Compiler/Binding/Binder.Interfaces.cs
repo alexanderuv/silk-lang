@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -533,7 +532,7 @@ internal sealed partial class Binder
     /// Finds the .NET method because of which <paramref name="found"/>, the member of <paramref name="type"/> that fits
     /// <paramref name="member"/>, one of an interface, does not implement it yet: its signature has a generic type or a type
     /// parameter, or the type needs a bridge that would have to name the generic class of the method. For an override in an
-    /// interface, the type needs one for each member that it is called through.
+    /// interface, the type needs one for each member that it is called through and that the .NET base class does not implement.
     /// </summary>
     /// <returns>The method or accessor, or <see langword="null"/> if there is none.</returns>
     private MetadataMethod? FindMethodThatNeedsGenericTypes(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol found)
@@ -546,8 +545,10 @@ internal sealed partial class Binder
             .Method;
 
         bool IsOutOfReach(FunctionSymbol called, MetadataMethod method)
-            => NeedsBridge(type, called, method) ? FindCalledByBridge(type, called, method) is null
-                : ((ClassSymbol)type).DotNetBaseClass!.HasOtherMethodLike(method);
+            => !(called is MetadataMethod dotNet && IsImplementedByDotNet(type, dotNet))
+                && (NeedsBridge(type, called, method)
+                    ? FindCalledByBridge(type, called, method) is null
+                    : ((ClassSymbol)type).DotNetBaseClass!.HasOtherMethodLike(method));
     }
 
     /// <summary>
@@ -613,8 +614,10 @@ internal sealed partial class Binder
                     .Where(member => !IsImplementedByDotNet(type, member))
                     .SelectMany(member => FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation) : [])
                     .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
-                    .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
-                        ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'."))),
+                    // There is none only for an accessor that the .NET base class implements itself.
+                    .Select(pair => (pair.Member, Called: FindCalledByBridge(type, pair.Member, pair.Implementation)))
+                    .Where(static pair => pair.Called is not null)
+                    .Select(static pair => (pair.Member, pair.Called!)),
             ];
         }
     }
