@@ -183,7 +183,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that <paramref name="declaration"/> gives its properties and methods, also those
-    /// that have been reported. Which name of one that the parser abandoned is its type, <paramref name="isType"/> says.
+    /// that have been reported. <paramref name="isType"/> tells which name of an
+    /// abandoned member is its type.
     /// </summary>
     private static IEnumerable<string> NamesOfMembers(ClassOrStructDeclaration declaration, Func<string, bool> isType)
         => (declaration.PrimaryConstructor?.Parameters ?? [])

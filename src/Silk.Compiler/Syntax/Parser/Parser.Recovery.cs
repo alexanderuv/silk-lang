@@ -137,6 +137,10 @@ internal sealed partial class Parser
             var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
             var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
             _position += OffsetPastModifiers() + 1;
+
+            // Any other keyword before the name, as in 'var let let X', belongs to the same error.
+            while (!IsAtStartOfLine() && (IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)))
+                Advance();
             SkipAbandoned(start, scope);
             return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
         }
@@ -617,12 +621,14 @@ internal sealed partial class Parser
     /// Whether the current token, which could start a declaration, belongs to the one that the last error
     /// was reported in: it is the token of that error, or follows it after nothing but modifiers, on the line
     /// of the code before the error. It is then a keyword used as a name, as in <c>func init() { }</c>,
-    /// unless it has a name after it (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
+    /// unless it has a name after it, or other keywords and then a name (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
     /// later line are not part of the declaration there.
     /// </summary>
     private bool IsInBrokenDeclaration()
     {
         var keyword = OffsetPastModifiers();
+        while (!IsIdentifier(Peek(keyword + 1).Kind) && OffsetPastModifiers(keyword + 1) is var next && IsDeclarationKeyword(Peek(next).Kind))
+            keyword = next;
         if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
             return false;
 

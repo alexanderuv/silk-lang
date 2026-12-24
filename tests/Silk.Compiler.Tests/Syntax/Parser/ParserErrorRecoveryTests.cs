@@ -1435,7 +1435,7 @@ public sealed class ParserErrorRecoveryTests
 
             var nodes = nodesOf(unit);
             Assert.IsType<FunctionDeclaration>(nodes[^1]);
-            return nodes[..^1].Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.NameAfterType?.Value);
+            return nodes[..^1].Select(static node => (Assert.IsType<ErrorNode>(node).Declaration is { } declaration ? declaration.NameAfterType ?? declaration.Name : null)?.Value);
         }
     }
 

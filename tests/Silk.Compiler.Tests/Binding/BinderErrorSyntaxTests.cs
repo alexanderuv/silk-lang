@@ -190,6 +190,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Int?[]? X = [1]")]
     [InlineData("let List<Int> X = [1]")]
     [InlineData("let Unknown<String, (Int) -> List<Int?>>[] X = 5")]
+    [InlineData("let Unknown<Int?.() -> Int> X = 5")]
     [InlineData("let System.Text.StringBuilder X = 5")]
     [InlineData("let Unknown X = 5")]
     [InlineData("var let Int X = 5")]
@@ -224,7 +225,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private func Int F() { return 1 }")]
     [InlineData("public Int F() {\nlet x = 1\nreturn x\n}")]
     [InlineData("internal List<Int> F(Int a) { return [a] }")]
+    [InlineData("public infix Int F(A b) { return 1 }")]
     [InlineData("func F Int() { return 1 }")]
+    [InlineData("func Int F { return 1 }")]
+    [InlineData("func F<T> Int { return 1 }")]
     public void UseOfAFunctionWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
     {
         foreach (var keyword in new[] { "class", "struct" })
@@ -276,6 +280,43 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
+    [InlineData("private System.Random X = 5")]
+    [InlineData("let System.Random X = 5")]
+    [InlineData("func System.Random X() { }")]
+    [InlineData("public size[] X = 5")]
+    [InlineData("let size? X = 5")]
+    [InlineData("let size<Int> X = 5")]
+    public void NameThatCanOnlyBeTheTypeOfADeclaration_IsNotDeclared(string declaration)
+    {
+        const string Uses = "let a: String = System.Math.Max(1, 2)\nlet b: String = size";
+        foreach (var source in new[]
+        {
+            $"let size: Int = 5\n{declaration}\nfunc Main() {{\n{Uses}\n}}",
+            $"class A {{\nlet size: Int = 5\n{declaration}\nfunc F() {{\n{Uses}\n}}\n}}\nfunc Main() {{ }}",
+        })
+        {
+            Assert.Equal(
+                [DiagnosticDescriptors.Binder.TypeMismatch, DiagnosticDescriptors.Binder.TypeMismatch],
+                AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor));
+        }
+    }
+
+    [Theory]
+    [InlineData("public String F(String a) { return a }")]
+    [InlineData("public String F<T>(T a) { return a }")]
+    [InlineData("func String F(a: String) { return a }")]
+    public void CallOfAFunctionNamedLikeOneWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
+        => AssertOnlySyntaxErrors($"func F(a: Int): Int = a\n{declaration}\nfunc Main() {{ Print(F(\"a\")) }}");
+
+    [Theory]
+    [InlineData("let Int by = 5", "by")]
+    [InlineData("public Int by", "by")]
+    [InlineData("func Int by() { return 1 }", "by()")]
+    [InlineData("internal Int by() { return 1 }", "by()")]
+    public void DeclarationNamedByAfterItsType_DeclaresItsName(string declaration, string use)
+        => AssertOnlySyntaxErrors($"class A {{\n{declaration}\n}}\n{declaration}\nfunc Main() {{\nPrint(A().{use})\nPrint({use})\n}}");
+
+    [Theory]
     [InlineData("let Config Config = Config(1)")]
     [InlineData("let Config by lazy { Config(1) }")]
     [InlineData("let Config Int = 1")]
@@ -308,6 +349,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private var let Calls: Int = 0")]
     [InlineData("var private let Calls: Int = 0")]
     [InlineData("var let Int Calls = 0")]
+    [InlineData("var let let Calls: Int = 0")]
+    [InlineData("let var let Calls: Int = 0")]
+    [InlineData("var var private let Calls: Int = 0")]
     public void AssignmentToADeclarationWithBothLetAndVar_AddsNoDiagnostic(string declaration)
     {
         AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{\nCalls += 1\nCalls = 2\n}}");
