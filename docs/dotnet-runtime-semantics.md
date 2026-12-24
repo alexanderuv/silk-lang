@@ -448,6 +448,7 @@ Silk represents default arguments the way Kotlin does on the JVM. The defaults l
 - The stub of an instance method is an instance method. In a struct it has `[IsReadOnly]` exactly when `F` has.
 - **Constructors.** A constructor with defaults gets a static method `init$default` instead of a stub, right after it, with the constructor's accessibility and `[CompilerGenerated]`. It takes the constructor's parameters, those with defaults by reference, and the masks, and returns nothing. It works through the parameters in order and stores the default of each omitted one into its reference. A caller that omits an argument keeps the arguments in locals, calls `init$default`, and passes the locals to the constructor. The local of an omitted argument needs no value, since `init$default` always stores one. Creation, and `self(...)` and `super(...)` in the header of a constructor, all work this way, because none of it needs an object. The parameterless constructor that .NET gets when every parameter has a default (spec rule 10.5.3) follows `init$default` and is marked `[CompilerGenerated]`. It calls `init$default` with every bit set, and then the primary constructor.
 - **Methods that can be overridden.** An `open` or `abstract` method and an interface method with defaults get a static method `F$default` instead of a stub, beside the declaration that has the defaults, with its accessibility and `[CompilerGenerated]`. It takes the object as its first parameter, typed as the declaring class or interface, then the parameters of `F`, those with defaults by reference, and then the masks. It stores each omitted parameter's default into its reference and does not call `F`. A caller that omits an argument evaluates the receiver and the arguments once into locals, calls `F$default`, and then calls `F` with the locals: with `callvirt` or `constrained.` for an ordinary call, and with `call` for a `super` call. For a struct, the receiver passed to `F$default` is a boxed copy, while `F` runs on the struct itself.
+- **Private interfaces.** A class can list an interface that is less visible than itself, and code that does not see the interface still calls the class's methods with omitted arguments. So a nested `private` interface that declares default values is `nested assembly`, not `nested private`.
 - **Overrides** have no `F$default` of their own. A caller uses the one of the declaration that has the defaults. The parameters of an override repeat the `[opt]` flags and constants of the overridden method, so that C# sees the same optional parameters on both. When the overridden method comes from .NET, its constants are the defaults, and the caller passes them itself.
 - The `$default` method of a generic function has the type parameters and bounds of that function. The `$default` method of a member of a generic type belongs to that type, so a call names it on the constructed type.
 
@@ -557,7 +558,7 @@ The compiler reads types only from the target framework's reference assemblies a
 | Interface member with a body | `newslot virtual`; not virtual when `private` |
 | `override` of a base-class member | `virtual`, and `final` when marked so |
 | `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |
-| `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; `abstract` instead of `final` without a body |
+| `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; also `abstract` without a body |
 
 A setter that an override adds overrides nothing, so it has the flags of an `open` one. It is not virtual when the property is `final` or the setter `private`, because no subclass can override it then.
 
@@ -566,6 +567,15 @@ A virtual method that is `internal` and not `final` is also `strict`, as in C#, 
 **Listing an interface again.** A class that declares a member that implements an interface member lists that interface in its own `InterfaceImpl` rows, even when a base class already does. Otherwise the CLR keeps the base class's implementation or the default, and the new member is never called through the interface.
 
 **Bridges.** The CLR needs a virtual method with exactly the interface member's signature. When the implementation is an inherited method that is not virtual, or has a more specific return type, the class gets a `private virtual final` method named `<Interface>.<Member>`, marked `[CompilerGenerated]`, with that signature and a `MethodImpl`. It calls the real member.
+
+**Overrides in an interface.** They have no slot of their own, because the CLR finds the most specific implementation of the slot that they override. `override func F()` in `Left` is emitted as:
+
+- `F$super`, a `public` instance method that is not virtual and has the body. `super<Left>.F()` calls it with `call`, and nothing else does. Without a body there is none.
+- a `private virtual final` method `<Interface>.F`, marked `[CompilerGenerated]`, for each member that it overrides and that overrides nothing itself, with the signature of that member and a `MethodImpl` for it. It calls `F$super`, or is `abstract` without a body.
+
+C# code sees only the overridden member, so none of these repeats its optional parameters (10.10).
+
+An accessor is emitted the same way, and the property has no row in `Left`. A call of `F` on a `Left` calls the overridden member with `callvirt`, followed by `castclass` when the override has a more specific return type. A setter that the override adds overrides nothing, so it has a slot of its own.
 
 **More specific return types.** An override of a base-class method, or of a getter, with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
 

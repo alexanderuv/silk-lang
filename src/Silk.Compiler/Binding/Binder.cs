@@ -143,6 +143,7 @@ internal sealed partial class Binder
             DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
+        CheckInheritedDefaults();
         InferOverriddenTypes();
         foreach (var type in _typesInOrder.OfType<ClassSymbol>())
             CheckAbstractMembers(type);
@@ -1575,7 +1576,7 @@ internal sealed partial class Binder
                     hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
-                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
+                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best, candidates.IsSuper);
 
             return null;
         }

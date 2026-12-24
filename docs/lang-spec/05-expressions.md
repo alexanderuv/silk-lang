@@ -131,7 +131,7 @@ super<Interface>.Method() // The default of a listed interface
 
 > **Rule 5.5.9:** `super.F()` calls the implementation of `F` that the type inherits, without dispatching to an override.
 >
-> - It looks in the base classes first, the nearest one first, and then at the defaults of the listed interfaces. When several of these fit, it is an error that asks for `super<T>`.
+> - It looks in the base classes first, the nearest one first, and then at the defaults of all interfaces that the type has, without those that another one overrides. When several of these fit, it is an error that asks for `super<T>`.
 > - `super<T>` names the base class or an interface that the type itself lists.
 > - Properties are read and assigned the same way. Omitted arguments take their default values.
 > - Calling an abstract member this way is an error.

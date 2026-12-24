@@ -63,7 +63,7 @@ internal sealed partial class Binder
         var mayBeStored = !isAbstract && !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
         // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
-        var mayBeLet = isAbstract || isInInterface || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
         var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);

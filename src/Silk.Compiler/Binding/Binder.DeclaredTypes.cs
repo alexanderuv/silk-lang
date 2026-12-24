@@ -1012,7 +1012,7 @@ internal sealed partial class Binder
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
-            if (!type.IsSuper && !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span))
+            if (type.IsSuper ? ReportAmbiguousSuperProperty(type, property, span) : !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span))
                 return null;
 
             var usable = type.IsSuper ? property : WithVisibleSetter(property, scope);
@@ -1020,7 +1020,7 @@ internal sealed partial class Binder
             return usable;
         }
 
-        var declared = (DeclaredTypeSymbol)type.Type;
+        var declared = InheritingTypeOf(type) ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
         if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;

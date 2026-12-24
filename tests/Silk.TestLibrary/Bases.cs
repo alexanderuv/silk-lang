@@ -73,6 +73,12 @@ public class Truck(string name) : Vehicle(name, 5)
 
     /// <summary>Describes a text.</summary>
     public string Describe(string text) => $"text {text}";
+
+    /// <summary>Takes a number that has no default.</summary>
+    public string Haul(int load) => $"haul {load}";
+
+    /// <summary>Takes a number that may be left out.</summary>
+    public string Tow(int load = 2) => $"tow {load}";
 }
 
 /// <summary>An abstract class without abstract members.</summary>

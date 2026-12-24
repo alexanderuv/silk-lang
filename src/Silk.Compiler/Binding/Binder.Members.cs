@@ -159,7 +159,6 @@ internal sealed partial class Binder
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
-        type = WithMemberOfSuper(type, syntax.Name, context);
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
         if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
@@ -315,13 +314,9 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
-        var baseType = type.Type;
-        type = WithMemberOfSuper(type, callee.Name, context);
-        var isOfListedInterface = type.Type != baseType;
-
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = (type.IsPlainSuper ? context.EnclosingType : type.Type) is DeclaredTypeSymbol inheriting and not StructSymbol
+        var mayMissInherited = InheritingTypeOf(type) is { } inheriting and not StructSymbol
             && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
@@ -339,13 +334,11 @@ internal sealed partial class Binder
         if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
             return new BoundErrorExpression(syntax);
 
-        var methods = isOfListedInterface
-            ? [MethodsOfListedInterfaces(callee.Name, context)]
-            : MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
+        var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context, typeOrValue);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited, IsSuper = type.IsSuper }, receiver, context, typeOrValue);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
@@ -532,15 +525,14 @@ internal sealed partial class Binder
         NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
         // The class may also inherit it from another type that its header lists, which has been reported.
-        if (type.IsPlainSuper
-            && context.EnclosingType is { } user
+        if (type.PlainSuperOf is { } user
             && MayInheritUnknownMember(user, memberName, isStatic)
             && !HasVisibleMember(type, memberName, context.Scope))
         {
             return null;
         }
 
-        if (type.Type is DeclaredTypeSymbol && owner.Type is DeclaredTypeSymbol declaringType)
+        if (owner.Type is DeclaredTypeSymbol declaringType)
         {
             if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
                 return FindProperty(type, declaringType, memberName, name, isStatic, context.Scope);
@@ -581,7 +573,7 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else
+        else if (type.PlainSuperOf is not { } inheriting || !ReportHiddenMember(inheriting, memberName, name, isStatic, context.Scope))
             ReportUnknownMember(type, memberName, name);
         return null;
     }

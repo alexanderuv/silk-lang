@@ -148,8 +148,8 @@ public sealed class BinderSuperTests
             "SILK2144 5:31: 'F' cannot be used until property 'Late' is assigned");
 
     /// <summary>
-    /// <c>super</c> also reaches the interfaces that the class lists, after its base class. None of their members has an
-    /// implementation yet, and the base class supplies those of <c>Any</c>.
+    /// <c>super</c> also reaches the interfaces that the class has, after its base class. None of their members here has an
+    /// implementation, and the base class supplies those of <c>Any</c>.
     /// </summary>
     [Theory]
     [InlineData("super.F()", "SILK2234 4:18: Cannot call 'I.F' with 'super' because it is abstract")]
@@ -169,11 +169,10 @@ public sealed class BinderSuperTests
             errors);
 
     /// <summary>
-    /// No part of an interface can have code yet, which is reported where the code is, and not again at its <c>super</c> or
-    /// where a class uses the member on <c>super</c>.
+    /// <c>super</c> in an interface comes later. A class reaches the defaults of its interfaces.
     /// </summary>
     [Fact]
-    public void SuperOfMembersWithABody_IsNotReportedAgain()
+    public void SuperInAnInterface_IsNotSupportedYet()
         => AssertErrors(
             """
             interface I { func F(): Int = 1 }
@@ -181,8 +180,8 @@ public sealed class BinderSuperTests
             class C : I { func G(): Int = super.F() + super<I>.F() }
             func Main() { }
             """,
-            "SILK2015 1:20: An interface member with a body is not yet supported by the compiler",
-            "SILK2015 2:24: An interface member with a body is not yet supported by the compiler",
+            "SILK2015 2:30: 'super' in an interface is not yet supported by the compiler",
+            "SILK2015 2:41: 'super' in an interface is not yet supported by the compiler",
             "SILK2224 2:70: An interface cannot have a property initializer");
 
     /// <summary>

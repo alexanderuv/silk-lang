@@ -124,13 +124,6 @@ internal sealed class ClassSymbol(
             .Distinct();
 
     /// <summary>
-    /// Gets the interface members that .NET would not match with the member of the class that implements them, each with
-    /// that one (runtime semantics 10.13). The class gets a generated method for each. The binder sets them once the
-    /// type of every member is known.
-    /// </summary>
-    public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> Bridges { get; set; } = [];
-
-    /// <summary>
     /// Gets whether this class is <paramref name="other"/> or extends it, directly or through other classes.
     /// </summary>
     public bool IsOrExtends(ClassSymbol other)

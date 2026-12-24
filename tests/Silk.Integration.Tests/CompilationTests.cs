@@ -189,6 +189,17 @@ public sealed class CompilationTests
         },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         {
+            "interface-defaults.silk",
+            """
+            false true 0
+            7 Ann (70%) Ann (70%)...|. Ann (70%).|.
+            true false
+            leftright leftright leftright<both>!
+            base
+
+            """
+        },
+        {
             "interfaces.silk",
             """
             circle: 3, doubled 12
@@ -986,6 +997,26 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/interface-defaults.silk",
+            [
+                $"{Binder.PrivateInterfaceMemberWithoutBody.Id} 5:18: A 'private' interface member must have a body",
+                $"{Binder.DefaultPropertyWithoutBody.Id} 6:9: Default property 'P' needs a body for every accessor",
+                $"{Binder.SeveralDefaults.Id} 15:21: 'Inherits' inherits 'F' from both 'A' and 'B'; override it to choose one",
+                $"{Binder.SeveralDefaults.Id} 15:21: 'Inherits' inherits 'G' from both 'A' and 'B'; override it to choose one",
+                $"{Binder.SeveralDefaults.Id} 16:24: 'Extends' inherits 'F' from both 'B' and 'A'; override it to choose one",
+                $"{Binder.SeveralDefaults.Id} 16:24: 'Extends' inherits 'G' from both 'B' and 'A'; override it to choose one",
+                $"{Binder.AmbiguousSuperMember.Id} 18:39: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'",
+                $"{Binder.SeveralDefaultValues.Id} 19:19: 'G' takes default values from both 'A.G' and 'B.G'; only one of them may declare defaults",
+                $"{Binder.InaccessibleMember.Id} 19:36: 'Hidden' is private and cannot be used here",
+                $"{Binder.HidesInheritedMember.Id} 23:32: 'F' would hide the inherited method 'Abstract.F'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 24:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.MissingOverride.Id} 25:31: 'F' must be marked 'override' because it overrides 'A.F'",
+                $"{Binder.UnsupportedConstruct.Id} 26:43: 'super' in an interface is not yet supported by the compiler",
+                $"{Binder.TypeMismatch.Id} 29:28: Cannot convert type 'Overrides' to 'Extends'",
+                $"{Binder.InaccessibleMember.Id} 31:13: 'Hidden' is private and cannot be used here",
+            ]
+        },
+        {
             "errors/interfaces.silk",
             [
                 $"{Binder.ListsOnlyInterfaces.Id} 8:27: 'Size' can list only interfaces, and 'Base' is not an interface",
@@ -1004,7 +1035,7 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 23:5: 'open' does not apply to an interface member",
                 $"{Binder.ProtectedOutsideClass.Id} 24:5: 'protected' applies only to members of a class",
                 $"{Binder.MutatingOutsideStruct.Id} 25:5: 'mutating' applies only to struct members",
-                $"{Binder.UnsupportedConstruct.Id} 26:10: An interface member with a body is not yet supported by the compiler",
+                $"{Binder.PrivateInterfaceMemberWithoutBody.Id} 26:18: A 'private' interface member must have a body",
                 $"{Binder.ModifierDoesNotApply.Id} 28:1: 'final' does not apply to an interface",
                 $"{Binder.MembersNotImplemented.Id} 30:7: 'Empty' does not implement 'Shape.Area(): Double', 'Shape.Name: String' and 'Shape.Scale: Int'",
                 $"{Binder.MissingOverrideOfInterfaceMember.Id} 31:30: 'Name' must be marked 'override' because it implements 'Named.Name'",

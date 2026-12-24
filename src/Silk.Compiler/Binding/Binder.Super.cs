@@ -53,10 +53,9 @@ internal sealed partial class Binder
 
         if (type is not ClassSymbol @class)
         {
-            // It reaches only the defaults of interfaces. One that the struct lists has been reported, and so has every
-            // part of an interface that has code.
-            if (type is not InterfaceSymbol && !type.HasUnknownSupertypes)
-                ReportUnsupported(syntax.Span, $"'super' in a {type.KindName}");
+            // It reaches only the defaults of interfaces. One that a struct lists has been reported.
+            if (type is InterfaceSymbol || !type.HasUnknownSupertypes)
+                ReportUnsupported(syntax.Span, $"'super' in {DescribeKind(type)}");
             return error;
         }
 
@@ -116,45 +115,30 @@ internal sealed partial class Binder
     /// </summary>
     private NamedType TypeOfMembers(ValueMeaning receiver)
         => receiver.Value is BoundSelfExpression { SuperType: { } baseType }
-            ? NamedTypeOf(baseType) with { IsSuper = true, IsPlainSuper = receiver.Value.Syntax is SuperExpression { BaseType: null } }
+            ? NamedTypeOf(baseType) with { IsSuper = true, PlainSuperOf = receiver.Value.Syntax is SuperExpression { BaseType: null } ? receiver.Value.Type as DeclaredTypeSymbol : null }
             : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden };
 
     /// <summary>
-    /// Gets the type whose member <paramref name="name"/> is used, if <paramref name="type"/> is the base class that a
-    /// <c>super</c> without a type means (see <see cref="NamedType.IsPlainSuper"/>): an interface that the class lists if it
-    /// has the member and the base class has none (rule 5.5.9). One where the name is a property comes first, because a call
-    /// considers the methods of all of them (see <see cref="MethodsOfListedInterfaces"/>). Any other type is returned as it is.
+    /// Gets the type of the program whose interfaces the members of <paramref name="type"/> come from: the type itself, or
+    /// for a <c>super</c> without a type the one that the code is in. What that inherits from an interface comes after the
+    /// members of all its base classes (rule 5.5.9).
     /// </summary>
-    private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
-    {
-        if (!type.IsPlainSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
-            return type;
-
-        var listed = user.Interfaces.Select(NamedTypeOf)
-            .Where(listed => HasVisibleMember(listed, name, context.Scope))
-            .OrderBy(listed => HasMethod(FindOwner(listed, name, context.Scope), name, context.Scope))
-            .FirstOrDefault();
-        return listed is null ? type : listed with { IsSuper = true, IsPlainSuper = true };
-    }
+    private static DeclaredTypeSymbol? InheritingTypeOf(NamedType type) => type.PlainSuperOf ?? type.Type as DeclaredTypeSymbol;
 
     /// <summary>
-    /// Gets the methods <paramref name="name"/> of the interfaces that the type around <paramref name="context"/> lists, which
-    /// a call on <c>super</c> can mean if the base class has none. Of several with the same parameters it is the first,
-    /// because none of them has an implementation yet, so the call is an error whichever is meant.
+    /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
+    /// <paramref name="defaults"/>.
     /// </summary>
-    private ImmutableArray<FunctionSymbol> MethodsOfListedInterfaces(string name, BindingContext context)
+    private void ReportAmbiguousSuper(string name, IReadOnlyList<ValueSymbol> defaults, TextSpan span)
     {
-        List<FunctionSymbol> found = [];
-        foreach (var listed in context.EnclosingType!.Interfaces)
-        {
-            foreach (var method in MethodsOf(NamedTypeOf(listed), name, isStatic: false, context.Scope).SelectMany(static level => level))
-            {
-                if (!found.Exists(other => HaveSameSignature(other, method)))
-                    found.Add(method);
-            }
-        }
-
-        return [.. found];
+        var names = new TypeNames(defaults.Select(OwnerOf));
+        string[] members = [.. defaults.Select(member => $"'{names.Of(OwnerOf(member))}.{name}'")];
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.AmbiguousSuperMember,
+            span,
+            [.. defaults.SelectMany(member => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), name))],
+            name,
+            $"{string.Join(", ", members[..^1])} or {members[^1]}");
     }
 
     /// <summary>

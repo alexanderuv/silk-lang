@@ -1036,7 +1036,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 return;
             }
 
-            if (call is { Function: MethodSymbol { FirstDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
+            if (call is { Function: MethodSymbol { DefaultsDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
                 // the 'this' of the method, not a copy of it.
@@ -1051,7 +1051,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 }
 
                 EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadReceiver);
-                EmitCallOnObject(call, _context.Functions[call.Function]);
+                EmitCallOnObject(call, _context.Functions[FindCalled(call)]);
+                EmitCastOfResult(call);
                 return;
             }
 
@@ -1067,7 +1068,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         var method = call.Function is MetadataMethod metadataMethod
             ? _context.References.GetMethodReference(metadataMethod)
-            : _context.Functions.TryGetValue(call.Function, out var target)
+            : _context.Functions.TryGetValue(FindCalled(call), out var target)
                 ? target
                 : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
@@ -1097,10 +1098,35 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             // Also for a method that is not virtual, so that a call on null throws at the call.
             case ReceiverPassing.Reference or ReceiverPassing.Boxed:
                 EmitCallOnObject(call, method);
+                EmitCastOfResult(call);
                 break;
             default:
                 throw new UnreachableException($"Unexpected receiver passing '{call.ReceiverPassing}'.");
         }
+    }
+
+    /// <summary>
+    /// Gets the function that <paramref name="call"/> names: its own, or for an override in an interface one that it
+    /// overrides, if possible with the same return type, unless the call is one on <c>super</c>.
+    /// </summary>
+    private static FunctionSymbol FindCalled(BoundCallExpression call)
+    {
+        var function = call.Function;
+        return call.IsSuperCall ? function
+            : function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
+    }
+
+    /// <summary>
+    /// Casts the result of <paramref name="call"/> if it names a function with a less specific return type (see
+    /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type.
+    /// </summary>
+    private void EmitCastOfResult(BoundCallExpression call)
+    {
+        if (FindCalled(call).ReturnType == call.Function.ReturnType)
+            return;
+
+        _il.OpCode(ILOpCode.Castclass);
+        _il.Token(_context.References.GetType(call.Function.ReturnType));
     }
 
     /// <summary>

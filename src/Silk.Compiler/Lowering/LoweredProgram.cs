@@ -36,7 +36,7 @@ internal sealed class LoweredProgram(
 
     /// <summary>
     /// Gets every function, with its body and parameter defaults lowered: those that the program
-    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its structs and classes.
+    /// declares, in source order, and then the <see cref="GeneratedMethods"/> of its types.
     /// </summary>
     public IReadOnlyList<BoundFunction> Functions { get; } = functions;
 

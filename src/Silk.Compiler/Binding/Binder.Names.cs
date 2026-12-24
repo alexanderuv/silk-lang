@@ -117,6 +117,7 @@ internal sealed partial class Binder
     {
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
+        var isDotNet = false;
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
@@ -131,6 +132,9 @@ internal sealed partial class Binder
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
                         overrides.Add(overridden, named);
+                    // One of an interface is at the level of those that it extends.
+                    else if (IsOverrideInInterface(method))
+                        continue;
                     else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic ?? false, scope))
                         level.Add(named);
                 }
@@ -149,11 +153,12 @@ internal sealed partial class Binder
                     .Concat(owner.ProtectedMethods.Where(method => IsNamed(method, name) && IsInSubclass(owner, type, isStatic ?? method.IsStatic, scope))))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
+            isDotNet = true;
         }
 
-        // The last level of a .NET base class is that of `Any`.
-        if (type.Type is DeclaredTypeSymbol implementing)
-            levels.Insert(implementing is ClassSymbol { DotNetBaseClass: not null } ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(implementing, name, type.IsSuper));
+        // The last level of a .NET class is that of `Any`.
+        if (InheritingTypeOf(type) is { } inheriting)
+            levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(inheriting, name, type.IsSuper, scope));
         levels.Add(ofAny);
         return levels;
 
@@ -191,8 +196,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, Scope scope)
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, scope))
-            || type.Type is DeclaredTypeSymbol declared
-                && (FindInterfaceWith(declared, name, scope) is not null || declared.FindMethods(name).Any(method => IsVisible(method, scope)));
+            || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, scope) is not null
+            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, scope));
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -895,9 +900,14 @@ internal sealed partial class Binder
 
         /// <summary>
         /// Gets whether <see cref="IsSuper"/> is for a <c>super</c> without a type in angle brackets, whose member can also
-        /// be one of another type that the class lists (rule 5.5.9).
+        /// be one of an interface that the class has (rule 5.5.9).
         /// </summary>
-        public bool IsPlainSuper { get; init; }
+        public bool IsPlainSuper => PlainSuperOf is not null;
+
+        /// <summary>
+        /// Gets the class that the code of such a <c>super</c> is in, or <see langword="null"/> if the type is that of anything else.
+        /// </summary>
+        public DeclaredTypeSymbol? PlainSuperOf { get; init; }
 
         /// <summary>
         /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or

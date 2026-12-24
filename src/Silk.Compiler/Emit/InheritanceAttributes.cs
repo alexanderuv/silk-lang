@@ -9,15 +9,36 @@ namespace Silk.Compiler.Emit;
 internal static class InheritanceAttributes
 {
     /// <summary>
+    /// The suffix of the name of an override in an interface. A program calls it only on <c>super</c>. Any other call names
+    /// what it overrides.
+    /// </summary>
+    public const string OverrideInInterfaceSuffix = "$super";
+
+    /// <summary>
+    /// Defines the method that has the body of <paramref name="function"/>, an override in an interface (see
+    /// <see cref="FunctionSymbol.CalledThrough"/>). The methods with a <c>MethodImpl</c> that call it are generated apart.
+    /// </summary>
+    /// <returns>The method, or <see langword="null"/> for an abstract one, which has no body.</returns>
+    public static EmittedMethod? DefineOverrideInInterface(FunctionSymbol function)
+        => function is MethodSymbol { IsAbstract: true } or AccessorSymbol { Property.IsAbstract: true }
+            ? null
+            : new EmittedMethod(
+                function.Name + OverrideInInterfaceSuffix,
+                MethodAttributes.Public | MethodAttributes.HideBySig,
+                EmittedParameter.Of(function),
+                function.ReturnType);
+
+    /// <summary>
     /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members
-    /// when its class cannot be extended, or a generated one that implements a member explicitly.
+    /// when its class cannot be extended, or a generated one that implements a member explicitly. In an interface, such a
+    /// one only gives the member another body, or none, and has no slot of its own.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)
     {
         if (!method.IsVirtual)
             return default;
         if (method.ExplicitlyImplemented is not null)
-            return Create(method, isOverride: false, isAbstract: false, isFinal: true);
+            return Create(method, isOverride: method.DeclaringType is InterfaceSymbol, method.IsAbstract, isFinal: true);
 
         var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
         return Create(method, method.IsOverride && !onlyImplements, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));

@@ -23,7 +23,9 @@ internal static class VisibilityAttributes
     };
 
     /// <summary>
-    /// Gets the visibility of <paramref name="type"/>, which is that of a nested type if it is declared in a class.
+    /// Gets the visibility of <paramref name="type"/>, which is that of a nested type if it is declared in a class. Code that
+    /// cannot use a <c>private</c> interface still calls the public methods that implement its own, and with that the ones
+    /// that give their default values (runtime semantics 10.10), so an interface with such values is visible in the assembly.
     /// </summary>
     public static TypeAttributes Of(DeclaredTypeSymbol type) => type switch
     {
@@ -31,6 +33,7 @@ internal static class VisibilityAttributes
         { Visibility: Visibility.Public } => TypeAttributes.NestedPublic,
         { Visibility: Visibility.Internal } => TypeAttributes.NestedAssembly,
         { Visibility: Visibility.Protected } => TypeAttributes.NestedFamily,
+        InterfaceSymbol { Visibility: Visibility.Private } when type.Methods.Any(static method => method.HasDefaults) => TypeAttributes.NestedAssembly,
         { Visibility: Visibility.Private } => TypeAttributes.NestedPrivate,
         _ => throw new UnreachableException($"Unexpected visibility '{type.Visibility}'."),
     };

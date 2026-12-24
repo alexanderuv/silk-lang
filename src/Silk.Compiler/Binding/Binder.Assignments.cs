@@ -171,7 +171,7 @@ internal sealed partial class Binder
 
         if (self.Type is not StructSymbol type)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelfInClass, syntax.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToSelf, syntax.Span, DescribeKind((DeclaredTypeSymbol)self.Type));
             return null;
         }
 

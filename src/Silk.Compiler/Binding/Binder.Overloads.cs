@@ -123,7 +123,7 @@ internal sealed partial class Binder
         {
             var own = FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny);
             // An override is at the level that first declared the method (rule 4.17.6).
-            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => method is not MethodSymbol { Overridden: not null })));
+            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => method is not MethodSymbol { Overridden: not null } && !IsOverrideInInterface(method))));
 
             // The first level is that of the type itself, and the last that of `Any`, whose methods are those
             // that the scope has, unless a .NET class has them already.
@@ -415,6 +415,10 @@ internal sealed partial class Binder
             if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
                 best = withoutDefaults;
 
+            // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
+            if (best.Count > 1 && !best[0].FillsFromADefault && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
+                return new(one, [one]);
+
             return best.Count == 1
                 ? new(best[0].Function, [best[0].Function])
                 : new(null, [.. best.Select(static fit => fit.Function)]);
@@ -663,14 +667,20 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<FunctionSymbol> best)
+    /// <param name="isSuper">Whether the call is one on <c>super</c>.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<FunctionSymbol> best, bool isSuper)
     {
         // Overloads share a name, but .NET ones that are inherited have different types.
         var displayName = candidates[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
         else if (best.All(method => method is MethodSymbol { DeclaringType: InterfaceSymbol } && HaveSameSignature(method, best[0])))
-            ReportAmbiguousMember(best[0], best[1], name);
+        {
+            if (isSuper)
+                ReportAmbiguousSuper(best[0].Name, best, name);
+            else
+                ReportAmbiguousMember(best[0], best[1], name);
+        }
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);
     }
@@ -795,6 +805,9 @@ internal sealed partial class Binder
         /// candidate fits is then not reported either.
         /// </summary>
         public bool MayMissConstructors { get; init; }
+
+        /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
+        public bool IsSuper { get; init; }
     }
 
     /// <summary>

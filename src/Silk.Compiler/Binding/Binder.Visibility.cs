@@ -23,6 +23,9 @@ internal sealed partial class Binder
     /// <param name="scope">The scope of the code.</param>
     private static bool IsVisible(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
     {
+        // A class can list an interface that is less visible than itself, whose members are no more visible (rule 4.5.1).
+        if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
+            return false;
         if (declaringType is null || visibility is Visibility.Public or Visibility.Internal)
             return true;
 
@@ -45,6 +48,21 @@ internal sealed partial class Binder
         => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, scope);
 
     /// <summary>
+    /// Finds the closest of <paramref name="type"/> and the types that it is nested in that the code in
+    /// <paramref name="scope"/> cannot use, or returns <see langword="null"/> if it can use all of them.
+    /// </summary>
+    private static DeclaredTypeSymbol? FindHiddenAround(DeclaredTypeSymbol type, Scope scope)
+    {
+        for (var around = type; around is not null; around = around.DeclaringType)
+        {
+            if (!IsVisible(around, scope))
+                return around;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
     /// in <paramref name="scope"/> can use, is that of a member, its own or an inherited one, that is not
     /// visible there (rule 4.5.7). It is used through the type itself if <paramref name="isStatic"/>.
@@ -56,7 +74,9 @@ internal sealed partial class Binder
         if (ReportProtectedMember(named, name, span, isStatic, scope))
             return true;
 
-        if (HierarchyOf(named).Select(declaring => FindHiddenVisibility(declaring, name, scope)).FirstOrDefault(static hidden => hidden is not null) is not { } visibility)
+        if (HierarchyOf(named).Concat(type.AllInterfaces.Select(NamedTypeOf))
+            .Select(declaring => FindHiddenVisibility(declaring, name, scope))
+            .FirstOrDefault(static hidden => hidden is not null) is not { } visibility)
             return false;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
@@ -66,12 +86,16 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the visibility, as Silk writes it, of the property, method or nested type <paramref name="name"/>
     /// that <paramref name="type"/> itself has and that the code in <paramref name="scope"/> cannot use, or
-    /// <see langword="null"/> if there is none. A .NET type also has those that it inherits.
+    /// <see langword="null"/> if there is none. That of a type that the code cannot use is the one of the type. A .NET type
+    /// also has those that it inherits.
     /// </summary>
     private string? FindHiddenVisibility(NamedType type, string name, Scope scope)
     {
         if (type.Type is not DeclaredTypeSymbol declared)
             return FindMember(type, name) is (_, { IsPublic: false } member) ? member.Visibility : null;
+
+        if (declared is InterfaceSymbol && FindHiddenAround(declared, scope) is { } hidden)
+            return declared.FindProperty(name) is not null || declared.FindMethods(name).Any() ? hidden.Visibility.Keyword : null;
 
         if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, scope))
             return nested.Visibility.Keyword;
