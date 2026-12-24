@@ -1227,6 +1227,48 @@ public sealed class BinderInterfaceTests
             "SILK2227 4:23: 'F' is ambiguous between 'A.I.F' and 'B.I.F'; convert the value to one of these interfaces first\n1:30: 'A.I.F' is declared here\n2:30: 'B.I.F' is declared here");
 
     /// <summary>
+    /// Overloads that would be ambiguous between unrelated interfaces are not where one interface extends the other, and are
+    /// again where the second is also there through an interface that is not extended (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("C : L")]
+    [InlineData("C : I, L")]
+    [InlineData("C : Low")]
+    [InlineData("C : L, J", "SILK2056 6:20: The call to 'L.F' is ambiguous between 2 overloads\n2:24: Candidate: L.F(a: String, b: Any)\n4:20: Candidate: J.F(a: Any, b: String)")]
+    public void OverloadsOfAnExtendingInterface_AreNotAmbiguousWithTheOthers(string header, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface I { func F(a: Any, b: String) }
+            interface L : I { func F(a: String, b: Any) }
+            interface Low : L
+            interface J { func F(a: Any, b: String) }
+            abstract class {{header}}
+            func Use(c: C) { c.F("", "") }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
+    /// A call that leaves out one of two methods with the same parameters has the return type of the other, though a type
+    /// that inherits both has the more specific one otherwise (rules 4.9.1 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("L, B")]
+    [InlineData("B, L")]
+    public void MethodOfAnExtendedInterface_DoesNotStandForAnother(string interfaces)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int): Dog }
+            interface B { func F(x: Int): Animal }
+            interface L : A { func F(x: Long, y: Int = 0): String }
+            interface K : {{interfaces}}
+            open class Animal; class Dog : Animal()
+            func Use(k: K, x: Int) { let n: Bool = k.F(x) }
+            func Main() { }
+            """,
+            "SILK2009 6:40: Cannot convert type 'Animal' to 'Bool'");
+
+    /// <summary>
     /// Overloads of two interfaces are ambiguous as those of one type are.
     /// </summary>
     [Fact]

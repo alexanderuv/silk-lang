@@ -339,7 +339,8 @@ internal sealed partial class Binder
     /// arguments fill, by arity and argument names, and whose parameter types each
     /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
     /// (rule 4.19.3). Among that level's applicable candidates, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
+    /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and the call refers to the only one left, or is ambiguous between those
     /// left, whatever outer levels hold.
@@ -397,9 +398,26 @@ internal sealed partial class Binder
                 && AcceptsAll(fit with { Mapping = mapping }))
             : null;
 
+        // Without those of interfaces that others extend. Several methods of the program's interfaces with the same
+        // parameters are one candidate, which is found again among those that are left.
+        List<Fit> CandidatesAmong(List<Fit> applicable)
+        {
+            if (applicable.Count < 2)
+                return applicable;
+            if (candidates.Inheriting is not { } inheriting || !applicable.TrueForAll(fit => inheriting.HasFromInterface(fit.Function)))
+                return WithoutExtended(applicable, static fit => fit.Function);
+
+            return FitsOf(InterfaceMethodsOf(inheriting.Type, inheriting.Name, candidates.IsSuper, inheriting.Site, IsApplicable));
+
+            bool IsApplicable(FunctionSymbol method)
+                => applicable.Exists(fit => fit.Function == method || HaveSameSignature(fit.Function, method)) && FitsOf([method]).Exists(AcceptsAll);
+
+            List<Fit> FitsOf(ImmutableArray<FunctionSymbol> functions) => FittingByArityAndNames(functions, names, candidates.InheritedDefaults);
+        }
+
         // The applicable candidates of the innermost level that has any.
         var innermostApplicable = fittingByLevel
-            .Select(fits => fits.Where(fit => AcceptsAll(fit) && FittingHider(fit) is null).ToList())
+            .Select(fits => CandidatesAmong(fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null)))
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
@@ -826,6 +844,26 @@ internal sealed partial class Binder
         /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
         /// </summary>
         public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
+
+        /// <summary>
+        /// Gets the type of the program that the methods of a call are looked up in, or <see langword="null"/> if they are
+        /// not those of one.
+        /// </summary>
+        public InheritingLookup? Inheriting { get; init; }
+    }
+
+    /// <summary>
+    /// The lookup of a method in a type of the program, for the methods that the type inherits from its interfaces (see
+    /// <see cref="InterfaceMethodsOf"/>).
+    /// </summary>
+    private readonly record struct InheritingLookup(DeclaredTypeSymbol Type, string Name, UseSite Site)
+    {
+        /// <summary>
+        /// Gets whether <paramref name="function"/>, one of the methods, is at the level of those that the type inherits from
+        /// its interfaces. An interface has its own methods at another one, except its overrides.
+        /// </summary>
+        public bool HasFromInterface(FunctionSymbol function)
+            => function is MethodSymbol { DeclaringType: InterfaceSymbol declaring } && (declaring != Type || IsOverrideInInterface(function));
     }
 
     /// <summary>

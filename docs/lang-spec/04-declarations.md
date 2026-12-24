@@ -1008,7 +1008,7 @@ func Main() {
 > **Rule 4.17.6:** The members of a type are looked up in levels too: the methods the receiver's type declares, then those of its base class, and so on up to `Any`. A call takes the first level that has a candidate it fits, as in Rule 4.17.5, so a fitting method of a derived type is chosen over a better match in its base class.
 >
 > - An `override` counts at the level that first declared the member. A .NET member hidden by one with the same parameter types in a more derived type (`new` in C#) stays a candidate at its own level, but a call leaves it out where the member that hides it fits, as in C#. With `Move(dx: Int16, dy: Int = 59)` in a base class and `new Move(dx: Int16, dy: Int)` in a derived one, `Move(dx)` calls the base method and `Move(dx, 1)` the derived one. This holds also when the member that hides it is static and it is not, or the reverse, when the program cannot use the member that hides it (Rule 10.4.3), and between interfaces that a third extends. Where only members that it hides accept the arguments, the call is an error about the member that hides them. Where another overload accepts them, the call takes that one, since neither a member that cannot be used (Rule 10.4.3) nor one of the other static kind (Rule 5.5.11) is a candidate.
-> - For an interface type, its own methods form the first level, those of all the interfaces it extends the second, and those of `Any` the last. Rule 4.10.3 says where the members that a class or struct inherits from its interfaces come.
+> - The methods of an interface come before those of the interfaces it extends, as those of a derived class come before those of its base class. This holds on a value of an interface type and on a class or struct that has the interfaces. A call leaves out the methods of an interface where one of an interface that extends it fits. Interfaces that do not extend each other rank equally. A method that several of them declare with the same parameter types is left out only where the call leaves out each of these declarations. All of these come after the members that a class or struct declares or inherits from its base class (Rule 4.10.3), and those of `Any` come last on an interface type.
 > - Named arguments use the parameter names of the most derived declaration in the receiver's static type.
 > - The same levels apply to subscripts. Constructors are not inherited.
 
@@ -1022,6 +1022,16 @@ class Derived : Base() {
 }
 
 Derived().M("hi")    // "Derived": its own M fits, so Base is not searched
+```
+
+```silk
+interface Shape { func Scale(by: Int): String = "Shape" }
+interface Solid : Shape { func Scale(by: Long): String = "Solid" }
+class Cube : Solid
+
+let solid: Solid = Cube()
+solid.Scale(2)       // "Solid": it fits, so Shape is not searched
+Cube().Scale(2)      // "Solid", as on the interface
 ```
 
 > **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.

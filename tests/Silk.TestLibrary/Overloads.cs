@@ -682,6 +682,67 @@ public static class Reels
     public static IWideReel MakeWide() => new Reel();
 }
 
+/// <summary>An interface that another one extends with overloads that fit the same calls.</summary>
+public interface ILamp
+{
+    /// <summary>Is left out where that of an interface that extends this one fits.</summary>
+    string this[int level] { get; }
+
+    /// <summary>Is left out where that of an interface that extends this one fits.</summary>
+    string Shine(int level);
+
+    /// <summary>Has parameters that no other overload accepts.</summary>
+    string Shine(string color);
+}
+
+/// <summary>Overloads the members of the interface it extends.</summary>
+public interface IDimmer : ILamp
+{
+    /// <summary>Comes before the one of the extended interface.</summary>
+    string this[long level] { get; }
+
+    /// <summary>Comes before the one of the extended interface.</summary>
+    string Shine(long level);
+}
+
+/// <summary>An interface that is not related to the other lamps.</summary>
+public interface ITorch
+{
+    /// <summary>Has the same rank as those of the other lamps.</summary>
+    string Shine(short level);
+}
+
+/// <summary>Has the members of two interfaces, one of which extends the other, at one level.</summary>
+public interface ISmartLamp : IDimmer;
+
+/// <summary>Has the members of unrelated interfaces at one level.</summary>
+public interface IHeadlamp : ILamp, ITorch;
+
+/// <summary>Makes values known by the interfaces of lamps.</summary>
+public static class Lamps
+{
+    private sealed class Lamp : ISmartLamp, IHeadlamp
+    {
+        public string this[int level] => $"ILamp {level}";
+
+        public string this[long level] => $"IDimmer {level}";
+
+        public string Shine(int level) => $"ILamp {level}";
+
+        public string Shine(string color) => $"ILamp {color}";
+
+        public string Shine(long level) => $"IDimmer {level}";
+
+        public string Shine(short level) => $"ITorch {level}";
+    }
+
+    /// <summary>Makes a lamp known by an interface that extends another through a third.</summary>
+    public static ISmartLamp MakeSmart() => new Lamp();
+
+    /// <summary>Makes a lamp known by an interface that extends two unrelated ones.</summary>
+    public static IHeadlamp MakeHeadlamp() => new Lamp();
+}
+
 /// <summary>A class whose methods a static one and one of a generic class hide.</summary>
 public class Meter
 {

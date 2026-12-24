@@ -1388,9 +1388,17 @@ internal sealed partial class Binder
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is not null && MayInheritUnknownMember(name, context);
-            var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
-            return BindCallOfCandidates(
-                syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
+            if (context.EnclosingType is { } type)
+            {
+                var site = new UseSite(context.Scope, type);
+                candidates = candidates with
+                {
+                    InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
+                    Inheriting = new InheritingLookup(type, name, site),
+                };
+            }
+
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))

@@ -306,6 +306,25 @@ public sealed class DotNetOverloadTests
         Print(source.ToString() == net.ToString())
         """, "IFileSource f\nIAnySource c\nISource f\nISource c\nINetSource p\ntrue\ntrue\ntrue\n");
 
+    /// <summary>
+    /// The members of a .NET interface come before those of the interfaces that it extends, also on a value of an interface
+    /// that extends them both. Those of unrelated interfaces rank equally (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ExtendingInterface_ComesFirst() => AssertBodyRunsAsync("""
+        let smart = Lamps.MakeSmart()
+        let dimmer: IDimmer = smart
+        Print(dimmer.Shine(1))
+        Print(smart.Shine(1))
+        Print(smart.Shine("red"))
+        Print(dimmer[1])
+        Print(smart[1])
+        let small: Int16 = 2
+        let headlamp = Lamps.MakeHeadlamp()
+        Print(headlamp.Shine(small))
+        Print(headlamp.Shine(3))
+        """, "IDimmer 1\nIDimmer 1\nILamp red\nIDimmer 1\nIDimmer 1\nITorch 2\nILamp 3\n");
+
     [Fact]
     public Task Defaults_CountAfterTheTypesAndTheLevels() => AssertBodyRunsAsync("""
         let filler = LegacyFiller()
