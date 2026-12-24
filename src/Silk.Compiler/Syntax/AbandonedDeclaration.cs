@@ -82,7 +82,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                 keyword--;
         }
 
-        Token? nameAfterType = null;
+        int? nameAfterType = null;
         if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
             && TryFindNameAfterType(tokens.AsSpan(), name, out var second)
             && (tokens[keyword].Kind == TokenKind.FuncKeyword || !StartsDelegation(tokens.AsSpan(), second)))
@@ -92,20 +92,26 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                 && tokens[name + 1].Kind == TokenKind.LessThan
                 && !IsFunctionName(tokens.AsSpan(), second);
             if (second == name + 1 || mayBeTypeParameters)
-                nameAfterType = tokens[second];
+                nameAfterType = second;
             else
                 name = second;
         }
 
         // An extension declares no name: the identifier after it is the type it extends, as is the one
-        // before the dot in an extension function.
-        var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
-            && !(tokens[keyword].Kind == TokenKind.FuncKeyword && IsExtendedType(tokens.AsSpan(), name))
+        // before the dot in an extension function, also after a type, as in 'func Int String.F()'.
+        var isExtension = tokens[keyword].Kind == TokenKind.ExtensionKeyword
+            || tokens[keyword].Kind == TokenKind.FuncKeyword
+                && (IsExtendedType(tokens.AsSpan(), name) || nameAfterType is { } last && IsExtendedType(tokens.AsSpan(), last));
+        var isNamed = name < tokens.Length && !isExtension
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
             || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
             || !HasValue(tokens, name);
-        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, nameAfterType, isAssignable);
+        return new AbandonedDeclaration(
+            tokens[keyword].Kind,
+            isNamed ? tokens[name] : null,
+            isNamed && nameAfterType is { } after ? tokens[after] : null,
+            isAssignable);
     }
 
     /// <summary>

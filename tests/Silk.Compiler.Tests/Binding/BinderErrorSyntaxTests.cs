@@ -661,6 +661,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func H?.Size(): Int = 1")]
     [InlineData("func H[].Size(): Int = 1")]
     [InlineData("func H<Int>.Size(): Int = 1")]
+    [InlineData("func Int H.Size() { return 1 }")]
+    [InlineData("func Int H?.Size() { return 1 }")]
+    [InlineData("func List<Int> H.Size() { return [1] }")]
     public void AbandonedExtensionFunction_DoesNotDeclareTheTypeItExtends(string function)
     {
         foreach (var source in new[] { $"func Main() {{\n{function}\nH(1)\n}}", $"{function}\nfunc Main() {{ H(1) }}" })
