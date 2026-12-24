@@ -271,15 +271,15 @@ public sealed class BinderStructFormTests
         => AssertErrors(
             """
             import System
-            struct S(let X: Int) : IDisposable {
+            struct S(let X: Int) : IComparable {
             func F() { Inherited(); Inherited; Inherited = 1; self[0] }
             }
-            func Close(d: IDisposable) { }
-            func Main() { let d: IDisposable = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
+            func Close(d: IComparable) { }
+            func Main() { let d: IComparable = S(1); Close(S(1)); S(1).Inherited(); S(1).Inherited
             S(1) == d; d != S(1); S(1)[0]; let c = true ? S(1) : d
             let n: Int = S(1) }
             """,
-            "SILK2015 2:24: Implementing a .NET interface is not yet supported by the compiler",
+            "SILK2226 2:24: 'S' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
             "SILK2009 8:14: Cannot convert type 'S' to 'Int'");
 
     [Fact]
@@ -297,22 +297,22 @@ public sealed class BinderStructFormTests
             "SILK2065 3:22: The type 'S' has no member named 'D'");
 
     [Theory]
-    [InlineData("func F(c: IComparable): Int = 1", "func F(c: Any): String = \"\"")]
-    [InlineData("func F(c: IComparable): Int = 1", "func F(d: IDisposable): String = \"\"")]
-    [InlineData("func F(c: IDisposable): Int = 1", "func F(c: ValueType): String = \"\"")]
+    [InlineData("func F(c: IDisposable): Int = 1", "func F(c: Any): String = \"\"")]
+    [InlineData("func F(c: IDisposable): Int = 1", "func F(d: IComparable): String = \"\"")]
+    [InlineData("func F(c: IComparable): Int = 1", "func F(c: ValueType): String = \"\"")]
     public void OverloadThatDependsOnAListedInterface_IsNotChosen(string first, string second)
         => AssertErrors(
-            $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
-            "SILK2015 2:12: Implementing a .NET interface is not yet supported by the compiler");
+            $"import System\nstruct S : IComparable\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
+            "SILK2226 2:12: 'S' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported");
 
     [Theory]
-    [InlineData("func F(s: S): Int = 1", "func F(d: IDisposable): String = \"\"", "S()")]
-    [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: IDisposable, s: String): String = \"\"", "S(), 1")]
-    [InlineData("func F(d: IDisposable, n: Int = 1): Int = 1", "func F(s: S): String = \"\"", "S(), 2")]
+    [InlineData("func F(s: S): Int = 1", "func F(d: IComparable): String = \"\"", "S()")]
+    [InlineData("func F(a: Any, n: Int): Int = 1", "func F(d: IComparable, s: String): String = \"\"", "S(), 1")]
+    [InlineData("func F(d: IComparable, n: Int = 1): Int = 1", "func F(s: S): String = \"\"", "S(), 2")]
     public void OverloadThatDoesNotDependOnAListedInterface_IsChosen(string first, string second, string arguments)
         => AssertErrors(
-            $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
-            "SILK2015 2:12: Implementing a .NET interface is not yet supported by the compiler",
+            $"import System\nstruct S : IComparable\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
+            "SILK2226 2:12: 'S' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
             "SILK2009 6:17: Cannot convert type 'Int' to 'String'");
 
     [Theory]

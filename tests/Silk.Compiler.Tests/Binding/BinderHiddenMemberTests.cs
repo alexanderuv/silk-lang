@@ -246,7 +246,7 @@ public sealed class BinderHiddenMemberTests
     [InlineData("func Close() { }", "SILK2122 2:6: 'Close' must be marked 'override' because it overrides 'StringWriter.Close'")]
     [InlineData("func Dispose() { }", "SILK2129 2:6: 'Dispose' would hide the inherited method 'TextWriter.Dispose'")]
     [InlineData("func Synchronized(writer: System.IO.TextWriter): Int = 1", "SILK2129 2:6: 'Synchronized' would hide the inherited method 'TextWriter.Synchronized'")]
-    [InlineData("let NewLine: String = \"\"", "SILK2122 2:5: 'NewLine' must be marked 'override' because it overrides 'TextWriter.NewLine'")]
+    [InlineData("let NewLine: String = \"\"", "SILK2129 2:5: 'NewLine' would hide the inherited property 'TextWriter.NewLine'")]
     [InlineData("func NewLine() { }", "SILK2129 2:6: 'NewLine' would hide the inherited property 'TextWriter.NewLine'")]
     [InlineData("let Null: Int = 1", "SILK2129 2:5: 'Null' would hide the inherited field 'TextWriter.Null'")]
     [InlineData("let CoreNewLine: Int = 1", "SILK2129 2:5: 'CoreNewLine' would hide the inherited field 'TextWriter.CoreNewLine'")]
@@ -260,7 +260,8 @@ public sealed class BinderHiddenMemberTests
     [Theory]
     [InlineData("func Contains(item: MailAddress): Bool = true", "SILK2129 3:6: 'Contains' would hide the inherited method 'Collection.Contains'")]
     [InlineData("func RemoveAt(index: Int) { }", "SILK2129 3:6: 'RemoveAt' would hide the inherited method 'Collection.RemoveAt'")]
-    [InlineData("func ClearItems() { }", "SILK2122 3:6: 'ClearItems' must be marked 'override' because it overrides 'Collection.ClearItems'")]
+    [InlineData("func ClearItems() { }", "SILK2129 3:6: 'ClearItems' would hide the inherited method 'Collection.ClearItems'")]
+    [InlineData("func SetItem(index: Int, item: MailAddress) { }", "SILK2122 3:6: 'SetItem' must be marked 'override' because it overrides 'MailAddressCollection.SetItem'")]
     public void MethodThatHidesOneOfAGenericDotNetClass_IsReported(string method, string error)
         => AssertErrors($"import System.Net.Mail\nclass C : MailAddressCollection() {{\n{method} }}{Main}", error);
 
@@ -272,7 +273,8 @@ public sealed class BinderHiddenMemberTests
     [InlineData("ClearItems(n: Int)", "SILK2125 3:15: 'ClearItems(Int)' overrides nothing; 'Collection' declares 'ClearItems()'")]
     [InlineData("Contains(item: MailAddress)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
     [InlineData("InsertItem(item: Int)", "SILK2125 3:15: 'InsertItem(Int)' overrides nothing; 'MailAddressCollection' declares 'InsertItem(Int, MailAddress)'")]
-    [InlineData("SetItem(index: Int, item: MailAddress)", "SILK2015 3:15: Overriding a method of a .NET class is not yet supported by the compiler")]
+    [InlineData("ClearItems()", "SILK2196 3:15: Cannot override 'Collection.ClearItems' because 'Collection' is generic, which is not yet supported")]
+    [InlineData("SetItem(index: Int, item: Int)", "SILK2125 3:15: 'SetItem(Int, Int)' overrides nothing; 'MailAddressCollection' declares 'SetItem(Int, MailAddress)'")]
     public void OverrideOfAMethodOfAGenericDotNetClass_IsReported(string method, string error)
         => AssertErrors($"import System.Net.Mail\nclass C : MailAddressCollection() {{\noverride func {method} {{ }} }}{Main}", error);
 

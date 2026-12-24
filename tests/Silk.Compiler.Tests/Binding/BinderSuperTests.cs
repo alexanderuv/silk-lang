@@ -84,9 +84,11 @@ public sealed class BinderSuperTests
     [Theory]
     [InlineData("class C : Nope() { func F() { super.F(); super<Nope>.F(); super.X += 1; super<Int>.F() } }", "SILK2014 1:11: The type 'Nope' could not be found")]
     [InlineData(
-        "class C : B(), IDisposable { func F() { super.F(); super.X = 1; super.G(1); super<IDisposable>.F() } }; open class B { func G() { } }",
-        "SILK2015 1:16: Implementing a .NET interface is not yet supported by the compiler")]
-    [InlineData("struct S : IDisposable { func F() { super.F() } }", "SILK2015 1:12: Implementing a .NET interface is not yet supported by the compiler")]
+        "class C : B(), IComparable { func F() { super.F(); super.X = 1; super.G(1); super<IComparable>.F() } }; open class B { func G() { } }",
+        "SILK2226 1:16: 'C' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported")]
+    [InlineData(
+        "struct S : IComparable { func F() { super.F() } }",
+        "SILK2226 1:12: 'S' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported")]
     [InlineData("struct S : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:12: The type 'Nope' could not be found")]
     [InlineData("interface I : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:15: The type 'Nope' could not be found")]
     public void MemberOfAnUnknownType_IsNotReportedAgain(string declaration, string error)

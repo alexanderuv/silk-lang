@@ -10,6 +10,9 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // What the errors call a .NET event.
+    private const string EventKindName = "event";
+
     /// <summary>
     /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member.
     /// Its methods, and what its properties override, have been checked (see <see cref="CheckOverride"/> and
@@ -121,7 +124,7 @@ internal sealed partial class Binder
                 switch (other.Kind)
                 {
                     case MetadataMemberKind.Event:
-                        return (owner.SilkType, null, "event", null);
+                        return (owner.SilkType, null, EventKindName, null);
                     case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value:
                         return member is PropertySymbol && CanBeOverridden(value) ? null : (owner.SilkType, value, value.KindName, null);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:

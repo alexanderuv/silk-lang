@@ -1636,9 +1636,9 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return null;
 
-        return function is MetadataFunction dotNet && defaults is null
-            ? AddOmittedArguments(list, dotNet, boundArguments, mapping, context)
-            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults };
+        return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
+            ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)
+            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol };
     }
 
     /// <summary>
@@ -1730,7 +1730,7 @@ internal sealed partial class Binder
     /// <param name="list">The arguments.</param>
     /// <param name="function">The function.</param>
     /// <param name="defaults">The interface method whose default values it has here (see <see cref="Candidates.InheritedDefaults"/>), if any.</param>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, MethodSymbol? defaults)
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol? defaults)
     {
         var arguments = list.Arguments;
         var names = ArgumentNames(arguments);

@@ -157,11 +157,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
                 var definition = layout.GetHandle(defined);
                 if (method is MethodSymbol { ExplicitlyImplemented: { } implemented })
-                    metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[implemented]));
+                    metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(implemented));
                 if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
-                metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[overridden]));
+                metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(overridden));
                 Mark(definition, references.GetPreserveBaseOverridesConstructor());
             }
         }
@@ -186,7 +186,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 }
 
                 var declaration = (function.Symbol as MethodSymbol)?.DefaultsDeclaration ?? function.Symbol;
-                var method = DefineMethod(function, functions[declaration]);
+                var method = DefineMethod(
+                    function,
+                    declaration is MetadataMethod dotNet ? EmittedParameter.Of(function, dotNet) : EmittedParameter.Of(function, functions[declaration]));
                 defined.Add(methods[function.Symbol] = method);
                 if (declaration != function.Symbol || !declaration.HasDefaults)
                     continue;
@@ -199,7 +201,12 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             return defined.DrainToImmutable();
         }
 
-        IEnumerable<EntityHandle> HandlesOf(DeclaredTypeSymbol type) => type.ReimplementedInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]);
+        // A constructed .NET interface, whose members a program does not implement, comes with the one that extends it.
+        IEnumerable<EntityHandle> HandlesOf(DeclaredTypeSymbol type)
+            => type.ReimplementedInterfaces.Where(static @interface => @interface.Arity == 0).Select(references.GetType);
+
+        EntityHandle HandleOf(FunctionSymbol method)
+            => method is MetadataMethod dotNet ? references.GetMethodReference(dotNet).Method : layout.GetHandle(methods[method]);
 
         void MarkAsGenerated(EntityHandle definition) => Mark(definition, references.GetCompilerGeneratedConstructor());
 
@@ -244,10 +251,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     }
 
     /// <summary>
-    /// The method of <paramref name="function"/>, whose default values are those of <paramref name="declaration"/>: the
-    /// function itself, or the method that it overrides.
+    /// The method of <paramref name="function"/>, with <paramref name="parameters"/>, whose default values are its own or
+    /// those of the method that it overrides.
     /// </summary>
-    private static EmittedMethod DefineMethod(BoundFunction function, BoundFunction declaration)
+    private static EmittedMethod DefineMethod(BoundFunction function, ImmutableArray<EmittedParameter> parameters)
         => new(
             function.Symbol.Name,
             VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
@@ -255,7 +262,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 MethodSymbol method => FunctionAttributes | InheritanceAttributes.Of(method),
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
-            EmittedParameter.Of(function, declaration),
+            parameters,
             function.Symbol.ReturnType)
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },

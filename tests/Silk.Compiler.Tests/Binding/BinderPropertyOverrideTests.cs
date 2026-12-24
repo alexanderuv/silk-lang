@@ -371,7 +371,7 @@ public sealed class BinderPropertyOverrideTests
     [Fact]
     public void OverrideBelowAPropertyThatShouldOverrideOneOfDotNet_IsNotReported()
         => AssertErrors(
-            "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: String = \"\" }\nclass D : B() { let Encoding: Int = 1 }" + Main,
+            "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: System.Text.Encoding = System.Text.Encoding.UTF8 }\nclass D : B() { let Encoding: Int = 1 }" + Main,
             "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'",
             "SILK2122 3:21: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
 
@@ -397,10 +397,11 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"abstract class A {{ {property} }}\nclass B : A() {{ override let P: Int = 2 }}{Main}", error);
 
     /// <summary>
-    /// The properties of a .NET base class cannot be overridden yet.
+    /// The properties of a .NET base class are overridden like those of a class of the program.
     /// </summary>
     [Theory]
-    [InlineData("override let Encoding: Int = 1", "SILK2015 2:14: Overriding a property of a .NET class is not yet supported by the compiler")]
+    [InlineData("override let Encoding: Int = 1", "SILK2126 2:24: 'Encoding' returns 'Int', but 'StringWriter.Encoding' returns 'Encoding'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override var NewLine: String = \"\"", "SILK2196 2:14: Cannot override 'TextWriter.NewLine' because its signature has a nullable type, which is not yet supported")]
     [InlineData("let Encoding: Int = 1", "SILK2122 2:5: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'")]
     [InlineData("override let CoreNewLine: Int = 1", "SILK2129 2:14: 'CoreNewLine' would hide the inherited field 'TextWriter.CoreNewLine'")]
     [InlineData("override let Flush: Int = 1", "SILK2129 2:14: 'Flush' would hide the inherited method 'TextWriter.Flush'")]
@@ -418,7 +419,8 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("let Events: Int = 1", "SILK2129 2:5: 'Events' would hide the inherited property 'Component.Events'")]
     [InlineData("let CanRaiseEvents: Bool = true", "SILK2122 2:5: 'CanRaiseEvents' must be marked 'override' because it overrides 'Component.CanRaiseEvents'")]
     [InlineData("override let DesignMode: Bool = true", "SILK2196 2:14: Cannot override 'Component.DesignMode' because it is not virtual in .NET")]
-    [InlineData("override let CanRaiseEvents: Bool = true", "SILK2015 2:14: Overriding a property of a .NET class is not yet supported by the compiler")]
+    [InlineData("override let CanRaiseEvents: Int = 1", "SILK2126 2:30: 'CanRaiseEvents' returns 'Int', but 'Component.CanRaiseEvents' returns 'Bool'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override public let CanRaiseEvents: Bool = true", "SILK2163 2:10: 'CanRaiseEvents' must be 'protected' like 'Component.CanRaiseEvents'")]
     public void PropertyWithTheNameOfAProtectedDotNetProperty_IsReported(string property, string error)
         => AssertErrors($"class C : System.ComponentModel.Component() {{\n{property} }}{Main}", error);
 

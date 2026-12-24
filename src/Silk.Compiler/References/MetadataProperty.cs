@@ -55,6 +55,29 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <summary>Gets the accessor that assigns the property, or <see langword="null"/> if it has none.</summary>
     public MetadataAccessor? Setter { get; }
 
+    /// <inheritdoc/>
+    public override FunctionSymbol? GetMethod => Getter?.Method;
+
+    /// <inheritdoc/>
+    public override FunctionSymbol? SetMethod => Setter?.Method;
+
+    /// <inheritdoc/>
+    public override Visibility Visibility
+        => Getter?.Method is { IsProtected: false } || Setter?.Method is { IsProtected: false } ? Visibility.Public : Visibility.Protected;
+
+    /// <inheritdoc/>
+    public override Visibility SetterVisibility => SetMethod?.Visibility ?? Visibility.Private;
+
+    /// <inheritdoc/>
+    public override bool IsAbstract => Getter?.Method is { IsAbstract: true } || Setter?.Method is { IsAbstract: true };
+
+    /// <summary>
+    /// Gets why no property of Silk can override or implement this one, or <see langword="null"/> if one can (see
+    /// <see cref="UndeclarableMember"/>).
+    /// </summary>
+    public string? DeclarationObstacle => IsIndexer ? UndeclarableMember.Indexer
+        : Setter?.Method?.DeclarationObstacle ?? Getter?.Method?.DeclarationObstacle ?? UndeclarableMember.Describe(Obstacle);
+
     /// <summary>
     /// Gets whether a type of another assembly that derives from <see cref="MetadataValueMember.DeclaringType"/>
     /// can use the property.

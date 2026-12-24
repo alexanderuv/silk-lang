@@ -294,8 +294,7 @@ internal sealed class PropertyCopies
             && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left));
     }
 
-    private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
-        => OriginsOf(left.Function).Intersect(OriginsOf(right.Function)).Any() || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+    private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right) => OriginsOf(PropertyOf(left)).Intersect(OriginsOf(PropertyOf(right))).Any();
 
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
@@ -308,7 +307,7 @@ internal sealed class PropertyCopies
     /// </remarks>
     private static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface)
         => read.Receiver?.Type is ClassSymbol type
-            && ofInterface.Function.EnclosingType is InterfaceSymbol @interface
+            && PropertyOf(ofInterface).ContainingType is { IsInterface: true } @interface
             && type.IsOrImplements(@interface)
             && HaveSameNameAndType(read, ofInterface)
             && IsPublic(read);
@@ -316,8 +315,7 @@ internal sealed class PropertyCopies
     private static bool IsPublic(BoundCallExpression read)
         => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
 
-    private static bool IsOfInterface(BoundCallExpression read)
-        => read is { Function.EnclosingType.IsInterface: true } or { Property.DeclaringType.IsInterface: true };
+    private static bool IsOfInterface(BoundCallExpression read) => PropertyOf(read).ContainingType is { IsInterface: true };
 
     /// <summary>
     /// Gets whether an object of the class that <paramref name="read"/>, a read on <c>super</c>, is in has another property
@@ -331,8 +329,8 @@ internal sealed class PropertyCopies
 
         var name = NameOf(read);
         return type.FindProperty(name) is not null
-            || read.Function is AccessorSymbol { EnclosingType: InterfaceSymbol } getter
-                && (HasPublicProperty(type.BaseType) || RunningGetter(read) != BoundSelfExpression.FindRunning(getter, type));
+            || IsOfInterface(read)
+                && (HasPublicProperty(type.BaseType) || RunningGetter(read) != BoundSelfExpression.FindRunning(read.Function, type));
 
         bool HasPublicProperty(TypeSymbol? baseType) => baseType switch
         {
@@ -348,7 +346,7 @@ internal sealed class PropertyCopies
     /// Gets the getter that <paramref name="read"/>, a read on <c>super</c>, runs.
     /// </summary>
     private static FunctionSymbol RunningGetter(BoundCallExpression read)
-        => read is { Receiver: BoundSelfExpression super, Function: AccessorSymbol getter } ? super.FindRunning(getter) : read.Function;
+        => read.Receiver is BoundSelfExpression super ? super.FindRunning(read.Function) : read.Function;
 
     /// <summary>
     /// Finds two reads of properties that <paramref name="call"/> changes structs in, where only the running program knows
@@ -402,29 +400,29 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets the name of the property that <paramref name="read"/> reads.
     /// </summary>
-    public static string NameOf(BoundCallExpression read) => read switch
+    public static string NameOf(BoundCallExpression read) => PropertyOf(read).Name;
+
+    /// <summary>
+    /// Gets the property that <paramref name="read"/> reads, one of the program or of .NET.
+    /// </summary>
+    private static ValueMemberSymbol PropertyOf(BoundCallExpression read) => read switch
     {
-        { Function: AccessorSymbol { Property.Name: var name } } => name,
-        { Property.Name: var name } => name,
+        { Function: AccessorSymbol { Property: var declared } } => declared,
+        { Property: { } dotNet } => dotNet,
         _ => throw new UnreachableException($"'{read.Function.Name}' reads no property."),
     };
 
     /// <summary>
-    /// Gets the getters that <paramref name="getter"/> leads to and that override nothing: itself or the first one that it
-    /// overrides, or for an override in an interface all those that it overrides in others.
+    /// Gets the properties that <paramref name="property"/> leads to and that override nothing: itself or the first one that
+    /// it overrides, or for an override in an interface all those that it overrides in others.
     /// </summary>
-    private static ImmutableArray<FunctionSymbol> OriginsOf(FunctionSymbol getter)
+    private static IEnumerable<ValueMemberSymbol> OriginsOf(ValueMemberSymbol property)
     {
-        while (getter.Overridden is { } overridden)
-            getter = overridden;
-        return getter.CalledThrough is { IsEmpty: false } inInterfaces ? inInterfaces : [getter];
-    }
-
-    private static MetadataProperty OriginOf(MetadataProperty property)
-    {
-        while (property.Overridden is { } overridden)
+        while ((property is MetadataProperty dotNet ? dotNet.Overridden : (property as PropertySymbol)?.Overridden) is { } overridden)
             property = overridden;
-        return property;
+        return property is PropertySymbol { DeclaringType: InterfaceSymbol, Implemented: { IsEmpty: false } inInterfaces }
+            ? inInterfaces.SelectMany(OriginsOf)
+            : [property];
     }
 
     /// <summary>

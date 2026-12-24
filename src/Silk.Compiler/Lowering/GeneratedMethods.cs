@@ -80,7 +80,7 @@ internal static class GeneratedMethods
             // The full name of the interface tells apart those of two that have the same name.
             var method = new MethodSymbol(
                 type,
-                $"{member.EnclosingType?.FullName}.{member.Name}",
+                $"{member.ContainingType?.FullName}.{member.Name}",
                 [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
                 member.ReturnType,
                 visibility: Visibility.Private,

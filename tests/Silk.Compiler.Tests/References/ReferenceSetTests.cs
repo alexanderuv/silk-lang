@@ -319,6 +319,43 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Equal(expected, string.Join(", ", method.IdentifyParameters([])));
     }
 
+    /// <summary>
+    /// The members that a type leaves without a body, with why no program can implement one. What an interface declares
+    /// explicitly is a body for a member of another one.
+    /// </summary>
+    [Theory]
+    [InlineData("Form", "Area, Corners")]
+    [InlineData("PartialForm", "Corners")]
+    [InlineData("FullForm", "")]
+    [InlineData("Vehicle", "")]
+    [InlineData("IGreeter", "Target")]
+    [InlineData("ISilentGreeter", "")]
+    [InlineData("IGauge", "Level, Unit, Raise")]
+    [InlineData("IComparable", "CompareTo: its signature has a nullable type, which is not yet supported")]
+    public void AbstractMembers_AreThoseThatATypeLeavesOut(string typeName, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var members = FindType(core.References, "System", typeName).AbstractMembers;
+
+        Assert.Equal(expected, string.Join(", ", members.Select(static member => member.Name + (member.Obstacle is null ? "" : $": {member.Obstacle}"))));
+        Assert.All(members, static member => Assert.True(member.IsAccessible));
+    }
+
+    [Theory]
+    [InlineData("IGreeter", "")]
+    [InlineData("ILoudGreeter", "IGreeter.get_Greeting")]
+    [InlineData("IWorldGreeter", "IGreeter.get_Target")]
+    [InlineData("ISilentGreeter", "abstract IGreeter.get_Greeting")]
+    public void OverriddenInterfaceMethods_AreThoseDeclaredExplicitly(string typeName, string expected)
+    {
+        var core = TestReferences.LoadCore(TestReferences.WithLibrary);
+
+        var overridden = FindType(core.References, "System", typeName).OverriddenInterfaceMethods;
+
+        Assert.Equal(expected, string.Join(", ", overridden.Select(static other => $"{(other.IsAbstract ? "abstract " : "")}{other.Overridden.DeclaringType.Name}.{other.Overridden.Name}")));
+    }
+
     [Fact]
     public void Parameters_AreIdentifiedWithTheTypeArgumentsOfABaseClass()
     {

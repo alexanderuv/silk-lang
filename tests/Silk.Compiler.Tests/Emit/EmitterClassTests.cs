@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Silk.Testing;
 using static Silk.Compiler.Tests.Emit.MetadataTestHelper;
 
@@ -738,13 +739,49 @@ public sealed class EmitterClassTests
 
             IEnumerable<string> ParametersOf(string type, string method)
                 => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition).Single(definition => reader.GetString(definition.Name) == method)
-                    .GetParameters().Select(reader.GetParameter).Select(parameter =>
-                    {
-                        var constant = parameter.GetDefaultValue();
-                        Assert.Equal(!constant.IsNil, parameter.Attributes.HasFlag(ParameterAttributes.Optional | ParameterAttributes.HasDefault));
-                        return reader.GetString(parameter.Name) + (constant.IsNil ? "" : $" = {reader.GetBlobReader(reader.GetConstant(constant).Value).ReadConstant(reader.GetConstant(constant).TypeCode)}");
-                    });
+                    .GetParameters().Select(reader.GetParameter).Select(parameter => DescribeParameter(reader, parameter));
         });
+
+    /// <summary>
+    /// An override of a .NET method repeats its optional parameters, except for a default that is no constant in the metadata.
+    /// A method that overrides one in an interface is not for C#. Neither has a static method, since the caller passes the
+    /// constants itself (runtime semantics 10.10).
+    /// </summary>
+    [Fact]
+    public void DefaultsOfAnOverriddenDotNetMethod_AreRepeated()
+    {
+        const string Source = """
+            import System
+            abstract class Tape : Recorder() {
+                override func Record(time: Int, name: String, day: DayOfWeek, side: Char, speed: Double): String = name
+                override func Pay(price: Decimal, day: DateTime): String = "$price"
+            }
+            class Gauge(override let Level: Int, override var Unit: String) : IGauge { override func Raise(n: Int, why: String): Int = n }
+            interface Raising : IGauge { override func Raise(n: Int, why: String): Int = n }
+            func Main() { }
+            func Use(tape: Tape, gauge: Gauge) { tape.Record(1, side: 'B'); gauge.Raise() }
+            """;
+        var image = ILReader.CompileToBytes(Source, options: TestReferences.WithLibrary);
+        using var pe = new PEReader(new MemoryStream(image));
+        var reader = pe.GetMetadataReader();
+
+        Assert.Equal(["time = 30", "name = take", "day = 5", "side = A", "speed = 1.5"], ParametersOf("Tape", "Record"));
+        Assert.Equal(["price", "day"], ParametersOf("Tape", "Pay"));
+        Assert.Equal(["n = 5", "why = up"], ParametersOf("Gauge", "Raise"));
+        Assert.All(FindType(reader, "Raising").GetMethods(), handle => Assert.All(
+            reader.GetMethodDefinition(handle).GetParameters(), parameter => Assert.True(reader.GetParameter(parameter).GetDefaultValue().IsNil)));
+        Assert.DoesNotContain(reader.MethodDefinitions, handle => reader.GetString(reader.GetMethodDefinition(handle).Name).EndsWith("$default", StringComparison.Ordinal));
+        Assert.Equal(
+            [
+                "ldarg.0", "ldc.i4.1", "ldstr \"take\"", "ldc.i4.5", "ldc.i4.s 66", "ldc.r8 1.5", "callvirt Record", "pop",
+                "ldarg.1", "ldc.i4.5", "ldstr \"up\"", "callvirt Raise", "pop", "ret",
+            ],
+            ILReader.Instructions(image, "Program", "Use", "tape, gauge"));
+
+        IEnumerable<string> ParametersOf(string type, string method)
+            => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition).Single(definition => reader.GetString(definition.Name) == method)
+                .GetParameters().Select(reader.GetParameter).Select(parameter => DescribeParameter(reader, parameter));
+    }
 
     [Fact]
     public void StaticDefaultMethod_OnlyStoresTheDefaults()
@@ -778,4 +815,11 @@ public sealed class EmitterClassTests
         => Assert.All(
             reader.MethodDefinitions.Select(reader.GetMethodDefinition),
             static method => Assert.Equal(method.Attributes.HasFlag(MethodAttributes.Abstract), method.RelativeVirtualAddress == 0));
+
+    private static string DescribeParameter(MetadataReader reader, Parameter parameter)
+    {
+        var constant = parameter.GetDefaultValue();
+        Assert.Equal(!constant.IsNil, parameter.Attributes.HasFlag(ParameterAttributes.Optional | ParameterAttributes.HasDefault));
+        return reader.GetString(parameter.Name) + (constant.IsNil ? "" : $" = {reader.GetBlobReader(reader.GetConstant(constant).Value).ReadConstant(reader.GetConstant(constant).TypeCode)}");
+    }
 }

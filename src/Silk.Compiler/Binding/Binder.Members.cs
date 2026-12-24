@@ -348,6 +348,7 @@ internal sealed partial class Binder
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with
             {
                 MayMissInherited = mayMissInherited,
+                IsOnDotNetType = type.Type is not DeclaredTypeSymbol,
                 IsSuper = type.IsSuper,
                 InheritedDefaults = FindInheritedDefaults(type, callee.Name, site),
             }, receiver, context, typeOrValue);
@@ -577,7 +578,14 @@ internal sealed partial class Binder
 
             var member = FindUsableMember(declaring, found.Name, type.IsSuper);
             if (member.Obstacle is not { } obstacle)
-                return member;
+            {
+                // A type of the program may have the property from several interfaces.
+                var isAmbiguous = declaring.IsInterface
+                    && !isStatic
+                    && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
+                        : type.Type is DeclaredTypeSymbol inheriting && ReportAmbiguousProperty(inheriting, member, name, site));
+                return isAmbiguous ? null : member;
+            }
 
             ReportObstacle(name, declaring, member.Name, obstacle);
             return null;

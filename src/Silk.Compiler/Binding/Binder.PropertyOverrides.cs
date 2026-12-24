@@ -30,8 +30,8 @@ internal sealed partial class Binder
             return;
 
         var known = property.Implemented.Where(implemented => !_failedOverrides.Contains(implemented));
-        PropertySymbol[] inherited = overridden is null ? [.. known] : [overridden, .. known];
-        if (inherited.FirstOrDefault(static other => other is { HasSetter: true, IsSetterPrivate: false }) is { } withSetter)
+        ValueMemberSymbol[] inherited = overridden is null ? [.. known] : [overridden, .. known];
+        if (inherited.FirstOrDefault(static other => other is { HasSetter: true, SetterVisibility: not Visibility.Private }) is { } withSetter)
         {
             if (!CheckVisibilityOfOverridingSetter(property, withSetter, type))
                 _failedOverrides.Add(property);
@@ -55,7 +55,7 @@ internal sealed partial class Binder
     /// or could not be compared itself. An inferred type is checked when it is inferred, and a property that hides a member
     /// or is named like one that every class has is reported elsewhere.
     /// </returns>
-    private bool CheckPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type, out PropertySymbol? overridden)
+    private bool CheckPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type, out ValueMemberSymbol? overridden)
     {
         overridden = null;
 
@@ -68,10 +68,13 @@ internal sealed partial class Binder
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2), and one that inherits
         // another only for its setter implements none that has a setter (rule 4.9.5).
-        if (inherited is not PropertySymbol { Visibility: not Visibility.Public })
+        if (inherited is not { Visibility: not Visibility.Public })
         {
-            var canBeAssigned = inherited is not PropertySymbol { HasSetter: true, SetterVisibility: not Visibility.Public };
-            property.Implement([.. InterfaceMembersLike(property, type).Cast<PropertySymbol>().Where(implemented => canBeAssigned || !implemented.HasSetter)]);
+            if (ReportUndeclarableDefault(property, InterfaceMembersLike(property, type), span, type))
+                return false;
+
+            var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
+            property.Implement([.. InterfaceMembersLike(property, type).Cast<ValueMemberSymbol>().Where(implemented => canBeAssigned || !implemented.HasSetter)]);
         }
 
         if (inherited is null && property.Implemented is [var implemented, ..])
@@ -96,8 +99,7 @@ internal sealed partial class Binder
                 return true;
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(inherited, type), property.Name, OwnerNameOf(inherited, type));
-            if (inherited is PropertySymbol declared)
-                property.Override(declared);
+            property.Override(inherited);
             return false;
         }
 
@@ -115,10 +117,9 @@ internal sealed partial class Binder
         }
 
         // The error at the closest one also explains why there is nothing that this one can override.
-        if (inherited is null || inherited != closest && inherited is not PropertySymbol { CanBeOverridden: true })
+        if (inherited is null || inherited != closest && !CanBeOverridden(inherited))
         {
-            if (closest is PropertySymbol failed)
-                property.Override(failed);
+            property.Override(closest);
             return false;
         }
 
@@ -129,19 +130,14 @@ internal sealed partial class Binder
             return false;
         }
 
-        overridden = inherited as PropertySymbol;
-        if (overridden is null)
-        {
-            ReportUnsupported(span, "Overriding a property of a .NET class");
-            return false;
-        }
+        overridden = inherited;
 
         // This gives it the visibility of the setter that it is compared with, not that of a property which failed.
         property.Override(overridden);
         var isValid = CheckOverrideVisibility(property.Modifiers, overridden, overridden.Visibility, type);
 
         // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
-        if (overridden is { HasSetter: true, IsSetterUnknown: false, IsSetterPrivate: false } && !property.HasSetter)
+        if (overridden is { HasSetter: true, SetterVisibility: not Visibility.Private } and not PropertySymbol { IsSetterUnknown: true } && !property.HasSetter)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
             isValid = false;
@@ -178,7 +174,7 @@ internal sealed partial class Binder
     /// <paramref name="overridden"/>, or reports that it is not (rule 4.9.5).
     /// </summary>
     /// <returns>Whether nothing is reported.</returns>
-    private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, PropertySymbol overridden, DeclaredTypeSymbol type)
+    private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, ValueMemberSymbol overridden, DeclaredTypeSymbol type)
     {
         if (FindSetterVisibility(property) is not { } modifier || modifier.Kind.Visibility == overridden.SetterVisibility)
             return true;
@@ -219,13 +215,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>
-    /// (rule 4.8), or <see langword="null"/> if one can.
+    /// (rules 4.8 and 10.5.4), or <see langword="null"/> if one can.
     /// </summary>
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
     {
         PropertySymbol { CanBeOverridden: true } => null,
         PropertySymbol { IsFinal: true } => "it is marked 'final'",
-        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)),
+        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
         _ => "it is not 'open'",
     };
 

@@ -546,7 +546,7 @@ The compiler reads types only from the target framework's reference assemblies a
 
 ### 10.13 Inheritance and Interface Implementation
 
-**Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend.
+**Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend. Those that only its .NET base class has are not among them, and neither is a constructed one that a listed .NET interface extends.
 
 **Hidden interfaces.** A class or struct can list a nested interface that is less visible than itself. Code that does not see the interface can still extend the class, and the subclass then lists the interface again. It can also call the methods of the class or struct, whose default values are beside those of the interface ([10.10](#1010-default-arguments)), and on `super` the overrides in the interface, whose signature can show another hidden type. The interface, the types of its overrides, and the types around all these are then `nested assembly` instead of `nested private`, and `nested famorassem` instead of `nested family`, as far as they are less visible than the class or struct.
 
@@ -580,6 +580,8 @@ C# code sees only the overridden member, so none of these repeats its optional p
 An accessor is emitted the same way, and the property has no row in `Left`. A call of `F` on a `Left` calls the overridden member with `callvirt`, followed by `castclass` when the override has a more specific return type. A setter that the override adds overrides nothing, so it has a slot of its own.
 
 **More specific return types.** An override of a base-class method, or of a getter, with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
+
+**Overriding .NET members.** An override of a member of a .NET class, and an implementation of a member of a .NET interface, are emitted like those for a member of the program, and a `MethodImpl` names the .NET method with a MemberRef. An override of a `protected internal` member is `family`, as in C#. An override of a property gets a `MethodImpl` like one with a more specific return type when the .NET accessor has another name than its own.
 
 **Methods named like accessors.** The CLR finds what a method without `newslot` overrides by name and signature, in the closest base class. A class between an override and the property it overrides may have a virtual method such as `get_Name()`, or the reverse. The override then gets the same flags, `MethodImpl` and attribute as one with a more specific return type, so that it overrides the right member.
 

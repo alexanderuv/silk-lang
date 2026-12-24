@@ -16,6 +16,9 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
     /// <summary>Gets the type that declares the member.</summary>
     public MetadataTypeSymbol DeclaringType { get; } = declaringType;
 
+    /// <inheritdoc/>
+    public override NamedTypeSymbol ContainingType => DeclaringType;
+
     /// <summary>Gets the name of the member in metadata.</summary>
     public override string Name { get; } = name;
 

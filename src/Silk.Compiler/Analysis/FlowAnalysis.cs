@@ -595,7 +595,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// assigned (rule 4.7.3). A default property of an interface has no value of its own, and may read those of the type.
     /// </summary>
     private static bool ReadsInheritedProperty(BoundCallExpression call, TypeSymbol type)
-        => call.Property is not null
+        => call.Property is { DeclaringType.IsInterface: false }
             || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type && property.DeclaringType is not InterfaceSymbol;
 
     /// <summary>

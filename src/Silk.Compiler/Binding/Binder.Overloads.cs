@@ -403,7 +403,7 @@ internal sealed partial class Binder
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsOnDotNetType);
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
@@ -447,7 +447,7 @@ internal sealed partial class Binder
     /// <see cref="ResolveOverload"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn)
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isOnDotNetType)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
@@ -465,7 +465,7 @@ internal sealed partial class Binder
             best = withoutDefaults;
 
         // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
-        if (best.Count > 1 && !best[0].FillsFromADefault && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
+        if (best.Count > 1 && !best[0].FillsFromADefault && !isOnDotNetType && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
             return new(one, [one]);
 
         return best.Count == 1
@@ -506,7 +506,7 @@ internal sealed partial class Binder
     /// <see cref="Candidates.InheritedDefaults"/>).
     /// </summary>
     private static List<Fit> FittingByArityAndNames<TFunction>(
-        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? inheritedDefaults = null)
+        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? inheritedDefaults = null)
         where TFunction : FunctionSymbol
         => [.. functions
             .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, inheritedDefaults?.GetValueOrDefault(function)?.Parameters)))
@@ -686,7 +686,8 @@ internal sealed partial class Binder
         var displayName = candidates[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
-        else if (best.All(method => method is MethodSymbol { DeclaringType: InterfaceSymbol } && HaveSameSignature(method, best[0])))
+        else if (best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0]))
+            && (isSuper || best.Any(static method => method is not MetadataMethod)))
         {
             if (isSuper)
                 ReportAmbiguousSuper(best[0].Name, best, name);
@@ -818,6 +819,12 @@ internal sealed partial class Binder
         /// </summary>
         public bool MayMissConstructors { get; init; }
 
+        /// <summary>
+        /// Gets whether they are methods of a .NET type. It may implement those of unrelated interfaces differently, so a call
+        /// never means either of them.
+        /// </summary>
+        public bool IsOnDotNetType { get; init; }
+
         /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
         public bool IsSuper { get; init; }
 
@@ -825,7 +832,7 @@ internal sealed partial class Binder
         /// Gets those that have the default values of an interface method, which they implement only in the class that the call
         /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
         /// </summary>
-        public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
+        public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
     }
 
     /// <summary>
