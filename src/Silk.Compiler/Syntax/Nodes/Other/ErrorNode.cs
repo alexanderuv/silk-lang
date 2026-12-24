@@ -11,7 +11,8 @@ internal sealed class ErrorNode(
     TextSpan span,
     string message,
     ImmutableArray<Token> skippedTokens,
-    bool isAfterVar = false) : SyntaxNode
+    bool isAfterVar = false,
+    bool isAtType = false) : SyntaxNode
 {
     // Read only once, because each creation of a type asks it of all broken members of the type.
     private readonly (TokenKind Keyword, string? LastName)? _declared = AbandonedDeclaration.FromErrorNode(skippedTokens) is { } declaration
@@ -31,6 +32,12 @@ internal sealed class ErrorNode(
     /// <c>let X</c> of <c>var let X</c> does.
     /// </summary>
     public bool IsAfterVar { get; } = isAfterVar;
+
+    /// <summary>
+    /// Gets whether the construct starts where a type is due on the line of another one, as the <c>class Int = 1</c>
+    /// of <c>let A: class Int = 1</c> does. It declares a type only if its name is not that of one.
+    /// </summary>
+    public bool IsAtType { get; } = isAtType;
 
     /// <summary>
     /// Gets the declaration the abandoned construct started, if it started one. After a <c>var</c>, an

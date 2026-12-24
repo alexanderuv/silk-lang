@@ -125,11 +125,14 @@ internal readonly partial record struct AbandonedDeclaration(
 
     /// <summary>
     /// Reads the declaration that the <paramref name="tokens"/> of an error node start (<see cref="From"/>), also when
-    /// it is in brackets, as in <c>(var X: Int = 0)</c>.
+    /// it is in brackets, as in <c>(var X: Int = 0)</c> or <c>private (var X: Int = 0)</c>.
     /// </summary>
     public static AbandonedDeclaration? FromErrorNode(ImmutableArray<Token> tokens)
     {
-        var start = 0;
+        if (From(tokens) is { } declaration)
+            return declaration;
+
+        var start = PastModifiers(tokens.AsSpan(), 0);
         while (start < tokens.Length && tokens[start].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket)
             start++;
         return From(tokens[start..]);

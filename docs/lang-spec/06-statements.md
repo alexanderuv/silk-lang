@@ -445,7 +445,7 @@ A block is a sequence of statements enclosed in braces:
 }
 ```
 
-> **Rule 6.24:** Variables declared in a block are scoped to that block.
+> **Rule 6.24:** Variables declared in a block are scoped to that block. A parameter and the variables declared directly in the body share one scope, so `func F(n: Int) { let n = 2 }` is an error, as in C#. So is a variable declared directly in an `init { }` block with the name of a parameter of the primary constructor, unless that parameter is a property (`let` or `var`).
 
 ### Scope Rules
 
@@ -466,7 +466,7 @@ func Example() {
 
 > **Rule 6.25:** Inner scopes can access variables from enclosing scopes.
 
-> **Rule 6.26:** Variables in inner scopes can shadow outer variables.
+> **Rule 6.26:** Variables in inner scopes can shadow outer variables. A variable in a nested block can also shadow a parameter.
 
 ```silk
 let x = 1

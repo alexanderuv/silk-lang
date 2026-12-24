@@ -2075,6 +2075,30 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
             ]
         },
+        // So does one between the modifiers and the keyword.
+        {
+            "errors/stray-token-after-modifiers.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:18: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:13: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 4:35: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:13: Expected member declaration",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 8:9: Expected declaration after modifiers",
+                $"{Binder.TooManyArguments.Id} 13:11: Too many arguments for 'A.Sum': it takes 0",
+            ]
+        },
+        // The keyword of a type before the name of one declares nothing, so the errors in its uses are reported.
+        {
+            "errors/type-keyword-before-type.silk",
+            [
+                $"{Parser.ExpectedType.Id} 2:12: Expected type, got 'class'",
+                $"{Parser.ExpectedType.Id} 3:15: Expected type, got 'struct'",
+                $"{Parser.ExpectedType.Id} 4:15: Expected type, got 'interface'",
+                $"{Binder.TypeMismatch.Id} 5:24: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedType.Id} 8:8: Expected type, got 'class'",
+            ]
+        },
         // So does one before a local. A bracket that does not close takes the statements after it.
         {
             "errors/stray-token-before-local.silk",

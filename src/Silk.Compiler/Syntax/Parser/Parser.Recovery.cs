@@ -41,7 +41,13 @@ internal sealed partial class Parser
     /// Abandons the construct being parsed, after its one error is reported, up to the recovery
     /// point that takes it (<see cref="RecoversFrom"/>).
     /// </summary>
-    private class AbandonedSyntaxException(string message) : Exception(message);
+    private class AbandonedSyntaxException(string message) : Exception(message)
+    {
+        /// <summary>
+        /// Gets whether the error is that a type is due.
+        /// </summary>
+        public bool IsAtType { get; init; }
+    }
 
     /// <summary>
     /// The start of the last error the parser reported, or left to the lexer's own error
@@ -65,6 +71,11 @@ internal sealed partial class Parser
     /// more reported.
     /// </summary>
     private int _misplacedKeyword = -1;
+
+    /// <summary>
+    /// Whether a type is due at <see cref="_misplacedKeyword"/>, as in <c>let A: class Int</c>.
+    /// </summary>
+    private bool _isMisplacedAtType;
 
     /// <summary>
     /// The positions of the first and last of the keywords that <see cref="OffsetOfLastKeyword"/> last looked at.
@@ -126,7 +137,7 @@ internal sealed partial class Parser
     /// that abandons the statement or declaration around it. Call sites throw it.
     /// </summary>
     private AbandonedSyntaxException Error(DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)
-        => new(Report(descriptor, Current.Span, args));
+        => new(Report(descriptor, Current.Span, args)) { IsAtType = descriptor == DiagnosticDescriptors.Parser.ExpectedType };
 
     /// <summary>
     /// Reports a parser diagnostic at <paramref name="span"/>, unless the parser or the lexer already
@@ -183,17 +194,18 @@ internal sealed partial class Parser
         if (start == _misplacedKeyword)
         {
             message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
-            var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
+            var (isAfterVar, isAtType) = (Peek(-1).Kind == TokenKind.VarKeyword, _isMisplacedAtType);
             _position += OffsetPastModifiers() + 1;
 
             // Any other keyword before the name, as in 'var let let X', belongs to the same error.
             while (!IsAtStartOfLine() && (IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)))
                 Advance();
             SkipAbandoned(start, scope);
-            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar, isAtType);
         }
 
         var isDeclarationNext = false;
+        var isTypeDue = false;
         try
         {
             var declaration = parse();
@@ -208,7 +220,7 @@ internal sealed partial class Parser
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
-            message = abandoned.Message;
+            (message, isTypeDue) = (abandoned.Message, abandoned.IsAtType);
         }
 
         // On the line of other code, skipping does not stop at a declaration without a keyword or with one as its name.
@@ -216,7 +228,7 @@ internal sealed partial class Parser
         if (!isDeclarationNext)
             SkipAbandoned(start, scope);
         if (Current.Span.Start == _lastErrorStart && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
-            _misplacedKeyword = _position;
+            (_misplacedKeyword, _isMisplacedAtType) = (_position, isTypeDue);
         return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
     }
 
@@ -411,7 +423,7 @@ internal sealed partial class Parser
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
 
-        return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start));
+        return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start), member.IsAfterVar, member.IsAtType);
     }
 
     /// <summary>
@@ -832,8 +844,9 @@ internal sealed partial class Parser
     {
         bodies ??= new DueBodies(start);
 
-        // Whether only stray tokens come before the current one: in a statement, all since its start.
-        var isAfterStrays = scope == RecoveryScope.Statement;
+        // Whether only stray tokens come before the current one, or modifiers too in a member or declaration: in a
+        // statement, all since its start.
+        var isAfterStrays = scope == RecoveryScope.Statement || _position > start;
         var awaited = new AwaitedClosers();
         var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
         if (scope != RecoveryScope.Statement && openConstructor is null)
@@ -842,7 +855,7 @@ internal sealed partial class Parser
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
-            isAfterStrays &= IsStrayToken(consumed);
+            isAfterStrays &= IsStrayToken(consumed) || (scope != RecoveryScope.Statement && IsModifier(consumed));
             if (_takenCloseBraces.Contains(i))
                 continue;
             if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
@@ -890,7 +903,8 @@ internal sealed partial class Parser
             }
 
             var isInBracesOrString = awaited.Contains(TokenKind.CloseBrace) || awaited.Contains(TokenKind.StringEnd);
-            var isAfterStrayBracket = isStrayBracket && isAfterStrays && awaited.Count > 0 && !isInBracesOrString;
+            var isAfterStrayBracket = isStrayBracket && isAfterStrays && awaited.Count > 0 && !isInBracesOrString
+                && !IsModifier(Peek(-1).Kind); // The declaration starts at its modifiers.
             if ((awaited.Count == 0 || isAfterStrayBracket) && _position > start && SkipInitOfBrokenConstructor(start, scope))
                 continue;
 
@@ -949,8 +963,9 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether only stray tokens, or none, come before the current token on its line, or since the last <c>;</c>,
-    /// <c>{</c> or <c>}</c> there: no name, keyword or <c>,</c>. A <c>,</c> may go on with a list, also on the next line.
+    /// Whether only stray tokens and modifiers, or none, come before the current token on its line, or since the last
+    /// <c>;</c>, <c>{</c> or <c>}</c> there: no name, other keyword or <c>,</c>. A <c>,</c> may go on with a list, also
+    /// on the next line.
     /// </summary>
     /// <param name="wasPreviousAfterStrays">
     /// The answer for the token before the current one, or <see langword="false"/> when that one was not asked about.
@@ -964,7 +979,7 @@ internal sealed partial class Parser
         return previous != TokenKind.Comma
             && (IsAtStartOfLine()
                 || previous is TokenKind.Semicolon or TokenKind.OpenBrace or TokenKind.CloseBrace
-                || (wasPreviousAfterStrays && IsStrayToken(previous)));
+                || (wasPreviousAfterStrays && (IsStrayToken(previous) || IsModifier(previous))));
     }
 
     /// <summary>
@@ -1009,7 +1024,7 @@ internal sealed partial class Parser
         while (awaited.Count > 0)
         {
             isAfterStrays = IsAfterStrayTokens(isAfterStrays);
-            var isAfterStrayOnLine = isAfterStrays && !IsAtStartOfLine();
+            var isAfterStrayOnLine = isAfterStrays && !IsAtStartOfLine() && !IsModifier(Peek(-1).Kind);
             var kind = Current.Kind;
             var inBraces = awaited.Contains(TokenKind.CloseBrace);
             var isOutside = !inBraces && !awaited.Contains(TokenKind.StringEnd);

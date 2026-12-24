@@ -105,6 +105,7 @@ internal sealed partial class Binder
         }
 
         BindImports(unit);
+        DeclareTypesAtTypes();
         BindBaseTypes();
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
@@ -755,7 +756,7 @@ internal sealed partial class Binder
     /// <paramref name="context"/>, so that their uses, wherever they are in the block, report nothing
     /// more (see <see cref="DeclareFailedTypes"/>).
     /// </summary>
-    private static void DeclareTypesOf(Block block, BindingContext context)
+    private void DeclareTypesOf(Block block, BindingContext context)
         => DeclareFailedTypes(context.Scope, block.Statements.Select(static statement => statement switch
         {
             DeclarationStatement declaration => declaration.Declaration,

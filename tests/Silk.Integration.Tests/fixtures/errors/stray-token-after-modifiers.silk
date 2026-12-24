@@ -1,0 +1,14 @@
+class A {
+    private ( var X: Int = 1
+    public final [ func Y(): Int = X
+    private . func Twice(): Int = "a"
+    private (var Z: Int = 1)
+    func Sum(): Int = X + Y() + Twice() + Z
+}
+private ( func G(): Int = 1
+
+func Main() {
+    let a = A()
+    Print(a.Sum() + G())
+    a.Sum(1)
+}
