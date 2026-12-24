@@ -97,7 +97,8 @@ internal sealed partial class Binder
         BindBaseTypes();
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
-        // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
+        // parser abandoned was already reported; it is declared after them (see DeclareAbandoned),
+        // and so is a generic function, which is reported here (see DeclareGenericFunction).
         foreach (var type in _classesAndStructs)
             BindTypeMembers(type);
         BindOverrides();
@@ -124,6 +125,8 @@ internal sealed partial class Binder
 
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
+        foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
+            DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
         InferOverriddenTypes();
@@ -154,18 +157,18 @@ internal sealed partial class Binder
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
         // bound function when it was reported as a duplicate, as one beside `struct Main` can be.
-        // A Main the parser abandoned may be the entry point instead of one with parameters, and is not missing.
+        // A Main that the parser abandoned, or a generic one, may be the entry point instead of one with parameters, and is not missing.
         // Neither is one that the file may declare inside a body that never closes.
-        FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.Name.Value is "Main")];
-        var isMainAbandoned = _topLevelScope.MayMeanAbandonedFunction("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
-        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainAbandoned ? null : mains.FirstOrDefault());
+        FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function is { Name.Value: "Main", TypeParameters: null })];
+        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
+        var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainFailed ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
         if (mainFunction is not null)
         {
             CheckEntryPoint(mainFunction.Symbol);
         }
-        else if (entryPoint is null && !isMainAbandoned && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
+        else if (entryPoint is null && !isMainFailed && _topLevelScope.LookupLocalValueCandidates("Main").All(static value => value is PropertySymbol))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingMainFunction, new Text.TextSpan(0, 0));
         }
@@ -205,10 +208,32 @@ internal sealed partial class Binder
             }
         }
 
+        // Its signature and body, which can use the type parameters, are not bound, as with a generic method.
+        if (declaration.TypeParameters is { } typeParameters)
+        {
+            ReportUnsupported(typeParameters.Span, "A generic function");
+            return;
+        }
+
+        foreach (var constraint in declaration.Constraints)
+            ReportUnsupported(constraint.Span, "A constraint on a function");
+
         // As with a method, one whose name is taken can still be called, so that its uses report nothing more.
         var function = BindSignature(declaration, declaringType: null);
         if ((IsNameFree(function, declaration.Name.Span) || FindDuplicate(function) is null) && TryDeclareFunction(function, declaration))
             _declaredFunctions.Add(function);
+    }
+
+    /// <summary>
+    /// Declares a generic function, which has been reported, by its name alone, so that its uses report
+    /// nothing more. A type or another value of the name keeps its meaning, except in a call.
+    /// </summary>
+    private void DeclareGenericFunction(FunctionDeclaration declaration)
+    {
+        var name = declaration.Name.Value as string ?? "";
+        _topLevelScope.AddFailedFunction(name);
+        if (LookUpType(name, _topLevelScope) is null)
+            _topLevelScope.TryDeclareValue(new VariableSymbol(name, TypeSymbol.Error, isMutable: true));
     }
 
     /// <summary>
@@ -893,7 +918,7 @@ internal sealed partial class Binder
     /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
-    /// function still reports nothing (<see cref="Scope.MayMeanAbandonedFunction"/>). The name of a type is declared
+    /// function still reports nothing (<see cref="Scope.MayMeanFailedFunction"/>). The name of a type is declared
     /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
     /// all names that it may have are declared when it is not known which one is right (<see cref="NamesOfAbandoned"/>).
     /// </summary>
@@ -913,7 +938,7 @@ internal sealed partial class Binder
         foreach (var name in NamesOfAbandoned(declaration, scope))
         {
             if (declaration.Keyword == TokenKind.FuncKeyword)
-                scope.AddAbandonedFunction(name);
+                scope.AddFailedFunction(name);
 
             var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
             var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
@@ -1326,7 +1351,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanAbandonedFunction(name))
+        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1336,7 +1361,7 @@ internal sealed partial class Binder
         var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
-        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, lookup is { IsErroneous: true } ? furtherIn : functions, lookup))
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
         if (functions.Count > 0)

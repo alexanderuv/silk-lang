@@ -46,3 +46,11 @@ func Main() {
     let made: Local = Local(1)
     Print(made.N)
 }
+
+func Identity<T>(value: T): T where T : Any { return value }
+func Limited(n: Int): Int where Int : Any = n
+func UseFunctions(): Int {
+    func Inner<T>(value: T): T where T : Any = value
+    let text: String = Identity("a")
+    return Identity(1) + Identity<Int>(2) + Limited(3)
+}

@@ -106,7 +106,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
   - A class is a .NET class with .NET properties, and it is sealed unless it is `open` or `abstract`. Constructor defaults that are literals are optional to C#.
-  - A modifier that does not apply is an error everywhere, on functions and locals too. Interfaces, generic classes, operators, subscripts, and classes in functions are reported once as not yet supported.
+  - A modifier that does not apply is an error everywhere, on functions and locals too. Interfaces, generic classes, generic functions, operators, subscripts, and classes in functions are reported once as not yet supported.
 - **V7 (inheritance and interfaces)** is in progress.
   - `class Dog(name: String) : Animal(name)` extends an `open` or `abstract` class, or a .NET class that is not sealed, and calls its constructor in the header. The object has the members of all its base classes and converts to each of them. Every other type is an error with the reason, and so is a class that extends itself.
   - The arguments of the base constructor run first, then it runs, and then the initializers of the class, which can read inherited properties.
