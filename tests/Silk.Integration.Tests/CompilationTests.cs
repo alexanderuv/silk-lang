@@ -1419,6 +1419,22 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
             ]
         },
+        // So does any token before the name that cannot start one, and each name of a list.
+        {
+            "errors/stray-token-before-name.silk",
+            [
+                $"{Lexer.InvalidCharacter.Id} 2:9: Invalid character '$'",
+                $"{Parser.ExpectedName.Id} 3:9: Expected property name",
+                $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 7:10: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:10: Expected member declaration",
+                $"{Parser.ExpectedName.Id} 12:8: Expected struct name",
+                $"{Parser.ExpectedName.Id} 15:5: Expected property name",
+                $"{Parser.ExpectedName.Id} 16:6: Expected function name",
+                $"{Parser.ExpectedName.Id} 20:9: Expected property name",
+                $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'F': it takes 0",
+            ]
+        },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
         {
             "errors/word-that-is-no-modifier.silk",
