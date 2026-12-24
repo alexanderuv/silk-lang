@@ -147,7 +147,8 @@ internal sealed partial class Parser
             }
             else if (!IsIdentifier(kind)
                 && kind is not (TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
-                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot))
+                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot
+                    or TokenKind.QuestionQuestion)) // 'Int??' is no type, but is meant as one.
             {
                 // All that are still open hold this token.
                 foreach (var position in open)

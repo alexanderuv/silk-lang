@@ -222,7 +222,7 @@ internal readonly record struct AbandonedDeclaration(
         {
             var isOnlyType = i + 1 < row.Count && tokens[row[i] + 1].Kind switch
             {
-                TokenKind.Question or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.Dot => true,
+                TokenKind.Question or TokenKind.QuestionQuestion or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.Dot => true,
                 TokenKind.LessThan => !mayHaveTypeParameters,
                 _ => false,
             };
@@ -299,7 +299,7 @@ internal readonly record struct AbandonedDeclaration(
             var next = i + 1 < tokens.Length ? tokens[i + 1].Kind : TokenKind.EndOfFile;
             switch (tokens[i].Kind)
             {
-                case TokenKind.Question:
+                case TokenKind.Question or TokenKind.QuestionQuestion: // 'Int??' is no type, but is meant as one.
                     i++;
                     break;
                 case TokenKind.OpenBracket or TokenKind.QuestionOpenBracket when next == TokenKind.CloseBracket:
@@ -351,7 +351,7 @@ internal readonly record struct AbandonedDeclaration(
     /// </summary>
     public static bool MayBeInTypeArguments(TokenKind kind)
         => kind is TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma or TokenKind.Dot
-                or TokenKind.Question or TokenKind.QuestionDot or TokenKind.QuestionOpenBracket
+                or TokenKind.Question or TokenKind.QuestionQuestion or TokenKind.QuestionDot or TokenKind.QuestionOpenBracket
                 or TokenKind.OpenBracket or TokenKind.CloseBracket or TokenKind.OpenParen or TokenKind.CloseParen
             || Parser.IsIdentifier(kind);
 

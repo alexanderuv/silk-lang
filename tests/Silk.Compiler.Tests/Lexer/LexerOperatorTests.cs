@@ -60,7 +60,7 @@ public sealed class LexerOperatorTests
 
     [Theory]
     [InlineData("?.", TokenKind.QuestionDot)]
-    [InlineData("?:", TokenKind.QuestionColon)]
+    [InlineData("??", TokenKind.QuestionQuestion)]
     [InlineData("?[", TokenKind.QuestionOpenBracket)]
     public void QuestionCompound_IsOneToken(string op, Enum expectedKind)
     {
@@ -74,6 +74,7 @@ public sealed class LexerOperatorTests
     [Theory]
     [InlineData("? .", TokenKind.Dot)]
     [InlineData("? :", TokenKind.Colon)]
+    [InlineData("? ?", TokenKind.Question)]
     [InlineData("? [", TokenKind.OpenBracket)]
     public void QuestionAndASeparatedCharacter_AreTwoTokens(string text, Enum secondKind)
     {
@@ -87,15 +88,23 @@ public sealed class LexerOperatorTests
     [Fact]
     public void QuestionCompounds_AreFormedByMaximalMunch()
     {
-        // 'a?b:c' has no compound; 'a?.b?:c?[i]' has three.
+        // 'a?b:c' has no compound; 'a?.b??c?[i]' has three.
         Assert.Equal(
             [TokenKind.Identifier, TokenKind.Question, TokenKind.Identifier, TokenKind.Colon, TokenKind.Identifier, TokenKind.EndOfFile],
             Tokenize("a?b:c").Select(t => t.Kind));
         Assert.Equal(
-            [TokenKind.Identifier, TokenKind.QuestionDot, TokenKind.Identifier, TokenKind.QuestionColon, TokenKind.Identifier,
+            [TokenKind.Identifier, TokenKind.QuestionDot, TokenKind.Identifier, TokenKind.QuestionQuestion, TokenKind.Identifier,
              TokenKind.QuestionOpenBracket, TokenKind.Identifier, TokenKind.CloseBracket, TokenKind.EndOfFile],
-            Tokenize("a?.b?:c?[i]").Select(t => t.Kind));
+            Tokenize("a?.b??c?[i]").Select(t => t.Kind));
     }
+
+    [Fact]
+    public void QuestionColon_IsTwoTokens()
+        => Assert.Equal([TokenKind.Question, TokenKind.Colon, TokenKind.EndOfFile], Tokenize("?:").Select(t => t.Kind));
+
+    [Fact]
+    public void ThreeQuestions_AreNullCoalescingThenAQuestion()
+        => Assert.Equal([TokenKind.QuestionQuestion, TokenKind.Question, TokenKind.EndOfFile], Tokenize("???").Select(t => t.Kind));
 
     [Fact]
     public void ConsecutiveOperators_AreIndividualTokens()

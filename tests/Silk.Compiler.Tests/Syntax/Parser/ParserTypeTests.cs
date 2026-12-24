@@ -177,6 +177,29 @@ public sealed class ParserTypeTests
     }
 
     [Theory]
+    // 'T??' is not a type (rule 3.7.2): '??' is an operator, reported where it is.
+    [InlineData("func F(x: Int??) { }", "SILK1001", "Expected ')', got '??'")]
+    [InlineData("func F(x: List<Int??>) { }", "SILK1001", "Expected '>', got '??'")]
+    [InlineData("func F(f: (Int) -> Int??) { }", "SILK1001", "Expected ')', got '??'")]
+    [InlineData("func F(): Int?? { }", "SILK1002", "Unexpected '??'")]
+    [InlineData("let x: Int?? = null", "SILK1002", "Unexpected '??'")]
+    [InlineData("func F() { let x: Int?? = null }", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    // After a receiver whose parameters are on the next line too.
+    [InlineData("let f: A.\n(Int??) -> Int", "SILK1001", "Expected ')', got '??'")]
+    [InlineData("let f: A?.\n(Int??) -> Int", "SILK1001", "Expected ')', got '??'")]
+    [InlineData("let f: A.\n(List<Int?>, (B.C, D?.() -> Int??) -> Int) -> Int", "SILK1001", "Expected ')', got '??'")]
+    public void Parse_TwoQuestionsAfterAType_AreNoPartOfIt(string source, string id, string message)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal(id, only.Descriptor.Id);
+        Assert.Equal(message, only.Message);
+        Assert.Equal(source.IndexOf("??", StringComparison.Ordinal), only.Span.Start);
+    }
+
+    [Theory]
     // A receiver's '?.' must touch its type too; separated, it is not a nullable receiver.
     [InlineData("func W(f: String ?.() -> Int) { }", 17)]
     [InlineData("func W(f: String/*c*/?.() -> Int) { }", 21)]

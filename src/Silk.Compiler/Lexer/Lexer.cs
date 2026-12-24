@@ -1038,13 +1038,13 @@ internal sealed class Lexer(SourceText source)
     {
         var c = Current;
 
-        // '?.', '?:' and '?[' are single tokens, formed by maximal munch.
-        if (c == '?' && Peek() is '.' or ':' or '[')
+        // '?.', '??' and '?[' are single tokens, formed by maximal munch.
+        if (c == '?' && Peek() is '.' or '?' or '[')
         {
             var compound = Peek() switch
             {
                 '.' => TokenKind.QuestionDot,
-                ':' => TokenKind.QuestionColon,
+                '?' => TokenKind.QuestionQuestion,
                 _ => TokenKind.QuestionOpenBracket,
             };
             _position += 2;
