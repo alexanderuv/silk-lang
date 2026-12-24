@@ -20,7 +20,8 @@ internal sealed partial class Binder
     // The overrides whose return types are inferred, each with the method it overrides.
     private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
     // The overrides of a method whose own return type is inferred, and those further down that override them, base
-    // classes first. The types are compared once every body is bound, because the body of either method may use the other.
+    // classes first. The types are compared as soon as all of them are known, at the latest once every body is bound,
+    // because the body of either method may use the other.
     private readonly OrderedDictionary<FunctionSymbol, FunctionSymbol> _overridesOfInferred = [];
     // Those of them that have been compared.
     private readonly HashSet<FunctionSymbol> _checkedOverridesOfInferred = [];
@@ -359,7 +360,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Compares the return types of the overrides with those of the methods they override that are inferred, once every body is bound.
+    /// Compares the return types of the overrides that could not be compared before every body was bound.
     /// </summary>
     private void CheckOverridesOfInferred()
     {

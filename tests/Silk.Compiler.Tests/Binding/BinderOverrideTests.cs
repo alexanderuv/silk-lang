@@ -168,7 +168,7 @@ public sealed class BinderOverrideTests
             "SILK2126 2:31: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here");
 
     /// <summary>
-    /// The inferred types are compared after all bodies are bound, and so are those of the overrides below them.
+    /// The type of the overridden method is inferred first, and the overrides below a wrong one are compared with it.
     /// </summary>
     [Fact]
     public void OverrideOfAnInferredMethod_IsNotReportedAtItsUses_NorAtTheOverridesBelowIt()
