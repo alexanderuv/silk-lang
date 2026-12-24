@@ -1671,6 +1671,16 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot implement '{1}' because {2}",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary>
+        /// A use of a member that a type inherits from several interfaces, where none fits better (rule 4.9.1). Arguments:
+        /// the member's name and the first two interfaces.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AmbiguousInterfaceMember = new(
+            id: "SILK2227",
+            title: "Ambiguous interface member",
+            messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; convert the value to one of these interfaces first",
+            severity: DiagnosticSeverity.Error);
+
         /// <summary>A <c>super</c> that is used as a value (rule 5.5.9).</summary>
         public static readonly DiagnosticDescriptor SuperWithoutMember = new(
             id: "SILK2230",

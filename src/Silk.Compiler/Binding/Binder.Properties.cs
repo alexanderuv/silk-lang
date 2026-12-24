@@ -513,7 +513,7 @@ internal sealed partial class Binder
     /// Binds what <paramref name="property"/>, whose type is known, belongs to where
     /// <paramref name="syntax"/> uses it by its name alone: <c>self</c>, or nothing if it is one at the
     /// top level. Reports why it cannot be used there: there is no <c>self</c>, or an initializer names
-    /// itself or a stored property after it (rule 4.22.7).
+    /// itself or a stored property after it (rule 4.22.7), or the type inherits another property that the name can mean.
     /// </summary>
     /// <returns>Whether the property can be used.</returns>
     private bool TryBindOwner(PropertySymbol property, IdentifierExpression syntax, BindingContext context, out BoundSelfExpression? owner)
@@ -521,7 +521,7 @@ internal sealed partial class Binder
         if (property.DeclaringType is not null)
         {
             owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
-            return owner is not null;
+            return owner is { Type: DeclaredTypeSymbol type } && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span);
         }
 
         // Nothing more is reported about a property whose own error says that its type or value is not known.

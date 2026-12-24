@@ -669,6 +669,8 @@ internal sealed partial class Binder
         var displayName = candidates[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
+        else if (best.All(method => method is MethodSymbol { DeclaringType: InterfaceSymbol } && HaveSameSignature(method, best[0])))
+            ReportAmbiguousMember(best[0], best[1], name);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);
     }

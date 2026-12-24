@@ -95,8 +95,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds which of the interfaces that <paramref name="type"/> has the member <paramref name="name"/> is one of, for
     /// a type that has none of that name itself or from its base classes (rule 4.10.3). Where several have a property
-    /// of the name, one member implements them all, so it is the one that says the most about it: it has a setter, or
-    /// the most specific type.
+    /// of the name, it is the one that says the most about the member that implements them all: it has a setter, or the
+    /// most specific type. Where one has a method and another a property, it is the property, because a call finds the
+    /// method itself (see <see cref="InterfaceMethodsOf"/>).
     /// </summary>
     private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, Scope scope)
     {
@@ -104,7 +105,7 @@ internal sealed partial class Binder
         foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, scope)))
         {
             if (closest is null
-                || closest.FindProperty(name) is { } known && inherited.FindProperty(name) is { } other && SaysMoreThan(other, known))
+                || inherited.FindProperty(name) is { } other && (closest.FindProperty(name) is not { } known || SaysMoreThan(other, known)))
             {
                 closest = inherited;
             }
@@ -118,24 +119,76 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits from the interfaces that it has,
-    /// without those that it, or one of its base classes, implements. Of several with the same parameters, which one
-    /// member implements, it is the one with the most specific return type.
+    /// without those that it, or one of its base classes, implements. Of several with the same parameters it is the one
+    /// with the most specific return type, or all of them if a call does not say which one is meant (see
+    /// <see cref="IsAmbiguous"/>). On <c>super</c>, as <paramref name="isSuper"/> says, any of them is an error.
     /// </summary>
-    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name)
+    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper)
     {
         List<FunctionSymbol> found = [];
         foreach (var method in InterfaceMembersOf(type, name).OfType<MethodSymbol>())
         {
-            var same = found.FindIndex(other => HaveSameSignature(other, method));
-            if (same < 0)
-                found.Add(method);
-            else if (HasMoreSpecificType(method, found[same]))
-                found[same] = method;
+            // It takes the place of all those that it says more than.
+            var same = found.FindAll(other => HaveSameSignature(other, method) && (isSuper || !IsAmbiguous(type, other, method)));
+            if (!same.TrueForAll(other => HasMoreSpecificType(method, other)))
+                continue;
+
+            found.RemoveAll(same.Contains);
+            found.Add(method);
         }
 
         if (found.Count > 0)
             found.RemoveAll(method => FindMemberLike(type, method) is not null);
         return [.. found];
+    }
+
+    /// <summary>
+    /// Gets whether a use in <paramref name="type"/> can mean each of <paramref name="first"/> and <paramref name="second"/>,
+    /// two inherited interface members with the same name and parameters, because the type of neither fits both
+    /// (rule 4.9.1). Those that have been reported are not ambiguous.
+    /// </summary>
+    private bool IsAmbiguous(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second)
+    {
+        if (IsReported(first) || IsReported(second) || IsInConflict(type, first))
+            return false;
+
+        var (one, other) = (TypeOf(first), TypeOf(second));
+        return !CanHaveOneImplementation(first, second) && !DifferByBoxing(first, second) && !DifferByBoxing(second, first)
+            || one != other && !_core.IsSubtype(one, other) && !_core.IsSubtype(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
+    }
+
+    /// <summary>
+    /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
+    /// it from an interface and another one from a second interface, and the use can mean each.
+    /// </summary>
+    /// <returns>Whether that is so.</returns>
+    private bool ReportAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, TextSpan span)
+    {
+        if (property.DeclaringType is not InterfaceSymbol
+            || InterfaceMembersOf(type, property.Name).FirstOrDefault(other => other is PropertySymbol && IsAmbiguous(type, property, other)) is not { } other)
+        {
+            return false;
+        }
+
+        ReportAmbiguousMember(property, other, span);
+        return true;
+    }
+
+    /// <summary>
+    /// Reports that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and
+    /// <paramref name="second"/>, members of two interfaces that a type extends.
+    /// </summary>
+    private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span)
+    {
+        var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
+        var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
+            span,
+            [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
+            first.Name,
+            one,
+            other);
     }
 
     /// <summary>
@@ -340,8 +393,6 @@ internal sealed partial class Binder
     {
         foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
             CheckInterfaceMembers(type);
-        foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
-            CheckInheritedInterfaceMembers(type);
     }
 
     /// <summary>
@@ -376,18 +427,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the interface members that <paramref name="type"/> inherits from two of the interfaces that it lists, or
-    /// from one and a base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5).
-    /// Those that one of its supertypes inherits together have been checked there.
+    /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
+    /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
+    /// base class inherits together have been checked there. An interface may extend the interfaces of all of them.
     /// </summary>
-    private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
+    private void CheckInheritedInterfaceMembers(ClassSymbol type)
     {
-        List<ValueSymbol> inherited = [.. ((type as ClassSymbol)?.BaseType as ClassSymbol)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        List<ValueSymbol> inherited = [.. (type.BaseType as ClassSymbol)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
         foreach (var listed in type.Interfaces)
         {
             ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
             foreach (var member in members)
             {
+                inherited.Add(member);
                 if (IsReported(member))
                     continue;
 
@@ -395,13 +447,14 @@ internal sealed partial class Binder
                 if (other is not null && !IsInConflict(type, other))
                     ReportConflict(type, other, member, _listedInterfaces[(type, listed)]);
             }
-
-            inherited.AddRange(members);
         }
-
-        // The type of a default property without an annotation is not known yet; such a property has been reported.
-        bool IsReported(ValueSymbol member) => IsTypeInferred(member) || _failedOverrides.Contains(member);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/>, one of an interface, has been reported, so that its type says nothing about the
+    /// others: for its name, for what it overrides or hides, or for a body, without which it always has a written type.
+    /// </summary>
+    private bool IsReported(ValueSymbol member) => IsTypeInferred(member) || _failedOverrides.Contains(member);
 
     /// <summary>
     /// Reports that no member can implement both <paramref name="first"/> and <paramref name="second"/>, which

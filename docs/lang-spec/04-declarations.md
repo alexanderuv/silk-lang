@@ -559,7 +559,9 @@ class Cat : Animal {
 > - Where a .NET member has a platform type, `T` and `T?` both match.
 > - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member.
 >
-> One member may override or implement several members if it fits each of them. When none can, the type cannot inherit them together, except as Rule 4.10.5 allows.
+> One member may override or implement several members if it fits each of them. When none can, a class or struct cannot inherit them together, except as Rule 4.10.5 allows.
+>
+> An interface may extend interfaces with such members, also when one has a method and another a property of the same name. A call through it takes the methods that fit, and any other use the property. When several members fit and the type of none of them fits all, the use is an error. Converting the value to one of the extended interfaces says which member is meant.
 
 ```silk
 open class Animal { open func Clone(): Animal = Animal() }
@@ -570,7 +572,7 @@ class Dog : Animal() { override func Clone(): Dog = Dog() }
 
 > **Rule 4.9.3:** An override may name its parameters differently; a named argument uses the names that Rule 4.17.6 gives. An override cannot declare default values. It has those of the member it overrides, and a call that omits an argument uses them whatever the receiver's static type is. For a .NET member they are the constants in its metadata. When one member overrides or implements several members, or an inherited member implements an interface member, only one of these declarations may have default values.
 
-> **Rule 4.9.4:** A type cannot hide an inherited member. A method with the name and parameter types of an accessible inherited method must override it, and is an error when that method is not open. So is a property with the name of an accessible inherited property that it does not override, and a member with the name of an accessible inherited member of another kind. A method with other parameter types is an overload. Inherited members that are not accessible are ignored.
+> **Rule 4.9.4:** A type cannot hide an inherited member. A method with the name and parameter types of an accessible inherited method must override it, and is an error when that method is not open. So is a property with the name of an accessible inherited property that it does not override, and a member with the name of an accessible inherited member of another kind. A method with other parameter types is an overload. A nested type may have the name of an inherited nested type: `Animal.Builder` and `Dog.Builder` are separate types. Inherited members that are not accessible are ignored.
 
 ```silk
 open class Rect(let W: Double, let H: Double)

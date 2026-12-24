@@ -344,6 +344,10 @@ public sealed class BinderInterfaceTests
     public void OneMember_CanImplementThoseOfTwoInterfaces(string first, string second, string inClass, params string[] errors)
         => AssertErrors($"interface I {{ {first} }}; interface J {{\n{second} }}\nclass C : I, J {{\n{inClass} }}{Main}", errors);
 
+    /// <summary>
+    /// A class cannot list two interfaces whose members no one member can implement, also through an interface that extends
+    /// both, which is allowed (rule 4.9.1).
+    /// </summary>
     [Theory]
     [InlineData("func F(): String", "func F(): Int", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
     [InlineData("func F(): Version", "func F(): Random", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
@@ -351,13 +355,14 @@ public sealed class BinderInterfaceTests
     [InlineData("func F(): Int", "func F(): Any", "SILK2226 3:14: 'C' cannot implement 'J.F' because its type and the type of 'I.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
     [InlineData("func F(): Any", "func F(): Int", "SILK2226 3:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
     [InlineData("var  F: Any", "var  F: String", "SILK2225 3:14: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:19: 'I.F' is declared here\n2:19: 'J.F' is declared here")]
-    public void InterfacesWhoseMembersNoneCanImplement_CannotBeInheritedTogether(string first, string second, string error)
+    public void InterfacesWhoseMembersNoneCanImplement_CannotBeListedByOneClass(string first, string second, string error)
     {
         var interfaces = $"interface I{{ {first} }}\ninterface J{{ {second} }}";
         AssertErrors($"{interfaces}\nclass C : I, J { "{ }" }{Main}", error);
         AssertErrors($"{interfaces}\nabstract class C : I, J{Main}", error.Replace("3:14", "3:23", StringComparison.Ordinal));
-        // It is not reported again at a type that inherits both from this one.
-        AssertErrors($"{interfaces}\ninterface C : I, J\nclass D : C, I{Main}", error.Replace("3:14", "3:18", StringComparison.Ordinal));
+        AssertNoDiagnostics($"{interfaces}\ninterface C : I, J{Main}");
+        // It is not reported again at a class that inherits both from this one.
+        AssertErrors($"{interfaces}\ninterface Both : I, J\nopen class C : Both\nclass D : C(), J{Main}", error.Replace("3:14", "4:16", StringComparison.Ordinal));
     }
 
     // ---- Values of an interface ----
@@ -866,4 +871,119 @@ public sealed class BinderInterfaceTests
     [InlineData("MemberwiseClone", "SILK2129 1:19: 'MemberwiseClone' would hide the inherited method 'Any.MemberwiseClone'")]
     public void InterfacePropertyNamedLikeAMemberOfAny_IsReportedOnce(string name, string error)
         => AssertErrors($"interface K {{ let {name}: String }}\nclass D : K{Main}", error);
+
+    /// <summary>
+    /// A value of an interface that extends two with a member of the same name has both. A call takes the method that fits,
+    /// and any other use the property, whichever interface comes first.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J")]
+    [InlineData("J, I")]
+    public void MemberOfTwoInterfaces_IsTheOneThatTheUseFits(string interfaces)
+        => AssertNoDiagnostics(
+            $$"""
+            interface I { func F(): Int; func G(n: Int): Int; let P: Any; func H(): Any }
+            interface J { var F: String; func G(s: String): String; let P: Int; func H(): Int }
+            interface Both : {{interfaces}}
+            func Use(b: Both) {
+                let method: Int = b.F(); let property: String = b.F; b.F = property; b.F += "x"
+                let first: Int = b.G(method); let second: String = b.G("x")
+                let specific: Int = b.P + b.H()
+            }{{Main}}
+            """);
+
+    /// <summary>
+    /// A use that fits both members is an error, and a conversion to one of the interfaces says which one is meant.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String", "func F(): Int", "F()")]
+    [InlineData("let F: String", "let F: Int", "F")]
+    [InlineData("var F: Any", "let F: String", "F")]
+    [InlineData("var F: Any", "let F: String", "F = 1")]
+    [InlineData("var F: Int", "var F: String", "F += 1")]
+    [InlineData("func F(): IFormattable", "func F(): IComparable", "F()")]
+    [InlineData("let F: IFormattable", "let F: IComparable", "F")]
+    public void MemberOfTwoInterfaces_IsAmbiguous_IfTheUseFitsBoth(string first, string second, string use)
+    {
+        var interfaces = $"interface I {{ {first} }}\ninterface J {{ {second} }}\ninterface Both : I, J\ninterface More : Both, I";
+        var notes = $"\n1:{(first.StartsWith("func", StringComparison.Ordinal) ? 20 : 19)}: 'I.F' is declared here\n2:{(second.StartsWith("func", StringComparison.Ordinal) ? 20 : 19)}: 'J.F' is declared here";
+        AssertErrors(
+            $"{interfaces}\nfunc Use(b: Both, m: More) {{\nb.{use}\nm.{use} }}{Main}",
+            $"SILK2227 6:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first{notes}",
+            $"SILK2227 7:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first{notes}");
+        AssertNoDiagnostics($"{interfaces}\nfunc Use(b: Both, m: More) {{ let i: I = b; i.{use}; let j: J = m; j.{(use.Contains('(', StringComparison.Ordinal) ? "F()" : "F")} }}{Main}");
+    }
+
+    /// <summary>
+    /// A member whose type fits those of all the others is the one that is meant, wherever it comes.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J, K")]
+    [InlineData("I, K, J")]
+    [InlineData("K, I, J")]
+    public void MemberThatFitsAllTheOthers_IsNotAmbiguous(string interfaces)
+        => AssertNoDiagnostics(
+            $$"""
+            interface I { func F(): IFormattable; let P: IFormattable }
+            interface J { func F(): IComparable; let P: IComparable }
+            interface K { func F(): Version; let P: Version }
+            interface All : {{interfaces}}
+            func Use(a: All) { let method: Version = a.F(); let property: Version = a.P }{{Main}}
+            """);
+
+    /// <summary>
+    /// The first two of several are named, and a class that lists interfaces whose members one member can implement has the
+    /// same error at a use that fits both, also by the name alone.
+    /// </summary>
+    [Fact]
+    public void AmbiguousMember_IsReportedForSeveralInterfaces_AndInAClass()
+        => AssertErrors(
+            """
+            interface I { func F(): IFormattable; let P: IFormattable }
+            interface J { func F(): IComparable; let P: IComparable }
+            interface K { func F(): Random }
+            interface All : I, J, K
+            abstract class C : I, J { func G() {
+            F()
+            P
+            self.P } }
+            func Use(a: All) {
+            a.F() }
+            """ + Main,
+            "SILK2227 6:1: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2227 7:1: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
+            "SILK2227 8:6: 'P' is ambiguous between 'I.P' and 'J.P'; convert the value to one of these interfaces first\n1:43: 'I.P' is declared here\n2:42: 'J.P' is declared here",
+            "SILK2227 10:3: 'F' is ambiguous between 'I.F' and 'J.F'; convert the value to one of these interfaces first\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+
+    /// <summary>
+    /// What a class that inherits both members is reported for is not reported again at their uses or on <c>super</c>, which
+    /// reaches no implementation of either.
+    /// </summary>
+    [Fact]
+    public void ConflictOfAClass_IsNotReportedAtTheUsesOfItsMembers()
+        => AssertErrors(
+            $"interface I {{ func F(): Int; let P: Int }}\ninterface J {{ func F(): String; let P: String }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{ F(); P; self.F(); self.P\nsuper.F()\nsuper<Both>.P }} }}{Main}",
+            "SILK2225 4:20: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here",
+            "SILK2225 4:20: 'C' cannot inherit both 'I.P' and 'J.P' because no return type fits both\n1:34: 'I.P' is declared here\n2:37: 'J.P' is declared here",
+            "SILK2234 5:7: Cannot call 'I.F' with 'super' because it is abstract",
+            "SILK2234 6:13: Cannot call 'I.P' with 'super' because it is abstract");
+
+    /// <summary>
+    /// A member that has been reported, or whose type has, does not make the uses ambiguous.
+    /// </summary>
+    [Theory]
+    [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface I { func F() = 1 }\ninterface J { func F(): String }", "SILK2015 1:20: An interface member with a body is not yet supported by the compiler")]
+    [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
+    public void MemberWithAnError_IsNotAmbiguous(string interfaces, string error)
+        => AssertErrors($"{interfaces}\ninterface Both : I, J\nfunc Use(b: Both) {{ b.F() }}{Main}", error);
+
+    /// <summary>
+    /// Overloads of two interfaces are ambiguous as those of one type are.
+    /// </summary>
+    [Fact]
+    public void OverloadsOfTwoInterfaces_CanBeAmbiguousForACall()
+        => AssertErrors(
+            $"interface I {{ func F(a: Any, b: String) }}\ninterface J {{ func F(a: String, b: Any) }}\ninterface Both : I, J\nfunc Use(b: Both) {{ b.F(\"\", 1); b.F(\"\", \"\") }}{Main}",
+            "SILK2056 4:35: The call to 'I.F' is ambiguous between 2 overloads\n1:20: Candidate: I.F(a: Any, b: String)\n2:20: Candidate: J.F(a: String, b: Any)");
 }

@@ -149,7 +149,7 @@ internal sealed partial class Binder
 
         // The last level of a .NET base class is that of `Any`.
         if (type.Type is DeclaredTypeSymbol implementing)
-            levels.Insert(implementing is ClassSymbol { DotNetBaseClass: not null } ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(implementing, name));
+            levels.Insert(implementing is ClassSymbol { DotNetBaseClass: not null } ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(implementing, name, type.IsSuper));
         levels.Add(ofAny);
         return levels;
 

@@ -407,4 +407,41 @@ public sealed class InterfaceTests
             }
             """,
             "2 9\n");
+
+    /// <summary>
+    /// An interface can extend two whose members no one member implements, and a value of it converts to each. The two
+    /// members that a use cannot tell apart run through the interface that the value is converted to.
+    /// </summary>
+    [Fact]
+    public Task InterfaceWithTwoMembersOfOneName_GivesTheOneThatIsMeant()
+        => AssertRunsAsync(
+            """
+            interface Named { let Name: String }
+            interface Aged { let Age: Int }
+            class Person(override let Name: String, override let Age: Int) : Named, Aged
+            interface NameSource { func Get(): Named; let Current: Named }
+            interface AgeSource { func Get(): Aged; let Current: Aged }
+            interface Source : NameSource, AgeSource
+            class People : Source {
+                override func Get(): Person = Person("Ann", 40)
+                override let Current: Person = Person("Bob", 50)
+            }
+
+            interface Counter { func Count(): Int; func Next(): Int }
+            interface Counted { let Count: String; func Next(): String }
+            interface Both : Counter, Counted
+            func Describe(both: Both): String {
+                let counter: Counter = both
+                let counted: Counted = both
+                return "${both.Count()} ${both.Count} ${counter.Next()} ${counted.Next()}"
+            }
+
+            func Main() {
+                let source: Source = People()
+                let names: NameSource = source
+                let ages: AgeSource = source
+                Print("${names.Get().Name} ${ages.Get().Age} ${names.Current.Name} ${ages.Current.Age}")
+            }
+            """,
+            "Ann 40 Bob 50\n");
 }
