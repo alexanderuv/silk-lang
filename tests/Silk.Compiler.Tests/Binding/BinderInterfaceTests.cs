@@ -970,6 +970,50 @@ public sealed class BinderInterfaceTests
             "SILK2234 6:13: Cannot call 'I.P' with 'super' because it is abstract");
 
     /// <summary>
+    /// Which of the two members is meant is not known, so neither is the type of the use.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J", "I", "J")]
+    [InlineData("J, I", "J", "I")]
+    [InlineData("I, J, K", "I", "J")]
+    public void ConflictOfAClass_LeavesTheTypeOfAUseUnknown(string interfaces, string first, string second)
+    {
+        var (line, other) = first == "I" ? (1, 2) : (2, 1);
+        AssertErrors(
+            $$"""
+            interface I { func F(): Int; let P: Int; let A: Bool }
+            interface J { func F(): String; let P: String; let A: A }
+            interface K { func F(): Double; var P: Double }
+            open class A { class Kind }
+            abstract class C : {{interfaces}} {
+                func G() {
+                    let s: String = P
+                    let t: String = F()
+                    let n: Int = self.P + self.F()
+                    P.Length
+                    P = "a"
+                    let k: Int = A.Kind()
+                }
+            }
+            abstract class D : C()
+            func Use(c: C, d: D) {
+                let s: String = c.P
+                let n: Int = d.F()
+                c.P = true
+            }
+            """ + Main,
+            Conflict("F", 20, 20),
+            Conflict("P", 34, 37),
+            Conflict("A", 46, 52));
+
+        string Conflict(string name, int columnInI, int columnInJ)
+        {
+            var (column, otherColumn) = first == "I" ? (columnInI, columnInJ) : (columnInJ, columnInI);
+            return $"SILK2225 5:23: 'C' cannot inherit both '{first}.{name}' and '{second}.{name}' because no return type fits both\n{line}:{column}: '{first}.{name}' is declared here\n{other}:{otherColumn}: '{second}.{name}' is declared here";
+        }
+    }
+
+    /// <summary>
     /// A member that has been reported, or whose type has, does not make the uses ambiguous.
     /// </summary>
     [Theory]
@@ -1051,6 +1095,8 @@ public sealed class BinderInterfaceTests
     [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", "SILK2228 3:50: Interface 'I' has no constructor; 'super.init(...)' calls that of the base class")]
     [InlineData("abstract class C : I { init() { super.init() } }", "SILK2243 3:39: 'C' has no base class whose constructor 'super.init(...)' could call")]
     [InlineData("abstract class C : I { init() { super<I>.init() } }", "SILK2243 3:42: 'C' has no base class whose constructor 'super.init(...)' could call")]
+    [InlineData("abstract class C : Missing, I { init() { super<I>.init(1) } }", "SILK2014 3:20: The type 'Missing' could not be found", "SILK2228 3:51: Interface 'I' has no constructor; 'super.init(...)' calls that of the base class")]
+    [InlineData("abstract class C : Missing, I { init() { super.init(1) } }", "SILK2014 3:20: The type 'Missing' could not be found")]
     [InlineData("interface C : I { init() { super.init() } }", "SILK2224 3:19: An interface cannot have a constructor")]
     public void ConstructorOfAClassWithInterfaces_CallsThatOfTheBaseClass(string declaration, params string[] errors)
         => AssertErrors($"interface I {{ func F(): Int; let P: Int }}\nopen class A(n: Int)\n{declaration}{Main}", errors);

@@ -280,8 +280,9 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
-        // Where the name can mean several inherited properties, reading it reports that, whatever type the first has.
-        var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user && FindAmbiguousProperty(user, inherited) is not null;
+        // Where the name can mean several inherited properties, reading it reports that unless it has been, whatever type the first has.
+        var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user
+            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited) is not null);
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
 

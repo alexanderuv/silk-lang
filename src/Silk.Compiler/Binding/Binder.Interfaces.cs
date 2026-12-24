@@ -162,11 +162,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
-    /// it from an interface and another one from a second interface, and the use can mean each.
+    /// it from an interface and another one from a second interface, and the use can mean each. Nothing is reported if the
+    /// two have been, as members that <paramref name="type"/> cannot inherit together.
     /// </summary>
-    /// <returns>Whether that is so.</returns>
+    /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, TextSpan span)
     {
+        if (IsInConflict(type, property))
+            return true;
         if (FindAmbiguousProperty(type, property) is not { } other)
             return false;
 
@@ -453,8 +456,12 @@ internal sealed partial class Binder
                     continue;
 
                 var other = inherited.Find(other => !IsReported(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member));
-                if (other is not null && !IsInConflict(type, other))
+                if (other is null)
+                    continue;
+
+                if (!IsInConflict(type, other))
                     ReportConflict(type, other, member, _listedInterfaces[(type, listed)]);
+                AddConflict(type, other, member);
             }
         }
     }
@@ -471,11 +478,6 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
     {
-        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
-            _conflictingMembers.Add(type, conflicting = []);
-        conflicting.Add(first);
-        conflicting.Add(second);
-
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
         var (specific, general) = DifferByBoxing(first, second) ? (first, second) : (second, first);
@@ -497,6 +499,18 @@ internal sealed partial class Binder
         string QualifiedName(ValueSymbol member) => $"{names.Of(OwnerOf(member))}.{member.Name}";
 
         ImmutableArray<DiagnosticNote> NoteAt(ValueSymbol member) => NotesAt(DeclaredAtOf(member), names.Of(OwnerOf(member)), member.Name);
+    }
+
+    /// <summary>
+    /// Records that <paramref name="type"/> inherits both <paramref name="first"/> and <paramref name="second"/>, although no
+    /// member can implement both (see <see cref="IsInConflict"/>).
+    /// </summary>
+    private void AddConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second)
+    {
+        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
+            _conflictingMembers.Add(type, conflicting = []);
+        conflicting.Add(first);
+        conflicting.Add(second);
     }
 
     /// <summary>

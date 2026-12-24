@@ -1462,6 +1462,10 @@ internal sealed partial class Binder
         if (!CheckMethodOfSuper(call.Function, receiver, name))
             return new BoundErrorExpression(syntax);
 
+        // The one that is meant, and so the type of the call, is not known.
+        if ((receiver?.Type ?? context.EnclosingType) is DeclaredTypeSymbol user && IsInConflict(user, call.Function))
+            return new BoundErrorExpression(syntax);
+
         if (IsInstanceMethod(call.Function))
         {
             // A method called by its name alone runs on the object or struct that the code around it is in.

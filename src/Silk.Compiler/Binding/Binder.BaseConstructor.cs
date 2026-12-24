@@ -47,7 +47,7 @@ internal sealed partial class Binder
     private void ReportMisplacedBaseCall(MemberExpression callee, DeclaredTypeSymbol type, TypeSymbol? superType = null)
     {
         var span = callee.MemberName.Span;
-        if (type is not ClassSymbol { BaseSpecifier: not null })
+        if (type is not ClassSymbol { BaseSpecifier: not null } && !type.HasUnknownSupertypes)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallWithoutBaseClass, span, type.Name);
         else if (superType is InterfaceSymbol listed)
             _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallOfInterface, span, listed.Name);
