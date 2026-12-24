@@ -1,4 +1,3 @@
-using System.Globalization;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -140,13 +139,10 @@ internal static class TokenSpelling
     /// <item>a token with no text, such as <c>end of file</c>; a <c>}</c> with no text is
     /// where the lexer ended an interpolation left open with its string, so it is
     /// <c>end of string</c>;</item>
-    /// <item>a string or character literal, a piece of one, or an unterminated raw
-    /// string (an invalid token that starts with <c>"</c>), whose text may carry
-    /// quotes of its own, span lines, or run to the end of the line or file;</item>
-    /// <item>text that does not print as written: a control, format, private-use or
-    /// unassigned character, half of a surrogate pair, a space, line or paragraph
-    /// separator other than an ordinary space, or a leading combining mark, which
-    /// would join the opening quote.</item>
+    /// <item>a string or character literal, or a piece of one, whose text may carry
+    /// quotes of its own or span lines;</item>
+    /// <item>an invalid token, whose text may not print. The lexer has reported it, so no
+    /// parser diagnostic shows this description.</item>
     /// </list>
     /// </summary>
     public static string Of(Token token, SourceText source)
@@ -154,35 +150,10 @@ internal static class TokenSpelling
         if (token.Span.Length == 0 && token.Kind == TokenKind.InterpolationEnd)
             return Of(TokenKind.StringEnd);
 
-        if (token.Span.Length == 0 || token.Kind is TokenKind.CharacterLiteral or TokenKind.StringLiteral
-                or TokenKind.RawStringLiteral or TokenKind.StringStart or TokenKind.StringContent
-                or TokenKind.StringEnd)
-            return Of(token.Kind);
-
-        var text = source.GetText(token.Span);
-        var isUnterminatedRawString = token.Kind == TokenKind.Invalid && text.StartsWith('"');
-        return !isUnterminatedRawString && IsPrintable(text) ? $"'{text}'" : Of(token.Kind);
-    }
-
-    private static bool IsPrintable(string text)
-    {
-        if (char.GetUnicodeCategory(text[0]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
-                or UnicodeCategory.EnclosingMark)
-            return false;
-
-        foreach (var c in text)
-        {
-            var printable = char.GetUnicodeCategory(c) switch
-            {
-                UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate
-                    or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
-                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator => false,
-                UnicodeCategory.SpaceSeparator => c == ' ',
-                _ => true,
-            };
-            if (!printable)
-                return false;
-        }
-        return true;
+        return token.Span.Length == 0 || token.Kind is TokenKind.Invalid or TokenKind.CharacterLiteral
+                or TokenKind.StringLiteral or TokenKind.RawStringLiteral or TokenKind.StringStart
+                or TokenKind.StringContent or TokenKind.StringEnd
+            ? Of(token.Kind)
+            : $"'{source.GetText(token.Span)}'";
     }
 }
