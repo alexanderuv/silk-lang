@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 
 namespace Silk.Compiler.Binding;
 
@@ -12,6 +13,7 @@ internal sealed class BoundProgram(
     BoundTopLevelProperties properties,
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
+    IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals,
     DiagnosticBag diagnostics,
     GlobalScope globalScope,
     string @namespace,
@@ -51,6 +53,12 @@ internal sealed class BoundProgram(
     /// Gets the Main function, if found.
     /// </summary>
     public BoundFunction? MainFunction { get; } = mainFunction;
+
+    /// <summary>
+    /// Gets, by its syntax, each <c>if</c>, ternary and <c>when</c> that was bound, also those in code that was then
+    /// rejected, of which the tree has only a <see cref="BoundErrorExpression"/>.
+    /// </summary>
+    public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals;
 
     /// <summary>
     /// Gets the diagnostics generated during binding.

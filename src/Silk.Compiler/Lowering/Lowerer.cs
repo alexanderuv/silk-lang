@@ -41,7 +41,8 @@ namespace Silk.Compiler.Lowering;
 /// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
-/// unconverted.
+/// unconverted. The error for rejected code gets the conditionals in that code, lowered, since
+/// what their branches do still counts.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
@@ -52,10 +53,14 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
-    private Lowerer(CoreTypes core)
+    // Those of the program, also in rejected code
+    private readonly IReadOnlyDictionary<SyntaxNode, BoundExpression> _conditionals;
+
+    private Lowerer(BoundProgram program)
     {
-        _core = core;
-        _text = new TextConversion(core);
+        _core = program.Core;
+        _text = new TextConversion(_core);
+        _conditionals = program.Conditionals;
     }
 
     /// <summary>
@@ -66,7 +71,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {
-        var lowerer = new Lowerer(program.Core);
+        var lowerer = new Lowerer(program);
         var functions = new List<BoundFunction>(program.Functions.Count);
         BoundFunction? main = null;
         foreach (var function in program.Functions)
@@ -139,6 +144,31 @@ internal sealed class Lowerer : BoundTreeRewriter
             ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
         var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
         return new BoundBlockExpression(node.Syntax, [declaration], chain);
+    }
+
+    /// <summary>
+    /// Adds the conditionals in rejected code to the error that stands for it.
+    /// </summary>
+    protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
+    {
+        if (node is not { Kind: BoundErrorKind.Rejected, Syntax: { } syntax })
+            return node;
+
+        Dictionary<SyntaxNode, BoundExpression>? found = null;
+        AddConditionals(syntax);
+        return found is null ? node : new BoundErrorExpression(syntax, node.Kind, found);
+
+        void AddConditionals(SyntaxNode code)
+        {
+            if (_conditionals.TryGetValue(code, out var conditional))
+            {
+                (found ??= []).Add(code, RewriteExpression(conditional));
+                return;
+            }
+
+            foreach (var child in code.Children)
+                AddConditionals(child);
+        }
     }
 
     /// <summary>

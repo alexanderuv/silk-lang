@@ -1216,6 +1216,156 @@ public sealed class FlowAnalysisTests
             });
     }
 
+    /// <summary>
+    /// A conditional without the value that its use needs still assigns what every one of its branches does
+    /// (rule 6.7.1), wherever it is.
+    /// </summary>
+    [Theory]
+    [InlineData("let y: Int = if B() { x = 5 } else { x = 6 }", 14)]
+    [InlineData("let y = if B() { x = 5 } else { x = 6 }", 9)]
+    [InlineData("let y: Int = B() ? (if B() { x = 5 } else { x = 6 }) : (if B() { x = 7 } else { x = 8 })", 14)]
+    [InlineData("let y: Int = when { B() -> x = 5; else -> x = 6 }", 14)]
+    [InlineData("let y: Int = when B() { true -> x = 5; false -> x = 6 }", 14)]
+    [InlineData("let y: Int = if B() { x = 5 } else if B() { x = 6 } else { return }", 14)]
+    [InlineData("let y: Int = if B() { when { B() -> x = 5; else -> x = 6 } } else { x = 7 }", 14)]
+    [InlineData("let y: Int = (if B() { x = 5 } else { x = 6 })", 15)]
+    [InlineData("var y = 1; y = if B() { x = 5 } else { x = 6 }", 16)]
+    [InlineData("var y = 1; y += if B() { x = 5 } else { x = 6 }", 17)]
+    [InlineData("Box().N = if B() { x = 5 } else { x = 6 }", 11)]
+    [InlineData("F(if B() { x = 5 } else { x = 6 })", 3)]
+    [InlineData("F(F(if B() { x = 5 } else { x = 6 }))", 5)]
+    [InlineData("Box().Add(if B() { x = 5 } else { x = 6 })", 11)]
+    [InlineData("Box(if B() { x = 5 } else { x = 6 })", 5)]
+    [InlineData("Math.Max(1, if B() { x = 5 } else { x = 6 })", 13)]
+    [InlineData("Print(if B() { x = 5 } else { x = 6 })", 7)]
+    [InlineData("Print(\"${if B() { x = 5 } else { x = 6 }}\")", 10)]
+    [InlineData("let y = 1 + (if B() { x = 5 } else { x = 6 })", 14)]
+    [InlineData("let y = !(if B() { x = 5 } else { x = 6 })", 11)]
+    [InlineData("let y = (if B() { x = 5 } else { x = 6 }) is Box", 10)]
+    [InlineData("let y = (if B() { x = 5 } else { x = 6 }).N", 10)]
+    [InlineData("if (if B() { x = 5 } else { x = 6 }) { }", 5)]
+    [InlineData("for i in 1...(if B() { x = 5 } else { x = 6 }) { }", 15)]
+    [InlineData("when (if B() { x = 5 } else { x = 6 }) { 1 -> { }; else -> { } }", 7)]
+    [InlineData("when 1 { in (if B() { x = 5 } else { x = 6 })...3 -> { }; else -> { } }", 14)]
+    public void ConditionalWithoutAValue_AssignsWhatItsBranchesDo(string statement, int column)
+        => AssertErrors(BeforeUseOfX(statement), $"SILK2016 6:{column}: An expression of type 'Unit' does not produce a value");
+
+    /// <summary>
+    /// So does one in code that is rejected for another reason, and one that lacks its <c>else</c>, as what that would
+    /// do is not known.
+    /// </summary>
+    [Theory]
+    [InlineData("let y: Int = if B() { x = 5; 1 } else { x = 6 }", "SILK2016 6:39: An expression of type 'Unit' does not produce a value")]
+    [InlineData("F(1, if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1")]
+    [InlineData("F(if B() { x = 5; \"a\" } else { x = 6; 2 })", "SILK2009 6:19: Cannot convert type 'String' to 'Int'")]
+    [InlineData("let y: String = F(if B() { x = 5; 1 } else { x = 6; 2 })", "SILK2009 6:17: Cannot convert type 'Int' to 'String'")]
+    [InlineData("missing = if B() { x = 5 } else { x = 6 }", "SILK2001 6:1: The name 'missing' does not exist in the current context")]
+    [InlineData("when missing { in 1...(if B() { x = 5; 1 } else { x = 6; 2 }) -> { }; else -> { } }", "SILK2001 6:6: The name 'missing' does not exist in the current context")]
+    [InlineData("when 1 { in 1...(if B() { x = 5; \"a\" } else { x = 6; \"b\" }) -> { }; else -> { } }", "SILK2037 6:18: The bounds of a range must be integers, not 'String'")]
+    [InlineData("when true { in 1...(if B() { x = 5; 1 } else { x = 6; 2 }) -> { }; else -> { } }", "SILK2045 6:13: A subject of type 'Bool' cannot be tested against a range of 'Int'")]
+    [InlineData("let y: Int = if B() { x = 5; 1 }", "SILK2033 6:14: 'if' must have an 'else' branch when its value is used")]
+    [InlineData("let y: Int = when { B() -> { x = 5; 1 } }", "SILK2042 6:14: 'when' must have an 'else' branch when its value is used, unless its entries cover every value")]
+    [InlineData("while true { F(1, if B() { x = 5; break } else { 2 }) }", "SILK2006 6:19: Too many arguments for 'F': it takes 1")]
+    public void ConditionalInRejectedCode_AssignsWhatItsBranchesDo(string statement, params string[] errors)
+        => AssertErrors(BeforeUseOfX(statement), errors);
+
+    /// <summary>
+    /// The branches of a conditional without a value are followed like any others, once each.
+    /// </summary>
+    [Theory]
+    [InlineData("let y: Int = if B() { x = 5 } else { }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = if B() { x = 5 }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = if B() { x = 5; x = 6 } else { x = 7 }", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2031 6:30: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("let y: Int = if B() { x = 5 } else { x = 6 }; x = 7", "SILK2016 6:14: An expression of type 'Unit' does not produce a value", "SILK2031 6:47: Cannot assign to 'x' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("F(1, if B() { let z: Int; x = z; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 6:31: Variable 'z' must be assigned before it is used")]
+    [InlineData("Box(1).N += if B() { x = 5 } else { x = 6 }", "SILK2016 6:13: An expression of type 'Unit' does not produce a value")]
+    [InlineData("\"a\".Split(\",\")[if B() { x = 5; 0 } else { x = 6; 1 }] -= 1", "SILK2020 6:55: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
+    [InlineData("F(1, if B() { x = 5; F(x) } else { 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("\"a\".Split(\",\")[when { B() -> { x = 5; 0 }; else -> { x = 6; 1 } }] -= 1", "SILK2020 6:68: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
+    // The right operand of these operators may not run.
+    [InlineData("let y: Int = B() && (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = B() || (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = (if B() { x = 5; true } else { x = 6; true }) && B()", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'")]
+    [InlineData("let y: Int = B() && (if B() { return } else { return }); x = 1", "SILK2016 6:22: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("let s: Int = \"a\" ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2020 6:18: Operator '??' cannot be applied to operands of type 'String' and 'String'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    public void BranchesOfAConditionalWithoutAValue_AreFollowed(string statement, params string[] errors)
+        => AssertErrors(BeforeUseOfX(statement), errors);
+
+    private static string BeforeUseOfX(string statement) => $$"""
+        func B(): Bool = true
+        func F(n: Int): Int = n
+        class Box(var N: Int = 0) { func Add(n: Int) { } }
+        func Main() {
+        let x: Int
+        {{statement}}
+        Print(x) }
+        """;
+
+    /// <summary>
+    /// A <c>break</c> in rejected code may leave the loop, also after a <c>when</c> with an unknown outcome, as in code
+    /// that is accepted.
+    /// </summary>
+    [Theory]
+    [InlineData("F(if B() { break } else { 2 })", "SILK2001")]
+    [InlineData("F(1, if B() { break } else { 2 })", "SILK2001", "SILK2006")]
+    public void BreakInAConditional_LeavesTheLoop(string call, params string[] errors)
+    {
+        // The error of 'missing' leaves it unknown whether the call is reached.
+        var (_, diagnostics, _) = Analyze(BeforeUseOfX($"x = 1; while true {{ when missing {{ 1 -> return }}; {call} }}"));
+
+        Assert.Equal(errors, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+    }
+
+    /// <summary>
+    /// A missing <c>else</c> may assign anything, but the path goes on after it.
+    /// </summary>
+    [Fact]
+    public void CodeAfterAMissingElse_IsFollowed()
+        => AssertErrors(
+            BeforeUseOfX("let y: Int = when 1 { 1 -> return }; let z: Int; Print(z); x = 1"),
+            "SILK2042 6:14: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            "SILK2030 6:56: Variable 'z' must be assigned before it is used");
+
+    [Fact]
+    public void FunctionThatEndsAfterAMissingElse_MustReturnAValue()
+        => AssertErrors(
+            "func F(): Int { let y: Int = when 1 { 1 -> { return 2 } } }\nfunc Main() { }",
+            "SILK2042 1:30: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
+
+    /// <summary>
+    /// The generated <c>ToString</c> of a struct is erroneous when the type of a property is, but does not stand for the
+    /// code of the struct, which is followed once.
+    /// </summary>
+    [Fact]
+    public void ConditionalInAStructWithAnUnknownType_IsFollowedOnce()
+        => AssertErrors(
+            "struct S(let N: Nope) { let Y: Int = if true { let z: Int; z } else { 1 } }\nfunc Main() { }",
+            "SILK2014 1:17: The type 'Nope' could not be found",
+            "SILK2030 1:60: Variable 'z' must be assigned before it is used");
+
+    /// <summary>
+    /// The same goes for the properties of an object that is being created (rule 4.6.3).
+    /// </summary>
+    [Theory]
+    [InlineData("let Y: Int = if true { X = 5 } else { X = 6 }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
+    [InlineData("let Y = if true { X = 5 } else { X = 6 }", "SILK2133 3:5: Property 'Y' cannot have type 'Unit'")]
+    [InlineData("let Y: Int = when { true -> X = 5; else -> X = 6 }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
+    [InlineData("init { let y: Int = if true { X = 5 } else { self.X = 6 }; F() }", "SILK2016 3:21: An expression of type 'Unit' does not produce a value")]
+    [InlineData("init { Print(if true { X = 5 } else { X = 6 }) }", "SILK2016 3:14: An expression of type 'Unit' does not produce a value")]
+    public void ConditionalWithoutAValue_AssignsPropertiesInConstruction(string member, string error)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+            AssertErrors($"{keyword} C {{\nlet X: Int\n{member}\nfunc F() {{ }} }}\nfunc Main() {{ }}", error);
+    }
+
+    /// <summary>
+    /// A syntax error elsewhere changes nothing: the call of a function that the parser abandoned keeps the conditional.
+    /// </summary>
+    [Fact]
+    public void ConditionalInTheCallOfAnAbandonedFunction_AssignsWhatItsBranchesDo()
+        => AssertOnlySyntaxErrors("func Broken(1) { }\nfunc Main() {\nlet x: Int\nBroken(if 1 < 2 { x = 5; 1 } else { x = 6; 2 })\nPrint(x) }");
+
     // ---- Flow analysis: an abandoned statement ends its path with an unknown outcome ----
 
     [Fact]
