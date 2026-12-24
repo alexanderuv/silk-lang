@@ -1146,4 +1146,22 @@ public sealed class DotNetInterfaceTests
     [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2223 2:26: 'Sum' must be marked 'override' because it implements 'ISummer.Sum'", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
     public void WrongImplementation_IsReported(string declaration, params string[] errors)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// An event of a .NET interface is found on the types that inherit it, so the error says why it cannot be used.
+    /// </summary>
+    [Fact]
+    public void EventOfAnInterface_IsNamedAsNotSupported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System
+        class C : ISignals { func T() { self.Rang; super.Rang } }
+        interface D : ISignals
+        func Use(d: D) { C().Rang; d.Rang }
+        func Main() { }
+        """,
+        "SILK2068 2:38: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:50: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:22: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 }
