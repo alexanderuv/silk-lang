@@ -1904,7 +1904,7 @@ internal static class DiagnosticDescriptors
         /// <summary>
         /// A default interface member used on a struct whose own implementations it may call and thereby change a copy (rule
         /// 4.4.1.2). Arguments: the interface, the default member, the struct, its <c>mutating</c> member, and what to do
-        /// instead, which is empty for a <c>super</c> call in an override of the default.
+        /// instead, which is empty when <c>super</c> reaches a default that a call through the interface would not run.
         /// </summary>
         public static readonly DiagnosticDescriptor DefaultChangesCopy = new(
             id: "SILK2285",

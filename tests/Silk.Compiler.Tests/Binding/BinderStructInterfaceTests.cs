@@ -183,14 +183,40 @@ public sealed class BinderStructInterfaceTests
             Lost("15:42", "Size"));
 
     /// <summary>
-    /// Through the interface, an override would call itself instead of the default that it means with <c>super</c>.
+    /// Through the interface, a call would run what replaces the default that <c>super</c> means: an override of the struct or of
+    /// another interface, or a generated method.
     /// </summary>
     [Theory]
     [InlineData("interface A { func Step() { } }", "struct S(var N: Int) : A { override mutating func Step() { super.Step() } }", "Step", "A", "2:51", "2:66")]
     [InlineData("interface A { func Step() { } }", "struct S(var N: Int) : A { override mutating func Step() { super<A>.Step() } }", "Step", "A", "2:51", "2:69")]
     [InlineData("interface A { var P: Int get() = 1 set(v) { } }", "struct S(var N: Int) : A { override var P: Int get() = super.P mutating set(v) { N = v } }", "P", "A", "2:41", "2:62")]
-    public void DefaultThatTheStructOverrides_IsReportedOnSuperWithoutAdvice(string first, string second, string member, string type, string note, string position)
+    public void DefaultThatIsReplaced_IsReportedOnSuperWithoutAdvice(string first, string second, string member, string type, string note, string position)
         => AssertErrors($"{first}\n{second}{Main}", Lost(position, member, type, member, note, hasAdvice: false));
+
+    /// <inheritdoc cref="DefaultThatIsReplaced_IsReportedOnSuperWithoutAdvice"/>
+    [Fact]
+    public void DefaultThatAnotherInterfaceReplaces_IsReportedOnSuperWithoutAdvice()
+        => AssertErrors(
+            $$"""
+            interface A { func Step(); func F() { Step() } }
+            interface B : A { override func F() { } }
+            struct S(var N: Int) : A, B { override mutating func Step() { N += 1 }
+            func G() { super<A>.F() }
+            func H() { super<B>.F() } }{{Main}}
+            """,
+            Lost("4:21", "F", "A", note: "3:54", hasAdvice: false),
+            Lost("5:21", "F", "B", note: "3:54"));
+
+    /// <inheritdoc cref="DefaultThatIsReplaced_IsReportedOnSuperWithoutAdvice"/>
+    [Fact]
+    public void DefaultThatAGeneratedMethodReplaces_IsReportedOnSuperWithoutAdvice()
+        => AssertErrors(
+            $$"""
+            interface I { func Equals(other: S): Bool = true; func Step() }
+            struct S(var X: Int) : I { override mutating func Step() { X += 1 }
+            func G() = super.Equals(self) }{{Main}}
+            """,
+            Lost("3:18", "Equals", "I", note: "2:51", hasAdvice: false));
 
     /// <summary>
     /// The default that runs can be in an interface that the code cannot see.

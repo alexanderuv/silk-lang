@@ -197,7 +197,15 @@ internal sealed partial class Binder
     /// <param name="name">Where the program names the member.</param>
     private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver?.Type is not StructSymbol type || DeclaringTypeOfMember(member) is not InterfaceSymbol named || FindRunning() is not { } running)
+        if (receiver?.Type is not StructSymbol type || DeclaringTypeOfMember(member) is not InterfaceSymbol named)
+            return true;
+
+        // The default that a call through the interface runs can be in an interface that the code cannot see. There is none if
+        // the member is abstract, so that the struct has to implement it. On 'super' the member itself runs, because a struct
+        // sees every interface that it lists.
+        var ofInterface = WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
+            .Find(static candidate => !IsAbstract(candidate));
+        if ((receiver is BoundSelfExpression { SuperType: not null } ? member : ofInterface) is not { } running)
             return true;
 
         var ofRunning = (InterfaceSymbol)OwnerOf(running);
@@ -207,8 +215,8 @@ internal sealed partial class Binder
         if (mutating is null)
             return true;
 
-        // Through the interface, a call would run the struct's own member and not the default that 'super' means.
-        var isOverridden = type.Methods.Concat<ValueSymbol>(type.Properties).Any(own => ImplementedBy(own).Contains(member));
+        // For a default that 'super' reaches, a call through the interface may run a member of the struct or of another interface.
+        var isSameThroughInterface = running == ofInterface && !HasMemberLike(type, member);
         var names = new TypeNames([named, type]);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
@@ -218,18 +226,10 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isOverridden ? "" : $"; call it on '(... as {names.Of(named)})'");
+            isSameThroughInterface ? $"; call it on '(... as {names.Of(named)})'" : "");
         return false;
 
         bool MayBeCalled(ValueSymbol implemented) => ofRunning.IsOrImplements((InterfaceSymbol)OwnerOf(implemented));
-
-        // On 'super' it is the member itself, because a struct sees every interface that it lists. Elsewhere, it can be in an
-        // interface that the code cannot see. There is none if the struct leaves out an abstract member, which has been reported.
-        ValueSymbol? FindRunning()
-            => receiver is BoundSelfExpression { SuperType: not null }
-                ? member
-                : WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
-                    .Find(static candidate => !IsAbstract(candidate));
     }
 
     /// <summary>
