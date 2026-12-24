@@ -1,0 +1,28 @@
+interface Steps {
+    func Step(by: Int = 1)
+    func Twice() { Step(); Step() }
+    let Name: String
+}
+interface Loud : Steps { func Shout(): String = super.ToString() }
+class Base
+
+struct Counter(var N: Int, override let Name: String) : Steps {
+    override mutating func Step(by: Int) { N += by }
+    func Again() { Twice(); super.Twice() }
+    func Text(): String = super.ToString()
+    func Other() { super<Loud>.Shout() }
+}
+struct Missing : Steps
+struct Unmarked(let Name: String) : Steps { func Step(by: Int) { } }
+struct Defaults(override let Name: String) : Steps { override func Step(by: Int = 2) { } }
+struct Wrong(override let Name: Int) : Steps { override func Step(by: Int) { } }
+struct Extends : Base
+
+func Main() {
+    let counter = Counter(0, "c")
+    counter.Step()
+    counter.Twice()
+    let steps: Steps = counter
+    (steps as Counter).N = 1
+    let loud: Loud = counter
+}

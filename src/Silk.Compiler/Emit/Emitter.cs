@@ -133,10 +133,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             // Runtime semantics 10.13.
             interfaces: type => symbols.GetValueOrDefault(type) switch
             {
-                StructSymbol symbol => [references.GetEquatable(symbol)],
-                ClassSymbol symbol => symbol.ReimplementedInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]),
-                InterfaceSymbol symbol => symbol.AllInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]),
-                _ => [],
+                null => [],
+                StructSymbol symbol => HandlesOf(symbol).Prepend(references.GetEquatable(symbol)),
+                var symbol => HandlesOf(symbol),
             },
             method => bodyOffsets[method]);
 
@@ -199,6 +198,8 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
 
             return defined.DrainToImmutable();
         }
+
+        IEnumerable<EntityHandle> HandlesOf(DeclaredTypeSymbol type) => type.ReimplementedInterfaces.Select(@interface => (EntityHandle)typeHandles[@interface]);
 
         void MarkAsGenerated(EntityHandle definition) => Mark(definition, references.GetCompilerGeneratedConstructor());
 

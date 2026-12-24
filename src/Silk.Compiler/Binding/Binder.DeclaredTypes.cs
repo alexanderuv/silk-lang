@@ -280,20 +280,6 @@ internal sealed partial class Binder
         }
 
         (type as StructSymbol)?.DefineCopy();
-        // Those of a class and of an interface have been bound already (see BindBaseTypes).
-        foreach (var baseType in type is StructSymbol ? declaration.DelegationSpecifiers : [])
-        {
-            Token? noInterface = baseType switch
-            {
-                ConstructorDelegation constructor => constructor.OpenParen,
-                InterfaceDelegation @interface => @interface.ByKeyword,
-                _ => null,
-            };
-            if (noInterface is { Span: var span })
-                _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
-            else if (BindListedType(baseType.Type, type) is not null)
-                ReportUnsupported(baseType.Span, "An interface on a struct");
-        }
 
         // Those of a generic type belong to what has been reported.
         foreach (var constraint in declaration.TypeParameters is null ? declaration.Constraints : [])
@@ -354,8 +340,8 @@ internal sealed partial class Binder
                 CheckModifiers(block.Modifiers, ModifierTarget.InitializerBlock, type);
         }
 
-        // Those of a class come after its own, which it does not have yet (see BindOverrides).
-        if (type is not ClassSymbol)
+        // Those of a class or struct come after its own, which it does not have yet (see BindOverrides).
+        if (type is InterfaceSymbol)
             DeclareMethodsOfAny(type);
 
         bool IsSupported(SyntaxNode member)
@@ -432,25 +418,10 @@ internal sealed partial class Binder
             return;
         }
 
-        if (type is ClassSymbol @class)
-        {
-            // What it overrides is known only once the base classes have their methods (see BindOverrides).
-            if (!_methodsOfClasses.TryGetValue(@class, out var methods))
-                _methodsOfClasses.Add(@class, methods = []);
-            methods.Add((method, isNameFree));
-            return;
-        }
-
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
-        var isValid = isNameFree && CheckOverrideInStruct(method, declaration, replaced);
-        if (HidesMethodOfAny(method) || !isValid && replaced is not null)
-        {
-            // Whether a call means this method or the one that every type of the kind has is not known.
-            DeclareFailedMember(type, method.Name);
-            return;
-        }
-
-        type.AddMethod(method, replaced);
+        // What it overrides is known only once the base classes and interfaces have their methods (see BindOverrides).
+        if (!_methodsToAdd.TryGetValue(type, out var methods))
+            _methodsToAdd.Add(type, methods = []);
+        methods.Add((method, isNameFree));
     }
 
     /// <summary>
@@ -483,10 +454,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it replaces a
-    /// method that a struct may declare itself (rule 4.4.6), or reports why not.
+    /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it implements an
+    /// interface method (rule 4.9) or replaces a method that a struct may declare itself (rule 4.4.6), and that it can and
+    /// fits, or reports why not.
     /// </summary>
-    /// <param name="method">The method.</param>
+    /// <param name="method">The method, which has what it implements already.</param>
     /// <param name="declaration">Its declaration.</param>
     /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
     /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
@@ -504,8 +476,10 @@ internal sealed partial class Binder
         {
             if (HidesMethodOfAny(method))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
+            else if (method.Implemented is [var implemented, ..])
+                ReportMissingOverride(method, implemented, span, type);
             else if (replaced is null)
-                return true;
+                return !ReportHidingMember(type, method, span);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, method.Name, TypeSymbol.Any.Name);
         }
@@ -521,9 +495,13 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return hasValidModifiers;
         }
-        else if (type.HasUnknownSupertypes)
+        else if (!method.Implemented.IsEmpty)
         {
-            // It may implement a member of an interface (rule 4.9), and the interface has been reported.
+            return CheckImplementation(method, declaration, type, mayHideMember: true);
+        }
+        else if (MayInheritUnknownMember(type, method.Name, isStatic: false))
+        {
+            // It may implement a member of an interface, and that or the interface has been reported.
             return true;
         }
         else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
@@ -858,10 +836,10 @@ internal sealed partial class Binder
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating, ModifierTarget.Method) when type is StructSymbol:
                 case (ModifierKind.Override, ModifierTarget.Method):
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when isInClass || isInInterface:
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when type is not null:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
-                // It may implement a member of an interface (rule 4.9), and the interface has been reported.
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol { HasUnknownSupertypes: true }:
+                // The subscript has been reported.
+                case (ModifierKind.Override, ModifierTarget.Subscript) when type is StructSymbol:
                 // It is the default (rules 4.7 and 4.8).
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;

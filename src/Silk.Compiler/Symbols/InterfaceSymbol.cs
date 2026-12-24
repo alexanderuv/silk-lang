@@ -16,25 +16,9 @@ internal sealed class InterfaceSymbol(
     string @namespace, ClassSymbol? declaringType, string name, InterfaceDeclaration declaration, ImmutableArray<MetadataMethod> methodsOfAny)
     : DeclaredTypeSymbol(@namespace, declaringType, name, declaration, methodsOfAny)
 {
-    private bool _listsUnknownTypes;
-
     /// <inheritdoc/>
     public override string KindName => "interface";
 
     /// <inheritdoc/>
     public override bool IsInterface => true;
-
-    /// <inheritdoc/>
-    public override bool HasUnknownSupertypes => _listsUnknownTypes || AllInterfaces.Any(static inherited => inherited._listsUnknownTypes);
-
-    /// <summary>
-    /// Sets the interfaces that this one extends. Following them never leads back to an interface.
-    /// </summary>
-    /// <param name="interfaces">The <see cref="DeclaredTypeSymbol.Interfaces"/>.</param>
-    /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
-    public void DefineInterfaces(ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
-    {
-        Interfaces = interfaces;
-        _listsUnknownTypes = listsUnknownTypes;
-    }
 }

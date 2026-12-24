@@ -6,7 +6,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members of a class or an interface that would hide an inherited one, which is an error (rule 4.9.4).
+/// The members of a type that would hide an inherited one, which is an error (rule 4.9.4).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -15,7 +15,7 @@ internal sealed partial class Binder
     /// Its methods, and what its properties override, have been checked (see <see cref="CheckOverride"/> and
     /// <see cref="CheckPropertyOverride"/>).
     /// </summary>
-    private void CheckHidingMembers(ClassSymbol type)
+    private void CheckHidingMembers(DeclaredTypeSymbol type)
     {
         foreach (var property in type.Properties)
         {
@@ -29,15 +29,15 @@ internal sealed partial class Binder
                 _failedOverrides.Add(property);
         }
 
-        foreach (var nested in type.NestedTypes.DistinctBy(static nested => nested.Name))
+        foreach (var nested in (type as ClassSymbol)?.NestedTypes.DistinctBy(static nested => nested.Name) ?? [])
         {
             if (!IsNameReported(nested.Name))
                 ReportHidingMember(type, nested, nested.Declaration.Name.Span);
         }
 
-        // It is that of the class, of a member that every class has, or of another member of the class.
+        // It is that of the type, of a member that every type of the kind has, or of another member of the type.
         bool IsNameReported(string name)
-            => name == type.Name || IsNameOfMethodOfAny(name) || HasFailedMember(type, name) || type.Methods.Any(method => method.Name == name);
+            => name == type.Name || IsNameOfMethodOfAny(name) || IsNameOfCommonMember(name, type) || HasFailedMember(type, name) || type.Methods.Any(method => method.Name == name);
     }
 
     /// <summary>

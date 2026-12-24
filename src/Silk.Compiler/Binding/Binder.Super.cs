@@ -9,7 +9,7 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The members that a class inherits, used on <c>super</c> without dispatching to an override (rule 5.5.9), and the
+/// The members that a type inherits, used on <c>super</c> without dispatching to an override (rule 5.5.9), and the
 /// labels of <c>self@T</c> and <c>super@T</c> (rule 5.5.10).
 /// </summary>
 internal sealed partial class Binder
@@ -51,31 +51,24 @@ internal sealed partial class Binder
             return error;
         }
 
-        if (type is not ClassSymbol @class)
-        {
-            // It reaches only the defaults of interfaces. One that a struct lists has been reported.
-            if (type is InterfaceSymbol || !type.HasUnknownSupertypes)
-                ReportUnsupported(syntax.Span, $"'super' in {DescribeKind(type)}");
-            return error;
-        }
-
-        var baseType = BaseTypeOf(@class);
+        // In a struct or an interface it reaches only the defaults of interfaces, one of which may not be known.
+        var baseType = type is ClassSymbol @class ? BaseTypeOf(@class) : type.HasUnknownSupertypes ? TypeSymbol.Error : TypeSymbol.Any;
         if (syntax.BaseType is { } listed)
         {
             var named = BindType(listed, context.Scope);
             if (named == TypeSymbol.Error)
                 return error;
 
-            if (named is InterfaceSymbol @interface && @class.Interfaces.Contains(@interface))
+            if (named is InterfaceSymbol @interface && type.Interfaces.Contains(@interface))
             {
                 baseType = named;
             }
-            // A class that lists no base class extends 'Any', which it cannot list.
-            else if (named != baseType || @class.BaseSpecifier is null)
+            // A type that lists no base class has the members of 'Any', which it cannot list.
+            else if (named != baseType || type is not ClassSymbol { BaseSpecifier: not null })
             {
-                if (!@class.HasUnknownSupertypes)
+                if (!type.HasUnknownSupertypes)
                 {
-                    var (current, other) = TypeNames.Of(@class, named);
+                    var (current, other) = TypeNames.Of(type, named);
                     _diagnostics.Report(DiagnosticDescriptors.Binder.SuperTypeNotListed, listed.Span, current, other);
                 }
 
@@ -83,7 +76,7 @@ internal sealed partial class Binder
             }
         }
 
-        return baseType == TypeSymbol.Error ? error : new BoundSelfExpression(syntax, @class, isMutable: false) { SuperType = baseType };
+        return baseType == TypeSymbol.Error ? error : new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = baseType };
     }
 
     /// <summary>
@@ -156,6 +149,11 @@ internal sealed partial class Binder
 
         switch (hiddenOverride ?? function)
         {
+            // The members of 'Any' that a struct or an interface has are no defaults of an interface (rule 5.5.9).
+            case not MethodSymbol when receiver.Type is not ClassSymbol:
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.SuperOutsideClassReachesOnlyDefaults, name, DescribeKind((DeclaredTypeSymbol)receiver.Type), function.Name);
+                return false;
             // A value of an interface has these members, but the interface has no implementation of them.
             case not MethodSymbol when superType is InterfaceSymbol:
                 ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");

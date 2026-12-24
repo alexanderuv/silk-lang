@@ -62,13 +62,29 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// Gets whether the type lists, or inherits from a type that lists, a type after its <c>:</c> that is
     /// not known because it has been reported. What the type converts to and inherits is then not known either.
     /// </summary>
-    public abstract bool HasUnknownSupertypes { get; }
+    public virtual bool HasUnknownSupertypes => ListsUnknownTypes || AllInterfaces.Any(static inherited => inherited.ListsUnknownTypes);
+
+    /// <summary>
+    /// Gets whether the type itself lists a type after its <c>:</c> that is not known because it has been reported.
+    /// </summary>
+    protected bool ListsUnknownTypes { get; private set; }
 
     /// <summary>
     /// Gets the interfaces that the type lists after its <c>:</c>, each once and in source order, without those that
     /// have been reported. There are none until the binder has found them.
     /// </summary>
-    public ImmutableArray<InterfaceSymbol> Interfaces { get; protected set; } = [];
+    public ImmutableArray<InterfaceSymbol> Interfaces { get; private set; } = [];
+
+    /// <summary>
+    /// Sets the interfaces that the type lists. Following those of an interface never leads back to it.
+    /// </summary>
+    /// <param name="interfaces">The <see cref="Interfaces"/>.</param>
+    /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
+    public void DefineInterfaces(ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
+    {
+        Interfaces = interfaces;
+        ListsUnknownTypes = listsUnknownTypes;
+    }
 
     /// <summary>
     /// Gets every interface that the values of the type also have: those that it lists and those that it inherits from
@@ -76,6 +92,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// extends and that have not come yet.
     /// </summary>
     public IEnumerable<InterfaceSymbol> AllInterfaces => WithInherited(ListedInterfaces);
+
+    /// <summary>
+    /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own (runtime semantics
+    /// 10.13): every one that it has, except that a class leaves out what only its base class lists.
+    /// </summary>
+    public virtual IEnumerable<InterfaceSymbol> ReimplementedInterfaces => AllInterfaces;
 
     /// <summary>
     /// Gets the interfaces that the type or one of its base classes lists, its own first.

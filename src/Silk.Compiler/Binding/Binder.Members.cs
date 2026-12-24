@@ -182,7 +182,11 @@ internal sealed partial class Binder
         else if (member.IsStatic == isStatic)
         {
             if (syntax.TypeArguments is null)
-                return CheckPropertyOfSuper(member, receiver, name) ? new ValueMemberMeaning(member, receiver) : null;
+            {
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, receiver, name)
+                    ? new ValueMemberMeaning(member, receiver)
+                    : null;
+            }
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, name, syntax.Name, member.KindName);
             return null;
@@ -319,7 +323,7 @@ internal sealed partial class Binder
 
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = InheritingTypeOf(type) is { } inheriting and not StructSymbol
+        var mayMissInherited = InheritingTypeOf(type) is { } inheriting
             && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);

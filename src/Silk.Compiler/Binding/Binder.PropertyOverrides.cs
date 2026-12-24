@@ -9,15 +9,16 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that those of a class override or implement (rules 4.8 to 4.10.1), and what an <c>abstract</c> one cannot have.
+/// The properties that those of a class or struct override or implement (rules 4.8 to 4.10.1), and what an <c>abstract</c>
+/// one cannot have.
 /// </summary>
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Finds what <paramref name="property"/>, one of the class <paramref name="type"/>, overrides, and checks what
+    /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
     /// depends on the visibility that it has from there (rule 4.9.2).
     /// </summary>
-    private void BindPropertyOverride(PropertySymbol property, ClassSymbol type)
+    private void BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (!CheckPropertyOverride(property, type, out var overridden))
             _failedOverrides.Add(property);
@@ -35,26 +36,26 @@ internal sealed partial class Binder
             if (!CheckVisibilityOfOverridingSetter(property, withSetter, type))
                 _failedOverrides.Add(property);
         }
-        else if (inherited.Length > 0 && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type.CanBeExtended)
+        else if (inherited.Length > 0 && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type is ClassSymbol { CanBeExtended: true })
         {
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
         }
     }
 
     /// <summary>
-    /// Checks that <paramref name="property"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
+    /// Checks that <paramref name="property"/>, one of the class or struct <paramref name="type"/>, is marked <c>override</c>
     /// exactly when a base class or an interface has a property that it overrides or implements, and that it can and fits,
     /// or reports why not.
     /// </summary>
     /// <param name="property">The property.</param>
-    /// <param name="type">Its class.</param>
+    /// <param name="type">Its type.</param>
     /// <param name="overridden">The property that an <c>override</c> is compared with (see <see cref="FindOverridden"/>), if there is one.</param>
     /// <returns>
     /// <see langword="false"/> if the overrides below the property cannot be compared with it, because it has an error here
     /// or could not be compared itself. An inferred type is checked when it is inferred, and a property that hides a member
     /// or is named like one that every class has is reported elsewhere.
     /// </returns>
-    private bool CheckPropertyOverride(PropertySymbol property, ClassSymbol type, out PropertySymbol? overridden)
+    private bool CheckPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type, out PropertySymbol? overridden)
     {
         overridden = null;
 
@@ -177,7 +178,7 @@ internal sealed partial class Binder
     /// <paramref name="overridden"/>, or reports that it is not (rule 4.9.5).
     /// </summary>
     /// <returns>Whether nothing is reported.</returns>
-    private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, PropertySymbol overridden, ClassSymbol type)
+    private bool CheckVisibilityOfOverridingSetter(PropertySymbol property, PropertySymbol overridden, DeclaredTypeSymbol type)
     {
         if (FindSetterVisibility(property) is not { } modifier || modifier.Kind.Visibility == overridden.SetterVisibility)
             return true;
@@ -198,7 +199,7 @@ internal sealed partial class Binder
     /// use (see <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) are not among them, and neither are the
     /// .NET ones that a subclass in another assembly cannot use.
     /// </summary>
-    private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(ClassSymbol type, string name)
+    private IEnumerable<ValueMemberSymbol> InheritedPropertiesOf(DeclaredTypeSymbol type, string name)
     {
         foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
         {

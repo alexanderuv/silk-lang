@@ -16,6 +16,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="declaration">The declaration, or <see langword="null"/> for a generated method.</param>
 /// <param name="visibility">The visibility of a generated method.</param>
 /// <param name="isAbstract">Whether a generated method has no body.</param>
+/// <param name="isMutating">Whether a generated method of a struct changes it.</param>
 internal sealed class MethodSymbol(
     DeclaredTypeSymbol declaringType,
     string name,
@@ -23,7 +24,8 @@ internal sealed class MethodSymbol(
     TypeSymbol returnType,
     FunctionDeclaration? declaration = null,
     Visibility visibility = Visibility.Public,
-    bool isAbstract = false)
+    bool isAbstract = false,
+    bool isMutating = false)
     : FunctionSymbol(name, parameters, returnType, intrinsic: null, declaration)
 {
     /// <summary>Gets the type that has the method.</summary>
@@ -42,7 +44,7 @@ internal sealed class MethodSymbol(
     public override Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <inheritdoc/>
-    public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
+    public override bool IsMutating { get; } = isMutating || declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
 
     /// <summary>
     /// Gets whether the method overrides one of a base type or implements one of an interface: it is declared
@@ -109,8 +111,8 @@ internal sealed class MethodSymbol(
     public override FunctionSymbol? Overridden => _overridden;
 
     /// <summary>
-    /// Gets the interface methods that this one implements in the interfaces that its class has, or overrides in those that
-    /// its interface extends. One of a class may also override one of a base class.
+    /// Gets the interface methods that this one implements in the interfaces that its class or struct has, or overrides in
+    /// those that its interface extends. One of a class may also override one of a base class.
     /// </summary>
     public ImmutableArray<MethodSymbol> Implemented { get; private set; } = [];
 

@@ -145,7 +145,7 @@ internal sealed partial class Binder
         // These infer the types of methods and properties, which may use any declaration.
         CheckInheritedDefaults();
         InferOverriddenTypes();
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
             CheckAbstractMembers(type);
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
@@ -1386,7 +1386,7 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(name, context);
+            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is not null && MayInheritUnknownMember(name, context);
             var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
             return BindCallOfCandidates(
                 syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
@@ -1502,7 +1502,8 @@ internal sealed partial class Binder
             receiver ??= BindSelfExpression(syntax.Callee, context, usedByName: call.Function);
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
-                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
+                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)
+                || !CheckDefaultOnStruct(call.Function, receiver, name))
             {
                 return new BoundErrorExpression(syntax);
             }

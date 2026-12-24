@@ -3,7 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// The examples <c>Point</c>, <c>Counter</c>, <c>Money</c>, <c>Pair</c> and <c>Range</c> in section 4.2
+/// The examples <c>Point</c>, <c>Counter</c>, <c>Money</c>, <c>Pair</c>, <c>Range</c> and <c>Steps</c> in section 4.2
 /// of the language specification, and <c>Temperature</c> in section 4.8, with calls that show what their
 /// comments say. The lines marked <c>ERROR</c> are in tests of their own. The other examples there need
 /// features that come later.
@@ -87,6 +87,42 @@ public sealed class SpecStructExampleTests
             c1.Increment()
         }
         """, "SILK2105 12:8: Cannot call 'mutating' method 'Counter.Increment' because 'c1' is declared with 'let'; declare it with 'var' to allow changes");
+
+    // "Structs and Interfaces"
+    private const string Steps = """
+        interface Steps {
+            func Step()
+            func Twice() { Step(); Step() }
+        }
+
+        struct Counter(var N: Int) : Steps {
+            override mutating func Step() { N += 1 }
+        }
+        """;
+
+    [Fact]
+    public Task StructsAndInterfaces() => AssertRunsAsync($$"""
+        {{Steps}}
+        func Main() {
+            var c = Counter(0)
+            c.Step()
+            Print(c.N)
+            let s: Steps = c
+            s.Step()
+            Print("$c $s")
+            s.Twice()
+            Print("$c $s")
+        }
+        """, "1\nCounter(N=1) Counter(N=2)\nCounter(N=1) Counter(N=4)\n");
+
+    [Fact]
+    public void StructsAndInterfaces_WithADefaultThatChangesACopy() => AssertDiagnostics($$"""
+        {{Steps}}
+        func Main() {
+            var c = Counter(0)
+            c.Twice()
+        }
+        """, "SILK2285 11:7: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'");
 
     [Fact]
     public Task StructInsideAProperty() => AssertRunsAsync($$"""

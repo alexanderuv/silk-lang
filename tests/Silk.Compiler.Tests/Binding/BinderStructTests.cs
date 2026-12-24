@@ -90,7 +90,7 @@ public sealed class BinderStructTests
 
     [Theory]
     [InlineData("struct Box<T>(let V: T)", "1:11: A generic struct")]
-    [InlineData("struct Box : IDisposable", "1:14: An interface on a struct")]
+    [InlineData("struct Box : IDisposable", "1:14: Implementing a .NET interface")]
     [InlineData("struct Box { func F<T>(x: T): T = x }", "1:20: A generic method")]
     [InlineData("struct Box { func F(x: Int): Int where Int : Any = x }", "1:34: A constraint on a method")]
     [InlineData("struct Box { func F(vararg n: Int) { } }", "1:21: A 'vararg' parameter")]

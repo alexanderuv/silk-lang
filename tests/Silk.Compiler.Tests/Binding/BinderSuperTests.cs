@@ -86,8 +86,9 @@ public sealed class BinderSuperTests
     [InlineData(
         "class C : B(), IDisposable { func F() { super.F(); super.X = 1; super.G(1); super<IDisposable>.F() } }; open class B { func G() { } }",
         "SILK2015 1:16: Implementing a .NET interface is not yet supported by the compiler")]
-    [InlineData("struct S : IDisposable { func F() { super.F() } }", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
-    [InlineData("struct S { func F() { super.F() } }", "SILK2015 1:23: 'super' in a struct is not yet supported by the compiler")]
+    [InlineData("struct S : IDisposable { func F() { super.F() } }", "SILK2015 1:12: Implementing a .NET interface is not yet supported by the compiler")]
+    [InlineData("struct S : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:12: The type 'Nope' could not be found")]
+    [InlineData("interface I : Nope { func F() { super.F(); super<IDisposable>.F(); super.X += 1; super.ToString() } }", "SILK2014 1:15: The type 'Nope' could not be found")]
     public void MemberOfAnUnknownType_IsNotReportedAgain(string declaration, string error)
         => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 
@@ -142,19 +143,18 @@ public sealed class BinderSuperTests
             errors);
 
     /// <summary>
-    /// <c>super</c> in an interface comes later. A class reaches the defaults of its interfaces.
+    /// <c>super</c> reaches the defaults of the interfaces that the type around it has, also in an interface and a struct.
     /// </summary>
     [Fact]
-    public void SuperInAnInterface_IsNotSupportedYet()
+    public void SuperInEveryKindOfType_ReachesTheDefaultsOfInterfaces()
         => AssertErrors(
             """
             interface I { func F(): Int = 1 }
             interface J : I { func G() { super.F(); super<I>.F() }; let P: Int = super.F() }
             class C : I { func G(): Int = super.F() + super<I>.F() }
+            struct S : J { override let P: Int = 1; func H(): Int = super.F() + super<J>.F() }
             func Main() { }
             """,
-            "SILK2015 2:30: 'super' in an interface is not yet supported by the compiler",
-            "SILK2015 2:41: 'super' in an interface is not yet supported by the compiler",
             "SILK2224 2:70: An interface cannot have a property initializer");
 
     /// <summary>

@@ -144,6 +144,11 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <paramref name="statements"/>: the place itself if its address never changes, or a new local
     /// that refers to it, whose declaration is added to them.
     /// </summary>
+    /// <remarks>
+    /// An address that never changes is taken after the branch and not stored in a local before it. The local would
+    /// still hold the address of a variable of the method across the branch, and what exactly makes the
+    /// JIT lose the change is not known.
+    /// </remarks>
     private static BoundExpression StoreAddress(SyntaxNode syntax, BoundExpression place, List<BoundStatement> statements)
     {
         switch (place)
@@ -152,7 +157,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
             case BoundBlockExpression { Value: { } value } block:
                 statements.AddRange(block.Statements);
                 return StoreAddress(syntax, value, statements);
-            case var _ when IsInVariable(place):
+            case var _ when Places.HasFixedAddress(place):
                 return place;
             default:
                 var variable = new VariableSymbol("<address>", place.Type, isMutable: true, isReference: true);
@@ -160,20 +165,4 @@ internal sealed class BranchHoister : BoundTreeRewriter
                 return new BoundVariableExpression(syntax, variable);
         }
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="place"/> is a variable, a parameter or <c>self</c>, or a field of
-    /// a struct in one, so that getting its address has no effect and always gives the same one.
-    /// </summary>
-    /// <remarks>
-    /// Such an address is taken after the branch and not stored in a local before it. The local would
-    /// still hold the address of a variable of the method across the branch, and what exactly makes the
-    /// JIT lose the change is not known.
-    /// </remarks>
-    private static bool IsInVariable(BoundExpression place) => place switch
-    {
-        BoundVariableExpression or BoundParameterExpression or BoundSelfExpression => true,
-        BoundFieldExpression { Receiver: { Type.IsValueType: true } outer } => IsInVariable(outer),
-        _ => false,
-    };
 }
