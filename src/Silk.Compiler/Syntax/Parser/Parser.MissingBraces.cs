@@ -7,8 +7,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax;
 
 /// <summary>
-/// Statements whose <c>{</c> is missing. The <c>}</c> that belongs to it must not close the body around the
-/// statement.
+/// Statements whose <c>{</c> is missing, and members after a missing <c>}</c>. The <c>}</c> of such a statement must
+/// not close the body around it, and such a member is read as a statement of the body that is still open.
 /// </summary>
 internal sealed partial class Parser
 {
@@ -18,6 +18,11 @@ internal sealed partial class Parser
     /// top-level declaration leaves it set.
     /// </summary>
     private (Token Owner, int First) _body;
+
+    /// <summary>
+    /// Whether a member that is read as a statement is being parsed (<see cref="ParseMemberAsStatement"/>).
+    /// </summary>
+    private bool _isInMemberAsStatement;
 
     /// <summary>
     /// Takes the <c>}</c> at the current token into a broken statement or member, unless it closes the body around
@@ -192,6 +197,46 @@ internal sealed partial class Parser
         // The token that the error was reported at may start the next statement.
         if (_position == _missingOpenBrace)
             bodies.Miss(_position);
+    }
+
+    /// <summary>
+    /// Whether the current token, where a statement starts, starts a member that is no statement: an <c>init</c>, a
+    /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when the file never
+    /// closes the top-level declaration around it. The missing <c>}</c> may be that of the body before the member then,
+    /// and is reported at the end of the file, unless an error that is already reported left a <c>{</c> unmatched.
+    /// </summary>
+    private bool IsAtMemberAfterMissingCloseBrace()
+    {
+        if (PeekPastModifiers() is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword))
+            return false;
+
+        _braceBalance ??= new BraceBalance(_tokens);
+        return _braceBalance.NeverCloses(_position, _topLevelStart);
+    }
+
+    /// <summary>
+    /// Parses the member at the current token (<see cref="IsAtMemberAfterMissingCloseBrace"/>), so that the errors in
+    /// it are reported, but not the member itself. The broken statement that is returned for it holds its tokens. One
+    /// inside another such member holds none, because the outer one does, and copying them at each level would take
+    /// quadratic time.
+    /// </summary>
+    private ExpressionStatement ParseMemberAsStatement()
+    {
+        var (start, isInOther) = (_position, _isInMemberAsStatement);
+        _isInMemberAsStatement = true;
+        try
+        {
+            if (IsAtAccessor())
+                ParseAccessor();
+            else
+                ParseTypeMember(TokenKind.ClassKeyword);
+        }
+        finally
+        {
+            _isInMemberAsStatement = isInOther;
+        }
+
+        return new ExpressionStatement(new ErrorExpression(SpanFrom(start), "Misplaced member", isInOther ? [] : TokensFrom(start)), null);
     }
 
     /// <summary>
