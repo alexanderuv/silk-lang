@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
@@ -116,8 +117,46 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (_methods.IsDefault)
-                _methods = Assembly.Read(ReadMethods);
+                _methods = Assembly.Read(reader => ReadMethods(reader, IsPublic));
             return _methods;
+        }
+    }
+
+    /// <summary>
+    /// Gets the methods and constructors of the type that only the subclasses in another assembly can call:
+    /// the <c>protected</c> ones, in metadata order (rule 4.5.6).
+    /// </summary>
+    public ImmutableArray<MetadataMethod> ProtectedMethods
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadMethods(reader, static method => IsProtected(method.Attributes)));
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets the constructors that the constructor of a subclass in another assembly can call, in metadata order.
+    /// </summary>
+    public ImmutableArray<MetadataMethod> ConstructorsForSubclasses =>
+    [
+        .. Methods.Concat(ProtectedMethods)
+            .Where(static method => method.IsConstructor)
+            .OrderBy(static constructor => MetadataTokens.GetRowNumber(constructor.Handle)),
+    ];
+
+    /// <summary>
+    /// Gets the abstract members that a class which extends this one must implement: those that the class,
+    /// or one that it derives from, declares and that no class between them overrides.
+    /// </summary>
+    public ImmutableArray<AbstractMember> AbstractMembers
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Kind == MetadataTypeKind.AbstractClass ? FindAbstractMembers() : [];
+            return field;
         }
     }
 
@@ -130,7 +169,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(ReadIndexers);
+                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: false));
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets the type's indexers that only subclasses in another assembly can use, as <see cref="Indexers"/>
+    /// has the public ones.
+    /// </summary>
+    public ImmutableArray<MetadataIndexer> ProtectedIndexers
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: true));
             return field;
         }
     }
@@ -483,20 +536,60 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private (MetadataTypeSymbol? Type, MemberObstacle? Missing) Resolve(MetadataReader reader, EntityHandle type)
         => _references.ResolveType(Assembly, reader, type) is { } found ? (found, null) : (null, _references.DescribeMissing(reader, type));
 
-    private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader)
+    private ImmutableArray<AbstractMember> FindAbstractMembers()
+    {
+        var members = ImmutableArray.CreateBuilder<AbstractMember>();
+        // The signatures that a class further in overrides.
+        HashSet<(string Name, int Arity, string Parameters)> overridden = [];
+        foreach (var type in LookupLevels.Types.SelectMany(static level => level))
+        {
+            var typeArguments = LookupLevels.TypeArgumentsOf(type);
+            type.Assembly.Read(reader =>
+            {
+                foreach (var handle in reader.GetTypeDefinition(type._handle).GetMethods())
+                {
+                    var method = reader.GetMethodDefinition(handle);
+                    if (!method.Attributes.HasFlag(MethodAttributes.Virtual))
+                        continue;
+
+                    var name = reader.GetString(method.Name);
+                    var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
+                    var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
+                    if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key))
+                        members.Add(new AbstractMember(NameOf(method, name), IsPublic(method) || IsProtected(method.Attributes)));
+
+                    // A new method of the signature hides those further out, which the overrides of it leave alone.
+                    if (MetadataMethod.OverridesAnother(reader, method))
+                        overridden.Add(key);
+                    else
+                        overridden.Remove(key);
+                }
+
+                return true;
+            });
+        }
+
+        return members.DrainToImmutable();
+
+        // The accessors of a property are named get_Name and set_Name, and those of an event add_Name and remove_Name.
+        static string NameOf(MethodDefinition method, string name)
+            => method.Attributes.HasFlag(MethodAttributes.SpecialName) ? name[(name.IndexOf('_', StringComparison.Ordinal) + 1)..] : name;
+    }
+
+    private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)
     {
         var provider = new SignatureTypeProvider(_references, Assembly);
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         foreach (var handle in reader.GetTypeDefinition(_handle).GetMethods())
         {
-            if (IsPublic(reader.GetMethodDefinition(handle)))
+            if (isIncluded(reader.GetMethodDefinition(handle)))
                 methods.Add(MetadataMethod.Read(reader, handle, this, provider));
         }
 
         return methods.DrainToImmutable();
     }
 
-    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader)
+    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, bool isProtected)
     {
         var definition = reader.GetTypeDefinition(_handle);
         if (MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is not { } name)
@@ -506,8 +599,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return [.. definition.GetProperties()
             .Where(handle => HasParameters(reader, handle)
                 && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name)
-                && AccessOf(reader, handle) == MethodAttributes.Public)
-            .Select(handle => MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+                && (isProtected ? IsProtected(AccessOf(reader, handle)) : AccessOf(reader, handle) == MethodAttributes.Public))
+            .Select(handle => isProtected
+                ? CreateProtected(handle)
+                : MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+
+        MetadataIndexer CreateProtected(PropertyDefinitionHandle handle)
+        {
+            var accessors = reader.GetPropertyDefinition(handle).GetAccessors();
+            var accessor = ProtectedMethods.First(method => method.Handle == accessors.Getter || method.Handle == accessors.Setter);
+            return MetadataIndexer.CreateProtected(MetadataProperty.Read(reader, handle, this, provider), accessor, isSetter: accessor.Handle == accessors.Setter);
+        }
     }
 
     /// <summary>
@@ -560,6 +662,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     private static MethodAttributes AccessOf(MetadataReader reader, MethodDefinitionHandle accessor)
         => accessor.IsNil ? MethodAttributes.Private : reader.GetMethodDefinition(accessor).Attributes & MethodAttributes.MemberAccessMask;
+
+    /// <summary>
+    /// Gets whether a subclass in another assembly can use a method, which is not public. A
+    /// <c>private protected</c> one is only for the subclasses in its own assembly.
+    /// </summary>
+    private static bool IsProtected(MethodAttributes attributes)
+        => (attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Family or MethodAttributes.FamORAssem;
 
     private static bool IsPublic(MethodDefinition method)
         => (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;

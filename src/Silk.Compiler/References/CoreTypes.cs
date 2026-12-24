@@ -175,9 +175,21 @@ internal sealed class CoreTypes
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
         PrimitiveTypeSymbol => type.HasValue && (type == supertype || supertype == TypeSymbol.Any),
-        // A struct of the program has the base class that it is emitted with.
-        MetadataTypeSymbol target => (type is StructSymbol ? ValueType : FindDefinition(type))?.Supertypes.Types.Contains(target) ?? false,
+        MetadataTypeSymbol target => FindDotNetSupertype(type)?.Supertypes.Types.Contains(target) ?? false,
+        ClassSymbol target => type is ClassSymbol @class && @class.IsOrExtends(target),
         _ => type == supertype,
+    };
+
+    /// <summary>
+    /// Finds the .NET type that says which other .NET types are supertypes of <paramref name="type"/>: the one that
+    /// has its members, or for a type of the program the innermost one that it derives from.
+    /// </summary>
+    private MetadataTypeSymbol? FindDotNetSupertype(TypeSymbol type) => type switch
+    {
+        // It has the base class that it is emitted with.
+        StructSymbol => ValueType,
+        ClassSymbol @class => @class.DotNetBaseClass,
+        _ => FindDefinition(type),
     };
 
     /// <summary>
@@ -189,7 +201,7 @@ internal sealed class CoreTypes
     /// <returns>The missing type, or <see langword="null"/> if there is none.</returns>
     public MemberObstacle? FindMissingSupertype(TypeSymbol type, TypeSymbol supertype)
     {
-        if (supertype is not MetadataTypeSymbol { IsValueType: false } target || FindDefinition(type) is not { } definition)
+        if (supertype is not MetadataTypeSymbol { IsValueType: false } target || FindDotNetSupertype(type) is not { } definition)
             return null;
 
         var missing = target.Kind == MetadataTypeKind.Interface ? definition.Supertypes.Missing

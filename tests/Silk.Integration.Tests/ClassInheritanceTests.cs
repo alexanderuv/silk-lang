@@ -1,0 +1,959 @@
+using System.Reflection;
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Classes that extend another class, of the program or of .NET: the members they inherit, the call of the
+/// base constructor, and the conversion to the base class (rules 4.7 to 4.7.3 and 3.3).
+/// </summary>
+public sealed class ClassInheritanceTests
+{
+    private const string Animal = "open class Animal(let Name: String) { func Speak(): String = \"$Name makes a sound\" }";
+    private const string Dog = "open class Dog(name: String, let Breed: String) : Animal(name) { func Describe(): String = \"$Name, ${self.Name}, $Breed: ${Speak()}, ${self.Speak()}\" }";
+    private const string Puppy = "class Puppy(name: String, let Weeks: Int) : Dog(name, \"mixed\") { func Show(): String = \"${Describe()}; ${self.Breed} $Breed; $Name is $Weeks weeks; ${Speak()}\" }";
+
+    private const string UseOfPuppy = """
+        func Main() {
+            let puppy = Puppy("Rex", 8)
+            Print(puppy.Show())
+            Print("${puppy.Name} ${puppy.Breed} ${puppy.Weeks} ${puppy.Speak()} ${puppy.Describe()}")
+        }
+        """;
+
+    /// <summary>
+    /// The compiler resolves each base class before the members, so the order of the declarations does not matter.
+    /// </summary>
+    [Theory]
+    [InlineData(Animal, Dog, Puppy)]
+    [InlineData(Animal, Puppy, Dog)]
+    [InlineData(Dog, Animal, Puppy)]
+    [InlineData(Dog, Puppy, Animal)]
+    [InlineData(Puppy, Animal, Dog)]
+    [InlineData(Puppy, Dog, Animal)]
+    public Task ChainOfThreeClasses_HasTheMembersOfAllInEveryOrder(string first, string second, string third)
+        => AssertRunsAsync(
+            $"{first}\n{second}\n{third}\n{UseOfPuppy}",
+            """
+            Rex, Rex, mixed: Rex makes a sound, Rex makes a sound; mixed mixed; Rex is 8 weeks; Rex makes a sound
+            Rex mixed 8 Rex makes a sound Rex, Rex, mixed: Rex makes a sound, Rex makes a sound
+
+            """);
+
+    /// <summary>
+    /// A name means a local, then a member of the class, then an inherited one, then a top-level function, then a
+    /// built-in one, and a call skips the levels without a function that fits (rules 4.17.5 to 4.17.7).
+    /// </summary>
+    [Fact]
+    public Task NameInAClass_IsLookedUpInLevels()
+        => AssertRunsAsync(
+            """
+            open class Base {
+                let Top: String = "inherited"
+                func Print(value: Int) { Print("base prints $value") }
+                func Name(): String = "Base.Name"
+                func Both(n: Int): String = "base int"
+                func Wide(n: Int64): String = "base long"
+            }
+            open class Middle : Base() { func Wide(n: Int): String = "middle int" }
+            class Sub : Middle() {
+                func Both(s: String): String = "sub string"
+                func Wide(s: String): String = "sub string"
+                func Go(Local: String) {
+                    let Name = "local"
+                    Print("built-in")
+                    Print(5)
+                    Print("$Name ${Name()} $Top $Local")
+                    Print("${Both(1)}, ${Both("x")}, ${self.Both(1)}")
+                    Print("${Wide(1)}, ${Wide(3000000000)}, ${Wide("x")}, ${self.Wide(3000000000)}")
+                    Print("${Outside(1)} ${OwnOrTop()}")
+                }
+                func OwnOrTop(): String = "own"
+            }
+            let Top = "top"
+            func Name(): String = "top-level Name"
+            func OwnOrTop(): String = "top-level"
+            func Outside(n: Int): String = "outside"
+            func Main() { Sub().Go("parameter"); Print(Top) }
+            """,
+            """
+            built-in
+            base prints 5
+            local Base.Name inherited parameter
+            base int, sub string, base int
+            middle int, base long, sub string, base long
+            outside own
+            top
+
+            """);
+
+    /// <summary>
+    /// The arguments run first, then the parameters of the class are stored, then the base constructor and its
+    /// initializers run, and then those of the class (rule 4.7.3).
+    /// </summary>
+    [Fact]
+    public Task BaseConstructor_RunsAfterItsArgumentsAndBeforeTheInitializers()
+        => AssertRunsAsync(
+            """
+            func T(name: String, n: Int): Int { Print("$name=$n"); return n }
+            open class A(let F: Int, let S: Int = T("default of S", 20)) {
+                let Own: Int = T("A.Own", F)
+                init { Print("A $F $S") }
+                init(text: String, b: Bool) { self.init(T("delegated", 1)); Print("A(...) $text $b") }
+            }
+            class B(let Q: Int, n: Int = Q + 1) : A(S: T("second", n), F: T("first", Q)) {
+                let Mine: Int = T("B.Mine", F + S)
+                init { Print("B $Q $Own ${self.Own}") }
+                init(text: String) { self.init(T("B(...)", 7)); Print("$text $S") }
+            }
+            class C(b: Bool) : A(b ? "t${T("inside", 1)}" : "f", b && T("and", 1) == 1)
+            class D : A(when T("when", 1) { 1 -> T("one", 1); else -> 2 }, if T("if", 2) > 1 { T("yes", 3) } else { 4 })
+            func Main() { B(5); B("again"); C(true); D(); Print(D().S) }
+            """,
+            """
+            second=6
+            first=5
+            A.Own=5
+            A 5 6
+            B.Mine=11
+            B 5 5 5
+            B(...)=7
+            second=8
+            first=7
+            A.Own=7
+            A 7 8
+            B.Mine=15
+            B 7 7 7
+            again 8
+            inside=1
+            and=1
+            delegated=1
+            default of S=20
+            A.Own=1
+            A 1 20
+            A(...) t1 true
+            when=1
+            one=1
+            if=2
+            yes=3
+            A.Own=1
+            A 1 3
+            when=1
+            one=1
+            if=2
+            yes=3
+            A.Own=1
+            A 1 3
+            3
+
+            """);
+
+    /// <summary>
+    /// An object converts to each class it extends wherever a value is converted, and stays the same object (rule 3.3).
+    /// </summary>
+    [Fact]
+    public Task Object_ConvertsToItsBaseClasses()
+        => AssertRunsAsync(
+            """
+            open class Animal(var Name: String)
+            open class Dog(name: String) : Animal(name)
+            class Puppy(name: String) : Dog(name)
+            class Cage(var Inside: Animal = Puppy("default")) { let Second: Animal = Dog("second") }
+            let Shared: Animal = Puppy("shared")
+            func Name(a: Animal, b: Animal = Puppy("omitted")): String = "${a.Name} ${b.Name}"
+            func Return(p: Puppy): Animal { return p }
+            func Body(p: Puppy): Dog = p
+            func Main() {
+                let puppy = Puppy("Rex")
+                var animal: Animal = puppy
+                Print("${animal === puppy} ${puppy === animal} ${animal == puppy} ${Return(puppy) === Body(puppy)}")
+                animal.Name = "Max"
+                Print(puppy.Name)
+                animal = Dog("assigned")
+                Print("${animal.Name} ${animal === puppy}")
+                Print(Name(puppy))
+                let cage = Cage()
+                Print("${cage.Inside.Name} ${cage.Second.Name} ${Shared.Name}")
+                cage.Inside = puppy
+                Print(cage.Inside.Name)
+                let either: Animal = if animal == puppy { puppy } else { Dog("branch") }
+                Print("${either.Name} ${(true ? puppy : animal).Name}")
+                let any: Any = puppy
+                Print(any)
+            }
+            """,
+            "true true true true\nMax\nassigned false\nMax omitted\ndefault second shared\nMax\nbranch Max\nPuppy\n");
+
+    /// <summary>
+    /// Inherited properties can be read and changed like those of the class, also before those of the class have
+    /// their values, because the base constructor has run (rule 4.7.3).
+    /// </summary>
+    [Fact]
+    public Task InheritedProperty_CanBeUsedInInitializers()
+        => AssertRunsAsync(
+            """
+            struct Point(var X: Int, let Y: Int)
+            open class Base(let Size: Int, var Level: Int = 1, var Corner: Point = Point(1, 2)) {
+                var Twice: Int get() = Level * 2 set(value) { Print("set $value"); Level = value / 2 }
+            }
+            class Sub(n: Int) : Base(n) {
+                let Copy: Int = Size + self.Size
+                let Late: Int
+                init { Level = 5; self.Level += 1; Level++; Corner.X = Size; Late = Level + Twice; Twice += 2 }
+            }
+            func Main() {
+                let s = Sub(3)
+                Print("${s.Copy} ${s.Late} ${s.Level} ${s.Corner}")
+                s.Corner.X += 1
+                s.Twice = 40
+                Print("${s.Level} ${s.Corner}")
+            }
+            """,
+            "set 16\n6 21 8 Point(X=3, Y=2)\nset 40\n20 Point(X=4, Y=2)\n");
+
+    /// <summary>
+    /// The nested types that a class inherits are named as its own (rule 4.6.6), also in an import.
+    /// </summary>
+    [Fact]
+    public Task InheritedNestedType_IsNamedAsAnOwnOne()
+        => AssertRunsAsync(
+            """
+            namespace Shop
+            import Shop.Derived.Node
+            import Shop.Derived.Node.Deep as Down
+            class Uses(let N: Node, let D: Down)
+            class Derived : Base() {
+                let Own: Node = Node(4)
+                class Inner { func Size(): Int = Node(77).Size }
+                class FromInherited : Node(5)
+            }
+            open class Base { open class Node(let Size: Int) { class Deep(let D: Int) } }
+            func Main() {
+                Print("${Derived().Own.Size} ${Derived.Inner().Size()} ${Derived.FromInherited().Size}")
+                let n: Derived.Node = Derived.Node(6)
+                let u = Uses(n, Down(8))
+                Print("${u.N.Size} ${u.D.D} ${u.N === n}")
+            }
+            """,
+            "4 77 5\n6 8 true\n");
+
+    /// <summary>
+    /// A class of .NET can be extended with any constructor that a subclass can call, and its public members
+    /// belong to the class (rule 4.7.1).
+    /// </summary>
+    [Fact]
+    public Task DotNetClass_CanBeExtended()
+        => AssertRunsAsync(
+            """
+            class Car : Vehicle("car") {
+                let Start: Int = Speed + Wheels
+                init { Speed = 20; self.Speed += 1; Wheels++; Target = 30; Speed++ }
+                func Show(): String = "${Describe()}, ${Describe(2)}, ${self.Describe()}, $Name, ${self.Name}, $MaxWheels, ${Kind()}, $Start"
+                func Spare(): Wheel = Wheel()
+            }
+            class Default : Vehicle()
+            class Fast(speed: Int) : Vehicle(isFast: speed > 5, speed: speed)
+            open class Lorry(name: String) : Truck(name) {
+                func Describe(flag: Bool): String = "flag $flag"
+                func Show(): String = "${Describe()}; ${Describe(1)}; ${Describe("t")}; ${Describe(true)}; ${self.Describe("u")}; $Load"
+            }
+            class BigLorry : Lorry("big") { init { Load *= 3; Created = 100 } }
+            class Greeter : Complete()
+            class Square : FullForm()
+            func Name(v: Vehicle): String = v.Name
+            func Main() {
+                Print(Car().Show())
+                Print(Car().Spare().Size)
+                Print(Default().Describe())
+                Print(Fast(9).Describe())
+                Print(Fast(1).Describe())
+                let big = BigLorry()
+                Print(big.Show())
+                Print(big.Describe("outside"))
+                Print(Name(big))
+                Print(Car.MaxWheels)
+                Print(BigLorry.Kind() + Vehicle.Created)
+                let truck: Truck = big
+                Print(truck === big)
+                Print(Greeter().Greet())
+                let shape: Form = Square()
+                Print(shape.Area())
+            }
+            """,
+            """
+            Vehicle: car
+            car at 31 on 5, number 2, car at 31 on 5, car, car, 18, kind, 14
+            Vehicle: car
+            16
+            Vehicle: vehicle
+            vehicle at 10 on 4
+            Vehicle: fast
+            fast at 9 on 4
+            Vehicle: slow
+            slow at 1 on 4
+            Vehicle: big
+            big at 5 on 4; number 1; text t; flag true; text u; 300
+            text outside
+            big
+            18
+            kind100
+            true
+            hello from Greeter
+            1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A class of another Silk assembly is a .NET class here, and an <c>open</c> or <c>abstract</c> one can be extended.
+    /// </summary>
+    [Fact]
+    public async Task ClassOfASilkLibrary_CanBeExtended()
+    {
+        using var library = new SilkLibrary("Zoo", """
+            namespace Zoo
+            public open class Animal(public let Name: String, public var Age: Int = 3) { public func Speak(): String = "$Name is $Age" }
+            public abstract class Pet(name: String) : Animal(name, 1)
+            public class Closed
+            func Main() { }
+            """);
+        await AssertRunsAsync(
+            "import Zoo\nclass Dog : Pet(\"Rex\") { init { Age += 1 } }\nfunc Main() { let a: Animal = Dog(); Print(a.Speak()) }",
+            "Rex is 2\n",
+            library.Options);
+        AssertDiagnostics(
+            library.Options,
+            "import Zoo\nclass Dog : Closed()\nfunc Main() { Pet(\"a\") }",
+            "SILK2187 2:13: Cannot extend 'Closed' because it is a sealed .NET class",
+            "SILK2075 3:15: Cannot create 'Pet' because it is an abstract class");
+    }
+
+    /// <summary>
+    /// A class that is neither <c>open</c> nor <c>abstract</c> is sealed in .NET, so C# cannot extend it either
+    /// (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void ModifiersOfAClass_AreThoseOfTheDotNetClass()
+        => WithLoadedProgram(
+            "public open class Open\npublic abstract class Abstract : Open()\npublic final class Final : Abstract()\npublic class Default : System.IO.StringWriter()\nfunc Main() { }",
+            static program =>
+            {
+                var types = program.Assembly.GetTypes().ToDictionary(static type => type.Name);
+                Assert.Equal((false, false, typeof(object)), Describe(types["Open"]));
+                Assert.Equal((true, false, types["Open"]), Describe(types["Abstract"]));
+                Assert.Equal((false, true, types["Abstract"]), Describe(types["Final"]));
+                Assert.Equal((false, true, typeof(StringWriter)), Describe(types["Default"]));
+
+                static (bool, bool, Type?) Describe(Type type) => (type.IsAbstract, type.IsSealed, type.BaseType);
+            });
+
+    /// <summary>
+    /// A type that no class can extend is an error with the reason (rule 4.7.1).
+    /// </summary>
+    [Theory]
+    [InlineData("Unconstructible()", "Unconstructible", "it has no accessible constructor")]
+    [InlineData("Closed()", "Closed", "its abstract member 'Implement' is not accessible")]
+    [InlineData("HalfClosed()", "HalfClosed", "its abstract member 'Value' is not accessible")]
+    [InlineData("Unconstructible", "Unconstructible", "it has no accessible constructor")]
+    public void DotNetClassThatNoClassCanExtend_IsAnErrorWithTheReason(string header, string name, string reason)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"abstract class C : {header} {{ func F() {{ Missing(); self.Missing }} }}\nfunc Main() {{ }}",
+            $"SILK2187 1:20: Cannot extend '{name}' because {reason}");
+
+    [Theory]
+    [InlineData("Form")]
+    [InlineData("PartialForm")]
+    public void DotNetClassWithAbstractMembers_IsNotYetSupported_ExceptForAnAbstractClass(string name)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"class C : {name}()\nabstract class D : {name}()\nclass E : D()\nfunc Main() {{ C() }}",
+            $"SILK2015 1:11: Implementing the abstract members of '{name}' is not yet supported by the compiler",
+            $"SILK2015 3:11: Implementing the abstract members of '{name}' is not yet supported by the compiler");
+
+    /// <summary>
+    /// A subclass can use the <c>protected</c> members of its base class (rule 4.5.6), which comes with a later
+    /// feature. Any other code cannot.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberOfABaseClass_IsNotYetSupported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Car(let Other: Vehicle) : Vehicle("car") {
+                func F(c: Car, e: Engine) {
+                    Hidden; self.Hidden = 1; Secret(); c.Secret(); Other.Secret()
+                }
+            }
+            func Main() { Car(Vehicle()).Hidden }
+            """,
+            "SILK2015 2:23: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:22: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:34: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:46: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 3:62: 'Secret' is protected and cannot be used here",
+            "SILK2066 6:30: 'Hidden' is protected and cannot be used here");
+
+    /// <summary>
+    /// A <c>protected</c> member that hides a <c>public</c> one, or that fits a call better, is the one that a subclass
+    /// means (rule 4.17.6), so the <c>public</c> one is not used instead. Other code uses the <c>public</c> one.
+    /// </summary>
+    [Fact]
+    public async Task ProtectedMemberThatComesBeforeAPublicOne_IsNotSkipped()
+    {
+        string[] uses = ["Level", "self.Level", "Step()", "self.Step()", "Pick(\"a\")", "Shared()", "A.Shared()", "Guarded.Shared()"];
+        AssertDiagnostics(
+            WithLibrary,
+            $"class A : Guarded() {{ func F() {{\n{string.Join('\n', uses)}\n}} }}\nfunc Main() {{ }}",
+            [.. uses.Select(static (use, i) => $"SILK2015 {i + 2}:{use.IndexOf('.', StringComparison.Ordinal) + 2}: Using a 'protected' member of a base class is not yet supported by the compiler")]);
+
+        await AssertRunsAsync(
+            """
+            class A : Guarded() { func F(): Int = Pick(5) }
+            func Main() { let a = A(); Print("${a.Level} ${a.Step()} ${a.Pick("a")} ${A.Shared()} ${a.F()}") }
+            """,
+            "1 1 1 1 1\n",
+            WithLibrary);
+    }
+
+    [Fact]
+    public void ProtectedMemberOfAClassOfTheProgram_IsNotYetSupported_InSubclassesOnly()
+        => AssertDiagnostics(
+            """
+            open class Base {
+                protected class Nested(let N: Int)
+                protected func Two(s: String): Int = 1
+                func Two(a: Any): Int = 2
+                private let Private: Int = 1
+            }
+            class D : Base() {
+                func F(a: Base.Nested) { Base.Nested(1); D.Nested(1); Two("a"); self.Two("a"); Two(1); Base().Two("a") }
+                class In { func G(d: D) { Private; d.Private } }
+            }
+            func Main() { D().Two("a"); Base.Nested(1) }
+            """,
+            "SILK2015 8:20: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:35: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:59: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:74: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 9:31: 'Private' is private and cannot be used here",
+            "SILK2066 9:42: 'Private' is private and cannot be used here",
+            "SILK2066 11:34: 'Nested' is protected and cannot be used here");
+
+    /// <summary>
+    /// The <c>protected</c> indexers and accessors of a .NET base class are not yet supported in a subclass either. They
+    /// are not skipped for a <c>public</c> indexer that fits less well, and other code cannot use them (rule 4.5.6).
+    /// </summary>
+    [Fact]
+    public void ProtectedIndexerOrAccessorOfADotNetBaseClass_IsNotYetSupported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class A : Partly() {
+                func F(other: Partly, g: Many, h: A.Many, i: Partly.Many) {
+                    self[1]
+                    self[1] = 2
+                    self["a"]
+                    Written = 3
+                    self.Written++
+                    Print(Read)
+                    Read += 1
+                    Place.X = 5
+                    self.Place.X = 5
+                    other.Written = 1
+                    other.Place.X = 1
+                    Print(other.Read)
+                    Print(other[1])
+                }
+            }
+            class B : PartlyHiding() { func F() { self["a"] = 1; self["a"] } }
+            func Main() { A().Written = 1; Print(A().Read) }
+            """,
+            "SILK2015 2:30: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:41: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:57: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 4:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:14: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 9:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 11:20: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 12:15: Cannot assign to 'Partly.Written' because its setter is protected",
+            "SILK2087 13:21: Cannot change 'X' because the setter of property 'Place' is protected",
+            "SILK2086 14:21: Cannot read 'Partly.Read' because its getter is protected",
+            "SILK2015 18:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 18:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 19:19: Cannot assign to 'Partly.Written' because its setter is protected",
+            "SILK2086 19:42: Cannot read 'Partly.Read' because its getter is protected");
+
+    [Fact]
+    public void ProtectedMemberOrSetterOfABaseClass_IsReportedByWhatTheCodeCanUse()
+        => AssertDiagnostics(
+            """
+            open class Base { protected let P: Int = 1
+              protected var Q: Int = 1
+              protected func M() { }
+              var X: Int = 1 protected set
+              class In0 }
+            class D : Base() { 
+              class In { func F(d: D) { P; M(); Q = 1 } } 
+              func T() { X = 3; self.X++; P(); self.P(); Base().X = 1 }
+              class Deep { func G(d: D) { d.X = 1 } } }
+            func Main() { D().X = 1 }
+            """,
+            "SILK2067 7:29: 'D.P' is not static; use it through a value of type 'D'",
+            "SILK2067 7:32: 'D.M' is not static; use it through a value of type 'D'",
+            "SILK2067 7:37: 'D.Q' is not static; use it through a value of type 'D'",
+            "SILK2015 8:14: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:26: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:31: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:41: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 8:53: Cannot assign to 'Base.X' because its setter is protected",
+            "SILK2015 9:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 10:19: Cannot assign to 'Base.X' because its setter is protected");
+
+    /// <summary>
+    /// A property hides no function of its name (rule 4.17.5), also when it is <c>protected</c>.
+    /// </summary>
+    [Fact]
+    public Task ProtectedPropertyOfABaseClass_HidesNoFunction()
+        => AssertRunsAsync(
+            """
+            open class S { let Pub: Int = 1
+             protected let Prot: Int = 1 }
+            func Pub(): String = "top"
+            func Prot(): String = "top prot"
+            func Taken(): String = "top taken"
+            class A : S() { func T(): String = Pub() + Prot() }
+            class B : Partly() { func T(): String = Taken() + self["a"] + self["b"] }
+            func Main() { Print(A().T() + B().T()); Print(PartlyHiding()["a"]); Print(Partly()[1]) }
+            """,
+            "toptop prottop taken11\n1\n1\n",
+            WithLibrary);
+
+    [Fact]
+    public void ConstructorOfAProtectedNestedType_IsNotSkippedForATypeFurtherOut()
+        => AssertDiagnostics(
+            "open class B { protected class T }\nclass T\nclass C : B() { func F() { T() } }\nfunc Main() { }",
+            "SILK2015 3:28: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    /// <summary>
+    /// A <c>protected</c> nested type of a base class hides the types of its name further out (rule 4.17.7), so none of
+    /// those is used instead.
+    /// </summary>
+    [Fact]
+    public void ProtectedNestedTypeOfABaseClass_IsNotSkippedForOneFurtherOut()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B { protected open class T(let A: Int = 1) }
+            open class T(let Z: String = "top")
+            func Tf() { }
+            class C : B() {
+              func F(t: T): String { let u: T = t; T; T.X; T<Int>(); T(); let w: Array<T> = 1; return u.Z }
+              class In { func G(): String { T; T.X; return T().Z } }
+              class Sub : T()
+            }
+            func Main() { Print(C().F(T())); Print(C.In().G()); Print(C.Sub().Z) }
+            """,
+            "SILK2015 5:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:40: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:70: A generic type is not yet supported by the compiler",
+            "SILK2015 6:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:36: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:15: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    [Fact]
+    public void ProtectedNestedTypeOfABaseClass_HidesThePublicOneThatItsBaseClassHas()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B0 { open class T(let Q: Int = 1) }
+            open class B : B0() { protected class T(let A: Int = 1) }
+            class C : B() { func F(t: T, u: C.T, v: B.T, w: B0.T) { T(); C.T(); B0.T(); C.T; B0.T().Q } }
+            func Main() { Print(C.T().Q); Print(B.T().Q) }
+            """,
+            "SILK2015 3:27: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:35: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:57: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:64: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:79: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    [Fact]
+    public void ProtectedNestedTypeOfADotNetBaseClass_IsNotSkippedForOneFurtherOut()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Engine(let Z: Int = 1)
+            class V : Vehicle() { func F(e: Engine): Int = Engine().Z
+             class S : Engine() }
+            func Main() { }
+            """,
+            "SILK2015 2:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:12: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    /// <summary>
+    /// A nested class can name the types that the class around it inherits, so one that it cannot use is reported as such
+    /// in expressions and in type annotations.
+    /// </summary>
+    [Fact]
+    public void InheritedNestedTypeThatANestedClassCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B { protected class T(let A: Int = 1)
+             private class Pr }
+            class Pr2
+            class C : B() {
+             class In { func G() { T(); T; let x: T = 1; Pr(); Pr; Pr.X; let y: Pr = 1 } }
+            }
+            func Main() { C.T(); let c: C.T = 1 }
+            """,
+            "SILK2015 5:24: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:29: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:39: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 5:46: 'Pr' is private and cannot be used here",
+            "SILK2066 5:52: 'Pr' is private and cannot be used here",
+            "SILK2066 5:56: 'Pr' is private and cannot be used here",
+            "SILK2066 5:69: 'Pr' is private and cannot be used here",
+            "SILK2066 7:17: 'T' is protected and cannot be used here",
+            "SILK2066 7:31: 'T' is protected and cannot be used here");
+
+    [Fact]
+    public void InheritedDotNetTypeThatANestedClassCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Vehicle() { class Engine2 
+              class In { func G(e: Engine, w: Wheel) { Engine(); Engine; Engine.X; Wheel() } } }
+            class A : Awkward(1) { class In { func G() { Generic(); Generic; let g: Generic = 1; Changed; Maybe } } }
+            class Wheel
+            func Main() { }
+            """,
+            "SILK2015 2:24: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:44: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:54: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:62: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2068 3:46: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 3:57: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2015 3:73: A generic type is not yet supported by the compiler",
+            "SILK2068 3:86: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2067 3:95: 'A.Maybe' is not static; use it through a value of type 'A'");
+
+    /// <summary>
+    /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
+    /// or, when they are static, through the class.
+    /// </summary>
+    [Fact]
+    public void InheritedDotNetMemberOfTheClassAround_NeedsAValueOrTheClass()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Vehicle() {
+              class In { func G() { Speed; Wheels; Describe(); Kind(); Created; Hidden; Secret(); Print(MaxWheels); Speed = 1; ToString(); Speed.Foo; Kind; Missing(); MemberwiseClone() } }
+            }
+            class A : Awkward(1) { class In { func G() { Maybe; Changed } } }
+            func Main() { }
+            """,
+            "SILK2067 2:25: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2067 2:32: 'V.Wheels' is not static; use it through a value of type 'V'",
+            "SILK2067 2:40: 'V.Describe' is not static; use it through a value of type 'V'",
+            "SILK2072 2:52: 'V.Kind' is static; use it through the type 'V'",
+            "SILK2072 2:60: 'V.Created' is static; use it through the type 'V'",
+            "SILK2067 2:69: 'V.Hidden' is not static; use it through a value of type 'V'",
+            "SILK2067 2:77: 'V.Secret' is not static; use it through a value of type 'V'",
+            "SILK2072 2:93: 'V.MaxWheels' is static; use it through the type 'V'",
+            "SILK2067 2:105: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2067 2:128: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2072 2:139: 'V.Kind' is static; use it through the type 'V'",
+            "SILK2002 2:145: The function 'Missing' does not exist",
+            "SILK2067 2:156: 'V.MemberwiseClone' is not static; use it through a value of type 'V'",
+            "SILK2067 4:46: 'A.Maybe' is not static; use it through a value of type 'A'",
+            "SILK2068 4:53: 'Awkward.Changed' needs events, which is not yet supported by the compiler");
+
+    /// <summary>
+    /// A <c>private</c> nested type of a base class hides nothing, and neither does a type hide an inherited method
+    /// that a call fits.
+    /// </summary>
+    [Fact]
+    public Task PrivateNestedTypeOfABaseClass_IsSkipped()
+        => AssertRunsAsync(
+            """
+            open class B { private class T }
+            class T(let Z: Int = 5)
+            class C : B() { func F(t: T): Int = T().Z + t.Z
+              class In { func G(): Int = T().Z } }
+            open class M { func T(n: Int): Int = n }
+            class N : M() { class In { func F(): Int = T().Z } 
+             func K(): Int = T(4) + T().Z }
+            func Main() { Print(C().F(T())); Print(C.In().G() + N().K() + N.In().F()) }
+            """,
+            "10\n19\n");
+
+    /// <summary>
+    /// The parameter of the base constructor that an argument fills gives the type of a member with a leading dot
+    /// (rule 5.5.13), also where it decides between several constructors.
+    /// </summary>
+    [Fact]
+    public Task BaseConstructorArgument_CanBeAMemberOfTheExpectedType()
+        => AssertRunsAsync(
+            """
+            class A : Depot(.Monday)
+            class B(day: DayOfWeek) : Depot(if day == .Friday { .Saturday } else { day })
+            class C : Depot(.Parse("4"))
+            open class Base(let Day: DayOfWeek, let Text: String = .Empty) {
+                init(number: Int) { self.init(.Thursday, "number $number") }
+            }
+            class D : Base(.Wednesday)
+            class E : Base(.Parse("7"))
+            class F : Depot(1) {
+                func Use(): DayOfWeek {
+                    let made: Depot = .Make(5)
+                    return made.Day
+                }
+                func Shared(): DayOfWeek {
+                    let shared: Depot = .Central
+                    return shared.Day
+                }
+            }
+            func Main() {
+                Print(A().Day)
+                Print(B(.Friday).Day)
+                Print(C().Day)
+                Print(D().Day)
+                Print("${E().Day} ${E().Text}")
+                Print(F().Use())
+                Print(F().Shared())
+            }
+            """,
+            "Monday\nSaturday\nThursday\nWednesday\nThursday number 7\nFriday\nTuesday\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A <c>protected</c> static member of the expected type is reported as such in a subclass, also where it decides
+    /// between overloads, unless a public overload fits. Elsewhere it cannot be used.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberOfTheExpectedType_IsNotYetSupported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            func Take(depot: Depot): Int = 1
+            func Take(number: Int): Int = 2
+            func Take(text: String): Int = 3
+            class V : Depot(1) {
+                func F() {
+                    let a: Depot = .Make()
+                    let b: Depot = .Build()
+                    let c: Depot = .Spare
+                    Take(.Build())
+                    Take(.Spare)
+                    Take(.Make())
+                    let d: Depot = .Bay
+                    let e: Depot = .Bay()
+                    let f: V = .Make(1)
+                    let g: V = .Central
+                    let h: V = .Spare
+                }
+            }
+            func Main() {
+                let a: Depot = .Build()
+                let b: Depot = .Spare
+                let c: Depot = .Bay
+                let d: Depot = .Bay()
+                let e: Depot = .Make()
+                Take(.Spare)
+            }
+            """,
+            "SILK2015 6:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 9:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 11:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 12:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 13:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2009 14:21: Cannot convert type 'Depot' to 'V'",
+            "SILK2009 15:21: Cannot convert type 'Depot' to 'V'",
+            "SILK2015 16:21: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 20:21: 'Build' is protected and cannot be used here",
+            "SILK2066 21:21: 'Spare' is protected and cannot be used here",
+            "SILK2066 22:21: 'Bay' is protected and cannot be used here",
+            "SILK2066 23:21: 'Bay' is protected and cannot be used here",
+            "SILK2050 24:26: No argument for parameter 'number' of 'Depot.Make'",
+            "SILK2055 25:5: No overload of 'Take' accepts these arguments");
+
+    /// <summary>
+    /// A class whose base class is not known may have any member, so nothing more is reported.
+    /// </summary>
+    [Fact]
+    public void MemberOfAnExpectedTypeWithAnUnknownBaseClass_IsNotReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Unknown()
+            class W : V(1)
+            class X : Unknown(.Monday)
+            class Y : Depot(.Nothing2)
+            class Z : Depot(.Make)
+            func Take(v: V): Int = 1
+            func Take(n: Int): Int = 2
+            func Main() {
+                let a: V = .Name
+                let b: V = .Name()
+                let c: V = .Equals(1, 2)
+                Take(.Name)
+                Take(.Name())
+            }
+            """,
+            "SILK2014 1:11: The type 'Unknown' could not be found",
+            "SILK2186 2:11: Class 'V' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2014 3:11: The type 'Unknown' could not be found",
+            "SILK2055 4:11: No overload of 'Depot' accepts these arguments",
+            "SILK2055 5:11: No overload of 'Depot' accepts these arguments");
+
+    /// <summary>
+    /// An inherited .NET member that is used by its name alone gets the errors and warnings of one after a dot.
+    /// </summary>
+    [Fact]
+    public void InheritedDotNetMember_ThatIsNotYetSupported_IsReportedAtItsName()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class A : Awkward(1) {
+                func F(g: Generic, h: A.Generic) {
+                    Print(Maybe)
+                    Maybe.Length
+                    Print(MaybeToo)
+                    Maybe += "x"
+                    Maybe = "x"
+                    Changed
+                    Generic()
+                }
+            }
+            class V : Vehicle() { func F() { Int.TryParse("1", &Speed); Int.TryParse("1", &Wheels) } }
+            open class Open
+            class Final : Open()
+            func G(d: IDisposable, o: Open, f: Final) { o === d; d !== o; f === d }
+            func Main() { }
+            """,
+            "SILK2015 2:15: A generic type is not yet supported by the compiler",
+            "SILK2015 2:27: A generic type is not yet supported by the compiler",
+            "SILK2089 3:15: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 4:9: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 5:15: 'Awkward.MaybeToo' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 6:9: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2068 8:9: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2068 9:9: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2093 12:53: '&' needs a variable, and a property is not one",
+            "SILK2020 15:65: Operator '===' cannot be applied to operands of type 'Final' and 'IDisposable'");
+
+    /// <summary>
+    /// The base class and its constructor are used in the header, and an obsolete one is reported there.
+    /// </summary>
+    [Fact]
+    public void ObsoleteBaseClassOrConstructor_IsAWarning()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class A : Awkward()\nclass B : Awkward.Old.Inner()\nfunc Main() { Missing() }",
+            "SILK2076 1:11: 'Awkward' is obsolete: Pass a number.",
+            "SILK2076 2:19: 'Old' is obsolete: Use another one.",
+            "SILK2002 3:15: The function 'Missing' does not exist");
+
+    /// <summary>
+    /// What a class inherits from a .NET class is checked like its own members.
+    /// </summary>
+    [Fact]
+    public void WrongUseOfAnInheritedDotNetMember_IsAnError()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Car(let Late: Int) : Vehicle("car") {
+                let First: Int
+                init { Name = "x"; Speed = "x"; Describe(); First = 1; Target; Wheels(); Missing; Describe(1, 2) }
+                func F() { Name = "x"; MaxWheels = 1 }
+            }
+            class Default(let N: Int = Wheels) : Vehicle(Name)
+            func Main() { Car(1).Missing; Car(1).Kind(); Car.Speed }
+            """,
+            "SILK2085 3:12: Cannot assign to 'Vehicle.Name' because it has no setter",
+            "SILK2144 3:24: 'Speed' cannot be used until property 'First' is assigned",
+            "SILK2009 3:32: Cannot convert type 'String' to 'Int'",
+            "SILK2144 3:37: 'Describe' cannot be used until property 'First' is assigned",
+            "SILK2086 3:60: Cannot read 'Vehicle.Target' because it has no getter",
+            "SILK2058 3:68: 'Wheels' is a field of type 'Int' and cannot be called",
+            "SILK2001 3:78: The name 'Missing' does not exist in the current context",
+            "SILK2055 3:87: No overload of 'Vehicle.Describe' accepts these arguments",
+            "SILK2085 4:16: Cannot assign to 'Vehicle.Name' because it has no setter",
+            "SILK2085 4:28: Cannot assign to 'Vehicle.MaxWheels' because it is a constant",
+            "SILK2120 6:28: The default value of constructor parameter 'N' cannot use 'self'",
+            "SILK2191 6:46: 'Name' cannot be used in the arguments of the base constructor, which run before the object exists",
+            "SILK2065 7:22: The type 'Car' has no member named 'Missing'",
+            "SILK2072 7:38: 'Car.Kind' is static; use it through the type 'Car'",
+            "SILK2067 7:50: 'Car.Speed' is not static; use it through a value of type 'Car'");
+
+    /// <summary>
+    /// A class has the indexers, the operators and the text of the .NET class that it extends. The operators
+    /// come with a later feature.
+    /// </summary>
+    [Fact]
+    public async Task DotNetBaseClass_GivesItsIndexersAndItsText()
+    {
+        await AssertRunsAsync(
+            """
+            class Cells : Grid() { func Set(n: Int): Int { self[0, 1] = n; self[0, 1] += 1; return self[0, 1] } }
+            class Shown : Formatted()
+            class Named : FormattedLabel()
+            class Quiet : Silent()
+            func Main() {
+                let cells = Cells()
+                Print(cells.Set(4))
+                cells[1, 0]++
+                Print("${cells[1, 0]} ${cells[true]}")
+                Print(Shown())
+                Print("${Shown()} ${Named()}")
+                let label: Label = Named()
+                Print(label)
+                Print("[" + Quiet() + "]")
+            }
+            """,
+            """
+            set 0,1 = 4
+            get 0,1
+            set 0,1 = 2
+            get 0,1
+            1
+            get 1,0
+            set 1,0 = 11
+            get 1,0
+            10 250
+            format none, culture ''
+            format none, culture '' formatted label
+            formatted label
+            []
+
+            """,
+            WithLibrary);
+        AssertDiagnostics(
+            WithLibrary,
+            "class S : Sum() { func F() { self + self; -self; self + 1 } }\nclass R : RequiringBox()\nclass T : RequiringBox(\"t\")\nfunc Main() { S()[0] }",
+            "SILK2015 1:35: An operator of a .NET type is not yet supported by the compiler",
+            "SILK2015 1:43: An operator of a .NET type is not yet supported by the compiler",
+            "SILK2020 1:55: Operator '+' cannot be applied to operands of type 'S' and 'Int'",
+            "SILK2075 2:11: Cannot create 'RequiringBox' because it has 'required' members",
+            "SILK2090 4:18: A value of type 'S' cannot be indexed");
+    }
+}

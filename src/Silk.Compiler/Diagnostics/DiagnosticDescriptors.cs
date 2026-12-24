@@ -1447,6 +1447,51 @@ internal static class DiagnosticDescriptors
             title: "Call of another constructor without 'self'",
             messageFormat: "A constructor calls another one with 'self.init(...)'; write 'self' before the '.'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A class that extends one of the program that is neither <c>open</c> nor <c>abstract</c> (rule 4.7). Argument: that class.</summary>
+        public static readonly DiagnosticDescriptor FinalClassExtended = new(
+            id: "SILK2186",
+            title: "Final class extended",
+            messageFormat: "Class '{0}' is final and cannot be extended; declare it 'open' to allow subclasses",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type that no class can extend, or not the one that lists it (rule 4.7.1). Arguments: the type and the reason.</summary>
+        public static readonly DiagnosticDescriptor CannotExtendType = new(
+            id: "SILK2187",
+            title: "Type cannot be extended",
+            messageFormat: "Cannot extend '{0}' because {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A second base class in the header of a class (rule 4.7.1). Arguments: the class and its first base class.</summary>
+        public static readonly DiagnosticDescriptor SeveralBaseClasses = new(
+            id: "SILK2188",
+            title: "Several base classes",
+            messageFormat: "Class '{0}' can have only one base class; it already extends '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type that inherits from itself, directly or through other types (rule 4.7.1). Argument: the type.</summary>
+        public static readonly DiagnosticDescriptor BaseTypeCycle = new(
+            id: "SILK2189",
+            title: "Type inherits from itself",
+            messageFormat: "The base types of '{0}' lead back to '{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A base class without the call of its constructor that the header must have (rule 4.7.2). Argument: the base class.</summary>
+        public static readonly DiagnosticDescriptor BaseConstructorNotCalled = new(
+            id: "SILK2190",
+            title: "Base constructor is not called",
+            messageFormat: "Base class '{0}' must be called with parentheses: '{0}(...)'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of the object in the arguments of the base constructor (rule 4.7.2). Argument: the member
+        /// that is used, or <c>self</c> or <c>super</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SelfInBaseArguments = new(
+            id: "SILK2191",
+            title: "Object used before it exists",
+            messageFormat: "'{0}' cannot be used in the arguments of the base constructor, which run before the object exists",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

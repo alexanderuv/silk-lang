@@ -1,0 +1,43 @@
+import System.IO
+
+class Final
+struct Size(let W: Int)
+open class Open
+internal open class Internal
+class ExtendsFinal : Final()
+class ExtendsString : String()
+class ExtendsConsole : Console()
+class ExtendsValueType : System.ValueType()
+class ExtendsEnum : System.Enum()
+class ExtendsArray : System.Array()
+class ExtendsDelegate : System.Delegate()
+class ExtendsAction : Action()
+class ExtendsAny : Any()
+class ExtendsInt : Int()
+class ExtendsDay : DayOfWeek()
+class ExtendsStruct : Size(1)
+class ExtendsTwo : Open(), Exception("a")
+class ExtendsUnknown : Missing()
+class ImplementsInterface : IDisposable
+class ExtendsGeneric : System.Collections.Generic.List<Int>()
+class ExtendsAbstract : Stream()
+class ExtendsParenthesized : (Exception)()
+public class ExtendsLessVisible : Internal()
+
+class A : A()
+class B : C()
+class C : B()
+open class D : E()
+open class E : D()
+class Outer : Outer.Inner() { class Inner }
+class Fine { open class Inner : Open() }
+open class Around { class Inner : Around() }
+
+open final class OpenAndFinal
+abstract open class AbstractAndOpen
+abstract class Abstract(let N: Int)
+
+func Main() {
+    Abstract(1)
+    let a: Abstract = ExtendsFinal()
+}

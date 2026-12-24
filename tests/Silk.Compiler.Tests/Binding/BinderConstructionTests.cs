@@ -241,7 +241,7 @@ public sealed class BinderConstructionTests
     public void DelegationThatIsNotTheFirstStatement_IsAnErrorOnlyOnSelf_InAClassWithABaseType()
         => AssertErrors(
             "class B { func `init`(n: Int) { } }\nclass D : B {\nfunc F(d: D) { d.init(1); self.`init`(1); self.init(1) } }\nfunc Main() { D().init(2) }",
-            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2186 2:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
             "SILK2150 3:48: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
 
     /// <summary>

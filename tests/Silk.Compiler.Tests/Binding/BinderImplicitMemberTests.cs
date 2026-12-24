@@ -244,7 +244,7 @@ public sealed class BinderImplicitMemberTests
             let a: C = .Foo
             F(.Foo)
         }
-        """, "SILK2015 1:11: A base type of a class is not yet supported by the compiler");
+        """, "SILK2014 1:11: The type 'Missing' could not be found");
 
     [Fact]
     public void ValueOfAConstructorsReturn_IsNotReportedToo() => AssertErrors("""

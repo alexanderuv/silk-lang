@@ -1,0 +1,51 @@
+open class Animal(let Name: String, var Age: Int = 1) {
+    private let Secret: Int = 1
+    protected let Shared: Int = 2
+    func Rename(name: String) { }
+    func Speak(times: Int): String = "$times"
+}
+class Dog(name: String) : Animal(name) {
+    let Own: Int
+    init {
+        Name = "other"
+        self.Name = "other"
+        Speak(1)
+        self.Rename("a")
+        Own = 1
+    }
+    func Use(other: Animal) {
+        Print(Secret)
+        Print(self.Secret)
+        Print(Shared)
+        Print(other.Shared)
+        Missing()
+        self.Missing
+        Print(Unknown)
+        Name = "x"
+        Speak("a")
+        self.Speak()
+    }
+}
+class Cat : Animal("cat")
+class Handler : Animal("handler") {
+    func Same(a: Any, b: String) { }
+    func Same(a: String, b: Any) { }
+}
+func Take(dog: Dog) { }
+func Give(animal: Animal): Dog = animal
+func Main() {
+    let dog: Dog = Animal("a")
+    let cat: Dog = Cat()
+    Take(Animal("a"))
+    dog === cat
+    Dog("a") === Cat()
+    Dog("a") == Cat()
+    dog.Secret
+    dog.Shared
+    dog.Bark()
+    Dog.Name
+    dog.Speak(Print(1))
+    dog.Speak(times: 1, times: 2)
+    let n: Int = dog
+    Handler().Same("a", "b")
+}

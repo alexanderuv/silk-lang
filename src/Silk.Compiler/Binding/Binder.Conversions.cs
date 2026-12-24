@@ -109,7 +109,7 @@ internal sealed partial class Binder
     /// Gets whether every value of type <paramref name="from"/> converts implicitly to
     /// <paramref name="to"/>: by a conversion between built-in types, or because
     /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
-    /// The types that a class or struct lists have been reported, and <paramref name="to"/> may be one.
+    /// <paramref name="to"/> may also be a supertype that is not known (see <see cref="MayDeriveFrom"/>).
     /// </summary>
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
         => Conversions.IsImplicit(from, to)
@@ -117,11 +117,11 @@ internal sealed partial class Binder
             || MayDeriveFrom(from, to);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a class or struct that lists types, which are not known,
-    /// and <paramref name="supertype"/> may be one of them: an interface or, for a class, another class.
+    /// Gets whether <paramref name="type"/> is a class or struct with supertypes that have been reported and
+    /// are not known, and <paramref name="supertype"/> may be one of them: an interface or, for a class, another class.
     /// </summary>
     private static bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
-        => type is DeclaredTypeSymbol declared && ListsTypes(declared)
+        => type is DeclaredTypeSymbol { HasUnknownSupertypes: true }
             && (supertype is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface }
                 || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false });
 

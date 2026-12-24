@@ -1,7 +1,8 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
-using System.Reflection.Metadata;
 using Silk.Compiler.Binding;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
@@ -13,17 +14,19 @@ internal sealed class EmittedClass : EmittedDeclaredType
     /// <summary>
     /// Creates the definitions of a class.
     /// </summary>
-    /// <param name="type">The class.</param>
+    /// <param name="symbol">The class.</param>
+    /// <param name="type">The class with its constructors.</param>
     /// <param name="methods">The methods that the program declares, and their stubs, whose bodies are emitted with those of the functions.</param>
-    /// <param name="baseType">Its base class.</param>
-    public EmittedClass(BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, EntityHandle baseType)
+    public EmittedClass(ClassSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods)
         : base(type)
     {
+        // Runtime semantics 10.13.
+        var extensibility = symbol.IsAbstract ? TypeAttributes.Abstract : symbol.CanBeExtended ? default : TypeAttributes.Sealed;
         Type = DefineType(
-            TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit,
+            TypeAttributes.AutoLayout | TypeAttributes.AnsiClass | TypeAttributes.BeforeFieldInit | extensibility,
             constructors: [],
             methods,
-            baseType);
+            symbol.BaseType ?? throw new UnreachableException($"The base class of '{symbol.Name}' is known."));
     }
 
     /// <inheritdoc/>

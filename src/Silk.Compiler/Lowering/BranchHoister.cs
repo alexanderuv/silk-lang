@@ -125,7 +125,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
 
     /// <summary>
     /// Returns a read of a new local that holds <paramref name="value"/>, whose declaration is added
-    /// to <paramref name="statements"/>, or a constant itself.
+    /// to <paramref name="statements"/>, or a constant or an object that is <c>self</c> itself.
     /// </summary>
     /// <param name="syntax">The syntax that the local is needed for.</param>
     /// <param name="value">The value.</param>
@@ -133,7 +133,8 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <param name="statements">The statements that run first.</param>
     private static BoundExpression StoreValue(SyntaxNode syntax, BoundExpression value, TypeSymbol type, List<BoundStatement> statements)
     {
-        if (value is BoundLiteralExpression or BoundTypedConstantExpression)
+        // A constructor can only initialize 'self', not a copy of the reference to it.
+        if (value is BoundLiteralExpression or BoundTypedConstantExpression or BoundSelfExpression { Type.IsValueType: false })
             return value;
 
         var variable = new VariableSymbol("<value>", type);
