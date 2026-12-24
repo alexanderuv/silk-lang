@@ -1,0 +1,7 @@
+func Main() {
+    Print("\q")
+    Print("\😀")
+    let a = 1
+    Print("$a \😀 b")
+    let c = '\😀'
+}

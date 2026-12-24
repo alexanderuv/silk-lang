@@ -9,7 +9,7 @@ class T {
 }
 class Outer {
     struct S {
-        let A: Int;
+        let A: Int 1
         func H(a: Int) Int = a
         let Kept: Int
         foo

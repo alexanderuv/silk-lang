@@ -1364,6 +1364,33 @@ public sealed class BinderErrorSyntaxTests
     public void EntryPointBesideAnAbandonedDeclaration_IsCheckedWhenItIsKnown(string source, string error)
         => Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
 
+    /// <summary>
+    /// A <c>;</c> before the rest of a function or property reports nothing about what the declaration lacks.
+    /// </summary>
+    [Theory]
+    [InlineData("func X(): Int; { return 1 }")]
+    [InlineData("func X(): Int; = 5")]
+    [InlineData("func X(); : Int { return 1 }")]
+    [InlineData("func X(); -> Int = 1")]
+    [InlineData("func X();; { }")]
+    public void RestOfAFunctionAfterASemicolon_ReportsNothingMore(string function)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{function}\n}}\nfunc Main() {{ Print(A().X()) }}");
+        AssertOnlySyntaxErrors($"{function}\nfunc Main() {{ Print(X()) }}");
+    }
+
+    [Theory]
+    [InlineData("var X; : Int = 1")]
+    [InlineData("var X; = 1")]
+    [InlineData("var X: Int; = 1")]
+    [InlineData("var X: Int get() = 1; set(v) { }")]
+    [InlineData("var X: Int get() = 1; private set")]
+    public void RestOfAPropertyAfterASemicolon_ReportsNothingMore(string property)
+    {
+        AssertOnlySyntaxErrors($"class A {{\n{property}\n}}\nfunc Main() {{ Print(A().X); A().X = 2 }}");
+        AssertOnlySyntaxErrors($"{property}\nfunc Main() {{ Print(X); X = 2 }}");
+    }
+
     // ---- A broken line that may be an accessor of the property before it ----
 
     [Theory]
@@ -1388,6 +1415,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("static func get() = 1")]
     [InlineData("func get() = 1 let Q: Int = 1")]
     [InlineData("; get() = 1")]
+    [InlineData("; get() = 1; let Q: Int = 1")]
+    [InlineData("; getter() = 1; let Q: Int = 1")]
+    [InlineData("foo; let Q: Int = 1")]
+    [InlineData("; private set")]
     [InlineData(") get() = 1")]
     [InlineData("getter() = 1")]
     [InlineData("Get() = 1")]
@@ -1456,7 +1487,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public Int F() = 1")]
     [InlineData("[A] private Y: Int")]
     [InlineData("[A] let Y: Int = 1")]
-    [InlineData("; let Y: Int = 1")]
+    [InlineData(";; let Y: Int = 1")]
     [InlineData("let let Y: Int = 1")]
     [InlineData("let class: Int = 1")]
     [InlineData("let get: Int = 1")]
