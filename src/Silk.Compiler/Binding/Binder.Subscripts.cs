@@ -75,28 +75,38 @@ internal sealed partial class Binder
 
         // A class of the program has the indexers of the .NET class that it extends.
         var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
+        var site = UseSite.Of(receiver, context.Scope);
         var candidates = SplitCandidates(type
-            .FindMembers(declaring => declaring.Indexers.Concat(
-                IsInSubclass(declaring, NamedTypeOf(receiver.Type), isStatic: false, context.Scope) ? declaring.ProtectedIndexers : []))
+            .FindMembers(declaring => IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
             .Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
-            if (BindArguments(list, candidates, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments })
-                return null;
-            if (!indexer.IsProtected)
-                return new IndexerTarget(indexer, receiver, [.. arguments]);
-
-            ReportUnsupported(list.Name, ProtectedMemberOfBaseClass);
-            return null;
+            return BindArguments(list, candidates, context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
+                ? new IndexerTarget(indexer, receiver, [.. arguments])
+                : null;
         }
 
         // The indexer may be one of a base type that the references do not have.
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(list, candidates.Unusable);
+        else if (FindHiddenIndexer(type, site) is { } hidden)
+            ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
+
+    /// <summary>
+    /// Finds the indexer of <paramref name="type"/>, which has none that the code at <paramref name="site"/> can use, for an
+    /// error (rule 4.5.7), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private static HiddenMember? FindHiddenIndexer(NamedType type, UseSite site)
+        => ClosestToUsable(
+            type.Levels
+                .SelectMany(static level => level)
+                .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility) : null)
+                .OfType<HiddenMember>(),
+            site);
 }

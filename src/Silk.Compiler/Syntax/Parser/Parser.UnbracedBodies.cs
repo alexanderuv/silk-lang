@@ -57,8 +57,7 @@ internal sealed partial class Parser
     /// Parses the body of the statement or clause that has <paramref name="owner"/>, its keyword. Without a
     /// <c>{</c>, which is reported, it is the statement on the rest of the line, or else on the next one, with the
     /// lines after it that are indented deeper than the line of <paramref name="owner"/> (<see cref="IsInLinesOfBody"/>).
-    /// Those lines are no part of it after a jump on the line of <paramref name="owner"/>, as in <c>if a return</c>,
-    /// because they would never run. When neither can be a body, the statement is abandoned.
+    /// When neither can be a body, the statement is abandoned.
     /// </summary>
     private Block ParseBody(Token owner)
     {
@@ -84,12 +83,8 @@ internal sealed partial class Parser
         // do that, so there it abandons the whole of it.
         if (_body.Kind != BodyKind.Members)
             _body = _body with { IsOnHeaderLine = false };
-        var hasNoJump = isOnNextLine || statements[^1] is not ExpressionStatement
-        {
-            Expression: ReturnExpression or ThrowExpression or BreakExpression or ContinueExpression,
-        };
         TakeSemicolonOfBody(owner, indentation, semicolons);
-        while (isOnNextLine || (hasNoJump && IsAtLineOfBody(owner, indentation)))
+        while (isOnNextLine || IsAtLineOfBody(owner, indentation) || IsAtDeclarationAfterStrays(statements[^1]))
         {
             if (IsAtStartOfLine())
             {
@@ -114,7 +109,7 @@ internal sealed partial class Parser
         }
 
         AddBodies(broken, statements);
-        _body = outer with { IsOnHeaderLine = outer.IsOnHeaderLine && !_isHeaderLineLeft };
+        _body = outer;
         _unbracedBodyError = error.Message;
 
         // The '}' of an interpolation may be meant as that of this body, or the string that it is in is cut off here.
@@ -249,14 +244,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token, where the body of <paramref name="owner"/> is due on its line, is a word that Silk does
     /// not have there and starts no body: a name alone on the rest of the line, as in <c>if a then</c>, a name with
-    /// another operand after it, as in <c>if a and (b)</c> or <c>if a then -1</c>, or a <c>do</c> alone or before a
-    /// <c>{</c>, as in <c>while a do { }</c>.
+    /// another operand after it, as in <c>if a and (b)</c> or <c>if a then -1</c>, or a <c>do</c> after a condition, as
+    /// in <c>while a do F()</c>. If that <c>do</c> were a loop, a <c>while</c> on the next line would be taken for its end.
     /// </summary>
     private bool IsAtStrayWord(Token owner)
     {
         if (Check(TokenKind.DoKeyword))
-            return owner.Kind is TokenKind.IfKeyword or TokenKind.WhileKeyword or TokenKind.ForKeyword
-                && (IsAtStartOfLine(1) || Peek(1).Kind == TokenKind.OpenBrace);
+            return HasHeader(owner);
         if (!IsIdentifier(Current.Kind))
             return false;
 
@@ -416,9 +410,7 @@ internal sealed partial class Parser
         var isOutermost = _body.UnbracedDepth == _body.OuterUnbracedDepth + 1;
         var isAlone = isOutermost && (IsInBracketsOfStatement || _body.Kind == BodyKind.WhenEntries);
         if (IsAtStartOfLine())
-            return IsIndentedUnder(owner)
-                || (isDo && indentation <= IndentationOf(owner))
-                || (isAlone && !IsAtDeclarationStart());
+            return IsIndentedUnder(owner) || isAlone || (isDo && indentation <= IndentationOf(owner));
 
         return Peek(-1).Kind == TokenKind.Semicolon
             && (indentation > IndentationOf(owner)

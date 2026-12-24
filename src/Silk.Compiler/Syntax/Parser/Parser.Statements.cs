@@ -60,9 +60,10 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Parses the next of <paramref name="statements"/>, up to what ends it: an explicit <c>;</c>, a newline before the
-    /// next token, or the end of the block. What follows it on its line without a <c>;</c> is skipped as an error. A
-    /// statement that a later <c>}</c> may belong to is kept in <paramref name="broken"/>. In a body without braces, that
-    /// of <paramref name="unbracedOwner"/>, what comes after the body on that line ends the statement too.
+    /// next token, or the end of the block. What follows it on its line without a <c>;</c> is skipped as an error, but
+    /// not a declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>). A statement that a later <c>}</c>
+    /// may belong to is kept in <paramref name="broken"/>. In a body without braces, that of
+    /// <paramref name="unbracedOwner"/>, what comes after the body on that line ends the statement too.
     /// </summary>
     private void ParseStatementOf(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken, Token? unbracedOwner = null)
     {
@@ -72,6 +73,7 @@ internal sealed partial class Parser
         statements.Add(ParseStatementOrRecover());
         _body = outer;
         if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
+            && !IsAtDeclarationAfterStrays(statements[^1])
             && !(unbracedOwner is { } owner && IsAfterUnbracedBody(owner)))
             SkipAfterStatement(statements, start);
         KeepIfBodyIsDue(statements, broken, start);

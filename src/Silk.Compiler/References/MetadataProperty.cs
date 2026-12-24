@@ -6,8 +6,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public property of a type declared in a referenced assembly, or a C# indexer, which is a
-/// property with parameters.
+/// A property of a type declared in a referenced assembly, or a C# indexer, which is a property with parameters. A
+/// property that a program uses has at least one accessor that is public or <c>protected</c>.
 /// </summary>
 /// <remarks>
 /// Its <see cref="MetadataValueMember.Obstacle"/> is about the property and the accessors it
@@ -153,7 +153,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         MetadataAccessor? ReadAccessor(MethodDefinitionHandle accessor)
             => accessor.IsNil ? null : new MetadataAccessor(
                 MetadataMember.VisibilityOf(reader.GetMethodDefinition(accessor).Attributes),
-                declaringType.Methods.FirstOrDefault(method => method.Handle == accessor));
+                declaringType.Methods.FirstOrDefault(method => method.Handle == accessor) ?? declaringType.ProtectedMethods.FirstOrDefault(method => method.Handle == accessor));
     }
 }
 
@@ -161,11 +161,13 @@ internal sealed class MetadataProperty : MetadataValueMember
 /// The getter or setter of a property.
 /// </summary>
 /// <param name="Visibility">The visibility as Silk writes it.</param>
-/// <param name="Method">The method that a use of the property calls, or <see langword="null"/> if it is not public.</param>
+/// <param name="Method">
+/// The method that a use of the property calls, or <see langword="null"/> if it is neither public nor <c>protected</c>.
+/// </param>
 internal sealed record MetadataAccessor(string Visibility, MetadataMethod? Method)
 {
     /// <summary>
     /// Gets whether a type of another assembly that derives from the declaring one can call the accessor.
     /// </summary>
-    public bool IsVisibleToDerivedTypes => Visibility is "public" or "protected";
+    public bool IsVisibleToDerivedTypes => Method is not null;
 }

@@ -210,7 +210,7 @@ public class Calculator {
 public func Greet(name: String): String = "Hello, $name!"
 ```
 
-Only `public` declarations can be used from another assembly; without a modifier, a top-level declaration is `internal` (rule 4.5.1).
+Only `public` declarations can be used from another assembly, and `protected` members of its classes in their subclasses (rule 4.5.6); without a modifier, a top-level declaration is `internal` (rule 4.5.1).
 
 ### C# Usage
 

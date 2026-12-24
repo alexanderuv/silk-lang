@@ -320,6 +320,18 @@ public sealed class CompilationTests
             """
         },
         {
+            "protected-members.silk",
+            """
+            interest 5
+            true -65 false -65
+            moved out 5, moved in 5, done, false: -70 55
+            seen 0, limit -100, audited 56
+            audited 56, limit -100, true
+            opened 0, limit 0, false
+
+            """
+        },
+        {
             "property-overrides.silk",
             """
             no sides
@@ -544,8 +556,7 @@ public sealed class CompilationTests
                 $"{Binder.UsedBeforeObjectAssigned.Id} 13:14: 'Rename' cannot be used until property 'Own' is assigned",
                 $"{Binder.InaccessibleMember.Id} 17:15: 'Secret' is private and cannot be used here",
                 $"{Binder.InaccessibleMember.Id} 18:20: 'Secret' is private and cannot be used here",
-                $"{Binder.UnsupportedConstruct.Id} 19:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-                $"{Binder.InaccessibleMember.Id} 20:21: 'Shared' is protected and cannot be used here",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 20:21: 'Animal.Shared' is protected; in 'Dog' it needs a receiver of type 'Dog'",
                 $"{Binder.UndefinedFunction.Id} 21:9: The function 'Missing' does not exist",
                 $"{Binder.UnknownMember.Id} 22:14: The type 'Dog' has no member named 'Missing'",
                 $"{Binder.UndefinedIdentifier.Id} 23:15: The name 'Unknown' does not exist in the current context",
@@ -620,6 +631,25 @@ public sealed class CompilationTests
                 $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
                 $"{Binder.UnsupportedConstruct.Id} 56:19: Overriding a method of a .NET class is not yet supported by the compiler",
                 $"{Binder.MissingOverride.Id} 68:10: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
+            ]
+        },
+        {
+            "errors/protected-members.silk",
+            [
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 14:15: 'Animal.Secret' is protected; in 'Dog' it needs a receiver of type 'Dog'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 15:15: 'Animal.Secret' is protected; in 'Dog' it needs a receiver of type 'Dog'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 16:15: 'Animal.Secret' is protected; in 'Dog' it needs a receiver of type 'Dog'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 17:15: 'Animal.Rest' is protected; in 'Dog' it needs a receiver of type 'Dog'",
+                $"{Binder.CannotAssignToMember.Id} 18:15: Cannot assign to 'Animal.Age' because its setter is protected; in 'Dog' it needs a receiver of type 'Dog'",
+                $"{Binder.ShowsLessVisibleType.Id} 22:18: 'Show' is 'public' but shows the type 'Chip', which is 'protected'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 26:50: 'Animal.Secret' is protected; in 'Puppy' it needs a receiver of type 'Puppy'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 26:62: 'Animal.Secret' is protected; in 'Puppy' it needs a receiver of type 'Puppy'",
+                $"{Binder.ProtectedMemberOfOtherReceiver.Id} 29:55: 'Animal.Rest' is protected; in 'Puppy' it needs a receiver of type 'Puppy'",
+                $"{Binder.InaccessibleMember.Id} 38:25: 'Base' is protected and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 43:9: 'Secret' is protected and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 44:9: 'Rest' is protected and cannot be used here",
+                $"{Binder.CannotAssignToMember.Id} 45:9: Cannot assign to 'Animal.Age' because its setter is protected",
+                $"{Binder.InaccessibleMember.Id} 46:9: 'Chip' is protected and cannot be used here",
             ]
         },
         {
@@ -1226,6 +1256,14 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 67:25: Cannot convert type 'Int' to 'String'",
                 $"{Parser.ExpectedToken.Id} 71:15: Expected '{{', got ':'",
                 $"{Parser.ExpectedToken.Id} 75:16: Expected '{{', got 'do'",
+                $"{Parser.ExpectedToken.Id} 80:9: Expected '{{', got 'Print'",
+                $"{Parser.UnexpectedToken.Id} 81:11: Unexpected 'let'",
+                $"{Binder.UndefinedBinaryOperator.Id} 82:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 84:9: Expected '{{', got 'Print'",
+                $"{Parser.UnexpectedToken.Id} 85:9: Unexpected ')'",
+                $"{Binder.UndefinedBinaryOperator.Id} 86:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 87:14: Expected '{{', got ')'",
+                $"{Binder.UndefinedBinaryOperator.Id} 89:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
             ]
         },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
@@ -1866,6 +1904,20 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 11:1: Unexpected '('",
                 $"{Parser.UnexpectedToken.Id} 12:1: Unexpected '['",
                 $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
+            ]
+        },
+        // So does one before a local. A bracket that does not close takes the statements after it.
+        {
+            "errors/stray-token-before-local.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 2:5: Unexpected ')'",
+                $"{Parser.UnexpectedToken.Id} 3:5: Unexpected '@'",
+                $"{Lexer.InvalidCharacter.Id} 4:5: Invalid character '$'",
+                $"{Lexer.InvalidCharacter.Id} 5:5: Invalid character '#'",
+                $"{Binder.TypeMismatch.Id} 5:20: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 11:7: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 16:5: Unexpected '['",
+                $"{Parser.UnexpectedToken.Id} 21:6: Unexpected 'let'",
             ]
         },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.

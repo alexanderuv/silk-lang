@@ -75,5 +75,18 @@ func Flow(): Int {
     while true do
         return 1
 }
+func Strays(a: Int) {
+    if a > 0
+        Print(a)
+        - let x = 1
+        Print("s" * x)
+    if a > 0
+        Print(a)
+        ) let y = 2
+        Print("s" * y)
+    if a > 0 )
+    let z = 3
+    Print("s" * z)
+}
 func Main() {
 }

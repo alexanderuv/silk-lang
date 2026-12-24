@@ -374,11 +374,11 @@ public sealed class ClassInheritanceTests
             $"SILK2015 3:11: Implementing the abstract members of '{name}' is not yet supported by the compiler");
 
     /// <summary>
-    /// A subclass can use the <c>protected</c> members of its base class (rule 4.5.6), which comes with a later
-    /// feature. Any other code cannot.
+    /// A subclass can use the <c>protected</c> members of its base class on its own objects (rule 4.5.6). Any other code
+    /// cannot.
     /// </summary>
     [Fact]
-    public void ProtectedMemberOfABaseClass_IsNotYetSupported()
+    public void ProtectedMemberOfABaseClass_IsUsedOnlyOnObjectsOfTheSubclass()
         => AssertDiagnostics(
             WithLibrary,
             """
@@ -389,12 +389,8 @@ public sealed class ClassInheritanceTests
             }
             func Main() { Car(Vehicle()).Hidden }
             """,
-            "SILK2015 2:23: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:9: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:22: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:34: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:46: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2066 3:62: 'Secret' is protected and cannot be used here",
+            "SILK2160 2:23: 'F' is 'public' but shows the type 'Engine', which is 'protected'",
+            "SILK2255 3:62: 'Vehicle.Secret' is protected; in 'Car' it needs a receiver of type 'Car'",
             "SILK2066 6:30: 'Hidden' is protected and cannot be used here");
 
     /// <summary>
@@ -402,25 +398,21 @@ public sealed class ClassInheritanceTests
     /// means (rule 4.17.6), so the <c>public</c> one is not used instead. Other code uses the <c>public</c> one.
     /// </summary>
     [Fact]
-    public async Task ProtectedMemberThatComesBeforeAPublicOne_IsNotSkipped()
-    {
-        string[] uses = ["Level", "self.Level", "Step()", "self.Step()", "Pick(\"a\")", "Shared()", "A.Shared()", "Guarded.Shared()"];
-        AssertDiagnostics(
-            WithLibrary,
-            $"class A : Guarded() {{ func F() {{\n{string.Join('\n', uses)}\n}} }}\nfunc Main() {{ }}",
-            [.. uses.Select(static (use, i) => $"SILK2015 {i + 2}:{use.IndexOf('.', StringComparison.Ordinal) + 2}: Using a 'protected' member of a base class is not yet supported by the compiler")]);
-
-        await AssertRunsAsync(
+    public Task ProtectedMemberThatComesBeforeAPublicOne_IsNotSkipped()
+        => AssertRunsAsync(
             """
-            class A : Guarded() { func F(): Int = Pick(5) }
-            func Main() { let a = A(); Print("${a.Level} ${a.Step()} ${a.Pick("a")} ${A.Shared()} ${a.F()}") }
+            class A : Guarded() {
+                func F(): Int = Pick(5)
+                func G(): String = "$Level ${self.Level} ${Step()} ${self.Step()} ${Pick("a")} ${Shared()} ${A.Shared()} ${Guarded.Shared()}"
+                func H(other: Guarded): String = "${other.Level} ${other.Step()} ${other.Pick("a")}"
+            }
+            func Main() { let a = A(); Print("${a.Level} ${a.Step()} ${a.Pick("a")} ${A.Shared()} ${a.F()}, ${a.G()}, ${a.H(a)}") }
             """,
-            "1 1 1 1 1\n",
+            "1 1 1 1 1, 2 2 2 2 2 2 2 2, 1 1 1\n",
             WithLibrary);
-    }
 
     [Fact]
-    public void ProtectedMemberOfAClassOfTheProgram_IsNotYetSupported_InSubclassesOnly()
+    public void ProtectedMemberOfAClassOfTheProgram_IsUsedOnlyInSubclasses()
         => AssertDiagnostics(
             """
             open class Base {
@@ -435,21 +427,17 @@ public sealed class ClassInheritanceTests
             }
             func Main() { D().Two("a"); Base.Nested(1) }
             """,
-            "SILK2015 8:20: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:35: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:48: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:59: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:74: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2160 8:15: 'F' is 'public' but shows the type 'Nested', which is 'protected'",
             "SILK2066 9:31: 'Private' is private and cannot be used here",
             "SILK2066 9:42: 'Private' is private and cannot be used here",
             "SILK2066 11:34: 'Nested' is protected and cannot be used here");
 
     /// <summary>
-    /// The <c>protected</c> indexers and accessors of a .NET base class are not yet supported in a subclass either. They
-    /// are not skipped for a <c>public</c> indexer that fits less well, and other code cannot use them (rule 4.5.6).
+    /// The <c>protected</c> indexers and accessors of a .NET base class are for its subclasses too. They are not skipped for a
+    /// <c>public</c> indexer that fits less well, and other code cannot use them (rule 4.5.6).
     /// </summary>
     [Fact]
-    public void ProtectedIndexerOrAccessorOfADotNetBaseClass_IsNotYetSupported()
+    public void ProtectedIndexerOrAccessorOfADotNetBaseClass_IsUsedOnlyOnObjectsOfTheSubclass()
         => AssertDiagnostics(
             WithLibrary,
             """
@@ -473,22 +461,14 @@ public sealed class ClassInheritanceTests
             class B : PartlyHiding() { func F() { self["a"] = 1; self["a"] } }
             func Main() { A().Written = 1; Print(A().Read) }
             """,
-            "SILK2015 2:30: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:41: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:57: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:13: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 4:13: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 6:9: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 7:14: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 9:9: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 11:20: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2085 12:15: Cannot assign to 'Partly.Written' because its setter is protected",
-            "SILK2087 13:21: Cannot change 'X' because the setter of property 'Place' is protected",
-            "SILK2086 14:21: Cannot read 'Partly.Read' because its getter is protected",
-            "SILK2015 18:43: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 18:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:30: A generic type is not yet supported by the compiler",
+            "SILK2015 2:39: A generic type is not yet supported by the compiler",
+            "SILK2015 2:50: A generic type is not yet supported by the compiler",
+            "SILK2085 4:13: Cannot assign to 'Partly.subscript' because it has no setter",
+            "SILK2085 12:15: Cannot assign to 'Partly.Written' because its setter is protected; in 'A' it needs a receiver of type 'A'",
+            "SILK2087 13:21: Cannot change 'X' because the setter of property 'Place' is protected; in 'A' it needs a receiver of type 'A'",
+            "SILK2086 14:21: Cannot read 'Partly.Read' because its getter is protected; in 'A' it needs a receiver of type 'A'",
+            "SILK2086 18:58: Cannot read 'PartlyHiding.subscript' because it has no getter",
             "SILK2085 19:19: Cannot assign to 'Partly.Written' because its setter is protected",
             "SILK2086 19:42: Cannot read 'Partly.Read' because its getter is protected");
 
@@ -510,12 +490,9 @@ public sealed class ClassInheritanceTests
             "SILK2067 7:29: 'D.P' is not static; use it through a value of type 'D'",
             "SILK2067 7:32: 'D.M' is not static; use it through a value of type 'D'",
             "SILK2067 7:37: 'D.Q' is not static; use it through a value of type 'D'",
-            "SILK2015 8:14: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:26: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:31: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:41: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2085 8:53: Cannot assign to 'Base.X' because its setter is protected",
-            "SILK2015 9:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2058 8:31: 'P' is a property of type 'Int' and cannot be called",
+            "SILK2058 8:41: 'P' is a property of type 'Int' and cannot be called",
+            "SILK2085 8:53: Cannot assign to 'Base.X' because its setter is protected; in 'D' it needs a receiver of type 'D'",
             "SILK2085 10:19: Cannot assign to 'Base.X' because its setter is protected");
 
     /// <summary>
@@ -537,15 +514,29 @@ public sealed class ClassInheritanceTests
             "toptop prottop taken11\n1\n1\n",
             WithLibrary);
 
-    [Fact]
-    public void ConstructorOfAProtectedNestedType_IsNotSkippedForATypeFurtherOut()
-        => AssertDiagnostics(
-            "open class B { protected class T }\nclass T\nclass C : B() { func F() { T() } }\nfunc Main() { }",
-            "SILK2015 3:28: Using a 'protected' member of a base class is not yet supported by the compiler");
+    /// <summary>
+    /// A function that a call fits is used where the type of its name is not further in, whatever the type's visibility is.
+    /// </summary>
+    [Theory]
+    [InlineData("protected")]
+    [InlineData("public")]
+    public Task ConstructorOfANestedType_IsNotSkippedForATypeFurtherOut(string visibility)
+        => AssertRunsAsync(
+            $$"""
+            open class B { {{visibility}} class T { func Name(): String = "nested" } }
+            class T { func Name(): String = "top" }
+            open class M { {{visibility}} class F(let Text: String); {{visibility}} class P }
+            func F(n: Int): String = "function"
+            let P: Int = 5
+            class C : B() { func Use(): String = T().Name() }
+            class D : M() { func Use(): String = "${F("type").Text} ${F(1)} $P" }
+            func Main() { Print(C().Use()); Print(D().Use()) }
+            """,
+            "nested\ntype function 5\n");
 
     /// <summary>
     /// A <c>protected</c> nested type of a base class hides the types of its name further out (rule 4.17.7), so none of
-    /// those is used instead.
+    /// those is used instead, although it has the members that the code names.
     /// </summary>
     [Fact]
     public void ProtectedNestedTypeOfABaseClass_IsNotSkippedForOneFurtherOut()
@@ -562,17 +553,18 @@ public sealed class ClassInheritanceTests
             }
             func Main() { Print(C().F(T())); Print(C.In().G()); Print(C.Sub().Z) }
             """,
-            "SILK2015 5:13: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:33: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:40: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:43: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:48: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2160 5:13: 'F' is 'public' but shows the type 'T', which is 'protected'",
+            "SILK2064 5:40: 'T' is a type and cannot be used as a value",
+            "SILK2065 5:45: The type 'T' has no member named 'X'",
+            "SILK2015 5:48: A generic type is not yet supported by the compiler",
             "SILK2015 5:70: A generic type is not yet supported by the compiler",
-            "SILK2015 6:33: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 6:36: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 6:48: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 7:15: Using a 'protected' member of a base class is not yet supported by the compiler");
+            "SILK2065 5:93: The type 'T' has no member named 'Z'",
+            "SILK2064 6:33: 'T' is a type and cannot be used as a value",
+            "SILK2065 6:38: The type 'T' has no member named 'X'",
+            "SILK2065 6:52: The type 'T' has no member named 'Z'",
+            "SILK2187 7:15: Cannot extend 'T' because it is less visible than 'Sub'",
+            "SILK2007 9:27: Argument for parameter 't' of 'C.F': cannot convert type 'T' to 'B.T'",
+            "SILK2065 9:67: The type 'Sub' has no member named 'Z'");
 
     [Fact]
     public void ProtectedNestedTypeOfABaseClass_HidesThePublicOneThatItsBaseClassHas()
@@ -584,12 +576,10 @@ public sealed class ClassInheritanceTests
             class C : B() { func F(t: T, u: C.T, v: B.T, w: B0.T) { T(); C.T(); B0.T(); C.T; B0.T().Q } }
             func Main() { Print(C.T().Q); Print(B.T().Q) }
             """,
-            "SILK2015 3:27: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:35: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:43: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:57: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:64: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:79: Using a 'protected' member of a base class is not yet supported by the compiler");
+            "SILK2160 3:27: 'F' is 'public' but shows the type 'T', which is 'protected'",
+            "SILK2160 3:33: 'F' is 'public' but shows the type 'T', which is 'protected'",
+            "SILK2160 3:41: 'F' is 'public' but shows the type 'T', which is 'protected'",
+            "SILK2064 3:77: 'C.T' is a type and cannot be used as a value");
 
     [Fact]
     public void ProtectedNestedTypeOfADotNetBaseClass_IsNotSkippedForOneFurtherOut()
@@ -601,9 +591,9 @@ public sealed class ClassInheritanceTests
              class S : Engine() }
             func Main() { }
             """,
-            "SILK2015 2:33: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:48: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 3:12: Using a 'protected' member of a base class is not yet supported by the compiler");
+            "SILK2160 2:33: 'F' is 'public' but shows the type 'Engine', which is 'protected'",
+            "SILK2065 2:57: The type 'Engine' has no member named 'Z'",
+            "SILK2187 3:12: Cannot extend 'Engine' because it is less visible than 'S'");
 
     /// <summary>
     /// A nested class can name the types that the class around it inherits, so one that it cannot use is reported as such
@@ -622,9 +612,8 @@ public sealed class ClassInheritanceTests
             }
             func Main() { C.T(); let c: C.T = 1 }
             """,
-            "SILK2015 5:24: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:29: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 5:39: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2064 5:29: 'T' is a type and cannot be used as a value",
+            "SILK2009 5:43: Cannot convert type 'Int' to 'T'",
             "SILK2066 5:46: 'Pr' is private and cannot be used here",
             "SILK2066 5:52: 'Pr' is private and cannot be used here",
             "SILK2066 5:56: 'Pr' is private and cannot be used here",
@@ -643,10 +632,9 @@ public sealed class ClassInheritanceTests
             class Wheel
             func Main() { }
             """,
-            "SILK2015 2:24: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:44: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:54: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 2:62: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2160 2:24: 'G' is 'public' but shows the type 'Engine', which is 'protected'",
+            "SILK2064 2:54: 'Engine' is a type and cannot be used as a value",
+            "SILK2065 2:69: The type 'Engine' has no member named 'X'",
             "SILK2068 3:46: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
             "SILK2068 3:57: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
             "SILK2015 3:73: A generic type is not yet supported by the compiler",
@@ -680,7 +668,7 @@ public sealed class ClassInheritanceTests
             "SILK2067 2:128: 'V.Speed' is not static; use it through a value of type 'V'",
             "SILK2072 2:139: 'V.Kind' is static; use it through the type 'V'",
             "SILK2002 2:145: The function 'Missing' does not exist",
-            "SILK2067 2:156: 'V.MemberwiseClone' is not static; use it through a value of type 'V'",
+            "SILK2066 2:156: 'MemberwiseClone' is protected and cannot be used here",
             "SILK2067 4:46: 'A.Maybe' is not static; use it through a value of type 'A'",
             "SILK2068 4:53: 'Awkward.Changed' needs events, which is not yet supported by the compiler");
 
@@ -743,11 +731,11 @@ public sealed class ClassInheritanceTests
             WithLibrary);
 
     /// <summary>
-    /// A <c>protected</c> static member of the expected type is reported as such in a subclass, also where it decides
-    /// between overloads, unless a public overload fits. Elsewhere it cannot be used.
+    /// A subclass can use a <c>protected</c> static member of the expected type, also where it decides between overloads.
+    /// Elsewhere it cannot be used.
     /// </summary>
     [Fact]
-    public void ProtectedMemberOfTheExpectedType_IsNotYetSupported()
+    public void ProtectedMemberOfTheExpectedType_IsUsedOnlyInSubclasses()
         => AssertDiagnostics(
             WithLibrary,
             """
@@ -778,17 +766,11 @@ public sealed class ClassInheritanceTests
                 Take(.Spare)
             }
             """,
-            "SILK2015 6:25: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 7:25: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 8:25: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 9:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 11:15: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 12:25: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 13:25: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2064 12:25: 'Depot.Bay' is a type and cannot be used as a value",
+            "SILK2009 13:25: Cannot convert type 'Bay' to 'Depot'",
             "SILK2009 14:21: Cannot convert type 'Depot' to 'V'",
             "SILK2009 15:21: Cannot convert type 'Depot' to 'V'",
-            "SILK2015 16:21: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2009 16:21: Cannot convert type 'Depot' to 'V'",
             "SILK2066 20:21: 'Build' is protected and cannot be used here",
             "SILK2066 21:21: 'Spare' is protected and cannot be used here",
             "SILK2066 22:21: 'Bay' is protected and cannot be used here",

@@ -410,16 +410,17 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"class C : System.IO.StringWriter() {{\n{property} }}{Main}", error);
 
     /// <summary>
-    /// Whether a <c>protected</c> .NET property is virtual is not known, but one that only gets its name hides it.
+    /// A subclass inherits a <c>protected</c> .NET property like a <c>public</c> one, so another property of its name hides
+    /// it, or should override it if it is virtual.
     /// </summary>
     [Theory]
-    [InlineData("DesignMode")]
-    [InlineData("Events")]
-    [InlineData("CanRaiseEvents")]
-    public void PropertyWithTheNameOfAProtectedDotNetProperty_IsReported(string name)
-        => AssertErrors(
-            $"class C : System.ComponentModel.Component() {{ let {name}: Int = 1 }}{Main}",
-            $"SILK2129 1:51: '{name}' would hide the inherited property 'Component.{name}'");
+    [InlineData("let DesignMode: Int = 1", "SILK2129 2:5: 'DesignMode' would hide the inherited property 'Component.DesignMode'")]
+    [InlineData("let Events: Int = 1", "SILK2129 2:5: 'Events' would hide the inherited property 'Component.Events'")]
+    [InlineData("let CanRaiseEvents: Bool = true", "SILK2122 2:5: 'CanRaiseEvents' must be marked 'override' because it overrides 'Component.CanRaiseEvents'")]
+    [InlineData("override let DesignMode: Bool = true", "SILK2196 2:14: Cannot override 'Component.DesignMode' because it is not virtual in .NET")]
+    [InlineData("override let CanRaiseEvents: Bool = true", "SILK2015 2:14: Overriding a property of a .NET class is not yet supported by the compiler")]
+    public void PropertyWithTheNameOfAProtectedDotNetProperty_IsReported(string property, string error)
+        => AssertErrors($"class C : System.ComponentModel.Component() {{\n{property} }}{Main}", error);
 
     /// <summary>
     /// The assignments that store in the field are those where the property is not assigned on every path (rule 4.22.4).

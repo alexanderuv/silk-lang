@@ -1800,6 +1800,16 @@ internal static class DiagnosticDescriptors
             title: "Static member of a value that hides a type or namespace",
             messageFormat: "'{0}.{1}' is static, and '{2}' is a value here, not a {3}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A <c>protected</c> member that a subclass uses on an object that may be of another class (rule 4.5.6). Arguments:
+        /// the type that declares the member, the member, and the subclass.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ProtectedMemberOfOtherReceiver = new(
+            id: "SILK2255",
+            title: "Protected member of an object that is not of the subclass",
+            messageFormat: "'{0}.{1}' is protected; in '{2}' it needs a receiver of type '{2}'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -426,3 +426,110 @@ public class Gauge
     /// <summary>Can be used only by subclasses.</summary>
     protected static string Reset() => "reset";
 }
+
+/// <summary>A class with members of every kind that only some subclasses can use.</summary>
+public class Workshop
+{
+    /// <summary>A field for subclasses.</summary>
+    protected int Tools = 3;
+
+    /// <summary>A struct that a subclass changes in place.</summary>
+    protected Corner Corner;
+
+    /// <summary>A constant for subclasses.</summary>
+    protected const string Motto = "measure twice";
+
+    /// <summary>A static field for subclasses.</summary>
+    protected static int Opened;
+
+    /// <summary>Can be used only by subclasses in its own assembly.</summary>
+    private protected int Safe = 1;
+
+    /// <summary>Can be called by subclasses, and in its own assembly.</summary>
+    protected internal Workshop(string name) => Name = name;
+
+    /// <summary>Can be called only by subclasses in its own assembly.</summary>
+    private protected Workshop() => Name = "";
+
+    /// <summary>Gets the name.</summary>
+    public string Name { get; protected internal set; }
+
+    /// <summary>Can be used by subclasses, and in its own assembly.</summary>
+    protected internal int Benches { get; set; } = 5;
+
+    /// <summary>Can be overridden by subclasses.</summary>
+    protected internal virtual string Build(string what) => $"Workshop builds {what}";
+
+    /// <summary>Gets or sets the level.</summary>
+    protected virtual int Level { get; set; } = 1;
+
+    /// <summary>Can be assigned only by subclasses.</summary>
+    public virtual int Rank { get; protected set; }
+
+    /// <summary>Can be read only by subclasses.</summary>
+    public virtual int Fee { protected get; set; }
+
+    /// <summary>Can be read and assigned by subclasses.</summary>
+    protected virtual int this[int index]
+    {
+        get => index;
+        set => Level = index * value;
+    }
+
+    /// <summary>Creates some benches.</summary>
+    protected static Bench[] Row(int count) => [.. Enumerable.Range(1, count).Select(static size => new Bench(size))];
+
+    /// <summary>Doubles a variable.</summary>
+    protected static void Double(ref int value) => value *= 2;
+
+    /// <summary>Can be used only by subclasses in its own assembly.</summary>
+    private protected string Hide() => "hidden";
+
+    /// <summary>Can be used only in its own assembly.</summary>
+    internal string Count() => $"{Safe} {Hide()}";
+
+    /// <summary>A nested type for subclasses, and for its own assembly.</summary>
+    protected internal class Bench(int size)
+    {
+        /// <summary>Creates one of the usual size.</summary>
+        protected Bench()
+            : this(1)
+        {
+        }
+
+        /// <summary>Gets the size.</summary>
+        public int Size { get; } = size;
+    }
+
+    /// <summary>A nested type for subclasses in its own assembly.</summary>
+    private protected class Drawer;
+}
+
+/// <summary>A class that overrides members for subclasses, some of them only in part.</summary>
+public class Garage(string name) : Workshop(name)
+{
+    /// <inheritdoc/>
+    protected internal override string Build(string what) => $"Garage builds {what}";
+
+    /// <inheritdoc/>
+    protected override int Level { get => base.Level + 100; }
+
+    /// <inheritdoc/>
+    protected override int this[int index] { get => base[index] + 200; }
+
+    /// <inheritdoc/>
+    public override int Rank => base.Rank + 1;
+
+    /// <inheritdoc/>
+    public override int Fee { protected get => base.Fee + 1; set => base.Fee = value; }
+}
+
+/// <summary>A class whose indexers only its own assembly can use.</summary>
+public class Locker
+{
+    /// <summary>Can be used only in the class.</summary>
+    private int this[string key] => key.Length;
+
+    /// <summary>Can be used only by subclasses in its own assembly.</summary>
+    private protected int this[int index] => this["a"] + index;
+}

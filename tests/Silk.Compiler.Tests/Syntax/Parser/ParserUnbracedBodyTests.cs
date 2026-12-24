@@ -43,6 +43,7 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("F(if a\n        1\n    else\n        2, 3)\nG()", "F(if a\n        1\n    else\n        2, 3) | G()", "1", "2")]
     [InlineData("F(if a x = 1\n2 else x = 2\n3)\nG()", "F(if a x = 1\n2 else x = 2\n3) | G()", "x", "x")]
     [InlineData("F(if a\nwhile b\nH()\n1\nelse 2)\nG()", "F(if a\nwhile b\nH()\n1\nelse 2) | G()", "while", "H", "2")]
+    [InlineData("F(if a\nlet x = 1\nx\nelse 2)\nG()", "F(if a\nlet x = 1\nx\nelse 2) | G()", "let", "2")]
     [InlineData("do\nF()\nlet x = 1\nwhile x\nG()", "do { F() | let x = 1 } while x | G()", "F")]
     [InlineData("for i in a\n    if b F()\n    if c H()\nG()", "for { if { F() } | if { H() } } | G()", "if", "F", "H")]
     [InlineData("if a if b\n    F()\nelse\n    H()\nG()", "if { if { F() } else { H() } } | G()", "if b", "F", "H")]
@@ -74,7 +75,9 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("F(if a x = 1; 2 else { 3 })\nG()", "F(if a x = 1; 2 else { 3 }) | G()", "x")]
     [InlineData("do F(); H() while a\nG()", "do { F() | H() } while a | G()", "F")]
     [InlineData("if a while b F() else H()\nG()", "if { while { F() } } else { H() } | G()", "while")]
-    [InlineData("if a return\n    F()\nG()", "if { return } | F() | G()", "return")]
+    [InlineData("if a return\n    F()\nG()", "if { return | F() } | G()", "return")]
+    [InlineData("F(if a return; 2 else { 3 })\nG()", "F(if a return; 2 else { 3 }) | G()", "return")]
+    [InlineData("do break; F() while a\nG()", "do { break | F() } while a | G()", "break")]
     [InlineData("if a F({ if b H() })\nG()", "if { F({ if b H() }) } | G()", "F")]
     [InlineData("F({ if a 1 }, if b 2)\nG()", "F({ if a 1 }, if b 2) | G()", "1", "2")]
     [InlineData("if a F(); if b H()\nG()", "if { F() } | if { H() } | G()", "F", "H")]
@@ -111,6 +114,9 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("if a and b { F() }\nelse { H() }\nG()", "<if a and b { F() }\nelse { H() }> | G()", "and")]
     [InlineData("while a do { F() }\nG()", "<while a do { F() }> | G()", "do")]
     [InlineData("while a do { F() }\nwhile b { H() }\nG()", "<while a do { F() }> | while { H() } | G()", "do")]
+    [InlineData("while a do F()\nwhile b do H()\nG()", "<while a do F()> | <while b do H()> | G()", "do", "do")]
+    [InlineData("while a do F()\nwhile b { H() }\nG()", "<while a do F()> | while { H() } | G()", "do")]
+    [InlineData("for i in a do F()\nwhile b\n    H()\nG()", "<for i in a do F()> | while { H() } | G()", "do", "H")]
     [InlineData("if a F() { H() }\nG()", "<if a F() { H() }> | G()", "F")]
     [InlineData("if a then (b)\nG()", "<if a then (b)> | G()", "then")]
     [InlineData("if a then [1]\nG()", "<if a then [1]> | G()", "then")]
@@ -126,6 +132,8 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("if a F() }\nG()", "<if a F() }> | G()", "F")]
     [InlineData("if a F() }\nif b }\n        H()\nG()", "<if a F() }> | <if b }> | H() | G()", "F", "}")]
     [InlineData("F(if a x = 1; 2 } else { 3 })\nG()", "<F(if a x = 1; 2 } else { 3 })> | G()", "x")]
+    [InlineData("F(if a return; 2 } else { 3 })\nG()", "<F(if a return; 2 } else { 3 })> | G()", "return")]
+    [InlineData("do break; F() } while a\nG()", "<do break; F() } while a> | G()", "break")]
     [InlineData("F(if a 1 else 2, { 3 })\n}\nG()", "<F(if a 1 else 2, { 3 })\n}> | G()", "1")]
     [InlineData("do F(); H() } while a\nG()", "<do F(); H() } while a> | G()", "F")]
     [InlineData("do\nF()\nH()\n} while a\nG()", "<do\nF()\nH()\n} while a> | G()", "F")]
@@ -142,13 +150,13 @@ public sealed class ParserUnbracedBodyTests
     {
         const string source = "when a {\n    1 -> if b\n        F()\n    2 -> for i in a F(i)\n    .C -> do F() while b\n"
             + "    3 -> if b F(); H()\n    4 -> if b\n    x = 1\n    F()\n    5 -> if b F()\n"
-            + "    6 -> if b\n    while c\n    x = 2\n    H()\n    7 -> if b F(); else -> G()\n}";
+            + "    6 -> if b\n    while c\n    x = 2\n    H()\n    7 -> if b return; F()\n    8 -> if b F(); else -> G()\n}";
 
-        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(Parse(source, "F", "F", "F", "F", "x", "F", "while", "x", "F").Statements)).Expression);
+        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(Parse(source, "F", "F", "F", "F", "x", "F", "while", "x", "return", "F").Statements)).Expression);
 
         Assert.Equal(
             ["if { F() }", "for { F(i) }", "do { F() } while b", "if { F() | H() }", "if { x = 1 | F() }", "if { F() }",
-                "if { while { x = 2 } | H() }", "if { F() }", "G()"],
+                "if { while { x = 2 } | H() }", "if { return | F() }", "if { F() }", "G()"],
             when.Entries.Select(entry => Describe(entry.Body, source)));
     }
 
@@ -203,6 +211,35 @@ public sealed class ParserUnbracedBodyTests
     }
 
     /// <summary>
+    /// A member after a <c>;</c> is not in the body of the initializer before it.
+    /// </summary>
+    [Fact]
+    public void MemberAfterAnInitializerOnItsLine_IsKept()
+    {
+        const string source = "class K {\n    let A: Int = if a 1; let B: Int = 2\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(parser.Parse().Declarations));
+
+        Assert.Single(parser.Diagnostics);
+        Assert.Equal(["A", "B"], type.Members.Select(member => source[Assert.IsType<PropertyDeclaration>(member).Name.Span.Start].ToString()));
+    }
+
+    /// <summary>
+    /// The brackets of a statement are found also after a <c>}</c> that belongs to one before it.
+    /// </summary>
+    [Fact]
+    public void BodyInBrackets_AfterAnExtraCloseBrace_IsParsed()
+    {
+        const string statements = "if a\n    F()\n}\nF(if a\n1\nelse\n2, 3)\nG()";
+        const string entries = "when a {\n    1 -> { if b F() } }\n    2 -> F(if b 1 else 2, 3)\n    else -> G()\n}";
+
+        Assert.Equal("<if a\n    F()\n}> | F(if a\n1\nelse\n2, 3) | G()", Describe(Parse(statements, "F", "1", "2"), statements));
+        var when = Assert.IsType<WhenExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(Parse(entries, "F", "1").Statements)).Expression);
+        Assert.Equal("F(if b 1 else 2, 3)", Describe(when.Entries[1].Body, entries));
+    }
+
+    /// <summary>
     /// Errors in the body and after it are reported too.
     /// </summary>
     [Fact]
@@ -224,6 +261,54 @@ public sealed class ParserUnbracedBodyTests
     }
 
     /// <summary>
+    /// A declaration after a stray token is kept, in the body or after it.
+    /// </summary>
+    [Theory]
+    [InlineData("if a\n    F()\n    ) let x = 1\n    H(x)\nG()", "if { F() } | <)> | let x = 1 | H(x) | G()", "Unexpected ')'")]
+    [InlineData("if a\n    F()\n    / let x = 1\n    H(x)\nG()", "if { F() } | </> | let x = 1 | H(x) | G()", "Unexpected '/'")]
+    [InlineData("if a\n    F()\n    - let x = 1\n    H(x)\nG()", "if { F() | <-> | let x = 1 | H(x) } | G()", "Unexpected 'let'")]
+    [InlineData("if a\n    - let x = 1\n    H(x)\nG()", "if { <-> | let x = 1 | H(x) } | G()", "Unexpected 'let'")]
+    [InlineData("if a )\nlet x = 1\nG()", "<if a )> | let x = 1 | G()")]
+    [InlineData("if a )\n    let x = 1\n    H(x)\nG()", "if? { <)> | let x = 1 | H(x) } | G()")]
+    [InlineData("if a ) let x = 1\nG()", "<if a ) let x = 1> | G()")]
+    public void DeclarationAfterAStrayToken_IsKept(string source, string expected, params string[] errorsInTheBody)
+    {
+        var block = Parse(source, out var messages);
+
+        Assert.Equal(errorsInTheBody, messages.Skip(1));
+        Assert.Equal(expected, Describe(block, source));
+    }
+
+    /// <summary>
+    /// The indented body of a <c>do</c> ends before a declaration that is not indented, so the declaration stays whole.
+    /// </summary>
+    [Fact]
+    public void DeclarationAfterADoWithoutItsWhile_IsKept()
+    {
+        const string source = "do\n    F()\nlet x = 1 2\nG()";
+
+        var block = Parse(source, out var messages);
+
+        Assert.Equal(
+            [
+                "Expected '{', got 'F'",
+                "Expected 'while' after 'do' block",
+                "Consecutive statements on a line must be separated by ';' or a newline",
+            ],
+            messages);
+        Assert.Equal("<do\n    F()> | <let x = 1 2> | G()", Describe(block, source));
+    }
+
+    /// <summary>
+    /// A declaration after the last entry of a <c>when</c> whose <c>}</c> is missing gets no error of its own.
+    /// </summary>
+    [Fact]
+    public void DeclarationAfterAnOpenWhen_IsNotReported()
+    {
+        Parse("when a {\n    1 -> if b\n        F()\nlet x = 1\nG()\n}\nH()", "F");
+    }
+
+    /// <summary>
     /// The errors on the lines of a body are kept when the statement fails after them, though it is on the line of
     /// another header.
     /// </summary>
@@ -233,6 +318,10 @@ public sealed class ParserUnbracedBodyTests
         Parse("if a if b\n    F(1 +)\n    H()\nelse x y\nG()", out var messages);
 
         Assert.Equal(["Expected '{', got 'if'", "Expected '{', got 'F'", "Unexpected ')'", "Expected '{', got 'x'"], messages);
+
+        Parse("do do\n    F(1 +)\nwhile a b\nG()", out messages);
+
+        Assert.Equal(["Expected '{', got 'do'", "Expected '{', got 'F'", "Unexpected ')'"], messages.Take(3));
     }
 
     /// <summary>
@@ -295,6 +384,29 @@ public sealed class ParserUnbracedBodyTests
         Assert.Equal(source.Length, Assert.Single(block.Statements).Span.Length);
     }
 
+    /// <summary>
+    /// A nested statement whose rest of the line fails is not parsed again for each one around it.
+    /// </summary>
+    [Theory]
+    [InlineData("while a do", "")]
+    [InlineData("if a try", "catch e 5")]
+    [InlineData("if a if b", "else x y")]
+    [InlineData("if a F(1 +", ") x y")]
+    [InlineData("if a b +\nF({", "}) x y")]
+    public void NestedStatementsWithoutBraces_AreParsedOnce(string header, string end)
+    {
+        // Parsing the body of each twice takes 2^20 steps, which is far over the limit but still ends.
+        const int Count = 20;
+        var lines = Enumerable.Range(0, Count).Select(depth => new string(' ', 4 * depth) + header)
+            .Append(new string(' ', 4 * Count) + "F()")
+            .Concat(Enumerable.Range(1, Count).Select(depth => new string(' ', 4 * (Count - depth)) + end));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Parse(string.Join("\n", lines), out _);
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(5), $"It took {time.Elapsed}.");
+    }
+
     private static void AssertParses(string statements, string expected, string[] missingBefore)
         => Assert.Equal(expected, Describe(Parse(statements, missingBefore), statements));
 
@@ -320,29 +432,6 @@ public sealed class ParserUnbracedBodyTests
         TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
         messages = parser.Diagnostics.Select(static diagnostic => diagnostic.Message);
         return Assert.IsType<BlockFunctionBody>(Assert.IsType<FunctionDeclaration>(Assert.Single(unit.Declarations)).Body).Block;
-    }
-
-    /// <summary>
-    /// A nested statement whose rest of the line fails is not parsed again for each one around it.
-    /// </summary>
-    [Theory]
-    [InlineData("while a do", "")]
-    [InlineData("if a try", "catch e 5")]
-    [InlineData("if a if b", "else x y")]
-    [InlineData("if a F(1 +", ") x y")]
-    [InlineData("if a b +\nF({", "}) x y")]
-    public void NestedStatementsWithoutBraces_AreParsedOnce(string header, string end)
-    {
-        // Parsing the body of each twice takes 2^20 steps, which is far over the limit but still ends.
-        const int Count = 20;
-        var lines = Enumerable.Range(0, Count).Select(depth => new string(' ', 4 * depth) + header)
-            .Append(new string(' ', 4 * Count) + "F()")
-            .Concat(Enumerable.Range(1, Count).Select(depth => new string(' ', 4 * (Count - depth)) + end));
-        var time = System.Diagnostics.Stopwatch.StartNew();
-
-        Parse(string.Join("\n", lines), out _);
-
-        Assert.True(time.Elapsed < TimeSpan.FromSeconds(5), $"It took {time.Elapsed}.");
     }
 
     /// <summary>

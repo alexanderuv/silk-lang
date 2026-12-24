@@ -7,7 +7,9 @@ namespace Silk.Compiler.Syntax.Nodes.Expressions;
 /// <summary>
 /// Represents an abandoned statement, or the rest of a line skipped after a statement,
 /// as the expression of an expression statement; or an expression parsed on its own that
-/// failed. It also stands for a member after a missing <c>}</c>, which is read as a statement.
+/// failed. It also stands for a member after a missing <c>}</c>, which is read as a statement, and
+/// for a condition, or what a loop iterates over, that is unknown because other text follows it
+/// where a <c>{</c> is missing, as in <c>if a and b</c>.
 /// </summary>
 internal sealed class ErrorExpression(TextSpan span, string message, ImmutableArray<Token> skippedTokens) : Expression
 {
@@ -20,9 +22,9 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
     /// <summary>
-    /// Gets the declaration the abandoned statement started, if it started one.
+    /// Gets the declaration the abandoned statement started, also in brackets, if it started one.
     /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.From(SkippedTokens);
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens);
 
     /// <summary>
     /// Gets whether this is a broken statement, and not only text that cannot start one, such as a
