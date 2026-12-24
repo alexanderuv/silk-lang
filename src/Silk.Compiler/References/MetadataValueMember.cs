@@ -4,7 +4,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public property, field or constant of a type declared in a referenced assembly.
+/// A property, field or constant of a type declared in a referenced assembly.
 /// </summary>
 /// <remarks>
 /// A member that a program cannot use has an <see cref="Obstacle"/>. Its type is then that of

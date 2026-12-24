@@ -7,7 +7,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public field or constant of a type declared in a referenced assembly. A member of an enum
+/// A field or constant of a type declared in a referenced assembly. A member of an enum
 /// is a constant of the enum type.
 /// </summary>
 internal sealed class MetadataField : MetadataValueMember, IFieldSymbol

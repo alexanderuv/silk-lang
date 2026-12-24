@@ -85,6 +85,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool IsSealed { get; private init; }
 
     /// <summary>
+    /// Gets whether only subclasses of <see cref="DeclaringType"/> can use the type, as <see cref="MetadataMethod.IsProtected"/>
+    /// says of a method.
+    /// </summary>
+    public bool IsProtected { get; private init; }
+
+    /// <summary>
     /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
     /// </summary>
     public bool IsReadOnly { get; private init; }
@@ -134,7 +140,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(reader => ReadMethods(reader, static method => IsProtected(method.Attributes)));
+                field = Assembly.Read(reader => ReadMethods(reader, static method => IsProtectedAccess(method.Attributes)));
             return field;
         }
     }
@@ -172,7 +178,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: false));
+                field = Assembly.Read(reader => ReadIndexers(reader, static access => access == MethodAttributes.Public));
             return field;
         }
     }
@@ -186,10 +192,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: true));
+                field = Assembly.Read(reader => ReadIndexers(reader, IsProtectedAccess));
             return field;
         }
     }
+
+    /// <summary>
+    /// Finds the visibility of the indexer that this type declares and that is not public, the most visible one if there
+    /// are several.
+    /// </summary>
+    public string? FindHiddenIndexerVisibility() => Assembly.Read(reader =>
+    {
+        var access = FindIndexers(reader).Select(handle => AccessOf(reader, handle)).Where(static access => access != MethodAttributes.Public).ToList();
+        return access.Count == 0 ? null : MetadataMember.VisibilityOf(access.Max());
+    });
 
     /// <summary>
     /// Gets what a program that names the type is told. An <c>[Experimental]</c> assembly or
@@ -261,6 +277,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 Kind = GetKind(definition.Attributes, baseType, (@namespace, name)),
                 IsSealed = definition.Attributes.HasFlag(TypeAttributes.Sealed),
+                IsProtected = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem,
                 IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
@@ -399,7 +416,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataProperty? FindOverriddenIndexer(ImmutableArray<string> parameters)
         => LookupLevels.Types.Skip(1)
             .SelectMany(static level => level)
-            .SelectMany(static type => type.Indexers)
+            .SelectMany(static type => type.Indexers.Concat(type.ProtectedIndexers))
             .FirstOrDefault(indexer => indexer.IdentifyParameters(LookupLevels.TypeArgumentsOf(indexer.DeclaringType)).SequenceEqual(parameters))
             ?.Property;
 
@@ -559,7 +576,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
                     var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
                     if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key))
-                        members.Add(new AbstractMember(NameOf(method, name), IsPublic(method) || IsProtected(method.Attributes)));
+                        members.Add(new AbstractMember(NameOf(method, name), IsPublic(method) || IsProtectedAccess(method.Attributes)));
 
                     // A new method of the signature hides those further out, which the overrides of it leave alone.
                     if (MetadataMethod.OverridesAnother(reader, method))
@@ -592,27 +609,24 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return methods.DrainToImmutable();
     }
 
-    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, bool isProtected)
+    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, Func<MethodAttributes, bool> isIncluded)
+    {
+        var provider = new SignatureTypeProvider(_references, Assembly);
+        return [.. FindIndexers(reader)
+            .Where(handle => isIncluded(AccessOf(reader, handle)))
+            .Select(handle => MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+    }
+
+    /// <summary>
+    /// Finds the indexers that the type declares, whatever their visibility is: its properties with parameters that have
+    /// the name in <c>[DefaultMember]</c>.
+    /// </summary>
+    private IEnumerable<PropertyDefinitionHandle> FindIndexers(MetadataReader reader)
     {
         var definition = reader.GetTypeDefinition(_handle);
-        if (MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is not { } name)
-            return [];
-
-        var provider = new SignatureTypeProvider(_references, Assembly);
-        return [.. definition.GetProperties()
-            .Where(handle => HasParameters(reader, handle)
-                && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name)
-                && (isProtected ? IsProtected(AccessOf(reader, handle)) : AccessOf(reader, handle) == MethodAttributes.Public))
-            .Select(handle => isProtected
-                ? CreateProtected(handle)
-                : MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
-
-        MetadataIndexer CreateProtected(PropertyDefinitionHandle handle)
-        {
-            var accessors = reader.GetPropertyDefinition(handle).GetAccessors();
-            var accessor = ProtectedMethods.First(method => method.Handle == accessors.Getter || method.Handle == accessors.Setter);
-            return MetadataIndexer.CreateProtected(MetadataProperty.Read(reader, handle, this, provider), accessor, isSetter: accessor.Handle == accessors.Setter);
-        }
+        return MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is { } name
+            ? definition.GetProperties().Where(handle => HasParameters(reader, handle) && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name))
+            : [];
     }
 
     /// <summary>
@@ -670,7 +684,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets whether a subclass in another assembly can use a method, which is not public. A
     /// <c>private protected</c> one is only for the subclasses in its own assembly.
     /// </summary>
-    private static bool IsProtected(MethodAttributes attributes)
+    private static bool IsProtectedAccess(MethodAttributes attributes)
         => (attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Family or MethodAttributes.FamORAssem;
 
     private static bool IsPublic(MethodDefinition method)

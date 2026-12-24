@@ -145,6 +145,18 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
+    /// Gets whether this class extends <paramref name="type"/>, one of the program or of .NET, directly or through other
+    /// classes. <c>Any</c>, which every class extends, does not count.
+    /// </summary>
+    public bool Extends(TypeSymbol type) => type switch
+    {
+        ClassSymbol declared => declared != this && IsOrExtends(declared),
+        // Of the classes that a .NET one derives from, only 'Any' derives from none.
+        MetadataTypeSymbol { LookupLevels.Types.Length: > 1 } dotNet => DotNetBaseClass?.LookupLevels.Types.Any(level => level.Contains(dotNet)) is true,
+        _ => false,
+    };
+
+    /// <summary>
     /// Gets whether the class declares a virtual method that .NET takes for <paramref name="function"/>, one of another
     /// class: it has the same .NET name and signature. A method can be named like the accessor of a property, such as
     /// <c>get_Name</c>.

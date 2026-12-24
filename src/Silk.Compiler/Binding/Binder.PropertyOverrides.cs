@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -206,7 +207,7 @@ internal sealed partial class Binder
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                     yield return property;
             }
-            else if (FindMember(declaring, name) is (var owner, { Kind: MetadataMemberKind.PropertyOrField })
+            else if (FindMember(declaring, name, new UseSite(_memberScopes[type], type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
                 && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
             {
                 yield return dotNet;
@@ -217,18 +218,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why no class can override <paramref name="inherited"/>, one of <see cref="InheritedPropertiesOf"/>
-    /// (rule 4.8), or <see langword="null"/> if one can, or if that is not known because its accessors are not <c>public</c>.
+    /// (rule 4.8), or <see langword="null"/> if one can.
     /// </summary>
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
     {
         PropertySymbol { CanBeOverridden: true } => null,
         PropertySymbol { IsFinal: true } => "it is marked 'final'",
-        MetadataProperty property => AccessorOf(property) is { } accessor ? FindReasonNotToOverride(accessor) : null,
+        MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)),
         _ => "it is not 'open'",
     };
 
     private static bool CanBeOverridden(ValueMemberSymbol inherited)
-        => FindReasonNotToOverride(inherited) is null && !(inherited is MetadataProperty property && AccessorOf(property) is null);
+        => FindReasonNotToOverride(inherited) is null;
 
-    private static FunctionSymbol? AccessorOf(MetadataProperty property) => property.Getter?.Method ?? property.Setter?.Method;
+    private static MetadataMethod AccessorOf(MetadataProperty property)
+        => property.Getter?.Method ?? property.Setter?.Method ?? throw new UnreachableException("A property that a class inherits has an accessor that it can use.");
 }
