@@ -1190,6 +1190,26 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 20:7: Too many arguments for 'H': it takes 0",
             ]
         },
+        // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
+        {
+            "errors/word-that-is-no-modifier.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 7:16: Expected member declaration",
+                $"{Parser.ExpectedToken.Id} 8:17: Expected '(', got 'Int'",
+                $"{Binder.TypeMismatch.Id} 9:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 11:8: Expected declaration after modifiers",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 12:8: Expected declaration after modifiers",
+                $"{Parser.UnexpectedToken.Id} 13:1: Unexpected 'static'",
+                $"{Parser.ExpectedName.Id} 17:9: Expected property name",
+                $"{Parser.UnexpectedToken.Id} 18:5: Unexpected 'const'",
+                $"{Binder.TooManyArguments.Id} 24:13: Too many arguments for 'A': it takes 0",
+            ]
+        },
         // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list. It is declared and bound.
         {
             "errors/type-header-without-close-paren.silk",

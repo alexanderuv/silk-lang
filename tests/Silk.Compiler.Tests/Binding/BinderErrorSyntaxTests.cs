@@ -203,6 +203,31 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let X Int = 5")]
     [InlineData("let X Unknown = 5")]
     [InlineData("let X List<Int> = 5")]
+    // So may words that Silk does not have.
+    [InlineData("public static Int X = 5")]
+    [InlineData("private readonly Int X = 1")]
+    [InlineData("const static Int X = 5")]
+    [InlineData("public static readonly List<Int> X = 5")]
+    [InlineData("public static List<Int>[]? X = 5")]
+    [InlineData("public static volatile transient System.Random X = 5")]
+    [InlineData("public static X = 5")]
+    [InlineData("public static Unknown X = 5")]
+    [InlineData("public virtual Int X { get; set; }")]
+    [InlineData("public virtual Int X => 5")]
+    [InlineData("public static override Int X = 5")]
+    [InlineData("public static ref Int X = 5")]
+    [InlineData("let static Int X = 5")]
+    [InlineData("var static readonly Int X")]
+    [InlineData("var static Int X { get; set; }")]
+    [InlineData("let static X: Int = 5")]
+    [InlineData("let static X Int = 5")]
+    [InlineData("let static Int X by lazy { 5 }")]
+    [InlineData("public static Int X by lazy { 5 }")]
+    // What was meant may be 'let X: Int by lazy', or 'let X = a shl 4'.
+    [InlineData("let X Int by lazy { 5 }")]
+    [InlineData("let X Int get() = 5")]
+    [InlineData("let X a shl 4")]
+    [InlineData("let X Int shl 4")]
     public void UseOfAVariableWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
     {
         foreach (var keyword in new[] { "class", "struct" })
@@ -229,6 +254,22 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func F Int() { return 1 }")]
     [InlineData("func Int F { return 1 }")]
     [InlineData("func F<T> Int { return 1 }")]
+    // Words that Silk does not have.
+    [InlineData("public static Int F() { return 1 }")]
+    [InlineData("public static void F() {\nlet x = 1\n}")]
+    [InlineData("public static async List<Int> F() => 1")]
+    [InlineData("public virtual T F<T>(T a) { return a }")]
+    [InlineData("public static T F<T : Any>(T a) { return a }")]
+    [InlineData("public static override Int F() { return 1 }")]
+    [InlineData("public static infix Int F(A b) { return 1 }")]
+    [InlineData("func static Int F() { return 1 }")]
+    [InlineData("func static private Int F() { return 1 }")]
+    [InlineData("func static F(): Int { return 1 }")]
+    [InlineData("func static F<T>(a: T): T = a")]
+    [InlineData("func static F<T> Int { return 1 }")]
+    [InlineData("func static F System.Int32 { return 1 }")]
+    [InlineData("func let static Int F() { return 1 }")]
+    [InlineData("func F Int throws { return 1 }")]
     public void UseOfAFunctionWithItsTypeBeforeItsName_AddsNoDiagnostic(string declaration)
     {
         foreach (var keyword in new[] { "class", "struct" })
@@ -255,8 +296,26 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G()) }}");
     }
 
+    [Fact]
+    public void DeclarationsThatStartWithAWordBeforeTheirModifiers_AllDeclareTheirNames()
+    {
+        const string Declarations = """
+            static public Int X = 1
+            static private readonly Int Y = 2; static public List<Int> Z = 3
+            static public Int F(Int a) {
+                return 1
+            }
+            public Int G() { return 1 }
+            static public Int H() { return 1 }
+            """;
+        AssertOnlySyntaxErrors($"class A {{\n{Declarations}\n}}\nfunc Main() {{ let a = A()\nPrint(a.X + a.Y + a.Z + a.F(1) + a.G() + a.H()) }}");
+        AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G() + H()) }}");
+    }
+
     [Theory]
     [InlineData("func Unit Main() { }")]
+    [InlineData("public static void Main() { }")]
+    [InlineData("static public void Main() { }")]
     [InlineData("func void Main() { }")]
     [InlineData("public Int Main() { return 0 }")]
     public void MainWithItsTypeBeforeItsName_IsNotMissing(string source) => AssertOnlySyntaxErrors(source);
@@ -289,6 +348,12 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public size[] X = 5")]
     [InlineData("let size? X = 5")]
     [InlineData("let size<Int> X = 5")]
+    [InlineData("public static size[] X = 5")]
+    [InlineData("let static size? X = 5")]
+    [InlineData("public static System.Random X = 5")]
+    [InlineData("func static size[] X() { }")]
+    [InlineData("func static System.Random X() { }")]
+    [InlineData("func static size.X() { }")]
     public void NameThatCanOnlyBeTheTypeOfADeclaration_IsNotDeclared(string declaration)
     {
         const string Uses = "let a: String = System.Math.Max(1, 2)\nlet b: String = size";
@@ -317,6 +382,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public Int by", "by")]
     [InlineData("func Int by() { return 1 }", "by()")]
     [InlineData("internal Int by() { return 1 }", "by()")]
+    [InlineData("internal static Int by() { return 1 }", "by()")]
+    [InlineData("let static Int by = 5", "by")]
     public void DeclarationNamedByAfterItsType_DeclaresItsName(string declaration, string use)
         => AssertOnlySyntaxErrors($"class A {{\n{declaration}\n}}\n{declaration}\nfunc Main() {{\nPrint(A().{use})\nPrint({use})\n}}");
 
@@ -324,6 +391,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Config Config = Config(1)")]
     [InlineData("let Config by lazy { Config(1) }")]
     [InlineData("let Config Int = 1")]
+    [InlineData("public static Config Config = Config(1)")]
+    [InlineData("public static Config? Config = Config(1)")]
+    [InlineData("let static Config Config = Config(1)")]
     public void VariableNamedLikeAType_StillDeclaresItsName(string declaration)
         => AssertOnlySyntaxErrors($"class Config(let N: Int)\n{declaration}\nclass A {{\n{declaration}\n}}\nfunc Main() {{ Print(Config.Nope); Print(A().Config) }}");
 
@@ -331,6 +401,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let Int\nX = 5")]
     [InlineData("const Int\nX = 5")]
     [InlineData("Int X = 5")]
+    [InlineData("static Int X = 5")]
+    [InlineData("public static Int\nX = 5")]
+    [InlineData("static Int infix X = 5")]
     public void NamesWithoutADeclarationOnTheirLine_DeclareNothing(string text)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
@@ -340,6 +413,7 @@ public sealed class BinderErrorSyntaxTests
 
     [Theory]
     [InlineData("let Int Total = 1")]
+    [InlineData("let static Int Total = 1")]
     [InlineData("let let Total: Int = 1")]
     public void AbandonedLetWithAValueAndItsTypeBeforeItsNameOrItsKeywordTwice_CannotBeAssigned(string declaration)
     {
