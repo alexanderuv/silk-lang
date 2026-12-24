@@ -289,21 +289,27 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: not null } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
             return false;
 
-        return MethodsOf(member).All(method => method is MetadataMethod dotNet ? IsImplementedByDotNet(type, dotNet) && !IsMatchHidden(type, member, dotNet)
+        return MethodsOf(member).All(method => method is MetadataMethod dotNet ? IsRunByDotNet(dotNet, method)
             : method.CalledThrough is { IsEmpty: false } overridden
-                && overridden.All(other => other is MetadataMethod dotNet && other.ReturnType == method.ReturnType && IsImplementedByDotNet(type, dotNet)));
+                && overridden.All(other => other is MetadataMethod dotNet && other.ReturnType == method.ReturnType && IsRunByDotNet(dotNet, method)));
+
+        bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
+            => IsImplementedByDotNet(type, called)
+                && (FindFittingMember(type, member) is not { } found
+                    || MethodsToMatch(member, found).All(pair => pair.Member != method || !HidesMatch(type, called, pair.Implementation)));
     }
 
     /// <summary>
-    /// Gets whether the method that .NET runs for <paramref name="method"/> is hidden by one with a more specific return type,
-    /// which implements the member instead with a bridge. The method belongs to <paramref name="member"/>, one of an interface.
+    /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
+    /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. It has a more specific return
+    /// type then, so it needs a bridge (see <see cref="NeedsBridge"/>).
     /// </summary>
-    private bool IsMatchHidden(DeclaredTypeSymbol type, ValueSymbol member, MetadataMethod method)
-        => !HasDotNetInterface(type, method.DeclaringType)
+    private static bool HidesMatch(DeclaredTypeSymbol type, MetadataMethod called, FunctionSymbol implementation)
+        => implementation is MetadataMethod own
             && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            && baseClass.FindMatchFor(method) is { } match
-            && FindFittingMember(type, member) is { } found
-            && MethodsToMatch(member, found).Any(pair => pair.Member == method && pair.Implementation is MetadataMethod own && !baseClass.RunTheSame(own, match));
+            && !HasDotNetInterface(type, called.DeclaringType)
+            && baseClass.FindMatchFor(called) is { } match
+            && !baseClass.RunTheSame(own, match);
 
     /// <summary>
     /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface

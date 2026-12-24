@@ -173,6 +173,9 @@ public sealed class HiddenDotNetMemberTests
             class J : RareTape(), IPlayer
             class K : Tape(), ITracks, IEnding
             class L : EngravedTape(), IPlayer
+            class M : RareTape(), ILoader
+            interface Loader : ILoader { override func Load(): Any }
+            class N : RareTape(), Loader
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'IPlayer.Title: String'",
@@ -185,5 +188,7 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 9:27: 'H' cannot implement 'ITracks.subscript' because Silk cannot declare indexers yet",
             "SILK2226 10:25: 'I' cannot implement 'IEnding.Ended' because Silk cannot declare events yet",
             "SILK2068 11:23: 'Bootleg.Play' needs generic types, which is not yet supported by the compiler",
-            "SILK2198 13:7: 'L' does not implement 'IPlayer.Title: String'");
+            "SILK2198 13:7: 'L' does not implement 'IPlayer.Title: String'",
+            "SILK2068 14:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 16:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler");
 }

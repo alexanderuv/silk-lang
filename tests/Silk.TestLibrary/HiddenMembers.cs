@@ -269,15 +269,18 @@ public class ShortLoop : Loop<int>
     public new string Echo(int value) => $"ShortLoop.Echo {value}";
 }
 
-/// <summary>A generic class that hides a member.</summary>
+/// <summary>A generic class that hides members.</summary>
 /// <typeparam name="T">Not used.</typeparam>
 public class Bootleg<T> : Tape
 {
     /// <inheritdoc cref="Tape.Play"/>
     public new string Play() => "Bootleg.Play";
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new string Load() => "Bootleg.Load";
 }
 
-/// <summary>Inherits a member that hides another from a generic class.</summary>
+/// <summary>Inherits members that hide others from a generic class.</summary>
 public class RareTape : Bootleg<int>;
 
 /// <summary>Has an interface, and implements it with members that a subclass hides.</summary>
