@@ -40,30 +40,13 @@ public sealed class BinderStaticCallTests
     }
 
     [Fact]
-    public void Variable_ComesBeforeATypeOfItsName_ButAFunctionDoesNot()
-    {
-        // Rule 6.26.3: an Int has a member Max, so the name means the variable, and a String has none.
-        AssertSingleError("""
-            func Main() {
-                let Math = 1
-                Math.Max(1, 2)
-            }
-            """, DiagnosticDescriptors.Binder.MemberIsStatic, 3, 10);
-
-        AssertNoDiagnostics("""
-            func Main() {
-                let Math = "a"
-                Math.Max(1, 2)
-            }
-            """);
-
-        AssertNoDiagnostics("""
+    public void Function_DoesNotComeBeforeATypeOfItsName()
+        => AssertNoDiagnostics("""
             func Math() = 1
             func Main() {
                 Print(Math.Max(Math(), 2))
             }
             """);
-    }
 
     [Fact]
     public void VoidMethod_HasTypeUnit()

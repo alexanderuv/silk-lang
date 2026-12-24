@@ -36,7 +36,6 @@ func Main() {
     Print(when word.Length { "xyz".Length -> "$word.Length"; else -> "other" })
     Print(Describe())
 
-    // A variable comes before a type, and a type before a namespace.
-    let Math = "abc"
-    Print(Math.Length + Math.Max(1, 2))
+    // A type, before a dot, leads to its static members.
+    Print(word.Length + Math.Max(1, 2))
 }

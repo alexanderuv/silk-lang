@@ -364,10 +364,10 @@ public sealed class BinderStructMethodTests
         => AssertErrors($"struct S(var X: Int) {{\nfunc F(a: Int) {{ }}\nfunc G() {{ }}\nfunc Use() {{\n{statement}\n}} }}\nfunc Main() {{ }}", error);
 
     [Fact]
-    public void ErrorAboutATypeWithTheNameOfAProperty_NamesTheTypeInFull()
+    public void ErrorAboutATypeWithTheNameOfAProperty_NamesTheTypeByItsSimpleName()
         => AssertErrors(
             "struct S(let String: Int) { func F() { \"a\".Concat(\"b\", \"c\") } }\nfunc Main() { }",
-            "SILK2072 1:44: 'System.String.Concat' is static; use it through the type 'System.String'");
+            "SILK2072 1:44: 'String.Concat' is static; use it through the type 'String'");
 
     [Fact]
     public void MethodThatTheParserAbandoned_IsNotReportedAtItsUses()

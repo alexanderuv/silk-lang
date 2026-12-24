@@ -56,13 +56,15 @@ internal sealed partial class Binder
         var initializers = BindInitializers(type);
 
         // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
-        // a member that failed is not bound, and may mean the property of that name.
+        // a member that failed is not bound, and may mean the property of that name. One to the name of a type
+        // has been reported, and is meant for the property.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
             .. type.Properties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
-                && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
+                && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name, includesSelf: true))
+                && !(LookUpType(property.Name, _bodyScopes[type]) is not null && MayAssignInConstruction(type, property.Name, includesSelf: false))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
@@ -70,10 +72,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
-    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
+    /// <paramref name="name"/>, alone or, if <paramref name="includesSelf"/>, after <c>self.</c>. A compound assignment reads it first, so it
     /// does not give it its first value.
     /// </summary>
-    private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
+    private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name, bool includesSelf)
     {
         return type.Declaration.Members.Any(member
             => member is ConstructorDeclaration or InitializerBlock && Contains(member, IsAssignment));
@@ -81,7 +83,7 @@ internal sealed partial class Binder
         bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
         {
             IdentifierExpression identifier => identifier.Name == name,
-            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
+            MemberAccessExpression { Name: var member, Target: var target } => includesSelf && member == name && WithoutParentheses(target) is SelfExpression,
             _ => false,
         };
     }
@@ -244,7 +246,7 @@ internal sealed partial class Binder
             foreach (var (parameter, declared) in constructor.Parameters.Zip(constructor.Properties))
             {
                 if (declared is null)
-                    scope.TryDeclareValue(parameter);
+                    DeclareParameter(parameter, scope);
             }
         }
 

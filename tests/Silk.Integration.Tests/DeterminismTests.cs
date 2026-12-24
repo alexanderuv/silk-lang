@@ -64,9 +64,9 @@ public sealed class DeterminismTests
         """;
 
     private const string Properties = """
-        public let Version = "1.0"
+        public let Release = "1.0"
         var Tills: Int = Shop.Till(3).Coins
-            get() = field + Version.Length
+            get() = field + Release.Length
             private set
         public class Shop(private let Name: String = "shop", floor: Int = 0) {
             let Label = "$Name on $floor"

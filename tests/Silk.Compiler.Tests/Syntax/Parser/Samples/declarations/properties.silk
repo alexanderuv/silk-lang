@@ -1,7 +1,7 @@
 // Property declarations sample
 
 // Properties at the top level
-let Version = "1.0"
+let Release = "1.0"
 var Calls: Int = 0
     private set
 

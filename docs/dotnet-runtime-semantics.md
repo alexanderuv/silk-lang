@@ -1177,7 +1177,7 @@ class Grid(let Cols: Int) {
 ### Top-Level Properties
 
 ```silk
-let Version = "1.0"
+let Release = "1.0"
 var Calls: Int = 0
 func Main() { Calls = 1 }
 ```
@@ -1187,18 +1187,18 @@ func Main() { Calls = 1 }
 ```il
 .class private abstract auto ansi sealed Program extends [rt]System.Object   // no beforefieldinit
 {
-  .field private static initonly string '<Version>k__BackingField'          // [CompilerGenerated]
+  .field private static initonly string '<Release>k__BackingField'          // [CompilerGenerated]
   .field private static int32 '<Calls>k__BackingField'                      // [CompilerGenerated]
 
   .method private hidebysig specialname rtspecialname static void .cctor()
   {
     ldstr "1.0"
-    stsfld string Program::'<Version>k__BackingField'
+    stsfld string Program::'<Release>k__BackingField'
     ldc.i4.0
     stsfld int32 Program::'<Calls>k__BackingField'
     ret
   }
-  .method assembly hidebysig specialname static string get_Version()          // [CompilerGenerated]
+  .method assembly hidebysig specialname static string get_Release()          // [CompilerGenerated]
   .method assembly hidebysig specialname static int32 get_Calls()             // [CompilerGenerated]
   .method assembly hidebysig specialname static void set_Calls(int32 'value') // [CompilerGenerated]
   .method assembly hidebysig static void Main()
@@ -1208,9 +1208,9 @@ func Main() { Calls = 1 }
     ret
   }
 
-  .property string Version()
+  .property string Release()
   {
-    .get string Program::get_Version()
+    .get string Program::get_Release()
   }
   .property int32 Calls()
   {

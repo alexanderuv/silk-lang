@@ -248,7 +248,10 @@ internal sealed partial class Binder
         foreach (var syntax in declaration.PrimaryConstructor?.Parameters ?? [])
         {
             CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type);
-            var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
+
+            // The code in the body uses one that is no property, so it cannot have the name of a type nested there.
+            CheckParameterName(syntax.Name, seen, syntax.IsProperty ? null : _bodyScopes[type]);
+            var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, scope);
             parameters.Add(parameter);
             if (!syntax.IsProperty)
             {

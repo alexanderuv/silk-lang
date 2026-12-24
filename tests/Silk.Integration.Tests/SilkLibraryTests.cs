@@ -92,7 +92,7 @@ public sealed class SilkLibraryTests : IDisposable
     public Task MutatingMember_ChangesTheStructInAPropertyOfTheOtherAssembly() => AssertRunsAsync("""
         import Shapes
 
-        class Holder(var Pair: Pair) { func Bump(): Int { Pair.A.Count = 100; return 1 } }
+        class Holder(var Pair: Pair) { func Bump(): Int { self.Pair.A.Count = 100; return 1 } }
         func Main() {
             var p = Pair(Counter(1, "a"), Counter(2, "b"))
             Print(p.A.Add(1) + p.A.Add(2))

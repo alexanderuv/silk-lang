@@ -179,12 +179,12 @@ public sealed class StructMethodTests
         """, "6\n");
 
     [Fact]
-    public Task PropertyParameterOrLocal_CanHaveTheNameOfAType() => AssertRunsAsync("""
+    public Task Property_CanHaveTheNameOfAType_AndIsUsedThroughSelf() => AssertRunsAsync("""
         struct Point(let X: Int) { func Get(): Int = X }
         struct Line(let Point: Point, let String: Int) {
-            func OfProperty(): Int = Point.X + Point(10).X + Point.Get() + String
-            func OfParameter(Point: Point): Int = Point.X
-            func OfLocal(): Int { let Point = Point(5); return Point.X }
+            func OfProperty(): Int = self.Point.X + Point(10).X + self.Point.Get() + self.String
+            func OfParameter(point: Point): Int = point.X
+            func OfLocal(): Int { let point = Point(5); return point.X }
             func OfType(): String = String.Concat("a", "b")
         }
         func Main() {

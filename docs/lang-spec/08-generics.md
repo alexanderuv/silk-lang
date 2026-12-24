@@ -58,7 +58,7 @@ let b = Outer.Inner("x")      // Outer<String>.Inner
 
 > **Rule 8.0.2:** Types with the same name and a different number of type parameters are different types. A type name is looked up with the number of type arguments written after it (rule 4.3.3). A constructor call without type arguments, such as `Box(1)`, considers the constructors of all of them as overloads.
 
-> **Rule 8.0.3:** Type parameters are in scope in the whole declaration, including its bounds, base types and members. Two type parameters of one declaration, or of a declaration and one that encloses it, cannot have the same name. A type parameter hides a type of the same name declared outside, and does not clash with a value (rule 6.26.1).
+> **Rule 8.0.3:** Type parameters are in scope in the whole declaration, including its bounds, base types and members. Two type parameters of one declaration, or of a declaration and one that encloses it, cannot have the same name. A type parameter hides a type of the same name declared outside. Like that of any other type, its name always means the type ([rule 6.26.1](06-statements.md#scope-rules)).
 
 > **Rule 8.0.4:** A type may implement a generic interface several times with different type arguments. It is an error when some type arguments would make two of them the same, as in `class C<T> : I<T>, I<Int>`.
 

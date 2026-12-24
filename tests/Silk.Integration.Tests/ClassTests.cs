@@ -195,7 +195,7 @@ public sealed class ClassTests
     public Task StructWithAnObject_SharesItWithItsCopies() => AssertRunsAsync($$"""
         {{Box}}
         struct Pair(let Box: Box, var N: Int) {
-            func Fill(n: Int) { Box.Count = n }
+            func Fill(n: Int) { self.Box.Count = n }
         }
         func Main() {
             let a = Pair(Box(1), 1)

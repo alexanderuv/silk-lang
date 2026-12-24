@@ -98,7 +98,7 @@ public sealed class ClassAssignmentTests
             }
         }
         struct Holder(let A: A) {
-            func Change() { A.N += 1; self.A.N++ }
+            func Change() { self.A.N += 1; self.A.N++ }
         }
         func Main() {
             let a = A(1)

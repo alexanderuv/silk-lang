@@ -3,8 +3,7 @@ using static Silk.Testing.ProgramRunner;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Types and values live in separate namespaces, so a function or local can share a
-/// type's name while annotations still name the type.
+/// A function can share a type's name while annotations still name the type.
 /// </summary>
 public sealed class NamespaceTests
 {
@@ -22,23 +21,6 @@ public sealed class NamespaceTests
             """, """
             42
             2
-
-            """);
-    }
-
-    [Fact]
-    public async Task LocalNamedLikeAType_LeavesTheTypeToAnnotations()
-    {
-        await AssertRunsAsync("""
-            func Main() {
-                let String = 2
-                if (String > 1) {
-                    let text: String = "two"
-                    Print("$text is $String")
-                }
-            }
-            """, """
-            two is 2
 
             """);
     }

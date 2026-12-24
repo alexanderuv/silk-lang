@@ -193,15 +193,16 @@ public sealed class StructConstructorTests
         """, "1\n2\n5\n");
 
     [Fact]
-    public Task LocalOrParameterOfItsName_DoesNotHideTheConstructor() => AssertRunsAsync("""
+    public Task PropertyOfItsName_DoesNotHideTheConstructor() => AssertRunsAsync("""
         struct Point(let X: Int, let Y: Int = X)
-        func OfParameter(Point: Int): Int = Point(Point + 1).Y
-        func Main() {
-            let Point = Point(1)
-            Print(Point.Y)
-            Print(Point(2, 3).Y + OfParameter(3))
+        struct Line(let Point: Int, let End: Point = Point(2, 3)) {
+            func Start(): Point = Point(self.Point + 1)
         }
-        """, "1\n7\n");
+        func Main() {
+            let line = Line(3)
+            Print(line.Start().Y + line.End.Y)
+        }
+        """, "7\n");
 
     [Fact]
     public void DotNet_SeesLiteralDefaults_AndAConstructorThatAppliesThemAll() => WithLoadedProgram("""

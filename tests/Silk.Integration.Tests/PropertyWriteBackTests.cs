@@ -247,7 +247,7 @@ public sealed class PropertyWriteBackTests
         struct P(var Q: Q, let L: Q)
         class A(var P: P, let L: P) {
             var Computed: P
-                get() = P
+                get() = self.P
         }
         func Make(): P = P(Q(1, 2), Q(3, 4))
         func Main() {
@@ -477,60 +477,60 @@ public sealed class PropertyWriteBackTests
     [Fact]
     public Task FieldsOfPropertiesOfSelf_ArePassedByReference() => AssertRunsAsync("""
         class A {
-            var Area: Area = Area()
+            var Place: Area = Area()
             init {
-                ByReference.GetBoth(&Area.X, &self.Area.Y)
+                ByReference.GetBoth(&Place.X, &self.Place.Y)
                 Swap(self)
             }
-            func Swap(other: A) { ByReference.Swap(&Area.X, &other.Area.Y) }
+            func Swap(other: A) { ByReference.Swap(&Place.X, &other.Place.Y) }
         }
-        func Main() { Print(A().Area) }
+        func Main() { Print(A().Place) }
         """, "2 1 0 0\n", WithLibrary);
 
     [Fact]
     public Task FieldsOfSelfAndOfAnotherObject_ArePassedByReference_BeforeEveryPropertyIsAssigned() => AssertRunsAsync("""
         class A {
-            var Area: Area = Area()
+            var Place: Area = Area()
             let N: Int
             init() { N = 0 }
             init(other: A) {
-                ByReference.GetBoth(&Area.X, &other.Area.Y)
+                ByReference.GetBoth(&Place.X, &other.Place.Y)
                 N = 1
             }
         }
         func Main() {
             let a = A()
-            Print("${A(a).Area} | ${a.Area}")
+            Print("${A(a).Place} | ${a.Place}")
         }
         """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
 
     [Fact]
     public void FieldOfAPropertyOfSelf_IsAnErrorBeforeThePropertyOrWhatItsAccessorsNeedIsAssigned() => AssertDiagnostics(WithLibrary, """
         class A {
-            var Area: Area
-            init(other: A) { ByReference.GetBoth(&other.Area.X, &Area.Y); Area = Area() }
+            var Place: Area
+            init(other: A) { ByReference.GetBoth(&other.Place.X, &Place.Y); Place = Area() }
         }
         class B {
-            var Area: Area = Area()
+            var Place: Area = Area()
                 get() { Print(N); return field }
             let N: Int
-            init(other: B) { ByReference.GetBoth(&other.Area.X, &Area.Y); N = 1 }
+            init(other: B) { ByReference.GetBoth(&other.Place.X, &Place.Y); N = 1 }
         }
         func Main() { }
         """,
-        "SILK2143 3:58: Property 'Area' must be assigned before it is used",
-        "SILK2144 9:58: 'Area' cannot be used until property 'N' is assigned");
+        "SILK2143 3:59: Property 'Place' must be assigned before it is used",
+        "SILK2144 9:59: 'Place' cannot be used until property 'N' is assigned");
 
     [Fact]
     public void PropertyThatIsNotAssigned_IsReportedOnce() => AssertDiagnostics(WithLibrary, """
         class A {
-            var Area: Area
+            var Place: Area
             let Name: String
-            init { ByReference.GetBoth(&Area.X, &self.Area.Y); Name = ""; Area = Area() }
+            init { ByReference.GetBoth(&Place.X, &self.Place.Y); Name = ""; Place = Area() }
         }
         func Main() { }
         """,
-        "SILK2143 4:33: Property 'Area' must be assigned before it is used");
+        "SILK2143 4:33: Property 'Place' must be assigned before it is used");
 
     [Fact]
     public async Task ExceptionInTheCall_StoresNoFieldBack()

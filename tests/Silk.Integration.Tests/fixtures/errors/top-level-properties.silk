@@ -9,7 +9,7 @@ func Around() = Loop
 let Early: Int = if First > 0 { return } else { 1 }
 let Named = 1
 func Named(): Int = 2
-var Double: Int
+var Twofold: Int
     get() = Named * 2
 func get_Early(): Int = 1
 protected let Guarded = 1
@@ -21,7 +21,7 @@ class Hidden
 public let Open = Hidden()
 
 func Main() {
-    Double = 4
+    Twofold = 4
     Named = 3
     Named()
     Guarded()

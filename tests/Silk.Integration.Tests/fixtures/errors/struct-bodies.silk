@@ -5,7 +5,7 @@ struct Meter(var Count: Int, private let Unit: String) {
             return Count * 2
         }
         set(value) { Count = value / 2 }
-    var Half: Int
+    var Halved: Int
         get() = Count / 2
         mutating set(value) { Count = value * 2 }
     var Name: String = "meter"
@@ -17,8 +17,8 @@ struct Meter(var Count: Int, private let Unit: String) {
         self = Meter(1, "m")
     }
     init(text: String) { Count = Int.Parse(text) }
-    func Report() { Print(Half) }
-    func Reset() { Half = 0 }
+    func Report() { Print(Halved) }
+    func Reset() { Halved = 0 }
     func Same(): Meter = Copy()
 }
 struct Nested { let Inside = Nested() }
@@ -33,7 +33,7 @@ class Machine {
 func Main() {
     let meter = Meter(1, "m")
     meter.Double = 4
-    meter.Half = 2
+    meter.Halved = 2
     meter.Copy(Count: 2)
     Print(meter.Parts)
 }

@@ -31,7 +31,7 @@ class Thermostat(let Name: String, floor: Int = 0) {
 
     var Target: Double = 20
         set(value) {
-            let clamped = Range.Clamp(value)
+            let clamped = self.Range.Clamp(value)
             if clamped != field {
                 field = clamped
                 Changes++

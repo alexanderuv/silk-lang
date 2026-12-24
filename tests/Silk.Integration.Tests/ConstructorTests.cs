@@ -98,7 +98,6 @@ public sealed class ConstructorTests
         func Main() {
             Print(Box(true))
             Print(Box(1).Describe())
-            let Box = 2
             Print(Box("a").Describe())
         }
         """, "function\nnumber 1\ntext a\n", WithLibrary);
@@ -109,16 +108,13 @@ public sealed class ConstructorTests
         """, "a\n");
 
     [Fact]
-    public Task Name_BeforeADot_IsAVariableThenATypeThenANamespace() => AssertRunsAsync("""
+    public Task Name_BeforeADot_IsAVariableThenANamespace() => AssertRunsAsync("""
         func Main() {
             let System = "a"
             Print(System.ToUpper())
             Print(System.Text.StringBuilder("b").ToString())
-            let Math = "abc"
-            Print(Math.Max(1, 2))
-            Print(Math.ToUpper())
         }
-        """, "A\nb\n2\nABC\n");
+        """, "A\nb\n");
 
     [Fact]
     public Task MemberThatIsNotPublic_DoesNotHideOneThatIs() => AssertRunsAsync("""

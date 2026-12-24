@@ -271,11 +271,14 @@ internal sealed partial class Binder
                     && (owner is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, owner, context))
                     ? new MemberTarget(field, owner)
                     : null;
+            case null when LookUpType(identifier.Name, context.Scope) is { Types: [var type, ..] }:
+                ReportNotAValue(type, identifier, FindPropertyHiddenByType(identifier.Name, context));
+                return null;
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
-            case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, identifier);
+            case null when HasNamespace(identifier.Name):
+                ReportNotAValue(new NamespaceMeaning(identifier.Name), identifier);
                 return null;
             case null:
                 ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);

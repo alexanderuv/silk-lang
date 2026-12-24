@@ -88,19 +88,18 @@ public sealed class TypeArgumentTests
     public void NameThatCannotTakeThem_HasItsOwnError(string statement, string expected) => AssertError(statement, expected);
 
     [Fact]
-    public void Type_IsMeantBeforeAFunctionOrVariableOfItsName() => AssertDiagnostics("""
+    public void Type_IsMeantBeforeAFunctionOfItsName() => AssertDiagnostics("""
         import System.Collections.Generic.List
         func List(n: Int) { }
         func Main() {
-            let Lazy = 1
             List<Int>()
             Lazy<Int>(1)
             Print(Lazy<Int>.Nope)
         }
         """,
+        $"SILK2015 4:5: {GenericType}",
         $"SILK2015 5:5: {GenericType}",
-        $"SILK2015 6:5: {GenericType}",
-        $"SILK2015 7:11: {GenericType}");
+        $"SILK2015 6:11: {GenericType}");
 
     [Fact]
     public void GenericFunction_IsMeantBeforeATypeOfItsName_InACall() => AssertDiagnostics("""

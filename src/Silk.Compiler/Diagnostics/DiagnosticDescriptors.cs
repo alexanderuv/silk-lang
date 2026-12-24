@@ -1423,6 +1423,30 @@ internal static class DiagnosticDescriptors
             title: "Top-level property used before it is initialized",
             messageFormat: "'{0}' cannot be used in this initializer because it is not initialized yet",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A local, parameter, loop variable or top-level property with the name of a type in scope (rule 6.26.1). Argument: the name.</summary>
+        public static readonly DiagnosticDescriptor ValueNamedLikeType = new(
+            id: "SILK2177",
+            title: "Value has the name of a type",
+            messageFormat: "'{0}' is the name of a type",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>The name of a type where a value is needed, in a type with a property of that name (rule 6.26.1). Argument: the name.</summary>
+        public static readonly DiagnosticDescriptor PropertyNamedLikeTypeWithoutSelf = new(
+            id: "SILK2178",
+            title: "Property with the name of a type used without 'self'",
+            messageFormat: "'{0}' is a type and cannot be used as a value; write 'self.{0}' for the property",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that the type before the dot does not have, or not as a static one, in a type with a
+        /// property of that type's name (rule 6.26.1). Arguments: the name and the member.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MemberOfPropertyNamedLikeType = new(
+            id: "SILK2179",
+            title: "Member of a property with the name of a type used without 'self'",
+            messageFormat: "The type '{0}' has no accessible static member named '{1}'; write 'self.{0}' for the property",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

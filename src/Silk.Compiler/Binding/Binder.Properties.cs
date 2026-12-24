@@ -67,6 +67,12 @@ internal sealed partial class Binder
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
+        if (type is null && ReportNameOfType(syntax.Name, _topLevelScope))
+        {
+            _topLevelScope.TryDeclareValue(new VariableSymbol(property.Name, TypeSymbol.Error, isMutable: true));
+            return;
+        }
+
         if (FindDeclaredProperty(type, property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
@@ -267,7 +273,8 @@ internal sealed partial class Binder
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
     /// backing field of the property, unless a local or parameter is declared with that name (see
     /// <see cref="TryDeclareLocal"/>). A name of a property that may mean a member that is not known, or one
-    /// that failed, is a variable of the error type, so that its uses report nothing more.
+    /// that failed, is a variable of the error type, so that its uses report nothing more. A name that a
+    /// property shares with a type means the type (rule 6.26.1).
     /// </summary>
     private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
@@ -275,10 +282,23 @@ internal sealed partial class Binder
             return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
         var value = context.Scope.LookupValue(syntax.Name);
-        var isUnknown = value is PropertySymbol { DeclaringType: var type }
-            && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name));
-        return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
+        if (value is not PropertySymbol { DeclaringType: var type })
+            return value;
+
+        // One with the name of its own type has been reported too.
+        var isUnknown = type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name) || type.Name == syntax.Name;
+        return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true)
+            : LookUpType(syntax.Name, context.Scope) is null ? value
+            : null;
     }
+
+    /// <summary>
+    /// Finds the property that code in the type around <paramref name="context"/> can use only as
+    /// <c>self.Name</c>, because <paramref name="name"/> alone means a type (rule 6.26.1). It finds none
+    /// where there is no <c>self</c> either.
+    /// </summary>
+    private static PropertySymbol? FindPropertyHiddenByType(string name, BindingContext context)
+        => context.RunsBeforeObject ? null : context.EnclosingType?.FindProperty(name);
 
     /// <summary>
     /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is
@@ -316,17 +336,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares <paramref name="value"/>, a local or the parameter of a setter, in the scope of
-    /// <paramref name="context"/>. Reports the name <c>field</c> in an accessor, where nothing can have it
-    /// (rule 4.22), and declares it as a variable of the error type, so that its uses report nothing more.
+    /// <paramref name="context"/>. Reports the name of a type (rule 6.26.1), and the name <c>field</c> in an
+    /// accessor, where nothing can have it (rule 4.22), and declares it as a variable of the error type, so
+    /// that its uses report nothing more.
     /// </summary>
     /// <returns>Whether the name was free, or is reported here.</returns>
     private bool TryDeclareLocal(Token name, ValueSymbol value, BindingContext context)
     {
-        if (context.Function is not AccessorSymbol || name.Value is not FieldName)
+        if (context.Function is AccessorSymbol && name.Value is FieldName)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
+        else if (!ReportNameOfType(name, context.Scope))
             return context.Scope.TryDeclareValue(value);
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.FieldDeclared, name.Span);
-        context.Scope.TryDeclareValue(new VariableSymbol(FieldName, TypeSymbol.Error, isMutable: true));
+        context.Scope.TryDeclareValue(new VariableSymbol(value.Name, TypeSymbol.Error, isMutable: true));
         return true;
     }
 

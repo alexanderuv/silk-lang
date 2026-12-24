@@ -6,8 +6,8 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// Types and values live in separate namespaces: type positions look up types, and
-/// expressions look up values, so one name can mean both without either hiding the other.
+/// A function can share its name with a type (rule 6.26.2): type positions look up types, and calls
+/// look up both. No other value can have the name of a type (<see cref="BinderTypeNameTests"/>).
 /// </summary>
 public sealed class BinderNamespaceTests
 {
@@ -55,42 +55,6 @@ public sealed class BinderNamespaceTests
             """);
 
         Assert.Same(TypeSymbol.Int, DeclarationInMain(program, 0).Variable.Type);
-    }
-
-    [Fact]
-    public void LocalNamedLikeAType_DoesNotHideTheTypeInAnInnerAnnotation()
-    {
-        var program = AssertNoDiagnostics("""
-            func Main() {
-                let String = 1
-                if (String > 0) {
-                    let text: String = "positive"
-                    Print(text)
-                }
-            }
-            """);
-
-        var ifStatement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[1]);
-        var then = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundIfExpression>(ifStatement.Expression).Then);
-        var text = Assert.IsType<BoundVariableDeclaration>(then.Statements[0]);
-        Assert.Same(TypeSymbol.String, text.Variable.Type);
-    }
-
-    [Fact]
-    public void ParameterNamedLikeAType_DoesNotHideTheTypeInALocalAnnotation()
-    {
-        var program = AssertNoDiagnostics("""
-            func Describe(Int: Int): String {
-                let doubled: Int = Int * 2
-                return "${doubled}"
-            }
-            func Main() { }
-            """);
-
-        var describe = Assert.Single(program.Functions, f => f.Symbol.Name == "Describe");
-        var doubled = Assert.IsType<BoundVariableDeclaration>(describe.Body.Statements[0]);
-        Assert.Same(TypeSymbol.Int, doubled.Variable.Type);
-        Assert.IsType<BoundBinaryExpression>(doubled.Initializer);
     }
 
     [Fact]

@@ -273,13 +273,32 @@ internal sealed partial class Binder
         var ordinal = 0;
 
         foreach (var param in parameters)
-            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, seen, scope));
+        {
+            CheckParameterName(param.Name, seen, scope);
+            result.Add(BindParameter(param.Name, param.Type, param.VarargModifier, param.RefModifier, param.DefaultValue is not null, ordinal++, scope));
+        }
 
         return result;
     }
 
     /// <summary>
-    /// Binds a parameter of a function or a constructor, as <see cref="BindParameters"/> does.
+    /// Reports that a parameter has the name of a type in <paramref name="scope"/> (rule 6.26.1) or of
+    /// another parameter.
+    /// </summary>
+    /// <param name="name">The parameter's name.</param>
+    /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
+    /// <param name="scope">The scope that the parameter is used in, or <see langword="null"/> if it can have the name of a type.</param>
+    private void CheckParameterName(Token name, HashSet<string> seen, Scope? scope)
+    {
+        var text = name.Value as string ?? "";
+        var isDuplicate = !seen.Add(text);
+        if ((scope is null || !ReportNameOfType(name, scope)) && isDuplicate)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, name.Span, text);
+    }
+
+    /// <summary>
+    /// Binds a parameter of a function or a constructor, as <see cref="BindParameters"/> does. Its name is
+    /// checked by <see cref="CheckParameterName"/>.
     /// </summary>
     /// <param name="nameToken">The parameter's name.</param>
     /// <param name="typeSyntax">Its type.</param>
@@ -287,18 +306,14 @@ internal sealed partial class Binder
     /// <param name="refModifier">Its <c>ref</c>, or <see langword="null"/>.</param>
     /// <param name="hasDefault">Whether it has a default value.</param>
     /// <param name="ordinal">Its position in the list.</param>
-    /// <param name="seen">The names of the parameters before it, to which its own is added.</param>
     /// <param name="scope">The scope that its type is written in.</param>
     private ParameterSymbol BindParameter(
-        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, HashSet<string> seen, Scope scope)
+        Token nameToken, Syntax.Nodes.Types.TypeSyntax typeSyntax, Modifier? varargModifier, Modifier? refModifier, bool hasDefault, int ordinal, Scope scope)
     {
         if (varargModifier is not null)
             ReportUnsupported(varargModifier.Span, "A 'vararg' parameter");
 
         var name = nameToken.Value as string ?? "";
-        if (!seen.Add(name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
-
         if (refModifier is not null)
             ReportUnsupported(refModifier.Span, "A 'ref' parameter");
 
@@ -603,15 +618,33 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Returns a new function scope holding the parameters of <paramref name="symbol"/>
-    /// (duplicates were reported in <see cref="BindParameters"/>).
+    /// (duplicates were reported in <see cref="CheckParameterName"/>). One that is a property and has the
+    /// name of a type is left out, because the name means the type (rule 6.26.1).
     /// </summary>
     private FunctionScope DeclareParameters(FunctionSymbol symbol)
     {
         var scope = new FunctionScope(CodeScopeOf(symbol));
+        var constructor = symbol as ConstructorSymbol;
         foreach (var parameter in symbol.Parameters)
-            scope.TryDeclareValue(parameter);
+        {
+            // A property with the name of its own type has been reported.
+            var isProperty = constructor?.Properties[parameter.Ordinal] is not null && parameter.Name != constructor.DeclaringType.Name;
+            if (!isProperty || LookUpType(parameter.Name, scope) is null)
+                DeclareParameter(parameter, scope);
+        }
+
         return scope;
     }
+
+    /// <summary>
+    /// Declares <paramref name="parameter"/> in <paramref name="scope"/>, that of the code that uses it. One
+    /// that has the name of a type has been reported, and is declared as a variable of the error type, so
+    /// that its uses report nothing more.
+    /// </summary>
+    private void DeclareParameter(ParameterSymbol parameter, FunctionScope scope)
+        => scope.TryDeclareValue(LookUpType(parameter.Name, scope) is null
+            ? parameter
+            : new VariableSymbol(parameter.Name, TypeSymbol.Error, isMutable: true));
 
     /// <summary>
     /// Binds the default value of each parameter that has one, converted to the
@@ -1257,13 +1290,16 @@ internal sealed partial class Binder
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
+            case null when LookUpType(name, context.Scope) is { Types: [var type, ..] }:
+                ReportNotAValue(type, syntax, FindPropertyHiddenByType(name, context));
+                return new BoundErrorExpression(syntax);
             case null or FunctionSymbol when ReportNameOfNoMember(name, nameSpan, context):
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
-            case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, syntax);
+            case null when HasNamespace(name):
+                ReportNotAValue(new NamespaceMeaning(name), syntax);
                 return new BoundErrorExpression(syntax);
             default:
                 ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context);

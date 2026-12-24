@@ -8,7 +8,7 @@ struct Counter(var Count: Int) {
 struct Score(var Home: Counter, var Away: Counter)
 
 class Game(var Score: Score, var Board: Rectangle) {
-    func HomeScores(): String = "home ${Score.Home.Increment()}"
+    func HomeScores(): String = "home ${self.Score.Home.Increment()}"
 
     func Widen(by: Int) {
         Board.Width += by

@@ -78,10 +78,10 @@ public sealed class MemberTests
         """, "0\n1\n2\nthree\nat the end\nyes\n3\nabc.Length\n7\n2147483647\n9\n", WithLibrary);
 
     [Fact]
-    public Task VariableComesFirst_ThenAType_ThenANamespace() => AssertRunsAsync("""
+    public Task VariableComesBeforeANamespace_AndATypeIsFoundInOne() => AssertRunsAsync("""
         func Main() {
-            let Math = "abc"
-            Print(Math.Length)
+            let System = "abc"
+            Print(System.Length)
             Print(Math.Max(1, 2))
             Print(Math.PI > 3.0)
             Print(System.Math.PI > 3.0)

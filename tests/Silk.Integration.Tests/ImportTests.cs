@@ -397,13 +397,15 @@ public sealed class ImportTests
         "SILK2083 3:1: The type name 'Item' is ambiguous between 'Lib.Item' and 'Other.Item'; write the full name");
 
     [Fact]
-    public Task Variable_ComesBeforeAnImportedType_IfItHasTheMember() => AssertRunsAsync("""
+    public Task PropertyNamedLikeAnImportedType_LeavesTheNameToTheType() => AssertRunsAsync("""
         import System.Text.Rune
-        func Main() {
-            let Rune = "abc"
-            Print(Rune.ToUpper())
-            Print(Rune.IsDigit(Rune('1')))
+        class Text(let Rune: String) {
+            func Show() {
+                Print(self.Rune.ToUpper())
+                Print(Rune.IsDigit(Rune('1')))
+            }
         }
+        func Main() { Text("abc").Show() }
         """, "ABC\ntrue\n");
 
     [Fact]
@@ -511,13 +513,15 @@ public sealed class ImportTests
         """, "3\nhe\n6\n2\n12\ntrue\nLowHigh\n");
 
     [Fact]
-    public Task VariableComesBeforeAnImportedType_UnlessOnlyTheTypeHasTheMember() => AssertRunsWithLibraryAsync("""
+    public Task PropertyNamedLikeAnAlias_LeavesTheNameToTheType() => AssertRunsWithLibraryAsync("""
         import System.Fields as F
-        func Main() {
-            let F = "abc"
-            Print(F.Length)
-            Print(F.Origin.X)
+        class Text(let F: String) {
+            func Show() {
+                Print(self.F.Length)
+                Print(F.Origin.X)
+            }
         }
+        func Main() { Text("abc").Show() }
         """, "3\n3\n");
 
     [Theory]

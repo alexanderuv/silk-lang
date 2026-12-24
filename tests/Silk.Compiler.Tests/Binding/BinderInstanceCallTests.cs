@@ -148,23 +148,20 @@ public sealed class BinderInstanceCallTests
     }
 
     [Fact]
-    public void VariableThatCannotBeCalled_DoesNotHideAType()
+    public void PropertyNamedLikeAType_DoesNotHideItInACall()
     {
         AssertNoDiagnostics("""
-            func Main() {
-                let Guid = 1
-                Guid().ToString()
-            }
+            class C(let Guid: Int) { func F() { Guid().ToString() } }
+            func Main() { }
             """);
 
-        // Neither can be called, so the error is about the one that is found first.
         var error = AssertSingleError("""
-            func Main() {
-                let Math = 1
+            class C(let Math: Int) { func F() {
                 Math()
-            }
-            """, DiagnosticDescriptors.Binder.NotCallable, 3, 5);
-        Assert.Equal("'Math' is a variable of type 'Int' and cannot be called", error.Message);
+            } }
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.CannotCreateType, 2, 5);
+        Assert.Equal("Cannot create 'Math' because it is a static class", error.Message);
     }
 
     [Fact]
@@ -186,10 +183,10 @@ public sealed class BinderInstanceCallTests
     public void ErroneousVariableBeforeADot_CausesNoSecondError()
         => AssertSingleError("""
             func Main() {
-                let Math = nope
-                Math.Max(1, 2).Other()
+                let value = nope
+                value.Max(1, 2).Other()
             }
-            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 16);
+            """, DiagnosticDescriptors.Binder.UndefinedIdentifier, 2, 17);
 
     [Fact]
     public void DefaultValue_CannotCallAMethodOfALaterParameter()

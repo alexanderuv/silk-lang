@@ -4,14 +4,21 @@ import System.Text
 // A function takes the calls it fits, and the constructor of its name the others.
 func StringBuilder(n: Int): Int = n
 
+class Pair(let Math: String) {
+    func Show() {
+        Print(self.Math.Length)
+        Print(Math.Max(1, 2))
+    }
+}
+
 func Main() {
     Print(StringBuilder(5))
     Print(StringBuilder().Append("built"))
 
-    // Before a dot, a variable comes first, then a type, then a namespace.
-    let Math = "abc"
-    Print(Math.Length)
-    Print(Math.Max(1, 2))
+    // The name of a type always means the type, also beside a property that has it.
+    Pair("abc").Show()
+
+    // Before a dot, a variable comes before a namespace.
     let System = "a variable"
     Print(System.Length)
     Print(System.Text.StringBuilder("a full name"))

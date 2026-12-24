@@ -256,7 +256,7 @@ Team(["Ann"]) == Team(["Ann"])    // true: the lists have the same contents
 >
 > Declaring one of these members without `override` is an error, and so is a method with the name and parameter types of another generated member, such as `func Equals(other: S)` or `func Copy(...)`, or of `GetType()`. The generated `==` and `!=` count under their .NET names, `op_Equality` and `op_Inequality`.
 
-> **Rule 4.4.7:** The members of a type have different names, except that methods may be overloaded (Rule 4.17.1). A member cannot have the name of its type. A property cannot be named `Equals`, `GetHashCode`, `ToString` or `GetType`, nor, in a struct, `Copy` or `Deconstruct`. This includes nested types and the properties of the primary constructor. A method cannot have the .NET name and parameters of a generated accessor, such as `get_Name()`.
+> **Rule 4.4.7:** The members of a type have different names, except that methods may be overloaded (Rule 4.17.1). A member cannot have the name of its type. A property that has the name of another type is used through `self` ([rule 6.26.1](06-statements.md#scope-rules)). A property cannot be named `Equals`, `GetHashCode`, `ToString` or `GetType`, nor, in a struct, `Copy` or `Deconstruct`. This includes nested types and the properties of the primary constructor. A method cannot have the .NET name and parameters of a generated accessor, such as `get_Name()`.
 
 > **Rule 4.4.8:** Every struct has a generated method `Copy`, with one parameter for each `let` or `var` parameter of the primary constructor, of the same name and type and in the same order. Each defaults to the current value of its property. `Copy` returns a copy of the struct in which the given properties have new values. It runs neither the constructor nor a setter. State declared in the struct's body is copied, but is not a parameter. `Copy` is as visible as the least visible of these parameters and their types.
 
@@ -269,7 +269,7 @@ let q = p.Copy(Y: 5)    // Point(1, 5); p is unchanged
 
 These rules apply to classes as well.
 
-> **Rule 4.4.9:** A primary constructor parameter without `let` or `var` is not a member. It is visible only in the default values of later parameters, in the initializers of properties in the body, in initializer blocks, and in base constructor arguments. There it hides a member of the same name. In property initializers and initializer blocks, the name of a parameter with `let` or `var` means the property; in the other places it means the parameter. The same holds for classes.
+> **Rule 4.4.9:** A primary constructor parameter without `let` or `var` is not a member. It is visible only in the default values of later parameters, in the initializers of properties in the body, in initializer blocks, and in base constructor arguments. There it hides a member of the same name. In property initializers and initializer blocks, the name of a parameter with `let` or `var` means the property; in the other places it means the parameter. Where it is also the name of a type, it means the type ([rule 6.26.1](06-statements.md#scope-rules)). The same holds for classes.
 
 > **Rule 4.4.10:** A type with neither a primary constructor nor an `init(...)` constructor has a constructor without parameters.
 
@@ -997,7 +997,7 @@ class Derived : Base() {
 Derived().M("hi")    // "Derived": its own M fits, so Base is not searched
 ```
 
-> **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.
+> **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local, a parameter or a type has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.
 
 #### Generic Overloads
 
@@ -1345,16 +1345,16 @@ class Account {
 ### Top-Level Properties
 
 ```silk
-let Version = "1.0"
+let Release = "1.0"
 var Calls: Int = 0
 
 func Main() {
     Calls += 1
-    Print("$Version $Calls")   // prints: 1.0 1
+    Print("$Release $Calls")   // prints: 1.0 1
 }
 ```
 
-> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before `Main` and before any function or property at the top level of the file is used. An initializer cannot name its own property or a property with a backing field declared later in the file; a function that it calls reads such a later property as zero or `null`. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function, and a function cannot have the .NET name and parameters of one of its accessors, such as `get_Version()`.
+> **Rule 4.22.7:** `let` and `var` may be declared at the top level, with an initializer, accessors, or both. One with a backing field must have an initializer. Initializers run once, in source order, before `Main` and before any function or property at the top level of the file is used. An initializer cannot name its own property or a property with a backing field declared later in the file; a function that it calls reads such a later property as zero or `null`. When one throws, .NET reports a `TypeInitializationException` that holds the exception. A top-level property cannot have the name of another top-level property or function, or of a type in scope ([rule 6.26.1](06-statements.md#scope-rules)). A function cannot have the .NET name and parameters of one of its accessors, such as `get_Release()`.
 
 ### Delegated Properties
 

@@ -194,9 +194,9 @@ public sealed class NumericConversionTests
     public void OtherUse_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
 
     [Fact]
-    public Task VariableNamedAsAType_HasTheMembers() => AssertBodyRunsAsync("""
-        let Int = 2.5
-        Print(Int.ToInt())
+    public Task PropertyNamedAsAType_HasTheMembers() => AssertRunsAsync("""
+        struct S(let Int: Double) { func F(): Int = self.Int.ToInt() }
+        func Main() { Print(S(2.5).F()) }
         """, "2\n");
 
     [Fact]

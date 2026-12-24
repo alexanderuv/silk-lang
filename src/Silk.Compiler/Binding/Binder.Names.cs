@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -30,10 +31,19 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
-    /// Finds a type, or else the namespace, that the simple name <paramref name="name"/> refers to.
+    /// Reports that <paramref name="name"/>, that of a local, a parameter or a top-level property, is the
+    /// name of a type in <paramref name="scope"/> (rule 6.26.1). A type whose declaration or import failed
+    /// has been reported, and what its name means is not known.
     /// </summary>
-    private Meaning? FindTypeOrNamespace(string name, Scope scope)
-        => LookUpType(name, scope)?.Types[0] ?? (HasNamespace(name) ? new NamespaceMeaning(name) : (Meaning?)null);
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportNameOfType(Token name, Scope scope)
+    {
+        if (name.Value is not string text || LookUpType(text, scope) is not { IsErroneous: false })
+            return false;
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.ValueNamedLikeType, name.Span, text);
+        return true;
+    }
 
     /// <summary>
     /// Finds the type <paramref name="name"/> nested in <paramref name="outer"/> or in a
@@ -142,8 +152,8 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Finds what is before the dot of <paramref name="syntax"/>. A name that is not a value is
-    /// a type or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
+    /// Finds what is before the dot of <paramref name="syntax"/>. A name there can also mean a type
+    /// or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
     /// </summary>
     /// <returns>What it refers to, or <see langword="null"/> after reporting that it refers to nothing.</returns>
     private Meaning? ResolveTarget(MemberAccessExpression syntax, BindingContext context)
@@ -166,9 +176,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
-    /// refers to: a variable, parameter or property, a type, or a namespace, in that order (rule 6.26.3).
-    /// The first that has the member, and it is visible, is chosen, or, if none has it, the first
-    /// there is, so that an error is about that one.
+    /// refers to: a type, or else a variable, parameter or property, or a namespace (rule 6.26.3). A
+    /// namespace is chosen only when what comes before it does not have the member, or it is not
+    /// visible, and the namespace has it, so that any other error is about what comes first.
     /// </summary>
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
@@ -204,6 +214,7 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
+        // Both a value and a type are found only where the type failed, so which of them is meant is not known.
         if (valueType is not null
             && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasVisibleMember(NamedTypeOf(valueType), memberName, context.Scope)))
         {
@@ -229,7 +240,43 @@ internal sealed partial class Binder
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
             : AsMeaning(BindIdentifierExpression(syntax, context));
 
-        NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
+        NamedType? UseOnlyType(TypeLookup found)
+        {
+            if (!found.IsErroneous
+                && FindPropertyHiddenByType(name, context) is not null
+                && found.Types.All(type => LacksStaticMember(type, memberName, context.Scope)))
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfPropertyNamedLikeType, syntax.Identifier.Span, name, memberName);
+                return null;
+            }
+
+            return GetOnlyType(found, syntax.Span) is { } only ? UseType(only, syntax.Span) : null;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether nothing in <paramref name="type"/> that is visible in <paramref name="scope"/> can be
+    /// named <paramref name="name"/> after the type and a dot. It is not so where the type may have it, or
+    /// where it has it but no program can use it, which has an error of its own.
+    /// </summary>
+    private bool LacksStaticMember(NamedType type, string name, Scope scope)
+    {
+        if (IsTypeKeyword(name)
+            || FindNestedType(type, name, scope) is not null
+            || MethodsOf(type, name, scope).Exists(static level => level.Any(IsStatic)))
+        {
+            return false;
+        }
+
+        if (type.Type is DeclaredTypeSymbol declared)
+            return !HasFailedMember(declared, name) && !ListsTypes(declared);
+
+        return FindMember(type, name) switch
+        {
+            null => type.Definition is not { LookupLevels.Missing: not null },
+            (_, null or { IsPublic: false }) => true,
+            var (declaring, member) => declaring.FindValueMember(member.Name) is { IsStatic: false },
+        };
     }
 
     /// <summary>
@@ -401,16 +448,19 @@ internal sealed partial class Binder
     private static Meaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
     /// <summary>
-    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
+    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed. The name
+    /// alone of a type may be meant for a property that has it, <paramref name="property"/> (rule 6.26.1).
     /// </summary>
-    private void ReportNotAValue(Meaning meaning, Expression syntax)
+    private void ReportNotAValue(Meaning meaning, Expression syntax, PropertySymbol? property = null)
     {
         // The name of an import that failed has been reported there.
         if (meaning is NamedType type && type.Type == TypeSymbol.Error)
             return;
 
         _diagnostics.Report(
-            meaning is NamedType ? DiagnosticDescriptors.Binder.TypeUsedAsValue : DiagnosticDescriptors.Binder.NamespaceUsedAsValue,
+            meaning is NamespaceMeaning ? DiagnosticDescriptors.Binder.NamespaceUsedAsValue
+                : property is null ? DiagnosticDescriptors.Binder.TypeUsedAsValue
+                : DiagnosticDescriptors.Binder.PropertyNamedLikeTypeWithoutSelf,
             syntax is IdentifierExpression identifier ? identifier.Identifier.Span : syntax.Span,
             WrittenName(syntax));
     }

@@ -192,15 +192,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets a name that leads to <paramref name="type"/> before a dot: its simple name, or its
-    /// full one where the simple name means a variable, parameter or property, another type or nothing.
+    /// full one where the simple name means another type or nothing.
     /// </summary>
     private string NameBeforeDot(NamedType type, BindingContext context)
-    {
-        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol or PropertySymbol)
-            && LookUpType(type.Name, context.Scope) is { Types: [var only] }
-            && only.Type == type.Type;
-        return isFoundByItsName ? type.Name : type.FullName;
-    }
+        => LookUpType(type.Name, context.Scope) is { Types: [var only] } && only.Type == type.Type ? type.Name : type.FullName;
 
     /// <summary>
     /// Reports <c>Type.self</c>, the type's <c>System.Type</c> object, and <c>Type.init</c>, its

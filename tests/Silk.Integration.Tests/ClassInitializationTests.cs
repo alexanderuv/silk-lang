@@ -146,7 +146,7 @@ public sealed class ClassInitializationTests
             let Sign: String
             let Size: String
             var Steps: Int
-            let Half: Int
+            let Rest: Int
             init {
                 if n < 0 { Sign = "minus" } else if n > 0 { Sign = "plus" } else { Sign = "zero" }
                 when n {
@@ -158,12 +158,12 @@ public sealed class ClassInitializationTests
                 do { Steps = i; i /= 2 } while i > 3
                 while true {
                     if i > 1 { i--; continue }
-                    Half = i
+                    Rest = i
                     break
                 }
             }
         }
-        func Show(a: A) { Print("${a.Sign} ${a.Size} ${a.Steps} ${a.Half}") }
+        func Show(a: A) { Print("${a.Sign} ${a.Size} ${a.Steps} ${a.Rest}") }
         func Main() { Show(A(0)); Show(A(5)); Show(A(40)) }
         """, "zero small 0 0\nplus medium 5 1\nplus large 5 1\n");
 

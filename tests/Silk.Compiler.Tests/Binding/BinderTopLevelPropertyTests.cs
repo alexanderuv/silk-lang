@@ -98,11 +98,12 @@ public sealed class BinderTopLevelPropertyTests
     [InlineData("let P = 1\nfunc P() { }", "SILK2003 2:6: A symbol named 'P' is already defined in this scope")]
     [InlineData("func P() { }\nlet P = 1", "SILK2003 2:5: A symbol named 'P' is already defined in this scope")]
     [InlineData("func P() { }\nfunc P(n: Int) { }\nlet P = 1", "SILK2003 3:5: A symbol named 'P' is already defined in this scope")]
-    [InlineData("class P\nfunc P(n: Int) { }\nlet P = 1", "SILK2003 3:5: A symbol named 'P' is already defined in this scope")]
+    [InlineData("class P\nfunc P(n: Int) { }\nlet P = 1", "SILK2177 3:5: 'P' is the name of a type")]
+    [InlineData("let P = 1\nstruct P(let X: Int)", "SILK2177 1:5: 'P' is the name of a type")]
     [InlineData("func get_P(): Int = 1\nlet P = 1", "SILK2103 1:6: Function 'get_P' has the same signature as an accessor of property 'P'")]
     [InlineData("var P: Int = 1\nfunc set_P(n: Int) { }", "SILK2103 2:6: Function 'set_P' has the same signature as an accessor of property 'P'")]
     [InlineData("var P = 1\nfunc set_P(n: Int) { }", "SILK2103 2:6: Function 'set_P' has the same signature as an accessor of property 'P'")]
-    public void NameThatIsTaken_IsReportedAtTheSecond_AndNotAtItsUses(string declarations, string error)
+    public void NameThatIsTaken_IsReportedOnce_AndNotAtItsUses(string declarations, string error)
         => AssertErrors($"{declarations}\nfunc Main() {{ let n = P }}", error);
 
     [Theory]
@@ -114,8 +115,7 @@ public sealed class BinderTopLevelPropertyTests
             $"SILK2003 {position}: A symbol named 'P' is already defined in this scope");
 
     [Theory]
-    [InlineData("class P\nlet P = 1")]
-    [InlineData("let P = 1\nstruct P(let X: Int)")]
+    [InlineData("let P = 1\nclass C { class P }")]
     [InlineData("let P = 1\nfunc get_P(n: Int) { }\nfunc set_P(n: Int) { }")]
     [InlineData("var P = 1\nfunc set_P(n: String) { }")]
     [InlineData("let P = 1\nclass C { func P(): Int = 1 }")]

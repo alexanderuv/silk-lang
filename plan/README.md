@@ -102,6 +102,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Assigning a property runs its setter once, and `+=`, `++` and the like run its getter and its setter once each. A struct in such a property can change too: `box.Item.Count = 5` reads `Item`, changes the copy and stores it back through the setter. This works at every depth, and for .NET properties.
   - `let` and `var` work at the top level, with initializers that run in source order before `Main`, and with accessors.
   - Classes and structs can be nested in a class: `Outer.Inner`. An unqualified call tries locals first, then members, nested types of the classes around it, top-level declarations and built-ins.
+  - The name of a type in scope always means the type. No local, parameter or top-level property can have it, and a property that does is used through `self`: `self.DayOfWeek == DayOfWeek.Monday`.
   - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
   - A class is a sealed .NET class with .NET properties. Constructor defaults that are literals are optional to C#.

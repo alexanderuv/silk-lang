@@ -476,27 +476,47 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
+> **Rule 6.26.1:** Where a type is in scope, its name always means the type, in an expression as in an annotation. This holds for every type that a simple name can mean there ([rule 4.3.3](04-declarations.md#type-name-lookup)), whether it is declared in the program, imported, built in or one of `System`.
+>
+> - A local variable, parameter, loop variable or top-level property cannot have the name of a type in scope. The parameters of a primary constructor without `let` or `var` are used in the body of their type, so they cannot have the name of a type nested there either.
+> - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. It is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. Which names are taken depends on the imports, and a property must not break when one is added.
+> - A function can, because the constructors of the type are its overloads (rule 6.26.2). So a function named `Int` is not a duplicate of the type `Int`.
 
 ```silk
+import System
+
+class Meeting(var DayOfWeek: DayOfWeek) {
+    func IsMonday(): Bool = self.DayOfWeek == DayOfWeek.Monday   // the property, then the type
+    func Day(): DayOfWeek = DayOfWeek   // ERROR: a type is not a value; write self.DayOfWeek
+}
+
 func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
 
 func Main() {
-    let String = 2                  // a value named String
-    let text: String = "two"        // still names the type String
-    Print("$text ${Int(4, 2)}")     // Prints two 42
+    let meeting = Meeting(DayOfWeek: DayOfWeek.Monday)
+    let DayOfWeek = meeting.DayOfWeek   // ERROR: 'DayOfWeek' is the name of a type
+    Print(Int(4, 2))                    // Prints 42
 }
 ```
 
 > **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04-declarations.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
 
-> **Rule 6.26.3:** Before a dot, a name is tried as a variable or parameter, then as a type, and then as the first part of a namespace. The next meaning is tried when the earlier one does not exist or has no member of the given name. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
+> **Rule 6.26.3:** Before a dot, a name means a type if there is one of that name (rule 6.26.1), or else a variable, parameter or property. It is the first part of a namespace when there is neither, or when what it would mean has no member of the given name. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
 
 ```silk
-let Console = 3
-Console.WriteLine("hi")    // System.Console: an Int has no member WriteLine
-let c = Console            // 3
-let m = Math               // ERROR: a type is not a value
+import System.IO
+
+class Document(let Path: String) {
+    func FullPath(): String = Path.Combine("docs", self.Path)   // System.IO.Path, then the property
+    func Size(): Int = Path.Length    // ERROR: System.IO.Path has no static member Length; write self.Path
+}
+
+func Main() {
+    let System = "a variable"
+    Print(System.Length)              // Prints 10
+    System.Console.WriteLine("hi")    // the namespace: a String has no member Console
+    let m = Math                      // ERROR: a type is not a value
+}
 ```
 
 ### Unreachable Code

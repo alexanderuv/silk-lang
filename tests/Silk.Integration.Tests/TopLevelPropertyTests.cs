@@ -12,12 +12,12 @@ public sealed class TopLevelPropertyTests
 {
     [Fact]
     public Task ExampleOfTheSpec() => AssertRunsAsync("""
-        let Version = "1.0"
+        let Release = "1.0"
         var Calls: Int = 0
 
         func Main() {
             Calls += 1
-            Print("$Version $Calls")
+            Print("$Release $Calls")
         }
         """, "1.0 1\n");
 
@@ -50,7 +50,7 @@ public sealed class TopLevelPropertyTests
     public Task Accessors_WorkAsInAClass() => AssertRunsAsync("""
         var Limit: Int = 1
             set(value) { if value > 10 { Limit = 10 } else { field = value } }
-        var Double: Int
+        var Doubled: Int
             get() = Limit * 2
             set(value) { Limit = value / 2 }
         let Shown: Int = 3
@@ -63,8 +63,8 @@ public sealed class TopLevelPropertyTests
         func Main() {
             Limit = 99
             Print(Limit)
-            Double = 8
-            Print("$Limit $Double")
+            Doubled = 8
+            Print("$Limit $Doubled")
             Print(Shown)
             Hidden++
             Print(Hidden)
@@ -151,18 +151,10 @@ public sealed class TopLevelPropertyTests
         """, "top!\ntop 4 6\ntop s\nmember 2\nplain\n0\ntop-local 5\nsize\n");
 
     [Fact]
-    public Task NameOfATypeOrBuiltIn_CanBeThatOfAProperty() => AssertRunsAsync("""
+    public Task NameOfABuiltInFunction_CanBeThatOfAProperty() => AssertRunsAsync("""
         let Print = "p"
-        let Version = "1"
-        let Box = 3
-        class Box(let N: Int)
-        func Main() {
-            Print(Print)
-            Print(Version.Length)
-            Print(Version.Parse("2.5").Minor)
-            Print(Box(4).N + Box)
-        }
-        """, "p\n1\n5\n7\n");
+        func Main() { Print(Print) }
+        """, "p\n");
 
     [Fact]
     public Task Initializer_CanBranchAndNest() => AssertRunsAsync("""
@@ -196,7 +188,7 @@ public sealed class TopLevelPropertyTests
 
     [Fact]
     public void OtherAssemblies_SeeStaticPropertiesOfProgram() => WithLoadedProgram("""
-        public let Version: String = "1.0"
+        public let Release: String = "1.0"
         public var Calls: Int = 1
             private set
         public var Next: Int
@@ -207,8 +199,8 @@ public sealed class TopLevelPropertyTests
         """, static program =>
     {
         Assert.True(program.IsPublic);
-        Assert.Equal(["Version", "Calls", "Next"], program.GetProperties(BindingFlags.Public | BindingFlags.Static).Select(static property => property.Name));
-        Assert.Equal("1.0", program.GetProperty("Version")!.GetValue(null));
+        Assert.Equal(["Release", "Calls", "Next"], program.GetProperties(BindingFlags.Public | BindingFlags.Static).Select(static property => property.Name));
+        Assert.Equal("1.0", program.GetProperty("Release")!.GetValue(null));
         var next = program.GetProperty("Next")!;
         next.SetValue(null, 5);
         Assert.Equal(5, next.GetValue(null));
