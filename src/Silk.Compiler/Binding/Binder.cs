@@ -1381,7 +1381,7 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
 
         // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
-        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayMissConstructors(unknown))
+        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))

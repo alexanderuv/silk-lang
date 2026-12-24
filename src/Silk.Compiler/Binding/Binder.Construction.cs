@@ -31,7 +31,6 @@ internal sealed partial class Binder
         if (FindDuplicate(constructor) is { } earlier)
         {
             ReportDuplicateOverload(constructor, earlier);
-            type.HasHiddenDuplicateConstructor |= MayBeUsedWhereHidden(constructor, earlier);
             return;
         }
 
@@ -305,16 +304,9 @@ internal sealed partial class Binder
     private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
         => type.Declaration.Members.Any(member => member is ErrorNode abandoned && abandoned.MayDeclareConstructorOf(type.Name));
 
-    /// <summary>
-    /// Gets whether code that creates <paramref name="type"/> may mean a constructor that has been reported and is not
-    /// known: one that the parser abandoned, or one that it can use while the earlier one like it is hidden.
-    /// </summary>
-    private static bool MayMissConstructors(DeclaredTypeSymbol type)
-        => type.HasHiddenDuplicateConstructor || MayHaveOtherConstructors(type);
-
-    /// <inheritdoc cref="MayMissConstructors(DeclaredTypeSymbol)"/>
-    private static bool MayMissConstructors(TypeLookup type)
-        => type.Types is [{ Type: DeclaredTypeSymbol declared }] && MayMissConstructors(declared);
+    /// <inheritdoc cref="MayHaveOtherConstructors(DeclaredTypeSymbol)"/>
+    private static bool MayHaveOtherConstructors(TypeLookup type)
+        => type.Types is [{ Type: DeclaredTypeSymbol declared }] && MayHaveOtherConstructors(declared);
 
     /// <summary>
     /// Gets the constructors that <paramref name="type"/> has for certain. The one without parameters that a

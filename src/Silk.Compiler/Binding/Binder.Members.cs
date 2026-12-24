@@ -385,7 +385,7 @@ internal sealed partial class Binder
         // One that the parser abandoned has been reported, and may be visible. The arguments are checked even when no other is.
         var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
         {
-            MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayMissConstructors(created),
+            MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
         };
         if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
@@ -409,7 +409,7 @@ internal sealed partial class Binder
             .GroupBy(static level => level.Level, static level => level.Functions, static (_, functions) => functions.SelectMany(static f => f))) with
         {
             UnresolvedType = types.IsAmbiguous || types.IsErroneous ? types : null,
-            MayMissConstructors = MayMissConstructors(types),
+            MayMissConstructors = MayHaveOtherConstructors(types),
         };
 
     /// <summary>

@@ -36,8 +36,6 @@ internal sealed partial class Binder
             if (DeclarationSpan(overload).Start < declaration.Name.Span.Start)
             {
                 ReportDuplicateOverload(function, overload);
-                if (function is MethodSymbol { DeclaringType: var type } && MayBeUsedWhereHidden(function, overload))
-                    DeclareFailedMember(type, function.Name);
                 return false;
             }
 
@@ -61,13 +59,6 @@ internal sealed partial class Binder
                 DeclarationSpan(previous),
                 $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'")],
             SignatureWithTypes(overload));
-
-    /// <summary>
-    /// Gets whether <paramref name="duplicate"/>, a method or constructor that has been reported, can be used in places
-    /// where <paramref name="previous"/>, the one declared before it, is hidden. A use there means the duplicate.
-    /// </summary>
-    private static bool MayBeUsedWhereHidden(FunctionSymbol duplicate, FunctionSymbol previous)
-        => (previous.Visibility, duplicate.Visibility) is (Visibility.Private, not Visibility.Private) or (Visibility.Protected, Visibility.Public or Visibility.Internal);
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that

@@ -114,7 +114,7 @@ internal sealed partial class Binder
             return SplitCandidates([NamedTypeOf(baseType).Definition?.ConstructorsForSubclasses ?? []]);
 
         var constructors = KnownConstructorsOf(declared).Where(constructor => constructor.Visibility == Visibility.Protected || IsConstructorVisible(constructor, scope));
-        return SplitCandidates([constructors]) with { MayMissConstructors = MayMissConstructors(declared) };
+        return SplitCandidates([constructors]) with { MayMissConstructors = MayHaveOtherConstructors(declared) };
     }
 
     /// <summary>

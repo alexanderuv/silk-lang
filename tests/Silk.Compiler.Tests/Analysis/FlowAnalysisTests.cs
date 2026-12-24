@@ -1302,6 +1302,21 @@ public sealed class FlowAnalysisTests
         """;
 
     /// <summary>
+    /// A <c>break</c> in rejected code may leave the loop, also after a <c>when</c> with an unknown outcome, as in code
+    /// that is accepted.
+    /// </summary>
+    [Theory]
+    [InlineData("F(if B() { break } else { 2 })", "SILK2001")]
+    [InlineData("F(1, if B() { break } else { 2 })", "SILK2001", "SILK2006")]
+    public void BreakInAConditional_LeavesTheLoop(string call, params string[] errors)
+    {
+        // The error of 'missing' leaves it unknown whether the call is reached.
+        var (_, diagnostics, _) = Analyze(BeforeUseOfX($"x = 1; while true {{ when missing {{ 1 -> return }}; {call} }}"));
+
+        Assert.Equal(errors, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+    }
+
+    /// <summary>
     /// A missing <c>else</c> may assign anything, but the path goes on after it.
     /// </summary>
     [Fact]

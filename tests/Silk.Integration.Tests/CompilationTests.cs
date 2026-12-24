@@ -644,13 +644,6 @@ public sealed class CompilationTests
             ]
         },
         {
-            "errors/hidden-duplicates.silk",
-            [
-                $"{Binder.DuplicateOverload.Id} 4:5: Function 'A(Int)' is already declared; overloads must differ in parameter types",
-                $"{Binder.DuplicateOverload.Id} 7:10: Function 'A.F(Int)' is already declared; overloads must differ in parameter types",
-            ]
-        },
-        {
             "errors/hidden-members.silk",
             [
                 $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",

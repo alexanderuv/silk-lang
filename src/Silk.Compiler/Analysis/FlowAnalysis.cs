@@ -700,19 +700,21 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
+        // Where it is not known whether the code is reached, a jump in it may still leave a loop.
+        if (node.Kind == BoundErrorKind.Rejected)
+        {
+            if (node.Syntax is { } syntax)
+                VisitRejected(syntax, node.Conditionals);
+            return;
+        }
+
         if (!_state.IsReachable)
             return;
 
-        switch (node.Kind)
+        if (node.Kind == BoundErrorKind.MissingElse)
         {
-            case BoundErrorKind.Rejected when node.Syntax is { } syntax:
-                VisitRejected(syntax, node.Conditionals);
-                return;
-            case BoundErrorKind.Rejected:
-                return;
-            case BoundErrorKind.MissingElse:
-                _state.Assigned.UnionWith(_tracked);
-                return;
+            _state.Assigned.UnionWith(_tracked);
+            return;
         }
 
         if (node.Kind == BoundErrorKind.AbandonedStatement)
