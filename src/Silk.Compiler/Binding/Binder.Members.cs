@@ -29,27 +29,28 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax);
                 return new BoundErrorExpression(syntax);
             case var member:
-                return BindMemberRead(syntax, member, context);
+                return BindMemberRead(syntax, syntax.MemberName.Span, member, context);
         }
     }
 
     /// <summary>
-    /// Reads the member that <paramref name="syntax"/> was found to mean, or reports why it has no value.
+    /// Reads the member that <paramref name="syntax"/>, which names it at <paramref name="name"/>, was
+    /// found to mean, or reports why it has no value.
     /// </summary>
-    private BoundExpression BindMemberRead(MemberAccessExpression syntax, Meaning meaning, BindingContext context)
+    private BoundExpression BindMemberRead(Expression syntax, TextSpan name, Meaning meaning, BindingContext context)
     {
         switch (meaning)
         {
             case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } receiver }:
                 return BindPropertyRead(syntax, property, receiver, context);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
-                if (!CheckCanRead(syntax.MemberName.Span, member))
+                if (!CheckCanRead(name, member))
                     return new BoundErrorExpression(syntax);
 
-                ReportUsageNotices(member, syntax.MemberName.Span, isRead: true, isAssigned: false);
+                ReportUsageNotices(member, name, isRead: true, isAssigned: false);
                 return ReadMember(syntax, member, receiver);
             case MethodMeaning { Method: var method }:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, syntax.MemberName.Span, method.DisplayName, "method");
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, name, method.DisplayName, "method");
                 return new BoundErrorExpression(syntax);
             default:
                 throw new UnreachableException($"Unexpected meaning '{meaning}' of a member.");
@@ -117,8 +118,9 @@ internal sealed partial class Binder
         var position = (value.Syntax is CallExpression call ? call.Callee : value.Syntax) switch
         {
             MemberAccessExpression member => member.MemberName.Span,
+            IdentifierExpression inherited => inherited.Identifier.Span,
             IndexExpression subscript => subscript.OpenBracket.Span,
-            _ => throw new UnreachableException("A .NET member is named after a dot, or has no name between brackets."),
+            _ => throw new UnreachableException("A .NET member is used by its name, or has no name between brackets."),
         };
         _diagnostics.Report(DiagnosticDescriptors.Binder.MemberMayBeNull, position, type, name);
         return new BoundErrorExpression(value.Syntax);
@@ -152,16 +154,21 @@ internal sealed partial class Binder
     private Meaning? ResolveMemberOfType(MemberAccessExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(syntax) || type.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
+        var name = syntax.MemberName.Span;
+        if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, context.Scope))
             return null;
 
-        if (HasMethod(type, syntax.Name, context.Scope))
+        var owner = FindOwner(type, syntax.Name, context.Scope);
+        if (owner.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
+            return null;
+
+        if (HasMethod(owner, syntax.Name, context.Scope))
         {
             var method = MethodsOf(type, syntax.Name, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
                 return new MethodMeaning(method);
         }
-        else if (FindValueMember(type, syntax, isStatic, context) is not { } member)
+        else if (FindValueMember(type, owner, syntax.Name, name, isStatic, context) is not { } member)
         {
             return null;
         }
@@ -170,24 +177,25 @@ internal sealed partial class Binder
             if (syntax.TypeArguments is null)
                 return new ValueMemberMeaning(member, receiver);
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, syntax.MemberName.Span, syntax.Name, member.KindName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, name, syntax.Name, member.KindName);
             return null;
         }
 
-        ReportWrongKind(syntax, type, isStatic, context);
+        ReportWrongKind(syntax.Name, name, type, isStatic, context);
         return null;
     }
 
     /// <summary>
-    /// Reports that a member is static but used through a value, or the other way around (rule 5.5.11).
-    /// Nothing is reported for a value that may inherit one of its own from a type that is listed.
+    /// Reports that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
+    /// a value, or the other way around (rule 5.5.11). Nothing is reported for a value that may inherit one
+    /// of its own that is not known.
     /// </summary>
-    private void ReportWrongKind(MemberAccessExpression syntax, NamedType type, bool isStatic, BindingContext context)
+    private void ReportWrongKind(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, syntax.MemberName.Span, type.Name, syntax.Name);
-        else if (type.Type is not DeclaredTypeSymbol declared || !ListsTypes(declared))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, syntax.MemberName.Span, NameBeforeDot(type, context), syntax.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
+        else if (type.Type is not DeclaredTypeSymbol declared || !MayInheritUnknownMember(declared, name, isStatic: false))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, span, NameBeforeDot(type, context), name);
     }
 
     /// <summary>
@@ -196,7 +204,7 @@ internal sealed partial class Binder
     /// </summary>
     private string NameBeforeDot(NamedType type, BindingContext context)
     {
-        var isFoundByItsName = context.Scope.LookupValue(type.Name) is not (VariableSymbol or ParameterSymbol or PropertySymbol)
+        var isFoundByItsName = LookUpName(type.Name, context) is not (VariableSymbol or ParameterSymbol or ValueMemberSymbol)
             && LookUpType(type.Name, context.Scope) is { Types: [var only] }
             && only.Type == type.Type;
         return isFoundByItsName ? type.Name : type.FullName;
@@ -277,7 +285,7 @@ internal sealed partial class Binder
 
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = type.Type is ClassSymbol @class && ListsTypes(@class);
+        var mayMissInherited = type.Type is ClassSymbol @class && MayInheritUnknownMember(@class, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (IsDelegation(syntax)
@@ -286,13 +294,13 @@ internal sealed partial class Binder
             && !isFailedMember
             && !mayMissInherited
             && !HasVisibleMember(type, callee.Name, context.Scope)
-            && FindHiddenMember(declared, callee.Name, context.Scope) is null)
+            && FindHiddenVisibility(type, callee.Name, context.Scope) is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
         }
 
-        if (isFailedMember)
+        if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, context.Scope))
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name, context.Scope);
@@ -306,8 +314,8 @@ internal sealed partial class Binder
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
-            ReportWrongKind(callee, type, isStatic, context);
-        else if (FindValueMember(type, callee, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
+            ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
+        else if (FindValueMember(type, FindOwner(type, callee.Name, context.Scope), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
@@ -376,7 +384,7 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> ConstructorsOf(NamedType type)
     {
         if (type.Type is DeclaredTypeSymbol declaredType)
-            return KnownConstructorsOf(declaredType);
+            return declaredType is ClassSymbol { IsAbstract: true } ? [] : KnownConstructorsOf(declaredType);
 
         if (type.Definition is not { Obstacle: null, Kind: MetadataTypeKind.Class or MetadataTypeKind.Struct } definition)
             return [];
@@ -406,8 +414,9 @@ internal sealed partial class Binder
     private static string? FindReasonNotToCreate(NamedType type, int argumentCount)
     {
         const string NoConstructor = "it has no public constructor";
+        const string Abstract = "it is an abstract class";
         if (type.Type is DeclaredTypeSymbol)
-            return null;
+            return type.Type is ClassSymbol { IsAbstract: true } ? Abstract : null;
 
         if (type.Definition is not { } definition)
             return NoConstructor;
@@ -419,7 +428,7 @@ internal sealed partial class Binder
             case MetadataTypeKind.StaticClass:
                 return "it is a static class";
             case MetadataTypeKind.AbstractClass:
-                return "it is an abstract class";
+                return Abstract;
             case MetadataTypeKind.Enum:
                 return "it is an enum";
         }
@@ -470,25 +479,30 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the property, field or constant of <paramref name="type"/>, which has no visible
-    /// method of the name, that <paramref name="syntax"/> names, or reports why the program cannot
-    /// use what has the name. It is used through the type itself if <paramref name="isStatic"/>.
+    /// Finds the property, field or constant <paramref name="memberName"/> of <paramref name="type"/>, which
+    /// has no visible method of the name, or reports why the program cannot use what has the name.
     /// </summary>
-    private ValueMemberSymbol? FindValueMember(NamedType type, MemberAccessExpression syntax, bool isStatic, BindingContext context)
+    /// <param name="type">The type of the value, or the type itself, that the member is used through.</param>
+    /// <param name="owner">Which of it and the classes that it extends has the name, a result of <see cref="FindOwner"/>.</param>
+    /// <param name="memberName">The name.</param>
+    /// <param name="name">Where the program names it.</param>
+    /// <param name="isStatic">Whether it is used through the type itself.</param>
+    /// <param name="context">The context of the use.</param>
+    private ValueMemberSymbol? FindValueMember(
+        NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
-        var name = syntax.MemberName.Span;
-        if (type.Type is DeclaredTypeSymbol declared)
+        if (type.Type is DeclaredTypeSymbol declared && owner.Type is DeclaredTypeSymbol declaringType)
         {
-            if (FindNestedType(type, syntax.Name, context.Scope) is not { } nested)
-                return FindProperty(declared, syntax.Name, name, isStatic, context.Scope);
+            if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
+                return FindProperty(declared, declaringType, memberName, name, isStatic, context.Scope);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)
-                ReportWrongKind(syntax, type, isStatic: false, context);
+                ReportWrongKind(memberName, name, type, isStatic: false, context);
             return null;
         }
 
-        if (FindMember(type, syntax.Name) is (var declaring, { } found))
+        if (FindMember(owner, memberName) is (var declaring, { } found))
         {
             switch (found)
             {
@@ -503,22 +517,13 @@ internal sealed partial class Binder
                     return null;
                 // A nested type is used through its type, like a static member.
                 case { Kind: MetadataMemberKind.NestedType }:
-                    ReportWrongKind(syntax, type, isStatic: false, context);
+                    ReportWrongKind(memberName, name, type, isStatic: false, context);
                     return null;
             }
 
-            var member = declaring.FindValueMember(found.Name)
-                ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{found.Name}'.");
+            var member = FindUsableMember(declaring, found.Name);
             if (member.Obstacle is not { } obstacle)
                 return member;
-
-            // An override that a program cannot use leaves the property it overrides, whose
-            // accessors run the override.
-            for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
-            {
-                if (overridden.Obstacle is null)
-                    return overridden;
-            }
 
             ReportObstacle(name, declaring, member.Name, obstacle);
             return null;
@@ -526,10 +531,31 @@ internal sealed partial class Binder
 
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
-            ReportObstacle(name, definition, syntax.Name, missing);
+            ReportObstacle(name, definition, memberName, missing);
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, syntax.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, memberName);
         return null;
+    }
+
+    /// <summary>
+    /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
+    /// declares. An override that no program can use leaves the property it overrides, whose accessors
+    /// run the override.
+    /// </summary>
+    private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name)
+    {
+        var member = declaring.FindValueMember(name)
+            ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
+        if (member.Obstacle is null)
+            return member;
+
+        for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
+        {
+            if (overridden.Obstacle is null)
+                return overridden;
+        }
+
+        return member;
     }
 
     /// <summary>

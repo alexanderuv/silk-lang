@@ -15,8 +15,8 @@ internal sealed partial class Binder
 {
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use a declaration of the program. The
-    /// program is one file, so it can use every top-level declaration (rule 4.5.2). No class has
-    /// subclasses yet, so <c>protected</c> is like <c>private</c> (rule 4.5.6).
+    /// program is one file, so it can use every top-level declaration (rule 4.5.2). A
+    /// <c>protected</c> member cannot be used in subclasses yet, so it is like a <c>private</c> one (rule 4.5.6).
     /// </summary>
     /// <param name="visibility">The visibility of the declaration.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
@@ -46,30 +46,38 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
-    /// in <paramref name="scope"/> can use, is that of a member that is not visible there (rule 4.5.7).
+    /// in <paramref name="scope"/> can use, is that of a member, its own or an inherited one, that is not
+    /// visible there (rule 4.5.7).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
     {
-        if (FindHiddenMember(type, name, scope) is not { } visibility)
+        var named = NamedTypeOf(type);
+        if (ReportProtectedMember(named, name, span, scope))
+            return true;
+
+        if (HierarchyOf(named).Select(declaring => FindHiddenVisibility(declaring, name, scope)).FirstOrDefault(static hidden => hidden is not null) is not { } visibility)
             return false;
 
-        ReportInaccessible(span, name, visibility);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         return true;
     }
 
     /// <summary>
-    /// Gets the visibility of the property, method or nested type <paramref name="name"/> that
-    /// <paramref name="type"/> has and that the code in <paramref name="scope"/> cannot use, or
-    /// <see langword="null"/> if there is none.
+    /// Gets the visibility, as Silk writes it, of the property, method or nested type <paramref name="name"/>
+    /// that <paramref name="type"/> itself has and that the code in <paramref name="scope"/> cannot use, or
+    /// <see langword="null"/> if there is none. A .NET type also has those that it inherits.
     /// </summary>
-    private Visibility? FindHiddenMember(DeclaredTypeSymbol type, string name, Scope scope)
+    private string? FindHiddenVisibility(NamedType type, string name, Scope scope)
     {
-        if (_bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, scope))
-            return nested.Visibility;
-        if (type.FindProperty(name) is { } property && !IsVisible(property.Visibility, type, scope))
-            return property.Visibility;
-        return type.FindMethods(name).FirstOrDefault(method => !IsVisible(method, scope))?.Visibility;
+        if (type.Type is not DeclaredTypeSymbol declared)
+            return FindMember(type, name) is (_, { IsPublic: false } member) ? member.Visibility : null;
+
+        if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, scope))
+            return nested.Visibility.Keyword;
+        if (declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, scope))
+            return property.Visibility.Keyword;
+        return declared.FindMethods(name).FirstOrDefault(method => !IsVisible(method, scope))?.Visibility.Keyword;
     }
 
     private void ReportInaccessible(TextSpan span, string name, Visibility visibility)
@@ -115,16 +123,27 @@ internal sealed partial class Binder
 
         var visibility = Visibility.Of(modifiers, declaringType);
 
-        // A nested type is visible only where the types around it are too, so the error names the one that is not.
-        for (var limit = type; limit is not null; limit = limit.DeclaringType)
-        {
-            if (IsLimitedBy(limit, visibility, declaringType))
-                continue;
+        if (FindLessVisible(type, visibility, declaringType) is { } limit)
+            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, limit.Name, limit.Visibility.Keyword);
+    }
 
-            diagnostics.Report(
-                DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, limit.Name, limit.Visibility.Keyword);
-            return;
+    /// <summary>
+    /// Finds <paramref name="shown"/>, or the type around it, that is not visible everywhere a declaration
+    /// that shows it can be used. A nested type is visible only where the types around it are too.
+    /// </summary>
+    /// <param name="shown">The type that is shown.</param>
+    /// <param name="visibility">The visibility of the declaration.</param>
+    /// <param name="declaringType">The type that the declaration is a member of, or <see langword="null"/> at the top level.</param>
+    /// <returns>The innermost type that is not, or <see langword="null"/> if they all are.</returns>
+    private static DeclaredTypeSymbol? FindLessVisible(DeclaredTypeSymbol shown, Visibility visibility, DeclaredTypeSymbol? declaringType)
+    {
+        for (var limit = shown; limit is not null; limit = limit.DeclaringType)
+        {
+            if (!IsLimitedBy(limit, visibility, declaringType))
+                return limit;
         }
+
+        return null;
     }
 
     /// <summary>

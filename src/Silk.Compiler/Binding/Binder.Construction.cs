@@ -13,7 +13,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The code that creates the objects of a class or struct (rules 4.6 to 4.6.4): its constructors, and
 /// the property initializers and initializer blocks that run in them. Flow analysis checks that it
-/// assigns every property before it uses the object.
+/// assigns every property before it uses the object. The call of the base constructor in the header of a
+/// class is in <c>Binder.Inheritance.cs</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -53,6 +54,7 @@ internal sealed partial class Binder
     {
         BoundConstructor[] constructors = [.. type.Constructors.Select(BindConstructor)];
         ReportDelegationCycles(type, constructors);
+        var baseCall = type is ClassSymbol @class ? BindBaseConstructorCall(@class) : null;
         var initializers = BindInitializers(type);
 
         // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
@@ -65,7 +67,7 @@ internal sealed partial class Binder
                 && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
-        return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
+        return new BoundDeclaredType(type, constructors, baseCall, initializers, propertiesToAssign);
     }
 
     /// <summary>

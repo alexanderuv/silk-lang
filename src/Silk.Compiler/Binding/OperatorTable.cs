@@ -178,7 +178,7 @@ internal static class OperatorTable
             || (IsInterface(right) && IsExtensible(left));
 
         static bool IsInterface(TypeSymbol type) => type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
-        static bool IsExtensible(TypeSymbol type) => type is MetadataTypeSymbol { IsSealed: false };
+        static bool IsExtensible(TypeSymbol type) => type is MetadataTypeSymbol { IsSealed: false } or ClassSymbol { CanBeExtended: true };
     }
 
     /// <summary>

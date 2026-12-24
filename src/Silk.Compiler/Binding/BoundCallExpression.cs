@@ -16,7 +16,7 @@ namespace Silk.Compiler.Binding;
 /// is stored as <see langword="null"/>.
 /// </param>
 /// <param name="receiver">
-/// The value an instance method is called on, or the <c>self</c> of <c>self.init(...)</c>. It is
+/// The value an instance method is called on, or the <c>self</c> that a constructor initializes. It is
 /// <see langword="null"/> for any other function.
 /// </param>
 /// <remarks>
@@ -51,10 +51,15 @@ internal sealed class BoundCallExpression(
     public BoundExpression? Receiver { get; } = receiver;
 
     /// <summary>
-    /// Gets whether this is <c>self.init(...)</c> (rule 4.6): a call of a constructor that initializes
-    /// the object that is being created, instead of creating one.
+    /// Gets whether this is a call of a constructor that initializes the object that is being created,
+    /// instead of creating one: <c>self.init(...)</c> (rule 4.6) or the call of a base constructor (rule 4.7.2).
     /// </summary>
-    public bool IsDelegation => Function is ConstructorSymbol && Receiver is not null;
+    public bool InitializesReceiver => Receiver is not null && Function is ConstructorSymbol or MetadataMethod { IsConstructor: true };
+
+    /// <summary>
+    /// Gets whether this is <c>self.init(...)</c>, which leaves every property of the type assigned.
+    /// </summary>
+    public bool IsDelegation => InitializesReceiver && (Function as ConstructorSymbol)?.DeclaringType == Receiver?.Type;
 
     /// <summary>
     /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
@@ -113,7 +118,7 @@ internal sealed class BoundCallExpression(
     public bool UsesDefaults => Arguments.Count < Function.Parameters.Count;
 
     /// <inheritdoc/>
-    public override TypeSymbol Type => IsDelegation ? TypeSymbol.Unit : Function.ReturnType;
+    public override TypeSymbol Type => InitializesReceiver ? TypeSymbol.Unit : Function.ReturnType;
 
     /// <summary>
     /// Gets whether the method may change the value it is called on: it belongs to a struct, and

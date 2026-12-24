@@ -63,12 +63,11 @@ public sealed class BinderClassTests
         => AssertErrors($"class C {{\nfunc F() {{\n{statement} }} }}\nfunc Main() {{ }}", error);
 
     [Theory]
-    [InlineData("open", "class C(let P: Int)", "The modifier 'open'")]
-    [InlineData("abstract", "class C(let P: Int)", "The modifier 'abstract'")]
-    [InlineData("sealed", "class C(let P: Int)", "The modifier 'sealed'")]
-    public void ModifierOfAClassThatIsNotYetSupported_IsReportedOnce(string modifier, string declaration, string description)
+    [InlineData("")]
+    [InlineData("class D(n: Int) : C(n)")]
+    public void SealedClass_IsNotYetSupported_AndIsReportedOnce(string subclass)
         => AssertErrors(
-            $"{modifier} {declaration}\nfunc Main() {{ C(1).P }}", $"SILK2015 1:1: {description} is not yet supported by the compiler");
+            $"sealed class C(let P: Int)\n{subclass}\nfunc Main() {{ C(1).P }}", "SILK2015 1:1: The modifier 'sealed' is not yet supported by the compiler");
 
     [Theory]
     [InlineData("open")]
@@ -255,8 +254,8 @@ public sealed class BinderClassTests
                 let n: Int = C(1)
             }
             """,
-            "SILK2015 2:19: A base type of a class is not yet supported by the compiler",
-            "SILK2015 2:27: A base type of a class is not yet supported by the compiler",
+            "SILK2177 2:19: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2014 2:27: The type 'I' could not be found",
             "SILK2015 2:32: Delegation with 'by' is not yet supported by the compiler",
             "SILK2009 11:18: Cannot convert type 'C' to 'Int'");
 
@@ -281,13 +280,13 @@ public sealed class BinderClassTests
             func Help(s: String) { }
             func Main() { {{expression}} }
             """,
-            "SILK2015 2:11: A base type of a class is not yet supported by the compiler");
+            "SILK2177 2:11: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Fact]
     public void DefaultOfAConstructorParameter_MayUseAnInheritedStaticMember()
         => AssertErrors(
             "class C(let B: Bool = Foo(1), let D: Int = Bar, let E: Int = Help(1)) : Base()\nclass Base\nfunc Help(s: String): Int = 1\nfunc Main() { }",
-            "SILK2015 1:73: A base type of a class is not yet supported by the compiler");
+            "SILK2177 1:73: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Theory]
     [InlineData("C.X", "SILK2067 3:17: 'C.X' is not static; use it through a value of type 'C'")]
@@ -298,7 +297,7 @@ public sealed class BinderClassTests
     public void ErrorThatABaseTypeCannotCause_IsReported(string statement, string error)
         => AssertErrors(
             $"class C(var X: Int = 1) : Base()\nclass Base\nfunc Main() {{ {statement} }}",
-            "SILK2015 1:27: A base type of a class is not yet supported by the compiler",
+            "SILK2177 1:27: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
             error);
 
     [Fact]

@@ -1,0 +1,169 @@
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// The base class in the header of a class (rules 4.7 to 4.7.2), and what a class inherits from it.
+/// </summary>
+public sealed class BinderInheritanceTests
+{
+    [Theory]
+    [InlineData("open")]
+    [InlineData("abstract")]
+    public void OpenOrAbstractClass_CanBeExtended(string modifier)
+        => AssertNoDiagnostics($"{modifier} class A(let N: Int)\nclass B : A(1)\nfunc Main() {{ let a: A = B(); a.N + B().N }}");
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("final ")]
+    [InlineData("public ")]
+    public void OtherClass_CannotBeExtended(string modifiers)
+        => AssertErrors(
+            $"{modifiers}class A\nclass B : A()\nfunc Main() {{ B().Missing; let a: A = B() }}",
+            "SILK2177 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
+
+    [Theory]
+    [InlineData("open final", "1:6: 'open' and 'final' cannot be combined")]
+    [InlineData("open abstract", "1:6: 'open' and 'abstract' cannot be combined")]
+    [InlineData("final abstract", "1:7: 'final' and 'abstract' cannot be combined")]
+    public void OpenFinalAndAbstract_CannotBeCombined(string modifiers, string error)
+        => AssertErrors($"{modifiers} class A\nfunc Main() {{ }}", $"SILK2162 {error}");
+
+    /// <summary>
+    /// A cycle is reported once in each type that is part of it, and a class that only leads to one is not (rule 4.7.1).
+    /// </summary>
+    [Theory]
+    [InlineData("open class A : A()", "1:16 A")]
+    [InlineData("open class A : B()\nopen class B : A()", "1:16 A", "2:16 B")]
+    [InlineData("open class A : B()\nopen class B : C()\nopen class C : A()", "1:16 A", "2:16 B", "3:16 C")]
+    [InlineData("class X : A()\nopen class A : B()\nopen class B : A()", "2:16 A", "3:16 B")]
+    [InlineData("class A : A.In() { open class In }", "1:11 A")]
+    [InlineData("open class A : B.In()\nclass B : A() { open class In }", "1:16 A", "2:11 B")]
+    public void CycleOfBaseClasses_IsReportedAtEachTypeInIt(string types, params string[] errors)
+        => AssertErrors(
+            $"{types}\nfunc Main() {{ A().Missing }}",
+            [.. errors.Select(static error => error.Split(' ')).Select(static error => $"SILK2180 {error[0]}: The base types of '{error[1]}' lead back to '{error[1]}'")]);
+
+    [Fact]
+    public void NestedClass_CanExtendTheOneAroundIt()
+        => AssertNoDiagnostics(
+            "open class A(let N: Int) { class In : A(1) { func F(): Int = N }\nopen class In2\nclass In3 : In2() }\nfunc Main() { A.In().F(); let a: A = A.In() }");
+
+    /// <summary>
+    /// The header is outside the body of the class, so a type that it inherits is not in scope there (rule 4.6.6).
+    /// </summary>
+    [Fact]
+    public void TypeInTheHeader_IsNotLookedUpInTheClass()
+        => AssertErrors(
+            "open class A { open class In }\nclass B(let P: In) : A() { let Q: In = In() }\nfunc Main() { }",
+            "SILK2014 2:16: The type 'In' could not be found");
+
+    [Fact]
+    public void InheritedNestedType_ComesBeforeThoseOfTheClassesAroundIt()
+        => AssertErrors(
+            """
+            open class Base { class T(let Inherited: Int) }
+            class Outer {
+                class T(let Around: Int)
+                class Inner : Base() { func F() { T(1).Inherited; T(1).Around } }
+                class Other { func F() { T(1).Inherited; T(1).Around } }
+            }
+            class T(let Top: Int)
+            func Main() { }
+            """,
+            "SILK2065 4:60: The type 'T' has no member named 'Around'",
+            "SILK2065 5:35: The type 'T' has no member named 'Inherited'");
+
+    /// <summary>
+    /// An import can name what a class inherits, although the header of the class needs the imports.
+    /// </summary>
+    [Fact]
+    public void ImportOfAnInheritedMember_IsCheckedLikeAnOwnOne()
+        => AssertErrors(
+            """
+            namespace N
+            import N.D.Missing
+            import N.D.Method
+            import N.D.Hidden
+            import N.D.Node as Renamed
+            import System.IO.StringWriter as Writer
+            class D : B()
+            open class B : Writer() {
+                func Method() { }
+                private class Hidden
+                open class Node
+            }
+            class E : Renamed()
+            func Main() { let n: B.Node = E() }
+            """,
+            "SILK2079 2:12: Cannot import 'N.D.Missing': 'N.D.Missing' does not exist",
+            "SILK2080 3:12: Cannot import 'N.D.Method': it is a member of the type 'D', and only types and namespaces can be imported",
+            "SILK2066 4:12: 'Hidden' is private and cannot be used here");
+
+    /// <summary>
+    /// What a class with a reported base type inherits is not known, so nothing that may come from it is reported,
+    /// also in the classes that extend it.
+    /// </summary>
+    [Fact]
+    public void ClassThatExtendsOneWithAnUnknownBaseType_ReportsNothingThatMayBeInherited()
+        => AssertErrors(
+            """
+            open class A : Missing() { func Own(n: Int) { } }
+            class B : A() { func F(n: Node) { Nope(); Own(""); self.Own(1, 2); self.Q; Unknown = 1 } }
+            func Main() { B()[1]; B() + 1; let i: IDisposable = B(); let a: A = B(); let s: String = B() }
+            """,
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            "SILK2009 3:90: Cannot convert type 'B' to 'String'");
+
+    /// <summary>
+    /// The base class is known, so what fits nothing in the class and its base classes is an error.
+    /// </summary>
+    [Theory]
+    [InlineData("C().Own(Print(1))", "SILK2016 5:23: An expression of type 'Unit' does not produce a value")]
+    [InlineData("C().Own(n: 1, n: 2)", "SILK2048 5:29: Parameter 'n' of 'C.Own' is given more than one argument")]
+    [InlineData("C().Two(\"a\", \"b\")", "SILK2056 5:19: The call to 'C.Two' is ambiguous between 2 overloads\n3:6: Candidate: C.Two(a: Any, b: String)\n3:38: Candidate: C.Two(a: String, b: Any)")]
+    [InlineData("C().Own(\"\")", "SILK2007 5:23: Argument for parameter 'n' of 'C.Own': cannot convert type 'String' to 'Int'")]
+    [InlineData("C().Based(\"\")", "SILK2007 5:25: Argument for parameter 'n' of 'Base.Based': cannot convert type 'String' to 'Int'")]
+    [InlineData("C().Missing", "SILK2065 5:19: The type 'C' has no member named 'Missing'")]
+    [InlineData("C().Missing()", "SILK2065 5:19: The type 'C' has no member named 'Missing'")]
+    [InlineData("C.Own(1)", "SILK2067 5:17: 'C.Own' is not static; use it through a value of type 'C'")]
+    [InlineData("C.Based(1)", "SILK2067 5:17: 'C.Based' is not static; use it through a value of type 'C'")]
+    [InlineData("C() + C()", "SILK2020 5:19: Operator '+' cannot be applied to operands of type 'C' and 'C'")]
+    [InlineData("C()[0]", "SILK2090 5:18: A value of type 'C' cannot be indexed")]
+    [InlineData("C() === Other()", "SILK2020 5:19: Operator '===' cannot be applied to operands of type 'C' and 'Other'")]
+    [InlineData("let o: Other = C()", "SILK2009 5:30: Cannot convert type 'C' to 'Other'")]
+    [InlineData("let i: IDisposable = C()", "SILK2009 5:36: Cannot convert type 'C' to 'IDisposable'")]
+    public void WhatFitsNothing_InAClassWithABaseClass_IsReported(string statement, string error)
+        => AssertErrors(
+            $$"""
+            open class Base { func Based(n: Int) { } }
+            class C : Base() { func Own(n: Int) { }
+            func Two(a: Any, b: String) { } func Two(a: String, b: Any) { } }
+            class Other
+            func Main() { {{statement}} }
+            """,
+            error);
+
+    [Fact]
+    public void AssignmentBeforeTheBaseConstructor_IsNotOneOfAnInheritedLet()
+        => AssertErrors(
+            "open class A(let N: Int)\nclass B() : A(1) { init { N = 2 }\ninit(n: Int) { self.init(); self.N = n } }\nfunc Main() { }",
+            "SILK2022 2:27: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes",
+            "SILK2022 3:34: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes");
+
+    /// <summary>
+    /// The arguments of the base constructor see the parameters of the class, the top level and nothing of the object.
+    /// </summary>
+    [Fact]
+    public void ArgumentsOfTheBaseConstructor_UseTheParametersAndTheTopLevel()
+        => AssertNoDiagnostics(
+            "open class A(let N: Int, let M: Int = 1)\nlet Top = 4\nfunc F(n: Int): Int = n\nclass B(n: Int, let P: Int) : A(F(n) + P, Top)\nclass C(N: Int) : A(N)\nfunc Main() { }");
+
+    /// <summary>
+    /// Every type that a class can use is known before any class is checked, so the order of the declarations is free.
+    /// </summary>
+    [Fact]
+    public void InferredTypesAcrossClasses_AreFound()
+        => AssertNoDiagnostics(
+            "class C : B() { func F() = G() + Value }\nopen class B : A() { func G() = Value }\nopen class A { let Value = Top }\nlet Top = 3\nfunc Main() { let n: Int = C().F() }");
+}

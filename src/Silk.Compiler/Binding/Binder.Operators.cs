@@ -35,7 +35,7 @@ internal sealed partial class Binder
         {
             ReportUnsupported(operatorSpan, DotNetOperator);
         }
-        else if (type is MetadataTypeSymbol { LookupLevels.Missing: { Assembly: not null } missing })
+        else if (DotNetPartOf(type) is { LookupLevels.Missing: { Assembly: not null } missing })
         {
             ReportMissingType(operatorSpan, missing);
         }
@@ -70,9 +70,9 @@ internal sealed partial class Binder
         }
 
         // The operator may be one of a base type, or the order that of an interface.
-        var missing = (left.Type as MetadataTypeSymbol)?.LookupLevels.Missing
-            ?? (right.Type as MetadataTypeSymbol)?.LookupLevels.Missing
-            ?? (isOrdering ? (left.Type as MetadataTypeSymbol)?.Supertypes.Missing : null);
+        var missing = DotNetPartOf(left.Type)?.LookupLevels.Missing
+            ?? DotNetPartOf(right.Type)?.LookupLevels.Missing
+            ?? (isOrdering ? DotNetPartOf(left.Type)?.Supertypes.Missing : null);
         if (missing is not { Assembly: not null })
             return false;
 
@@ -97,7 +97,7 @@ internal sealed partial class Binder
     /// those of the primitive types, which are in the operator table.
     /// </summary>
     private static IEnumerable<MetadataMethod> OperatorMethods(TypeSymbol type)
-        => type is MetadataTypeSymbol definition
+        => DotNetPartOf(type) is { } definition
             ? definition.LookupLevels.Types
                 .SelectMany(static level => level)
                 .SelectMany(static declaring => declaring.Methods)
@@ -111,7 +111,7 @@ internal sealed partial class Binder
     /// for a type that <paramref name="right"/> converts to, which orders the two (rule 9.7).
     /// </summary>
     private bool IsComparable(TypeSymbol left, BoundExpression right)
-        => left is MetadataTypeSymbol definition
+        => DotNetPartOf(left) is { } definition
             && definition.Supertypes.Types.Any(declaring => declaring.ComparedTypes.Any(compared => Accepts(declaring, compared, right)));
 
     /// <summary>

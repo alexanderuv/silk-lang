@@ -107,8 +107,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the lookup levels of the functions <paramref name="name"/> refers to, innermost
-    /// first: the methods of the type that the code is in, those of <c>Any</c> that it has, the
-    /// program's top-level functions, and then the built-ins, without the levels that have none.
+    /// first: the methods of the type that the code is in, those that it inherits from each class that it
+    /// extends and from <c>Any</c>, the program's top-level functions, and then the built-ins, without the
+    /// levels that have none.
     /// </summary>
     /// <remarks>
     /// A local variable, parameter or property of the name is not a candidate, since no value can be
@@ -117,15 +118,24 @@ internal sealed partial class Binder
     /// </remarks>
     private List<FunctionLevel> LookupFunctionLevels(string name, BindingContext context)
     {
-        var members = context.EnclosingType is { } type ? FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny) : null;
-        FunctionLevel[] levels =
-        [
-            new(LookupLevel.Member, members?[false] ?? []),
-            new(LookupLevel.MemberOfAny, members?[true] ?? []),
-            new(LookupLevel.Program, FunctionsOf(_topLevelScope)),
-            new(LookupLevel.BuiltIn, FunctionsOf(_globalScope)),
-        ];
-        return [.. levels.Where(static level => level.Functions.Any())];
+        List<FunctionLevel> levels = [];
+        if (context.EnclosingType is { } type)
+        {
+            var own = FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny);
+            levels.Add(new(new(LookupLevel.Member), own[false]));
+
+            // The first level is that of the type itself, and the last that of `Any`, whose methods are those
+            // that the scope has, unless a .NET class has them already.
+            var inherited = MethodsOf(NamedTypeOf(type), name, context.Scope);
+            for (var i = 1; i < inherited.Count - 1; i++)
+                levels.Add(new(new(LookupLevel.Inherited, i), inherited[i]));
+            if (type is not ClassSymbol { DotNetBaseClass: not null })
+                levels.Add(new(new(LookupLevel.Inherited, inherited.Count), own[true]));
+        }
+
+        levels.Add(new(new(LookupLevel.Program), FunctionsOf(_topLevelScope)));
+        levels.Add(new(new(LookupLevel.BuiltIn), FunctionsOf(_globalScope)));
+        return levels.FindAll(static level => level.Functions.Any());
 
         IEnumerable<FunctionSymbol> FunctionsOf(Scope scope) => scope.LookupLocalValueCandidates(name).OfType<FunctionSymbol>();
     }
@@ -428,15 +438,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether which overload <paramref name="list"/> is for depends on the types that a
-    /// class or struct lists, which have been reported and are not known: up to the level of the one
+    /// Gets whether which overload <paramref name="list"/> is for depends on the supertypes of a
+    /// class or struct that have been reported and are not known: up to the level of the one
     /// that was chosen, a candidate takes the value as one of them, and the chosen one does not take
     /// its own type. When only one candidate fits by arity and names, there is no choice.
     /// </summary>
-    private bool DependsOnListedTypes(
+    private bool DependsOnUnknownTypes(
         ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
     {
-        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && ListsTypes(type)))
+        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && type.HasUnknownSupertypes))
             return false;
 
         var names = ArgumentNames(list.Arguments);
@@ -738,7 +748,7 @@ internal sealed partial class Binder
     /// <summary>
     /// The functions a name refers to at one lookup level.
     /// </summary>
-    private readonly record struct FunctionLevel(LookupLevel Level, IEnumerable<FunctionSymbol> Functions);
+    private readonly record struct FunctionLevel(LookupPosition Level, IEnumerable<FunctionSymbol> Functions);
 
     /// <summary>
     /// The functions, methods or constructors a call may refer to, or the indexers a subscript may.
@@ -755,8 +765,8 @@ internal sealed partial class Binder
         public TypeLookup? UnresolvedType { get; init; }
 
         /// <summary>
-        /// Gets whether the name may also be that of a method that a class inherits from a type that it
-        /// lists, which is not known. That no candidate fits is then not reported. A struct inherits
+        /// Gets whether the name may also be that of a method that a class inherits and that is not known,
+        /// because it or the type that has it has been reported. That no candidate fits is then not reported. A struct inherits
         /// only the default members of interfaces, so its calls are still checked.
         /// </summary>
         public bool MayMissInherited { get; init; }

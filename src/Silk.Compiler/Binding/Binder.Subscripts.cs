@@ -69,7 +69,12 @@ internal sealed partial class Binder
                 : null;
         }
 
-        var type = NamedTypeOf(receiver.Type);
+        // A subscript of the program may be meant, and has been reported.
+        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || HierarchyOf(NamedTypeOf(declared)).Any(DeclaresSubscript)))
+            return null;
+
+        // A class of the program has the indexers of the .NET class that it extends.
+        var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
         var candidates = SplitCandidates(type.FindMembers(static declaring => declaring.Indexers).Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
@@ -83,7 +88,7 @@ internal sealed partial class Binder
             ReportUnusableCandidates(list, candidates.Unusable);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else if (receiver.Type is not DeclaredTypeSymbol declared || !(DeclaresSubscript(declared) || ListsTypes(declared)))
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }

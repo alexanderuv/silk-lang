@@ -188,8 +188,8 @@ internal sealed partial class Binder
     /// Binds the target <paramref name="property"/> of <paramref name="receiver"/>, or reports why it
     /// cannot be assigned: it is a <c>let</c>, it has no setter that is visible, the struct may not
     /// change (rule 4.4), or a default value would change <c>self</c> (rule 4.16.4). The code that
-    /// creates an object assigns the <c>let</c> properties of <c>self</c> through their backing fields,
-    /// and flow analysis checks that it does so only once (rule 4.6.3).
+    /// creates an object assigns the <c>let</c> properties that its class or struct declares through their
+    /// backing fields, and flow analysis checks that it does so only once (rules 4.6.3 and 4.7.3).
     /// </summary>
     /// <param name="name">Where the property is named.</param>
     /// <param name="syntax">The use of the property.</param>
@@ -200,7 +200,7 @@ internal sealed partial class Binder
     private MemberTarget? BindPropertyTarget(
         TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
     {
-        var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction;
+        var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction && property.DeclaringType == context.EnclosingType;
         if (!property.IsMutable && !isInitialized)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
@@ -239,7 +239,11 @@ internal sealed partial class Binder
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
-        switch (LookUpValue(identifier, context))
+        var value = LookUpValue(identifier, context);
+        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(identifier.Name, identifier.Span, context))
+            return null;
+
+        switch (value)
         {
             case VariableSymbol { IsMutable: true } variable:
                 return new VariableTarget(variable);
@@ -262,14 +266,19 @@ internal sealed partial class Binder
                 return TryBindOwner(property, identifier, context, out var self)
                     ? BindPropertyTarget(identifier.Span, identifier, property, self, isRead, context)
                     : null;
+            case MetadataValueMember member:
+                return ResolveInheritedMember(member, identifier, context) is { Receiver: var owner }
+                    && CheckCanAssign(identifier.Identifier.Span, identifier, member, owner, isRead, context)
+                    ? new MemberTarget(member, owner)
+                    : null;
             case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
                 return null;
             case BackingFieldSymbol { Property: var backed } field:
-                var owner = OwnerOfField(backed, identifier, context);
+                var holder = OwnerOfField(backed, identifier, context);
                 return TypeOf(backed, identifier.Span) != TypeSymbol.Error
-                    && (owner is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, owner, context))
-                    ? new MemberTarget(field, owner)
+                    && (holder is null || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, identifier.Span, identifier.Name, identifier, holder, context))
+                    ? new MemberTarget(field, holder)
                     : null;
             case null when ReportNameOfNoMember(identifier.Name, identifier.Span, context):
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
@@ -388,7 +397,12 @@ internal sealed partial class Binder
         return true;
 
         static TextSpan NameIn(BoundCallExpression read)
-            => read.Syntax is MemberAccessExpression member ? member.MemberName.Span : throw new UnreachableException("A .NET property is named after a dot.");
+            => read.Syntax switch
+            {
+                MemberAccessExpression member => member.MemberName.Span,
+                IdentifierExpression inherited => inherited.Identifier.Span,
+                _ => throw new UnreachableException("A .NET property is used by its name."),
+            };
     }
 
     /// <summary>

@@ -6,7 +6,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public method or constructor of a type declared in a referenced assembly. There is one
+/// A public method, or a constructor that is public or that a subclass can call, of a type declared in a
+/// referenced assembly. There is one
 /// instance per method, so methods are told apart by identity, apart from those that
 /// <see cref="WithParametersOf"/> makes, which have the <see cref="Handle"/> of the method.
 /// </summary>
