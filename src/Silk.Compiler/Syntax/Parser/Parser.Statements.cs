@@ -45,8 +45,9 @@ internal sealed partial class Parser
 
                 // Statement terminator: explicit ';', a newline before the next token,
                 // or end of block. What follows a statement on its line without ';' is
-                // skipped as an error.
-                if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine())
+                // skipped as an error, but not a declaration after stray tokens.
+                if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
+                    && !IsAtDeclarationAfterStrays(statements[^1]))
                     SkipAfterStatement(statements, positionBefore);
                 KeepIfBodyIsDue(statements, broken);
             }

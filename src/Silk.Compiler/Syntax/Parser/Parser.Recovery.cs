@@ -770,6 +770,8 @@ internal sealed partial class Parser
     /// (<see cref="MayContinue"/>), or are the broken value of a <c>return</c>
     /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too. A body on the
     /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
+    /// A declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>) is not skipped, except after
+    /// the header of a function or type.
     /// </summary>
     private void SkipAfterStatement(ImmutableArray<Statement>.Builder statements, int start)
     {
@@ -781,12 +783,13 @@ internal sealed partial class Parser
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
         // The body of a function or type is due before the text, so no braces from there on are it.
-        if (isRest && statements[^1] is DeclarationStatement)
+        var isAfterHeader = isRest && statements[^1] is DeclarationStatement;
+        if (isAfterHeader)
             _missingOpenBrace = textStart;
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
         // that is read as a statement, which has no body after the text.
-        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
+        if (isAfterHeader || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);
@@ -821,6 +824,8 @@ internal sealed partial class Parser
     {
         bodies ??= new DueBodies(start);
 
+        // Whether only stray tokens come before the current one: in a statement, all since its start.
+        var isAfterStrays = scope == RecoveryScope.Statement;
         var awaited = new AwaitedClosers();
         var openConstructor = scope == RecoveryScope.Statement ? null : FindOpenConstructor(start);
         if (scope != RecoveryScope.Statement && openConstructor is null)
@@ -829,6 +834,7 @@ internal sealed partial class Parser
         for (var i = start; i < _position; i++)
         {
             var consumed = _tokens[i].Kind;
+            isAfterStrays &= IsStrayToken(consumed);
             if (_takenCloseBraces.Contains(i))
                 continue;
             if (scope == RecoveryScope.Statement || i >= openConstructor || consumed is TokenKind.OpenBrace or TokenKind.CloseBrace
@@ -854,11 +860,12 @@ internal sealed partial class Parser
         // Whether the outermost open bracket is a stray token itself, and whether the first recovery point in it
         // is on its line.
         var (isStrayBracket, isUnclosedOnItsLine) = (false, false);
-        var isAfterStrays = false;
 
         while (!IsAtEnd)
         {
-            isAfterStrays = IsAfterStrayTokens(isAfterStrays);
+            isAfterStrays = scope == RecoveryScope.Statement
+                ? isAfterStrays && (_position == start || IsStrayToken(Peek(-1).Kind))
+                : IsAfterStrayTokens(isAfterStrays);
 
             if (inConstructor && _position > constructorEnd && IsAfterBraces(awaited))
             {
@@ -949,8 +956,24 @@ internal sealed partial class Parser
         return previous != TokenKind.Comma
             && (IsAtStartOfLine()
                 || previous is TokenKind.Semicolon or TokenKind.OpenBrace or TokenKind.CloseBrace
-                || (wasPreviousAfterStrays && !IsIdentifier(previous) && !IsHardKeyword(previous)));
+                || (wasPreviousAfterStrays && IsStrayToken(previous)));
     }
+
+    /// <summary>
+    /// Whether a token of <paramref name="kind"/> is a stray one when only such tokens come before it: it is no
+    /// name, keyword or <c>,</c>.
+    /// </summary>
+    private static bool IsStrayToken(TokenKind kind) => kind != TokenKind.Comma && !IsIdentifier(kind) && !IsHardKeyword(kind);
+
+    /// <summary>
+    /// Whether the current token starts a declaration on the line of <paramref name="previous"/>, the statement
+    /// before it, which has nothing but stray tokens, as in <c>) let x = 1</c>. It is a statement of its own then.
+    /// </summary>
+    private bool IsAtDeclarationAfterStrays(Statement previous)
+        => previous is ExpressionStatement { Expression: ErrorExpression error }
+            && !IsAtStartOfLine()
+            && IsAtDeclarationStart()
+            && error.SkippedTokens.All(static token => IsStrayToken(token.Kind));
 
     /// <summary>
     /// Skips to the end of the brackets that the member or declaration started at token
@@ -1110,16 +1133,19 @@ internal sealed partial class Parser
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
     /// statement and no declaration, not even one without its keyword, so the next statement does
-    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A function or type keeps its
+    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. It also ends at a declaration
+    /// that only stray tokens come before in it, as in <c>) let x = 1</c>. A function or type keeps its
     /// body (<see cref="IsAtBody"/>). A declaration or member ends where the next one starts, which
     /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>object</c>
     /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
     /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>). With <paramref name="isAfterStrays"/>,
-    /// only stray tokens (<see cref="IsAfterStrayTokens"/>), among them maybe a <c>.</c>, come before the current one.
+    /// only stray tokens (<see cref="IsAfterStrayTokens"/>), among them maybe a <c>.</c>, come before the current one,
+    /// in a statement from its start on.
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope, bool isAfterStrays = false) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
+            || (isAfterStrays && IsAtDeclarationStart() && !IsAtKeywordAsName(isAfterStrays) && !IsAtObjectExpression())
             || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBody(start)
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression()
                     || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
