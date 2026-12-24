@@ -1,8 +1,28 @@
 namespace System;
 
+/// <summary>An interface with properties that hold structs.</summary>
+public interface IFramed
+{
+    /// <summary>A struct.</summary>
+    Area Area { get; set; }
+
+    /// <summary>A struct in a static property.</summary>
+    static Area Shared { get; set; }
+}
+
+/// <summary>Another interface with the same properties.</summary>
+public interface IBordered
+{
+    /// <summary>A struct.</summary>
+    Area Area { get; set; }
+
+    /// <summary>A struct in a static property.</summary>
+    static Area Shared { get; set; }
+}
+
 /// <summary>A class with properties that hold structs and print when they are used.</summary>
 /// <param name="name">The name, which the accessors print.</param>
-public class Pane(string name)
+public class Pane(string name) : IFramed
 {
     private Area _area;
     private static Area s_shared;
@@ -79,6 +99,13 @@ public class SubPane(string name) : Pane(name)
         get => base.Area;
         set => base.Area = value;
     }
+}
+
+/// <summary>A class whose constructor assigns two numbers.</summary>
+public class Measured
+{
+    /// <summary>Assigns them.</summary>
+    public Measured(out int first, out int second) => (first, second) = (1, 2);
 }
 
 /// <summary>A struct with fields, and with properties that hold a struct and print when they are used.</summary>

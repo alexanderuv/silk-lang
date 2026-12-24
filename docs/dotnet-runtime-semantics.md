@@ -764,7 +764,19 @@ F(&tmp[0].X, &tmp[n].Y)
 if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 ```
 
-Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. A property used on `super` is another one than on the object if the class that the code is in overrides it. If only a subclass can override it, just the running program knows, and one call that changes both is not supported. The compiler cannot see that two properties store the same value in other cases, and then the copy stored back last wins. Two examples are a property of an interface and that of a class that implements it, which another class may implement differently, and two values of a `readonly struct` that refer to one object.
+Elements of arrays are compared by the array and the index. Two reads on one object are of one property in these cases:
+
+- They name the same property, or an override and what it overrides.
+- One is on a class of the program and the other on an interface that the class has. The public property that the class has under that name implements the one of the interface. **Known limit:** a C# class that extends an `open` class can implement the interface again with another property. The two still count as one on such an object, so both changes are stored through the first argument.
+
+A property used on `super` is another one than on the object if the class that the code is in overrides it, or if it is a default of an interface and the class has a member of a base class or of another interface instead.
+
+Sometimes just the running program knows whether two reads are of one property, and then one call that changes both is not supported (SILK2015). A copy in a local variable says which change is made first:
+
+- One read is on `super`, and a subclass can override the property.
+- One read is on an interface, and the other on an interface or class that does not show how the object implements the first, with a property of the same name and type. A subclass may add the interface, and an object can have different properties for two interfaces. A .NET class shows nothing even for an interface that it has: it may implement the property explicitly or hide it, and so may a subclass.
+
+There is no error if the types show that no object has both. Properties with different names count as different ones. The compiler cannot see that two of them store the same value, or two values of a `readonly struct` that refer to one object, and then the copy stored back last wins.
 
 **Inside the struct's body** there is no copy: a property without custom accessors is used through its backing field (rule 4.4.2.2). The difference shows in these cases:
 

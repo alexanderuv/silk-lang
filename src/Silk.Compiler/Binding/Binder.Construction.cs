@@ -180,9 +180,13 @@ internal sealed partial class Binder
         if (BindArguments(list, constructors, context) is not { Function: var constructor, Arguments: var arguments, ParameterForArgument: var parameters })
             return null;
 
-        ReportUsageNotices(constructor, list.Name);
         var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
-        return new BoundBlockStatement(null, [new BoundExpressionStatement(list.Syntax, new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self))]);
+        var call = new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self);
+        if (!CheckChangedProperties(call))
+            return null;
+
+        ReportUsageNotices(constructor, list.Name);
+        return new BoundBlockStatement(null, [new BoundExpressionStatement(list.Syntax, call)]);
     }
 
     /// <summary>
