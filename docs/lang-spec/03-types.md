@@ -571,7 +571,9 @@ For an `x` of type `Any?`:
 >
 > Types that are or contain a type parameter count here only when no type argument could make the test succeed: `value is Int` is allowed for a `value: T`, and `box is Box<Int>` for a `box: Box<T>`. Two function types, or two array types, count only when .NET could not convert one to the other: a `() -> Any` may hold a `() -> String`.
 >
-> An `is` or `!is` test that always has the same result for another reason is a warning, and so is an `is` condition of a `when` whose type an earlier `is` condition covers. `x as T` is allowed without a warning when `x` already has type `T` or a subtype. The operand is evaluated in every case. `T` must be a type that has values: `Unit` and `Nothing` are errors.
+> An `is` or `!is` test that always has the same result for another reason is a warning, and so is an `is` condition of a `when` whose type an earlier `is` condition covers. `x as T` is allowed without a warning when `x` already has type `T` or a subtype. The operand is evaluated in every case. `T` must be a type that has values: `Unit`, `Nothing` and a static .NET class such as `System.Math` are errors.
+
+> **Rule 3.15.3:** Every name that a `.` joins to the type after `is`, `!is`, `as` or `as?` is part of that type: `a as Dog.Name` is a cast to the type `Name` nested in `Dog`. Write `(a as Dog).Name` to read a member of the result. An operator that binds tighter than `is` cannot follow the type of an `is` or `!is`, so `a is T + b`, `a is T ?? b` and `a is T in r` are syntax errors. `(a is T) in r` tests the result.
 
 ## 3.8 Conversion to String
 

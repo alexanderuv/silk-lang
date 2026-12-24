@@ -297,6 +297,36 @@ public sealed class ParserTypeTests
         Assert.Equal("System.Text.Rune", expression.Substring(type.Span.Start, type.Span.Length));
     }
 
+    /// <summary>
+    /// The type after <c>is</c> and <c>as</c> is parsed like any other. A <c>&lt;</c> after its name starts type
+    /// arguments, however it is spaced (rule 5.5.12).
+    /// </summary>
+    [Theory]
+    [InlineData("List<Int>", typeof(SimpleTypeSyntax))]
+    [InlineData("List < Int >", typeof(SimpleTypeSyntax))]
+    [InlineData("Box<Int>.Item", typeof(QualifiedTypeSyntax))]
+    [InlineData("List<Int>?", typeof(NullableTypeSyntax))]
+    [InlineData("(Int)", typeof(ParenthesizedTypeSyntax))]
+    [InlineData("(Int, A.B) -> Bool", typeof(FunctionTypeSyntax))]
+    [InlineData("String.(Int) -> Bool", typeof(FunctionTypeSyntax))]
+    public void Parse_AnyType_AfterIsAndAs(string type, Type expected)
+    {
+        Assert.IsType(expected, Assert.IsType<IsExpression>(ParseExpression($"x is {type}")).Type);
+        Assert.IsType(expected, Assert.IsType<IsExpression>(ParseExpression($"x !is {type}")).Type);
+        Assert.IsType(expected, Assert.IsType<AsExpression>(ParseExpression($"x as {type}")).Type);
+        var entry = Assert.IsType<WhenExpression>(ParseExpression($"when x {{ is {type}, 1 -> 1 }}")).Entries[0];
+        Assert.IsType(expected, Assert.IsType<IsWhenCondition>(entry.Conditions[0]).Type);
+    }
+
+    /// <summary>In a condition of a <c>when</c>, a <c>-></c> after parentheses belongs to a function type, and the next one ends the condition.</summary>
+    [Fact]
+    public void Parse_FunctionType_BeforeTheArrowOfAnEntry()
+    {
+        var entry = Assert.IsType<WhenExpression>(ParseExpression("when x { is (Int) -> Bool -> 1 }")).Entries[0];
+
+        Assert.IsType<FunctionTypeSyntax>(Assert.IsType<IsWhenCondition>(Assert.Single(entry.Conditions)).Type);
+    }
+
     [Fact]
     public void Parse_QualifiedType_CanBeNullableAfterAs()
     {

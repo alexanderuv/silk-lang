@@ -642,7 +642,9 @@ comparisonOperator
     = "<" | ">" | "<=" | ">="
     ;
 
-(* Precedence 7: Type check *)
+(* Precedence 7: Type check. The type is the end of the operand, so no operator that
+   binds tighter can follow it: a is T + b is an error, (a is T) + b is not
+   (rule 3.15.3). *)
 typeCheck
     = infixOperation { ( "is" | "!is" ) type }
     ;
@@ -846,6 +848,8 @@ whenEntry
     | "else" "->" controlBody
     ;
 
+(* A "->" after a type in parentheses makes it a function type, so "is (Int) -> 1" has
+   no arrow of its own. Write "is Int -> 1". *)
 whenCondition
     = expression
     | "in" expression

@@ -454,14 +454,24 @@ internal sealed partial class Parser
         return new RangeExpression(start, tokens, tokens[^1].Kind == TokenKind.LessThan, end);
     }
 
-    private Expression ParseIsExpression(Expression expression, bool negated)
+    /// <summary>
+    /// Parses <c>is T</c> or <c>!is T</c> after <paramref name="expression"/>. What follows is no operand of an
+    /// operator that binds tighter, as in <c>a is T + b</c>, so such an operator is an error (rule 3.15.3).
+    /// </summary>
+    private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
     {
         Token? bangToken = null;
         if (negated)
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseOperandType();
+        var type = ParseFullTypeSyntax();
+        if (NextInfixOperator(ctx) is { Precedence: > Precedence.TypeCheck } op)
+        {
+            var spelling = TextSpan.FromBounds(Current.Span.Start, Peek(op.Tokens.Length - 1).Span.End);
+            throw Error(DiagnosticDescriptors.Parser.UnexpectedToken, $"'{_lexer.Source.GetText(spelling)}'");
+        }
+
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
@@ -473,7 +483,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
             questionToken = Advance(); // ?
 
-        var type = ParseOperandType();
+        var type = ParseFullTypeSyntax();
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 

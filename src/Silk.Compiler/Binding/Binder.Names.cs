@@ -538,7 +538,11 @@ internal sealed partial class Binder
     {
         for (var i = 0; i < names.Length; i++)
         {
+            // There is nothing inside a namespace that does not exist.
             var @namespace = string.Join('.', names[..i]);
+            if (i > 0 && !HasNamespace(@namespace) && !_core.References.HasInternalNamespace(@namespace))
+                return null;
+
             if (_core.References.HasInternalType(@namespace, names[i])
                 && FindType(@namespace, names[i]) is null
                 && !HasNamespace(string.Join('.', names[..(i + 1)])))
@@ -603,8 +607,14 @@ internal sealed partial class Binder
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
     private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+        => UseNamedType(syntax, names, FindNamedTypes(syntax, names, scope));
+
+    /// <summary>
+    /// Gets the type that <paramref name="syntax"/> names, the last of <paramref name="types"/>, a result of
+    /// <see cref="FindNamedTypes"/>. Reports why no value can have it, or what it tells a program that uses it.
+    /// </summary>
+    private TypeSymbol UseNamedType(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, ImmutableArray<NamedType> types)
     {
-        var types = FindNamedTypes(syntax, names, scope);
         if (types.IsEmpty)
             return TypeSymbol.Error;
 
@@ -645,8 +655,9 @@ internal sealed partial class Binder
     /// <param name="syntax">The type.</param>
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
+    /// <param name="isCast">Whether the type follows <c>as</c>, so that a name after it may be meant as a member of the result.</param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
-    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, bool isCast = false)
     {
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
@@ -685,6 +696,12 @@ internal sealed partial class Binder
                 ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
                 : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
             {
+                return [];
+            }
+
+            if (isCast && types is [.., var target] && HasVisibleMember(target, parts[next], new UseSite(scope, target.Type)))
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
                 return [];
             }
 
@@ -750,7 +767,12 @@ internal sealed partial class Binder
         (ImmutableArray<NamedType> Types, int Next) closest = ([], 0);
         for (var first = 0; first < names.Length; first++)
         {
-            var outermost = first > 0 ? FindType(string.Join('.', names[..first]), names[first])
+            // There is nothing inside a namespace that does not exist.
+            var @namespace = string.Join('.', names[..first]);
+            if (first > 0 && !HasNamespace(@namespace))
+                break;
+
+            var outermost = first > 0 ? FindType(@namespace, names[first])
                 : simple is { IsAmbiguous: false } only ? only.Types[0]
                 : null;
             var types = outermost is null ? [] : ImmutableArray.Create(outermost);
