@@ -35,7 +35,7 @@ internal static class BinderTestHelper
     public static (BoundProgram Program, IReadOnlyList<Diagnostic> Diagnostics, SourceText Source) Analyze(string source)
     {
         var (program, text) = Bind(source);
-        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program));
+        var flow = FlowAnalysis.Analyze(Lowerer.Lower(program)).Diagnostics;
         return (program, [.. program.Diagnostics, .. flow], text);
     }
 
@@ -51,7 +51,7 @@ internal static class BinderTestHelper
         Assert.True(parser.Diagnostics.HasErrors);
 
         var program = new Binder(TestReferences.Core).Bind(unit);
-        return (program, [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program))]);
+        return (program, [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program)).Diagnostics]);
     }
 
     /// <summary>

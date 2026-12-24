@@ -274,7 +274,14 @@ internal sealed class PropertyCopies
     /// because a call of either accessor runs that of the object.
     /// </summary>
     private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right)
-        => left.Function == right.Function || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+
+    private static FunctionSymbol OriginOf(FunctionSymbol getter)
+    {
+        while (getter.Overridden is { } overridden)
+            getter = overridden;
+        return getter;
+    }
 
     private static MetadataProperty OriginOf(MetadataProperty property)
     {

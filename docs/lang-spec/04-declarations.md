@@ -583,7 +583,7 @@ class Tile(size: Double) : Rect(size, size) // OK: size is only a parameter
 > - A property without a setter may be overridden by a `let`, a computed `var` or a `var` with a setter; a property with a setter only by one with a setter.
 > - A stored property may override a computed one and the reverse, and an overriding stored property has its own backing field.
 > - A setter that the override adds can be used only through the overriding type. An overriding setter has the visibility of the setter it overrides.
-> - The setter of an `open` or `abstract` property cannot be `private`.
+> - The setter of an `open` or `abstract` property cannot be `private`. Neither can one that an override adds, unless the override is `final` or its class cannot be extended.
 
 > **Rule 4.9.6:** Every class may override `ToString()`, `GetHashCode()` and `Equals(other: Any?)` of `Any`, as every struct may (Rule 4.4.6). A class that overrides `Equals` must also override `GetHashCode` in the same class. The other members of .NET's `Object` cannot be overridden. To release resources, implement `System.IDisposable`.
 

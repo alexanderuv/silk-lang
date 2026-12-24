@@ -1,0 +1,254 @@
+using static Silk.Testing.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Properties that a subclass overrides, and which accessors a use runs (rules 4.8 to 4.9.5 and 4.22.4).
+/// </summary>
+public sealed class PropertyOverrideTests
+{
+    /// <summary>
+    /// The class of the object decides, not the static type, also where an inherited method uses the property.
+    /// </summary>
+    [Fact]
+    public Task ReadAndAssignment_RunTheAccessorsOfTheObjectsOwnClass()
+        => AssertRunsAsync(
+            """
+            class Last : Middle() { override var Count: Int = 100
+                get() { Print("get"); return field }
+                set(v) { Print("set $v"); field = v } }
+            open class Middle : Counter()
+            open class Counter {
+                open var Count: Int = 1
+                func Raise() { Count += 1; self.Count++ }
+            }
+            func Use(c: Counter): Int {
+                c.Count = c.Count + 5
+                c.Count += 10
+                let old = c.Count++
+                --c.Count
+                c.Raise()
+                return old
+            }
+            func Main() {
+                Print(Use(Counter()))
+                Print(Use(Middle()))
+                Print(Use(Last()))
+            }
+            """,
+            "16\n16\nget\nset 105\nget\nset 115\nget\nset 116\nget\nset 115\nget\nset 116\nget\nset 117\n115\n");
+
+    /// <summary>
+    /// A stored property overrides a computed one and the reverse, and a primary constructor can declare either.
+    /// </summary>
+    [Fact]
+    public Task StoredAndComputedProperties_OverrideEachOther()
+        => AssertRunsAsync(
+            """
+            abstract class Shape {
+                abstract let Area: Double
+                abstract var Label: String
+                open let Sides: Int = 0
+                open var Kind: String get() = "shape"
+                func Describe(): String = "$Label: $Kind of $Area with $Sides sides"
+            }
+            class Square(let Side: Double, override var Label: String) : Shape() {
+                override var Area: Double get() = Side * Side
+                override let Sides: Int = 4
+                override let Kind: String
+                init { Kind = "square" }
+            }
+            open class Blob(override let Area: Double) : Shape() {
+                var Names: String = ""
+                override var Label: String
+                    get() = "blob$Names"
+                    set(v) { Names = "$Names,$v" }
+                final override var Sides: Int get() = 1
+            }
+            func Main() {
+                let shapes = Square(2.5, "S")
+                let shape: Shape = shapes
+                shape.Label += "!"
+                Print(shape.Describe())
+                let blob: Shape = Blob(3.0)
+                blob.Label = "a"
+                blob.Label = "b"
+                Print(blob.Describe())
+            }
+            """,
+            "S!: square of 6.25 with 4 sides\nblob,a,b: shape of 3 with 1 sides\n");
+
+    /// <summary>
+    /// The override has a field of its own, so both initializers run, and each class reads its own value.
+    /// </summary>
+    [Fact]
+    public Task OverridingStoredProperty_HasItsOwnBackingField()
+        => AssertRunsAsync(
+            """
+            func Log(text: String): String { Print(text); return text }
+            open class A { open let Kind: String = Log("a") }
+            class B : A() { override let Kind: String = Log("b") }
+            func Main() {
+                let a: A = B()
+                Print(a.Kind)
+            }
+            """,
+            "a\nb\nb\n");
+
+    /// <summary>
+    /// An assignment of an <c>open</c> property that is not yet assigned on every path stores in the field of the class, and
+    /// every other one runs the setter of the override (rule 4.22.4), also where a branch or a loop decides.
+    /// </summary>
+    [Fact]
+    public Task FirstAssignmentDuringConstruction_RunsNoOverride()
+        => AssertRunsAsync(
+            """
+            open class A {
+                open var X: Int
+                open var Y: Int
+                open var Z: Int = 5
+                init {
+                    X = 1
+                    if X == 1 { Y = 10 }
+                    Y = 20
+                    X = 2
+                    var i = 0
+                    while i < 2 { Y = 30 + i; i++ }
+                    Z = 6
+                    self.X += 1
+                }
+                func Show(): String = "$X $Y $Z"
+            }
+            class B : A() {
+                override var X: Int = 100
+                    set(v) { Print("X $v"); field = v }
+                override var Y: Int
+                    get() = 7
+                    set(v) { Print("Y $v") }
+                override var Z: Int = 9
+                    set(v) { Print("Z $v"); field = v }
+            }
+            open class C {
+                open var P: Int
+                init(n: Int) { P = n; P = n + 1 }
+                init() { self.init(1); P = 9 }
+            }
+            func Main() {
+                Print(A().Show())
+                Print(B().Show())
+                Print("${C(4).P} ${C().P}")
+            }
+            """,
+            "3 31 6\nX 2\nY 30\nY 31\nZ 6\nX 3\n100 7 9\n5 9\n");
+
+    /// <summary>
+    /// Every way to change a property through the base type runs the getter and the setter of the override once each.
+    /// </summary>
+    [Theory]
+    [InlineData("a.X = 5", "set 5")]
+    [InlineData("a.X += 5", "get 1, set 6")]
+    [InlineData("a.X++", "get 1, set 2")]
+    [InlineData("--a.X", "get 1, set 0")]
+    [InlineData("Print(a.X)", "get 1, 1")]
+    [InlineData("Print(a.X++)", "get 1, set 2, 1")]
+    [InlineData("a.S.N = 5", "get S(N=1), set S(N=5)")]
+    [InlineData("a.S.N += 5", "get S(N=1), set S(N=6)")]
+    [InlineData("a.S.Grow()", "get S(N=1), set S(N=2)")]
+    public Task ChangeThroughTheBaseType_RunsEachAccessorOfTheOverrideOnce(string statement, string trace)
+        => AssertRunsAsync(
+            $$"""
+            struct S(var N: Int) { mutating func Grow() { N++ } }
+            abstract class A {
+                abstract var X: Int
+                open var S: S = S(0)
+            }
+            class B : A() {
+                override var X: Int = 1
+                    get() { Print("get $field"); return field }
+                    set(v) { Print("set $v"); field = v }
+                override var S: S = S(1)
+                    get() { Print("get $field"); return field }
+                    set(v) { Print("set $v"); field = v }
+            }
+            func Main() {
+                let a: A = B()
+                {{statement}}
+            }
+            """,
+            trace.Replace(", ", "\n", StringComparison.Ordinal) + "\n");
+
+    /// <summary>
+    /// A property without a setter can be overridden by one of a subtype, also when the types are inferred. A call through
+    /// each class runs the closest override.
+    /// </summary>
+    [Fact]
+    public Task MoreSpecificType_IsThatOfTheOverride()
+        => AssertRunsAsync(
+            """
+            open class Animal { open let Mate = Name() }
+            open class Name { override func ToString(): String = "name" }
+            class Long(let Size: Int) : Name() { override func ToString(): String = "long name" }
+            open class Dog : Animal() {
+                override let Mate = Long(9)
+            }
+            class Puppy : Dog() {
+                override var Mate: Long get() = Long(3)
+            }
+            func Show(animal: Animal, dog: Dog) { Print("${animal.Mate} ${dog.Mate.Size}") }
+            func Main() {
+                Show(Animal(), Dog())
+                Show(Dog(), Puppy())
+                Show(Puppy(), Puppy())
+            }
+            """,
+            "name 9\nlong name 3\nlong name 3\n");
+
+    /// <summary>
+    /// The base class uses the setter that it declares, also on an object of the subclass, and the override runs.
+    /// </summary>
+    [Fact]
+    public Task ProtectedAccessors_RunTheOverrideFromTheBaseClass()
+        => AssertRunsAsync(
+            """
+            open class A {
+                open var Level: Int = 1
+                    protected set
+                protected open let Secret: String = "a"
+                func Raise(b: B): Int { b.Level = 5; b.Level += 2; return b.Level }
+                func Tell(b: B): String = b.Secret + Secret
+            }
+            class B : A() {
+                override var Level: Int = 2
+                    set(v) { Print("level $v"); field = v }
+                override let Secret: String = "b"
+            }
+            func Main() {
+                Print(A().Raise(B()))
+                Print(A().Tell(B()))
+            }
+            """,
+            "level 5\nlevel 7\n7\nba\n");
+
+    /// <summary>
+    /// Properties of the primary constructor are assigned before the base constructor runs, so its code already reads
+    /// that of the subclass, and not one of the body (rule 4.7.4).
+    /// </summary>
+    [Fact]
+    public Task PropertyOfThePrimaryConstructor_OverridesBeforeTheBaseConstructorRuns()
+        => AssertRunsAsync(
+            """
+            abstract class A(open let Name: String, open var Size: Int) {
+                abstract let Kind: Int
+                init { Print("$Name $Size $Kind") }
+            }
+            class B(override let Name: String, override var Size: Int) : A("base", 1) {
+                override let Kind: Int = 3
+            }
+            func Main() {
+                let a: A = B("sub", 2)
+                a.Size = 4
+                Print("${a.Name} ${a.Size} ${a.Kind}")
+            }
+            """,
+            "sub 2 0\nsub 4 3\n");
+}

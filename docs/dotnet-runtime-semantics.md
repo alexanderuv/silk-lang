@@ -559,13 +559,15 @@ The compiler reads types only from the target framework's reference assemblies a
 | `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |
 | `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; `abstract` instead of `final` without a body |
 
+A setter that an override adds overrides nothing, so it has the flags of an `open` one. It is not virtual when the property is `final` or the setter `private`, because no subclass can override it then.
+
 A virtual method that is `internal` and not `final` is also `strict`, as in C#, so that another assembly cannot override it by accident.
 
 **Listing an interface again.** A class that declares a member that implements an interface member lists that interface in its own `InterfaceImpl` rows, even when a base class already does. Otherwise the CLR keeps the base class's implementation or the default, and the new member is never called through the interface.
 
 **Bridges.** The CLR needs a virtual method with exactly the interface member's signature. When the implementation is an inherited method that is not virtual, or has a more specific return type, the class gets a `private virtual final` method named `<Interface>.<Member>`, marked `[CompilerGenerated]`, with that signature and a `MethodImpl`. It calls the real member.
 
-**More specific return types.** An override of a base-class method with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
+**More specific return types.** An override of a base-class method, or of a getter, with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
 
 **Casts.** `as` is `castclass` for a reference type and `unbox.any` for a value type. `castclass` lets null through, so a null test that throws `NullReferenceException` comes first. `unbox.any` accepts a boxed enum as its underlying integer type and the reverse, so a cast to an integer type, an enum or a type parameter that may be one of them tests with `isinst` first.
 

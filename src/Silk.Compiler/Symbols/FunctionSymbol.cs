@@ -48,6 +48,17 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
 
+    /// <summary>
+    /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    public virtual FunctionSymbol? Overridden => null;
+
+    /// <summary>
+    /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).
+    /// </summary>
+    public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType != ReturnType;
+
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;
 

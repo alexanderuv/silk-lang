@@ -230,6 +230,31 @@ public sealed class CompilationTests
         { "person.silk", "0\nHi, I'm Alice\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
         {
+            "property-overrides.silk",
+            """
+            no sides
+            creating a shape
+            four sides
+            tag flat becomes flat!
+            square: area 4, scale 4, 4 sides, tag flat!
+            2
+            no sides
+            creating a shape
+            a circle keeps its scale, not 12
+            a circle keeps its scale, not 11
+            circle: area 3, scale 10, 0 sides, tag none!
+            no sides
+            creating a shape
+            a circle keeps its scale, not 12
+            a circle keeps its scale, not 11
+            dot: area 0, scale 10, 7 sides, tag tiny
+            2
+            count 2
+            100
+
+            """
+        },
+        {
             "property-write-back.silk",
             """
             home 6
@@ -483,6 +508,31 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 56:19: Overriding a method of a .NET class is not yet supported by the compiler",
             ]
         },
+        {
+            "errors/property-overrides.silk",
+            [
+                $"{Binder.AbstractMemberWithPart.Id} 13:5: Abstract member 'Wrong' cannot have an initializer",
+                $"{Binder.AbstractMemberWithPart.Id} 14:5: Abstract member 'Computed' cannot have a body",
+                $"{Binder.MissingPropertyType.Id} 15:18: Property 'Untyped' must have a type annotation because it has no initializer",
+                $"{Binder.PrivateSetterOfOverridableProperty.Id} 17:9: 'abstract' property 'Hidden' cannot have a 'private' setter",
+                $"{Binder.PrivateSetterOfOverridableProperty.Id} 19:9: 'open' property 'Own' cannot have a 'private' setter",
+                $"{Binder.MethodMissingBody.Id} 20:10: Method 'Missing' must have a body or be marked 'abstract'",
+                $"{Binder.MembersNotImplemented.Id} 23:7: 'Square' does not implement 'Shape.Area: Double', 'Shape.Scale: Int', 'Shape.Draw()', 'Shape.Wrong: Int', 'Shape.Computed: Int' and 'Shape.Hidden: Int'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 26:24: 'Area' returns 'Int', but 'Shape.Area' returns 'Double'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.MissingOverride.Id} 27:9: 'Sides' must be marked 'override' because it overrides 'Shape.Sides'",
+                $"{Binder.OverrideWithoutSetter.Id} 28:18: Property 'Tag' must have a setter because 'Shape.Tag' has one",
+                $"{Binder.OverridePropertyTypeMismatch.Id} 29:25: Property 'Owner' must have type 'Animal' like 'Shape.Owner', because it has a setter",
+                $"{Binder.CannotOverride.Id} 30:18: Cannot override 'Shape.Id' because it is not 'open'",
+                $"{Binder.OverrideSetterVisibilityMismatch.Id} 32:9: The setter of 'Scale' must be 'protected' like that of 'Shape.Scale'",
+                $"{Binder.OverridesNoMember.Id} 33:18: 'Radius' overrides nothing; no base type of 'Circle' has a member named 'Radius'",
+                $"{Binder.MembersNotImplemented.Id} 37:7: 'Dot' does not implement 'Shape.Draw()', 'Shape.Wrong: Int', 'Shape.Computed: Int' and 'Shape.Hidden: Int'",
+                $"{Binder.CannotOverride.Id} 38:18: Cannot override 'Circle.Name' because it is marked 'final'",
+                $"{Binder.OpenMemberOfFinalClass.Id} 48:16: 'Inner' is 'open', but class 'Closed' cannot be extended; declare the class 'open' or 'abstract'",
+                $"{Binder.UnsupportedConstruct.Id} 51:18: Overriding a property of a .NET class is not yet supported by the compiler",
+                $"{Binder.CannotAssignToLet.Id} 58:10: Cannot assign to 'Value' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotCreateType.Id} 59:11: Cannot create 'Shape' because it is an abstract class",
+            ]
+        },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
         {
             "errors/delegated-property-lambda.silk",
@@ -638,13 +688,10 @@ public sealed class CompilationTests
             "errors/class-unsupported-forms.silk",
             [
                 $"{Binder.UnsupportedConstruct.Id} 1:36: A 'vararg' parameter is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
-                $"{Binder.UnsupportedConstruct.Id} 6:23: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 7:1: The modifier 'sealed' is not yet supported by the compiler",
                 $"{Binder.UndefinedType.Id} 7:51: The type 'Drawable' could not be found",
                 $"{Binder.UnsupportedConstruct.Id} 7:67: Delegation with 'by' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:5: The modifier 'override' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:5: An 'operator' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 10:5: An 'infix' method is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",

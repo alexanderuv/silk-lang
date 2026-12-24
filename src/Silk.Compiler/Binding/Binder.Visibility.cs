@@ -113,9 +113,12 @@ internal sealed partial class Binder
     private static Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
         => Visibility.IsUnknown(modifiers, function.EnclosingType) ? null : function.Visibility;
 
-    /// <inheritdoc cref="KnownVisibilityOf(FunctionSymbol, IReadOnlyList{Modifier})"/>
-    private static Visibility? KnownVisibilityOf(PropertySymbol property, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, property.DeclaringType) ? null : property.Visibility;
+    /// <summary>
+    /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide
+    /// which one was meant.
+    /// </summary>
+    private static Visibility? KnownVisibilityOf(PropertySymbol property)
+        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType) ? null : property.Visibility;
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
@@ -202,18 +205,36 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the visibility that the program writes on the setter of <paramref name="property"/> is
-    /// less than that of the property (rule 4.22.6).
+    /// less than that of the property (rule 4.22.6), or reports that it is not.
     /// </summary>
-    private void CheckSetterVisibility(PropertySymbol property, PropertyAccessor? setter)
+    private bool CheckSetterVisibility(PropertySymbol property)
     {
-        // Which visibility the property was meant to have is not known, and its modifiers have been reported.
-        if (Visibility.IsUnknown(property.Declaration?.Modifiers ?? [], property.DeclaringType))
-            return;
-
-        if (Visibility.FindModifier(setter?.Modifiers ?? [], property.DeclaringType) is { Kind.Visibility: { } visibility } modifier
-            && !visibility.IsLessThan(property.Visibility))
+        // Which visibility the property was meant to have may not be known, because its modifiers have been reported.
+        if (Visibility.IsUnknown(property.Modifiers, property.DeclaringType)
+            || FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier
+            || visibility.IsLessThan(property.Visibility))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+            return true;
         }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SetterNotLessVisible, modifier.Span, property.Name, property.Visibility.Keyword);
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the modifier that gives the setter of <paramref name="property"/> a visibility of its own, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    private static Modifier? FindSetterVisibility(PropertySymbol property)
+        => Visibility.FindModifier(property.Declaration?.Accessors?.Setter?.Modifiers ?? [], property.DeclaringType);
+
+    /// <summary>
+    /// Checks that <paramref name="property"/> is not more visible than its type, if the program writes that. An
+    /// inferred one is checked when it is inferred.
+    /// </summary>
+    private void CheckWrittenType(PropertySymbol property)
+    {
+        if (property.Declaration is { Type.Span: var span })
+            CheckShownType(_diagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, property.Type, span);
     }
 }

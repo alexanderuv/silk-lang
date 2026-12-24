@@ -43,26 +43,34 @@ internal sealed partial class Binder
     private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
         var (getter, setter) = (syntax.Accessors?.Getter, syntax.Accessors?.Setter);
-        CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type, syntax.Name);
+        var modifiers = CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type, syntax.Name);
         CheckModifiers(getter?.Modifiers ?? [], ModifierTarget.Getter, type);
         CheckModifiers(setter?.Modifiers ?? [], ModifierTarget.Setter, type);
         if (syntax.ByKeyword is { } by)
             ReportUnsupported(by.Span, "A delegated property ('by')");
 
-        var fieldInGetter = FindField(getter);
-        var fieldInSetter = FindField(setter);
+        // An abstract property has neither a backing field nor bodies in which 'field' could mean one.
+        var isAbstract = type is ClassSymbol && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
+        var fieldInGetter = isAbstract ? default : FindField(getter);
+        var fieldInSetter = isAbstract ? default : FindField(setter);
         var hasUnknownAccessors = syntax.HasUnknownAccessors;
         var isGetterGenerated = getter is null ? !hasUnknownAccessors : getter.Body is null;
-        var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
-        var mayBeStored = !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
+        var isStored = !isAbstract && (isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null });
+        var mayBeStored = !isAbstract && !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
         // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
-        var mayBeLet = isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
         var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
-        CheckSetterVisibility(property, setter);
+        CheckAbstractProperty(syntax, modifiers);
+        // What the setter of an override overrides is not known yet (see BindPropertyOverride).
+        if (!property.IsOverride && CheckSetterVisibility(property)
+            && modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) is { } overridable)
+        {
+            CheckSetterIsNotPrivate(property, overridable);
+        }
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
@@ -131,8 +139,9 @@ internal sealed partial class Binder
         }
 
         var property = new PropertySymbol(type, syntax, shape, propertyType);
-        if (syntax.Type is not null)
-            CheckShownType(_diagnostics, name, KnownVisibilityOf(property, syntax.Modifiers), type, propertyType, syntax.Type.Span);
+        // An override has the visibility of what it overrides, which is not known yet (see BindPropertyOverride).
+        if (!property.IsOverride)
+            CheckWrittenType(property);
         return property;
     }
 
@@ -173,7 +182,7 @@ internal sealed partial class Binder
 
         if (syntax.Initializer is { } initializer)
         {
-            if (!property.HasBackingField)
+            if (!property.HasBackingField && !property.IsAbstract)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InitializerWithoutBackingField, initializer.Span, property.Name);
             return true;
         }
@@ -383,8 +392,8 @@ internal sealed partial class Binder
 
         if (value.Type != TypeSymbol.Unit)
         {
-            CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property, property.Declaration?.Modifiers ?? []), property.DeclaringType, value.Type, property.DeclaredAt);
-            return value.Type;
+            CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);
+            return FitsOverridden(property, value.Type) ? value.Type : TypeSymbol.Error;
         }
 
         _programDiagnostics.Report(DiagnosticDescriptors.Binder.UnitProperty, property.DeclaredAt, property.Name);
@@ -411,11 +420,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the accessors that the program writes for the properties of <paramref name="type"/>, or for
-    /// those at the top level if it is <see langword="null"/>.
+    /// those at the top level if it is <see langword="null"/>. Those of an <c>abstract</c> property have no body.
     /// </summary>
     private IEnumerable<BoundFunction> BindAccessors(DeclaredTypeSymbol? type)
     {
-        foreach (var property in BodyPropertiesOf(type).Where(static property => property.HasCustomAccessor))
+        foreach (var property in BodyPropertiesOf(type).Where(static property => property.HasCustomAccessor || property.IsAbstract))
         {
             // The accessors have the type of the property.
             _ = property.Type;
@@ -423,6 +432,8 @@ internal sealed partial class Binder
             {
                 if (accessor?.Syntax is { } syntax)
                     yield return BindAccessor(accessor, syntax);
+                else if (accessor is not null && property.IsAbstract)
+                    yield return CreateFunction(accessor, body: null);
             }
         }
     }
@@ -440,6 +451,11 @@ internal sealed partial class Binder
         if (_settersMissingMutating.Contains(accessor))
             _diagnostics.Report(DiagnosticDescriptors.Binder.SetterMissingMutating, syntax.Keyword.Span, accessor.Property.Name);
 
+        return CreateFunction(accessor, body);
+    }
+
+    private static BoundFunction CreateFunction(AccessorSymbol accessor, BoundBlockStatement? body)
+    {
         var parameters = accessor.Parameters;
         return new BoundFunction(accessor, parameters, body, new BoundExpression?[parameters.Count], new ConstantValue?[parameters.Count]);
     }

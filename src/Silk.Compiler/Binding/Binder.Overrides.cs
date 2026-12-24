@@ -10,27 +10,29 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The methods that those of a class override, and the abstract ones that it leaves out (rules 4.8 to 4.9.6 and 4.24).
+/// The methods that those of a class override, the types of the overriding methods and properties, and the abstract
+/// members that a class leaves out (rules 4.8 to 4.9.6 and 4.24). The other rules for properties are in
+/// <c>Binder.PropertyOverrides.cs</c>.
 /// </summary>
 internal sealed partial class Binder
 {
     // The methods of each class in source order, with whether their names are free. What they override is
     // known only once every class has its methods.
     private readonly Dictionary<ClassSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsOfClasses = [];
-    // The overrides whose return types are inferred, each with the method it overrides.
-    private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
-    // The overrides of a method whose own return type is inferred, and those further down that override them, base
+    // The methods and properties whose types are inferred, each with the member it overrides.
+    private readonly Dictionary<ValueSymbol, ValueSymbol> _overrides = [];
+    // The overrides of a member whose own type is inferred, and those further down that override them, base
     // classes first. The types are compared as soon as all of them are known, at the latest once every body is bound,
-    // because the body of either method may use the other.
-    private readonly OrderedDictionary<FunctionSymbol, FunctionSymbol> _overridesOfInferred = [];
+    // because the body or initializer of either member may use the other.
+    private readonly OrderedDictionary<ValueSymbol, ValueSymbol> _overridesOfInferred = [];
     // Those of them that have been compared.
-    private readonly HashSet<FunctionSymbol> _checkedOverridesOfInferred = [];
-    // The overrides whose return types do not fit, which has been reported.
-    private readonly HashSet<FunctionSymbol> _overridesWithWrongTypes = [];
+    private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
+    // The overrides whose types do not fit, which has been reported.
+    private readonly HashSet<ValueSymbol> _overridesWithWrongTypes = [];
 
     /// <summary>
-    /// Finds what the methods of every class override, and adds them to their classes, once the methods of all
-    /// classes are declared. A base class comes before its subclasses, because an override can have its visibility
+    /// Finds what the properties and methods of every class override, and adds the methods to their classes, once the
+    /// members of all classes are declared. A base class comes before its subclasses, because an override can have its visibility
     /// from there (rule 4.9.2).
     /// </summary>
     private void BindOverrides()
@@ -44,10 +46,12 @@ internal sealed partial class Binder
 
             foreach (var current in pending)
             {
+                foreach (var property in current.Properties)
+                    BindPropertyOverride(property, current);
                 foreach (var (method, isNameFree) in _methodsOfClasses.GetValueOrDefault(current, []))
                     BindOverride(method, isNameFree, current);
                 DeclareMethodsOfAny(current);
-                CheckAbstractMethods(current);
+                CheckAbstractMembers(current);
             }
         }
     }
@@ -139,14 +143,8 @@ internal sealed partial class Binder
         }
 
         method.Override(overridden);
-        var hasRightVisibility = CheckOverrideVisibility(method, declaration, overridden);
-        if (method.IsReturnTypeInferred)
-            _overrides.Add(method, overridden);
-        if (overridden.IsReturnTypeInferred || _overridesOfInferred.ContainsKey(overridden))
-            _overridesOfInferred.Add(method, overridden);
-        else if (!method.IsReturnTypeInferred && !CheckOverrideReturnType(method, method.ReturnType, overridden, _diagnostics))
-            return false;
-        return hasRightVisibility && !hasDefaults;
+        var hasRightVisibility = CheckOverrideVisibility(declaration.Modifiers, overridden, overridden.Visibility, type);
+        return CheckOverrideTypeOnceKnown(method, overridden) && hasRightVisibility && !hasDefaults;
     }
 
     /// <summary>
@@ -212,6 +210,10 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
     {
+        // It may be meant to be only 'open', which has been reported.
+        if (method.IsOpen)
+            return;
+
         var type = method.DeclaringType;
         ImmutableArray<FunctionSymbol> inherited = [.. InheritedMethodsOf(type, method.Name)];
 
@@ -220,8 +222,8 @@ internal sealed partial class Binder
             return;
 
         // So may a 'private' one that is 'open' or 'abstract', which has been reported.
-        var bases = HierarchyOf(NamedTypeOf(type)).Skip(1);
-        if (bases.Select(static declaring => declaring.Type)
+        if (HierarchyOf(NamedTypeOf(type)).Skip(1)
+            .Select(static declaring => declaring.Type)
             .OfType<ClassSymbol>()
             .SelectMany(static declaring => declaring.Methods)
             .Any(hidden => hidden.Name == method.Name && hidden.Visibility == Visibility.Private && (hidden.IsOpen || hidden.IsAbstract)))
@@ -239,29 +241,42 @@ internal sealed partial class Binder
                 OwnerNameOf(closest, type),
                 SignatureInItsType(closest));
         }
-        else if (FindInheritedMemberOfOtherKind(type, method.Name) is var (declaring, kind, declaredAt))
-        {
-            var owner = TypeNames.Of(type, declaring).Second;
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.HidesInheritedMember, span, NotesAt(declaredAt, owner, method.Name), method.Name, kind, owner);
-        }
-        else if (bases.Select(declaring => FindHiddenVisibility(declaring, method.Name, _memberScopes[type]))
-            .FirstOrDefault(static hidden => hidden is not null) is { } visibility)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, method.Name, visibility);
-        }
         else
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
+            ReportNothingToOverride(method.Name, type, span);
         }
     }
 
     /// <summary>
-    /// Finds the closest member <paramref name="name"/> that <paramref name="type"/> inherits and that is no method: a
-    /// property or a nested type, or a field or event of .NET.
+    /// Reports that <paramref name="name"/>, an <c>override</c> of <paramref name="type"/> named at
+    /// <paramref name="span"/>, overrides nothing, because the type inherits only another kind of member of the name,
+    /// only one that it cannot use, or none at all.
+    /// </summary>
+    private void ReportNothingToOverride(string name, DeclaredTypeSymbol type, TextSpan span)
+    {
+        if (FindInheritedMember(type, name) is var (declaring, kind, declaredAt))
+        {
+            var owner = TypeNames.Of(type, declaring).Second;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, NotesAt(declaredAt, owner, name), name, kind, owner);
+        }
+        else if (HierarchyOf(NamedTypeOf(type)).Skip(1)
+            .Select(declaring => FindHiddenVisibility(declaring, name, _memberScopes[type]))
+            .FirstOrDefault(static hidden => hidden is not null) is { } visibility)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+        }
+        else
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);
+        }
+    }
+
+    /// <summary>
+    /// Finds the closest member <paramref name="name"/> that <paramref name="type"/> inherits: a property, a method or a
+    /// nested type, or a field or event of .NET.
     /// </summary>
     /// <returns>The type that declares it, its kind, and where the program declares it, or <see langword="null"/> if there is none.</returns>
-    private (TypeSymbol Declaring, string Kind, TextSpan? DeclaredAt)? FindInheritedMemberOfOtherKind(DeclaredTypeSymbol type, string name)
+    private (TypeSymbol Declaring, string Kind, TextSpan? DeclaredAt)? FindInheritedMember(DeclaredTypeSymbol type, string name)
     {
         foreach (var declaring in HierarchyOf(NamedTypeOf(type)).Skip(1))
         {
@@ -269,13 +284,16 @@ internal sealed partial class Binder
             {
                 if (declared.FindProperty(name) is { } property && property.Visibility != Visibility.Private)
                     return (declared, property.KindName, property.DeclaredAt);
+                if (declared.Methods.FirstOrDefault(method => method.Name == name && method.Visibility != Visibility.Private) is { } inherited)
+                    return (declared, "method", inherited.DeclaredAt);
                 if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && nested.Visibility != Visibility.Private)
                     return (declared, "type", nested.Declaration.Name.Span);
             }
-            else if (FindMember(declaring, name) is (var owner, { } member) && (member.IsPublic || member.Visibility == Visibility.Protected.Keyword))
+            else if (FindMember(declaring, name) is (var owner, var member) && (member is null or { IsPublic: true } || member.Visibility == Visibility.Protected.Keyword))
             {
-                return (owner.SilkType, member.Kind switch
+                return (owner.SilkType, member?.Kind switch
                 {
+                    null or MetadataMemberKind.Method => "method",
                     MetadataMemberKind.Event => "event",
                     MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType => "type",
                     _ => owner.FindValueMember(name)?.KindName ?? "member",
@@ -287,98 +305,171 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that a visibility that <paramref name="declaration"/>, that of <paramref name="method"/>, gives it is that of
-    /// <paramref name="overridden"/>, or reports that it is not (rule 4.9.2). Several modifiers, and <c>protected</c> in
-    /// a struct, have been reported.
+    /// Checks that a visibility that <paramref name="modifiers"/>, those of a method or property of
+    /// <paramref name="type"/>, give it is <paramref name="expected"/>, that of <paramref name="overridden"/>, or reports
+    /// that it is not (rule 4.9.2). Several modifiers, and <c>protected</c> in a struct, have been reported.
     /// </summary>
-    private bool CheckOverrideVisibility(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol overridden)
+    private bool CheckOverrideVisibility(IReadOnlyList<Modifier> modifiers, ValueSymbol overridden, Visibility expected, DeclaredTypeSymbol type)
     {
-        var type = method.DeclaringType;
-        if (Visibility.FindModifier(declaration.Modifiers, type) is not { } modifier || modifier.Kind.Visibility == overridden.Visibility)
+        if (Visibility.FindModifier(modifiers, type) is not { } modifier || modifier.Kind.Visibility == expected)
             return true;
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.OverrideVisibilityMismatch,
             modifier.Span,
             NotesAt(overridden, type),
-            method.Name,
-            overridden.Visibility.Keyword,
+            overridden.Name,
+            expected.Keyword,
             OwnerNameOf(overridden, type));
         return false;
     }
 
     /// <summary>
-    /// Checks that <paramref name="returnType"/>, written in the declaration of <paramref name="method"/> or inferred
-    /// from its body, is that of <paramref name="overridden"/> or a reference type that is a subtype of it (rule
-    /// 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. If the type of <paramref name="overridden"/>
-    /// does not fit itself, the closest one that does counts.
+    /// Checks the type of <paramref name="member"/> against that of <paramref name="overridden"/> as
+    /// <see cref="CheckOverrideType"/> does, now if both are written, and otherwise as soon as both are known.
     /// </summary>
-    private bool CheckOverrideReturnType(FunctionSymbol method, TypeSymbol returnType, FunctionSymbol overridden, DiagnosticBag diagnostics)
+    /// <returns>Whether nothing is reported now.</returns>
+    private bool CheckOverrideTypeOnceKnown(ValueSymbol member, ValueSymbol overridden)
     {
-        while (_overridesWithWrongTypes.Contains(overridden) && overridden is MethodSymbol { Overridden: { } next })
+        var isInferred = IsTypeInferred(member);
+        if (isInferred)
+            _overrides.Add(member, overridden);
+        if (!IsTypeInferred(overridden) && !_overridesOfInferred.ContainsKey(overridden))
+            return isInferred || CheckOverrideType(member, TypeOf(member), overridden, _diagnostics);
+
+        _overridesOfInferred.Add(member, overridden);
+        return true;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
+    /// overrides, or reports that it does not. It counts as fitting while the type of the overridden member is not known.
+    /// </summary>
+    private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
+        => !_overrides.TryGetValue(member, out var overridden)
+            || !TryCheckOverridesUpTo(overridden)
+            || CheckOverrideType(member, type, overridden, _programDiagnostics);
+
+    /// <summary>
+    /// Gets the return type of a method, or the type of a property.
+    /// </summary>
+    private static TypeSymbol TypeOf(ValueSymbol member) => member switch
+    {
+        FunctionSymbol function => function.ReturnType,
+        PropertySymbol property => property.Type,
+        _ => throw new UnreachableException($"'{member.Name}' is neither a method nor a property."),
+    };
+
+    /// <summary>
+    /// Gets the type that declares <paramref name="member"/>, a method or a property.
+    /// </summary>
+    private static TypeSymbol OwnerOf(ValueSymbol member) => member switch
+    {
+        PropertySymbol { DeclaringType: { } type } => type,
+        MetadataProperty property => property.DeclaringType.SilkType,
+        FunctionSymbol method => DeclaringTypeOf(method).Single(),
+        _ => throw new UnreachableException($"No type declares '{member.Name}'."),
+    };
+
+    private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
+
+    private static bool IsTypeKnown(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeKnown: true } or PropertySymbol { IsTypeKnown: true };
+
+    private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
+    {
+        FunctionSymbol function => function.Overridden,
+        PropertySymbol property => property.Overridden,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
+    /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it
+    /// (rule 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
+    /// same type fits. If the type of <paramref name="overridden"/> does not fit itself, the closest one that does counts.
+    /// </summary>
+    private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
+    {
+        while (_overridesWithWrongTypes.Contains(overridden) && OverriddenBy(overridden) is { } next)
             overridden = next;
 
-        var expected = overridden.ReturnType;
-        if (returnType == expected
-            || returnType == TypeSymbol.Error
+        var expected = TypeOf(overridden);
+        var property = member as PropertySymbol;
+        var isSetterKnown = property is not { IsSetterUnknown: true } && overridden is not PropertySymbol { IsSetterUnknown: true };
+        var hasSetter = isSetterKnown && (property is { HasSetter: true } || overridden is PropertySymbol { HasSetter: true });
+        if (actual == expected
+            || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
-            || returnType is { HasValue: true, IsValueType: false } && (_core.IsSubtype(returnType, expected) || MayDeriveFrom(returnType, expected)))
+            || !hasSetter && actual is { HasValue: true, IsValueType: false } && (_core.IsSubtype(actual, expected) || MayDeriveFrom(actual, expected)))
         {
             return true;
         }
 
         // The annotation helps only where it makes the value of the body fit.
-        var fitsWithAnnotation = method.IsReturnTypeInferred
+        var fitsWithAnnotation = member is FunctionSymbol { IsReturnTypeInferred: true } method
             && _boundFunctions.GetValueOrDefault(method)?.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
             && CanConvert(value, expected);
 
-        _overridesWithWrongTypes.Add(method);
+        _overridesWithWrongTypes.Add(member);
+        var (type, declaredAt, syntax) = member switch
+        {
+            FunctionSymbol function => (function.EnclosingType, function.DeclaredAt, function.Declaration?.ReturnType),
+            _ => (property?.DeclaringType, property?.DeclaredAt, property?.TypeSyntax),
+        };
+        if (type is null || (syntax?.Span ?? declaredAt) is not { } span)
+            throw new UnreachableException($"'{member.Name}' overrides nothing.");
+
         // The generated methods of a struct stand for those of 'Any' that they override.
-        var type = method.EnclosingType ?? throw new UnreachableException($"The function '{method.Name}' overrides nothing.");
-        var owner = type is StructSymbol ? TypeSymbol.Any : DeclaringTypeOf(overridden).Single();
-        var names = new TypeNames([returnType, expected, owner]);
-        var declaration = DeclarationOf(method);
+        var owner = type is StructSymbol ? TypeSymbol.Any : OwnerOf(overridden);
+        var names = new TypeNames([actual, expected, owner]);
+        var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
+        if (hasSetter)
+        {
+            diagnostics.Report(DiagnosticDescriptors.Binder.OverridePropertyTypeMismatch, span, notes, overridden.Name, names.Of(expected), names.Of(owner));
+            return false;
+        }
+
         diagnostics.Report(
             fitsWithAnnotation ? DiagnosticDescriptors.Binder.OverrideInferredReturnTypeMismatch : DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
-            declaration.ReturnType?.Span ?? declaration.Name.Span,
-            NotesAt(overridden, type),
+            span,
+            notes,
             overridden.Name,
-            names.Of(returnType),
+            names.Of(actual),
             names.Of(owner),
             names.Of(expected));
         return false;
     }
 
     /// <summary>
-    /// Infers the return types of the overridden methods before those of their overrides, so that an override that does
-    /// not fit is reported before its type is used, unless the body of the one uses the other.
+    /// Infers the types of the overridden members before those of their overrides, so that an override that does
+    /// not fit is reported before its type is used, unless the body or initializer of the one uses the other.
     /// </summary>
-    private void InferOverriddenReturnTypes()
+    private void InferOverriddenTypes()
     {
-        foreach (var (method, overridden) in _overridesOfInferred)
-            _ = (overridden.ReturnType, method.ReturnType);
+        foreach (var (member, overridden) in _overridesOfInferred)
+            _ = (TypeOf(overridden), TypeOf(member));
     }
 
     /// <summary>
-    /// Compares the return types of the overrides that could not be compared before every body was bound.
+    /// Compares the types of the overrides that could not be compared before every body was bound.
     /// </summary>
     private void CheckOverridesOfInferred()
     {
-        foreach (var method in _overridesOfInferred.Keys)
-            TryCheckOverridesUpTo(method);
+        foreach (var member in _overridesOfInferred.Keys)
+            TryCheckOverridesUpTo(member);
     }
 
     /// <summary>
-    /// Compares the return type of <paramref name="method"/> with that of the method it overrides, if that was put off
+    /// Compares the type of <paramref name="member"/> with that of the member it overrides, if that was put off
     /// until now, and before that the types of those in its base classes, so that it is known which of them fit.
     /// </summary>
     /// <returns>Whether every type that this needs is known.</returns>
-    private bool TryCheckOverridesUpTo(FunctionSymbol method)
+    private bool TryCheckOverridesUpTo(ValueSymbol member)
     {
-        Stack<(FunctionSymbol Method, FunctionSymbol Overridden)> pending = [];
-        for (var current = method; ;)
+        Stack<(ValueSymbol Member, ValueSymbol Overridden)> pending = [];
+        for (var current = member; ;)
         {
-            if (!current.IsReturnTypeKnown)
+            if (!IsTypeKnown(current))
                 return false;
             if (_checkedOverridesOfInferred.Contains(current) || !_overridesOfInferred.TryGetValue(current, out var overridden))
                 break;
@@ -391,47 +482,44 @@ internal sealed partial class Binder
         foreach (var (current, overridden) in pending)
         {
             _checkedOverridesOfInferred.Add(current);
-            CheckOverrideReturnType(current, current.ReturnType, overridden, _programDiagnostics);
+            CheckOverrideType(current, TypeOf(current), overridden, _programDiagnostics);
         }
 
         return true;
     }
 
     /// <summary>
-    /// Checks that <paramref name="type"/>, unless it is <c>abstract</c>, overrides every abstract method that it
+    /// Checks that <paramref name="type"/>, unless it is <c>abstract</c>, overrides every abstract member that it
     /// inherits from the classes of the program, or reports those that it leaves out (rule 4.24). A base class that
-    /// is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET classes. A method with
+    /// is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET classes. A member with
     /// an error in its own types is not mentioned.
     /// </summary>
-    private void CheckAbstractMethods(ClassSymbol type)
+    private void CheckAbstractMembers(ClassSymbol type)
     {
         if (type.IsAbstract || type.HasUnknownSupertypes)
             return;
 
-        HashSet<FunctionSymbol> overridden = [.. type.Methods.Select(static method => method.Overridden).OfType<FunctionSymbol>()];
-        // The names of the methods that were meant to override something, which has been reported.
+        HashSet<ValueSymbol> overridden = [.. MembersOverriddenBy(type)];
+        // The names of the members that were meant to override something, which has been reported.
         HashSet<string> failed = [.. NamesOfFailedOverrides(type)];
-        Stack<IEnumerable<MethodSymbol>> missing = [];
+        Stack<IEnumerable<ValueSymbol>> missing = [];
         for (var current = type.BaseType as ClassSymbol; current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
         {
-            missing.Push([.. current.Methods.Where(method
-                => method is { IsAbstract: true, IsReturnTypeInferred: false }
-                    && method.Visibility != Visibility.Private
-                    && method.ReturnType != TypeSymbol.Error
-                    && method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error)
-                    && !overridden.Contains(method)
-                    && !failed.Contains(method.Name))]);
-            overridden.UnionWith(current.Methods.Select(static method => method.Overridden).OfType<FunctionSymbol>());
+            missing.Push([.. current.Methods.Where(IsKnownAbstractMethod)
+                .Concat<ValueSymbol>(current.Properties.Where(IsKnownAbstractProperty))
+                .Where(member => !overridden.Contains(member) && !failed.Contains(member.Name))
+                .OrderBy(static member => DeclaredAtOf(member)?.Start)]);
+            overridden.UnionWith(MembersOverriddenBy(current));
             failed.UnionWith(NamesOfFailedOverrides(current));
         }
 
-        MethodSymbol[] methods = [.. missing.SelectMany(static level => level)];
-        if (methods.Length == 0)
+        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level)];
+        if (symbols.Length == 0)
             return;
 
-        var names = new TypeNames([type, .. methods.SelectMany(static method => TypesIn(method).Append(method.ReturnType))]);
-        string[] members = [.. methods.Select(method
-            => $"'{names.Of(method.DeclaringType)}.{method.Name}{ParameterTypes(method, names)}{(method.ReturnType == TypeSymbol.Unit ? "" : $": {names.Of(method.ReturnType)}")}'")];
+        var names = new TypeNames(
+            [type, .. symbols.SelectMany(static member => member is FunctionSymbol method ? TypesIn(method) : [OwnerOf(member)]), .. symbols.Select(TypeOf)]);
+        string[] members = [.. symbols.Select(member => $"'{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}'")];
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.MembersNotImplemented,
             type.Declaration.Name.Span,
@@ -441,16 +529,34 @@ internal sealed partial class Binder
         IEnumerable<string> NamesOfFailedOverrides(ClassSymbol declaring)
             => declaring.Methods
                 .Where(static method => method is { IsOverride: true, Overridden: null })
-                .Select(static method => method.Name)
+                .Concat<ValueSymbol>(declaring.Properties.Where(static property => property is { IsOverride: true, Overridden: null }))
+                .Select(static member => member.Name)
                 .Concat(declaring.Declaration.Members.SelectMany(member => NamesOf(member, static _ => false)).Where(name => HasFailedMember(declaring, name)));
+
+        string SignatureOf(ValueSymbol member)
+            => $"{names.Of(OwnerOf(member))}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";
+
+        static IEnumerable<ValueSymbol> MembersOverriddenBy(ClassSymbol declaring)
+            => declaring.Methods.Concat<ValueSymbol>(declaring.Properties).Select(OverriddenBy).OfType<ValueSymbol>();
+
+        static bool IsKnownAbstractMethod(MethodSymbol method)
+            => method is { IsAbstract: true, IsReturnTypeInferred: false }
+                && method.Visibility != Visibility.Private
+                && method.ReturnType != TypeSymbol.Error
+                && method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error);
+
+        static bool IsKnownAbstractProperty(PropertySymbol property)
+            => property is { IsAbstract: true, IsTypeInferred: false } && property.Visibility != Visibility.Private && property.Type != TypeSymbol.Error;
     }
 
+    private static TextSpan? DeclaredAtOf(ValueSymbol member) => member is PropertySymbol property ? property.DeclaredAt : (member as FunctionSymbol)?.DeclaredAt;
+
     /// <summary>
-    /// Gets a note at the declaration of <paramref name="member"/>, a method that <paramref name="type"/> inherits, or
-    /// none if the program does not declare it.
+    /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>
+    /// inherits, or none if the program does not declare it.
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> NotesAt(FunctionSymbol member, DeclaredTypeSymbol type)
-        => NotesAt(member.DeclaredAt, OwnerNameOf(member, type), member.Name);
+    private static ImmutableArray<DiagnosticNote> NotesAt(ValueSymbol member, DeclaredTypeSymbol type)
+        => NotesAt(DeclaredAtOf(member), OwnerNameOf(member, type), member.Name);
 
     private static ImmutableArray<DiagnosticNote> NotesAt(TextSpan? declaredAt, string owner, string name)
         => declaredAt is { } span ? [new DiagnosticNote(span, $"'{owner}.{name}' is declared here")] : [];
@@ -458,6 +564,6 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the name of the type that declares <paramref name="member"/>, in a message about <paramref name="type"/>, which inherits it.
     /// </summary>
-    private static string OwnerNameOf(FunctionSymbol member, DeclaredTypeSymbol type)
-        => type is StructSymbol ? TypeSymbol.Any.Name : TypeNames.Of(type, DeclaringTypeOf(member).Single()).Second;
+    private static string OwnerNameOf(ValueSymbol member, DeclaredTypeSymbol type)
+        => type is StructSymbol ? TypeSymbol.Any.Name : TypeNames.Of(type, OwnerOf(member)).Second;
 }

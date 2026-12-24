@@ -34,21 +34,6 @@ internal sealed class EmittedProperties
     public IEnumerable<EmittedMethod> GeneratedAccessorMethods => GetGeneratedAccessors().Select(static accessor => accessor.Method);
 
     /// <summary>
-    /// Gets the accessors that the program writes, whose bodies are emitted with those of the functions.
-    /// </summary>
-    public IEnumerable<KeyValuePair<FunctionSymbol, EmittedMethod>> GetCustomAccessors()
-        => GetAccessors()
-            .Where(static accessor => !accessor.Symbol.IsGenerated)
-            .Select(static accessor => KeyValuePair.Create<FunctionSymbol, EmittedMethod>(accessor.Symbol, accessor.Method));
-
-    /// <summary>
-    /// Gets what a call of each generated accessor invokes.
-    /// </summary>
-    /// <param name="layout">The layout, which has the type with the properties.</param>
-    public IEnumerable<KeyValuePair<FunctionSymbol, CallTarget>> GetCallTargets(MetadataLayout layout)
-        => GetGeneratedAccessors().Select(accessor => KeyValuePair.Create<FunctionSymbol, CallTarget>(accessor.Symbol, layout.GetCallTarget(accessor.Method)));
-
-    /// <summary>
     /// Gets the backing field of each property that has one.
     /// </summary>
     /// <param name="layout">The layout, which has the type with the properties.</param>
@@ -62,7 +47,7 @@ internal sealed class EmittedProperties
     }
 
     /// <summary>
-    /// Emits the bodies of the generated accessors.
+    /// Emits the bodies of the generated accessors. Those of the others are emitted with those of the functions.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <returns>Each method with the offset of its body in the IL stream.</returns>
@@ -79,7 +64,10 @@ internal sealed class EmittedProperties
     private IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetGeneratedAccessors()
         => GetAccessors().Where(static accessor => accessor.Symbol.IsGenerated);
 
-    private IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors()
+    /// <summary>
+    /// Gets the accessors of every property with their definitions, in definition order.
+    /// </summary>
+    public IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors()
     {
         foreach (var (symbol, _, definition) in _properties)
         {
@@ -110,7 +98,7 @@ internal sealed class EmittedProperties
 
     private static EmittedMethod DefineAccessor(AccessorSymbol accessor)
     {
-        var attributes = VisibilityAttributes.Of(accessor) | AccessorAttributes;
+        var attributes = VisibilityAttributes.Of(accessor) | InheritanceAttributes.Of(accessor) | AccessorAttributes;
         if (accessor.Property.IsStatic)
             attributes |= MethodAttributes.Static;
         return new EmittedMethod(accessor.Name, attributes, EmittedParameter.Of(accessor), accessor.ReturnType)
