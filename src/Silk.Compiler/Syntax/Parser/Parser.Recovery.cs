@@ -785,8 +785,9 @@ internal sealed partial class Parser
         if (isRest && statements[^1] is DeclarationStatement)
             _missingOpenBrace = textStart;
 
-        // An error statement that ends on its line is a type that the declaration in the text abandoned.
-        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression })
+        // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
+        // that is read as a statement, which has no body after the text.
+        if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);

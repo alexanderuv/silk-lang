@@ -1828,20 +1828,23 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
-    [InlineData("init() {\n")]
-    [InlineData("get() {\n")]
-    public void ManyMembersInEachOther_AfterAMissingCloseBrace_TakeLinearTime(string member)
+    [InlineData("init() {\n", "}\n")]
+    [InlineData("get() {\n", "}\n")]
+    [InlineData("init() {\n", "} )\n")]
+    [InlineData("get() {\n", "} let\n")]
+    public void ManyMembersInEachOther_AfterAMissingCloseBrace_TakeLinearTime(string member, string end)
     {
         // Reading the tokens of each member again takes minutes.
         const int Count = 10_000;
-        var source = $"class A {{\nfunc F() {{\n{string.Concat(Enumerable.Repeat(member, Count))}{string.Concat(Enumerable.Repeat("}\n", Count))}}}\nfunc Main() {{ }}\n";
+        var source = $"class A {{\nfunc F() {{\n{string.Concat(Enumerable.Repeat(member, Count))}{string.Concat(Enumerable.Repeat(end, Count))}}}\nfunc Main() {{ }}\n";
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
         var time = System.Diagnostics.Stopwatch.StartNew();
 
         Nesting.RunWithEnoughStack(parser.Parse);
 
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
-        Assert.Equal("Expected '}', got end of file", Assert.Single(parser.Diagnostics).Message);
+        Assert.Equal("Expected '}', got end of file", parser.Diagnostics.Last().Message);
+        Assert.DoesNotContain(parser.Diagnostics, static diagnostic => diagnostic.Descriptor.Id == "SILK1002");
     }
 
     /// <summary>
