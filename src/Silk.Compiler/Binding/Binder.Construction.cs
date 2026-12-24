@@ -263,11 +263,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> may declare a constructor or initializer block that the parser
-    /// abandoned. It has been reported, and which arguments create the type, and what is assigned then,
-    /// is not known.
+    /// abandoned, also one written like a function with the name of the type. It has been reported, and which
+    /// arguments create the type, and what is assigned then, is not known.
     /// </summary>
     private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.InitKeyword));
+        => type.Declaration.Members.Any(member => member is ErrorNode abandoned && abandoned.MayDeclareConstructorOf(type.Name));
 
     /// <inheritdoc cref="MayHaveOtherConstructors(DeclaredTypeSymbol)"/>
     private static bool MayHaveOtherConstructors(TypeLookup type)

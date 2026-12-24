@@ -1653,6 +1653,35 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    [Theory]
+    [InlineData("private X: Int = 1", false)]
+    [InlineData("private X = 1", false)]
+    [InlineData("private X { get; set; }", false)]
+    [InlineData("private X(a: Int) { let y = }", true)]
+    [InlineData("private X<T>(a: T): T = a", true)]
+    public void ModifierAndNameWithoutAKeyword_IsOneBrokenDeclaration(string declaration, bool isFunction)
+    {
+        // One is broken itself, so that skipping it must stop at the next one.
+        var source = $"private Y: Int = 1\n{declaration}\nfunc F() {{ }}";
+
+        foreach (var (text, nodesOf) in new (string, Func<CompilationUnit, ImmutableArray<SyntaxNode>>)[]
+        {
+            (source, static unit => unit.Declarations),
+            ($"class A {{\n{source}\n}}", static unit => Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members),
+        })
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(text)));
+            var nodes = nodesOf(parser.Parse());
+
+            Assert.Equal(["Y", "X"], parser.Diagnostics.Select(diagnostic => text.Substring(diagnostic.Span.Start, diagnostic.Span.Length)));
+            Assert.Equal(3, nodes.Length);
+            var error = Assert.IsType<ErrorNode>(nodes[1]);
+            Assert.Equal(declaration, text.Substring(error.Span.Start, error.Span.Length));
+            Assert.Equal((isFunction ? TokenKind.FuncKeyword : TokenKind.VarKeyword, "X"), (error.Declaration?.Keyword, error.Declaration?.Name?.Value));
+            Assert.IsType<FunctionDeclaration>(nodes[2]);
+        }
+    }
+
     [Fact]
     public void InfixAsANameAtTheStartOfALineInABrokenMember_StartsNoDeclaration()
         => ParseWithOneError("class A {\nfunc F(): Int = ) +\ninfix And b\n}", "SILK1002", "Unexpected ')'", ")", 26);
@@ -1682,6 +1711,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("a<\n")]
     [InlineData("infix a<\n")]
     [InlineData("private a b<\n")]
+    [InlineData("private a<\n")]
+    [InlineData("private a: ")]
+    [InlineData("private a: Int\n")]
+    [InlineData("private a(")]
     [InlineData("a;")]
     public void ManyNamesInARow_TakeLinearTime(string names)
     {
