@@ -267,6 +267,143 @@ public sealed class BinderStructInterfaceTests
             errors);
     }
 
+    /// <summary>
+    /// A default can reach the members of an interface that extends its own through an override there, if that is what runs for
+    /// the struct.
+    /// </summary>
+    [Theory]
+    [InlineData("interface B : A { func Step(); override func G() { } }", "struct S(var N: Int) : B { override mutating func Step() { } }", "Step", "3:51")]
+    [InlineData("interface B : A { func Step(); override var P: Int get() = 2 }", "struct S(var N: Int) : B { override mutating func Step() { } }", "Step", "3:51")]
+    [InlineData("interface B : A { var Q: Int; override func G() { } }", "struct S(override var Q: Int) : B", "Q", "3:23")]
+    [InlineData("interface X { func Step() }; interface B : A, X { override func G() { } }", "struct S(var N: Int) : B { override mutating func Step() { } }", "Step", "3:51")]
+    [InlineData("interface B : A { func H() { }; override func G() { H() } }; interface C : B { func Step(); override func H() { Step() } }", "struct S(var N: Int) : C { override mutating func Step() { } }", "Step", "3:51")]
+    [InlineData("interface B : A { func Step(); override func G() { } }; interface C : B { override func G() { super.G() } }", "struct S(var N: Int) : C { override mutating func Step() { } }", "Step", "3:51")]
+    [InlineData("interface B : A { func Step() }", "struct S(var N: Int) : B { override mutating func Step() { } }")]
+    [InlineData("interface B : A { func Step(); func G(n: Int) { } }", "struct S(var N: Int) : B { override mutating func Step() { } }")]
+    [InlineData("interface B : A { func Step(); override func G() { } }", "struct S(var N: Int) : B { override mutating func Step() { }; override func G() { } }")]
+    [InlineData("interface B : A { func Step(); override func G() }", "struct S(var N: Int) : B { override mutating func Step() { }; override func G() { } }")]
+    [InlineData("interface B : A { func Step(); override func G() { } }; interface C : A { override func G() { } }", "struct S(var N: Int) : C { mutating func Step() { } }")]
+    [InlineData("interface B : A { let Q: Int; override func G() { } }", "struct S(override var Q: Int) : B")]
+    public void DefaultThatReachesAChangeThroughAnOverride_IsAnError(string interfaces, string declaration, string? mutating = null, string? note = null)
+        => AssertErrors(
+            $"interface A {{ func G() {{ }}; var P: Int get() = 1; func F() {{ }} }}\n{interfaces}\n{declaration}\nfunc Use(s: S) {{ s.F(); (s as A).F() }}{Main}",
+            mutating is null ? [] : [Lost("4:20", "F", "A", mutating, note!)]);
+
+    // ---- Default values ----
+
+    private static string LostByDefaultValue(string position, string parameter, string mutating, string note)
+        => $"SILK2290 {position}: The default value of '{parameter}' would change a copy of 'S', because 'S.{mutating}' is 'mutating'; pass an argument for it\n{note}: 'S.{mutating}' is declared here";
+
+    /// <summary>
+    /// The default values of an interface method are computed on a copy of the struct, so one that calls a <c>mutating</c>
+    /// member, or may do so, cannot be used on it (rule 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Next()", "Next")]
+    [InlineData("self.Next() + 1", "Next")]
+    [InlineData("(self as I).Next()", "Next")]
+    [InlineData("if (Size > 0) { let x = Next(); x } else { 1 }", "Next")]
+    [InlineData("Twice()", "Next")]
+    [InlineData("Computed", "Next")]
+    [InlineData("Hidden()", "Next")]
+    [InlineData("With()", "Next")]
+    [InlineData("With(k: Size)")]
+    [InlineData("Use(self)", "Next")]
+    [InlineData("Use(I2())")]
+    [InlineData("1")]
+    [InlineData("Size")]
+    [InlineData("Own()")]
+    [InlineData("Other")]
+    [InlineData("\"$self ${self} ${ToString()}\".Length")]
+    [InlineData("if (self is I2 || self == self) { 1 } else { 2 }")]
+    [InlineData("GetHashCode()")]
+    public void DefaultValueThatMayChangeACopy_IsAnErrorWhereItIsUsed(string value, string? mutating = null)
+        => AssertErrors(
+            $$"""
+            interface I { func Next(): Int; let Size: Int; var Other: Int; func Own(): Int; func With(k: Int = Next()): Int; func Twice() = Next() + Next()
+            var Computed: Int get() = Next()
+            private func Hidden() = Next()
+            func F(m: Int, n: Int = {{value}}) }
+            class I2 : I { override func Next() = 1; override let Size: Int = 1; override var Other: Int = 1; override func Own() = 1; override func With(k: Int) = 1; override func F(m: Int, n: Int) { } }
+            struct S(override let Size: Int) : I {
+            override mutating func Next(): Int { Other += 1; return Other }; override var Other: Int = 1
+            override func Own() = 1; override func With(k: Int) = 1; override func F(m: Int, n: Int) { } }
+            func Use(i: I): Int = i.Next()
+            func Main() { var s = S(1); s.F(1, 2); s.F(n: 1, m: 2); (s as I).F(1); I2().F(1)
+            s.F(1) }
+            """,
+            mutating is null ? [] : [LostByDefaultValue("11:3", "n", mutating, "7:24")]);
+
+    /// <summary>
+    /// What the default value calls is what the struct has for it: a default in another interface, or a method that has only
+    /// the name of a <c>private</c> one.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A { func G(): Int; func F(n: Int = G()): Int }; interface B : A { func Step(); override func G() = 1 }", "")]
+    [InlineData("interface A { func G(): Int; func F(n: Int = G()): Int }; interface B : A { func Step(); override func G() = 1 }", "override func G() = 2", false)]
+    [InlineData("interface A { private func G() = 1; func F(n: Int = G()): Int; func Step() }; interface B : A", "func G() = 2")]
+    [InlineData("interface A { func F(n: Int = F()): Int }; interface B : A { func Step() }", "", false)]
+    [InlineData("interface A { func F(n: Int = if (self is B) { (self as B).G() } else { 1 }): Int }; interface B : A { func Step(); func G() = 1 }", "")]
+    [InlineData("interface A { func F(n: Int = if (self is C) { (self as C).G() } else { 1 }): Int }; interface B : A { func Step() }; interface C : B { func G() = 1 }", "", false)]
+    public void DefaultValue_IsCheckedAgainstWhatRunsForTheStruct(string interfaces, string member, bool isError = true)
+        => AssertErrors(
+            $$"""
+            {{interfaces}}
+            struct S(var N: Int) : B {
+            override mutating func Step() { N += 1 }
+            override func F(n: Int) = n
+            {{member}} }
+            func Main() { S(1).F() }
+            """,
+            isError ? [LostByDefaultValue("6:20", "n", "Step", "3:24")] : []);
+
+    /// <summary>
+    /// A generated method uses the default values of the interface, and so does a default that <c>super</c> reaches.
+    /// </summary>
+    [Fact]
+    public void DefaultValueThatMayChangeACopy_IsReportedForAGeneratedMethodAndSuper()
+        => AssertErrors(
+            """
+            interface I { func Equals(other: S = Make()): Bool; func Make(): S }
+            interface A { func F(n: Int = if (self is I) { (self as I).Make().N } else { 1 }) { } }
+            struct S(var N: Int) : I, A {
+            override mutating func Make(): S { N += 1; return self }
+            func T() { super.F(); super.F(1) } }
+            func Main() { S(1).Equals(); S(1).Equals(S(1)) }
+            """,
+            LostByDefaultValue("5:18", "n", "Make", "4:24"),
+            LostByDefaultValue("6:20", "other", "Make", "4:24"));
+
+    /// <summary>
+    /// The error is at each call that leaves the argument out, wherever that is, and names the parameter as the struct does.
+    /// </summary>
+    [Fact]
+    public void DefaultValueThatMayChangeACopy_IsReportedAtEveryUse()
+        => AssertErrors(
+            $$"""
+            interface I { func Next(): Int; func F(m: Int = 1, n: Int = Next(), o: Int = Next()): Int }
+            struct S(var N: Int) : I {
+            override func F(a: Int, b: Int, c: Int): Int = 1
+            func G() = Get(
+            ).F(b: 1)
+            override mutating func Next(): Int { N += F()
+            return self.F(1) + F(1, 2, 3) }
+            }
+            func Get() = S(1)
+            class C(var P: S) {
+            let Q: Int = P.F()
+            init { P.F() }
+            func H(n: Int = P.F()) { } }
+            let Top: Int = Get().F(){{Main}}
+            """,
+            LostByDefaultValue("5:3", "c", "Next", "6:24"),
+            LostByDefaultValue("6:43", "b", "Next", "6:24"),
+            LostByDefaultValue("7:13", "b", "Next", "6:24"),
+            LostByDefaultValue("11:16", "b", "Next", "6:24"),
+            LostByDefaultValue("12:10", "b", "Next", "6:24"),
+            LostByDefaultValue("13:19", "b", "Next", "6:24"),
+            LostByDefaultValue("14:22", "b", "Next", "6:24"));
+
     // ---- Super ----
 
     [Theory]

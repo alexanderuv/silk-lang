@@ -159,6 +159,73 @@ public sealed class StructInterfaceTests
 
             """);
 
+    private const string Numbered =
+        """
+        interface Numbered {
+            func Next(): Int
+            func Show(n: Int = Next(), by: Int = 1)
+            func Reset() { }
+            func Restart() { Reset() }
+        }
+        interface Rewinding : Numbered {
+            func Rewind()
+            override func Reset() { Rewind() }
+        }
+        struct Ticket(var N: Int) : Numbered {
+            override mutating func Next(): Int { N += 1; return N }
+            override func Show(n: Int, by: Int) { Print("$n $by $N") }
+        }
+        struct Tape(var N: Int) : Rewinding {
+            override func Next(): Int = N + 1
+            override func Show(n: Int, by: Int) { Print("$n $by $N") }
+            override mutating func Rewind() { N = 0 }
+        }
+
+        """;
+
+    /// <summary>
+    /// A default value that calls a <c>mutating</c> implementation, and a default that reaches one through an override in
+    /// another interface, cannot be used on the struct, because they would change a copy of it (rule 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("var t = Ticket(0); t.Show(by: 2)", "SILK2290 21:22: The default value of 'n' would change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it")]
+    [InlineData("var t = Tape(5); t.Restart()", "SILK2285 21:20: Calling the default 'Numbered.Restart' would change a copy of 'Tape', because its 'Rewind' is 'mutating'; call it on '(... as Numbered)'")]
+    public void ChangeOfACopy_IsAnError(string statements, string error)
+        => AssertDiagnostics($"{Numbered}func Main() {{\n{statements} }}", error);
+
+    /// <summary>
+    /// What <see cref="ChangeOfACopy_IsAnError"/> forbids works with an argument, and through the interface. A default value
+    /// that changes nothing works on the struct too.
+    /// </summary>
+    [Fact]
+    public Task ChangeOfACopy_IsAvoidedWithAnArgumentOrTheInterface()
+        => AssertRunsAsync(
+            Numbered +
+            """
+            func Main() {
+                var ticket = Ticket(0)
+                ticket.Show(ticket.Next())
+                let numbered: Numbered = ticket
+                numbered.Show()
+                numbered.Show()
+                Print(ticket)
+                var tape = Tape(5)
+                tape.Show()
+                let other: Numbered = tape
+                other.Restart()
+                Print("$tape $other")
+            }
+            """,
+            """
+            1 1 1
+            2 1 2
+            3 1 3
+            Ticket(N=1)
+            6 1 5
+            Tape(N=5) Tape(N=0)
+
+            """);
+
     /// <summary>
     /// A struct without a <c>mutating</c> implementation can use the defaults of the interface, on a copy (rule 4.4.1.2).
     /// </summary>

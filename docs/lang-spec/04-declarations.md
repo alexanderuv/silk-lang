@@ -183,7 +183,30 @@ s.Twice()             // changes that object twice more
 c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2)
 ```
 
-> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. When the struct implements a member of the same interface, or of one it extends, with a `mutating` member, the call is an error, because the default may call that member and the change would be lost. Convert the struct to the interface first and use that value: `let s: Steps = c`.
+> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. The call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member:
+>
+> - the interface of the default, and those that it extends
+> - an interface of the struct with a default that overrides a member of the interfaces in this list and runs for the struct, and those that this interface extends
+>
+> Convert the struct to the interface first and use that value: `let s: Steps = c`.
+>
+> The default values of an interface method (Rule 4.9.3) are also computed on a copy. A call on the struct cannot leave out an argument whose default value calls a `mutating` implementation or a default that is an error above, or uses `self` in another way that may call one, such as passing it to a function. Pass the argument instead:
+
+```silk
+interface Numbered {
+    func Next(): Int
+    func Show(n: Int = Next(), by: Int = 1)
+}
+
+struct Ticket(var N: Int) : Numbered {
+    override mutating func Next(): Int { N += 1; return N }
+    override func Show(n: Int, by: Int) { Print("$n $by") }
+}
+
+var t = Ticket(0)
+t.Show(t.Next())      // t.N is 1; the default value of 'by' changes nothing
+t.Show()              // ERROR: Next would change a copy of t (Rule 4.4.1.2)
+```
 
 ### Structs Inside Properties and Subscripts
 

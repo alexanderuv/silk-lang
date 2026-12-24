@@ -124,6 +124,37 @@ public sealed class SpecStructExampleTests
         }
         """, "SILK2285 11:7: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'");
 
+    private const string Numbered = """
+        interface Numbered {
+            func Next(): Int
+            func Show(n: Int = Next(), by: Int = 1)
+        }
+
+        struct Ticket(var N: Int) : Numbered {
+            override mutating func Next(): Int { N += 1; return N }
+            override func Show(n: Int, by: Int) { Print("$n $by") }
+        }
+        """;
+
+    [Fact]
+    public Task StructsAndInterfaces_WithADefaultValueThatChangesNothing() => AssertRunsAsync($$"""
+        {{Numbered}}
+        func Main() {
+            var t = Ticket(0)
+            t.Show(t.Next())
+            Print(t.N)
+        }
+        """, "1 1\n1\n");
+
+    [Fact]
+    public void StructsAndInterfaces_WithADefaultValueThatChangesACopy() => AssertDiagnostics($$"""
+        {{Numbered}}
+        func Main() {
+            var t = Ticket(0)
+            t.Show()
+        }
+        """, "SILK2290 12:7: The default value of 'n' would change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it");
+
     [Fact]
     public Task StructInsideAProperty() => AssertRunsAsync($$"""
         {{PairOfCounters}}
