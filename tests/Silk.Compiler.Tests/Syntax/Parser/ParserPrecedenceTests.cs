@@ -60,8 +60,9 @@ public sealed class ParserPrecedenceTests
     #region Neighbouring Levels
 
     /// <summary>
-    /// Every pair of neighbouring levels in the grammar's table, with the tighter operator
-    /// on each side of the looser one where the looser one has an operand on that side.
+    /// Every pair of neighbouring levels in the grammar's table down to the ternary, with the
+    /// tighter operator on each side of the looser one where the looser one has an operand
+    /// on that side.
     /// </summary>
     [Theory]
     // 16 postfix, 14 prefix
@@ -92,9 +93,11 @@ public sealed class ParserPrecedenceTests
     [InlineData("a..<b - c", "(a..<(b - c))")]
     // 10 range, 9 null coalescing
     [InlineData("a...b ?? c", "((a...b) ?? c)")]
+    [InlineData("a ?? b...c", "(a ?? (b...c))")]
     [InlineData("a ?? b..<c", "(a ?? (b..<c))")]
     // 9 null coalescing, 8 containment
     [InlineData("a ?? b in r", "((a ?? b) in r)")]
+    [InlineData("a ?? b !in r", "((a ?? b) !in r)")]
     [InlineData("a !in r ?? s", "(a !in (r ?? s))")]
     // 8 containment, 7 type check
     [InlineData("x in list is Bool", "((x in list) is Bool)")]
@@ -132,14 +135,6 @@ public sealed class ParserPrecedenceTests
         Assert.Equal("(b ? c : d)", Group(assignment.Value));
     }
 
-    [Theory]
-    [InlineData("a in r == b", "((a in r) == b)")]
-    [InlineData("a < b in r", "(a < (b in r))")]
-    [InlineData("a is T == b", "((a is T) == b)")]
-    [InlineData("a is T && b", "((a is T) && b)")]
-    public void ContainmentAndTypeCheck_BindTighter_Than(string source, string grouped)
-        => Assert.Equal(grouped, Group(source));
-
     #endregion
 
     #region Associativity
@@ -165,6 +160,17 @@ public sealed class ParserPrecedenceTests
     public void Level_IsRightAssociative(string source, string grouped)
         => Assert.Equal(grouped, Group(source));
 
+    /// <summary>An assignment is a statement, so it has no associativity and cannot be the value of another.</summary>
+    [Fact]
+    public void Assignment_IsNotAssociative()
+    {
+        ParseBlock("a = b = c", out var diagnostics);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", error.Message);
+        Assert.Equal(BodyStart + 6, error.Span.Start);
+    }
+
     /// <summary>All postfix forms share one level, so they chain in the order they are written.</summary>
     [Theory]
     [InlineData("x++.Y", "((x++).Y)")]
@@ -182,6 +188,14 @@ public sealed class ParserPrecedenceTests
     #endregion
 
     #region Basic Precedence
+
+    [Theory]
+    [InlineData("a in r == b", "((a in r) == b)")]
+    [InlineData("a < b in r", "(a < (b in r))")]
+    [InlineData("a is T == b", "((a is T) == b)")]
+    [InlineData("a is T && b", "((a is T) && b)")]
+    public void ContainmentAndTypeCheck_BindTighter_Than_LooserLevels(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
 
     [Fact]
     public void Additive_BindsTighter_Than_Comparison()
@@ -224,18 +238,6 @@ public sealed class ParserPrecedenceTests
         Assert.Equal(looser, binary.Operator.Kind);
         Assert.Equal("a", Assert.IsType<IdentifierExpression>(binary.Left).Name);
         AssertNullCoalescing(binary.Right, "b", "c");
-    }
-
-    [Theory]
-    [InlineData("a ?? b in r", false)]
-    [InlineData("a ?? b !in r", true)]
-    public void NullCoalescing_BindsTighter_Than_Containment(string source, bool isNegated)
-    {
-        // a ?? b in r parses as (a ?? b) in r
-        var containment = Assert.IsType<InExpression>(Parse(source));
-
-        Assert.Equal(isNegated, containment.IsNegated);
-        AssertNullCoalescing(containment.Element, "a", "b");
     }
 
     [Fact]

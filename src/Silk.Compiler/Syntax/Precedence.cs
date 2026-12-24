@@ -52,6 +52,6 @@ internal enum Precedence
     /// postfix form has no right operand, so <c>x++.Y</c> and <c>x.Y++</c> both chain left to right.
     /// </summary>
     Postfix = 140,
-    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
+    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>?[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
     Call = 150,
 }
