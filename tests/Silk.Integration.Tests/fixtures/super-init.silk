@@ -1,0 +1,46 @@
+// In a class that has only 'init(...)' constructors, each of them calls the base constructor or another one of the class.
+// Every part prints its name, in the order of rule 4.7.3.
+func Trace(name: String, value: Int = 0): Int { Print(name); return value }
+
+open class First(let A: Int, let B: Int = Trace("First: default", 2)) {
+    let C: Int = Trace("First: property", A + B)
+    init { Print("First: block $C") }
+}
+
+open class Second(let D: Int, n: Int = Trace("Second: default", 10)) : First(Trace("Second: base argument", D + n)) {
+    let E: Int = Trace("Second: property", C)
+    init { Print("Second: block $D $E") }
+
+    init(text: String) {
+        self.init(Trace("Second: delegation", text.Length))
+        Print("Second: body $text")
+    }
+}
+
+class Third : Second {
+    let F: Int = Trace("Third: property", E)
+    init { Print("Third: block $F") }
+
+    init(d: Int, extra: Int = Trace("Third: default", 5)) {
+        super.init(Trace("Third: base argument", d), n: extra)
+        Print("Third: body $F")
+    }
+
+    init(text: String) {
+        super.init(text)
+        Print("Third: body $text")
+    }
+
+    init(b: Bool) {
+        self.init(Trace("Third: delegation", b ? 1 : 0), 1)
+        Print("Third: body $b")
+    }
+}
+
+func Main() {
+    Third(Trace("Main: argument", 1))
+    Print("--")
+    Third("abc")
+    Print("--")
+    Third(true)
+}

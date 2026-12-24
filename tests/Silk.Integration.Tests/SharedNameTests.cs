@@ -161,6 +161,34 @@ public sealed class SharedNameTests
         }
         """, "4\n7\n5\n");
 
+    [Fact]
+    public Task ArgumentsOfSuperInit_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""
+        open class Base(let Number: Int)
+        class Release : Base {
+            let Version: System.Version
+            init(Version: System.Version) {
+                super.init(Version.Major + Version.Parse("1.2").Minor)
+                self.Version = Version
+            }
+            init(Random: Int) {
+                super.init(Random)
+                Version = Version.Parse("5.6")
+            }
+            init() {
+                super.init(Version.Parse("8.9").Minor)
+                Version = Version.Parse("8.9")
+            }
+        }
+        func Main() {
+            let first = Release(System.Version(3, 0))
+            Print("${first.Number} ${first.Version.Major}")
+            let second = Release(7)
+            Print("${second.Number} ${second.Version.Major}")
+            let third = Release()
+            Print("${third.Number} ${third.Version.Major}")
+        }
+        """, "5 3\n7 5\n9 8\n");
+
     [Theory]
     [InlineData("func Main() {\nlet Random = 4\nRandom.Shared.Next() }", "3:8")]
     [InlineData("func F(Random: Int) {\n\nRandom.Shared.Next() }\nfunc Main() { }", "3:8")]

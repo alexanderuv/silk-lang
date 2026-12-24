@@ -37,7 +37,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <summary>
     /// Gets what this position is inside that runs in a constructor, or before <c>Main</c>, and cannot
     /// <c>return</c> from it (rule 4.6.4), as a message names it: a property initializer, an initializer
-    /// block or the arguments of <c>self.init(...)</c> or of the base constructor. It is <see langword="null"/> anywhere else.
+    /// block or the arguments of <c>self.init(...)</c> or of a base constructor. It is <see langword="null"/> anywhere else.
     /// </summary>
     public string? PlaceWithoutReturn { get; private init; }
 
@@ -72,8 +72,8 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInDelegation { get; private init; }
 
     /// <summary>
-    /// Gets whether this position is inside the arguments of the base constructor in the header of a class,
-    /// which cannot use <c>self</c> either (rule 4.7.2).
+    /// Gets whether this position is inside the arguments of the base constructor, in the header of a class
+    /// or in <c>super.init(...)</c>, which cannot use <c>self</c> either (rule 4.7.2).
     /// </summary>
     public bool IsInBaseCall { get; private init; }
 
@@ -140,7 +140,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <param name="type">The class.</param>
     /// <param name="scope">The scope they are bound in, holding the parameters of the primary constructor.</param>
     public static BindingContext ForBaseCall(ClassSymbol type, FunctionScope scope)
-        => new(scope, type.Constructors[0], ImmutableStack<LoopTarget>.Empty) { IsInBaseCall = true, PlaceWithoutReturn = "the arguments of a base constructor" };
+        => ForFunction(type.Constructors[0], scope).InBaseCall();
+
+    /// <summary>
+    /// Creates the context of the arguments of the base constructor that the constructor whose body is bound calls.
+    /// </summary>
+    public BindingContext InBaseCall() => this with { IsInBaseCall = true, PlaceWithoutReturn = "the arguments of a base constructor" };
 
     /// <summary>
     /// Creates the context of the initializer of <paramref name="property"/>, one at the top level. It
