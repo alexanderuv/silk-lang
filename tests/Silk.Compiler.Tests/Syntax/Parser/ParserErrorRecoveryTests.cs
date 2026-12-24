@@ -683,16 +683,14 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A", "let N: Int by lazy(1) { 5 }", "let")]
     [InlineData("class A", "let N = listOf(1).Map { it + 1 }", "let")]
     [InlineData("class A", "let N = object : I { let X: Int = 1 }", "let")]
-    [InlineData("class A", "private Int N = 5", "private")]
-    [InlineData("class A", "public Int N(Int a, Int b) { }", "public")]
-    public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at)
+    [InlineData("class A", "private Int N = 5", "private", false)]
+    [InlineData("class A", "public Int N(Int a, Int b) { }", "public", false)]
+    public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at, bool hasKeyword = true)
     {
         var declarations = $"{header} {text}";
-        var topLevel = ParseWithOneError($"{declarations}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, header.Length + 1);
-        var nested = ParseWithOneError(
-            $"class Outer {{ {declarations}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, "class Outer { ".Length + header.Length + 1);
-        var block = ParseWithOneError(
-            $"func F() {{ {declarations}\nG() }}", "SILK1002", $"Unexpected '{at}'", at, "func F() { ".Length + header.Length + 1);
+        var topLevel = ParseWithOneErrorAfterHeader("", "\nfunc G() { }", "declarations");
+        var nested = ParseWithOneErrorAfterHeader("class Outer { ", "\nfunc G() { } }", "members");
+        var block = ParseWithOneErrorAfterHeader("func F() { ", "\nG() }", "statements");
 
         foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
         {
@@ -705,6 +703,14 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(3, statements.Length);
         Assert.Equal(["A", "N"], statements.Take(2).Select(static statement =>
             Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression).Declaration?.Names[^1].Token.Value));
+
+        // Without a keyword, the text starts no declaration that a separator could be missing before.
+        CompilationUnit ParseWithOneErrorAfterHeader(string before, string after, string items) => ParseWithOneError(
+            $"{before}{declarations}{after}",
+            hasKeyword ? "SILK1006" : "SILK1002",
+            hasKeyword ? $"Consecutive {items} on a line must be separated by ';' or a newline" : $"Unexpected '{at}'",
+            at,
+            before.Length + header.Length + 1);
     }
 
     [Theory]
@@ -759,9 +765,10 @@ public sealed class ParserErrorRecoveryTests
         const string Header = "class A ";
         const string Outer = "class Outer { ";
         var at = text.Split(' ')[0];
-        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, Header.Length);
-        var nested = ParseWithOneError(
-            $"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, Outer.Length + Header.Length);
+        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1006",
+            "Consecutive declarations on a line must be separated by ';' or a newline", at, Header.Length);
+        var nested = ParseWithOneError($"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1006",
+            "Consecutive members on a line must be separated by ';' or a newline", at, Outer.Length + Header.Length);
 
         foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
         {
@@ -779,11 +786,12 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A let N: Int, let M: Int { } let x: Int = 1", "\nfunc G() { }")]
     [InlineData("class A let N: Int, let M: Int", "\nfunc G(a: Int) { }")]
     [InlineData("class A let N: Int,", "\npublic func G() { }")]
-    [InlineData("class A let N: Int = F(1,", "\npublic func G() { }")]
     [InlineData("class A let N: Int,", " func G() { }")]
-    public void ParametersWithoutParentheses_EndAtTheNextDeclaration(string declaration, string next)
+    [InlineData("class A let N: Int = F(1,", "\npublic func G() { }", "SILK1006", "Consecutive declarations on a line must be separated by ';' or a newline")]
+    public void ParametersWithoutParentheses_EndAtTheNextDeclaration(
+        string declaration, string next, string id = "SILK1002", string message = "Unexpected 'let'")
     {
-        var unit = ParseWithOneError($"{declaration}{next}", "SILK1002", "Unexpected 'let'", "let");
+        var unit = ParseWithOneError($"{declaration}{next}", id, message, "let");
 
         Assert.IsType<ErrorNode>(unit.Declarations[0]);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
@@ -804,7 +812,7 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("class A\nlet N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
     [InlineData("class A(let M: Int)\nprivate let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
-    [InlineData("class A { } let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A { }; let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
     public void DeclarationAfterACompleteType_LeavesBoth(string declarations, params Type[] expected)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(declarations)));
@@ -1728,7 +1736,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("var X: Int\n    get() = 1", "5\n    set(v) { }")]
     [InlineData("var X: Int get() { return 1 }", "5")]
     [InlineData("private var X: Int = 1\n    private set", "5")]
-    [InlineData("var X: Int\n    get() = 1", ";\n    set(v) { }")]
     public void UnexpectedTextAfterAnAccessor_IsOneErrorNodeWithTheProperty(string property, string text)
     {
         var declaration = $"{property} {text}";
@@ -1751,12 +1758,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("let X: Int", "1")]
     [InlineData("let X", "Int = 1")]
     [InlineData("var X: Int = 1", "2 +\n3")]
-    [InlineData("let X: Int", ";\n    get() = 1")]
     [InlineData("var X: Int", "{ return 1 }")]
     [InlineData("func X(a: Int)", "Int = a")]
     [InlineData("public func X(\na: Int\n)", "-> Int {\nreturn 1\n}")]
     [InlineData("func X(): Int = 1", "2")]
-    [InlineData("func X()", ";\n{ }")]
     [InlineData("interface X", "extends B { func F() { } }")]
     [InlineData("object X", "extends B { func F() { } }")]
     public void UnexpectedTextAfterADeclarationWithoutABody_IsOneErrorNodeWithIt(string declaration, string text)

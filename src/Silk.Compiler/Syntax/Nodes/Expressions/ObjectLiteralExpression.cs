@@ -14,6 +14,7 @@ internal sealed class ObjectLiteralExpression(
     SeparatedList<TypeSyntax> baseTypes,
     Token openBrace,
     ImmutableArray<SyntaxNode> members,
+    ImmutableArray<Token> semicolons,
     Token closeBrace) : Expression
 {
     public Token ObjectKeyword { get; } = objectKeyword;
@@ -21,6 +22,12 @@ internal sealed class ObjectLiteralExpression(
     public SeparatedList<TypeSyntax> BaseTypes { get; } = baseTypes;
     public Token OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after the members, in source order.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public Token CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span => TextSpan.FromBounds(ObjectKeyword.Span.Start, CloseBrace.Span.End);

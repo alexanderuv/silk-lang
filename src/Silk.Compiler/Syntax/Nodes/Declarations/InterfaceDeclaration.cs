@@ -19,6 +19,7 @@ internal sealed class InterfaceDeclaration(
     ImmutableArray<TypeConstraintClause> constraints,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
+    ImmutableArray<Token> semicolons,
     Token? closeBrace) : Declaration
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
@@ -30,6 +31,12 @@ internal sealed class InterfaceDeclaration(
     public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
     public Token? OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after the members, in source order.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public Token? CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span

@@ -111,7 +111,7 @@ public sealed class ParserTrailingLambdaTests
     [InlineData("(lazy) { 1 }")]
     public void Parse_DelegatedProperty_TakesTheLambdaOfItsDelegate(string target)
     {
-        foreach (var separator in (string[])["\n", " "])
+        foreach (var separator in (string[])["\n", "; "])
         {
             var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(
                 $"class B {{ let X: Int by {target}{separator}let Y: Int = 1 }}\nlet Z: Int by {target}\nfunc F() {{\n    var l: Int by {target}\n    Print(l)\n}}")));
