@@ -783,6 +783,16 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
             ]
         },
+        // The escaped character is shown whole, also when it is two UTF-16 code units long.
+        {
+            "errors/invalid-escapes.silk",
+            [
+                $"{Lexer.InvalidEscapeSequence.Id} 2:12: Invalid escape sequence '\\q'",
+                $"{Lexer.InvalidEscapeSequence.Id} 3:12: Invalid escape sequence '\\😀'",
+                $"{Lexer.InvalidEscapeSequence.Id} 5:15: Invalid escape sequence '\\😀'",
+                $"{Lexer.InvalidEscapeSequence.Id} 6:14: Invalid escape sequence '\\😀'",
+            ]
+        },
         // What the lexer reports is not reported again by the parser, which still finds the errors after it.
         {
             "errors/invalid-characters.silk",

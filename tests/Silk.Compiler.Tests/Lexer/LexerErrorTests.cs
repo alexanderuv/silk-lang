@@ -88,6 +88,37 @@ public sealed class LexerErrorTests
     }
 
     [Theory]
+    [InlineData("\"\\😀\"", 1)]
+    [InlineData("\"a $b \\😀 c\"", 6)]
+    [InlineData("\"\"\"${\"\\😀\"}\"\"\"", 6)]
+    [InlineData("'\\😀'", 1)]
+    public void InvalidEscapeOfACharacterOfTwoCodeUnits_IsReportedWhole(string source, int start)
+    {
+        var (_, diagnostics) = TokenizeWithDiagnostics(source);
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Invalid escape sequence '\\😀'", start, length: 3);
+    }
+
+    [Fact]
+    public void InvalidEscapeOfACharacterOfTwoCodeUnits_IsLeftOutOfTheContentWhole()
+    {
+        var (tokens, _) = TokenizeWithDiagnostics("\"a\\😀b\"");
+
+        Assert.Equal("ab", Assert.Single(tokens, static t => t.Kind == TokenKind.StringContent).Value);
+    }
+
+    [Theory]
+    [InlineData('"')]
+    [InlineData('\'')]
+    public void InvalidEscapeOfALoneSurrogate_IsReportedAsItIs(char quote)
+    {
+        // Built here: a lone surrogate does not survive as an attribute string.
+        var (_, diagnostics) = TokenizeWithDiagnostics($"{quote}\\\uD83D{quote}");
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Invalid escape sequence '\\\uD83D'", start: 1, length: 2);
+    }
+
+    [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
     public void BackslashAtEndOfLine_InString_IsReportedAndLexingResumesOnTheNextLine(string newline)
