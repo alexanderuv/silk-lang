@@ -42,6 +42,26 @@ internal sealed partial class Binder
     /// erroneous if its declaration in the program failed.
     /// </summary>
     private NamedType? FindNestedType(NamedType outer, string name, Scope scope)
+    {
+        foreach (var declaring in HierarchyOf(outer))
+        {
+            // A protected one hides those further out, although it is not supported yet.
+            if (FindProtectedNestedType(declaring, name, scope) is not null)
+                return null;
+            if (FindOwnNestedType(declaring, name, scope) is { } nested)
+                return nested;
+            if (DeclaresMember(declaring, name, scope))
+                return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the type <paramref name="name"/> that <paramref name="outer"/> itself declares, as
+    /// <see cref="FindNestedType"/> does. A .NET type also has those that it inherits.
+    /// </summary>
+    private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
             : FindMember(outer, name) is var (declaring, member)
@@ -79,20 +99,42 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
-    /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). The conversion
-    /// members that the compiler supplies come before those of .NET.
+    /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
+    /// classes that a class of the program extends, also without methods, and those of <c>Any</c> are the
+    /// last. The conversion members that the compiler supplies come before those of .NET. The <c>protected</c>
+    /// methods of a base class that the code can use take part too, and a call that chooses one is reported
+    /// (see <see cref="IsProtectedInBaseClass"/>).
     /// </summary>
-    private static List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, Scope scope)
+    /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isStatic">Whether they are used through the type itself.</param>
+    /// <param name="scope">The scope of the use.</param>
+    private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, bool isStatic, Scope scope)
     {
-        if (type.Type is DeclaredTypeSymbol declared)
+        List<ImmutableArray<FunctionSymbol>> levels = [];
+        ImmutableArray<FunctionSymbol> ofAny = [];
+        foreach (var declaring in HierarchyOf(type))
         {
-            var methods = declared.FindMethods(name).Where(method => IsVisible(method, scope)).ToLookup(declared.IsMethodOfAny);
-            return [[.. methods[false]], [.. methods[true]]];
+            if (declaring.Type is DeclaredTypeSymbol declared)
+            {
+                var methods = declared.FindMethods(name)
+                    .Where(method => IsVisible(method, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
+                    .ToLookup(declared.IsMethodOfAny);
+                levels.Add([.. methods[false]]);
+                ofAny = [.. methods[true]];
+                continue;
+            }
+
+            if (NumericConversion.Find(declaring.Type, name) is { } conversion)
+                levels.Add([conversion]);
+
+            // They include those of `Any`.
+            levels.AddRange(declaring.FindMembers(owner =>
+                owner.Methods.Concat(IsInSubclass(owner, type, isStatic, scope) ? owner.ProtectedMethods : []).Where(method => IsNamed(method, name))));
+            ofAny = [];
         }
 
-        List<ImmutableArray<FunctionSymbol>> levels = [.. type.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, name)))];
-        if (NumericConversion.Find(type.Type, name) is { } conversion)
-            levels.Insert(0, [conversion]);
+        levels.Add(ofAny);
         return levels;
     }
 
@@ -111,24 +153,21 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the innermost member <paramref name="name"/> of <paramref name="type"/> that is
-    /// visible in <paramref name="scope"/> is a method.
+    /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
+    /// <see cref="FindOwner"/>, that is visible in <paramref name="scope"/> is a method.
     /// </summary>
-    private static bool HasMethod(NamedType type, string name, Scope scope)
-        => type.Type is DeclaredTypeSymbol declared
+    private static bool HasMethod(NamedType owner, string name, Scope scope)
+        => owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, scope))
-            : FindMember(type, name) is (_, null);
+            : FindMember(owner, name) is (_, null);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that is visible in
     /// <paramref name="scope"/>.
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, Scope scope)
-        => type.Type is DeclaredTypeSymbol declared
-            ? declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, scope)
-                || declared.FindMethods(name).Any(method => IsVisible(method, scope))
-                || FindNestedType(type, name, scope) is not null
-            : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
+        => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, scope))
+            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, scope));
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -157,7 +196,8 @@ internal sealed partial class Binder
                 _nestingDepth++;
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
-                return meaning is null or NamedType or NamespaceMeaning ? meaning : AsMeaning(CheckNotNull(BindMemberRead(member, meaning, context), ExpressionUse.Value));
+                return meaning is null or NamedType or NamespaceMeaning ? meaning
+                    : AsMeaning(CheckNotNull(BindMemberRead(member, member.MemberName.Span, meaning, context), ExpressionUse.Value));
 
             default:
                 return AsMeaning(BindExpression(syntax.Target, context));
@@ -198,6 +238,9 @@ internal sealed partial class Binder
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
             PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
+            MetadataValueMember { Obstacle: null } member => member.Type,
+            // Reading it reports why it cannot be used.
+            MetadataValueMember => TypeSymbol.Error,
             BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
             _ => null,
         };
@@ -207,7 +250,7 @@ internal sealed partial class Binder
         if (valueType is not null
             && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasVisibleMember(NamedTypeOf(valueType), memberName, context.Scope)))
         {
-            return AsMeaning(BindIdentifierExpression(syntax, context));
+            return AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
         }
 
         if (lookup is { } types
@@ -227,7 +270,7 @@ internal sealed partial class Binder
 
         return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
-            : AsMeaning(BindIdentifierExpression(syntax, context));
+            : AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
 
         NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
     }
@@ -250,7 +293,7 @@ internal sealed partial class Binder
 
             ReportUnsupported(syntax.Identifier.Span, "A generic function");
         }
-        else if (!lookup.IsErroneous)
+        else if (GetOnlyType(lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span) is not null)
         {
             ReportUnsupported(syntax.Identifier.Span, DescribeType(MemberObstacle.GenericTypes));
         }
@@ -329,21 +372,44 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
     /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a class or
-    /// struct, of a member of <c>Any</c> that is not public (rule 4.5.7). Nothing is reported in a class
+    /// struct, of an inherited member that it cannot use (rule 4.5.7). Nothing is reported in a class
     /// or struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
     private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
     {
-        if (MayInheritMembers(context))
+        if (MayInheritUnknownMember(name, context))
             return;
 
-        if (context.EnclosingType is not null && ReportInaccessibleMemberOfAny(name, span))
+        if (context.EnclosingType is { } type
+            && (ReportHiddenMember(type, name, span, isStatic: false, context.Scope)
+                || ReportHiddenInheritedType(name, span, context.Scope)
+                || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span))
+                || ReportInaccessibleMemberOfAny(name, span)))
+        {
             return;
+        }
 
         if (IsInternalType(name))
             ReportInternalType(span, name);
         else
             _diagnostics.Report(undefined, span, name);
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits
+    /// and that is neither a value nor a method: an event or a generic type, which no program can use yet.
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportUnusableInheritedMember(ClassSymbol type, string name, TextSpan span)
+    {
+        if (type.DotNetBaseClass is not { } dotNet
+            || FindMember(NamedTypeOf(dotNet), name) is not (var declaring, { IsPublic: true, Kind: MetadataMemberKind.Event or MetadataMemberKind.GenericNestedType } member))
+        {
+            return false;
+        }
+
+        ReportObstacle(span, declaring, name, member.Kind == MetadataMemberKind.Event ? MemberObstacle.Events : MemberObstacle.GenericTypes);
+        return true;
     }
 
     private void ReportInternalType(TextSpan span, string name)
@@ -433,53 +499,9 @@ internal sealed partial class Binder
     /// <param name="scope">The scope that the type is written in.</param>
     private TypeSymbol BindTypeName(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
     {
-        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
-
-        var lookup = LookUpType(parts[0], scope);
-        var (types, next) = FindTypeByName(parts, lookup, scope);
-
-        // A declaration that failed has been reported.
-        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
+        var types = FindNamedTypes(syntax, names, scope);
+        if (types.IsEmpty)
             return TypeSymbol.Error;
-
-        if (names.Any(static name => name.TypeArguments is not null))
-        {
-            ReportUnsupported(syntax.Span, "A generic type");
-            return TypeSymbol.Error;
-        }
-
-        if (next < parts.Length)
-        {
-            // The first name may still mean several types, or one whose import failed.
-            if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
-            {
-                _ = GetOnlyType(first, names[0].Span);
-                return TypeSymbol.Error;
-            }
-
-            // The name may be that of a type which a class inherits from one that has been reported.
-            if (types is [.., { Type: ClassSymbol outer }]
-                ? ListsTypes(outer)
-                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritNestedTypes(scope))
-            {
-                return TypeSymbol.Error;
-            }
-
-            if (types is [.., { Type: DeclaredTypeSymbol declaring }] && ReportHiddenMember(declaring, parts[next], names[next].Span, scope))
-                return TypeSymbol.Error;
-
-            // The name after those of the types that were found may be there, but not be one a program can use.
-            var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
-            if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false })
-                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
-            else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
-                ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
-            else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
-                ReportInternalType(names[hidden].Name.Span, parts[hidden]);
-            else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
-            return TypeSymbol.Error;
-        }
 
         var type = types[^1];
 
@@ -496,9 +518,120 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        foreach (var (i, named) in types.Index())
-            ReportUsageNotices(named.Definition?.UsageNotices ?? [], names[parts.Length - types.Length + i].Span, named.Name);
+        ReportUsageNotices(types, names, types.Length);
         return type.Type;
+    }
+
+    /// <summary>
+    /// Reports what the first <paramref name="count"/> of <paramref name="types"/>, a result of
+    /// <see cref="FindNamedTypes"/>, tell a program that uses them. The <paramref name="names"/> start
+    /// with those of the namespace, if it is written.
+    /// </summary>
+    private void ReportUsageNotices(ImmutableArray<NamedType> types, IReadOnlyList<SimpleTypeSyntax> names, int count)
+    {
+        for (var i = 0; i < count; i++)
+            ReportUsageNotices(types[i].Definition?.UsageNotices ?? [], names[names.Count - types.Length + i].Span, types[i].Name);
+    }
+
+    /// <summary>
+    /// Finds the types that a type written as a name, or as several separated by dots, names: the type
+    /// itself, after those around it that are named before it. Reports why there is none.
+    /// </summary>
+    /// <param name="syntax">The type.</param>
+    /// <param name="names">The names, outermost first.</param>
+    /// <param name="scope">The scope that the type is written in.</param>
+    /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
+    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope)
+    {
+        string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
+
+        var lookup = LookUpType(parts[0], scope);
+        var (types, next) = FindTypeByName(parts, lookup, scope);
+
+        // A declaration that failed has been reported, but not a protected type of a base class.
+        if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
+        {
+            if (lookup is { IsProtected: true } type)
+                _ = GetOnlyType(type, names[0].Span);
+            return [];
+        }
+
+        if (names.Any(static name => name.TypeArguments is not null))
+        {
+            ReportUnsupported(syntax.Span, "A generic type");
+            return [];
+        }
+
+        if (next < parts.Length)
+        {
+            // The first name may still mean several types, or one whose import failed.
+            if (lookup is { } first && (first.IsAmbiguous || first.IsErroneous))
+            {
+                _ = GetOnlyType(first, names[0].Span);
+                return [];
+            }
+
+            // The name may be that of a type which a class inherits from one that has been reported.
+            if (types is [.., { Type: ClassSymbol outer }]
+                ? outer.HasUnknownSupertypes
+                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownTypes(scope))
+            {
+                return [];
+            }
+
+            var isUnknownSimpleName = types.IsEmpty && lookup is null && !HasNamespace(parts[0]);
+            if (types is [.., var around]
+                ? around.Type is DeclaredTypeSymbol declaring
+                    ? ReportHiddenMember(declaring, parts[next], names[next].Span, isStatic: true, scope)
+                    : ReportProtectedMember(around, parts[next], names[next].Span, isStatic: true, scope)
+                : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
+            {
+                return [];
+            }
+
+            // The name after those of the types that were found may be there, but not be one a program can use.
+            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? ClassesAround(scope).Select(NamedTypeOf) : [])
+                .Select(outer => FindMember(HierarchyOf(outer).Last(), parts[next])?.Member)
+                .FirstOrDefault(static member => member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+            if (member is { IsPublic: false })
+                _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
+            else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
+                ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
+            else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
+                ReportInternalType(names[hidden].Name.Span, parts[hidden]);
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedType, syntax.Span, string.Join('.', parts));
+            return [];
+        }
+
+        return types;
+    }
+
+    /// <summary>
+    /// Gets the classes whose bodies are around <paramref name="scope"/>, innermost first.
+    /// </summary>
+    private static IEnumerable<ClassSymbol> ClassesAround(Scope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeBodyScope { Type: ClassSymbol type })
+                yield return type;
+        }
+    }
+
+    /// <summary>
+    /// Reports that the simple type name <paramref name="name"/>, which means no type in
+    /// <paramref name="scope"/>, is that of a type that a class around it inherits and cannot use (rule 4.5.7).
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportHiddenInheritedType(string name, TextSpan span, Scope scope)
+    {
+        var inheriting = ClassesAround(scope).FirstOrDefault(type => HierarchyOf(NamedTypeOf(type)).Skip(1).Any(IsHiddenHere));
+        return inheriting is not null && ReportHiddenMember(inheriting, name, span, isStatic: true, scope);
+
+        bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
+            ? _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol
+            : FindMember(declaring, name) is (_, { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false });
     }
 
     /// <summary>

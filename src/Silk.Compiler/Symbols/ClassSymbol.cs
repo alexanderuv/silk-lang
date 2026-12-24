@@ -1,11 +1,12 @@
 using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Syntax.Nodes.Declarations;
+using Silk.Compiler.Syntax.Nodes.Other;
 
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
-/// A class that the program declares. It derives from <c>Any</c> alone, and no type derives from it.
+/// A class that the program declares. It extends at most one class, of the program or of .NET (rule 4.7.1).
 /// </summary>
 /// <param name="namespace">The namespace of the file, or an empty string for the root one.</param>
 /// <param name="declaringType">The class whose body declares it, or <see langword="null"/> at the top level.</param>
@@ -18,9 +19,91 @@ internal sealed class ClassSymbol(
 {
     private readonly List<DeclaredTypeSymbol> _nestedTypes = [];
     private readonly Dictionary<string, DeclaredTypeSymbol> _firstNestedTypes = new(StringComparer.Ordinal);
+    private bool _listsUnknownTypes;
 
     /// <inheritdoc/>
     public override string KindName => "class";
+
+    /// <summary>
+    /// Gets whether the class is <c>abstract</c>, so that only objects of its subclasses are created.
+    /// </summary>
+    public bool IsAbstract { get; } = Has(declaration, ModifierKind.Abstract);
+
+    /// <summary>
+    /// Gets whether another class can extend this one (rule 4.7). A <c>sealed</c> class, which is not
+    /// supported yet and has been reported, can be extended in its file.
+    /// </summary>
+    public bool CanBeExtended { get; } = Has(declaration, ModifierKind.Open) || Has(declaration, ModifierKind.Abstract) || Has(declaration, ModifierKind.Sealed);
+
+    /// <summary>
+    /// Gets the class that this one extends, which is a <see cref="ClassSymbol"/>, a
+    /// <see cref="MetadataTypeSymbol"/> or <c>Any</c>. It is the error type when that is not known because
+    /// of an error that has been reported, and <see langword="null"/> until the binder has found it.
+    /// </summary>
+    public TypeSymbol? BaseType { get; private set; } = declaration.DelegationSpecifiers.Count == 0 ? Any : null;
+
+    /// <summary>
+    /// Gets where the header lists <see cref="BaseType"/>, with the arguments of the base constructor, or
+    /// <see langword="null"/> for a class that lists none.
+    /// </summary>
+    public DelegationSpecifier? BaseSpecifier { get; private set; }
+
+    /// <summary>
+    /// Gets the .NET class that this one extends, directly or through other classes of the program, or
+    /// <see langword="null"/> if there is none but <c>Any</c>.
+    /// </summary>
+    public MetadataTypeSymbol? DotNetBaseClass
+    {
+        get
+        {
+            var type = this;
+            while (type.BaseType is ClassSymbol next)
+                type = next;
+            return type.BaseType as MetadataTypeSymbol;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override bool HasUnknownSupertypes
+    {
+        get
+        {
+            for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+            {
+                if (type._listsUnknownTypes || type.BaseType is null || type.BaseType == Error)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Sets the class that this one extends. Following the base classes never leads back to a class.
+    /// </summary>
+    /// <param name="baseType">The <see cref="BaseType"/>.</param>
+    /// <param name="specifier">The <see cref="BaseSpecifier"/>.</param>
+    /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
+    public void DefineBaseType(TypeSymbol baseType, DelegationSpecifier? specifier, bool listsUnknownTypes)
+    {
+        BaseType = baseType;
+        BaseSpecifier = specifier;
+        _listsUnknownTypes = listsUnknownTypes;
+    }
+
+    /// <summary>
+    /// Gets whether this class is <paramref name="other"/> or extends it, directly or through other classes.
+    /// </summary>
+    public bool IsOrExtends(ClassSymbol other)
+    {
+        for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+        {
+            if (type == other)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Gets the classes and structs that the body declares, in source order, also those whose name is taken.
@@ -40,4 +123,6 @@ internal sealed class ClassSymbol(
         _nestedTypes.Add(type);
         _firstNestedTypes.TryAdd(type.Name, type);
     }
+
+    private static bool Has(ClassDeclaration declaration, ModifierKind kind) => declaration.Modifiers.Any(modifier => modifier.Kind == kind);
 }

@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection;
-using System.Reflection.Metadata;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
 
@@ -19,7 +19,7 @@ namespace Silk.Compiler.Emit;
 /// <param name="fields">The type's fields, in definition order.</param>
 /// <param name="methods">The type's methods, in definition order, accessors included.</param>
 /// <param name="properties">The type's properties, in definition order.</param>
-/// <param name="baseType">The type it derives from, or a nil handle for none.</param>
+/// <param name="baseType">The type it derives from, or <see langword="null"/> for none.</param>
 internal sealed class EmittedType(
     string @namespace,
     string name,
@@ -27,7 +27,7 @@ internal sealed class EmittedType(
     ImmutableArray<EmittedField> fields,
     ImmutableArray<EmittedMethod> methods,
     ImmutableArray<EmittedProperty> properties,
-    EntityHandle baseType = default)
+    TypeSymbol? baseType = null)
 {
     /// <summary>The type's namespace, empty for none.</summary>
     public string Namespace { get; } = @namespace;
@@ -47,6 +47,9 @@ internal sealed class EmittedType(
     /// <summary>The type's properties, in definition order.</summary>
     public ImmutableArray<EmittedProperty> Properties { get; } = properties;
 
-    /// <summary>The type it derives from, or a nil handle for none.</summary>
-    public EntityHandle BaseType { get; } = baseType;
+    /// <summary>
+    /// The type it derives from, or <see langword="null"/> for none. It can be another type that the emitter
+    /// defines, so it has a handle only once the layout is known.
+    /// </summary>
+    public TypeSymbol? BaseType { get; } = baseType;
 }

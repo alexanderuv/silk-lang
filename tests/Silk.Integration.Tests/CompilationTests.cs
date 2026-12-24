@@ -23,6 +23,20 @@ public sealed class CompilationTests
     {
         // Objects are shared by the variables, parameters and properties that hold them.
         { "class-equality.silk", "true false true true\nShop.Cart\nShop.Cart, Shop.Cart\nShop.Cart\ntwo apples true\nfirst second none\nfalse true false\n" },
+        {
+            "class-inheritance.silk",
+            """
+            1 Cleo: 121 (started with 110 at 10%)
+            true
+            account 1 Cleo: 5
+            account 2 Ann and Bob: 42
+            2: #1 opened
+            #2 closed
+            done
+            7 too little
+
+            """
+        },
         { "class-initialization.silk", "planned Monday\nMonday is free\n0 hours, busy: false\nplanned Friday\nFriday is busy\n90 from seconds\n65 from minutes\n45 from text\n7200 from text\ncounted 20\n" },
         { "class-properties.silk", "hall on floor 0: 5, changed 3 times\n20 68\nwarm\n21\nattic on floor 2\n" },
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
@@ -331,6 +345,94 @@ public sealed class CompilationTests
         { "errors/block-cut-off-in-interpolation.silk", [$"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal"] },
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
+        {
+            "errors/base-constructor.silk",
+            [
+                $"{Binder.BaseConstructorNotCalled.Id} 9:21: Base class 'Base' must be called with parentheses: 'Base(...)'",
+                $"{Binder.BaseConstructorNotCalled.Id} 10:51: Base class 'Base' must be called with parentheses: 'Base(...)'",
+                $"{Binder.UnsupportedConstruct.Id} 11:26: A base class of a class that has only 'init(...)' constructors is not yet supported by the compiler",
+                $"{Binder.InaccessibleMember.Id} 12:21: 'Hidden' is private and cannot be used here",
+                $"{Binder.ArgumentTypeMismatch.Id} 13:33: Argument for parameter 'text' of 'HasPrivate': cannot convert type 'Int' to 'String'",
+                $"{Binder.ArgumentTypeMismatch.Id} 14:24: Argument for parameter 'Size' of 'Base': cannot convert type 'String' to 'Int'",
+                $"{Binder.MissingArgument.Id} 15:25: No argument for parameter 'Size' of 'Base'",
+                $"{Binder.UnknownArgumentName.Id} 16:29: 'Base' has no parameter named 'Nope'",
+                $"{Binder.TooManyArguments.Id} 17:30: Too many arguments for 'Base': it takes 2",
+                $"{Binder.NoMatchingOverload.Id} 18:20: No overload of 'Exception' accepts these arguments",
+                $"{Binder.SelfInBaseArguments.Id} 19:35: 'self' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 20:24: 'super' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 21:22: 'Own' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 22:28: 'Own' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 23:28: 'Size' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 24:34: 'Value' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.ReturnNotAllowed.Id} 25:32: 'return' is not allowed in the arguments of a base constructor",
+            ]
+        },
+        {
+            "errors/class-base-types.silk",
+            [
+                $"{Binder.FinalClassExtended.Id} 7:22: Class 'Final' is final and cannot be extended; declare it 'open' to allow subclasses",
+                $"{Binder.CannotExtendType.Id} 8:23: Cannot extend 'String' because it is a sealed .NET class",
+                $"{Binder.CannotExtendType.Id} 9:24: Cannot extend 'Console' because it is a static .NET class",
+                $"{Binder.CannotExtendType.Id} 10:26: Cannot extend 'ValueType' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 11:21: Cannot extend 'Enum' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 12:22: Cannot extend 'Array' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 13:25: Cannot extend 'Delegate' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 14:23: Cannot extend 'Action' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 15:20: Cannot extend 'Any' because every class already extends it",
+                $"{Binder.CannotExtendType.Id} 16:20: Cannot extend 'Int' because it is a struct",
+                $"{Binder.CannotExtendType.Id} 17:20: Cannot extend 'DayOfWeek' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 18:23: Cannot extend 'Size' because it is a struct",
+                $"{Binder.SeveralBaseClasses.Id} 19:28: Class 'ExtendsTwo' can have only one base class; it already extends 'Open'",
+                $"{Binder.UndefinedType.Id} 20:24: The type 'Missing' could not be found",
+                $"{Binder.UnsupportedConstruct.Id} 21:29: An interface on a class is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:24: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:25: Implementing the abstract members of 'Stream' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:30: A parenthesized type is not yet supported by the compiler",
+                $"{Binder.CannotExtendType.Id} 25:35: Cannot extend 'Internal' because it is less visible than 'ExtendsLessVisible'",
+                $"{Binder.BaseTypeCycle.Id} 27:11: The base types of 'A' lead back to 'A'",
+                $"{Binder.BaseTypeCycle.Id} 28:11: The base types of 'B' lead back to 'B'",
+                $"{Binder.BaseTypeCycle.Id} 29:11: The base types of 'C' lead back to 'C'",
+                $"{Binder.BaseTypeCycle.Id} 30:16: The base types of 'D' lead back to 'D'",
+                $"{Binder.BaseTypeCycle.Id} 31:16: The base types of 'E' lead back to 'E'",
+                $"{Binder.BaseTypeCycle.Id} 32:15: The base types of 'Outer' lead back to 'Outer'",
+                $"{Binder.ModifiersCannotBeCombined.Id} 36:6: 'open' and 'final' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 37:10: 'abstract' and 'open' cannot be combined",
+                $"{Binder.CannotCreateType.Id} 41:5: Cannot create 'Abstract' because it is an abstract class",
+            ]
+        },
+        {
+            "errors/class-inheritance.silk",
+            [
+                $"{Binder.CannotAssignToLet.Id} 10:9: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotAssignToLet.Id} 11:14: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 12:9: 'Speak' cannot be used until property 'Own' is assigned",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 13:14: 'Rename' cannot be used until property 'Own' is assigned",
+                $"{Binder.InaccessibleMember.Id} 17:15: 'Secret' is private and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 18:20: 'Secret' is private and cannot be used here",
+                $"{Binder.UnsupportedConstruct.Id} 19:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+                $"{Binder.InaccessibleMember.Id} 20:21: 'Shared' is protected and cannot be used here",
+                $"{Binder.UndefinedFunction.Id} 21:9: The function 'Missing' does not exist",
+                $"{Binder.UnknownMember.Id} 22:14: The type 'Dog' has no member named 'Missing'",
+                $"{Binder.UndefinedIdentifier.Id} 23:15: The name 'Unknown' does not exist in the current context",
+                $"{Binder.CannotAssignToLet.Id} 24:9: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.ArgumentTypeMismatch.Id} 25:15: Argument for parameter 'times' of 'Animal.Speak': cannot convert type 'String' to 'Int'",
+                $"{Binder.MissingArgument.Id} 26:20: No argument for parameter 'times' of 'Animal.Speak'",
+                $"{Binder.TypeMismatch.Id} 35:34: Cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.TypeMismatch.Id} 37:20: Cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.TypeMismatch.Id} 38:20: Cannot convert type 'Cat' to 'Dog'",
+                $"{Binder.ArgumentTypeMismatch.Id} 39:10: Argument for parameter 'dog' of 'Take': cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.UndefinedBinaryOperator.Id} 41:14: Operator '===' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.UndefinedBinaryOperator.Id} 42:14: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.InaccessibleMember.Id} 43:9: 'Secret' is private and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 44:9: 'Shared' is protected and cannot be used here",
+                $"{Binder.UnknownMember.Id} 45:9: The type 'Dog' has no member named 'Bark'",
+                $"{Binder.MemberIsNotStatic.Id} 46:9: 'Dog.Name' is not static; use it through a value of type 'Dog'",
+                $"{Binder.ExpressionHasNoValue.Id} 47:15: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ParameterAlreadyGiven.Id} 48:25: Parameter 'times' of 'Animal.Speak' is given more than one argument",
+                $"{Binder.TypeMismatch.Id} 49:18: Cannot convert type 'Dog' to 'Int'",
+                $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
+            ]
+        },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
         {
             "errors/delegated-property-lambda.silk",
@@ -485,15 +587,12 @@ public sealed class CompilationTests
         {
             "errors/class-unsupported-forms.silk",
             [
-                $"{Binder.UnsupportedConstruct.Id} 1:1: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 1:36: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:5: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
-                $"{Binder.UnsupportedConstruct.Id} 6:1: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 7:1: The modifier 'sealed' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 7:43: A base type of a class is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 7:51: A base type of a class is not yet supported by the compiler",
+                $"{Binder.UndefinedType.Id} 7:51: The type 'Drawable' could not be found",
                 $"{Binder.UnsupportedConstruct.Id} 7:67: Delegation with 'by' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:5: The modifier 'override' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:5: An 'operator' method is not yet supported by the compiler",
@@ -1335,6 +1434,22 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 18:8: Expected declaration after modifiers",
                 $"{Parser.UnexpectedToken.Id} 22:5: Unexpected 'private'",
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
+            ]
+        },
+        // So does any token before the name that cannot start one, and each name of a list.
+        {
+            "errors/stray-token-before-name.silk",
+            [
+                $"{Lexer.InvalidCharacter.Id} 2:9: Invalid character '$'",
+                $"{Parser.ExpectedName.Id} 3:9: Expected property name",
+                $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 7:10: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:10: Expected member declaration",
+                $"{Parser.ExpectedName.Id} 12:8: Expected struct name",
+                $"{Parser.ExpectedName.Id} 15:5: Expected property name",
+                $"{Parser.ExpectedName.Id} 16:6: Expected function name",
+                $"{Parser.ExpectedName.Id} 20:9: Expected property name",
+                $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'F': it takes 0",
             ]
         },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.

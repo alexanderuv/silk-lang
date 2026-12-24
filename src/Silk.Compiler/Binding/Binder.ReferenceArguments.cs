@@ -38,7 +38,7 @@ internal sealed partial class Binder
                         ReportNotAValue(meaning, operand);
                         break;
                     case { } method:
-                        return BindMemberRead(member, method, context);
+                        return BindMemberRead(member, member.MemberName.Span, method, context);
                 }
 
                 return new BoundErrorExpression(operand);
@@ -142,7 +142,7 @@ internal sealed partial class Binder
         IdentifierExpression identifier => LookUpValue(identifier, context) switch
         {
             BackingFieldSymbol => "a backing field",
-            PropertySymbol => "a property",
+            PropertySymbol or MetadataProperty => "a property",
             _ => null,
         },
         MemberAccessExpression => bound is BoundFieldExpression ? null : "a property",

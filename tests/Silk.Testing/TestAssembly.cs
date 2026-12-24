@@ -40,7 +40,7 @@ internal sealed class TestAssembly(string name)
     /// <summary>The TypeDef rows of a class that is nested and of the one around it.</summary>
     public (int Nested, int Enclosing)? Nesting { get; init; }
 
-    /// <summary>The public static methods of the last class, each with its signature as in metadata.</summary>
+    /// <summary>The public methods of the last class, each with its signature as in metadata. All but a <c>.ctor</c> are static.</summary>
     public ImmutableArray<(string Name, ImmutableArray<byte> Signature)> Methods { get; init; } = [];
 
     /// <summary>The default value of the first parameter of the last method, if it has one.</summary>
@@ -121,7 +121,8 @@ internal sealed class TestAssembly(string name)
         foreach (var method in Methods)
         {
             owners[method.Name] = metadata.AddMethodDefinition(
-                MethodAttributes.Public | MethodAttributes.Static, MethodImplAttributes.IL,
+                MethodAttributes.Public | (method.Name == ".ctor" ? MethodAttributes.SpecialName | MethodAttributes.RTSpecialName : MethodAttributes.Static),
+                MethodImplAttributes.IL,
                 metadata.GetOrAddString(method.Name), metadata.GetOrAddBlob(method.Signature), bodyOffset: -1, MetadataTokens.ParameterHandle(1));
         }
 

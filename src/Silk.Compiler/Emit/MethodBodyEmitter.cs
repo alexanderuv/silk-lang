@@ -170,28 +170,31 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
-    /// argument. That of a class then calls the constructor of its base class (rule 4.7.3). The
-    /// initializers of the type run next, and then the constructor's own code. One that delegates only
-    /// has its own code, which starts with the call of the constructor that does the rest.
+    /// argument. That of a class then calls the constructor of its base class, with the arguments in its
+    /// header (rule 4.7.3). The initializers of the type run next, and then the constructor's own code. One
+    /// that delegates only has its own code, which starts with the call of the constructor that does the rest.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="constructor">The constructor.</param>
-    /// <param name="initializers">The property initializers and initializer blocks of the type.</param>
+    /// <param name="type">The type, with its call of the base constructor and its initializers.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor, BoundBlockStatement initializers)
+    public static int EmitConstructor(MethodBodyContext context, BoundConstructor constructor, BoundDeclaredType type)
     {
-        var type = constructor.Symbol.DeclaringType;
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type.Symbol);
         if (!constructor.Delegates)
         {
             emitter.EmitStoresToProperties(constructor.Symbol);
-            if (type is ClassSymbol)
+            if (type.BaseCall is { } baseCall)
+            {
+                emitter.EmitBlockStatement(baseCall);
+            }
+            else if (type.Symbol is ClassSymbol)
             {
                 emitter.LoadSelf();
                 emitter._il.Call(context.References.GetObjectConstructor());
             }
 
-            emitter.EmitBlockStatement(initializers);
+            emitter.EmitBlockStatement(type.Initializers);
         }
 
         emitter.EmitBlockStatement(constructor.Body);
@@ -1020,7 +1023,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             {
                 EmitReceiver(call);
                 EmitConstructorArguments(constructor, ArgumentsByParameter(call));
-                if (call.IsDelegation)
+                if (call.InitializesReceiver)
                     _il.Call(_context.Functions[constructor].OnExistingObject());
                 else
                     _il.NewObject(_context.Functions[constructor]);
@@ -1054,7 +1057,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         switch (call.ReceiverPassing)
         {
-            case var _ when call.IsDelegation:
+            case var _ when call.InitializesReceiver:
                 _il.Call(method.OnExistingObject());
                 break;
             case ReceiverPassing.None when call.Function is ConstructorSymbol or MetadataMethod { IsConstructor: true }:

@@ -63,6 +63,16 @@ public sealed class DeterminismTests
         func Main() { Print(Shop().Spare.Worth) }
         """;
 
+    private const string Inheritance = """
+        namespace Com
+        import Com.Puppy.Tag as Label
+        class Puppy(name: String) : Dog(Name: name) { let Mark: Label = Tag(Legs) }
+        open class Dog(let Name: String) : Animal(Name.Length > 3 ? 4 : 2) { class Bed : Tag(1) }
+        abstract class Animal(let Legs: Int, var Log: Journal = Journal()) { open class Tag(let N: Int) }
+        class Journal : System.IO.StringWriter() { init { WriteLine("created") } }
+        func Main() { let a: Animal = Puppy("Rex"); Print("${a.Legs} ${a.Log} ${Dog.Bed().N}") }
+        """;
+
     private const string Properties = """
         public let Version = "1.0"
         var Tills: Int = Shop.Till(3).Coins
@@ -114,6 +124,7 @@ public sealed class DeterminismTests
     [InlineData(Structs)]
     [InlineData(Classes)]
     [InlineData(NestedClasses)]
+    [InlineData(Inheritance)]
     [InlineData(Properties)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
