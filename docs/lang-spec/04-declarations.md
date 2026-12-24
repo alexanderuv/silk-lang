@@ -190,7 +190,12 @@ c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2
 >
 > Convert the struct to the interface first and use that value: `let s: Steps = c`.
 >
-> The default values of an interface method (Rule 4.9.3) are also computed on a copy. A call on the struct cannot leave out an argument whose default value calls a `mutating` implementation or a default that is an error above, or uses `self` in another way that may call one, such as passing it to a function. Pass the argument instead:
+> The default values of an interface method (Rule 4.9.3) are also computed on a copy. A call on the struct cannot leave out an argument whose default value does one of these, and has to pass the argument:
+>
+> - it calls a `mutating` implementation, or a default that is an error above
+> - it gives `self` to other code, such as a function, as an interface whose defaults would be errors above
+>
+> A cast in that code, or in a default member, does not count: a change that it makes to the copy through another type than the one it has is lost without an error.
 
 ```silk
 interface Numbered {

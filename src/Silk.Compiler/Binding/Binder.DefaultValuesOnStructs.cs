@@ -1,7 +1,6 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -28,11 +27,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the members with which <paramref name="type"/> implements one of an interface and that change the struct: the
-    /// <c>mutating</c> methods, and the properties with a <c>mutating</c> setter that the interface has too.
+    /// <c>mutating</c> methods, and the properties with a <c>mutating</c> setter, which the interface may lack.
     /// </summary>
     private static IEnumerable<ValueSymbol> ChangingImplementationsOf(StructSymbol type)
         => type.Methods.Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
-            .Concat<ValueSymbol>(type.Properties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)));
+            .Concat<ValueSymbol>(type.Properties.Where(static property => property.HasMutatingSetter && !property.Implemented.IsEmpty));
 
     /// <summary>
     /// Finds the member that changes <paramref name="type"/> when <paramref name="function"/>, a method or accessor of an
@@ -52,7 +51,7 @@ internal sealed partial class Binder
 
         if (HasMemberLike(type, member))
         {
-            var isGetter = member is PropertySymbol && function != ((PropertySymbol)member).Setter;
+            var isGetter = member is PropertySymbol read && function != read.Setter;
             return isGetter ? null : ChangingImplementationsOf(type).FirstOrDefault(own => ImplementedBy(own).Contains(member));
         }
 
@@ -67,9 +66,6 @@ internal sealed partial class Binder
     private sealed class DefaultValueOnStructChecker(Binder binder, IReadOnlyList<BoundFunction> functions) : BoundTreeWalker
     {
         private readonly Dictionary<FunctionSymbol, BoundFunction> _functions = functions.ToDictionary(static function => function.Symbol);
-
-        // A change of a struct in a property reads the property with the same call in several places.
-        private readonly HashSet<TextSpan> _reported = [];
 
         /// <summary>
         /// Checks the functions, <paramref name="types"/> and <paramref name="properties"/>.
@@ -141,13 +137,9 @@ internal sealed partial class Binder
                     MemberAccessExpression member => member.MemberName.Span,
                     var callee => callee.Span,
                 };
-                if (_reported.Add(span))
-                {
-                    var name = new TypeNames([type]).Of(type);
-                    binder._diagnostics.Report(
-                        DiagnosticDescriptors.Binder.DefaultValueChangesCopy, span, NotesAt(DeclaredAtOf(mutating), name, mutating.Name), parameter.Name, name, mutating.Name);
-                }
-
+                var name = new TypeNames([type]).Of(type);
+                binder._diagnostics.Report(
+                    DiagnosticDescriptors.Binder.DefaultValueChangesCopy, span, NotesAt(DeclaredAtOf(mutating), name, mutating.Name), parameter.Name, name, mutating.Name);
                 return;
             }
         }
@@ -155,7 +147,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds out whether a default value of an interface method changes <c>self</c> where that is an object that holds a
-    /// struct. A default value cannot assign a property of <c>self</c>, so it changes the struct only through a call.
+    /// struct. A default value cannot assign a property of <c>self</c>, so it changes the struct through a call on it, or by
+    /// giving it to other code, which can call the members of the type that it gets it as.
     /// </summary>
     /// <param name="binder">The binder.</param>
     /// <param name="checker">What knows the default values of the program.</param>
@@ -164,6 +157,9 @@ internal sealed partial class Binder
     {
         // Those that the walk has reached. A default value may use itself.
         private readonly HashSet<BoundExpression> _seen = [];
+
+        // The locals that hold the object, those that the compiler adds for a compound assignment or a 'when' included.
+        private readonly HashSet<VariableSymbol> _locals = [];
 
         private ValueSymbol? _found;
 
@@ -181,6 +177,9 @@ internal sealed partial class Binder
         /// <inheritdoc/>
         protected internal override object? VisitCallExpression(BoundCallExpression node)
         {
+            // 'Print' gets its argument without a conversion to 'Any'.
+            if (node.Function.Intrinsic == Intrinsic.Print)
+                return VisitOperands(node.Arguments);
             if (!IsSelf(node.Receiver))
                 return base.VisitCallExpression(node);
 
@@ -192,15 +191,37 @@ internal sealed partial class Binder
             return null;
         }
 
-        /// <summary>
-        /// Visits any other use of the object, such as one as an argument. The code that gets it can call every member of the
-        /// interface.
-        /// </summary>
-        protected internal override object? VisitSelfExpression(BoundSelfExpression node)
+        /// <inheritdoc/>
+        protected internal override object? VisitVariableDeclaration(BoundVariableDeclaration node)
+            => IsSelf(node.Initializer) ? Hold(node.Variable) : base.VisitVariableDeclaration(node);
+
+        /// <inheritdoc/>
+        protected internal override object? VisitWhenExpression(BoundWhenExpression node)
         {
-            _found ??= binder.FindChangeFrom(type, (InterfaceSymbol)node.Type);
+            if (!IsSelf(node.Subject) || node.SubjectVariable is not { } variable)
+                return base.VisitWhenExpression(node);
+
+            Hold(variable);
+            VisitList(node.Entries);
+            VisitOptional(node.Else);
             return null;
         }
+
+        // Any other use gives the object to other code.
+
+        /// <inheritdoc/>
+        protected internal override object? VisitSelfExpression(BoundSelfExpression node) => GiveAs(node);
+
+        /// <inheritdoc/>
+        protected internal override object? VisitVariableExpression(BoundVariableExpression node) => IsSelf(node) ? GiveAs(node) : null;
+
+        /// <inheritdoc/>
+        protected internal override object? VisitConversionExpression(BoundConversionExpression node)
+            => IsSelf(node.Operand) ? GiveAs(node) : base.VisitConversionExpression(node);
+
+        /// <inheritdoc/>
+        protected internal override object? VisitCastExpression(BoundCastExpression node)
+            => IsSelf(node.Operand) ? GiveAs(node) : base.VisitCastExpression(node);
 
         // These call no more than the members of 'Any', which never change a struct.
 
@@ -218,15 +239,36 @@ internal sealed partial class Binder
 
         private object? VisitOperands(IEnumerable<BoundExpression> operands)
         {
-            VisitList(operands.Where(static operand => !IsSelf(operand)));
+            VisitList(operands.Where(operand => !IsSelf(operand)));
             return null;
         }
 
-        private static bool IsSelf(BoundExpression? value) => value switch
+        private object? Hold(VariableSymbol variable)
+        {
+            _locals.Add(variable);
+            return null;
+        }
+
+        /// <summary>
+        /// Finds what may change the struct once other code has the object as <paramref name="value"/>. As the struct, it is
+        /// another copy, and as <c>Any</c> it has no member that changes it.
+        /// </summary>
+        private object? GiveAs(BoundExpression value)
+        {
+            if (value.Type is InterfaceSymbol given && type.IsOrImplements(given))
+                _found ??= binder.FindChangeFrom(type, given);
+            return null;
+        }
+
+        /// <summary>
+        /// Gets whether <paramref name="value"/> is the object, as any type but that of the struct, which would be a copy.
+        /// </summary>
+        private bool IsSelf(BoundExpression? value) => value switch
         {
             BoundSelfExpression => true,
-            BoundConversionExpression conversion => IsSelf(conversion.Operand),
-            BoundCastExpression cast => IsSelf(cast.Operand),
+            BoundVariableExpression local => _locals.Contains(local.Variable),
+            BoundConversionExpression { Type.IsValueType: false } conversion => IsSelf(conversion.Operand),
+            BoundCastExpression { Type.IsValueType: false } cast => IsSelf(cast.Operand),
             _ => false,
         };
     }

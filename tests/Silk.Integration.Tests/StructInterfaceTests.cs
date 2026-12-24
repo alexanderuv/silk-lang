@@ -226,6 +226,49 @@ public sealed class StructInterfaceTests
 
             """);
 
+    private const string Casting =
+        """
+        interface Stepping { func Step(): Int; var Pace: Int }
+        interface Sized { let Size: Int }
+        interface Shown { func Show(n: Int = DEFAULT) }
+        struct Walker(override var Pace: Int) : Stepping, Sized, Shown {
+            override mutating func Step(): Int { Pace += 1; return Pace }
+            override var Size: Int
+                get() = Pace * 2
+            override func Show(n: Int) { Print("$n $Pace") }
+        }
+        func Go(stepping: Stepping): Int = stepping.Step()
+        func Measure(sized: Sized): Int = sized.Size
+        func Own(walker: Walker): Int { var own = walker; return own.Step() }
+        func Main() {
+            var walker = Walker(1)
+            walker.Show()
+        }
+        """;
+
+    /// <summary>
+    /// A default value that gives <c>self</c> to other code is judged by the interface that the code gets it as (rule
+    /// 4.4.1.2).
+    /// </summary>
+    [Theory]
+    [InlineData("Go(self as Stepping)", "Pace")]
+    [InlineData("if (true) { let stepping = self as Stepping; stepping.Step() } else { 1 }", "Step")]
+    [InlineData("if (true) { (self as Stepping).Pace += 4; 1 } else { 1 }", "Pace")]
+    public void DefaultValueThatChangesACopyThroughAnotherInterface_IsAnError(string value, string mutating)
+        => AssertDiagnostics(
+            Casting.Replace("DEFAULT", value, StringComparison.Ordinal),
+            $"SILK2290 15:12: The default value of 'n' would change a copy of 'Walker', because 'Walker.{mutating}' is 'mutating'; pass an argument for it");
+
+    /// <inheritdoc cref="DefaultValueThatChangesACopyThroughAnotherInterface_IsAnError"/>
+    [Theory]
+    [InlineData("Measure(self as Sized)", "2 1\n")]
+    [InlineData("Own(self as Walker)", "2 1\n")]
+    [InlineData("when (self) { is Walker -> 7; else -> 8 }", "7 1\n")]
+    [InlineData("if (Equals(self)) { 7 } else { 8 }", "7 1\n")]
+    [InlineData("(\"\" + self).Length", "14 1\n")]
+    public Task DefaultValueThatUsesSelfWithoutAChange_Runs(string value, string output)
+        => AssertRunsAsync(Casting.Replace("DEFAULT", value, StringComparison.Ordinal), output);
+
     /// <summary>
     /// A struct without a <c>mutating</c> implementation can use the defaults of the interface, on a copy (rule 4.4.1.2).
     /// </summary>

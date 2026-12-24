@@ -315,6 +315,21 @@ public sealed class BinderStructInterfaceTests
     [InlineData("Own()")]
     [InlineData("Other")]
     [InlineData("\"$self ${self} ${ToString()}\".Length")]
+    [InlineData("Id(Next())", "Next")]
+    [InlineData("if (Size > 0) { let x = self; x.Next() } else { 1 }", "Next")]
+    [InlineData("if (Size > 0) { let x = self; Use(x) } else { 1 }", "Next")]
+    [InlineData("if (Size > 0) { let x = self; x.Size } else { 1 }")]
+    [InlineData("if (Size > 0) { let x = self as S; x.Size } else { 1 }")]
+    [InlineData("\"a\".Length + (\"a\" + self).Length")]
+    [InlineData("if (Equals(self)) { 1 } else { 2 }")]
+    [InlineData("if (Same(self)) { 1 } else { 2 }")]
+    [InlineData("when (self) { is I2 -> 1; else -> 2 }")]
+    [InlineData("when (self) { is I2 -> Next(); else -> 2 }", "Next")]
+    [InlineData("when (self as I) { self -> 1; else -> Use(self) }", "Next")]
+    [InlineData("if (Size > 0) { Print(self); 1 } else { 1 }")]
+    [InlineData("if (Size > 0) { Print(Next()); 1 } else { 1 }", "Next")]
+    [InlineData("(self as S).Size")]
+    [InlineData("OfStruct(self as S)")]
     [InlineData("if (self is I2 || self == self) { 1 } else { 2 }")]
     [InlineData("GetHashCode()")]
     public void DefaultValueThatMayChangeACopy_IsAnErrorWhereItIsUsed(string value, string? mutating = null)
@@ -328,7 +343,7 @@ public sealed class BinderStructInterfaceTests
             struct S(override let Size: Int) : I {
             override mutating func Next(): Int { Other += 1; return Other }; override var Other: Int = 1
             override func Own() = 1; override func With(k: Int) = 1; override func F(m: Int, n: Int) { } }
-            func Use(i: I): Int = i.Next()
+            func Use(i: I): Int = i.Next(); func Id(n: Int) = n; func Same(a: Any) = true; func OfStruct(s: S) = s.Size
             func Main() { var s = S(1); s.F(1, 2); s.F(n: 1, m: 2); (s as I).F(1); I2().F(1)
             s.F(1) }
             """,
@@ -356,6 +371,60 @@ public sealed class BinderStructInterfaceTests
             func Main() { S(1).F() }
             """,
             isError ? [LostByDefaultValue("6:20", "n", "Step", "3:24")] : []);
+
+    /// <summary>
+    /// Code that gets <c>self</c> as another interface can call the members of that one.
+    /// </summary>
+    [Theory]
+    [InlineData("OfJ(self as J)", "Step")]
+    [InlineData("OfI(self)")]
+    [InlineData("OfBase(self as J)", "Step")]
+    [InlineData("OfK(self as K)")]
+    [InlineData("OfK((self as J) as K)")]
+    [InlineData("OfOther(self as Other)")]
+    [InlineData("(self as J).Step()", "Step")]
+    [InlineData("(self as K).Size")]
+    [InlineData("(self as Base).Size")]
+    [InlineData("((self as J) as Any as J).Step()", "Step")]
+    [InlineData("if (true) { let j = self as J; j.Step() } else { 1 }", "Step")]
+    [InlineData("if (true) { let j = self as J; j.Size } else { 1 }")]
+    [InlineData("if (true) { (self as J).Q = 1; 1 } else { 1 }", "Q")]
+    [InlineData("if (true) { (self as J).Q += 1; 1 } else { 1 }", "Q")]
+    [InlineData("if (true) { (self as J).Q++; 1 } else { 1 }", "Q")]
+    [InlineData("(self as J).Q")]
+    public void SelfInADefaultValue_IsJudgedByTheTypeThatItIsUsedAs(string value, string? mutating = null)
+        => AssertErrors(
+            $$"""
+            interface I { func F(n: Int = {{value}}) }
+            interface K { let Size: Int }; interface Base { func Step(): Int; let Size: Int }
+            interface J : Base { var Q: Int }; interface Other { func Step(): Int }
+            struct S(override let Size: Int) : I, J, K { override func F(n: Int) { }
+            override mutating func Step(): Int { Q += 1; return Q }
+            override var Q: Int = 1 }
+            func OfI(i: I) = 1; func OfJ(j: J) = j.Step(); func OfBase(b: Base) = b.Step(); func OfK(k: K) = k.Size; func OfOther(o: Other) = o.Step()
+            func Main() { S(1).F() }
+            """,
+            mutating is null ? [] : [LostByDefaultValue("8:20", "n", mutating, mutating == "Q" ? "6:14" : "5:24")]);
+
+    /// <summary>
+    /// A property that implements a <c>let</c> of the interface is not one that its default can assign, whatever other
+    /// interface has a <c>var</c> for it, and the message names the first of several members.
+    /// </summary>
+    [Theory]
+    [InlineData("override var P: Int = 1")]
+    [InlineData("override var P: Int = 1; override mutating func Step() { }", "Step", "4:49")]
+    [InlineData("override var P: Int = 1; override var Q: Int = 1; override mutating func Step() { }", "Q", "4:39")]
+    [InlineData("override mutating func Step() { }; override var P: Int = 1; override var Q: Int = 1", "Step", "4:24")]
+    public void MutatingMember_IsTheFirstThatTheDefaultMayCall(string members, string? mutating = null, string? note = null)
+        => AssertErrors(
+            $$"""
+            interface L { let P: Int; {{(members.Contains(" Q", StringComparison.Ordinal) ? "var Q: Int; " : "")}}{{(members.Contains("Step", StringComparison.Ordinal) ? "func Step(); " : "")}}func D() { } }
+            interface V { var P: Int }
+            struct S(let X: Int) : L, V {
+            {{members}} }
+            func Main() { S(1).D() }
+            """,
+            mutating is null ? [] : [Lost("5:20", "D", "L", mutating, note!)]);
 
     /// <summary>
     /// A generated method uses the default values of the interface, and so does a default that <c>super</c> reaches.
@@ -394,7 +463,11 @@ public sealed class BinderStructInterfaceTests
             let Q: Int = P.F()
             init { P.F() }
             func H(n: Int = P.F()) { } }
-            let Top: Int = Get().F(){{Main}}
+            let Top: Int = Get().F()
+            open class D(n: Int = Get().F()) {
+            init(s: String, n: Int = Get().F()) : self(Get().F()) {
+            Get().F() } }
+            class E : D { init() : super(Get().F()) { } }{{Main}}
             """,
             LostByDefaultValue("5:3", "c", "Next", "6:24"),
             LostByDefaultValue("6:43", "b", "Next", "6:24"),
@@ -402,7 +475,12 @@ public sealed class BinderStructInterfaceTests
             LostByDefaultValue("11:16", "b", "Next", "6:24"),
             LostByDefaultValue("12:10", "b", "Next", "6:24"),
             LostByDefaultValue("13:19", "b", "Next", "6:24"),
-            LostByDefaultValue("14:22", "b", "Next", "6:24"));
+            LostByDefaultValue("14:22", "b", "Next", "6:24"),
+            LostByDefaultValue("15:29", "b", "Next", "6:24"),
+            LostByDefaultValue("16:32", "b", "Next", "6:24"),
+            LostByDefaultValue("16:50", "b", "Next", "6:24"),
+            LostByDefaultValue("17:7", "b", "Next", "6:24"),
+            LostByDefaultValue("18:36", "b", "Next", "6:24"));
 
     // ---- Super ----
 
