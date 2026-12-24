@@ -469,8 +469,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Says why the code at <paramref name="context"/> cannot use the setter of <paramref name="property"/> on
-    /// <paramref name="receiver"/> (see <see cref="DescribeVisibility(IEnumerable{HiddenMember}, UseSite)"/>), or returns <see langword="null"/> if it can. At
-    /// the top level there is no receiver.
+    /// <paramref name="receiver"/> (see <see cref="DescribeVisibility(IEnumerable{HiddenMember}, UseSite)"/>), or returns
+    /// <see langword="null"/> if it can. At the top level there is no receiver.
     /// </summary>
     private static string? DescribeHiddenSetter(PropertySymbol property, BoundExpression? receiver, BindingContext context)
     {
