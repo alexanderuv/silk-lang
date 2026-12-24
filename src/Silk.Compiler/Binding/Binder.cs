@@ -100,6 +100,7 @@ internal sealed partial class Binder
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
         foreach (var type in _classesAndStructs)
             BindTypeMembers(type);
+        BindOverrides();
 
         // Properties come before functions, as in a type (see IsNameFree).
         foreach (var property in unit.Declarations.OfType<PropertyDeclaration>())
@@ -146,6 +147,7 @@ internal sealed partial class Binder
             .. BindAccessors(type: null),
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
+        CheckOverridesOfInferred();
         ReportInferenceCycles();
 
         // Among overloads of Main, the first without parameters is the entry point;
@@ -238,7 +240,7 @@ internal sealed partial class Binder
         var name = declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
         if (declaration.Body is null && !isAbstractMethod)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
+            _diagnostics.Report(declaringType is ClassSymbol ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
         var scope = BodyScopeOf(declaringType);
         var parameters = BindParameters(declaration.Parameters, scope);
@@ -258,7 +260,9 @@ internal sealed partial class Binder
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
         }
 
-        CheckShownTypes(function, declaration.Modifiers, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
+        // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).
+        if (function is not MethodSymbol { IsOverride: true, DeclaringType: ClassSymbol })
+            CheckShownTypes(function, declaration);
         return function;
     }
 
@@ -413,8 +417,8 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
-        CheckShownType(_programDiagnostics, symbol.Name, declaration.Modifiers, symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(declaration, bodyType, overridden, _programDiagnostics)
+        CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
+        return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(symbol, bodyType, overridden, _programDiagnostics)
             ? TypeSymbol.Error
             : bodyType;
     }
@@ -594,7 +598,10 @@ internal sealed partial class Binder
         // starts from a context of its own, not the caller's.
         var declaration = DeclarationOf(symbol);
         var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var boundBody = BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
+        bodyType = null;
+        var boundBody = declaration.Body is null && symbol is MethodSymbol { IsAbstract: true }
+            ? null
+            : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 
         return new BoundFunction(symbol, [.. symbol.Parameters], boundBody, defaults, ConstantsOf(defaults));
     }

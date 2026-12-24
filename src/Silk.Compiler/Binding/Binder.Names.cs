@@ -103,7 +103,8 @@ internal sealed partial class Binder
     /// classes that a class of the program extends, also without methods, and those of <c>Any</c> are the
     /// last. The conversion members that the compiler supplies come before those of .NET. The <c>protected</c>
     /// methods of a base class that the code can use take part too, and a call that chooses one is reported
-    /// (see <see cref="IsProtectedInBaseClass"/>).
+    /// (see <see cref="IsProtectedInBaseClass"/>). An override takes the place of the method that it overrides, at the
+    /// level that first declared it.
     /// </summary>
     /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
     /// <param name="name">The name.</param>
@@ -113,15 +114,25 @@ internal sealed partial class Binder
     {
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
+        // For each overridden method, the override of it that a call names.
+        Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                var methods = declared.FindMethods(name)
-                    .Where(method => IsVisible(method, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
-                    .ToLookup(declared.IsMethodOfAny);
-                levels.Add([.. methods[false]]);
-                ofAny = [.. methods[true]];
+                var level = ImmutableArray.CreateBuilder<FunctionSymbol>();
+                foreach (var method in declared.FindMethods(name).Where(method => !declared.IsMethodOfAny(method)))
+                {
+                    // The code in a base class may not be able to use the override itself, only what it overrides.
+                    var named = overrides.GetValueOrDefault(method) is { } overriding && (IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
+                    if (method is MethodSymbol { Overridden: { } overridden })
+                        overrides.TryAdd(overridden, named); // One closer to the type may be there, if this one is 'private' by mistake.
+                    else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
+                        level.Add(named);
+                }
+
+                levels.Add(level.DrainToImmutable());
+                ofAny = [.. declared.FindMethods(name).Where(method => declared.IsMethodOfAny(method) && IsVisible(method, scope)).Select(OverrideOf)];
                 continue;
             }
 
@@ -129,13 +140,18 @@ internal sealed partial class Binder
                 levels.Add([conversion]);
 
             // They include those of `Any`.
-            levels.AddRange(declaring.FindMembers(owner =>
-                owner.Methods.Concat(IsInSubclass(owner, type, isStatic, scope) ? owner.ProtectedMethods : []).Where(method => IsNamed(method, name))));
+            levels.AddRange(declaring
+                .FindMembers(owner => owner.Methods.Concat(IsInSubclass(owner, type, isStatic, scope) ? owner.ProtectedMethods : []).Where(method => IsNamed(method, name)))
+                .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
         }
 
         levels.Add(ofAny);
         return levels;
+
+        // Of the .NET methods, a class overrides only those of 'Any', which a .NET base class may have overridden too.
+        FunctionSymbol OverrideOf(FunctionSymbol method)
+            => method is MetadataMethod ? overrides.FirstOrDefault(pair => pair.Key is MetadataMethod && HaveSameSignature(pair.Key, method)).Value ?? method : method;
     }
 
     /// <summary>

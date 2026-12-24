@@ -29,8 +29,6 @@ internal sealed partial class Binder
     // The scope of the body of each class and struct, with the types nested in it. One that failed is
     // there as an erroneous type, as in _declaredTypes.
     private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
-    // The overrides whose return types are inferred, each with the generated method it replaces.
-    private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
 
     /// <summary>
     /// Declares in <paramref name="types"/> the names of the types among <paramref name="declarations"/>,
@@ -247,7 +245,7 @@ internal sealed partial class Binder
         var scope = _memberScopes[type];
         foreach (var syntax in declaration.PrimaryConstructor?.Parameters ?? [])
         {
-            CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type);
+            CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type, syntax.Name);
             var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
             parameters.Add(parameter);
             if (!syntax.IsProperty)
@@ -317,7 +315,7 @@ internal sealed partial class Binder
 
             if (DescribeUnsupportedMember(member, type) is var (target, span, description))
             {
-                CheckModifiers(member.Children.OfType<Modifier>(), target, type);
+                CheckModifiers(member.Children.OfType<Modifier>(), target, type, (member as FunctionDeclaration)?.Name);
                 ReportUnsupported(span, description);
             }
 
@@ -334,18 +332,28 @@ internal sealed partial class Binder
         foreach (var block in declaration.Members.Where(IsSupported).OfType<InitializerBlock>())
             CheckModifiers(block.Modifiers, ModifierTarget.InitializerBlock, type);
 
+        // Those of a class come after its own, which it does not have yet (see BindOverrides).
+        if (type is StructSymbol)
+            DeclareMethodsOfAny(type);
+
+        bool IsSupported(SyntaxNode member)
+            => member is FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock
+                && DescribeUnsupportedMember(member, type) is null;
+    }
+
+    /// <summary>
+    /// Declares the methods that every type of the kind has as members of <paramref name="type"/>, after its own.
+    /// </summary>
+    private void DeclareMethodsOfAny(DeclaredTypeSymbol type)
+    {
         // A property named like a common member has been reported, and hides the methods of the name. One
         // named like a static method, `ReferenceEquals`, has been reported too, but hides no function in
         // a call (rule 4.17.5).
         foreach (var method in type.CommonMethods.Concat(type.StaticMethodsOfAny))
         {
             if (!IsNameOfCommonMember(method.Name, type) || type.FindProperty(method.Name) is null)
-                scope.AddValueCandidate(method);
+                _memberScopes[type].AddValueCandidate(method);
         }
-
-        bool IsSupported(SyntaxNode member)
-            => member is FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock
-                && DescribeUnsupportedMember(member, type) is null;
     }
 
     /// <summary>
@@ -369,11 +377,13 @@ internal sealed partial class Binder
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
     {
-        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type);
+        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type, declaration.Name);
         foreach (var constraint in declaration.Constraints)
             ReportUnsupported(constraint.Span, "A constraint on a method");
         var method = (MethodSymbol)BindSignature(declaration, type);
         var span = declaration.Name.Span;
+        if (method.IsAbstract && declaration is { Body: not null, Modifiers: var modifiers })
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, modifiers.First(static modifier => modifier.Kind == ModifierKind.Abstract).Span, method.Name, "a body");
         if (method.Name == type.Name)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, type.Name);
@@ -392,8 +402,17 @@ internal sealed partial class Binder
         if (!isNameFree && FindDuplicate(method) is not null || !TryDeclareFunction(method, declaration))
             return;
 
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         _declaredFunctions.Add(method);
+        if (type is ClassSymbol @class)
+        {
+            // What it overrides is known only once the base classes have their methods (see BindOverrides).
+            if (!_methodsOfClasses.TryGetValue(@class, out var methods))
+                _methodsOfClasses.Add(@class, methods = []);
+            methods.Add((method, isNameFree));
+            return;
+        }
+
+        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         var isValid = isNameFree && CheckOverride(method, declaration, replaced);
         if (HidesMethodOfAny(method) || !isValid && replaced is not null)
         {
@@ -433,21 +452,17 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="method"/> is marked <c>override</c> exactly when it replaces a
-    /// method that a type may declare itself (rules 4.4.6 and 4.9.6), or reports why not.
+    /// Checks that <paramref name="method"/>, one of a struct, is marked <c>override</c> exactly when it replaces a
+    /// method that a struct may declare itself (rule 4.4.6), or reports why not.
     /// </summary>
     /// <param name="method">The method.</param>
     /// <param name="declaration">Its declaration.</param>
-    /// <param name="replaced">The method with the same signature that every type of the kind has, or <see langword="null"/>.</param>
+    /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
     /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
     private bool CheckOverride(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
     {
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
-
-        // An 'override' in a class has been reported as not supported.
-        if (type is ClassSymbol && method.IsOverride)
-            return true;
 
         if (IsGeneratedOperator(method)
             || replaced is not null && type is StructSymbol @struct && replaced != @struct.ToStringMethod && replaced != @struct.GetHashCodeMethod)
@@ -469,16 +484,9 @@ internal sealed partial class Binder
             if (mutating is not null)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOverride, mutating.Span, method.Name);
 
-            // What a type can override now is public. Several modifiers, and 'protected', have been reported.
-            var hidden = Visibility.FindModifier(declaration.Modifiers, type);
-            if (hidden?.Kind.Visibility == replaced.Visibility)
-                hidden = null;
-            if (hidden is not null)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideVisibilityMismatch, hidden.Span, method.Name, replaced.Visibility.Keyword, TypeSymbol.Any.Name);
-
-            var hasValidModifiers = mutating is null && hidden is null;
+            var hasValidModifiers = CheckOverrideVisibility(method, declaration, replaced) && mutating is null;
             if (!method.IsReturnTypeInferred)
-                return CheckOverrideReturnType(declaration, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
+                return CheckOverrideReturnType(method, method.ReturnType, replaced, _diagnostics) && hasValidModifiers;
             _overrides.Add(method, replaced);
             return hasValidModifiers;
         }
@@ -487,14 +495,19 @@ internal sealed partial class Binder
             // It may implement a member of an interface (rule 4.9), and the interface has been reported.
             return true;
         }
-        else if (_core.Object.Methods.FirstOrDefault(declared => IsNamed(declared, method.Name) && !declared.IsStatic) is not { } declared)
+        else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
+            // Those that it can override are among the methods that every struct has.
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotOverride,
+                span,
+                TypeSymbol.Any.Name,
+                method.Name,
+                FindReasonNotToOverride(inherited) ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
         }
         else if (method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error))
         {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverridesNoSignature, span, SignatureInItsType(method), TypeSymbol.Any.Name, SignatureInItsType(declared));
+            ReportOverrideOfNothing(method, span);
         }
 
         return false;
@@ -519,29 +532,6 @@ internal sealed partial class Binder
 
     private bool IsProtectedMethodOfAny(string name)
         => FindMember(NamedTypeOf(_core.Object), name) is (_, { Kind: MetadataMemberKind.Method, Visibility: "protected" });
-
-    /// <summary>
-    /// Checks that <paramref name="returnType"/>, written in <paramref name="declaration"/> or inferred
-    /// from its body, is that of <paramref name="overridden"/>, or reports to
-    /// <paramref name="diagnostics"/> that it is not. The two methods that a struct can override return
-    /// a <c>String</c> and an <c>Int</c>, which have no subtypes.
-    /// </summary>
-    private static bool CheckOverrideReturnType(
-        FunctionDeclaration declaration, TypeSymbol returnType, FunctionSymbol overridden, DiagnosticBag diagnostics)
-    {
-        if (returnType == overridden.ReturnType || returnType == TypeSymbol.Error)
-            return true;
-
-        var (actual, expected) = TypeNames.Of(returnType, overridden.ReturnType);
-        diagnostics.Report(
-            DiagnosticDescriptors.Binder.OverrideReturnTypeMismatch,
-            declaration.ReturnType?.Span ?? declaration.Name.Span,
-            overridden.Name,
-            actual,
-            TypeSymbol.Any.Name,
-            expected);
-        return false;
-    }
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
@@ -770,8 +760,8 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        // In a class, 'override' itself is not supported.
-        FunctionDeclaration { Name.Value: "Equals" } method when type is StructSymbol && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
+        FunctionDeclaration { Name.Value: "Equals" } method
+            when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override) && (type is StructSymbol || IsOverrideOfEquals(method))
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
@@ -801,14 +791,15 @@ internal sealed partial class Binder
     /// The type, or the one whose member or constructor parameter it is, or <see langword="null"/> for a
     /// property at the top level and its accessors.
     /// </param>
-    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type)
+    /// <param name="member">The name of the method or property, or <see langword="null"/> for anything else.</param>
+    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null)
     {
         var isInClass = type is ClassSymbol;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
         var isInheritable = target is ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript;
         var distinct = BindModifiers(modifiers);
-        if (isInClass && target == ModifierTarget.Type)
-            CheckExtensibility(distinct);
+        if (type is ClassSymbol @class && (isInheritable || target == ModifierTarget.Type))
+            distinct = CheckInheritanceModifiers(distinct, target, @class, member?.Value as string);
         foreach (var modifier in distinct)
         {
             var text = _source.GetText(modifier.Span);
@@ -820,7 +811,8 @@ internal sealed partial class Binder
                 // How visible a setter may be also depends on the property (see CheckSetterVisibility).
                 case (ModifierKind.Public or ModifierKind.Private or ModifierKind.Internal or ModifierKind.Protected,
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
-                case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
+                case (ModifierKind.Mutating, ModifierTarget.Method) when !isInClass:
+                case (ModifierKind.Override, ModifierTarget.Method):
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
                 case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol { HasUnknownSupertypes: true }:
@@ -831,7 +823,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating, ModifierTarget.Type):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
-                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type) when isInClass:
+                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method) when isInClass:
                     break;
                 case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
                 case (ModifierKind.Const, ModifierTarget.Property):
@@ -868,19 +860,61 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="modifiers"/>, those of a class, have at most one of <c>open</c>,
-    /// <c>final</c> and <c>abstract</c>, or reports the others (rule 4.8.1).
+    /// Checks that <paramref name="modifiers"/>, those of a class or of one of its members, can be combined and fit
+    /// the class (rule 4.8.1), or reports those that do not.
     /// </summary>
-    private void CheckExtensibility(IEnumerable<Modifier> modifiers)
+    /// <param name="modifiers">The modifiers, each once.</param>
+    /// <param name="target">What they are on.</param>
+    /// <param name="type">The class.</param>
+    /// <param name="member">The name of the method or property, or <see langword="null"/> for the class itself or a subscript.</param>
+    /// <returns>The modifiers without those that have been reported.</returns>
+    private List<Modifier> CheckInheritanceModifiers(List<Modifier> modifiers, ModifierTarget target, ClassSymbol type, string? member)
     {
-        Modifier? first = null;
-        foreach (var modifier in modifiers.Where(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract))
+        List<Modifier> valid = [];
+        var canCombine = true;
+        foreach (var (i, modifier) in modifiers.Index())
         {
-            if (first is null)
-                first = modifier;
-            else
+            if (modifiers.Take(i).FirstOrDefault(earlier => ExcludeEachOther(earlier.Kind, modifier.Kind)) is { } first)
+            {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
+                canCombine = false;
+            }
+            else
+            {
+                valid.Add(modifier);
+            }
         }
+
+        // Which one of several the program means is not known, so nothing more is reported about them.
+        if (!canCombine)
+            return valid.FindAll(static modifier => modifier.Kind is not (ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract or ModifierKind.Override));
+        if (member is null)
+            return valid;
+
+        if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.CanBeExtended)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name);
+            valid.Remove(open);
+        }
+
+        // A property of the primary constructor is never 'abstract', whatever the class is.
+        if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract && !type.IsAbstract)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name);
+            valid.Remove(@abstract);
+        }
+
+        return valid;
+
+        // A class is never 'override', and a top-level one can be 'private' and 'open'.
+        bool ExcludeEachOther(ModifierKind first, ModifierKind second)
+            => IsExtensibility(first) && IsExtensibility(second)
+                || target != ModifierTarget.Type && (Excludes(first, second) || Excludes(second, first));
+
+        static bool IsExtensibility(ModifierKind kind) => kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract;
+
+        static bool Excludes(ModifierKind kind, ModifierKind other)
+            => (kind, other) is (ModifierKind.Open, ModifierKind.Override or ModifierKind.Private) or (ModifierKind.Abstract, ModifierKind.Private);
     }
 
     /// <summary>

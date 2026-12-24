@@ -1,0 +1,57 @@
+// A call runs the override of the object's own class, also from an inherited method.
+abstract class Animal(let Name: String) {
+    open func Speak(): String = "..."
+    func Describe(): String = "$Name says ${Speak()}"
+    abstract func Clone(): Animal
+    open func Feed(grams: Int): String = "$Name eats $grams g"
+    open func Feed(food: String): String = "$Name eats $food"
+    protected open func Mood(): String = "calm"
+    func Report(): String = "$Name is ${Mood()}"
+}
+
+open class Dog(name: String) : Animal(name) {
+    override func Speak() = "Woof!"
+    // The return type is more specific, so a clone of a 'Dog' can bark.
+    override func Clone(): Dog = Dog("$Name II")
+    override func Feed(food: String): String = "$Name wolfs down $food"
+    override func Mood(): String = "excited"
+    func Bark(): String = "${Speak()} ${Speak()}"
+}
+
+// It overrides nothing, so that of 'Dog' runs.
+open class Terrier(name: String) : Dog(name)
+
+class Puppy(name: String) : Terrier(name) {
+    final override func Speak() = "Yip!"
+    override func Clone(): Puppy = Puppy("$Name Jr.")
+    func Play(): String = "$Name plays"
+}
+
+// What an override leaves abstract is left to the subclasses.
+abstract class Labelled {
+    abstract override func ToString(): String
+}
+
+class Ticket(let Number: Int) : Labelled() {
+    override func ToString(): String = "ticket #$Number"
+    override func GetHashCode(): Int = Number
+}
+
+func Main() {
+    Show(Dog("Buddy"))
+    Show(Terrier("Rex"))
+    Show(Puppy("Bit"))
+    Print(Dog("Max").Clone().Bark())
+    Print(Puppy("Sam").Clone().Play())
+    let ticket = Ticket(7)
+    let any: Any = ticket
+    Print(ticket)
+    Print("$ticket, ${any.ToString()}, " + ticket)
+    Print(any.GetHashCode())
+    Print(System.String.Concat(ticket, any))
+}
+
+func Show(animal: Animal) {
+    Print("${animal.Describe()} ${animal.Clone().Describe()}")
+    Print("${animal.Feed(50)}, ${animal.Feed("a bone")}, ${animal.Report()}")
+}

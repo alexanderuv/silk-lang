@@ -135,6 +135,23 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 metadata.AddNestedType(typeHandles[symbol], typeHandles[enclosing]);
         }
 
+        // The table is sorted by the type (II.22.27).
+        foreach (var type in types)
+        {
+            foreach (var method in functionsByType[type.Symbol].Select(static function => function.Symbol).OfType<MethodSymbol>())
+            {
+                if (method is not { HasMoreSpecificReturnType: true, Overridden: { } overridden })
+                    continue;
+
+                var definition = layout.GetHandle(methods[method]);
+                metadata.AddMethodImplementation(
+                    typeHandles[type.Symbol],
+                    definition,
+                    overridden is MetadataMethod dotNet ? references.GetMethodReference(dotNet).Method : layout.GetHandle(methods[overridden]));
+                Mark(definition, references.GetPreserveBaseOverridesConstructor());
+            }
+        }
+
         // The MVID is a placeholder until the image is serialized; it is then
         // patched with an ID derived from the image's content.
         var mvid = DefineAssemblyAndModule(metadata, references);
@@ -206,8 +223,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             function.Symbol.Name,
             VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
             {
-                MethodSymbol { IsOverride: true } => FunctionAttributes | MethodAttributes.Virtual,
-                MethodSymbol => FunctionAttributes,
+                MethodSymbol method => FunctionAttributes | InheritanceAttributesOf(method),
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
             EmittedParameter.Of(function),
@@ -215,4 +231,27 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },
         };
+
+    /// <summary>
+    /// Gets the attributes that say what <paramref name="method"/> overrides and which subclass can override it
+    /// (runtime semantics 10.13).
+    /// </summary>
+    private static MethodAttributes InheritanceAttributesOf(MethodSymbol method)
+    {
+        if (method is { IsOpen: false, IsAbstract: false, IsOverride: false })
+            return default;
+
+        var attributes = MethodAttributes.Virtual;
+        // The runtime finds what a method overrides by its whole signature, so one with another return type needs a
+        // slot of its own, which a MethodImpl row connects.
+        if (!method.IsOverride || method.HasMoreSpecificReturnType)
+            attributes |= MethodAttributes.NewSlot;
+        if (method.IsAbstract)
+            attributes |= MethodAttributes.Abstract;
+        if (method.IsFinal)
+            attributes |= MethodAttributes.Final;
+        else if (method.Visibility == Visibility.Internal)
+            attributes |= MethodAttributes.CheckAccessOnOverride;
+        return attributes;
+    }
 }

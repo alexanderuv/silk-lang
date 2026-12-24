@@ -1492,6 +1492,69 @@ internal static class DiagnosticDescriptors
             title: "Object used before it exists",
             messageFormat: "'{0}' cannot be used in the arguments of the base constructor, which run before the object exists",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>An <c>open</c> member of a class that no other can extend (rule 4.8.1). Arguments: the member and the class.</summary>
+        public static readonly DiagnosticDescriptor OpenMemberOfFinalClass = new(
+            id: "SILK2192",
+            title: "'open' member of a final class",
+            messageFormat: "'{0}' is 'open', but class '{1}' cannot be extended; declare the class 'open' or 'abstract'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An <c>abstract</c> member of a class that is not <c>abstract</c> (rule 4.8.1). Arguments: the member and the class.</summary>
+        public static readonly DiagnosticDescriptor AbstractMemberOfConcreteClass = new(
+            id: "SILK2193",
+            title: "'abstract' member of a class that is not",
+            messageFormat: "'{0}' is 'abstract', but class '{1}' is not; declare the class 'abstract'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An <c>abstract</c> member with something that only its overrides can have. Arguments: the member and the part.</summary>
+        public static readonly DiagnosticDescriptor AbstractMemberWithPart = new(
+            id: "SILK2194",
+            title: "'abstract' member with a body",
+            messageFormat: "Abstract member '{0}' cannot have {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A method of a class without a body that is not <c>abstract</c>. Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor MethodMissingBody = new(
+            id: "SILK2195",
+            title: "Missing body of a method",
+            messageFormat: "Method '{0}' must have a body or be marked 'abstract'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> of a member that cannot be overridden (rules 4.8 and 4.9.6). Arguments: the type that
+        /// declares the member, its name and the reason.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotOverride = new(
+            id: "SILK2196",
+            title: "Member cannot be overridden",
+            messageFormat: "Cannot override '{0}.{1}' because {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An override whose inferred return type is not that of the member it overrides, where the annotation would
+        /// make its body fit (rule 4.9.1). Arguments: the name, the inferred type, the type that declares the member, and
+        /// the return type there.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverrideInferredReturnTypeMismatch = new(
+            id: "SILK2197",
+            title: "'override' with another inferred return type",
+            messageFormat: "'{0}' returns the inferred type '{1}', but '{2}.{0}' returns '{3}'; add the return type ': {3}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A class that can be created but leaves out members that it must override (rule 4.24). Arguments: the class and the list of members.</summary>
+        public static readonly DiagnosticDescriptor MembersNotImplemented = new(
+            id: "SILK2198",
+            title: "Members are not implemented",
+            messageFormat: "'{0}' does not implement {1}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A default value in an override, which has those of the member that it overrides (rule 4.9.3). Argument: the parameter.</summary>
+        public static readonly DiagnosticDescriptor DefaultValueInOverride = new(
+            id: "SILK2199",
+            title: "Default value in an override",
+            messageFormat: "Parameter '{0}' cannot have a default value in an override; the overridden member declares the defaults",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

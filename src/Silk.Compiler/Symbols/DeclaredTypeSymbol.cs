@@ -67,8 +67,9 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public abstract string KindName { get; }
 
     /// <summary>
-    /// Gets the methods that a value of every type of the kind has, without those that the program
-    /// declares instead: the generated ones, and those of <c>Any</c>.
+    /// Gets the methods that a value of every type of the kind has: the generated ones, and those of <c>Any</c>. For
+    /// a struct, those that the program declares instead are not among them. A class overrides them, like
+    /// those of any base class.
     /// </summary>
     public ImmutableArray<FunctionSymbol> CommonMethods { get; protected set; }
 

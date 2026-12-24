@@ -27,6 +27,7 @@ internal sealed class CoreTypes
         ("System.Reflection", "AssemblyMetadataAttribute"),
         ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
         ("System.Runtime.CompilerServices", "IsReadOnlyAttribute"),
+        ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
         ("System.Runtime.InteropServices", "InAttribute"),
     ];
 
@@ -123,6 +124,9 @@ internal sealed class CoreTypes
 
     /// <summary>Gets <c>System.Runtime.CompilerServices.IsReadOnlyAttribute</c>.</summary>
     public MetadataTypeSymbol IsReadOnlyAttribute => _types[("System.Runtime.CompilerServices", "IsReadOnlyAttribute")];
+
+    /// <summary>Gets <c>System.Runtime.CompilerServices.PreserveBaseOverridesAttribute</c>.</summary>
+    public MetadataTypeSymbol PreserveBaseOverridesAttribute => _types[("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute")];
 
     /// <summary>Gets <c>System.Runtime.InteropServices.InAttribute</c>.</summary>
     public MetadataTypeSymbol InAttribute => _types[("System.Runtime.InteropServices", "InAttribute")];

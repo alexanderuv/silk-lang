@@ -104,7 +104,7 @@ public sealed class BinderClassPropertyTests
 
     [Theory]
     [InlineData("const let P: Int = 1", "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler")]
-    [InlineData("abstract var P: Int", "SILK2015 2:1: The modifier 'abstract' is not yet supported by the compiler")]
+    [InlineData("abstract var P: Int", "SILK2193 2:1: 'P' is 'abstract', but class 'C' is not; declare the class 'abstract'")]
     [InlineData("mutating var P: Int = 1", "SILK2061 2:1: 'mutating' applies only to struct members")]
     [InlineData("sealed var P: Int = 1", "SILK2109 2:1: 'sealed' does not apply to a property")]
     [InlineData("var P: Int = 1 final set", "SILK2109 2:16: 'final' does not apply to a setter")]

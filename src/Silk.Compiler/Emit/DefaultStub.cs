@@ -17,6 +17,9 @@ internal static class DefaultStub
     /// </summary>
     public const string Suffix = "$default";
 
+    private const MethodAttributes InheritanceAttributes
+        = MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Abstract | MethodAttributes.Final | MethodAttributes.CheckAccessOnOverride;
+
     /// <summary>
     /// The number of parameters each mask covers.
     /// </summary>
@@ -26,12 +29,12 @@ internal static class DefaultStub
     /// The stub of the function whose method is <paramref name="method"/>. The stub shares
     /// the method's attributes, so it has the accessibility of its function, and its
     /// parameters, which carry no constant default since every caller passes them. It changes the
-    /// struct exactly when the method may.
+    /// struct exactly when the method may. It is not virtual: it calls the method, which runs the override.
     /// </summary>
     public static EmittedMethod Define(EmittedMethod method)
         => new(
             method.Name + Suffix,
-            method.Attributes,
+            method.Attributes & ~InheritanceAttributes,
             [.. method.Parameters.Select(static parameter => parameter with { Constant = null }), .. DefineMasks(method.Parameters.Length)],
             method.ReturnType)
         {

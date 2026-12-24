@@ -107,6 +107,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => GetMethodReference(_core.IsReadOnlyAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
 
     /// <summary>
+    /// The constructor of <c>System.Runtime.CompilerServices.PreserveBaseOverridesAttribute</c>.
+    /// </summary>
+    public EntityHandle GetPreserveBaseOverridesConstructor()
+        => GetMethodReference(_core.PreserveBaseOverridesAttribute.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method;
+
+    /// <summary>
     /// <c>System.Runtime.InteropServices.InAttribute</c>.
     /// </summary>
     public TypeReferenceHandle GetInAttribute() => GetTypeReference(_core.InAttribute);

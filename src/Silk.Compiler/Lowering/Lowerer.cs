@@ -87,7 +87,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     private BoundFunction LowerFunction(BoundFunction function)
-        => new(function.Symbol, function.Parameters, LowerBody(function), LowerDefaults(function), function.DefaultConstants);
+        => new(function.Symbol, function.Parameters, function.HasBody ? LowerBody(function) : null, LowerDefaults(function), function.DefaultConstants);
 
     private IReadOnlyList<BoundExpression?> LowerDefaults(BoundCallable callable)
         => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];

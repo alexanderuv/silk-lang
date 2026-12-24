@@ -1,11 +1,11 @@
 open class Shape(let Name: String, vararg let Sides: Int) {
-    abstract func Area(): Double
-    open func Describe(): String = Name
+    open let Area: Double = 16.0
+    func Describe(): String = Name
     func Wrong(): Int = "member"
 }
-abstract class Base
+abstract class Base { abstract var Id: Int }
 sealed class Circle(let Radius: Double) : Base(), Drawable, Named by Radius {
-    override func ToString(): String = "circle"
+    override let Id: Int = 1
     operator func Plus(other: Circle): Circle = other
     infix func And(other: Circle): Circle = other
     subscript(i: Int): Int { get() = i }
@@ -29,7 +29,7 @@ class Limits { const let Max: Int = 10 }
 
 func Main() {
     let shape = Shape("square", 4, 4)
-    Print(shape.Area())
+    Print(shape.Area)
     Print(shape.Describe())
     let circle = Circle(1.5)
     Print(circle + circle)
