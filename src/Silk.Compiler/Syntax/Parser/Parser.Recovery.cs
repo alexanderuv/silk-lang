@@ -807,9 +807,8 @@ internal sealed partial class Parser
     /// never at the construct's first token. In a member or declaration, a <c>(</c> or <c>[</c>
     /// opened while skipping that never closes hides no recovery point that starts a line after
     /// it, outside any braces and strings. Neither does a stray one hide the recovery point after it on its line, as
-    /// in <c>( var X: Int</c>, and it does not close after the next one that has only stray tokens before it. A
-    /// token is stray when no name, keyword or <c>,</c> comes before it on its line, or since the last
-    /// <c>;</c>, <c>{</c> or <c>}</c> there. Skipping also stops before a <c>}</c> that closes the
+    /// in <c>( var X: Int</c>, and then it does not close after the next one that has only stray tokens before it
+    /// (<see cref="IsAfterStrayTokens"/>). Skipping also stops before a <c>}</c> that closes the
     /// enclosing block or type body, or the end of the interpolation the construct is in. A
     /// declaration that opened its body stops just after the <c>}</c> that closes it.
     /// </summary>
@@ -842,17 +841,14 @@ internal sealed partial class Parser
         // body, so each part of the list is searched only once.
         var constructorEnd = start;
 
-        // Whether only stray tokens come before the current one. A ',' may go on with a list, also on the next line.
-        var isAfterStrays = _position == 0;
-
         // Whether the outermost open bracket is a stray token itself, and whether the first recovery point in it
         // is on its line.
         var (isStrayBracket, isUnclosedOnItsLine) = (false, false);
+        var isAfterStrays = false;
 
         while (!IsAtEnd)
         {
-            if (_position > 0 && (IsAtStartOfLine() || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.OpenBrace or TokenKind.CloseBrace))
-                isAfterStrays = Peek(-1).Kind != TokenKind.Comma;
+            isAfterStrays = IsAfterStrayTokens(isAfterStrays);
 
             if (inConstructor && _position > constructorEnd && IsAfterBraces(awaited))
             {
@@ -868,7 +864,9 @@ internal sealed partial class Parser
                 }
             }
 
-            if (awaited.Count == 0 && _position > start && SkipInitOfBrokenConstructor(start, scope))
+            var isInBracesOrString = awaited.Contains(TokenKind.CloseBrace) || awaited.Contains(TokenKind.StringEnd);
+            var isAfterStrayBracket = isStrayBracket && isAfterStrays && awaited.Count > 0 && !isInBracesOrString;
+            if ((awaited.Count == 0 || isAfterStrayBracket) && _position > start && SkipInitOfBrokenConstructor(start, scope))
                 continue;
 
             var kind = Current.Kind;
@@ -881,10 +879,8 @@ internal sealed partial class Parser
                         && !awaited.Contains(TokenKind.CloseBrace))))
                 break;
 
-            if (scope != RecoveryScope.Statement && !inConstructor && awaited.Count > 0
-                && !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd)
-                && ((unclosed is null && IsAtStartOfLine())
-                    || (isStrayBracket && isAfterStrays && (unclosed is null || isUnclosedOnItsLine)))
+            if (scope != RecoveryScope.Statement && !inConstructor && awaited.Count > 0 && !isInBracesOrString
+                && ((unclosed is null && IsAtStartOfLine()) || (isAfterStrayBracket && (unclosed is null || isUnclosedOnItsLine)))
                 && IsAtRecoveryPoint(start, scope, isAfterStrays))
             {
                 if (unclosed is not null)
@@ -905,7 +901,6 @@ internal sealed partial class Parser
             }
 
             inConstructor &= awaited.Count > 0;
-            isAfterStrays &= !IsIdentifier(kind) && !IsHardKeyword(kind) && kind != TokenKind.Comma;
             Advance();
 
             if (bodyOpened && kind == TokenKind.CloseBrace && awaited.Count == 0)
@@ -916,12 +911,32 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// Whether only stray tokens, or none, come before the current token on its line, or since the last <c>;</c>,
+    /// <c>{</c> or <c>}</c> there: no name, keyword or <c>,</c>. A <c>,</c> may go on with a list, also on the next line.
+    /// </summary>
+    /// <param name="wasPreviousAfterStrays">
+    /// The answer for the token before the current one, or <see langword="false"/> when that one was not asked about.
+    /// </param>
+    private bool IsAfterStrayTokens(bool wasPreviousAfterStrays)
+    {
+        if (_position == 0)
+            return true;
+
+        var previous = Peek(-1).Kind;
+        return previous != TokenKind.Comma
+            && (IsAtStartOfLine()
+                || previous is TokenKind.Semicolon or TokenKind.OpenBrace or TokenKind.CloseBrace
+                || (wasPreviousAfterStrays && !IsIdentifier(previous) && !IsHardKeyword(previous)));
+    }
+
+    /// <summary>
     /// Skips to the end of the brackets that the member or declaration started at token
     /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
     /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
     /// declaration starts, outside any braces and strings opened since. One without a keyword, as in
-    /// <c>private x: Int</c>, may be a parameter.
+    /// <c>private x: Int</c>, may be a parameter, and so may a <c>let</c> or <c>var</c> after a <c>(</c> that is no
+    /// stray token (<see cref="IsAfterStrayTokens"/>).
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
@@ -932,8 +947,11 @@ internal sealed partial class Parser
             return;
 
         var error = _position;
+        var isAfterStrays = false;
         while (awaited.Count > 0)
         {
+            isAfterStrays = IsAfterStrayTokens(isAfterStrays);
+            var isAfterStrayOnLine = isAfterStrays && !IsAtStartOfLine();
             var kind = Current.Kind;
             var inBraces = awaited.Contains(TokenKind.CloseBrace);
             var isOutside = !inBraces && !awaited.Contains(TokenKind.StringEnd);
@@ -944,7 +962,8 @@ internal sealed partial class Parser
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
             if (IsAtEnd
                 || (isOutside && (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
-                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart() && !IsAtDeclarationWithoutKeyword())))
+                    || (IsAtRecoveryPoint(start, scope, isAfterStrays) && (isAfterStrayOnLine || !IsAtParameterStart())
+                        && !IsAtDeclarationWithoutKeyword())))
                 || (inBraces && kind != TokenKind.CloseBrace && !awaited.Contains(TokenKind.CloseBrace)))
             {
                 _position = error;
@@ -1068,7 +1087,7 @@ internal sealed partial class Parser
     /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>object</c>
     /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
     /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>). With <paramref name="isAfterStrays"/>,
-    /// only stray tokens (<see cref="SkipAbandoned"/>), among them maybe a <c>.</c>, come before the current one.
+    /// only stray tokens (<see cref="IsAfterStrayTokens"/>), among them maybe a <c>.</c>, come before the current one.
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope, bool isAfterStrays = false) => scope switch
     {
@@ -1149,6 +1168,7 @@ internal sealed partial class Parser
     /// Whether the current token, which could start a declaration, is taken for a name instead. A keyword
     /// after a <c>.</c> is the name of a member, as in <c>.init(1)</c>, unless the <c>.</c> is a stray token
     /// (<paramref name="isAfterStrays"/>) and the declaration has its name on the line, as in <c>. var X: Int</c>.
+    /// An <c>init</c> or a <c>subscript</c> has none.
     /// </summary>
     private bool IsAtKeywordAsName(bool isAfterStrays)
     {
@@ -1156,7 +1176,10 @@ internal sealed partial class Parser
             || IsKeywordAsDeclaredName(0)
             || IsInBrokenDeclaration();
 
-        bool HasNameOnLine(int keyword) => IsIdentifier(Peek(keyword + 1).Kind) && !IsAtStartOfLine(keyword + 1);
+        bool HasNameOnLine(int keyword)
+            => Peek(keyword).Kind is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
+                && IsIdentifier(Peek(keyword + 1).Kind)
+                && !IsAtStartOfLine(keyword + 1);
     }
 
     /// <summary>

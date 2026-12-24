@@ -2417,6 +2417,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData(".let")]
     [InlineData(".let<Int>({ it })")]
     [InlineData(".init + 1")]
+    [InlineData(".init to 5")]
+    [InlineData(".subscript And b")]
     [InlineData(".var = 5")]
     public void KeywordAsAMemberNameOnTheLineAfterBrokenText_StartsNoDeclaration(string line)
     {
@@ -2451,6 +2453,21 @@ public sealed class ParserErrorRecoveryTests
             Assert.IsType<FunctionDeclaration>(nodes[^1]);
             Assert.All(nodes.SkipLast(1), static node => Assert.IsType<ErrorNode>(node));
         }
+    }
+
+    /// <summary>
+    /// A bracket alone on its line may start a list of parameters without a <c>,</c>, so any closer closes it.
+    /// </summary>
+    [Fact]
+    public void StrayOpenBracketOnALineOfItsOwn_IsClosedInALaterMember()
+    {
+        var unit = ParseWithOneError(
+            "class C {\n(\nvar X: Int = 0\nfunc F() { }\nfunc G() { } )\nfunc H() { }\n}", "SILK1014", "Expected member declaration",
+            "(\nvar X: Int = 0\nfunc F() { }\nfunc G() { } )");
+
+        Assert.Equal(
+            [typeof(ErrorNode), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Select(static member => member.GetType()));
     }
 
     [Theory]
@@ -2490,6 +2507,11 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("( var X: Int = 0; ")]
     [InlineData("( let X: Int ; ; ")]
     [InlineData("( func F() { } ")]
+    [InlineData("( var X: Int = f(; ")]
+    [InlineData(". var X: Int = f(; ")]
+    [InlineData("( init(; ")]
+    [InlineData(". func F(\n")]
+    [InlineData(". func F(a: Int { }\n")]
     [InlineData("( . ")]
     [InlineData("( .let { } ")]
     public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)
