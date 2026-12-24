@@ -138,19 +138,20 @@ public sealed class BinderBaseConstructorTests
     public void AbandonedCode_IsReportedOnlyByTheParser(string declarations) => AssertOnlySyntaxErrors(Base + declarations + Main);
 
     /// <summary>
-    /// The initializers run in every constructor whose own call of the base constructor ends (rule 4.7.3).
+    /// The body runs only if the call in the header ends, and the initializers run in every constructor whose own call
+    /// of the base constructor does (rule 4.7.3).
     /// </summary>
     [Fact]
-    public void BaseCallThatNeverEnds_MakesOnlyItsOwnConstructorUnreachable()
+    public void HeaderThatNeverEnds_MakesOnlyTheRestOfItsOwnConstructorUnreachable()
     {
         const string Endless = "if k > 0 { while true { }; 1 } else { while true { }; 2 }";
         var (_, diagnostics, text) = Analyze(
-            $"{Base}class C : Base {{ let P: Int; let Q: Int = 1\ninit(k: Int) : super({Endless}) {{ }}\ninit(k: Int64) : super({Endless}) {{ P = 1 }}\ninit() : super(1) {{ P = 2 }} }}{Main}");
+            $"{Base}class C : Base {{ let P: Int; let Q: Int = 1\ninit(k: Int) : super({Endless}) {{ }}\ninit(k: Int64) : super({Endless}) {{ P = 1 }}\ninit() : super(1) {{ P = 2 }}\ninit(s: String, k: Int) : self({Endless}) {{ Print(P); Print(Q) }} }}{Main}");
 
         // In each argument the values after the loops, and then the rest of the body, if there is any.
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
         Assert.Equal(
-            [(6, "1"), (6, "2"), (7, "1"), (7, "2"), (7, "P = 1")],
+            [(6, "1"), (6, "2"), (7, "1"), (7, "2"), (7, "P = 1"), (9, "1"), (9, "2"), (9, "Print(P)")],
             diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start).Select(diagnostic => (text.GetLineAndColumn(diagnostic.Span.Start).Line, text.GetText(diagnostic.Span))));
     }
 

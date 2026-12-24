@@ -162,20 +162,17 @@ public sealed class SharedNameTests
         """, "4\n7\n5\n");
 
     [Fact]
-    public Task ArgumentsOfSuperInit_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""
+    public Task ArgumentsOfSuper_CanUseAParameterOrATypeOfOneName() => AssertRunsAsync("""
         open class Base(let Number: Int)
         class Release : Base {
             let Version: System.Version
-            init(Version: System.Version) {
-                super.init(Version.Major + Version.Parse("1.2").Minor)
+            init(Version: System.Version) : super(Version.Major + Version.Parse("1.2").Minor) {
                 self.Version = Version
             }
-            init(Random: Int) {
-                super.init(Random)
+            init(Random: Int) : super(Random) {
                 Version = Version.Parse("5.6")
             }
-            init() {
-                super.init(Version.Parse("8.9").Minor)
+            init() : super(Version.Parse("8.9").Minor) {
                 Version = Version.Parse("8.9")
             }
         }

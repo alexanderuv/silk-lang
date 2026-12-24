@@ -132,17 +132,17 @@ public sealed class BinderSharedNameTests
             "SILK2191 3:16: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
 
     [Fact]
-    public void ArgumentsOfSuperInit_UseTheParameterBeforeTheType()
+    public void ArgumentsOfSuper_UseTheParameterBeforeTheType()
         => AssertErrors(
             """
             open class Base(let Number: Int)
             class A : Base {
                 let Version: System.Version = Version(1, 2)
-                init(Random: Int) { super.init(Random.Shared.Next()) }
-                init() { super.init(Version.Major) }
+                init(Random: Int) : super(Random.Shared.Next()) { }
+                init() : super(Version.Major) { }
             }
             func Main() { }
             """,
-            "SILK2250 4:43: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type",
-            "SILK2191 5:25: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
+            "SILK2250 4:38: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type",
+            "SILK2191 5:20: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
 }

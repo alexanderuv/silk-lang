@@ -36,8 +36,8 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        // A call of a base constructor is reported itself, and so is a call in the body, which the code that the
-        // parser abandoned may have been.
+        // A 'super(...)' in the header is reported itself, and so is a call in the body. Code that the parser
+        // abandoned there may have been one.
         if (type.PrimaryConstructor is not null
             && syntax.Call is null
             && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || IsConstructorOfSuper(node)))

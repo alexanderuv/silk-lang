@@ -78,4 +78,13 @@ class Range {
         self.Start = start
         self.End = end
     }
+
+    init(length: Long)
+        : self(0, end: length.ToInt()) { }
+}
+
+class Interval : Range {
+    init(end: Int) : super(1, end) {
+        Print(End)
+    }
 }

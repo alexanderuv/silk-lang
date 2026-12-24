@@ -96,8 +96,8 @@ internal sealed partial class Binder
         if (call is not null)
             return BindBaseConstructorCall(@class, ArgumentList.Of(call), constructors, context.InBaseCall());
 
-        // Arguments in the header of the class have been reported, and so is a call in the body, which the code
-        // that the parser abandoned may have been.
+        // Arguments in the header of the class are reported themselves, and so is a call in the body. Code that the
+        // parser abandoned there may have been one.
         if (specifier is ConstructorDelegation || Contains(constructor.Body, static node => node is ErrorExpression || IsConstructorOfSuper(node)))
             return null;
 
