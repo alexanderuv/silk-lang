@@ -1361,7 +1361,7 @@ internal sealed partial class Binder
         var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
-        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, lookup is { IsErroneous: true } ? furtherIn : functions, lookup))
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
         if (functions.Count > 0)
