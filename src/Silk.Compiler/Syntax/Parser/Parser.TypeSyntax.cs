@@ -9,6 +9,12 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    /// <summary>
+    /// Whether the parentheses that open at each token looked at so far hold only what a type may have and have
+    /// a <c>-></c> after them.
+    /// </summary>
+    private readonly Dictionary<int, bool> _haveArrow = [];
+
     private TypeSyntax ParseFullTypeSyntax()
     {
         var outer = EnterNested("type");
@@ -112,24 +118,46 @@ internal sealed partial class Parser
         if (!IsAtStartOfLine(1))
             return true;
 
-        var depth = 1;
-        for (var offset = 2; ; offset++)
+        if (!_haveArrow.TryGetValue(_position + 1, out var hasArrow))
         {
-            switch (Peek(offset).Kind)
-            {
-                case TokenKind.OpenParen:
-                    depth++;
-                    break;
-                case TokenKind.CloseParen when --depth == 0:
-                    return IsArrowNext(offset + 1);
-                case TokenKind.CloseParen or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
-                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot:
-                case var kind when IsIdentifier(kind):
-                    break;
-                default:
-                    return false;
-            }
+            LookPastParentheses(1);
+            hasArrow = _haveArrow[_position + 1];
         }
+
+        return hasArrow;
+    }
+
+    /// <summary>
+    /// Records in <see cref="_haveArrow"/> the parentheses that open <paramref name="offset"/> places after the
+    /// current token and all those in them, so that types nested in each other are looked at only once.
+    /// </summary>
+    private void LookPastParentheses(int offset)
+    {
+        Stack<int> open = [];
+        do
+        {
+            var kind = Peek(offset).Kind;
+            if (kind == TokenKind.OpenParen)
+            {
+                open.Push(_position + offset);
+            }
+            else if (kind == TokenKind.CloseParen)
+            {
+                _haveArrow[open.Pop()] = IsArrowNext(offset + 1);
+            }
+            else if (!IsIdentifier(kind)
+                && kind is not (TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
+                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot))
+            {
+                // All that are still open hold this token.
+                foreach (var position in open)
+                    _haveArrow[position] = false;
+                return;
+            }
+
+            offset++;
+        }
+        while (open.Count > 0);
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)

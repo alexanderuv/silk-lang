@@ -1959,6 +1959,17 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    [Fact]
+    public void ParenthesisAfterATypeThatEndsInAQuestionDot_StartsAStatement()
+    {
+        var unit = ParseWithOneError(
+            "func F() {\nlet x: A?.\n(s).G()\n}", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline", "?.");
+
+        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
+            error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
+            next => Assert.IsType<CallExpression>(Assert.IsType<ExpressionStatement>(next).Expression));
+    }
+
     [Theory]
     [InlineData("s.", "SILK1007", "Expected member name")]
     [InlineData("s as A.", "SILK1011", "Expected identifier after '.'")]

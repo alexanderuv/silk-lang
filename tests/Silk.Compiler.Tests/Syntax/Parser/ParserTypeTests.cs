@@ -111,7 +111,9 @@ public sealed class ParserTypeTests
     [Theory]
     [InlineData("let f: A.\n() -> Int")]
     [InlineData("let f: A?.\n(Int) -> Int")]
+    [InlineData("let f: A.\n((B)) -> Int")]
     [InlineData("let f: A.\n(List<Int?>, (B.C, D?.() -> Int) -> Int) -> Int")]
+    [InlineData("let f: A.\n(B.\n(C?.\n((D)) -> Int) -> Int) -> E.\n() -> Int")]
     public void Parse_FunctionType_WithItsParametersOnTheLineAfterTheReceiver(string source)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
@@ -122,6 +124,35 @@ public sealed class ParserTypeTests
         var type = Assert.IsType<FunctionTypeSyntax>(Assert.IsType<PropertyDeclaration>(Assert.Single(unit.Declarations)).Type);
         Assert.NotNull(type.ReceiverType);
         Assert.Equal(source.Length, type.Span.End);
+    }
+
+    [Fact]
+    public void Parse_FunctionTypesInEachOther_WithParametersOnTheLineAfterTheReceiver_TakeLinearTime()
+    {
+        const int Depth = 30_000;
+        var types = string.Concat(Enumerable.Repeat("A.\n(B, B, B, B, B, B, B, B, ", Depth));
+        var returns = string.Concat(Enumerable.Repeat(") -> B", Depth));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"let f: {types}B{returns}")));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Nesting.RunWithEnoughStack(parser.Parse);
+
+        Assert.Empty(parser.Diagnostics);
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>Text after the receiver's dot on its line can only be meant as the parameters.</summary>
+    [Theory]
+    [InlineData("let f: A.(a: Int) -> Int")]
+    [InlineData("let f: A?.(a: Int) -> Int")]
+    public void Parse_FunctionType_WithAParameterNameAfterItsReceiver_LacksACloseParen(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("Expected ')', got ':'", only.Message);
+        Assert.Equal(source.LastIndexOf(':'), only.Span.Start);
     }
 
     [Fact]
