@@ -1007,7 +1007,7 @@ public sealed class ParserDeclarationTests
     [InlineData("let p4 = x > 0 || y > 0")]
     [InlineData("let p5 = a || b && c")]
     [InlineData("let p6 = x is Int && x > 0")]
-    [InlineData("let p7 = a ?: b ?: c")]
+    [InlineData("let p7 = a ?? b ?? c")]
     [InlineData("let p8 = -a + b")]
     [InlineData("let p9 = !a && b")]
     [InlineData("let p10 = a!!.b")]

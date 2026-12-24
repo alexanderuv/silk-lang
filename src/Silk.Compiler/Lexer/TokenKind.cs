@@ -103,7 +103,7 @@ internal enum TokenKind
     Bang,           // !
     Question,       // ?
     QuestionDot,    // ?.
-    QuestionColon,  // ?:
+    QuestionQuestion, // ??
     QuestionOpenBracket, // ?[ (safe index)
     Dot,            // .
     Backslash,      // \

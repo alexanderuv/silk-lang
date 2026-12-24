@@ -16,8 +16,6 @@ internal enum Precedence
     None = 0,
     /// <summary>Ternary conditional (<c>c ? a : b</c>); right-associative.</summary>
     Ternary = 15,
-    /// <summary>Elvis / null-coalescing (<c>?:</c>); right-associative.</summary>
-    Elvis = 20,
     /// <summary>Logical disjunction (<c>||</c>); left-associative.</summary>
     Disjunction = 30,
     /// <summary>Logical conjunction (<c>&amp;&amp;</c>); left-associative.</summary>
@@ -30,6 +28,11 @@ internal enum Precedence
     TypeCheck = 70,
     /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative.</summary>
     Containment = 80,
+    /// <summary>
+    /// Null coalescing (<c>??</c>); right-associative. Binds tighter than comparison, as in
+    /// Kotlin and Swift, so <c>count ?? 0 > 5</c> is <c>(count ?? 0) > 5</c>.
+    /// </summary>
+    NullCoalescing = 83,
     /// <summary>
     /// Range (<c>...</c>, <c>..&lt;</c>); left-associative. Binds looser than additive,
     /// as in Kotlin and Swift, so <c>0...n-1</c> is <c>0...(n-1)</c>.

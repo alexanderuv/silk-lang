@@ -83,7 +83,7 @@ internal sealed partial class Parser
             Infix(Precedence.Range, static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseRangeExpression(left, op, ctx), TokenKind.Dot, TokenKind.Dot, TokenKind.Dot),
             Infix(Precedence.Range, static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseRangeExpression(left, op, ctx), TokenKind.Dot, TokenKind.Dot, TokenKind.LessThan),
 
-            // The lexer forms '?.', '?:' and '?[' as single tokens, so a lone '?' always
+            // The lexer forms '?.', '??' and '?[' as single tokens, so a lone '?' always
             // starts a ternary.
             new([TokenKind.Question], Precedence.Ternary, Associativity.Right,
                 static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseTernaryExpression(left, op, ctx)),

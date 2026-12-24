@@ -14,5 +14,5 @@ let assertNonNull = value!!
 // Safe indexing
 let safeIndex = array?[0]
 
-// Elvis operator with chains
-let safeElvis = a?.b?.c ?: defaultValue
+// Null coalescing with chains
+let safeCoalescing = a?.b?.c ?? defaultValue

@@ -73,20 +73,20 @@ internal sealed partial class Parser
     /// continues the expression onto the next, but one at the start of a line does not,
     /// so <c>a</c> then <c>+ b</c> on the next line are two statements. The rule is
     /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A
-    /// <c>.</c>, <c>?.</c> or lone <c>?</c> continues the expression from the start of a
-    /// line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does.
+    /// <c>.</c>, <c>?.</c>, <c>??</c> or lone <c>?</c> continues the expression from the start
+    /// of a line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does.
     /// </remarks>
     private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
         => CurrentIsSoftTerminator(ctx) && !IsAtLineContinuation() ? null : MatchInfixOperator();
 
     /// <summary>
     /// Whether the current token, at the start of a line, continues the expression before
-    /// it: a <c>.</c> or <c>?.</c>, or a lone <c>?</c>, which starts the branches of a
+    /// it: a <c>.</c>, <c>?.</c> or <c>??</c>, or a lone <c>?</c>, which starts the branches of a
     /// ternary. No statement starts with any of them. The <c>.</c> of a range operator
     /// continues nothing.
     /// </summary>
     private bool IsAtLineContinuation()
-        => MatchInfixOperator() is { Tokens: [TokenKind.Dot or TokenKind.QuestionDot or TokenKind.Question] };
+        => MatchInfixOperator() is { Tokens: [TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion or TokenKind.Question] };
 
     /// <summary>
     /// Parses a prefix unary operator and its operand, or a primary expression. The
