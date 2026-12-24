@@ -144,24 +144,13 @@ internal sealed partial class Binder
         => visibility != Visibility.Private || IsVisible(visibility, declaring, _memberScopes[type]);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class, that is not
-    /// <c>private</c> by mistake (see <see cref="MayBePrivateByMistake"/>).
-    /// </summary>
-    private bool IsInherited(MethodSymbol method, DeclaredTypeSymbol type)
-        => IsInherited(method.Visibility, method.DeclaringType, type) && !MayBePrivateByMistake(method);
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> is <c>private</c> but <c>open</c>, <c>abstract</c>, an <c>override</c> of
-    /// nothing that is known, or without a body. That has been reported, and what is meant is not known. No method
-    /// overrides one: it would be <c>private</c> too, so that a class further down could override the same one again.
-    /// </summary>
-    private static bool MayBePrivateByMistake(MethodSymbol method)
-        => method.Visibility == Visibility.Private && (method.IsOpen || method.IsAbstract || method.IsOverride || method.MayBeAbstract);
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> can use <paramref name="property"/>, one of a base class. A <c>private</c> one
+    /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class. A <c>private</c> one
     /// that is <c>open</c> or <c>abstract</c> has been reported, and which of the two is meant is not known.
     /// </summary>
+    private bool IsInherited(MethodSymbol method, DeclaredTypeSymbol type)
+        => IsInherited(method.Visibility, method.DeclaringType, type) && !(method.Visibility == Visibility.Private && (method.IsOpen || method.IsAbstract));
+
+    /// <inheritdoc cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>
     /// <param name="property">The property.</param>
     /// <param name="type">The type that inherits it.</param>
     private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type)

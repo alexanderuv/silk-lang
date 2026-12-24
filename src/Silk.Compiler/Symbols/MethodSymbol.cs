@@ -106,12 +106,23 @@ internal sealed class MethodSymbol(
     }
 
     /// <summary>
+    /// Gets whether <see cref="Visibility"/> is that of the method it overrides or its own. It is not if the method is meant
+    /// to override a <c>private</c> one, which is an error there.
+    /// </summary>
+    public bool IsVisibilityKnown { get; private set; } = true;
+
+    /// <summary>
     /// Makes <paramref name="overridden"/>, which has the same parameter types, the method that this one overrides, and
-    /// gives this one its default values.
+    /// gives this one its default values. A <c>private</c> method, which only an error allows here, gives it no more than
+    /// those: this one would be <c>private</c> too, so a class further down might not see it and override the same method.
     /// </summary>
     public void Override(FunctionSymbol overridden)
     {
-        _overridden = overridden;
+        if (overridden.Visibility == Visibility.Private)
+            IsVisibilityKnown = false;
+        else
+            _overridden = overridden;
+
         foreach (var (parameter, inherited) in Parameters.Zip(overridden.Parameters))
         {
             if (inherited.HasDefault)

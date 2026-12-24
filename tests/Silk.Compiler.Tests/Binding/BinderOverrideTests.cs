@@ -345,8 +345,7 @@ public sealed class BinderOverrideTests
         => AssertErrors($"abstract class A {{ {method} }}\nclass B : A() {{ override func F() {{ }} }}{Main}", error);
 
     /// <summary>
-    /// Only classes nested in its own could override a <c>private</c> method that is a mistake. None does, so a call never
-    /// finds two overrides of it, and the mistake is the only error about it.
+    /// No method is linked to a <c>private</c> one with an error, so a call never finds two overrides of it.
     /// </summary>
     [Theory]
     [InlineData("private func F(): Int", "override func F(): Int = 2", "SILK2195 2:14: Method 'F' must have a body or be marked 'abstract'")]
@@ -354,19 +353,39 @@ public sealed class BinderOverrideTests
     [InlineData("private func F(): Int", "class F { }; func F(): Int = 2", "SILK2195 2:14: Method 'F' must have a body or be marked 'abstract'", "SILK2003 4:19: A symbol named 'F' is already defined in this scope")]
     [InlineData("private override func F(): Int = 1", "override func F(): Int = 2", "SILK2124 2:23: 'F' overrides nothing; no base type of 'A' has a member named 'F'")]
     [InlineData("private final override func F(): Int = 1", "override func F(): Int = 2", "SILK2124 2:29: 'F' overrides nothing; no base type of 'A' has a member named 'F'")]
-    public void PrivateMethodWithAnError_HasNoOverrides(string method, string inMiddle, params string[] errors)
+    [InlineData("let F: Int = 1; private func F(): Int = 1", "override func F(): Int = 2", "SILK2003 2:30: A symbol named 'F' is already defined in this scope")]
+    [InlineData("class F { }; private func F(): Int = 1", "override func F(): Int = 2", "SILK2003 2:27: A symbol named 'F' is already defined in this scope")]
+    [InlineData("let F: Int = 1; private func F(): Int = 1", "private override func F(): Int = 2", "SILK2003 2:30: A symbol named 'F' is already defined in this scope")]
+    public void PrivateMethodWithAnError_IsLinkedToNoOverride(string method, string inMiddle, params string[] errors)
         => AssertErrors(
             $"open class A {{\n{method}\nopen class B : A() {{\n{inMiddle} }}\nopen class C : B() {{ override func F(): Int = 3\nfunc H(c: C): Int = c.F() }} }}{Main}",
             errors);
 
     /// <summary>
-    /// The same holds where a base class that is not known may have what the method overrides.
+    /// The same holds for one that has the error because of its own base class.
+    /// </summary>
+    [Theory]
+    [InlineData("Z", "private func F() { }", "SILK2129 2:14: 'F' would hide the inherited method 'Z.F'\n5:21: 'Z.F' is declared here")]
+    [InlineData("Y", "private func F() { }", "SILK2129 2:14: 'F' would hide the inherited property 'Y.F'\n6:20: 'Y.F' is declared here")]
+    [InlineData("Missing", "private override func F() { }", "SILK2014 1:16: The type 'Missing' could not be found")]
+    [InlineData("System.IO.StringWriter", "private func Flush() { }", "SILK2122 2:14: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'")]
+    [InlineData("System.IO.StringWriter", "private override func Flush() { }", "SILK2015 2:23: Overriding a method of a .NET class is not yet supported by the compiler")]
+    public void PrivateMethodThatDoesNotFitItsBaseClass_IsLinkedToNoOverride(string baseClass, string method, string error)
+    {
+        var name = method.Contains("Flush", StringComparison.Ordinal) ? "Flush" : "F";
+        AssertErrors(
+            $"open class A : {baseClass}() {{\n{method}\nopen class B : A() {{ override func {name}() {{ }} }}\nopen class C : B() {{ override func {name}() {{ }}; func H(c: C) {{ c.{name}() }} }} }}\nopen class Z {{ func F() {{ }} }}\nopen class Y {{ let F: Int = 1 }}{Main}",
+            error);
+    }
+
+    /// <summary>
+    /// How visible the override is meant to be is not known, and it still has the default values.
     /// </summary>
     [Fact]
-    public void PrivateOverrideInAClassWithAnUnknownBaseClass_HasNoOverrides()
+    public void OverrideOfAPrivateMethodWithoutABody_IsNotReportedForItsVisibilityOrDefaults()
         => AssertErrors(
-            "open class A : Missing() { private override func F(): Int = 1\nopen class B : A() { override func F(): Int = 2 }\nopen class C : B() { override func F(): Int = 3\nfunc H(c: C): Int = c.F() } }" + Main,
-            "SILK2014 1:16: The type 'Missing' could not be found");
+            "public open class A { private func F(n: Int = 1): Hidden\npublic open class B : A() { override func F(n: Int): Hidden = Hidden()\nfunc G() { F() } } }\nclass Hidden" + Main,
+            "SILK2195 1:36: Method 'F' must have a body or be marked 'abstract'");
 
     /// <summary>
     /// No subclass sees a <c>private</c> method, so the error at its modifiers is the only one.

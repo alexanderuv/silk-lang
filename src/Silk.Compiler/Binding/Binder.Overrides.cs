@@ -298,15 +298,12 @@ internal sealed partial class Binder
         if (inherited.Any(static other => other is MethodSymbol && other.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)))
             return;
 
-        // So may a 'private' one that is 'open' or 'abstract', or another one that is 'private' by mistake and that this class
-        // could use otherwise. Each has been reported.
+        // So may a 'private' one that is 'open' or 'abstract', which has been reported.
         if (HierarchyOf(NamedTypeOf(type)).Skip(1)
             .Select(static declaring => declaring.Type)
             .OfType<ClassSymbol>()
             .SelectMany(static declaring => declaring.Methods)
-            .Any(hidden => hidden.Name == method.Name
-                && MayBePrivateByMistake(hidden)
-                && (hidden.IsOpen || hidden.IsAbstract || IsInherited(hidden.Visibility, hidden.DeclaringType, type))))
+            .Any(hidden => hidden.Name == method.Name && hidden.Visibility == Visibility.Private && (hidden.IsOpen || hidden.IsAbstract)))
         {
             return;
         }
