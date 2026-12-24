@@ -27,8 +27,9 @@ internal sealed partial class Binder
     private readonly OrderedDictionary<ValueSymbol, ValueSymbol> _overridesOfInferred = [];
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
-    // The methods and properties of classes that have been reported for their names or for what they override or hide, and
-    // the overrides that only such a one could be compared with. The overrides below them are not compared with them.
+    // The methods and properties that have been reported for their names or for what they override or hide, and the overrides
+    // that only such a one could be compared with. The overrides below them are not compared with them. Those outside a
+    // class have no overrides, so it does not matter which of them are here.
     private readonly HashSet<ValueSymbol> _failedOverrides = [];
 
     /// <summary>
@@ -297,12 +298,15 @@ internal sealed partial class Binder
         if (inherited.Any(static other => other is MethodSymbol && other.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)))
             return;
 
-        // So may a 'private' one that is 'open' or 'abstract', which has been reported.
+        // So may a 'private' one that is 'open' or 'abstract', or another one that is 'private' by mistake and that this class
+        // could use otherwise. Each has been reported.
         if (HierarchyOf(NamedTypeOf(type)).Skip(1)
             .Select(static declaring => declaring.Type)
             .OfType<ClassSymbol>()
             .SelectMany(static declaring => declaring.Methods)
-            .Any(hidden => hidden.Name == method.Name && hidden.Visibility == Visibility.Private && (hidden.IsOpen || hidden.IsAbstract)))
+            .Any(hidden => hidden.Name == method.Name
+                && MayBePrivateByMistake(hidden)
+                && (hidden.IsOpen || hidden.IsAbstract || IsInherited(hidden.Visibility, hidden.DeclaringType, type))))
         {
             return;
         }

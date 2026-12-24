@@ -356,12 +356,12 @@ public sealed class BinderPropertyOverrideTests
     /// The name of the property in the middle is the mistake, or hides why it has another one.
     /// </summary>
     [Theory]
-    [InlineData("open let X: Int = 1", "class P : A() { open let P: String = \"\" }", "SILK2102 2:31: A member cannot have the name of its type, 'P'")]
-    [InlineData("let P: Int = 1", "class B : A() { open let P: String = \"\"; func P(): Int = 1 }", "SILK2003 2:52: A symbol named 'P' is already defined in this scope")]
-    [InlineData("open let X: Int = 1", "class B : A() { func P(): Int = 1; open let P: String = \"\" }", "SILK2003 2:50: A symbol named 'P' is already defined in this scope")]
-    public void OverrideBelowAPropertyWithAnErrorInItsName_IsNotReported(string inBase, string middle, string error)
+    [InlineData("open let X: Int = 1", "P", "open let P: String = \"\"", "SILK2102 2:31: A member cannot have the name of its type, 'P'")]
+    [InlineData("let P: Int = 1", "B", "open let P: String = \"\"; func P(): Int = 1", "SILK2003 2:52: A symbol named 'P' is already defined in this scope")]
+    [InlineData("open let X: Int = 1", "B", "func P(): Int = 1; open let P: String = \"\"", "SILK2003 2:50: A symbol named 'P' is already defined in this scope")]
+    public void OverrideBelowAPropertyWithAnErrorInItsName_IsNotReported(string inBase, string middle, string inMiddle, string error)
         => AssertErrors(
-            $"open class A {{ {inBase} }}\nopen {middle}\nclass C : {middle[6]}() {{ override let P: Int = 1 }}{Main}",
+            $"open class A {{ {inBase} }}\nopen class {middle} : A() {{ {inMiddle} }}\nclass C : {middle}() {{ override let P: Int = 1 }}{Main}",
             error);
 
     /// <summary>
