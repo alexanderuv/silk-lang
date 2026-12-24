@@ -411,7 +411,9 @@ public sealed class ParserSoftKeywordTests
     [InlineData("let x = c ?", "Expected an expression after '?' in a ternary")]
     [InlineData("let x = c ? 1 :", "Expected an expression after ':' in a ternary")]
     [InlineData("let x:", "Expected type, got '{0}'")]
-    [InlineData("let x: A.", "Unexpected '.'")]
+    [InlineData("let x: A.", "Expected identifier after '.'")]
+    [InlineData("let x = a.", "Expected member name")]
+    [InlineData("let x = \\A.", "Expected member name after '.' in key path")]
     [InlineData("func F():", "Expected type, got '{0}'")]
     [InlineData("func", "Expected function name")]
     public void DeclarationAfterAnIncompleteLine_StaysWhole(string line, string message)

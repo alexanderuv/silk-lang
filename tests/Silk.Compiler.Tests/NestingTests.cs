@@ -1,4 +1,5 @@
 using Silk.Compiler.Tests.Helpers;
+using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.NestedProgram;
 
 namespace Silk.Compiler.Tests;
@@ -41,5 +42,23 @@ public sealed class NestingTests
         var arguments = string.Join(", ", Enumerable.Repeat("a<a", TooMany));
 
         Assert.Equal(["SILK2002"], IdsOf(Compile($"func Main() {{\n    let a = 1\n    F({arguments})\n}}\n")));
+    }
+
+    /// <summary>
+    /// The look for the <c>-></c> after each outer type's parameters goes through all the types in them.
+    /// </summary>
+    [Fact]
+    public void Parse_FunctionTypesInEachOther_WithParametersOnTheLineAfterTheReceiver_TakeLinearTime()
+    {
+        const int Depth = 30_000;
+        var types = string.Concat(Enumerable.Repeat("A.\n(B, B, B, B, B, B, B, B, ", Depth));
+        var returns = string.Concat(Enumerable.Repeat(") -> B", Depth));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"let f: {types}B{returns}")));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        Nesting.RunWithEnoughStack(parser.Parse);
+
+        Assert.Empty(parser.Diagnostics);
+        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
     }
 }

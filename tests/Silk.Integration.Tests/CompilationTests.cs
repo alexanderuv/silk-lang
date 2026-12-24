@@ -150,7 +150,7 @@ public sealed class CompilationTests
         { "hello-world.silk", "Hello, World!\n" },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
-        { "line-continuation.silk", "42\n7\nstatement\nONE\ntwo\nother\n" },
+        { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
         { "nested-structs.silk", "3 9 (6, 3) to (4, 10)\nedge: (-100, 3) to (107, 113)\n(6, 3) to (4, 10), then (4, 10) to (14, 20)\n" },
@@ -651,6 +651,29 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 7:5: Unexpected '.'",
                 $"{Parser.UnexpectedToken.Id} 11:5: Unexpected '='",
                 $"{Parser.UnexpectedToken.Id} 13:6: Unexpected '='",
+            ]
+        },
+        // A keyword on the line after a '.' is no member name, so each unfinished line has one error and the next
+        // line is whole. An identifier there is a member name.
+        {
+            "errors/line-that-ends-in-dot.silk",
+            [
+                $"{Parser.ExpectedIdentifierAfterDot.Id} 2:1: Expected identifier after '.'",
+                $"{Parser.ExpectedName.Id} 4:5: Expected member name",
+                $"{Parser.ExpectedName.Id} 6:5: Expected member name",
+                $"{Binder.TypeMismatch.Id} 6:34: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedIdentifierAfterDot.Id} 8:5: Expected identifier after '.'",
+                $"{Parser.ExpectedName.Id} 10:5: Expected member name",
+                $"{Parser.ExpectedName.Id} 13:9: Expected member name",
+                $"{Parser.ExpectedName.Id} 15:5: Expected member name",
+                $"{Parser.ExpectedName.Id} 18:1: Expected member name",
+                $"{Parser.ExpectedName.Id} 20:5: Expected member name",
+                $"{Binder.TypeMismatch.Id} 20:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 22:5: Expected member name",
+                $"{Parser.ExpectedIdentifierAfterDot.Id} 24:5: Expected identifier after '.'",
+                $"{Parser.ExpectedIdentifierAfterDot.Id} 26:5: Expected identifier after '.'",
+                $"{Parser.ExpectedKeyPathMember.Id} 34:5: Expected member name after '.' in key path",
+                $"{Binder.TypeMismatch.Id} 34:18: Cannot convert type 'String' to 'Int'",
             ]
         },
         // The text after a jump is not code. After a 'return' without a value, it is the broken value.

@@ -4,7 +4,7 @@ This appendix lists all keywords in Silk, organized by category.
 
 ## Hard Keywords
 
-Hard keywords are always reserved and cannot be used as identifiers without [escaping](#using-keywords-as-identifiers), except as member names after `.` or `?.`.
+Hard keywords are always reserved and cannot be used as identifiers without [escaping](#using-keywords-as-identifiers), except as member names after `.` or `?.` on the same line.
 
 ### Declaration Keywords
 
@@ -158,7 +158,7 @@ Print(`func`)
 Print(`is`(42))
 ```
 
-The backticks hold one identifier or keyword and nothing else, and are not part of the name ([section 1.4](01-lexical-structure.md#escaped-identifiers)). A member name after `.` or `?.` needs none: `token.class` ([rule 5.5.8](05-expressions.md)).
+The backticks hold one identifier or keyword and nothing else, and are not part of the name ([section 1.4](01-lexical-structure.md#escaped-identifiers)). A member name after `.` or `?.` on the same line needs none: `token.class` ([rule 5.5.8](05-expressions.md)).
 
 ## Reserved for Future Use
 

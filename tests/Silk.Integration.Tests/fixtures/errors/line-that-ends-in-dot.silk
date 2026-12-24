@@ -1,0 +1,35 @@
+import System.
+class A(let S: String) {
+    let G: Int = S.
+    func Ok(): Int = 1
+    let H: Int = S?.
+    private func Hidden(): Int = "a"
+    let I: String.
+    var J: Int = 2
+    func K(): Int = S. // Not finished.
+    init(n: Int) { self.init("a") }
+    var L: Int
+        get() = S.
+        set(v) { }
+    func M(n: Int = S.
+    func N(): Int = Hidden() + J
+}
+let Top: Int = "a".
+func F(s: String): Int {
+    let a = s.
+    let b: Int = "b"
+    s.
+    if b == 1 { return a }
+    let c: System.
+    while true { return s.Length }
+    let d = s is System.
+    return s.
+        Length
+}
+func Main() {
+    let s = "a"
+    Print(A(s).Ok() + A(1).N() + F(s) + Top)
+    Print(A(s).G + A(s).H + A(s).L)
+    let g = \String.
+    let e: Int = "e"
+}

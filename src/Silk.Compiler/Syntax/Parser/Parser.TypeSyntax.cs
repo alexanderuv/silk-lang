@@ -9,6 +9,12 @@ namespace Silk.Compiler.Syntax;
 
 internal sealed partial class Parser
 {
+    /// <summary>
+    /// Whether the parentheses that open at each token looked at so far hold only what a type may have and have
+    /// a <c>-></c> after them.
+    /// </summary>
+    private readonly Dictionary<int, bool> _haveArrow = [];
+
     private TypeSyntax ParseFullTypeSyntax()
     {
         var outer = EnterNested("type");
@@ -25,6 +31,8 @@ internal sealed partial class Parser
             var right = new SimpleTypeSyntax(rightName, typeArgs);
             type = new QualifiedTypeSyntax(type, dot, right);
         }
+
+        RejectDotAtEndOfLine();
 
         // Handle nullable types (T?): the '?' is written against the type.
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
@@ -48,6 +56,19 @@ internal sealed partial class Parser
         return isIdentifier;
     }
 
+    /// <summary>
+    /// Reports a <c>.</c> that ends the line of a type and has no name after it on a later one. On its own line,
+    /// what follows the dot may belong to something else, as the member in <c>x as T.class</c>.
+    /// </summary>
+    private void RejectDotAtEndOfLine()
+    {
+        if (!Check(TokenKind.Dot) || !(IsAtStartOfLine(1) || Peek(1).Kind == TokenKind.EndOfFile))
+            return;
+
+        Advance(); // .
+        throw Error(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
+    }
+
     private TypeSyntax ParsePrimaryTypeSyntax()
     {
         // Function type: (params) -> return OR receiver.(params) -> return
@@ -64,14 +85,14 @@ internal sealed partial class Parser
             var simpleType = new SimpleTypeSyntax(name, typeArgs);
 
             // Check for function type with receiver: Type.() -> Return
-            if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.OpenParen)
+            if (Check(TokenKind.Dot) && AreReceiversParametersNext())
             {
                 return ParseFunctionTypeSyntax(simpleType, Advance());
             }
 
             // A nullable receiver, Type?.() -> Return: maximal munch reads '?.' as one
             // token, which here is the receiver's '?' followed by the receiver's '.'.
-            if (Check(TokenKind.QuestionDot) && Peek(1).Kind == TokenKind.OpenParen && IsAttachedToPrevious())
+            if (Check(TokenKind.QuestionDot) && IsAttachedToPrevious() && AreReceiversParametersNext())
             {
                 var questionDot = Advance();
                 var question = new Token(TokenKind.Question, new TextSpan(questionDot.Span.Start, 1), null, questionDot.LeadingTrivia, []);
@@ -83,6 +104,60 @@ internal sealed partial class Parser
         }
 
         throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+    }
+
+    /// <summary>
+    /// Whether the parameters of a function type follow the current <c>.</c> or <c>?.</c>, which makes the type
+    /// before it the receiver: a <c>(</c>. On a later line, it more likely starts a statement, as in
+    /// <c>(a as B).F()</c>, unless only what a type may have is in the parentheses and a <c>-></c> follows them.
+    /// </summary>
+    private bool AreReceiversParametersNext()
+    {
+        if (Peek(1).Kind != TokenKind.OpenParen)
+            return false;
+        if (!IsAtStartOfLine(1))
+            return true;
+
+        if (!_haveArrow.TryGetValue(_position + 1, out var hasArrow))
+        {
+            LookPastParentheses(1);
+            hasArrow = _haveArrow[_position + 1];
+        }
+
+        return hasArrow;
+    }
+
+    /// <summary>
+    /// Records in <see cref="_haveArrow"/> the parentheses that open <paramref name="offset"/> places after the
+    /// current token and all those in them, so that types nested in each other are looked at only once.
+    /// </summary>
+    private void LookPastParentheses(int offset)
+    {
+        Stack<int> open = [];
+        do
+        {
+            var kind = Peek(offset).Kind;
+            if (kind == TokenKind.OpenParen)
+            {
+                open.Push(_position + offset);
+            }
+            else if (kind == TokenKind.CloseParen)
+            {
+                _haveArrow[open.Pop()] = IsArrowNext(offset + 1);
+            }
+            else if (!IsIdentifier(kind)
+                && kind is not (TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
+                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot))
+            {
+                // All that are still open hold this token.
+                foreach (var position in open)
+                    _haveArrow[position] = false;
+                return;
+            }
+
+            offset++;
+        }
+        while (open.Count > 0);
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)
@@ -182,6 +257,7 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, Advance(), ParseSimpleTypeName());
         }
 
+        RejectDotAtEndOfLine();
         LeaveNested(outer);
         return type;
     }
