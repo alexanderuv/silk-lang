@@ -1794,6 +1794,22 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("(")]
+    [InlineData("{")]
+    [InlineData("@A(")]
+    public void ManyUnclosedBracketsAfterAProperty_TakeLinearTime(string bracket)
+    {
+        // If each looked for its end through all those after it, they would take minutes.
+        var source = "var X: Int\n" + string.Concat(Enumerable.Repeat(bracket, 100_000));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.True(Assert.IsType<PropertyDeclaration>(unit.Declarations[0]).HasUnknownAccessors);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData("static get() = 1", true)]
     [InlineData("foo", true)]
     [InlineData("private Y: Int", false)]

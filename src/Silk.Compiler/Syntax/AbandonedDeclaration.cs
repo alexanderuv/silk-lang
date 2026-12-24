@@ -201,8 +201,10 @@ internal readonly record struct AbandonedDeclaration(
     /// </summary>
     public static bool AreAnnotations(ImmutableArray<Token> tokens)
     {
+        var span = tokens.AsSpan();
+        var bracketEnds = EndsOfBrackets(span);
         var i = 0;
-        while (i < tokens.Length && PastAnnotation(tokens.AsSpan(), i) is { } next)
+        while (i < span.Length && PastAnnotation(span, i, bracketEnds) is { } next)
             i = next;
         return i == tokens.Length;
     }
@@ -214,10 +216,11 @@ internal readonly record struct AbandonedDeclaration(
     /// </summary>
     private static int PastText(ReadOnlySpan<Token> tokens)
     {
+        var bracketEnds = EndsOfBrackets(tokens);
         var i = 0;
         while (i < tokens.Length)
         {
-            if (PastAnnotation(tokens, i) is { } next)
+            if (PastAnnotation(tokens, i, bracketEnds) is { } next)
             {
                 i = next;
                 continue;
@@ -227,7 +230,7 @@ internal readonly record struct AbandonedDeclaration(
             if (Parser.IsIdentifier(kind) || Parser.IsHardKeyword(kind))
                 return i;
 
-            i = kind is TokenKind.OpenParen or TokenKind.OpenBrace ? PastBrackets(tokens, i) : i + 1;
+            i = bracketEnds[i] ?? i + 1;
             if (i < tokens.Length && tokens[i - 1].IsLastOnLineBefore(tokens[i]))
                 return tokens.Length;
         }
@@ -237,37 +240,40 @@ internal readonly record struct AbandonedDeclaration(
 
     /// <summary>
     /// Gets the index after the annotation at <paramref name="start"/>, or <see langword="null"/> when there is
-    /// none.
+    /// none. Without its <c>]</c>, an annotation in brackets is none, and arguments without their <c>)</c> are
+    /// not part of one. <paramref name="bracketEnds"/> are those of <see cref="EndsOfBrackets"/>.
     /// </summary>
-    private static int? PastAnnotation(ReadOnlySpan<Token> tokens, int start)
+    private static int? PastAnnotation(ReadOnlySpan<Token> tokens, int start, int?[] bracketEnds)
     {
         if (tokens[start].Kind == TokenKind.OpenBracket)
-            return PastBrackets(tokens, start);
+            return bracketEnds[start];
         if (tokens[start].Kind != TokenKind.At || start + 1 == tokens.Length || !Parser.IsIdentifier(tokens[start + 1].Kind))
             return null;
 
         var end = PastType(tokens, start + 1) ?? start + 2;
         return end < tokens.Length && tokens[end].Kind == TokenKind.OpenParen && !tokens[end - 1].IsLastOnLineBefore(tokens[end])
-            ? PastBrackets(tokens, end)
+            ? bracketEnds[end] ?? end
             : end;
     }
 
     /// <summary>
-    /// Gets the index after the bracket that closes the <c>(</c>, <c>[</c> or <c>{</c> at <paramref name="start"/>,
-    /// or the end of <paramref name="tokens"/> when there is none.
+    /// Gets, at the index of each opening bracket or brace in <paramref name="tokens"/>, the index after the one
+    /// that closes it, and <see langword="null"/> at that of any other token and of one that nothing closes. They
+    /// are all found at once, so that the time stays linear.
     /// </summary>
-    private static int PastBrackets(ReadOnlySpan<Token> tokens, int start)
+    private static int?[] EndsOfBrackets(ReadOnlySpan<Token> tokens)
     {
-        var depth = 0;
-        for (var i = start; i < tokens.Length; i++)
+        var ends = new int?[tokens.Length];
+        Stack<int> open = [];
+        for (var i = 0; i < tokens.Length; i++)
         {
             if (tokens[i].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
-                depth++;
-            else if (tokens[i].Kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace && --depth == 0)
-                return i + 1;
+                open.Push(i);
+            else if (tokens[i].Kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace && open.TryPop(out var start))
+                ends[start] = i + 1;
         }
 
-        return tokens.Length;
+        return ends;
     }
 
     /// <summary>
