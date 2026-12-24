@@ -135,6 +135,7 @@ public sealed class ParserDiagnosticTests
     // SILK0001 InvalidCharacter: where a value, name, type, operator, separator or declaration is due
     [InlineData("let x = #5", "SILK0001", "#")]
     [InlineData("let $Size: Int = 1", "SILK0001", "$")]
+    [InlineData("let x = 😀", "SILK0001", "😀")]
     [InlineData("let x: #Int = 1", "SILK0001", "#")]
     [InlineData("let x = 1 # 2", "SILK0001", "#")]
     [InlineData("#", "SILK0001", "#")]

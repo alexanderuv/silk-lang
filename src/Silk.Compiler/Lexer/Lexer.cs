@@ -187,10 +187,7 @@ internal sealed class Lexer(SourceText source)
         {
             kind = ScanOperatorOrPunctuation();
             if (kind == TokenKind.Invalid)
-            {
-                ReportInvalidCharacter();
-                _position++;
-            }
+                SkipInvalidCharacter();
         }
 
         var tokenSpan = new TextSpan(tokenStart, _position - tokenStart);
@@ -459,10 +456,7 @@ internal sealed class Lexer(SourceText source)
         {
             kind = ScanOperatorOrPunctuation();
             if (kind == TokenKind.Invalid)
-            {
-                ReportInvalidCharacter();
-                _position++;
-            }
+                SkipInvalidCharacter();
         }
 
         var tokenSpan = new TextSpan(tokenStart, _position - tokenStart);
@@ -1100,12 +1094,18 @@ internal sealed class Lexer(SourceText source)
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || c is (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
 
-    // Diagnostic reporting helpers
-    private void ReportInvalidCharacter()
+    /// <summary>
+    /// Reports the character at the current position as invalid and advances past it. The two
+    /// halves of a surrogate pair are one character; half of one alone is a character of its own.
+    /// </summary>
+    private void SkipInvalidCharacter()
     {
-        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
+        var span = new TextSpan(_position, char.IsSurrogatePair(Current, Peek()) ? 2 : 1);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, span, Source.GetText(span));
+        _position = span.End;
     }
 
+    // Diagnostic reporting helpers
     /// <summary>
     /// Reports the string cut off at the current position, unless a string inside it was
     /// cut off there too: the inner one ends first, and the outer one is cut off only

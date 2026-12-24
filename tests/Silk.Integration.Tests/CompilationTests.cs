@@ -692,7 +692,8 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidCharacter.Id} 4:13: Invalid character '#'",
                 $"{Lexer.InvalidCharacter.Id} 6:14: Invalid character '#'",
                 $"{Lexer.InvalidNumericLiteral.Id} 7:13: Invalid numeric literal '0x'",
-                $"{Parser.UnexpectedToken.Id} 8:13: Unexpected ')'",
+                $"{Lexer.InvalidCharacter.Id} 8:13: Invalid character '😀'",
+                $"{Parser.UnexpectedToken.Id} 9:13: Unexpected ')'",
             ]
         },
         // A line starting with '?.' continues the expression, and one starting with '...' or an
