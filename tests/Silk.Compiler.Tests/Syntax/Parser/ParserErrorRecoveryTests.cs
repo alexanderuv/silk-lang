@@ -1220,6 +1220,14 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class B(x Int): I\n        by i { let X: Int = 1 }")]
     [InlineData("func F(x Int): (Int)\n        -> Int { Print(1) }")]
     [InlineData("class B(x Int): I\n        J { let X: Int = 1 }")]
+    [InlineData("func F<T\n        U>(x: Int) { Print(1) }")]
+    [InlineData("interface B<T\n        U, V> { func F() }")]
+    [InlineData("func F(x Int)\n        Int? { return 1 }")]
+    [InlineData("func F x: Int = if a { 1 } else { 2 }, y: Int) { Print(1) }")]
+    [InlineData("func F x: Int = if a { 1 } else { 2 }) { Print(1) }")]
+    [InlineData("func F(x: Int = 1\n        + 2 { Print(1) }")]
+    [InlineData("var X: Int get() { return 1 } get")]
+    [InlineData("var X: Int get() = 1 set(v) { Print(v) } private set")]
     [InlineData("func if(x Int) { Print(1) }")]
     [InlineData("public Int F() { Print(1) }")]
     [InlineData("func F<if>(x Int) { Print(1) }")]
@@ -1270,6 +1278,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("init(x: Int = a.\n        if true { Print(1) }")]
     [InlineData("func F(x: Int = a?.\n        for i in 0..<3 { Print(1) }")]
     [InlineData("var X: = a.\n        while true { Print(1) }")]
+    [InlineData("var X: Int get() = F(1) { 1 } get")]
+    [InlineData("init if a) { Print(1) }")]
     [InlineData("var X: = 1\n        get()\n        a.F(1) { Print(1) }")]
     public void MemberWithoutABody_TakesItsCloseBraceAfterALineWithBraces(string member)
     {

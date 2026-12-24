@@ -191,8 +191,7 @@ internal sealed partial class Parser
     /// member's own when the member opened no body, the rest of the file closes more braces than are open
     /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
     /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
-    /// they belong to statements. In any other member, what comes before each one tells
-    /// (<see cref="HasOwnBody"/>). Text after the <c>}</c> on its line that starts no member belongs to the same
+    /// they belong to statements. In any other member, <see cref="HasOwnBody"/> tells. Text after the <c>}</c> on its line that starts no member belongs to the same
     /// broken member, with what follows it up to the next member. So does an accessor after that of a
     /// property, which may lack its <c>{</c> too.
     /// </summary>
@@ -246,7 +245,7 @@ internal sealed partial class Parser
     /// </summary>
     private bool HasOwnBody(int start, bool isProperty)
     {
-        var (hasBody, owner) = (false, BraceOwner.Member);
+        var (hasBody, owner, isAccessorHeader) = (false, BraceOwner.Member, false);
         Stack<(TokenKind Closer, bool HasBody, BraceOwner Owner)> brackets = [];
         for (var i = start + 1; i < _position; i++)
         {
@@ -268,6 +267,7 @@ internal sealed partial class Parser
                     var isDefaultValue = brackets.Count > 0 && (previous == TokenKind.Equals || next == TokenKind.Comma);
                     if (!IsFromLastError(i))
                     {
+                        hasBody |= isAccessorHeader && brackets.Count == 0;
                         owner = BraceOwner.Member;
                         break;
                     }
@@ -282,6 +282,11 @@ internal sealed partial class Parser
                 case TokenKind.CloseParen or TokenKind.CloseBracket:
                     if (brackets.TryPeek(out var bracket) && bracket.Closer == kind)
                         (_, hasBody, owner) = brackets.Pop();
+                    else if (kind == TokenKind.CloseParen && brackets.Count == 0 && owner == BraceOwner.Statement)
+                        owner = BraceOwner.Member; // It closes a list whose '(' is missing.
+                    break;
+                case TokenKind.Equals when brackets.Count == 0:
+                    isAccessorHeader = false;
                     break;
 
                 // The next parameter, or the type after a list without its ')'.
@@ -291,7 +296,7 @@ internal sealed partial class Parser
                 case TokenKind.GetKeyword or TokenKind.SetKeyword when isProperty && i + 1 < _position
                     && previous is not (TokenKind.Dot or TokenKind.QuestionDot)
                     && (owner == BraceOwner.Member || IsModifier(previous) || IsAtStartOfLine(offset) || MayEndHeaderPart(offset - 1)):
-                    (hasBody, owner) = (false, BraceOwner.Member);
+                    (hasBody, owner, isAccessorHeader) = (false, BraceOwner.Member, true);
                     brackets.Clear();
                     break;
             }
@@ -355,9 +360,10 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
     /// line that is more likely a statement than more of the header: it starts an expression, after a token
-    /// that a header can end with. These continue the header: a <c>(</c>, a <c>by</c>, a <c>-></c>, a name
-    /// with a <c>{</c> after it, which may be a type, and a parameter, which is a name with a <c>:</c> after it
-    /// or, <paramref name="inBrackets"/>, with another name.
+    /// that a header can end with. These continue the header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>,
+    /// also that of a <c>-></c>, a name with a <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a
+    /// type, and a parameter, which is a name with a <c>:</c> after it or, <paramref name="inBrackets"/>, with
+    /// another name.
     /// </summary>
     private bool StartsStatementLine(int offset, bool inBrackets)
     {
@@ -365,9 +371,11 @@ internal sealed partial class Parser
         return IsAtStartOfLine(offset)
             && MayEndHeaderPart(offset - 1)
             && (IsIdentifier(kind)
-                ? kind != TokenKind.ByKeyword && next is not (TokenKind.Colon or TokenKind.OpenBrace) && !(inBrackets && IsIdentifier(next))
-                : IsExpressionStart(kind) && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace)
-                    && !(kind == TokenKind.Minus && next == TokenKind.GreaterThan));
+                ? kind != TokenKind.ByKeyword
+                    && next is not (TokenKind.Colon or TokenKind.OpenBrace or TokenKind.Question or TokenKind.Comma or TokenKind.GreaterThan)
+                    && !(inBrackets && IsIdentifier(next))
+                : IsExpressionStart(kind)
+                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus));
     }
 
     /// <summary>
