@@ -919,6 +919,77 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 
+    /// <summary>
+    /// The braces of the statements in a broken member are not its body, wherever in its header the first error is.
+    /// </summary>
+    [Theory]
+    [InlineData("func")]
+    [InlineData("func F")]
+    [InlineData("func F<T")]
+    [InlineData("func F(x: Int")]
+    [InlineData("func F(x: Int = 1")]
+    [InlineData("func F(x Int)")]
+    [InlineData("func F(x Int): Int")]
+    [InlineData("func F():")]
+    [InlineData("func F<T>() where T")]
+    [InlineData("init")]
+    [InlineData("init(")]
+    [InlineData("init(x")]
+    [InlineData("init(x: Int")]
+    [InlineData("init(f: F = { 1 }")]
+    [InlineData("init(x: Int = if a { 1 } else { 2 }, y Int)")]
+    [InlineData("subscript(i: Int")]
+    [InlineData("subscript(i: Int):")]
+    [InlineData("let X:")]
+    [InlineData("let X Int =")]
+    [InlineData("var X: Int get(")]
+    [InlineData("var X: Int set(v")]
+    [InlineData("var X: = 1 get()")]
+    [InlineData("var X: = 1 get() { return 1 } private set(v)")]
+    [InlineData("var X: = 1 get() { return 1 } set")]
+    [InlineData("class")]
+    [InlineData("class B(x: Int")]
+    [InlineData("class B:")]
+    [InlineData("struct B(let X Int")]
+    [InlineData("interface B<T")]
+    [InlineData("object")]
+    [InlineData("enum")]
+    [InlineData("enum E:")]
+    [InlineData("extension")]
+    public void MemberWithoutABody_TakesItsCloseBraceAfterStatementsWithBraces(string header)
+    {
+        string[] statements =
+        [
+            "if a { Print(1) }",
+            "if (a) { Print(1) } else { Print(2) }",
+            "for i in 0..<3 { Print(i) }",
+            "while a { Print(1) }",
+            "when a { 1 -> Print(1) }",
+            "when { a -> Print(1) }",
+            "do { Print(1) } while a",
+            "try { Print(1) } catch (e: E) { Print(2) }",
+            "if a { Print(\"${F({ 1 })}\") }\n        Print(2)",
+            "if a\n        {\n            Print(1)\n        }",
+        ];
+        foreach (var statement in statements)
+        {
+            foreach (var separator in (string[])[" ", "\n        "])
+            {
+                var member = $"{header}{separator}{statement}\n    }}";
+                var source = $"class C {{\n    {member}\n    func G() {{ }}\n}}\nfunc H() {{ }}";
+                var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+                var unit = parser.Parse();
+
+                Assert.True(parser.Diagnostics.Count() == 1, $"{source}\n{string.Join("\n", parser.Diagnostics.Select(static diagnostic => diagnostic.Message))}");
+                Assert.Equal(2, unit.Declarations.Length);
+                Assert.Collection(MembersOf(unit.Declarations[0]),
+                    abandoned => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
+                    next => Assert.IsType<FunctionDeclaration>(next));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("class C {\n    func F() Print(1) }\n}")] // The last member.
     [InlineData("class C { func F() Print(1) } func G() { } }")]
@@ -1123,6 +1194,67 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.Equal("Unexpected '}'", parser.Diagnostics.Last().Message);
         Assert.Equal(new TextSpan(0, type.Length), unit.Declarations[0].Span);
+    }
+
+    /// <summary>
+    /// A <c>{</c> of the member itself is told from those of a default value, of the accessor before it, and
+    /// after a keyword used as a name. The member then has a body, so an extra <c>}</c> closes the type.
+    /// </summary>
+    [Theory]
+    [InlineData("init(x: Int = if a { 1 } else { 2 }, y Int) { Print(1) }")]
+    [InlineData("init(x: Int = if a { 1 } else { 2 } { Print(1) }")] // The ')' is missing.
+    [InlineData("func F(x: Int = if a { 1 } else { 2 }, y: Int { Print(1) }")]
+    [InlineData("func F(x: Int = if a { 1 } else { 2 } : Int { Print(1) }")]
+    [InlineData("init(x: Int { if a { Print(1) } }")]
+    [InlineData("init { Print(1) ) }")]
+    [InlineData("func if(x: Int) { Print(1) }")]
+    [InlineData("func when() { Print(1) }")]
+    [InlineData("init(if: Int { Print(1) }")]
+    [InlineData("init(x Int): self.if(x) { Print(1) }")]
+    [InlineData("class if { let X: Int = 1 }")]
+    [InlineData("enum when { A, B }")]
+    [InlineData("func E() { }\n    object B: { let X: Int = 1 }")]
+    [InlineData("func E() { }\n    extension Int: { func F() { } }")]
+    [InlineData("func F(\n        x Int,\n        y: Int\n    ): Int { return 1 }")]
+    [InlineData("func F(x Int): (Int) ->\n        Int { return 1 }")]
+    [InlineData("var X: = if a { 1 } else { 2 } get() { return 1 }")]
+    [InlineData("var if Int get() { return 1 }")]
+    [InlineData("var X: = 1\n        get() { return 1 }\n        private set")]
+    public void ExtraCloseBraceAfterABrokenMemberWithABody_ClosesTheType(string member)
+    {
+        var type = $"class C {{\n    {member} }}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{type}\n    func G() {{ }}\n}}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal("Unexpected '}'", parser.Diagnostics.Last().Message);
+        Assert.Equal(new TextSpan(0, type.Length), unit.Declarations[0].Span);
+    }
+
+    /// <summary>
+    /// A statement that starts with no keyword has braces too, in a lambda or an <c>object</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("init\n        a.F(1) { Print(1) }")]
+    [InlineData("init(x: Int\n        a.F(1) { Print(1) }")]
+    [InlineData("init(x Int)\n        a\n            .F(1) { Print(1) }\n            .F(2) { Print(2) }")]
+    [InlineData("func F(x Int): Int\n        return object { }")]
+    [InlineData("func F(x Int): List<Int>\n        a.F(1) { Print(1) }")]
+    [InlineData("subscript\n        a.F(1) { Print(1) }")]
+    [InlineData("var X: = 1\n        get()\n        a.F(1) { Print(1) }")]
+    public void MemberWithoutABody_TakesItsCloseBraceAfterALineWithBraces(string member)
+    {
+        member = $"{member}\n    }}";
+        var source = $"class C {{\n    {member}\n    func G() {{ }}\n}}\nfunc H() {{ }}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Single(parser.Diagnostics);
+        Assert.Collection(MembersOf(unit.Declarations[0]),
+            abandoned => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
     }
 
     private static ImmutableArray<SyntaxNode> MembersOf(SyntaxNode declaration) => declaration switch
