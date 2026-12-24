@@ -250,8 +250,9 @@ internal sealed partial class Parser
     /// The index of the token after the parameters that start at the current token, after the header of a type,
     /// and whose <c>(</c> is missing, as in <c>class A let N: Int) { }</c>. They end after their <c>)</c>. Without
     /// one, they end at a <c>;</c>, at the end of the enclosing body, at any declaration but a <c>let</c> or
-    /// <c>var</c>, at one of those after braces, and at a new line that does not follow a <c>,</c> or start with a
-    /// <c>,</c>, <c>)</c> or <c>{</c>.
+    /// <c>var</c>, at one of those after braces, and at a new line, unless it starts with a <c>,</c>, <c>)</c> or
+    /// <c>{</c> or the line before it is unfinished: it ends in a <c>,</c>, or in a token such as <c>+</c> or
+    /// <c>.</c> and no <c>let</c>, <c>var</c> or modifier follows.
     /// </summary>
     /// <returns>
     /// The index, or <see langword="null"/> when no <c>)</c> or <c>,</c> outside brackets and type arguments shows
@@ -313,14 +314,15 @@ internal sealed partial class Parser
                 return true;
 
             var startsLine = offset > 0 && IsAtStartOfLine(offset);
+            var startsParameter = kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(kind);
             if (awaited.Count > 0)
                 return startsLine && StartsOtherDeclaration() && !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd);
 
             return kind is TokenKind.Semicolon or TokenKind.CloseBrace or TokenKind.InterpolationEnd
                 || (startsLine && previous != TokenKind.Comma
-                    && kind is not (TokenKind.CloseParen or TokenKind.Comma or TokenKind.OpenBrace))
-                || (previous == TokenKind.CloseBrace
-                    && (kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(kind)))
+                    && kind is not (TokenKind.CloseParen or TokenKind.Comma or TokenKind.OpenBrace)
+                    && (startsParameter || IsModifier(previous) || MayEndHeaderPart(offset - 1)))
+                || (previous == TokenKind.CloseBrace && startsParameter)
                 || StartsOtherDeclaration();
         }
 
@@ -928,7 +930,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token, at the start of a line, is the <c>{</c> of the type that the abandoned
-    /// statement started at token <paramref name="start"/> declares: no braces came before it, except in brackets.
+    /// statement started at token <paramref name="start"/> declares: no other braces came before it, except those
+    /// of a default value, which are in brackets or have a <c>,</c> or the <c>)</c> of the parameters after them.
     /// </summary>
     private bool IsAtBodyOfType(int start)
     {
@@ -936,14 +939,16 @@ internal sealed partial class Parser
             return false;
 
         var awaited = new AwaitedClosers();
+        var hasBody = false;
         for (var i = start; i < _position; i++)
         {
-            if (awaited.Count == 0 && _tokens[i].Kind == TokenKind.OpenBrace)
-                return false;
-            awaited.Track(_tokens[i].Kind);
+            var kind = _tokens[i].Kind;
+            if (awaited.Count == 0)
+                hasBody = kind == TokenKind.OpenBrace || (hasBody && kind is not (TokenKind.Comma or TokenKind.CloseParen));
+            awaited.Track(kind);
         }
 
-        return true;
+        return !hasBody;
     }
 
     /// <summary>
@@ -961,13 +966,20 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the token <paramref name="offset"/> places after the current one is a keyword written where the
     /// name of a declaration is due, right after the declaration's own keyword on its line, as in
-    /// <c>let class: Int</c>. A <c>:</c>, a <c>=</c> or a <c>(</c> after it shows that it starts nothing.
+    /// <c>let class: Int</c>. Unless it is an <c>init</c> or a <c>subscript</c>, it may start a declaration
+    /// there when a name, a modifier or another declaration keyword follows it on the line, as in
+    /// <c>let class B</c>.
     /// </summary>
     private bool IsKeywordAsDeclaredName(int offset)
-        => IsHardKeyword(Peek(offset).Kind)
-            && Peek(offset + 1).Kind is TokenKind.Colon or TokenKind.Equals or TokenKind.OpenParen
+    {
+        var (kind, next) = (Peek(offset).Kind, Peek(offset + 1).Kind);
+        return IsHardKeyword(kind)
             && IsDeclarationKeyword(Peek(offset - 1).Kind)
-            && !IsAtStartOfLine(offset);
+            && !IsAtStartOfLine(offset)
+            && (kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword
+                || IsAtStartOfLine(offset + 1)
+                || !(IsIdentifier(next) || IsModifier(next) || IsDeclarationKeyword(next)));
+    }
 
     /// <summary>
     /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers

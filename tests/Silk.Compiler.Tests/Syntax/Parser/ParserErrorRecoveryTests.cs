@@ -623,6 +623,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("object A let N: Int, let M: Int) { }", "let")]
     [InlineData("class A let) { }", "let")]
     [InlineData("class A let object: Int, let init: Int) { }", "let")]
+    [InlineData("class A let N: Int = 1 +\n    2, let M: Int) { }", "let")]
+    [InlineData("class A let N: Int = a.\n    F(1), let M: Int) { }", "let")]
     [InlineData("class A let N: Any = object { }, let M: Int { let P: Int = 1 }", "let")]
     [InlineData("class A let N: Map<String, Int>, let M: Int) { }", "let")]
     [InlineData("class A let N: Bool = a < b, let M: Int { }", "let")]
@@ -708,6 +710,8 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A(let N Int)\n{\n    func F() { }\n}")]
     [InlineData("public class A let N: Int, let M: Int\n{\n    init { }\n}")]
     [InlineData("class A(let N Int = F({ 1 }))\n{\n    init { }\n}")]
+    [InlineData("class A let N: () -> Int = { 1 })\n{\n    init { }\n}")]
+    [InlineData("class A let N: Int = if a { 1 } else { 2 }, let M: Int)\n{\n    init { }\n}")]
     public void BodyOnTheLineAfterABrokenTypeHeaderInABlock_BelongsToTheType(string declaration)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{declaration}\nG()\n}}")));
@@ -741,6 +745,13 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("var subscript: Int = 1", "subscript")]
     [InlineData("func class(a: Int) { }", "class")]
     [InlineData("func init(a: Int) { }", "init")]
+    [InlineData("let class", "class")]
+    [InlineData("let init", "init")]
+    [InlineData("let init { get }", "init")]
+    [InlineData("let class { get }", "class")]
+    [InlineData("func class<T>(a: T) { }", "class")]
+    [InlineData("class func { }", "func")]
+    [InlineData("enum class { X }", "class")]
     public void KeywordAsANameAfterATypeHeader_IsOneError(string text, string name)
     {
         const string Header = "class A ";
