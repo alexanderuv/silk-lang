@@ -284,11 +284,13 @@ public sealed class BinderRelatedTypeTests
     [InlineData("F(c ? rect : lost)")]
     [InlineData("F(if c { rect } else { lost })")]
     [InlineData("F(when { c -> rect; !c -> { let x = 1; lost }; else -> rect })")]
+    [InlineData("F(when { c -> rect; else -> lost })")]
     [InlineData("F(c ? rect : c ? rect : lost)")]
     [InlineData("F(c ? rect : cycle)")]
     [InlineData("Calls().F(c ? lost : rect)")]
     [InlineData("Calls(c ? lost : rect)")]
     [InlineData("Two(c ? lost : rect, c ? 1 : 2)")]
+    [InlineData("Two(lost, c ? 1 : 2)")] // The literals fit both overloads, also after they became a Long
     [InlineData("let s: String = G(c ? lost : rect)")] // G(Named), which gives an Int, is chosen if Lost is Named
     [InlineData("let s: String = G(c ? lost : animal)")]
     public void ConditionalWithABranchOfAnUnknownBaseType_IsForNoKnownOverload(string statement) => AssertErrors(
@@ -300,8 +302,8 @@ public sealed class BinderRelatedTypeTests
         func F(x: Shape) { }
         func G(x: Named): Int = 1
         func G(x: Any): String = "any"
-        func Two(x: Named, n: Int) { }
-        func Two(x: Shape, n: Int) { }
+        func Two(x: Any, n: Long) { }
+        func Two(x: Shape, n: Double) { }
         class Calls {
             init() { }
             init(x: Named) { }
@@ -314,20 +316,29 @@ public sealed class BinderRelatedTypeTests
         "SILK2189 6:19: The base types of 'Cycle' lead back to 'Cycle'");
 
     /// <summary>
-    /// The unknown base type cannot change the call when the chosen overload takes the class itself, or when there is
-    /// only one.
+    /// The unknown base type cannot change the call when the chosen overload takes the class itself, when there is only
+    /// one, or when another argument keeps every other one from fitting.
     /// </summary>
     [Theory]
     [InlineData("F(c ? lost : lost)")]
     [InlineData("G(c ? lost : rect)")]
+    // A value cast to Any fits no other type, whatever Lost is
+    [InlineData("H(5 as Any, lost)")]
+    [InlineData("H(5 as Any, c ? lost : rect)")]
+    [InlineData("H(c ? 5 as Any : 2, lost)")]
+    [InlineData("F(part as Any)")]
     public void ConditionalWithABranchOfAnUnknownBaseType_IsForTheOverloadThatNoBaseTypeCanChange(string call) => AssertErrors(
         $$"""
-        {{InTest($"let lost = Lost(); let s: String = {call}")}}
-        class Lost : Missing { }
+        {{InTest($"let lost = Lost(); let part = Part(1); let s: String = {call}")}}
+        class Lost : Missing { }; struct Part(let X: Int) : Gone
+        func F(x: Any): Int = 0
         func F(x: Named): Int = 1
         func F(x: Lost): Int = 2
         func G(x: Named): Int = 3
+        func H(x: Any, y: Any): Int = 4
+        func H(x: Int, y: Named): Int = 5
         """,
         "SILK2014 5:14: The type 'Missing' could not be found",
-        "SILK2009 3:36: Cannot convert type 'Int' to 'String'");
+        "SILK2014 5:53: The type 'Gone' could not be found",
+        "SILK2009 3:56: Cannot convert type 'Int' to 'String'");
 }

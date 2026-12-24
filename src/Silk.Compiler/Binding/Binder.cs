@@ -1545,7 +1545,7 @@ internal sealed partial class Binder
         if (MayReferToUnknownFunction(resolution, candidates))
             return null;
 
-        if (DependsOnUnknownTypes(list, candidates, boundArguments, resolution))
+        if (resolution.DependsOnUnknownTypes)
             return null;
 
         if (resolution.Function is not { } function)
