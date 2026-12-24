@@ -149,8 +149,16 @@ internal sealed partial class Parser
         ReadBodies(bodies);
         if (!bodies.IsWhenUnopened)
             return Check(TokenKind.WhileKeyword) && bodies.IsAtEndOfDo;
-        return IsArrowNext(-ArrowOperator.Tokens.Length)
-            || LeadsToArrow(Check(TokenKind.Semicolon) ? _position + 1 : _position);
+        if (IsArrowNext(-ArrowOperator.Tokens.Length))
+            return true;
+
+        // A declaration may have the '->' of a function type.
+        var current = _position;
+        if (Check(TokenKind.Semicolon))
+            _position++;
+        var isAtEntry = !IsAtDeclarationStart() && !IsAtDeclarationWithoutKeyword() && LeadsToArrow(_position);
+        _position = current;
+        return isAtEntry;
     }
 
     /// <summary>
@@ -232,7 +240,7 @@ internal sealed partial class Parser
     private sealed class DueBodies(int start)
     {
         private readonly AwaitedClosers _awaited = new();
-        private readonly Stack<Scope> _scopes = new([new Scope(null, IsBracket: false)]);
+        private readonly Stack<Scope> _scopes = new([new Scope(null, isBracket: false)]);
         private int _missedAt = start;
 
         public int Start { get; } = start;
@@ -363,11 +371,16 @@ internal sealed partial class Parser
         }
 
         /// <summary>
-        /// What is due in the statement, or in brackets, braces or a string opened in it. <paramref name="OpenBrace"/>
-        /// is the position of the innermost <c>{</c>, string or interpolation around it.
+        /// What is due in the statement, or in brackets, braces or a string opened in it.
         /// </summary>
-        private sealed record Scope(int? OpenBrace, bool IsBracket)
+        private sealed class Scope(int? openBrace, bool isBracket)
         {
+            /// <summary>Gets the position of the innermost <c>{</c>, string or interpolation around it.</summary>
+            public int? OpenBrace { get; } = openBrace;
+
+            /// <summary>Gets whether it is in parentheses or brackets.</summary>
+            public bool IsBracket { get; } = isBracket;
+
             /// <summary>Gets or sets the number of bodies that a <c>{</c> may still open.</summary>
             public int Due { get; set; }
 

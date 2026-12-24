@@ -77,7 +77,8 @@ internal sealed partial class Parser
     private int _bareReturnEnd = -1;
 
     /// <summary>
-    /// The position of the last token that an error was reported at because a <c>{</c> was due there.
+    /// The position of the last token that an error was reported at because a <c>{</c> was due there, or that
+    /// follows the header of a local function or type on its line, where one could be.
     /// </summary>
     private int _missingOpenBrace = -1;
 
@@ -148,6 +149,7 @@ internal sealed partial class Parser
                 return statement;
 
             _nesting = nesting;
+            _missingOpenBrace = _position;
             var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
             return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
@@ -777,6 +779,10 @@ internal sealed partial class Parser
         var text = TokensFrom(textStart);
         var isRest = textStart == _bareReturnEnd
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
+
+        // The body of a function or type is due before the text, so no braces from there on are it.
+        if (isRest && statements[^1] is DeclarationStatement)
+            _missingOpenBrace = textStart;
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned.
         if (isRest || statements[^1] is ExpressionStatement { Expression: ErrorExpression })

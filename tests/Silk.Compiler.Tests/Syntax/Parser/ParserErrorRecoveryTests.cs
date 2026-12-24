@@ -1668,6 +1668,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("if (a Print(1) }", "Print", "SILK1001", "Expected ')', got 'Print'")]
     [InlineData("if (a\n    Print(1)\n}", "Print", "SILK1001", "Expected ')', got 'Print'")]
     [InlineData("func L() Print(1) }", "Print(1)", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("func L() a.Each { Print(1) } }", "a.Each { Print(1) }", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("class K func Q() { } }", "func", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("class K let X: Int = 1 }", "let", "SILK1006", "Consecutive statements on a line must be separated by ';' or a newline")]
+    [InlineData("struct K init() { } }", "init", "SILK1002", "Unexpected 'init'")]
     public void StatementWithAMissingOpenBrace_TakesItsCloseBrace(string statement, string at, string id = "SILK1001", string? message = null)
     {
         // What comes before the statements of a body, what is after them, and how deep they are.
@@ -1788,6 +1792,28 @@ public sealed class ParserErrorRecoveryTests
             Assert.Single(parser.Diagnostics);
             Assert.Equal([member.Length, "func G() { }".Length], MembersOf(Assert.Single(unit.Declarations)).Select(static member => member.Span.Length));
         }
+    }
+
+    /// <summary>
+    /// The <c>-></c> of a function type does not make a declaration an entry of the <c>when</c> before it.
+    /// </summary>
+    [Theory]
+    [InlineData("when a Print(1)\n", "let f: (Int) -> Int = g")]
+    [InlineData("when a Print(1); ", "let f: (Int) -> Int = g")]
+    [InlineData("when a\n1 -> Print(1)\nelse -> Print(2)\n", "let f: (Int) -> Int = g")]
+    [InlineData("let x = when a\n1 -> 1; else -> 2; ", "func L(): (Int) -> Int { }")]
+    [InlineData("when a\n1 -> Print(1)\n", "public f: (Int) -> Int = g", 2)]
+    public void DeclarationAfterAWhenWithoutItsBraces_IsKept(string statement, string declaration, int errors = 1)
+    {
+        var source = $"func F() {{\n{statement}{declaration}\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(errors, parser.Diagnostics.Count());
+        var body = BodyOf(Assert.Single(unit.Declarations));
+        Assert.Equal(2, body.Statements.Length);
+        Assert.Equal(new TextSpan(source.IndexOf(declaration, StringComparison.Ordinal), declaration.Length), body.Statements[1].Span);
     }
 
     /// <summary>
