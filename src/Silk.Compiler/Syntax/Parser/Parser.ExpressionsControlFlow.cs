@@ -145,14 +145,15 @@ internal sealed partial class Parser
     /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
     /// An expression body is returned as the expression itself. The body ends at the
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
-    /// next line is not taken for a containment test.
+    /// next line is not taken for a containment test. So does an entry that starts with a
+    /// <c>.</c> (<see cref="IsAtEntryWithLeadingDot"/>).
     /// </summary>
     private SyntaxNode ParseWhenBody()
     {
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
-        var statement = ParseStatement();
+        var statement = WithEntryBodyAt(BracketDepth, ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
@@ -315,10 +316,10 @@ internal sealed partial class Parser
 
         // Parse body
         var openBrace = ExpectAfter(TokenKind.OpenBrace, "'object' header");
-        var members = ParseTypeMembers(objectKeyword);
+        var (members, semicolons) = ParseTypeMembers(objectKeyword);
         var closeBrace = ExpectCloseBrace("'object' body");
 
-        return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, closeBrace);
+        return new ObjectLiteralExpression(objectKeyword, colon, baseTypes, openBrace, members, semicolons, closeBrace);
     }
 
     private StackallocExpression ParseStackallocExpression()
@@ -345,7 +346,7 @@ internal sealed partial class Parser
 
         // Parse components (.member, .member, ...)
         var components = ImmutableArray.CreateBuilder<KeyPathComponent>();
-        while (Check(TokenKind.Dot))
+        while (Check(TokenKind.Dot) && !IsAtEntryWithLeadingDot())
         {
             var dot = Advance();
             var member = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedKeyPathMember);

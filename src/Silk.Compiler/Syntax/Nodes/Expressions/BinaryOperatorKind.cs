@@ -28,6 +28,6 @@ internal enum BinaryOperatorKind
     And,          // &&
     Or,           // ||
 
-    // Elvis (null coalescing)
-    Elvis,        // ?:
+    // Null coalescing
+    NullCoalescing, // ??
 }

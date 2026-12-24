@@ -107,7 +107,7 @@ internal sealed class MetadataLayout
     /// and MethodSemantics rows of its types.
     /// </summary>
     /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
-    /// <param name="references">The module's references, to which the types in signatures are added.</param>
+    /// <param name="references">The module's references, to which the base types and the types in signatures are added.</param>
     /// <param name="interfaces">
     /// The interfaces that a type implements, each once and in any order. They can be constructed from
     /// the types of the layout, so they are known only once those have handles.
@@ -145,7 +145,7 @@ internal sealed class MetadataLayout
                 type.Attributes,
                 @namespace: type.Namespace.Length == 0 ? default : metadata.GetOrAddString(type.Namespace),
                 name: metadata.GetOrAddString(type.Name),
-                type.BaseType,
+                type.BaseType is { } baseType ? references.GetType(baseType) : default,
                 fieldList,
                 methodList);
             Debug.Assert(handle == GetHandle(type), "Types are added in layout order.");

@@ -187,10 +187,7 @@ internal sealed class Lexer(SourceText source)
         {
             kind = ScanOperatorOrPunctuation();
             if (kind == TokenKind.Invalid)
-            {
-                ReportInvalidCharacter();
-                _position++;
-            }
+                SkipInvalidCharacter();
         }
 
         var tokenSpan = new TextSpan(tokenStart, _position - tokenStart);
@@ -459,10 +456,7 @@ internal sealed class Lexer(SourceText source)
         {
             kind = ScanOperatorOrPunctuation();
             if (kind == TokenKind.Invalid)
-            {
-                ReportInvalidCharacter();
-                _position++;
-            }
+                SkipInvalidCharacter();
         }
 
         var tokenSpan = new TextSpan(tokenStart, _position - tokenStart);
@@ -1002,9 +996,10 @@ internal sealed class Lexer(SourceText source)
         };
 
         if (escaped is null)
-            ReportInvalidEscapeSequence(Current);
+            SkipInvalidEscapedCharacter();
+        else
+            _position++;
 
-        _position++;
         return escaped;
     }
 
@@ -1038,13 +1033,13 @@ internal sealed class Lexer(SourceText source)
     {
         var c = Current;
 
-        // '?.', '?:' and '?[' are single tokens, formed by maximal munch.
-        if (c == '?' && Peek() is '.' or ':' or '[')
+        // '?.', '??' and '?[' are single tokens, formed by maximal munch.
+        if (c == '?' && Peek() is '.' or '?' or '[')
         {
             var compound = Peek() switch
             {
                 '.' => TokenKind.QuestionDot,
-                ':' => TokenKind.QuestionColon,
+                '?' => TokenKind.QuestionQuestion,
                 _ => TokenKind.QuestionOpenBracket,
             };
             _position += 2;
@@ -1100,12 +1095,35 @@ internal sealed class Lexer(SourceText source)
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || c is (>= 'a' and <= 'f') or (>= 'A' and <= 'F');
 
-    // Diagnostic reporting helpers
-    private void ReportInvalidCharacter()
+    /// <summary>
+    /// The span of the character at the current position. The two halves of a surrogate pair are
+    /// one character; half of one alone is a character of its own.
+    /// </summary>
+    private TextSpan CurrentCharacterSpan => new(_position, char.IsSurrogatePair(Current, Peek()) ? 2 : 1);
+
+    /// <summary>
+    /// Reports the character at the current position as invalid and advances past it.
+    /// </summary>
+    private void SkipInvalidCharacter()
     {
-        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, new TextSpan(_position, 1), Current);
+        var span = CurrentCharacterSpan;
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidCharacter, span, Source.GetText(span));
+        _position = span.End;
     }
 
+    /// <summary>
+    /// Reports the escape sequence of the character at the current position, which follows its
+    /// backslash, as invalid and advances past it.
+    /// </summary>
+    private void SkipInvalidEscapedCharacter()
+    {
+        var character = CurrentCharacterSpan;
+        var span = new TextSpan(character.Start - 1, character.Length + 1);
+        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, span, Source.GetText(character));
+        _position = span.End;
+    }
+
+    // Diagnostic reporting helpers
     /// <summary>
     /// Reports the string cut off at the current position, unless a string inside it was
     /// cut off there too: the inner one ends first, and the outer one is cut off only
@@ -1133,11 +1151,6 @@ internal sealed class Lexer(SourceText source)
     private void ReportInvalidNumericLiteral(TextSpan span, string text)
     {
         Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidNumericLiteral, span, text);
-    }
-
-    private void ReportInvalidEscapeSequence(char c)
-    {
-        Diagnostics.Report(DiagnosticDescriptors.Lexer.InvalidEscapeSequence, new TextSpan(_position - 1, 2), c);
     }
 
     private void ReportInvalidCharacterLiteral(TextSpan span)

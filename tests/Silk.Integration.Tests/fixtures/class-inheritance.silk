@@ -1,0 +1,58 @@
+import System.IO
+
+// A class extends an open or abstract one and calls its constructor in the header.
+abstract class Account(let Owner: String, var Balance: Int = 0) {
+    let Number: Int = NextNumber()
+    init(owner: String, first: Int, second: Int) { self.init(owner, first + second) }
+    func Deposit(amount: Int) { Balance += amount }
+    func Describe(): String = "$Number $Owner: $Balance"
+}
+
+open class Savings(owner: String, let Rate: Int) : Account(owner, Balance: if Rate > 5 { 100 } else { 0 }) {
+    init { Deposit(Rate) }
+    func AddInterest() { Deposit(Balance * Rate / 100) }
+}
+
+class YoungSavings(owner: String) : Savings(Rate: 10, owner: owner) {
+    let Start: Int = Balance
+    func Report(): String = "${Describe()} (started with $Start at ${self.Rate}%)"
+}
+
+class Joint : Account("Ann and Bob", 20, 22)
+
+// A class of .NET is extended in the same way.
+class Log(let Prefix: String) : StringWriter() {
+    var Lines: Int = 0 private set
+    func Add(text: String) {
+        Lines++
+        WriteLine("$Prefix$Lines $text")
+    }
+}
+
+class OverdrawnException(let Missing: Int) : Exception("$Missing too little")
+
+var Last: Int = 0
+func NextNumber(): Int { Last++; return Last }
+
+func Describe(account: Account): String = "account ${account.Describe()}"
+
+func Main() {
+    let young = YoungSavings("Cleo")
+    young.AddInterest()
+    Print(young.Report())
+    let accounts: Account = young
+    Print(accounts === young)
+    accounts.Balance = 5
+    Print(Describe(young))
+    Print(Describe(Joint()))
+
+    let log = Log("#")
+    log.Add("opened")
+    log.Add("closed")
+    let writer: TextWriter = log
+    writer.Write("done")
+    Print("${log.Lines}: $log")
+
+    let error: Exception = OverdrawnException(7)
+    Print(error.Message)
+}

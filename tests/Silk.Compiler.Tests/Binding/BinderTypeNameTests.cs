@@ -207,7 +207,7 @@ public sealed class BinderTypeNameTests
     public void MemberThatThePropertyMayInherit_IsMeantForTheProperty()
         => AssertErrors(
             "class P : Base\nclass C(let Version: P) { func F() { Version.Foo } }\nfunc Main() { }",
-            "SILK2015 1:11: A base type of a class is not yet supported by the compiler",
+            "SILK2014 1:11: The type 'Base' could not be found",
             "SILK2179 2:38: The type 'Version' has no accessible static member named 'Foo'; write 'self.Version' for the property");
 
     [Fact]
@@ -287,6 +287,92 @@ public sealed class BinderTypeNameTests
             "SILK2178 8:28: 'DayOfWeek' is a type and cannot be used as a value; write 'self.DayOfWeek' for the property",
             "SILK2138 15:9: Property 'DayOfWeek' must be assigned by an initializer or an 'init' block");
 
+    /// <summary>
+    /// A nested type that a class inherits is in scope in its body (rule 4.6.6), but not in its header.
+    /// </summary>
+    [Fact]
+    public void NameOfAnInheritedNestedType_IsTakenOnlyInTheSubclasses()
+        => AssertErrors(
+            """
+            open class Base { class Inner(let N: Int) }
+            open class Middle : Base()
+            class Outer(Inner: Int) : Middle() {
+                func F(Inner: Int): Int = Inner + Inner.Nope
+                func G() { let Inner = 2; Print(Inner); for Inner in 1...2 { Print(Inner) } }
+                func H(): Int = Inner(1).N
+                class Deep { func H(Inner: Int): Int = Inner }
+            }
+            class Other(Inner: Int) { let X: Int = Inner }
+            let Inner = 5
+            func Main() { let Inner = Inner; Print(Inner) }
+            """,
+            "SILK2177 3:13: 'Inner' is the name of a type",
+            "SILK2177 4:12: 'Inner' is the name of a type",
+            "SILK2177 5:20: 'Inner' is the name of a type",
+            "SILK2177 5:49: 'Inner' is the name of a type",
+            "SILK2177 7:25: 'Inner' is the name of a type");
+
+    [Fact]
+    public void InheritedPropertyNamedLikeAType_InATypeNestedInTheSubclass_DoesNotSuggestSelf()
+        => AssertErrors(
+            """
+            import System
+            open class Base(var DayOfWeek: DayOfWeek, private let Version: Version)
+            class D : Base(.Friday, .Parse("1.2")) {
+                class In { func F(): DayOfWeek = DayOfWeek }
+                func G() = Version
+            }
+            func Main() { }
+            """,
+            "SILK2064 4:38: 'DayOfWeek' is a type and cannot be used as a value",
+            "SILK2064 5:16: 'Version' is a type and cannot be used as a value");
+
+    /// <summary>
+    /// The arguments of a base constructor have no <c>self</c> (rule 4.7.2), so the message does not suggest it.
+    /// </summary>
+    [Fact]
+    public void NameOfAType_InTheArgumentsOfABaseConstructor_MeansTheType()
+        => AssertErrors(
+            """
+            import System
+            open class Base(let Number: Int)
+            class A(let Version: Int) : Base(Version)
+            class B(Version: Int) : Base(Version + Version.Nope)
+            class C(let Version: String) : Base(Version.Length)
+            class D(let Int: String) : Base(Int.Parse("4"))
+            class E(Nested: Int) : Base(Nested) { class Nested }
+            class F(let Version: Int, x: Int = Version) : Base(x)
+            func Main() { }
+            """,
+            "SILK2064 3:34: 'Version' is a type and cannot be used as a value",
+            "SILK2064 8:36: 'Version' is a type and cannot be used as a value",
+            "SILK2065 5:45: The type 'Version' has no member named 'Length'",
+            "SILK2177 4:9: 'Version' is the name of a type",
+            "SILK2177 7:9: 'Nested' is the name of a type");
+
+    /// <summary>
+    /// A member with a leading dot is one of the expected type (rule 5.5.13), whatever its name means alone.
+    /// </summary>
+    [Fact]
+    public void MemberWithALeadingDot_IsNotTheTypeOrThePropertyOfItsName()
+        => AssertErrors(
+            """
+            import System
+            class Friday(let N: Int)
+            class Plan(var Friday: DayOfWeek = .Friday, let Empty: String = .Empty) {
+                func F(): Bool = self.Friday == .Friday && .Friday != self.Friday
+                func G() { self.Friday = .Friday; Friday = .Friday }
+                func H(): DayOfWeek = .Tuesday2
+            }
+            func Main() {
+                let day: DayOfWeek = .Friday
+                let friday: Friday = .Friday
+            }
+            """,
+            "SILK2065 10:27: The type 'Friday' has no member named 'Friday'",
+            "SILK2065 6:28: The type 'DayOfWeek' has no member named 'Tuesday2'",
+            "SILK2178 5:39: 'Friday' is a type and cannot be used as a value; write 'self.Friday' for the property");
+
     [Fact]
     public void PropertyNamedLikeItsOwnType_IsOneError()
         => AssertErrors(
@@ -301,7 +387,8 @@ public sealed class BinderTypeNameTests
 
     /// <summary>
     /// Gets programs with <paramref name="statement"/> on the fourth line, in each kind of code of a class or
-    /// struct whose primary constructor declares the property <paramref name="property"/>.
+    /// struct whose primary constructor declares the property <paramref name="property"/>, and in classes that
+    /// inherit it.
     /// </summary>
     private static IEnumerable<string> ProgramsWithMember(string property, string statement)
         =>
@@ -313,6 +400,8 @@ public sealed class BinderTypeNameTests
                 "class C($) {\nvar X: Int get() = 1 set(value)",
                 "struct C($) {\nmutating func F()",
                 "struct C($) {\ninit",
+                $"open class B {{ $ get() {{ return self.{property.Split(' ', ':')[1]} }} set(value) {{ }} }}\nclass C : B() {{ func F()",
+                $"open class B {{ $ get() {{ return self.{property.Split(' ', ':')[1]} }} set(value) {{ }} }}\nclass C(n: Int) : B() {{ init",
             }.Select(member => $"import System.IO\n{member.Replace("$", property, StringComparison.Ordinal)} {{\n{statement}\n}}\n}}\nfunc Main() {{ }}"),
         ];
 }

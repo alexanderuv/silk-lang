@@ -151,6 +151,45 @@ public sealed class EmitterClassTests
             ["ldarg.0", "ldarg.1", "stfld <A>k__BackingField", "ldarg.0", "ldarg.3", "stfld <B>k__BackingField", "ldarg.0", "call Object::.ctor", "ret"],
             InstructionsOf("class C(let A: Int, unused: Int, var B: Int)\nfunc Main() { }", "C", ".ctor", "A, unused, B"));
 
+    /// <summary>
+    /// The base constructor is called on the object once the properties are stored, and before the initializers run
+    /// (rule 4.7.3).
+    /// </summary>
+    [Theory]
+    [InlineData("A", "ldarg.0", "ldarg.1", "call .ctor(N)")]
+    [InlineData("M: A, N: 1", "ldarg.0", "ldc.i4.1", "ldarg.1", "call .ctor(N, M)")]
+    [InlineData("A > 0 ? 1 : 2", "ldarg.0", "ldarg.1", "ldc.i4.0", "ble label", "ldc.i4.1", "br label", "ldc.i4.2", "call .ctor(N)")]
+    public void Constructor_CallsThatOfTheBaseClass_WithTheArgumentsInTheHeader(string arguments, params string[] call)
+        => Assert.Equal(
+            ["ldarg.0", "ldarg.1", "stfld <A>k__BackingField", .. call, "ldarg.0", "ldc.i4.2", "stfld <B>k__BackingField", "ret"],
+            InstructionsOf(
+                $$"""
+                open class Base(let N: Int) { init(N: Int, M: Int) { self.init(N) } }
+                class C(let A: Int) : Base({{arguments}}) { let B: Int = 2 }
+                func Main() { }
+                """,
+                "C",
+                ".ctor",
+                "A"));
+
+    /// <summary>
+    /// What a class extends is in its TypeDef row, also when the base class comes after it, with the modifiers as flags
+    /// (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void ClassWithABaseClass_ExtendsIt() => Inspect(
+        "class C : B()\nabstract class B : A()\nopen class A\nclass D : System.IO.StringWriter()\nfunc Main() { }",
+        static reader =>
+        {
+            var baseOfC = reader.GetTypeDefinition((TypeDefinitionHandle)FindType(reader, "C").BaseType);
+            Assert.Equal("B", reader.GetString(baseOfC.Name));
+            Assert.Equal("A", reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)baseOfC.BaseType).Name));
+            Assert.Equal("StringWriter", reader.GetString(reader.GetTypeReference((TypeReferenceHandle)FindType(reader, "D").BaseType).Name));
+            Assert.Equal(
+                [TypeAttributes.Sealed, TypeAttributes.Abstract, default, TypeAttributes.Sealed],
+                new[] { "C", "B", "A", "D" }.Select(name => FindType(reader, name).Attributes & (TypeAttributes.Sealed | TypeAttributes.Abstract)));
+        });
+
     [Fact]
     public void Object_IsCreatedWithNewobj_AndPassedByReference()
         => Assert.Equal(

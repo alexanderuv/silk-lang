@@ -66,32 +66,10 @@ public sealed class TokenSpellingTests
     }
 
     [Fact]
-    public void FoundUnterminatedRawString_IsDescribedByItsKind()
+    public void FoundInvalidToken_IsDescribedByItsKind()
     {
-        var source = SourceText.From("\"\"\"abc");
-        var token = new Token(TokenKind.Invalid, new TextSpan(0, source.Length), null, [], []);
-
-        Assert.Equal("invalid token", TokenSpelling.Of(token, source));
-    }
-
-    [Theory]
-    [InlineData(0xD83D)] // half of a surrogate pair
-    [InlineData(0x200B)] // zero-width space, a format character
-    [InlineData(0x0001)] // control character
-    [InlineData(0x00A0)] // no-break space, a space separator
-    [InlineData(0x2028)] // line separator
-    [InlineData(0x2029)] // paragraph separator
-    [InlineData(0x0301)] // combining acute accent, which would join the opening quote
-    [InlineData(0x0903)] // spacing combining mark, which would also join it
-    [InlineData(0x20DD)] // enclosing mark, which would also join it
-    [InlineData(0x0378)] // unassigned
-    [InlineData(0xE000)] // private use
-    public void FoundTokenThatDoesNotPrint_IsDescribedByItsKind(int character)
-    {
-        // Built here: a lone surrogate does not survive as an attribute string.
-        var text = ((char)character).ToString();
-        var source = SourceText.From(text);
-        var token = new Token(TokenKind.Invalid, new TextSpan(0, text.Length), null, [], []);
+        var source = SourceText.From("#");
+        var token = new Token(TokenKind.Invalid, new TextSpan(0, 1), null, [], []);
 
         Assert.Equal("invalid token", TokenSpelling.Of(token, source));
     }

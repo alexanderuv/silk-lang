@@ -51,19 +51,23 @@ internal sealed partial class Binder
 
         var fieldInGetter = FindField(getter);
         var fieldInSetter = FindField(setter);
-        var isGetterGenerated = getter?.Body is null;
+        var hasUnknownAccessors = syntax.HasUnknownAccessors;
+        var isGetterGenerated = getter is null ? !hasUnknownAccessors : getter.Body is null;
         var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
-        var mayBeStored = !isStored && (fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
+        var mayBeStored = !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
-        var isMutable = CheckKeyword(syntax, isStored || mayBeStored);
-        var hasSetter = setter is not null || isMutable && (isGetterGenerated || fieldInGetter.MayBeUsed);
+        // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
+        var mayBeLet = isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var isMutable = CheckKeyword(syntax, mayBeLet);
+        var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
         CheckSetterVisibility(property, setter);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
-        // such code or code that the parser abandoned may store needs a value.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
+        // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
+        // have a setter that uses 'field'.
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || hasUnknownAccessors || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
@@ -140,9 +144,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a property may be a <c>let</c> if it is one: it has no <c>set</c> and it has a
-    /// backing field (rules 4.22.1 and 4.22.3).
+    /// backing field (rules 4.22.1 and 4.22.3). A <c>let</c> whose <c>set</c> may be in broken text may have to
+    /// be a <c>var</c>.
     /// </summary>
-    /// <returns>Whether it is a <c>var</c>, or is reported because it must be one.</returns>
+    /// <returns>Whether it is a <c>var</c>, or must be one, which is reported if it is known.</returns>
     private bool CheckKeyword(PropertyDeclaration syntax, bool hasBackingField)
     {
         if (syntax.IsVar)
@@ -154,7 +159,7 @@ internal sealed partial class Binder
         else if (!hasBackingField)
             _diagnostics.Report(DiagnosticDescriptors.Binder.ComputedLet, syntax.Keyword.Span, name);
         else
-            return false;
+            return syntax.HasUnknownAccessors;
 
         return true;
     }
@@ -281,24 +286,38 @@ internal sealed partial class Binder
         if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier))
             return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
-        var value = context.Scope.LookupValue(syntax.Name);
-        if (value is not PropertySymbol { DeclaringType: var type })
+        var value = LookUpName(syntax.Name, context);
+        if (value is not ValueMemberSymbol)
             return value;
 
         // One with the name of its own type has been reported too.
-        var isUnknown = type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name) || type.Name == syntax.Name;
+        var isUnknown = value is PropertySymbol { DeclaringType: var type }
+            && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name) || type.Name == syntax.Name);
         return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true)
             : LookUpType(syntax.Name, context.Scope) is null ? value
             : null;
     }
 
     /// <summary>
-    /// Finds the property that code in the type around <paramref name="context"/> can use only as
-    /// <c>self.Name</c>, because <paramref name="name"/> alone means a type (rule 6.26.1). It finds none
-    /// where there is no <c>self</c> either.
+    /// Finds the property, or .NET field, that code in the type around <paramref name="context"/> can use only
+    /// as <c>self.Name</c>, because <paramref name="name"/> alone means a type (rule 6.26.1). It is one of the
+    /// type or an inherited one. A static one, and one where there is no <c>self</c>, is not found.
     /// </summary>
-    private static PropertySymbol? FindPropertyHiddenByType(string name, BindingContext context)
-        => context.RunsBeforeObject ? null : context.EnclosingType?.FindProperty(name);
+    private ValueMemberSymbol? FindMemberHiddenByType(string name, BindingContext context)
+        => !context.RunsBeforeObject
+            && context.EnclosingType is { } type
+            && LookUpMember(type, name, context.Scope) is ValueMemberSymbol { IsStatic: false } member
+                ? member
+                : null;
+
+    /// <summary>
+    /// Finds the value <paramref name="name"/> in the levels of rule 4.17.7: a local or parameter, a member of
+    /// the type that the code is in, its own or an inherited one, and what the top level declares.
+    /// </summary>
+    private ValueSymbol? LookUpName(string name, BindingContext context)
+        => LookUpLocal(name, context.Scope)
+            ?? (context.EnclosingType is { } type ? LookUpMember(type, name, context.Scope) : null)
+            ?? _topLevelScope.LookupValue(name);
 
     /// <summary>
     /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is
@@ -322,7 +341,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayMeanUnknownMember(string name, BindingContext context)
     {
-        if (MayInheritMembers(context))
+        if (MayInheritUnknownMember(name, context))
             return true;
 
         for (var outer = context.EnclosingType?.DeclaringType; outer is not null; outer = outer.DeclaringType)

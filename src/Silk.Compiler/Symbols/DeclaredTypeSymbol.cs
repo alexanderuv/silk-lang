@@ -57,6 +57,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     public bool IsVisibilityKnown { get; }
 
+    /// <summary>
+    /// Gets whether the type lists, or inherits from a class that lists, a type after its <c>:</c> that is
+    /// not known because it has been reported. What the type converts to and inherits is then not known either.
+    /// </summary>
+    public abstract bool HasUnknownSupertypes { get; }
+
     /// <summary>Gets what kind of type it is in messages, such as <c>struct</c>.</summary>
     public abstract string KindName { get; }
 

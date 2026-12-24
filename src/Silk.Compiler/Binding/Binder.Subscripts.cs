@@ -22,7 +22,7 @@ internal sealed partial class Binder
         {
             case ElementTarget { Array: var array, Index: var index }:
                 return new BoundElementExpression(syntax, array, index);
-            case IndexerTarget indexer when CheckCanRead(bracket, indexer.Property):
+            case IndexerTarget indexer when CheckCanRead(bracket, indexer.Property, indexer.Receiver, context):
                 ReportUsageNotices(indexer.Property, bracket, isRead: true, isAssigned: false);
                 return ReadIndexer(syntax, indexer);
             default:
@@ -69,13 +69,25 @@ internal sealed partial class Binder
                 : null;
         }
 
-        var type = NamedTypeOf(receiver.Type);
-        var candidates = SplitCandidates(type.FindMembers(static declaring => declaring.Indexers).Select(static level => level.AsEnumerable()));
+        // A subscript of the program may be meant, and has been reported.
+        if (receiver.Type is DeclaredTypeSymbol declared && (declared.HasUnknownSupertypes || HierarchyOf(NamedTypeOf(declared)).Any(DeclaresSubscript)))
+            return null;
+
+        // A class of the program has the indexers of the .NET class that it extends.
+        var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
+        var candidates = SplitCandidates(type
+            .FindMembers(declaring => declaring.Indexers.Concat(
+                IsInSubclass(declaring, NamedTypeOf(receiver.Type), isStatic: false, context.Scope) ? declaring.ProtectedIndexers : []))
+            .Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
-            return BindArguments(list, candidates, context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
-                ? new IndexerTarget(indexer, receiver, [.. arguments])
-                : null;
+            if (BindArguments(list, candidates, context) is not { Function: MetadataIndexer indexer, Arguments: var arguments })
+                return null;
+            if (!indexer.IsProtected)
+                return new IndexerTarget(indexer, receiver, [.. arguments]);
+
+            ReportUnsupported(list.Name, ProtectedMemberOfBaseClass);
+            return null;
         }
 
         // The indexer may be one of a base type that the references do not have.
@@ -83,7 +95,7 @@ internal sealed partial class Binder
             ReportUnusableCandidates(list, candidates.Unusable);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else if (receiver.Type is not DeclaredTypeSymbol declared || !(DeclaresSubscript(declared) || ListsTypes(declared)))
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }

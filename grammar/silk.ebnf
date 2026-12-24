@@ -326,16 +326,19 @@ block
     ;
 
 (* Statements within a block, members of a type and top-level declarations are
-   separated by an explicit ';' OR by a NEWLINE. Swift-style asymmetric
-   continuation: an expression continues onto the next line if the previous line
-   ended with a token that demands a right-hand side (binary infix operator, '.',
-   etc.). Some lines continue the one before them, since no statement starts with
-   these tokens: a line starting with '.', '?.' or '??' continues the expression, a
-   lone '?' continues it as a ternary, ':' continues an open ternary, and 'else',
-   'catch' and 'finally' continue the 'if' or 'try' before them. A line starting with
-   '...', '..<' or an assignment operator continues nothing. An 'else' followed by '->'
-   starts a when entry instead. NEWLINEs inside '(' or '[' are suppressed so multi-line
-   argument lists / array literals work.
+   separated by an explicit ';' OR by a NEWLINE, and a ';' needs a statement,
+   member or declaration before it. Swift-style asymmetric continuation: an
+   expression continues onto the next line if the previous line ended with a token
+   that demands a right-hand side (binary infix operator, '.', etc.). Some lines
+   continue the one before them: a line starting with '.', '?.' or '??' continues
+   the expression, a lone '?' continues it as a ternary, ':' continues an open
+   ternary, and 'else', 'catch' and 'finally' continue the 'if' or 'try' before
+   them. A line starting with '...', '..<' or an assignment operator continues
+   nothing. Two lines start a when entry instead, after the body of the entry
+   before it: an 'else' followed by '->', and a '.' and a name whose line leads to
+   a '->' outside any brackets and type arguments, over a ',' at its end too (rule
+   5.10.4). NEWLINEs inside '(' or '[' are suppressed so multi-line argument lists
+   / array literals work.
    The header of a declaration continues over NEWLINEs until its body opens or the
    declaration is complete: ':', ',', 'where', 'by', '=' and the '{' of the body may each
    start a line or end one (rule 4.3.7).
@@ -775,7 +778,15 @@ primaryExpression
     | objectLiteral
     | keyPathExpression
     | stackallocExpression
+    | implicitMember
     | simpleIdentifier
+    ;
+
+(* A static member of the expected type, whose name is left out: .Monday, or
+   .Parse("1.2") with a callSuffix. Any other suffix leaves it without an expected
+   type, which is a semantic error (rule 5.5.13). *)
+implicitMember
+    = "." memberName [ typeArguments ]
     ;
 
 parenthesizedExpression
@@ -1106,7 +1117,7 @@ A statement can start with a name, so there the parser looks at what follows:
    | 11         | + -                                | Left          |
    | 10         | ... ..<                            | Left          |
    | 9          | ??                                 | Right         |
-   | 8          | in !in                             | Left          |
+   | 8          | in !in, infix function names       | Left          |
    | 7          | is !is                             | Left          |
    | 6          | < > <= >=                          | Left          |
    | 5          | == != === !==                      | Left          |

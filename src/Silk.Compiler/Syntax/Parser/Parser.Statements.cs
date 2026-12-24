@@ -133,8 +133,8 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token starts a declaration that has modifiers but no keyword, as in
-    /// <c>public Int Count = 5</c> or <c>static public Int Count = 5</c>, at the start of a line or after a
-    /// <c>;</c> or <c>}</c>. It is an error, but one of its own.
+    /// <c>public Count: Int = 5</c>, <c>public Int Count = 5</c> or <c>static public Int Count = 5</c>, at the
+    /// start of a line or after a <c>;</c> or <c>}</c>. It is an error, but one of its own.
     /// </summary>
     private bool IsAtDeclarationWithoutKeyword()
         => (IsModifier(Current.Kind) || IsIdentifier(Current.Kind))

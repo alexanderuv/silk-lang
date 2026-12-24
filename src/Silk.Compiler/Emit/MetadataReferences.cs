@@ -49,9 +49,9 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         => new(GetMethodReference(_core.Object.GetRequiredMethod(MetadataMethod.ConstructorName, isStatic: false)).Method, ParameterCount: 1, ReturnsValue: false);
 
     /// <summary>
-    /// <c>System.ValueType</c>.
+    /// <c>System.ValueType</c>, the base class of every struct.
     /// </summary>
-    public TypeReferenceHandle GetValueType() => GetTypeReference(_core.ValueType);
+    public TypeSymbol ValueType => _core.ValueType;
 
     /// <summary>
     /// <c>System.String</c>.

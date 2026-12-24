@@ -27,5 +27,5 @@ let safeCast = x as? Int
 let inCheck = x in collection
 let notInCheck = x !in items
 
-// Elvis operator
-let elvis = nullable ?: defaultValue
+// Null coalescing
+let coalescing = nullable ?? defaultValue

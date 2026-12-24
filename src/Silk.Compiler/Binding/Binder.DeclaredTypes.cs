@@ -276,17 +276,9 @@ internal sealed partial class Binder
         }
 
         (type as StructSymbol)?.DefineCopy();
-        foreach (var baseType in declaration.DelegationSpecifiers)
+        // Those of a class have been bound already (see BindBaseTypes).
+        foreach (var baseType in type is StructSymbol ? declaration.DelegationSpecifiers : [])
         {
-            if (type is ClassSymbol)
-            {
-                if (baseType is InterfaceDelegation { ByKeyword: { } by })
-                    ReportUnsupported(by.Span, "Delegation with 'by'");
-                else
-                    ReportUnsupported(baseType.Span, "A base type of a class");
-                continue;
-            }
-
             Token? noInterface = baseType switch
             {
                 ConstructorDelegation constructor => constructor.OpenParen,
@@ -493,7 +485,7 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return hasValidModifiers;
         }
-        else if (ListsTypes(type))
+        else if (type.HasUnknownSupertypes)
         {
             // It may implement a member of an interface (rule 4.9), and the interface has been reported.
             return true;
@@ -576,7 +568,7 @@ internal sealed partial class Binder
             return null;
         if (function.Name[0] == 'g')
             return function.Parameters.Count == 0 ? property : null;
-        if (!property.HasSetter)
+        if (!property.HasSetter || property.IsSetterUnknown)
             return null;
         if (property.IsTypeKnown)
             return property.Setter is { } setter && HaveSameSignature(setter, function) ? property : null;
@@ -632,6 +624,7 @@ internal sealed partial class Binder
             ImmutableArray<DiagnosticNote> notes = usedByName switch
             {
                 PropertySymbol property => [new DiagnosticNote(property.DeclaredAt, $"'{property.Name}' is a property, so using it by its name alone uses 'self'")],
+                MetadataValueMember member => [new DiagnosticNote(syntax.Span, $"'{member.Name}' is a {member.KindName}, so using it by its name alone uses 'self'")],
                 FunctionSymbol method =>
                 [
                     new DiagnosticNote(method.DeclaredAt ?? syntax.Span, $"'{method.DisplayName}' is a method, so calling it by its name alone uses 'self'"),
@@ -643,6 +636,10 @@ internal sealed partial class Binder
         else if (context.IsInDelegation)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInDelegation, syntax.Span, usedByName?.Name ?? "self");
+        }
+        else if (context.IsInBaseCall)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInBaseArguments, syntax.Span, usedByName?.Name ?? "self");
         }
         else if (context.EnclosingType is not { } type)
         {
@@ -666,11 +663,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
     /// its backing field in the body of the struct that declares it, on any value of the struct, if
-    /// it has no custom accessor, and otherwise the property itself, whose accessors are called
-    /// (rule 4.4.2.2).
+    /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
+    /// accessors are called (rule 4.4.2.2).
     /// </summary>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BindingContext context)
-        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false } && context.EnclosingType == type ? property.BackingField : property;
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false } && context.EnclosingType == type ? property.BackingField : property;
 
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is
@@ -691,13 +688,26 @@ internal sealed partial class Binder
         }
 
         // A name that a type may inherit does not mean a member of a class further out.
-        for (var inner = type; inner.DeclaringType is { } outer && !MayInheritMembers(inner, isStatic: false); inner = outer)
+        for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
         {
-            if (HasFailedMember(outer, name))
+            DeclaredTypeSymbol[] declaring = [.. HierarchyOf(NamedTypeOf(outer)).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>()];
+            if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
 
-            if (outer.FindProperty(name) is null && !outer.Methods.Any(method => method.Name == name))
+            if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
+            {
+                if (outer is ClassSymbol { DotNetBaseClass: { } dotNet } && ReportNameOfDotNetMember(outer, dotNet, name, span, context))
+                    return true;
                 continue;
+            }
+
+            // An object of the class would not help with a private member of a base class.
+            if (declaring.All(declared => FindHiddenVisibility(NamedTypeOf(declared), name, context.Scope) != Visibility.Protected.Keyword
+                    && !DeclaresMember(NamedTypeOf(declared), name, context.Scope))
+                && ReportHiddenMember(outer, name, span, isStatic: false, context.Scope))
+            {
+                return true;
+            }
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
             return true;
@@ -707,62 +717,52 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> lists types after a <c>:</c>. They have been reported and
-    /// are not bound, so what the type converts to and inherits is not known.
+    /// Reports that <paramref name="name"/> alone, in a type nested in <paramref name="outer"/>, does not mean the
+    /// member that <paramref name="outer"/> inherits from <paramref name="dotNet"/>: an instance member needs an
+    /// object, and a static one is used through the class.
     /// </summary>
-    private static bool ListsTypes(DeclaredTypeSymbol type) => type.Declaration.DelegationSpecifiers.Count > 0;
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> may inherit members that are not known: a value from any
-    /// type that is listed (rule 4.10.3), and a class also static ones from its base class.
-    /// </summary>
-    private static bool MayInheritMembers(DeclaredTypeSymbol type, bool isStatic)
-        => ListsTypes(type) && (!isStatic || type is ClassSymbol);
-
-    /// <summary>
-    /// Gets whether a simple name at <paramref name="context"/> may mean a member that the type
-    /// around it inherits and that is not known, or a type (see <see cref="MayInheritNestedTypes"/>).
-    /// Where there is no <c>self</c> yet, the name can mean only a static one.
-    /// </summary>
-    private static bool MayInheritMembers(BindingContext context)
-        => context.EnclosingType is { } type && MayInheritMembers(type, isStatic: context.RunsBeforeObject)
-            || MayInheritNestedTypes(context.Scope);
-
-    /// <summary>
-    /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class around it
-    /// inherits and that is not known, because the class lists its base class, which has been reported.
-    /// </summary>
-    private static bool MayInheritNestedTypes(Scope scope)
+    /// <returns>Whether there is such a member, a method or a value; otherwise nothing is reported.</returns>
+    private bool ReportNameOfDotNetMember(DeclaredTypeSymbol outer, MetadataTypeSymbol dotNet, string name, TextSpan span, BindingContext context)
     {
-        for (var current = scope; current is not null; current = current.Parent)
+        if (FindMember(NamedTypeOf(dotNet), name) is not (var declaring, null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField }) found)
+            return false;
+
+        if (found.Member is { IsPublic: false } hidden && hidden.Visibility != Visibility.Protected.Keyword)
         {
-            if (current is TypeBodyScope { Type: ClassSymbol type } && ListsTypes(type))
-                return true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, hidden.Visibility);
+            return true;
         }
 
-        return false;
+        var isStatic = found.Member is { Kind: MetadataMemberKind.PropertyOrField }
+            ? declaring.FindValueMember(name) is { IsStatic: true }
+            : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => IsNamed(method, name)).All(static method => method.IsStatic);
+        ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: !isStatic, context);
+        return true;
     }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a subscript, or may declare one that the parser
     /// abandoned. It has been reported.
     /// </summary>
-    private static bool DeclaresSubscript(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
+    private static bool DeclaresSubscript(NamedType type)
+        => type.Type is DeclaredTypeSymbol declared && declared.Declaration.Members.Any(static member => member is SubscriptDeclaration || member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.SubscriptKeyword));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is a class or struct of the program that declares an
-    /// <c>operator</c> method, or a class that may inherit one. The method, or the type that is
-    /// listed, has been reported.
+    /// Gets whether <paramref name="type"/> is a class or struct of the program that declares or inherits an
+    /// <c>operator</c> method, or a class that may inherit one that is not known. The method, or the type that it
+    /// would come from, has been reported.
     /// </summary>
-    private static bool MayHaveOperators(TypeSymbol type)
+    private bool MayHaveOperators(TypeSymbol type)
         => type is DeclaredTypeSymbol declared
-            && (type is ClassSymbol && ListsTypes(declared) || declared.Declaration.Members.Any(static member => member switch
-            {
-                FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
-                ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
-                _ => false,
-            }));
+            && (type is ClassSymbol && declared.HasUnknownSupertypes
+                || HierarchyOf(NamedTypeOf(declared))
+                    .SelectMany(static declaring => (declaring.Type as DeclaredTypeSymbol)?.Declaration.Members ?? [])
+                    .Any(static member => member switch
+                    {
+                        FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
+                        ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
+                        _ => false,
+                    }));
 
     /// <summary>
     /// Describes a member in the body of <paramref name="type"/> that is not supported yet, what its
@@ -809,7 +809,10 @@ internal sealed partial class Binder
         var isInClass = type is ClassSymbol;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
         var isInheritable = target is ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript;
-        foreach (var modifier in BindModifiers(modifiers))
+        var distinct = BindModifiers(modifiers);
+        if (isInClass && target == ModifierTarget.Type)
+            CheckExtensibility(distinct);
+        foreach (var modifier in distinct)
         {
             var text = _source.GetText(modifier.Span);
             switch (modifier.Kind, target)
@@ -823,7 +826,7 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating or ModifierKind.Override, ModifierTarget.Method) when !isInClass:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
                 // It may implement a member of an interface (rule 4.9), and the interface has been reported.
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol && ListsTypes(type):
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is StructSymbol { HasUnknownSupertypes: true }:
                 // It is the default (rules 4.7 and 4.8).
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
@@ -831,7 +834,9 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating, ModifierTarget.Type):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
-                case (ModifierKind.Open or ModifierKind.Abstract or ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
+                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type) when isInClass:
+                    break;
+                case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass:
                 case (ModifierKind.Const, ModifierTarget.Property):
                 case (ModifierKind.Open or ModifierKind.Override, _) when isInClass && isInheritable:
                 case (ModifierKind.Abstract, not ModifierTarget.PropertyParameter) when isInClass && isInheritable:
@@ -862,6 +867,22 @@ internal sealed partial class Binder
                     });
                     break;
             }
+        }
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="modifiers"/>, those of a class, have at most one of <c>open</c>,
+    /// <c>final</c> and <c>abstract</c>, or reports the others (rule 4.8.1).
+    /// </summary>
+    private void CheckExtensibility(IEnumerable<Modifier> modifiers)
+    {
+        Modifier? first = null;
+        foreach (var modifier in modifiers.Where(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract))
+        {
+            if (first is null)
+                first = modifier;
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.ModifiersCannotBeCombined, modifier.Span, _source.GetText(first.Span), _source.GetText(modifier.Span));
         }
     }
 
@@ -902,20 +923,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the property of <paramref name="type"/> that is named <paramref name="name"/> at
-    /// <paramref name="span"/>, or reports that there is none that the code in <paramref name="scope"/>
-    /// can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
+    /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
+    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, string name, TextSpan span, bool isStatic, Scope scope)
+    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope)
     {
-        if (type.FindProperty(name) is { } property && IsVisible(property.Visibility, type, scope))
+        if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
             _ = TypeOf(property, span);
             return property;
         }
 
-        // The types that are listed have been reported.
-        if (!MayInheritMembers(type, isStatic) && !ReportHiddenMember(type, name, span, scope) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(type, name, isStatic) && !ReportHiddenMember(type, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }

@@ -166,7 +166,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             // Same precedence: check associativity
             else if (childPrecedence == parentPrecedence)
             {
-                // Right-associative operators (e.g. elvis) don't need parens on right
+                // Right-associative operators (e.g. ??) don't need parens on right
                 var isRightAssociative = BinaryOperatorTable.ByKind[parentOp].Associativity == Associativity.Right;
                 if (!isLeftChild && !isRightAssociative)
                 {
@@ -264,6 +264,15 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     {
         node.Target.Accept(this);
         Append(node.IsSafeNavigation ? "?." : ".");
+        Append(node.Name);
+        node.TypeArguments?.Accept(this);
+
+        return null;
+    }
+
+    public override object? VisitImplicitMemberExpression(ImplicitMemberExpression node)
+    {
+        Append(".");
         Append(node.Name);
         node.TypeArguments?.Accept(this);
 

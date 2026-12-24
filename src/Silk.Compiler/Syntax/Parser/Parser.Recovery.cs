@@ -44,12 +44,18 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The start of the last error the parser reported, or left to the lexer's own error
-    /// there (<see cref="ExpectCloseBrace"/>), so that a construct abandoned
+    /// (<see cref="_lexerErrorStarts"/>, <see cref="ExpectCloseBrace"/>), so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
     /// inside another) reports nothing more there. The recovery points also read it, to keep the
     /// token an error was reported at in the construct that failed.
     /// </summary>
     private int _lastErrorStart = -1;
+
+    /// <summary>
+    /// Where the errors of the lexer start. The parser recovers from its own errors there as from any other,
+    /// but does not report them.
+    /// </summary>
+    private readonly HashSet<int> _lexerErrorStarts = [];
 
     /// <summary>
     /// The position of the last keyword, or modifier before one, that an error was reported at where it does
@@ -76,6 +82,17 @@ internal sealed partial class Parser
     private int _missingOpenBrace = -1;
 
     /// <summary>
+    /// The name of the class or struct whose members are being parsed, or <see langword="null"/> in any other
+    /// body. Only an error that abandons the whole top-level declaration leaves it set.
+    /// </summary>
+    private string? _constructedTypeName;
+
+    /// <summary>
+    /// The start of the member that <see cref="IsMeantAsConstructor"/> last looked at, and its answer.
+    /// </summary>
+    private (int Start, bool IsMeant) _meantAsConstructor = (-1, false);
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -99,15 +116,16 @@ internal sealed partial class Parser
         => new(Report(descriptor, Current.Span, args));
 
     /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/>, unless one was already reported
-    /// at its start, and returns its formatted message.
+    /// Reports a parser diagnostic at <paramref name="span"/>, unless the parser or the lexer already
+    /// reported one at its start, and returns its formatted message.
     /// </summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
-        if (span.Start == _lastErrorStart)
+        var isReported = span.Start == _lastErrorStart || _lexerErrorStarts.Contains(span.Start);
+        _lastErrorStart = span.Start;
+        if (isReported)
             return new Diagnostic(descriptor, span, [], args).Message;
 
-        _lastErrorStart = span.Start;
         return _diagnostics.Report(descriptor, span, args).Message;
     }
 
@@ -125,7 +143,7 @@ internal sealed partial class Parser
                 return statement;
 
             _nesting = nesting;
-            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
             return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
@@ -144,7 +162,7 @@ internal sealed partial class Parser
     /// declares its name. So does one after the header of a type, on its line, which abandons the type
     /// (<see cref="IsAtDeclarationAfterHeader"/>).
     /// </summary>
-    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
+    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope, TokenKind? owner = null)
     {
         var (start, nesting) = (_position, _nesting);
         string message;
@@ -168,9 +186,9 @@ internal sealed partial class Parser
             if (!IsAtDeclarationAfterHeader(declaration))
                 return declaration;
 
-            message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            message = ReportDeclarationAfterHeader(scope, owner);
             var keyword = OffsetPastModifiers();
-            isDeclarationNext = !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
+            isDeclarationNext = IsOnLineUpTo(keyword)
                 && (IsKeywordAsDeclaredName(keyword + 1)
                     || AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position));
         }
@@ -197,6 +215,20 @@ internal sealed partial class Parser
         => IsTypeWithoutBody(declaration)
             && !IsAtStartOfLine()
             && (IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind));
+
+    /// <summary>
+    /// Reports the current token, which abandons the type before it (<see cref="IsAtDeclarationAfterHeader"/>):
+    /// the separator is missing when a declaration that may be there has its keyword on that line
+    /// (<see cref="IsKeywordIn"/>), and the token is unexpected otherwise, as in <c>class A private Int X</c>.
+    /// </summary>
+    /// <returns>The formatted message.</returns>
+    private string ReportDeclarationAfterHeader(RecoveryScope scope, TokenKind? owner = null)
+    {
+        var keyword = OffsetPastModifiers();
+        return IsKeywordIn(scope, Peek(keyword).Kind, owner) && IsOnLineUpTo(keyword)
+            ? Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope))
+            : Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+    }
 
     /// <summary>
     /// Whether the recovery point of a construct in <paramref name="scope"/> takes
@@ -494,7 +526,8 @@ internal sealed partial class Parser
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, is a
     /// keyword of a statement or an expression that has braces after it, and not a keyword used as a name. It is
     /// a name when it is written against a <c>.</c>, where a declaration's name is due (<see cref="IsNameInHeader"/>),
-    /// and before a token that cannot follow the keyword, as in <c>Foo&lt;if></c>. An <c>object</c> counts only
+    /// and before a token that cannot follow the keyword, as in <c>Foo&lt;if></c>, or a <c>.</c> written against
+    /// it, as in <c>if.Foo</c>. An <c>object</c> counts only
     /// as a value, because it can be a parameter's name too.
     /// </summary>
     private bool HasBracesAfter(int offset)
@@ -507,6 +540,7 @@ internal sealed partial class Parser
                 or TokenKind.CatchKeyword or TokenKind.FinallyKeyword || IsLoopKeyword(kind))
             && (IsIdentifier(next) || IsExpressionStart(next) || next is TokenKind.LetKeyword or TokenKind.VarKeyword)
             && !(previous is (TokenKind.Dot or TokenKind.QuestionDot) && IsAttachedToPrevious(offset))
+            && !(next == TokenKind.Dot && IsAttachedToPrevious(offset + 1))
             && !(IsDeclarationKeyword(previous) && !IsAtStartOfLine(offset) && IsNameInHeader(previous, offset));
     }
 
@@ -514,7 +548,7 @@ internal sealed partial class Parser
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
     /// line that is more likely a statement than more of the header: it starts an expression, after a token
     /// that a header can end with, or after a <c>.</c>, if it is no name (rule 5.5.8). These continue the
-    /// header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
+    /// header: a <c>(</c>, a <c>.</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
     /// <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a type, and a parameter, which is a name
     /// with a <c>:</c> after it or, <paramref name="inBrackets"/>, with another name.
     /// </summary>
@@ -528,7 +562,7 @@ internal sealed partial class Parser
                     && next is not (TokenKind.Colon or TokenKind.OpenBrace or TokenKind.Question or TokenKind.Comma or TokenKind.GreaterThan)
                     && !(inBrackets && IsIdentifier(next))
                 : IsExpressionStart(kind)
-                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus));
+                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus or TokenKind.Dot));
     }
 
     /// <summary>
@@ -539,6 +573,7 @@ internal sealed partial class Parser
     {
         TokenKind.ByKeyword or TokenKind.ExtensionKeyword => false,
         TokenKind.GreaterThan => Peek(offset - 1).Kind != TokenKind.Minus, // Not the '->' of a function type.
+        TokenKind.QuestionQuestion => IsAttachedToPrevious(offset), // Meant as part of a type, as in 'Int??'.
         TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.Question
             or TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
             or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or TokenKind.SelfKeyword
@@ -574,13 +609,20 @@ internal sealed partial class Parser
     /// Whether the lines show that the <c>}</c> at the current token closes the type indented by
     /// <paramref name="typeIndentation"/> (<see cref="IndentationOfType"/>) and not the broken member before
     /// it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
-    /// that is indented no deeper than the type, or when the next token starts one. A <c>}</c> there must be
-    /// less deep than the type, because at the same depth it may be the one that closes the type.
+    /// that is indented no deeper than the type, or when the next token, after the type's <c>;</c> if there is
+    /// one, starts one. A <c>}</c> there must be less deep than the type, because at the same depth it may be the
+    /// one that closes the type.
     /// </summary>
     private bool IsLinedUpWithType(int? typeIndentation)
-        => (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
-            || (IsAtStartOfLine(1) && IndentationOf(Peek(1)) is var next
-                && (Peek(1).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation));
+    {
+        if (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
+            return true;
+
+        var offset = Peek(1).Kind == TokenKind.Semicolon && !IsAtStartOfLine(1) ? 2 : 1;
+        return IsAtStartOfLine(offset)
+            && IndentationOf(Peek(offset)) is var next
+            && (Peek(offset).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation);
+    }
 
     /// <summary>
     /// The indentation of the type that has <paramref name="keyword"/> and whose first member is at the
@@ -604,24 +646,93 @@ internal sealed partial class Parser
     /// <summary>
     /// Adds <paramref name="node"/>, which was just parsed, to the declarations or members before it.
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
-    /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>).
+    /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>). Any other one after
+    /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
+    /// The rest of a function or property after its <c>;</c>, as in <c>func F(); { }</c>, abandons it too
+    /// (<see cref="IsRestAfterSemicolon"/>), with that <c>;</c>, the last of <paramref name="semicolons"/>.
     /// </summary>
-    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node, RecoveryScope scope)
+    private void AddDeclaration(
+        ImmutableArray<SyntaxNode>.Builder declarations, ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope)
     {
-        if (node is ErrorNode { SkippedTokens: [var first, ..] skipped } error
-            && StartsNoDeclaration(skipped, scope)
+        if (node is ErrorNode { SkippedTokens: [_, ..] skipped } error
             && declarations is [.., var previous]
-            && MayContinue(previous, first.Kind)
-            && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
-            && !IsAtStartOfLine(-skipped.Length))
+            && IsRestOf(previous, skipped, scope))
         {
             var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == previous.Span.Start);
             declarations.RemoveAt(declarations.Count - 1);
+            if (Peek(-skipped.Length - 1).Kind == TokenKind.Semicolon)
+                semicolons.RemoveAt(semicolons.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
+        }
+        else if (node is ErrorNode { SkippedTokens: [var start, ..] } broken && MayBeAccessor(broken, scope))
+        {
+            // Text on its line before it, or annotations above it, may be an error node of its own.
+            var last = declarations.Count - 1;
+            while (last >= 0
+                && declarations[last] is ErrorNode { SkippedTokens: [.., var end] text }
+                && (!end.IsLastOnLineBefore(start) || AbandonedDeclaration.AreAnnotations(text))
+                && !AbandonedDeclaration.DeclaresName(text, scope == RecoveryScope.TypeMember))
+            {
+                start = text[0];
+                last--;
+            }
+
+            if (last >= 0 && declarations[last] is PropertyDeclaration { HasUnknownAccessors: false } property)
+                declarations[last] = property.WithUnknownAccessors();
         }
 
         declarations.Add(node);
     }
+
+    /// <summary>
+    /// Whether <paramref name="skipped"/>, the tokens of an error that ends before the current token, may be the
+    /// rest of <paramref name="previous"/>, the declaration before it: text on the line that it ends on, or
+    /// after its <c>;</c> (<see cref="IsRestAfterSemicolon"/>).
+    /// </summary>
+    private bool IsRestOf(SyntaxNode previous, ImmutableArray<Token> skipped, RecoveryScope scope)
+    {
+        var last = Peek(-skipped.Length - 1);
+        if (last.Kind == TokenKind.Semicolon)
+            return Peek(-skipped.Length - 2).Span.End == previous.Span.End && IsRestAfterSemicolon(previous, skipped);
+
+        return StartsNoDeclaration(skipped, scope)
+            && MayContinue(previous, skipped[0].Kind)
+            && last.Span.End == previous.Span.End
+            && !IsAtStartOfLine(-skipped.Length);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="skipped"/>, unexpected text after the <c>;</c> of <paramref name="declaration"/>, can
+    /// only be the rest of it, also after more <c>;</c>: a return type, constraints or the body of a function that
+    /// has no body, or the type or initializer of a property that has neither.
+    /// </summary>
+    private static bool IsRestAfterSemicolon(SyntaxNode declaration, ImmutableArray<Token> skipped)
+    {
+        var text = skipped.AsSpan();
+        while (text is [{ Kind: TokenKind.Semicolon }, ..])
+            text = text[1..];
+
+        return declaration switch
+        {
+            FunctionDeclaration { Body: null } => text is [{ Kind: TokenKind.OpenBrace or TokenKind.Equals or TokenKind.Colon or TokenKind.WhereKeyword }, ..]
+                or [{ Kind: TokenKind.Minus }, { Kind: TokenKind.GreaterThan }, ..],
+            PropertyDeclaration { Type: null, Initializer: null } => text is [{ Kind: TokenKind.Colon or TokenKind.Equals }, ..],
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Whether <paramref name="broken"/>, which ends before the current token, may be an accessor of the property
+    /// before it: it has a <c>get</c> or <c>set</c> where a name is due, or declares no name. Text without
+    /// either belongs to the declaration after it on its line, if there is one and no <c>;</c> before it, as in
+    /// <c>[A] let X: Int</c>, and annotations also to one on a later line. A <c>;</c> alone is no accessor.
+    /// </summary>
+    private bool MayBeAccessor(ErrorNode broken, RecoveryScope scope)
+        => AbandonedDeclaration.StartsAccessor(broken.SkippedTokens)
+            || ((IsAtEnd || Check(TokenKind.CloseBrace) || broken.SkippedTokens[^1].Kind == TokenKind.Semicolon
+                    || (IsAtStartOfLine() && !AbandonedDeclaration.AreAnnotations(broken.SkippedTokens)))
+                && broken.SkippedTokens.Any(static token => token.Kind != TokenKind.Semicolon)
+                && !AbandonedDeclaration.DeclaresName(broken.SkippedTokens, scope == RecoveryScope.TypeMember));
 
     /// <summary>
     /// Whether <paramref name="skipped"/>, the tokens of an error in <paramref name="scope"/>, start no
@@ -637,14 +748,14 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of
     /// <paramref name="declaration"/>, which it follows on its line. It may not after the <c>}</c> of
-    /// the declaration's body, and a <c>;</c> or <c>}</c> ends the header of a type. After a property
-    /// or a function, those may still have an accessor or the body after them.
+    /// the declaration's body, and a <c>}</c> ends the header of a type. After a property
+    /// or a function, it may still have an accessor or the body after it.
     /// </summary>
     private static bool MayContinue(SyntaxNode declaration, TokenKind text) => declaration switch
     {
         PropertyDeclaration or LocalDeclarationStatement or FunctionDeclaration { Body: not BlockFunctionBody } => true,
         DeclarationStatement statement => MayContinue(statement.Declaration, text),
-        _ => IsTypeWithoutBody(declaration) && text is not (TokenKind.Semicolon or TokenKind.CloseBrace),
+        _ => IsTypeWithoutBody(declaration) && text != TokenKind.CloseBrace,
     };
 
     private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is ClassOrStructDeclaration { OpenBrace: null }
@@ -662,7 +773,7 @@ internal sealed partial class Parser
     {
         var textStart = _position;
         SkipAbandoned(textStart, RecoveryScope.Statement);
-        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), "statements");
+        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
         if (textStart == _bareReturnEnd
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind)))
@@ -734,6 +845,9 @@ internal sealed partial class Parser
                 }
             }
 
+            if (awaited.Count == 0 && _position > start && SkipInitOfBrokenConstructor(start, scope))
+                continue;
+
             var kind = Current.Kind;
             if ((inConstructor || awaited.Count == 0) && _position > start && IsAtRecoveryPoint(start, scope)
                 && (!inConstructor || IsConstructorUnclosed(awaited)))
@@ -775,7 +889,7 @@ internal sealed partial class Parser
     /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
     /// declaration starts, outside any braces and strings opened since. One without a keyword, as in
-    /// <c>private Int x</c>, may be a parameter.
+    /// <c>private x: Int</c>, may be a parameter.
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
@@ -791,6 +905,8 @@ internal sealed partial class Parser
             var kind = Current.Kind;
             var inBraces = awaited.Contains(TokenKind.CloseBrace);
             var isOutside = !inBraces && !awaited.Contains(TokenKind.StringEnd);
+            if (isOutside && SkipInitOfBrokenConstructor(start, scope))
+                continue;
             awaited.Track(kind);
 
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
@@ -850,7 +966,7 @@ internal sealed partial class Parser
     /// Whether the declaration that the current token starts shows that the <c>)</c> of the primary
     /// constructor before it is missing. It does when it has a name, starts a line and is in no
     /// braces or string opened in the constructor. A <c>let</c> or <c>var</c> does not, because it
-    /// may be a parameter, and neither does one without a keyword, as in <c>private Int x</c>. A keyword with
+    /// may be a parameter, and neither does one without a keyword, as in <c>private x: Int</c>. A keyword with
     /// no name after it stands where a parameter's name is due, or starts an <c>object</c> expression.
     /// </summary>
     private bool IsConstructorUnclosed(AwaitedClosers awaited)
@@ -914,18 +1030,20 @@ internal sealed partial class Parser
     /// the current token. A statement ends at a <c>;</c>, which its
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
-    /// statement, so the next statement does not fail at it again with no diagnostic of its
-    /// own; a <c>;</c> is never kept. A type keeps its body (<see cref="IsAtBodyOfType"/>). A declaration or
-    /// member ends where the next one starts, which is not at a keyword used as a name
-    /// (<see cref="IsAtKeywordAsName"/>), at an <c>object</c> expression (<see cref="IsAtObjectExpression"/>) or
-    /// at an <c>init</c> that belongs to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
+    /// statement and no declaration, not even one without its keyword, so the next statement does
+    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A type keeps its
+    /// body (<see cref="IsAtBodyOfType"/>). A declaration or member ends where the next one starts, which
+    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>object</c>
+    /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
+    /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBodyOfType(start)
-                && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtInitOfBrokenConstructor(start),
+                && (Current.Span.Start != _lastErrorStart || CanStartExpression()
+                    || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
+        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName() && !IsAtObjectExpression()) || IsAtDirectiveStart(start),
     };
 
@@ -1004,24 +1122,64 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
+    /// Skips the <c>init</c> that the current token starts, with any modifiers before it, when it belongs to the
     /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
-    /// It does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
-    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
+    /// It is skipped in one step, so that the time stays linear in the modifiers. It belongs to the member in two
+    /// cases:
+    /// <list type="bullet">
+    /// <item>It follows the <c>:</c> after the parameters of any member, on its line, where only a type can be.</item>
+    /// <item>The member is a constructor, or was meant as one (<see cref="IsMeantAsConstructor"/>), and the
+    /// <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.</item>
+    /// </list>
     /// </summary>
-    private bool IsAtInitOfBrokenConstructor(int start)
+    /// <returns>Whether it skipped anything.</returns>
+    private bool SkipInitOfBrokenConstructor(int start, RecoveryScope scope)
     {
-        var init = OffsetPastModifiers();
-        if (Peek(init).Kind != TokenKind.InitKeyword
-            || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || IsAtStartOfLine()
-            || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
+        if (scope != RecoveryScope.TypeMember || IsAtStartOfLine() || !(Check(TokenKind.InitKeyword) || IsModifier(Current.Kind)))
             return false;
 
-        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
-            == TokenKind.InitKeyword;
+        var init = OffsetPastModifiers();
+        if (Peek(init).Kind != TokenKind.InitKeyword)
+            return false;
+
+        var belongsToMember = Peek(-1).Kind == TokenKind.Colon && Peek(-2).Kind == TokenKind.CloseParen
+            ? IsOnLineUpTo(init)
+            : Peek(-1).Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
+                && LineOf(Peek(init).Span.Start) == LineOf(_lastErrorStart)
+                && IsMeantAsConstructor(start);
+        if (belongsToMember)
+            _position += init + 1;
+        return belongsToMember;
 
         int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
+    }
+
+    /// <summary>
+    /// Whether the member started at token <paramref name="start"/> is a constructor or was meant as one: it is
+    /// an <c>init</c>, also after a <c>func</c>, or is written like a function with the name of its class or
+    /// struct, as in <c>public A(s: String)</c>. Unlike <see cref="ErrorNode.MayDeclareConstructorOf"/>, it
+    /// looks only past plain words before the name, and past no type with a <c>?</c> or type arguments.
+    /// Every <c>init</c> on the member's line asks this, so the answer is found only once
+    /// (<see cref="_meantAsConstructor"/>).
+    /// </summary>
+    private bool IsMeantAsConstructor(int start)
+    {
+        if (_meantAsConstructor.Start != start)
+            _meantAsConstructor = (start, IsMeant());
+        return _meantAsConstructor.IsMeant;
+
+        bool IsMeant()
+        {
+            var first = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
+            if (_tokens[first].Kind == TokenKind.InitKeyword)
+                return true;
+
+            var end = _tokens.FindIndex(first, static token => !IsModifier(token.Kind) && !IsIdentifier(token.Kind));
+            return _tokens[end].Kind is TokenKind.OpenParen or TokenKind.LessThan
+                && end - 1 > start
+                && _constructedTypeName is { } name
+                && name.Equals(_tokens[end - 1].Value);
+        }
     }
 
     /// <summary>
@@ -1034,7 +1192,7 @@ internal sealed partial class Parser
     private bool IsInBrokenDeclaration()
     {
         var keyword = OffsetOfLastKeyword();
-        if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
+        if (IsIdentifier(Peek(keyword + 1).Kind) && IsOnLineUpTo(keyword))
             return false;
 
         for (var offset = 0; !IsAtStartOfLine(offset); offset--)
@@ -1181,7 +1339,7 @@ internal sealed partial class Parser
             => _lowest[position] < _open[topLevelStart] - memberCloseBraces;
     }
 
-    private static TokenKind? CloserOf(TokenKind kind) => kind switch
+    internal static TokenKind? CloserOf(TokenKind kind) => kind switch
     {
         TokenKind.OpenParen => TokenKind.CloseParen,
         TokenKind.OpenBracket or TokenKind.QuestionOpenBracket => TokenKind.CloseBracket,

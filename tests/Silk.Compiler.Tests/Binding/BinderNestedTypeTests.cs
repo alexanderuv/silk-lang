@@ -263,7 +263,7 @@ public sealed class BinderNestedTypeTests
     [InlineData("const class A", "SILK2109 2:1: 'const' does not apply to a class")]
     [InlineData("mutating struct A", "SILK2061 2:1: 'mutating' applies only to struct members")]
     [InlineData("class A<T>(let N: T)", "SILK2015 2:8: A generic class is not yet supported by the compiler")]
-    [InlineData("class A : B()", "SILK2015 2:11: A base type of a class is not yet supported by the compiler")]
+    [InlineData("class A : B()", "SILK2186 2:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses")]
     [InlineData("struct A { class D }", "SILK2110 2:18: A struct cannot contain the type 'D'; only classes can have nested types")]
     public void WhatIsWrongWithANestedType_IsReportedOnce_AndItsMembersAreBound(string type, string error)
         => AssertErrors(
@@ -290,8 +290,8 @@ public sealed class BinderNestedTypeTests
             func Help(text: String) { }
             func Main() { let n: D.Node = D.Node(); let m: Other.Inner.Node = n }
             """,
-            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
-            "SILK2015 6:29: A base type of a class is not yet supported by the compiler");
+            "SILK2186 2:11: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 6:29: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Fact]
     public void ErrorThatAnInheritedTypeMayExplain_IsNotReported()
@@ -308,14 +308,14 @@ public sealed class BinderNestedTypeTests
             func Help(text: String) { }
             func Main() { let n: Node = D.Node(); Node(1); Down(1) }
             """,
-            "SILK2015 5:26: A base type of a class is not yet supported by the compiler",
-            "SILK2015 7:15: A base type of a class is not yet supported by the compiler");
+            "SILK2186 5:26: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 7:15: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Fact]
     public void UnknownTypeInANamespace_IsReportedInAClassWithABaseClassToo()
         => AssertErrors(
             "class Base\nclass C : Base() { func F(s: System.Txt.StringBuilder) { } }\nfunc Main() { }",
-            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2186 2:11: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
             "SILK2014 2:30: The type 'System.Txt.StringBuilder' could not be found");
 
     [Fact]
@@ -326,8 +326,8 @@ public sealed class BinderNestedTypeTests
     public void TypeThatNoClassInherits_IsReported()
         => AssertErrors(
             "class Base\nclass C(n: Node) : Base()\nclass D { class E : Base()\nfunc F(n: Node) { Missing() } }\nfunc Main() { }",
-            "SILK2015 2:20: A base type of a class is not yet supported by the compiler",
-            "SILK2015 3:21: A base type of a class is not yet supported by the compiler",
+            "SILK2186 2:20: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 3:21: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses",
             "SILK2014 2:12: The type 'Node' could not be found",
             "SILK2014 4:11: The type 'Node' could not be found",
             "SILK2002 4:19: The function 'Missing' does not exist");
@@ -391,7 +391,7 @@ public sealed class BinderNestedTypeTests
         => AssertErrors(
             $"namespace N\nimport {name}\nclass D(let P: Int) : Base() {{\nlet Body: Int = 1\nfunc F() {{ }}\nclass Inner(let Q: Int) }}\nclass Base\nstruct S(let T: Int)\nfunc Main() {{ }}",
             $"SILK2080 {position}: Cannot import '{name}': it is a member of the type '{type}', and only types and namespaces can be imported",
-            "SILK2015 3:23: A base type of a class is not yet supported by the compiler");
+            "SILK2186 3:23: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Theory]
     [InlineData("N.D.P.Q", "2:14: Cannot import 'N.D.P.Q': 'N.D.P.Q' does not exist")]

@@ -80,7 +80,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A .NET value that is annotated as nullable can be ignored, and a property, field, indexer or array element of that kind assigned, but any other use is an error until V8. An array whose elements may be null is an `Array<String?>`, and an `Array<String>` converts to it only as an argument of a .NET member. Members without annotations are used as non-null.
   - `NInt` and `NUInt` are `System.IntPtr` and `System.UIntPtr`. They convert only through .NET's own members and have no operators but `==` and `!=` yet.
   - A type can be written with its full name, in annotations and expressions. `[Obsolete]` and `[Experimental]` types and members are reported where they are used.
-  - A line that starts with `.` or `?.` continues the expression before it, and `else ->` after an `if` starts a `when` entry.
+  - A line that starts with `.` or `?.` continues the expression before it. `else ->` after an `if`, and `.Name ->` after the body of an entry, start a `when` entry.
+  - Where the type is known, its name can be left out before a static member: `let d: DayOfWeek = .Monday`, `Plan(.Friday)`, `d == .Monday`, `let v: Version = .Parse("1.2")`, `when d { .Saturday, .Sunday -> 0; else -> 8 }`.
 - **V5 (structs)** is complete; its done-when program runs.
   - `struct Point(let X: Int, var Y: Int)` declares a type with a constructor and a property for each `let` or `var` parameter. It can be created, stored, passed and returned, and its properties read, before or after its declaration.
   - A constructor parameter can have a default, which sees the parameters before it but not `self`: `struct Box(let W: Int, let H: Int = W)`. .NET sees literal defaults as optional parameters, and a constructor without parameters when all have defaults. The constructor and the top-level functions of its name are overloads of each other.
@@ -105,10 +106,15 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - The name of a type in scope always means the type. No local, parameter or top-level property can have it, and a property that does is used through `self`: `self.DayOfWeek == DayOfWeek.Monday`.
   - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
-  - A class is a sealed .NET class with .NET properties. Constructor defaults that are literals are optional to C#.
-  - A modifier that does not apply is an error everywhere, on functions and locals too. Inheritance, interfaces, generic classes, operators, subscripts, and classes in functions are reported once as not yet supported.
+  - A class is a .NET class with .NET properties, and it is sealed unless it is `open` or `abstract`. Constructor defaults that are literals are optional to C#.
+  - A modifier that does not apply is an error everywhere, on functions and locals too. Interfaces, generic classes, operators, subscripts, and classes in functions are reported once as not yet supported.
+- **V7 (inheritance and interfaces)** is in progress.
+  - `class Dog(name: String) : Animal(name)` extends an `open` or `abstract` class, or a .NET class that is not sealed, and calls its constructor in the header. The object has the members of all its base classes and converts to each of them. Every other type is an error with the reason, and so is a class that extends itself.
+  - The arguments of the base constructor run first, then it runs, and then the initializers of the class, which can read inherited properties.
+  - A name in a class means a local, then a member of the class, then an inherited one, from the closest base class out, and then a top-level function or a built-in.
+  - `open`, `abstract` and `override` members, `super`, `protected` members of a base class, base classes of a class that has only `init(...)` constructors, and interfaces are reported once as not yet supported.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V7 (inheritance and interfaces). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** the rest of V7. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

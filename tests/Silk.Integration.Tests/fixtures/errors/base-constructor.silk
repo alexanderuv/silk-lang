@@ -1,0 +1,27 @@
+open class Base(let Size: Int, let Name: String = "base") {
+    func Value(): Int = 1
+}
+open class Hidden { private init(n: Int) { } }
+open class HasPrivate {
+    private init(n: Int) { }
+    init(text: String) { }
+}
+class WithoutCall : Base
+class WithoutCallInAClassWithParameters(n: Int) : Base
+class OnlyConstructors : Base { init(n: Int) { } }
+class CallsHidden : Hidden(1)
+class CallsPrivate : HasPrivate(1)
+class WrongType : Base("a")
+class NoArgument : Base()
+class UnknownName : Base(1, Nope: 2)
+class TooMany : Base(1, "a", 3)
+class NoOverload : Exception(1, 2, 3)
+class UsesSelf(let N: Int) : Base(self.N)
+class UsesSuper : Base(super.Size)
+class UsesOwn : Base(Own) { let Own: Int = 1 }
+class UsesOwnMethod : Base(Own()) { func Own(): Int = 1 }
+class UsesInherited : Base(Size)
+class UsesInheritedMethod : Base(Value())
+class Returns : Base(if true { return 1 } else { 2 })
+class Fine(n: Int) : Base(n, Name: "$n")
+func Main() { Fine(1) }

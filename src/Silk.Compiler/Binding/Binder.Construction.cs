@@ -13,7 +13,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The code that creates the objects of a class or struct (rules 4.6 to 4.6.4): its constructors, and
 /// the property initializers and initializer blocks that run in them. Flow analysis checks that it
-/// assigns every property before it uses the object.
+/// assigns every property before it uses the object. The call of the base constructor in the header of a
+/// class is in <c>Binder.Inheritance.cs</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -35,9 +36,9 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        // A 'self.init(...)' that is not the first statement is reported itself, and code that the parser
-        // abandoned may have been the call.
-        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsDelegation(node)))
+        // A 'self.init(...)' that is not the first statement or has no 'self' is reported itself, and code that
+        // the parser abandoned may have been the call.
+        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node)))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -53,6 +54,7 @@ internal sealed partial class Binder
     {
         BoundConstructor[] constructors = [.. type.Constructors.Select(BindConstructor)];
         ReportDelegationCycles(type, constructors);
+        var baseCall = type is ClassSymbol @class ? BindBaseConstructorCall(@class) : null;
         var initializers = BindInitializers(type);
 
         // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
@@ -67,7 +69,7 @@ internal sealed partial class Binder
                 && !(LookUpType(property.Name, _bodyScopes[type]) is not null && MayAssignInConstruction(type, property.Name, includesSelf: false))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
-        return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
+        return new BoundDeclaredType(type, constructors, baseCall, initializers, propertiesToAssign);
     }
 
     /// <summary>
@@ -109,7 +111,7 @@ internal sealed partial class Binder
             defaults,
             ConstantsOf(defaults),
             body,
-            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsDelegation));
+            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsMeantAsDelegation));
     }
 
     /// <summary>
@@ -127,6 +129,23 @@ internal sealed partial class Binder
     private static bool IsDelegation(SyntaxNode syntax)
         => syntax is CallExpression { Callee: MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } }
             && WithoutParentheses(target) is SelfExpression;
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is <c>.init(...)</c>, where the <c>self</c> is missing.
+    /// </summary>
+    private static bool IsDelegationWithoutSelf(SyntaxNode? syntax)
+        => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement or the body of a <c>when</c>
+    /// entry that lacks only its <c>self</c>.
+    /// </summary>
+    private static bool IsMeantAsDelegation(SyntaxNode syntax) => syntax switch
+    {
+        ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
+        WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
+        _ => IsDelegation(syntax),
+    };
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> or a node in it is one that <paramref name="isMatch"/> accepts.
@@ -265,11 +284,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> may declare a constructor or initializer block that the parser
-    /// abandoned. It has been reported, and which arguments create the type, and what is assigned then,
-    /// is not known.
+    /// abandoned, also one written like a function with the name of the type. It has been reported, and which
+    /// arguments create the type, and what is assigned then, is not known.
     /// </summary>
     private static bool MayHaveOtherConstructors(DeclaredTypeSymbol type)
-        => type.Declaration.Members.Any(static member => member is ErrorNode abandoned && abandoned.MayDeclare(TokenKind.InitKeyword));
+        => type.Declaration.Members.Any(member => member is ErrorNode abandoned && abandoned.MayDeclareConstructorOf(type.Name));
 
     /// <inheritdoc cref="MayHaveOtherConstructors(DeclaredTypeSymbol)"/>
     private static bool MayHaveOtherConstructors(TypeLookup type)

@@ -18,9 +18,10 @@ internal sealed class ClassDeclaration(
     ImmutableArray<TypeConstraintClause> constraints,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
+    ImmutableArray<Token> semicolons,
     Token? closeBrace)
     : ClassOrStructDeclaration(
-        modifiers, classKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, closeBrace)
+        modifiers, classKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
     public override string Description => "class declaration";
 

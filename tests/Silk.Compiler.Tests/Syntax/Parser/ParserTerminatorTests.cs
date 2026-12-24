@@ -9,8 +9,8 @@ namespace Silk.Compiler.Tests.Syntax.Parser;
 /// Tests for Swift-style statement terminator: newline OR ';'.
 /// Asymmetric continuation: an operator at the END of a line continues the
 /// expression onto the next line; an operator at the START of a line does not.
-/// Newlines inside '(' or '[' are suppressed. A line that starts with '.', '?.' or a
-/// lone '?' continues the expression, since no statement starts with any of them.
+/// Newlines inside '(' or '[' are suppressed. A line that starts with '.', '?.', '??' or
+/// a lone '?' continues the expression. <see cref="ParserImplicitMemberTests"/> has the exception, in a <c>when</c>.
 /// </summary>
 public sealed class ParserTerminatorTests
 {
@@ -188,6 +188,32 @@ public sealed class ParserTerminatorTests
 
         var member = Assert.IsType<MemberAccessExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
         Assert.IsType(target, member.Target);
+    }
+
+    [Theory]
+    [InlineData("a\n    ?? b")]
+    [InlineData("a\n\n    ??b")]
+    [InlineData("a // comment\n    /* comment */ ?? b")]
+    [InlineData("a ??\n    b")]
+    public void LineStartingOrEndingWithNullCoalescing_ContinuesTheExpression(string expression)
+    {
+        var block = ParseWithoutErrors($"let x = {expression}\n    G()");
+
+        Assert.Equal(2, block.Statements.Length);
+        var local = Assert.IsType<LocalDeclarationStatement>(block.Statements[0]);
+        var coalescing = Assert.IsType<BinaryExpression>(local.Initializer);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
+        Assert.Equal("b", Assert.IsType<IdentifierExpression>(coalescing.Right).Name);
+    }
+
+    [Fact]
+    public void LineStartingWithNullCoalescing_AfterACast_AppliesToTheCast()
+    {
+        var block = ParseWithoutErrors("let x = a as Int\n    ?? 0\n    G()");
+
+        Assert.Equal(2, block.Statements.Length);
+        var coalescing = Assert.IsType<BinaryExpression>(Assert.IsType<LocalDeclarationStatement>(block.Statements[0]).Initializer);
+        Assert.IsType<AsExpression>(coalescing.Left);
     }
 
     [Theory]

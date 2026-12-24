@@ -94,6 +94,27 @@ Math.PI           // A type or a namespace, before a dot
 
 Rules [6.26.1 to 6.26.3](06-statements.md#scope-rules) say what a name means.
 
+### Members of the Expected Type
+
+Where the type is known, its name can be left out before a static member:
+
+```silk
+let day: DayOfWeek = .Monday
+let version: Version = .Parse("1.2")
+Plan(.Friday)                           // The type of the parameter
+day == .Monday                          // The type of the other operand
+when day { .Saturday, .Sunday -> 0; else -> 8 }
+```
+
+> **Rule 5.5.13:** `.Name` is the static member `Name` of the expected type `T`, and `.Name(...)` a call of it: `T.Name` and `T.Name(...)`, where the type of the member, or of the call, is `T`. `Name` is a property, a field or a constant, and only a call reaches a method. A member of another type is an error, also when that type converts to `T`, and overloads of a method that return another type are not candidates. For an expected type `T?`, the member is one of `T`. `Type.init` and `Type.self` ([rule 5.5.8](#member-access-precedence-16)) are not reached this way.
+>
+> - **Where the type comes from.** It is the type of a declaration, of the target of an assignment, of the function for a `return`, or of the parameter that an argument fills. It is also the type of the other operand of `==` and `!=`, and that of the subject for the conditions of a `when`, the bounds of `in` and `!in` included. It reaches the branches of `if`, `when` and the ternary, and the operands of `??`, as an expected type does (rules [5.9.2](#if-expression) and [7.6](07-null-safety.md#null-coalescing-operator-)). The other branch of a conditional gives no type.
+> - **Without a known type** it is an error that asks for the type: `let day = .Monday`. This includes the argument of `Print`, a value in a string template, and an operand of any other operator.
+> - **Only one name follows the dot**, with its arguments if it is a method. In `.Monday.ToString()` nothing is expected of `.Monday`, so it is an error.
+> - **Overloads.** An overload fits a leading-dot argument when its parameter type has the member, whether or not the arguments of that member fit it ([rule 4.17.2](04-declarations.md#overload-resolution)).
+
+A `?` written against the dot is `?.` ([rule 5.9.6](#ternary-expression)), so a ternary needs a space there: `c ? .Monday : .Friday`.
+
 ### Self Expression
 
 ```silk
@@ -296,10 +317,11 @@ a ?? b ?? c       // a ?? (b ?? c)
 |----------|------|-------------|
 | `a in b` | Containment | `b.Contains(a)` |
 | `a !in b` | Non-containment | `!b.Contains(a)` |
+| `a f b` | Infix function call | Calls the user-defined `infix` function `f` |
 | `a is T` | Type check | True if a is of type T |
 | `a !is T` | Negated type check | True if a is not of type T |
 
-`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`.
+`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`. Both levels are left-associative.
 
 ```silk
 5 in 1...10     // true
@@ -494,7 +516,16 @@ when {
 
 > **Rule 5.10.3:** Without a subject, each condition is a `Bool` expression, and `in`/`is` conditions are errors. Such a `when` can never be proven exhaustive, so as an expression it always needs `else`. (Write a `Unit` function that may do nothing with a block body and a `when` statement.)
 
-> **Rule 5.10.4:** An entry's body is a block or a single statement, such as an expression or an assignment, and ends at the end of its line; entries on one line are separated by `;`. A body that is not an expression (an assignment, a declaration, a loop) has no value. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
+> **Rule 5.10.4:** An entry's body is a block or a single statement, such as an expression or an assignment, and ends at the end of its line; entries on one line are separated by `;`. After the body, a line that starts with `.Name` and leads to a `->` starts the next entry, and any other line that starts with `.` continues the body (rule 6.27). The line leads to a `->` that is on it, outside any brackets and type arguments, or that starts the next line; where it ends in a `,`, the line after it counts too. A condition goes on over such lines, since its own `->` is still due. A body that is not an expression (an assignment, a declaration, a loop) has no value. As an expression, the bodies unify like the branches of an `if` expression (rule 5.9.2), including bodies of type `Nothing`.
+
+```silk
+when day {
+    .Monday -> 1
+    .Tuesday -> 2       // Another entry, not 1.Tuesday
+    else -> names
+        .Length         // names.Length
+}
+```
 
 > **Rule 5.10.5:** With a subject (`when x { ... }`), the subject is evaluated exactly once, before any condition.
 >
@@ -637,6 +668,7 @@ let big = stackalloc LargeStruct(...)
 | `when { ... }` | Common type of the branches (rule 5.9.2) |
 | `try { a } catch { b }` | Common type of the blocks (rule 5.20) |
 | `a ?? b` | Common type of non-null `a` and `b` (rule 7.6) |
+| `.Name`, `.Name(...)` | The expected type (rule 5.5.13) |
 | `throw e` | Nothing |
 | `return` | Nothing |
 | `{ ... }` | Function type |

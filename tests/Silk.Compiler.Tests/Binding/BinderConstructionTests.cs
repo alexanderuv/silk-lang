@@ -203,6 +203,29 @@ public sealed class BinderConstructionTests
         AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
     }
 
+    /// <summary>
+    /// Only the call is reported, as for one that is not the first statement.
+    /// </summary>
+    [Theory]
+    [InlineData("init(s: String) { .init(1) }", 19)]
+    [InlineData("init(s: String) { Print(s); .init(1) }", 29)]
+    [InlineData("init(s: String) { if s == \"\" { .init(1) } else { .init(2) } }", 32, 50)]
+    [InlineData("init(s: String) { when s { \"a\" -> .init(1); else -> .init(2) } }", 35, 53)]
+    public void DelegationWithoutSelf_IsAnError(string member, params int[] columns)
+    {
+        string[] errors = [.. columns.Select(static column => $"SILK2185 2:{column}: A constructor calls another one with 'self.init(...)'; write 'self' before the '.'")];
+        AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
+        AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
+    }
+
+    [Theory]
+    [InlineData("init { .init(1) }", 8)]
+    [InlineData("func F() { .init(1) }", 12)]
+    public void InitWithoutAType_OutsideAConstructor_IsAMemberOfNoKnownType(string member, int column)
+        => AssertErrors(
+            $"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}",
+            $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type before the '.'");
+
     [Fact]
     public void DelegationThatIsNotTheFirstStatement_IsAnErrorAlsoBesideAMethodInitThatFailed()
         => AssertErrors(
@@ -218,7 +241,7 @@ public sealed class BinderConstructionTests
     public void DelegationThatIsNotTheFirstStatement_IsAnErrorOnlyOnSelf_InAClassWithABaseType()
         => AssertErrors(
             "class B { func `init`(n: Int) { } }\nclass D : B {\nfunc F(d: D) { d.init(1); self.`init`(1); self.init(1) } }\nfunc Main() { D().init(2) }",
-            "SILK2015 2:11: A base type of a class is not yet supported by the compiler",
+            "SILK2186 2:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
             "SILK2150 3:48: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
 
     /// <summary>

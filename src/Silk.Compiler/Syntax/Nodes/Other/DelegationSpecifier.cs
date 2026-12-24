@@ -10,6 +10,8 @@ namespace Silk.Compiler.Syntax.Nodes.Other;
 /// </summary>
 internal abstract class DelegationSpecifier : SyntaxNode
 {
+    /// <summary>Gets the type that is listed.</summary>
+    public abstract TypeSyntax Type { get; }
 }
 
 /// <summary>
@@ -21,7 +23,7 @@ internal sealed class ConstructorDelegation(
     SeparatedList<Argument> arguments,
     Token closeParen) : DelegationSpecifier
 {
-    public TypeSyntax Type { get; } = type;
+    public override TypeSyntax Type { get; } = type;
     public Token OpenParen { get; } = openParen;
     public SeparatedList<Argument> Arguments { get; } = arguments;
     public Token CloseParen { get; } = closeParen;
@@ -41,7 +43,7 @@ internal sealed class InterfaceDelegation(
     Token? byKeyword,
     Expression? delegateTarget) : DelegationSpecifier
 {
-    public TypeSyntax Type { get; } = type;
+    public override TypeSyntax Type { get; } = type;
     public Token? ByKeyword { get; } = byKeyword;
     public Expression? DelegateTarget { get; } = delegateTarget;
 

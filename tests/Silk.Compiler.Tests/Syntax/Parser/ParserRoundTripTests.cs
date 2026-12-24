@@ -248,8 +248,11 @@ public sealed class ParserRoundTripTests
     }
 
     [Theory]
-    [InlineData("a ?: b")]
-    public void RoundTrip_Elvis(string source)
+    [InlineData("a ?? b")]
+    [InlineData("a ?? b ?? c")]
+    [InlineData("a ?? b > c")]
+    [InlineData("a ?? (b || c)")]
+    public void RoundTrip_NullCoalescing(string source)
     {
         AssertRoundTrip(source);
     }
@@ -259,7 +262,7 @@ public sealed class ParserRoundTripTests
     [InlineData("a ? b : c ? d : e")]
     [InlineData("(a ? b : c) ? d : e")]
     [InlineData("n <= 1 ? 1 : n * f(n - 1)")]
-    [InlineData("c ? a ?: b : d")]
+    [InlineData("c ? a ?? b : d")]
     [InlineData("(c ? a : b) + 1")]
     public void RoundTrip_Ternary(string source)
     {

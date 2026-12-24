@@ -16,7 +16,7 @@ namespace Silk.Compiler.Syntax;
 /// </para>
 /// <para>
 /// The <see cref="BinaryOperatorInfo.Spelling"/> field is the canonical textual form
-/// of each operator (e.g. <c>==</c>, <c>&amp;&amp;</c>, <c>?:</c>). Source-faithful
+/// of each operator (e.g. <c>==</c>, <c>&amp;&amp;</c>, <c>??</c>). Source-faithful
 /// spelling lives on <see cref="BinaryOperator.Tokens"/> in the AST.
 /// </para>
 /// <para>
@@ -61,8 +61,8 @@ internal static class BinaryOperatorTable
             Make(BinaryOperatorKind.And,                Precedence.Conjunction,    Associativity.Left,  "&&",  TokenKind.Ampersand, TokenKind.Ampersand),
             Make(BinaryOperatorKind.Or,                 Precedence.Disjunction,    Associativity.Left,  "||",  TokenKind.Pipe,      TokenKind.Pipe),
 
-            // Elvis (right-associative)
-            Make(BinaryOperatorKind.Elvis,              Precedence.Elvis,          Associativity.Right, "?:",  TokenKind.QuestionColon),
+            // Null coalescing (right-associative)
+            Make(BinaryOperatorKind.NullCoalescing,     Precedence.NullCoalescing, Associativity.Right, "??",  TokenKind.QuestionQuestion),
         ];
 
     private static BinaryOperatorInfo Make(

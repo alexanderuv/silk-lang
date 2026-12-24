@@ -479,7 +479,7 @@ func Example() {
 > **Rule 6.26.1:** Where a type is in scope, its name always means the type, in an expression as in an annotation. This holds for every type that a simple name can mean there (rules [4.3.3](04-declarations.md#type-name-lookup) and [4.6.6](04-declarations.md#nested-types)), whether it is declared in the program, imported, built in or one of `System`, and whatever number of type parameters it has.
 >
 > - A local variable, parameter, loop variable or top-level property cannot have the name of a type in scope. The parameters of a primary constructor without `let` or `var` are used in the body of their type, so they cannot have the name of a type nested there either.
-> - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. It is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. Which names are taken depends on the imports, and a property must not break when one is added.
+> - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. Its own or inherited, it is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. Which names are taken depends on the imports, and a property must not break when one is added.
 > - A function can, because the constructors of the type are its overloads (rule 6.26.2). So a function named `Int` is not a duplicate of the type `Int`.
 
 ```silk
@@ -561,7 +561,7 @@ let sum = 1 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. An `else` followed by `->` starts an entry of the enclosing `when` instead. The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. An `else` followed by `->` starts an entry of the enclosing `when` instead, and so does a line that starts with `.Name` and leads to a `->` after the body of an entry ([rule 5.10.4](05-expressions.md#when-conditions)). The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
 
 ## 6.8 Type Rules for Control Flow
 

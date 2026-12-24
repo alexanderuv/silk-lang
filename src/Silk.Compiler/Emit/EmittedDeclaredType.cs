@@ -49,11 +49,11 @@ internal abstract class EmittedDeclaredType
     /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
-    /// <param name="references">The module's references, to which its base type is added.</param>
+    /// <param name="references">The module's references.</param>
     public static EmittedDeclaredType Create(BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, MetadataReferences references)
         => type.Symbol is StructSymbol symbol
-            ? new EmittedStruct(symbol, type, methods, references.GetValueType())
-            : new EmittedClass(type, methods, references.GetObject());
+            ? new EmittedStruct(symbol, type, methods, references.ValueType)
+            : new EmittedClass((ClassSymbol)type.Symbol, type, methods);
 
     /// <summary>
     /// Gets what a call of each constructor, of each generated accessor and of each method that is not
@@ -96,7 +96,7 @@ internal abstract class EmittedDeclaredType
     {
         foreach (var (bound, method, stub, parameterless) in _constructors)
         {
-            yield return (method, MethodBodyEmitter.EmitConstructor(context, bound, _bound.Initializers));
+            yield return (method, MethodBodyEmitter.EmitConstructor(context, bound, _bound));
             if (stub is not null)
                 yield return (stub, MethodBodyEmitter.EmitConstructorDefaults(context, bound));
             if (parameterless is not null)
@@ -131,7 +131,7 @@ internal abstract class EmittedDeclaredType
     /// <param name="methods">The methods after the accessors.</param>
     /// <param name="baseType">The type it derives from.</param>
     protected EmittedType DefineType(
-        TypeAttributes attributes, IEnumerable<EmittedMethod> constructors, IEnumerable<EmittedMethod> methods, EntityHandle baseType)
+        TypeAttributes attributes, IEnumerable<EmittedMethod> constructors, IEnumerable<EmittedMethod> methods, TypeSymbol baseType)
         => new(
             // Only the type around a nested one has a namespace (II.22.37).
             Symbol.DeclaringType is null ? Symbol.Namespace : "",

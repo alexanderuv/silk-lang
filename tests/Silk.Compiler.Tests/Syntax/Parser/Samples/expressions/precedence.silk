@@ -14,8 +14,8 @@ let p5 = a || b && c        // = a || (b && c)
 // Type checks vs comparisons
 let p6 = x is Int && x > 0
 
-// Elvis is right-associative
-let p7 = a ?: b ?: c        // = a ?: (b ?: c)
+// Null coalescing is right-associative
+let p7 = a ?? b ?? c        // = a ?? (b ?? c)
 
 // Unary binds tighter than binary
 let p8 = -a + b             // = (-a) + b

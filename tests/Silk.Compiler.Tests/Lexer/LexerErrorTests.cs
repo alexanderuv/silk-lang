@@ -34,6 +34,32 @@ public sealed class LexerErrorTests
         Assert.Equal(TokenKind.Identifier, tokens[1].Kind);
     }
 
+    [Theory]
+    [InlineData("😀", 0)]
+    [InlineData("a 😀 b", 2)]
+    [InlineData("\"${😀}\"", 3)]
+    public void InvalidCharacterOfTwoCodeUnits_IsOneInvalidToken(string source, int start)
+    {
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(source);
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Invalid character '😀'", start, length: 2);
+        Assert.Equal(new TextSpan(start, 2), Assert.Single(tokens, static t => t.Kind == TokenKind.Invalid).Span);
+    }
+
+    [Fact]
+    public void LoneSurrogates_AreInvalidCharactersOfTheirOwn()
+    {
+        // Two high halves, then a low half before a high one: none of them form a pair.
+        // Built here: a lone surrogate does not survive as an attribute string.
+        const string source = "\uD83D\uD83D \uDE00\uD83D";
+
+        var (tokens, diagnostics) = TokenizeWithDiagnostics(source);
+
+        TextSpan[] expected = [new(0, 1), new(1, 1), new(3, 1), new(4, 1)];
+        Assert.Equal(expected, diagnostics.Select(static d => d.Span));
+        Assert.Equal(expected, tokens.Where(static t => t.Kind == TokenKind.Invalid).Select(static t => t.Span));
+    }
+
     [Fact]
     public void UnterminatedString_ProducesDiagnostic()
     {
@@ -59,6 +85,37 @@ public sealed class LexerErrorTests
 
         Assert.True(diagnostics.HasErrors);
         Assert.Contains(diagnostics, d => d.Message.Contains("Invalid escape sequence"));
+    }
+
+    [Theory]
+    [InlineData("\"\\😀\"", 1)]
+    [InlineData("\"a $b \\😀 c\"", 6)]
+    [InlineData("\"\"\"${\"\\😀\"}\"\"\"", 6)]
+    [InlineData("'\\😀'", 1)]
+    public void InvalidEscapeOfACharacterOfTwoCodeUnits_IsReportedWhole(string source, int start)
+    {
+        var (_, diagnostics) = TokenizeWithDiagnostics(source);
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Invalid escape sequence '\\😀'", start, length: 3);
+    }
+
+    [Fact]
+    public void InvalidEscapeOfACharacterOfTwoCodeUnits_IsLeftOutOfTheContentWhole()
+    {
+        var (tokens, _) = TokenizeWithDiagnostics("\"a\\😀b\"");
+
+        Assert.Equal("ab", Assert.Single(tokens, static t => t.Kind == TokenKind.StringContent).Value);
+    }
+
+    [Theory]
+    [InlineData('"')]
+    [InlineData('\'')]
+    public void InvalidEscapeOfALoneSurrogate_IsReportedAsItIs(char quote)
+    {
+        // Built here: a lone surrogate does not survive as an attribute string.
+        var (_, diagnostics) = TokenizeWithDiagnostics($"{quote}\\\uD83D{quote}");
+
+        AssertDiagnostic(Assert.Single(diagnostics), "Invalid escape sequence '\\\uD83D'", start: 1, length: 2);
     }
 
     [Theory]

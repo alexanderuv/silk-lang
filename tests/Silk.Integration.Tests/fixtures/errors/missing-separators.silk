@@ -1,0 +1,14 @@
+class Pair { let A: Int = 1 let B: Int = 2 }
+struct S { func F(): Int = 1 func G(): String { return 2 } }
+class Extra { ; let A: Int = 1;; let B: Int = 2 }
+func One(): Int = 1 func Two(): Int = 2;; let Three: Int = 3
+class Outer { class Inner { } struct Other { } }
+class Bare class Wrapped { func F() { } }
+func Main() {
+    Print(Pair().A + Pair().B + S().F() + Extra().A + Extra().B)
+    Print(One() + Two() + Three)
+    Outer.Inner()
+    Outer.Other()
+    Bare(1)
+    Wrapped().F()
+}

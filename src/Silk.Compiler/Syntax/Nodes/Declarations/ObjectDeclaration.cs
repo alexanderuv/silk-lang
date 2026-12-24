@@ -16,6 +16,7 @@ internal sealed class ObjectDeclaration(
     SeparatedList<DelegationSpecifier> delegationSpecifiers,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
+    ImmutableArray<Token> semicolons,
     Token? closeBrace) : Declaration
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
@@ -25,6 +26,12 @@ internal sealed class ObjectDeclaration(
     public SeparatedList<DelegationSpecifier> DelegationSpecifiers { get; } = delegationSpecifiers;
     public Token? OpenBrace { get; } = openBrace;
     public ImmutableArray<SyntaxNode> Members { get; } = members;
+
+    /// <summary>
+    /// Gets the <c>;</c> written after the members, in source order.
+    /// </summary>
+    public ImmutableArray<Token> Semicolons { get; } = semicolons;
+
     public Token? CloseBrace { get; } = closeBrace;
 
     public override TextSpan Span

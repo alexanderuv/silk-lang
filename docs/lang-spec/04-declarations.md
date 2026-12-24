@@ -60,7 +60,7 @@ import System.Text as T                           // error: a namespace cannot h
 
 > **Rule 4.3.5:** Imports come after the namespace declaration and before every other declaration. The namespace declaration and each import end at a newline or `;`. A line that starts with `.` continues the name before it, as in an expression (rule 6.27). `as` must be on the line where the name ends.
 
-> **Rule 4.3.7:** Top-level declarations, and the members of a type, end at a newline or `;`, like statements. Two of them on one line need a `;` between them, as in `interface Shape { func Area(): Double; func Name(): String = "shape" }`.
+> **Rule 4.3.7:** Top-level declarations, and the members of a type, end at a newline or `;`, like statements. Two of them on one line need a `;` between them, as in `interface Shape { func Area(): Double; func Name(): String = "shape" }`. The last one may have a `;` too, but a `;` with no declaration or member before it is an error.
 >
 > A declaration's header continues over newlines until its body opens or the declaration is complete. So `:`, `,`, `where`, `by`, `=` and the `{` of the body may each start a line or end one.
 >
@@ -945,7 +945,7 @@ Log("x", 1)      // "one": both fit equally well, and this one has no vararg
 Log("x", 1, 2)   // "many"
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, or, for an argument such as `.Monday`, that type must have the member ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default.
 >
 > Specificity is compared parameter by parameter: an exact match beats a conversion, then the parameter type that converts implicitly to the other and not the reverse wins, and then an integer type beats a floating-point type for an argument of an integer type. So `null` prefers `String?` to `Any?`.
 

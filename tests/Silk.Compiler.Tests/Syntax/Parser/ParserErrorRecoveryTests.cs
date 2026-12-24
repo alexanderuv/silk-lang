@@ -126,6 +126,7 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("let x = F(1 2)", ".B()")]
     [InlineData("let x = F(1 2)", "?.B()")]
+    [InlineData("let x = F(1 2)", "?? 3")]
     [InlineData("let x = F(1 2)", "? 1 : 2")]
     [InlineData("let x = c ? F(1 2)", ": 3")]
     [InlineData("let x = c ? F(1 2)", ".B()\n    : 3")]
@@ -682,16 +683,14 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A", "let N: Int by lazy(1) { 5 }", "let")]
     [InlineData("class A", "let N = listOf(1).Map { it + 1 }", "let")]
     [InlineData("class A", "let N = object : I { let X: Int = 1 }", "let")]
-    [InlineData("class A", "private Int N = 5", "private")]
-    [InlineData("class A", "public Int N(Int a, Int b) { }", "public")]
-    public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at)
+    [InlineData("class A", "private Int N = 5", "private", false)]
+    [InlineData("class A", "public Int N(Int a, Int b) { }", "public", false)]
+    public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at, bool hasKeyword = true)
     {
         var declarations = $"{header} {text}";
-        var topLevel = ParseWithOneError($"{declarations}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, header.Length + 1);
-        var nested = ParseWithOneError(
-            $"class Outer {{ {declarations}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, "class Outer { ".Length + header.Length + 1);
-        var block = ParseWithOneError(
-            $"func F() {{ {declarations}\nG() }}", "SILK1002", $"Unexpected '{at}'", at, "func F() { ".Length + header.Length + 1);
+        var topLevel = ParseWithOneErrorAfterHeader("", "\nfunc G() { }", "declarations");
+        var nested = ParseWithOneErrorAfterHeader("class Outer { ", "\nfunc G() { } }", "members");
+        var block = ParseWithOneErrorAfterHeader("func F() { ", "\nG() }", "statements");
 
         foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
         {
@@ -704,6 +703,14 @@ public sealed class ParserErrorRecoveryTests
         Assert.Equal(3, statements.Length);
         Assert.Equal(["A", "N"], statements.Take(2).Select(static statement =>
             Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression).Declaration?.Names[^1].Token.Value));
+
+        // Without a keyword, the text starts no declaration that a separator could be missing before.
+        CompilationUnit ParseWithOneErrorAfterHeader(string before, string after, string items) => ParseWithOneError(
+            $"{before}{declarations}{after}",
+            hasKeyword ? "SILK1006" : "SILK1002",
+            hasKeyword ? $"Consecutive {items} on a line must be separated by ';' or a newline" : $"Unexpected '{at}'",
+            at,
+            before.Length + header.Length + 1);
     }
 
     [Theory]
@@ -758,9 +765,10 @@ public sealed class ParserErrorRecoveryTests
         const string Header = "class A ";
         const string Outer = "class Outer { ";
         var at = text.Split(' ')[0];
-        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, Header.Length);
-        var nested = ParseWithOneError(
-            $"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, Outer.Length + Header.Length);
+        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1006",
+            "Consecutive declarations on a line must be separated by ';' or a newline", at, Header.Length);
+        var nested = ParseWithOneError($"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1006",
+            "Consecutive members on a line must be separated by ';' or a newline", at, Outer.Length + Header.Length);
 
         foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
         {
@@ -778,11 +786,12 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A let N: Int, let M: Int { } let x: Int = 1", "\nfunc G() { }")]
     [InlineData("class A let N: Int, let M: Int", "\nfunc G(a: Int) { }")]
     [InlineData("class A let N: Int,", "\npublic func G() { }")]
-    [InlineData("class A let N: Int = F(1,", "\npublic func G() { }")]
     [InlineData("class A let N: Int,", " func G() { }")]
-    public void ParametersWithoutParentheses_EndAtTheNextDeclaration(string declaration, string next)
+    [InlineData("class A let N: Int = F(1,", "\npublic func G() { }", "SILK1006", "Consecutive declarations on a line must be separated by ';' or a newline")]
+    public void ParametersWithoutParentheses_EndAtTheNextDeclaration(
+        string declaration, string next, string id = "SILK1002", string message = "Unexpected 'let'")
     {
-        var unit = ParseWithOneError($"{declaration}{next}", "SILK1002", "Unexpected 'let'", "let");
+        var unit = ParseWithOneError($"{declaration}{next}", id, message, "let");
 
         Assert.IsType<ErrorNode>(unit.Declarations[0]);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
@@ -803,7 +812,7 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("class A\nlet N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
     [InlineData("class A(let M: Int)\nprivate let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
-    [InlineData("class A { } let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A { }; let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
     public void DeclarationAfterACompleteType_LeavesBoth(string declarations, params Type[] expected)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(declarations)));
@@ -1491,6 +1500,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("func F x: Int = if a { 1 } else { 2 }, y: Int) { Print(1) }")]
     [InlineData("func F x: Int = if a { 1 } else { 2 }) { Print(1) }")]
     [InlineData("func F(x: Int = 1\n        + 2 { Print(1) }")]
+    [InlineData("func F(x Int, y: Int = a ??\n        b.C { Print(1) }")]
     [InlineData("var X: Int get() { return 1 } get")]
     [InlineData("var X: Int get() = 1 set(v) { Print(v) } private set")]
     [InlineData("func if(x Int) { Print(1) }")]
@@ -1535,6 +1545,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("init(x: Int\n        a.F(1) { Print(1) }")]
     [InlineData("init(x Int)\n        a\n            .F(1) { Print(1) }\n            .F(2) { Print(2) }")]
     [InlineData("func F(x Int): Int\n        return object { }")]
+    [InlineData("func F(x Int): Int??\n        return object { }")]
     [InlineData("func F(x Int): List<Int>\n        a.F(1) { Print(1) }")]
     [InlineData("subscript\n        a.F(1) { Print(1) }")]
     [InlineData("init(x Int)\n        \"a\".F(1) { Print(1) }")]
@@ -1725,7 +1736,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("var X: Int\n    get() = 1", "5\n    set(v) { }")]
     [InlineData("var X: Int get() { return 1 }", "5")]
     [InlineData("private var X: Int = 1\n    private set", "5")]
-    [InlineData("var X: Int\n    get() = 1", ";\n    set(v) { }")]
     public void UnexpectedTextAfterAnAccessor_IsOneErrorNodeWithTheProperty(string property, string text)
     {
         var declaration = $"{property} {text}";
@@ -1748,12 +1758,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("let X: Int", "1")]
     [InlineData("let X", "Int = 1")]
     [InlineData("var X: Int = 1", "2 +\n3")]
-    [InlineData("let X: Int", ";\n    get() = 1")]
     [InlineData("var X: Int", "{ return 1 }")]
     [InlineData("func X(a: Int)", "Int = a")]
     [InlineData("public func X(\na: Int\n)", "-> Int {\nreturn 1\n}")]
     [InlineData("func X(): Int = 1", "2")]
-    [InlineData("func X()", ";\n{ }")]
     [InlineData("interface X", "extends B { func F() { } }")]
     [InlineData("object X", "extends B { func F() { } }")]
     public void UnexpectedTextAfterADeclarationWithoutABody_IsOneErrorNodeWithIt(string declaration, string text)
@@ -1788,6 +1796,41 @@ public sealed class ParserErrorRecoveryTests
         Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
             member => Assert.IsNotType<ErrorNode>(member),
             error => Assert.IsType<ErrorNode>(error));
+    }
+
+    [Theory]
+    [InlineData("(")]
+    [InlineData("{")]
+    [InlineData("@A(")]
+    public void ManyUnclosedBracketsAfterAProperty_TakeLinearTime(string bracket)
+    {
+        // If each looked for its end through all those after it, they would take minutes.
+        var source = "var X: Int\n" + string.Concat(Enumerable.Repeat(bracket, 100_000));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.True(Assert.IsType<PropertyDeclaration>(unit.Declarations[0]).HasUnknownAccessors);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("static get() = 1", true)]
+    [InlineData("foo", true)]
+    [InlineData("private Y: Int", false)]
+    [InlineData("init(x) { }", false)]
+    public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown_UnlessItIsADeclaration(string line, bool isUnknown)
+    {
+        var text = SourceText.From($"class C {{\nvar X: Int\n{line}\nvar Z: Int = 1\n}}");
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+        var unit = parser.Parse();
+
+        Assert.Single(parser.Diagnostics);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            before => Assert.Equal(isUnknown, Assert.IsType<PropertyDeclaration>(before).HasUnknownAccessors),
+            broken => Assert.Equal(line.Length, Assert.IsType<ErrorNode>(broken).Span.Length),
+            after => Assert.False(Assert.IsType<PropertyDeclaration>(after).HasUnknownAccessors));
     }
 
     [Theory]
@@ -1875,6 +1918,35 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    [Theory]
+    [InlineData("private X: Int = 1", false)]
+    [InlineData("private X = 1", false)]
+    [InlineData("private X { get; set; }", false)]
+    [InlineData("private X(a: Int) { let y = }", true)]
+    [InlineData("private X<T>(a: T): T = a", true)]
+    public void ModifierAndNameWithoutAKeyword_IsOneBrokenDeclaration(string declaration, bool isFunction)
+    {
+        // One is broken itself, so that skipping it must stop at the next one.
+        var source = $"private Y: Int = 1\n{declaration}\nfunc F() {{ }}";
+
+        foreach (var (text, nodesOf) in new (string, Func<CompilationUnit, ImmutableArray<SyntaxNode>>)[]
+        {
+            (source, static unit => unit.Declarations),
+            ($"class A {{\n{source}\n}}", static unit => Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members),
+        })
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(text)));
+            var nodes = nodesOf(parser.Parse());
+
+            Assert.Equal(["Y", "X"], parser.Diagnostics.Select(diagnostic => text.Substring(diagnostic.Span.Start, diagnostic.Span.Length)));
+            Assert.Equal(3, nodes.Length);
+            var error = Assert.IsType<ErrorNode>(nodes[1]);
+            Assert.Equal(declaration, text.Substring(error.Span.Start, error.Span.Length));
+            Assert.Equal((isFunction ? TokenKind.FuncKeyword : TokenKind.VarKeyword, "X"), (error.Declaration?.Keyword, error.Declaration?.Name?.Value));
+            Assert.IsType<FunctionDeclaration>(nodes[2]);
+        }
+    }
+
     [Fact]
     public void InfixAsANameAtTheStartOfALineInABrokenMember_StartsNoDeclaration()
         => ParseWithOneError("class A {\nfunc F(): Int = ) +\ninfix And b\n}", "SILK1002", "Unexpected ')'", ")", 26);
@@ -1897,6 +1969,40 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("public C(n: Int): ")]
+    [InlineData("public C(n: Int) => ")]
+    [InlineData("public F(n: Int): ")]
+    [InlineData("init(n Int): ")]
+    [InlineData("init(n Int ")]
+    public void ManyModifiersBeforeTheInitOfABrokenConstructor_TakeLinearTime(string member)
+    {
+        // Looking through all of them again at each one takes minutes.
+        var source = $"class C {{\n{member}{string.Concat(Enumerable.Repeat("private ", 40_000))}init() {{ }}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Collection(members, first => Assert.IsType<ErrorNode>(first), second => Assert.IsType<FunctionDeclaration>(second));
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Fact]
+    public void ManyInitsAfterManyWordsBeforeTheNameOfABrokenConstructor_TakeLinearTime()
+    {
+        // Looking for the name again at each 'init' takes a minute.
+        var source = $"class C {{\npublic {string.Concat(Enumerable.Repeat("a ", 100_000))}C(x) "
+            + $"{string.Concat(Enumerable.Repeat("init(1) ", 100_000))}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Collection(members, first => Assert.IsType<ErrorNode>(first), second => Assert.IsType<FunctionDeclaration>(second));
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData("static ")]
     [InlineData("static private ")]
     [InlineData("static private Int X; ")]
@@ -1904,6 +2010,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("a<\n")]
     [InlineData("infix a<\n")]
     [InlineData("private a b<\n")]
+    [InlineData("private a<\n")]
+    [InlineData("private a: ")]
+    [InlineData("private a: Int\n")]
+    [InlineData("private a(")]
     [InlineData("a;")]
     public void ManyNamesInARow_TakeLinearTime(string names)
     {
@@ -1916,6 +2026,42 @@ public sealed class ParserErrorRecoveryTests
 
         Assert.All(unit.Declarations.OfType<ErrorNode>(), static node => _ = node.Declaration);
         Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Fact]
+    public void BodyOfALocalTypeAfterAStrayTokenAndAnotherKeyword_BelongsToTheType()
+        => ParseWithOneError("func Main() {\nlet * class T\n{\nNope()\n)\n}\n}", "SILK1007", "Expected property name", "*");
+
+    [Theory]
+    [InlineData("let ", "$ ")]
+    [InlineData("let ", "(")]
+    [InlineData("let ", "() ")]
+    [InlineData("let ", "< ")]
+    [InlineData("let ", "\"${")]
+    [InlineData("let X", ", Y")]
+    [InlineData("let X", ", Y<")]
+    [InlineData("let X", ", (")]
+    [InlineData("let X", " $ Y")]
+    [InlineData("let X = 1", " < a,")]
+    [InlineData("let X = 1", " < a, a: ")]
+    [InlineData("let X", " 1")]
+    [InlineData("func ", "(a) ")]
+    [InlineData("func ", "(")]
+    [InlineData("class ", "<")]
+    public void ManyStrayTokensOrNamesInAList_TakeLinearTime(string start, string tokens)
+    {
+        // Looking for the end of the line, or for that of the brackets, again at each one takes minutes.
+        var source = $"class C {{\n{start}{string.Concat(Enumerable.Repeat(tokens, 100_000))}\nfunc F() {{ }}\n}}";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        foreach (var node in parser.Parse().Declarations)
+        {
+            if (node is ClassDeclaration type)
+                Assert.All(type.Members.OfType<ErrorNode>(), static member => _ = member.Declaration);
+        }
+
         Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
     }
 
@@ -2054,6 +2200,22 @@ public sealed class ParserErrorRecoveryTests
         Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
             error => Assert.Equal(broken.Length, Assert.IsType<ErrorNode>(error).Span.Length),
             next => Assert.Equal(constructor.Trim().Length, Assert.IsType<ConstructorDeclaration>(next).Span.Length));
+    }
+
+    [Theory]
+    [InlineData("class C", "public B(n: Int) init(x: Int) { }", 1)]
+    [InlineData("class C", "public C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("struct C", "public C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("class C", "class B { }\npublic C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("class C", "class B { let X = object { } }\npublic B(n: Int) init(x: Int) { }", 1)]
+    [InlineData("class C", "public B(n: Int): private\ninit(x: Int) { }", 1)]
+    public void InitOnTheLineOfABrokenFunction_BelongsToItWhenItIsNamedLikeItsType(string type, string members, int constructors)
+    {
+        var unit = Parse($"{type} {{\n{members}\n}}");
+
+        var body = Assert.IsAssignableFrom<ClassOrStructDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Equal(constructors, body.OfType<ConstructorDeclaration>().Count());
+        Assert.Single(body.OfType<ErrorNode>());
     }
 
     [Theory]

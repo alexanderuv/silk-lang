@@ -9,7 +9,7 @@ class T {
 }
 class Outer {
     struct S {
-        let A: Int;
+        let A: Int 1
         func H(a: Int) Int = a
         let Kept: Int
         foo
@@ -28,4 +28,5 @@ func Main() {
     let one Int = 1
     let later: Int 1
     later = one
+    let kept: String = Outer.S().Kept
 }

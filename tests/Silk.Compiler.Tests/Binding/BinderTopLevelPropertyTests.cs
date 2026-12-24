@@ -174,7 +174,7 @@ public sealed class BinderTopLevelPropertyTests
     {
         AssertErrors(
             $"class C : D {{\n{member}\n}}\nlet P = 4\nfunc Main() {{ }}",
-            "SILK2015 1:11: A base type of a class is not yet supported by the compiler");
+            "SILK2014 1:11: The type 'D' could not be found");
         AssertOnlySyntaxErrors($"class O {{\nlet P = )\nclass I {{\n{member}\n}}\n}}\nlet P = 4\nfunc Main() {{ }}");
     }
 

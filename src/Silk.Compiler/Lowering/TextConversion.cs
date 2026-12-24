@@ -203,7 +203,9 @@ internal sealed class TextConversion(CoreTypes core)
     /// no other type derives from it, and all its base types and interfaces are known.
     /// </summary>
     private static bool IsKnownNotFormattable(TypeSymbol type)
-        => type is ArrayTypeSymbol or ClassSymbol or MetadataTypeSymbol { IsSealed: true, Supertypes.Missing: null };
+        => type is ArrayTypeSymbol
+            or ClassSymbol { CanBeExtended: false, DotNetBaseClass: null or { Supertypes.Missing: null } }
+            or MetadataTypeSymbol { IsSealed: true, Supertypes.Missing: null };
 
     /// <summary>
     /// Returns the text that a method of <paramref name="value"/>, which is not null, gives: that of

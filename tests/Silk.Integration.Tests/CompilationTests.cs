@@ -23,6 +23,20 @@ public sealed class CompilationTests
     {
         // Objects are shared by the variables, parameters and properties that hold them.
         { "class-equality.silk", "true false true true\nShop.Cart\nShop.Cart, Shop.Cart\nShop.Cart\ntwo apples true\nfirst second none\nfalse true false\n" },
+        {
+            "class-inheritance.silk",
+            """
+            1 Cleo: 121 (started with 110 at 10%)
+            true
+            account 1 Cleo: 5
+            account 2 Ann and Bob: 42
+            2: #1 opened
+            #2 closed
+            done
+            7 too little
+
+            """
+        },
         { "class-initialization.silk", "planned Monday\nMonday is free\n0 hours, busy: false\nplanned Friday\nFriday is busy\n90 from seconds\n65 from minutes\n45 from text\n7200 from text\ncounted 20\n" },
         { "class-properties.silk", "hall on floor 0: 5, changed 3 times\n20 68\nwarm\n21\nattic on floor 2\n" },
         { "classes.silk", "Ann: 30\nBob: 5\ntotal 35\nAnn sent 10 to Bob\nAnn: 20, Bob: 15\nAnn is the richest\nAnn: 21\n2\n" },
@@ -148,6 +162,31 @@ public sealed class CompilationTests
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
+        {
+            "implicit-members.silk",
+            """
+            day Friday
+            name ''
+            true
+            false
+            true
+            8
+            00000000-0000-0000-0000-000000000000 1.2
+            Int 2147483647
+            Double NaN
+            Tuesday
+            Wednesday
+            Friday
+            Saturday
+            Sunday
+            Sunday Saturday
+            none one some all
+            Shift(Day=Monday, Hours=8)
+            Shift(Day=Friday, Hours=6)
+            Sunday
+
+            """
+        },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
         { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
@@ -186,6 +225,7 @@ public sealed class CompilationTests
         // An interpolation in a raw string may span lines.
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
+        { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
@@ -305,6 +345,94 @@ public sealed class CompilationTests
         { "errors/block-cut-off-in-interpolation.silk", [$"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal"] },
         // A value whose type can never be called is reported as such, not as unsupported.
         { "errors/call-value.silk", [$"{Binder.NotCallableValue.Id} 2:5: A value of type 'Int' cannot be called"] },
+        {
+            "errors/base-constructor.silk",
+            [
+                $"{Binder.BaseConstructorNotCalled.Id} 9:21: Base class 'Base' must be called with parentheses: 'Base(...)'",
+                $"{Binder.BaseConstructorNotCalled.Id} 10:51: Base class 'Base' must be called with parentheses: 'Base(...)'",
+                $"{Binder.UnsupportedConstruct.Id} 11:26: A base class of a class that has only 'init(...)' constructors is not yet supported by the compiler",
+                $"{Binder.InaccessibleMember.Id} 12:21: 'Hidden' is private and cannot be used here",
+                $"{Binder.ArgumentTypeMismatch.Id} 13:33: Argument for parameter 'text' of 'HasPrivate': cannot convert type 'Int' to 'String'",
+                $"{Binder.ArgumentTypeMismatch.Id} 14:24: Argument for parameter 'Size' of 'Base': cannot convert type 'String' to 'Int'",
+                $"{Binder.MissingArgument.Id} 15:25: No argument for parameter 'Size' of 'Base'",
+                $"{Binder.UnknownArgumentName.Id} 16:29: 'Base' has no parameter named 'Nope'",
+                $"{Binder.TooManyArguments.Id} 17:30: Too many arguments for 'Base': it takes 2",
+                $"{Binder.NoMatchingOverload.Id} 18:20: No overload of 'Exception' accepts these arguments",
+                $"{Binder.SelfInBaseArguments.Id} 19:35: 'self' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 20:24: 'super' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 21:22: 'Own' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 22:28: 'Own' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 23:28: 'Size' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 24:34: 'Value' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.ReturnNotAllowed.Id} 25:32: 'return' is not allowed in the arguments of a base constructor",
+            ]
+        },
+        {
+            "errors/class-base-types.silk",
+            [
+                $"{Binder.FinalClassExtended.Id} 7:22: Class 'Final' is final and cannot be extended; declare it 'open' to allow subclasses",
+                $"{Binder.CannotExtendType.Id} 8:23: Cannot extend 'String' because it is a sealed .NET class",
+                $"{Binder.CannotExtendType.Id} 9:24: Cannot extend 'Console' because it is a static .NET class",
+                $"{Binder.CannotExtendType.Id} 10:26: Cannot extend 'ValueType' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 11:21: Cannot extend 'Enum' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 12:22: Cannot extend 'Array' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 13:25: Cannot extend 'Delegate' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 14:23: Cannot extend 'Action' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 15:20: Cannot extend 'Any' because every class already extends it",
+                $"{Binder.CannotExtendType.Id} 16:20: Cannot extend 'Int' because it is a struct",
+                $"{Binder.CannotExtendType.Id} 17:20: Cannot extend 'DayOfWeek' because .NET does not allow subclasses of it",
+                $"{Binder.CannotExtendType.Id} 18:23: Cannot extend 'Size' because it is a struct",
+                $"{Binder.SeveralBaseClasses.Id} 19:28: Class 'ExtendsTwo' can have only one base class; it already extends 'Open'",
+                $"{Binder.UndefinedType.Id} 20:24: The type 'Missing' could not be found",
+                $"{Binder.UnsupportedConstruct.Id} 21:29: An interface on a class is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:24: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:25: Implementing the abstract members of 'Stream' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:30: A parenthesized type is not yet supported by the compiler",
+                $"{Binder.CannotExtendType.Id} 25:35: Cannot extend 'Internal' because it is less visible than 'ExtendsLessVisible'",
+                $"{Binder.BaseTypeCycle.Id} 27:11: The base types of 'A' lead back to 'A'",
+                $"{Binder.BaseTypeCycle.Id} 28:11: The base types of 'B' lead back to 'B'",
+                $"{Binder.BaseTypeCycle.Id} 29:11: The base types of 'C' lead back to 'C'",
+                $"{Binder.BaseTypeCycle.Id} 30:16: The base types of 'D' lead back to 'D'",
+                $"{Binder.BaseTypeCycle.Id} 31:16: The base types of 'E' lead back to 'E'",
+                $"{Binder.BaseTypeCycle.Id} 32:15: The base types of 'Outer' lead back to 'Outer'",
+                $"{Binder.ModifiersCannotBeCombined.Id} 36:6: 'open' and 'final' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 37:10: 'abstract' and 'open' cannot be combined",
+                $"{Binder.CannotCreateType.Id} 41:5: Cannot create 'Abstract' because it is an abstract class",
+            ]
+        },
+        {
+            "errors/class-inheritance.silk",
+            [
+                $"{Binder.CannotAssignToLet.Id} 10:9: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.CannotAssignToLet.Id} 11:14: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 12:9: 'Speak' cannot be used until property 'Own' is assigned",
+                $"{Binder.UsedBeforeObjectAssigned.Id} 13:14: 'Rename' cannot be used until property 'Own' is assigned",
+                $"{Binder.InaccessibleMember.Id} 17:15: 'Secret' is private and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 18:20: 'Secret' is private and cannot be used here",
+                $"{Binder.UnsupportedConstruct.Id} 19:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+                $"{Binder.InaccessibleMember.Id} 20:21: 'Shared' is protected and cannot be used here",
+                $"{Binder.UndefinedFunction.Id} 21:9: The function 'Missing' does not exist",
+                $"{Binder.UnknownMember.Id} 22:14: The type 'Dog' has no member named 'Missing'",
+                $"{Binder.UndefinedIdentifier.Id} 23:15: The name 'Unknown' does not exist in the current context",
+                $"{Binder.CannotAssignToLet.Id} 24:9: Cannot assign to 'Name' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.ArgumentTypeMismatch.Id} 25:15: Argument for parameter 'times' of 'Animal.Speak': cannot convert type 'String' to 'Int'",
+                $"{Binder.MissingArgument.Id} 26:20: No argument for parameter 'times' of 'Animal.Speak'",
+                $"{Binder.TypeMismatch.Id} 35:34: Cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.TypeMismatch.Id} 37:20: Cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.TypeMismatch.Id} 38:20: Cannot convert type 'Cat' to 'Dog'",
+                $"{Binder.ArgumentTypeMismatch.Id} 39:10: Argument for parameter 'dog' of 'Take': cannot convert type 'Animal' to 'Dog'",
+                $"{Binder.UndefinedBinaryOperator.Id} 41:14: Operator '===' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.UndefinedBinaryOperator.Id} 42:14: Operator '==' cannot be applied to operands of type 'Dog' and 'Cat'",
+                $"{Binder.InaccessibleMember.Id} 43:9: 'Secret' is private and cannot be used here",
+                $"{Binder.InaccessibleMember.Id} 44:9: 'Shared' is protected and cannot be used here",
+                $"{Binder.UnknownMember.Id} 45:9: The type 'Dog' has no member named 'Bark'",
+                $"{Binder.MemberIsNotStatic.Id} 46:9: 'Dog.Name' is not static; use it through a value of type 'Dog'",
+                $"{Binder.ExpressionHasNoValue.Id} 47:15: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ParameterAlreadyGiven.Id} 48:25: Parameter 'times' of 'Animal.Speak' is given more than one argument",
+                $"{Binder.TypeMismatch.Id} 49:18: Cannot convert type 'Dog' to 'Int'",
+                $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
+            ]
+        },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
         {
             "errors/delegated-property-lambda.silk",
@@ -459,15 +587,12 @@ public sealed class CompilationTests
         {
             "errors/class-unsupported-forms.silk",
             [
-                $"{Binder.UnsupportedConstruct.Id} 1:1: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 1:36: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 3:5: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
-                $"{Binder.UnsupportedConstruct.Id} 6:1: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 7:1: The modifier 'sealed' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 7:43: A base type of a class is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 7:51: A base type of a class is not yet supported by the compiler",
+                $"{Binder.UndefinedType.Id} 7:51: The type 'Drawable' could not be found",
                 $"{Binder.UnsupportedConstruct.Id} 7:67: Delegation with 'by' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 8:5: The modifier 'override' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:5: An 'operator' method is not yet supported by the compiler",
@@ -615,6 +740,23 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/implicit-members.silk",
+            [
+                $"{Binder.MemberOfUnknownType.Id} 8:13: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 9:11: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 10:21: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 11:8: Nothing here says which type '.Parse' is a member of; write the type before the '.'",
+                $"{Binder.UnknownMember.Id} 14:25: The type 'DayOfWeek' has no member named 'Mondy'",
+                $"{Binder.MemberIsNotStatic.Id} 15:22: 'String.Length' is not static; use it through a value of type 'String'",
+                $"{Binder.MemberOfOtherType.Id} 16:22: 'Double.Sign' has type 'Int', and only a member of type 'Double' can be used here without its type; write the type before the '.'",
+                $"{Binder.NoMatchingOverload.Id} 17:5: No overload of 'Two' accepts these arguments",
+                $"{Binder.UndefinedIdentifier.Id} 20:5: The name 'missing' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 21:29: The name 'missing' does not exist in the current context",
+                $"{Binder.UnknownMember.Id} 23:22: The type 'DayOfWeek' has no member named 'Someday'",
+                $"{Parser.UnexpectedToken.Id} 28:18: Unexpected '.'",
+            ]
+        },
+        {
             "errors/imports.silk",
             [
                 $"{Binder.ImportNotFound.Id} 1:15: Cannot import 'System.Txt.Json': 'System.Txt' does not exist",
@@ -640,6 +782,28 @@ public sealed class CompilationTests
                 $"{Lexer.UnterminatedString.Id} 2:18: Unterminated string literal",
                 $"{Lexer.UnterminatedString.Id} 3:17: Unterminated string literal",
                 $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
+            ]
+        },
+        // The escaped character is shown whole, also when it is two UTF-16 code units long.
+        {
+            "errors/invalid-escapes.silk",
+            [
+                $"{Lexer.InvalidEscapeSequence.Id} 2:12: Invalid escape sequence '\\q'",
+                $"{Lexer.InvalidEscapeSequence.Id} 3:12: Invalid escape sequence '\\😀'",
+                $"{Lexer.InvalidEscapeSequence.Id} 5:15: Invalid escape sequence '\\😀'",
+                $"{Lexer.InvalidEscapeSequence.Id} 6:14: Invalid escape sequence '\\😀'",
+            ]
+        },
+        // What the lexer reports is not reported again by the parser, which still finds the errors after it.
+        {
+            "errors/invalid-characters.silk",
+            [
+                $"{Lexer.InvalidCharacter.Id} 1:5: Invalid character '$'",
+                $"{Lexer.InvalidCharacter.Id} 4:13: Invalid character '#'",
+                $"{Lexer.InvalidCharacter.Id} 6:14: Invalid character '#'",
+                $"{Lexer.InvalidNumericLiteral.Id} 7:13: Invalid numeric literal '0x'",
+                $"{Lexer.InvalidCharacter.Id} 8:13: Invalid character '😀'",
+                $"{Parser.UnexpectedToken.Id} 9:13: Unexpected ')'",
             ]
         },
         // A line starting with '?.' continues the expression, and one starting with '...' or an
@@ -737,7 +901,6 @@ public sealed class CompilationTests
             "errors/multi-line-interpolation.silk",
             [
                 $"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal",
-                $"{Parser.UnexpectedToken.Id} 2:20: Unexpected end of string",
                 $"{Parser.MissingSeparator.Id} 3:10: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.UnexpectedToken.Id} 3:12: Unexpected string",
                 $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
@@ -1079,12 +1242,47 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedName.Id} 5:10: Expected parameter name",
                 $"{Parser.ExpectedName.Id} 7:12: Expected parameter name",
                 $"{Binder.TypeMismatch.Id} 8:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedMemberDeclaration.Id} 13:22: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:13: Expected member declaration",
                 $"{Parser.ExpectedName.Id} 16:13: Expected parameter name",
                 $"{Binder.TypeMismatch.Id} 18:22: Cannot convert type 'String' to 'Int'",
                 $"{Parser.UnexpectedToken.Id} 22:15: Unexpected '5'",
                 $"{Parser.ExpectedName.Id} 24:8: Expected parameter name",
                 $"{Binder.UnknownMember.Id} 34:11: The type 'Int' has no member named 'Missing'",
+            ]
+        },
+        // A broken line after a property may be an accessor of it, so nothing is reported about a missing initializer
+        // or setter. The type and the initializer of the property are still checked, and so are its uses.
+        {
+            "errors/broken-accessor-on-its-own-line.silk",
+            [
+                $"{Parser.ExpectedName.Id} 3:14: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:9: Expected member declaration",
+                $"{Binder.PropertyNotInitialized.Id} 7:9: Property 'Named' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedMemberDeclaration.Id} 8:13: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 9:22: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:9: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 16:11: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 20:5: Unexpected '['",
+                $"{Binder.TopLevelPropertyWithoutInitializer.Id} 21:5: Top-level property 'Other' must have an initializer",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 22:8: Expected declaration after modifiers",
+                $"{Binder.TypeMismatch.Id} 30:24: Cannot convert type 'Int' to 'String'",
+            ]
+        },
+        // Two members or declarations on a line without a ';' are one error, and both are bound. A type without a body
+        // may lack more than the ';', so it is abandoned, and its uses report nothing.
+        {
+            "errors/missing-separators.silk",
+            [
+                $"{Parser.MissingSeparator.Id} 1:29: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 2:30: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 2:56: Cannot convert type 'Int' to 'String'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:15: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:32: Expected member declaration",
+                $"{Parser.MissingSeparator.Id} 4:21: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 4:41: Unexpected ';'",
+                $"{Parser.MissingSeparator.Id} 5:31: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 6:12: Consecutive declarations on a line must be separated by ';' or a newline",
             ]
         },
         // So does text that starts with a 'let', a modifier or another declaration, up to the end of the type's body. A
@@ -1095,15 +1293,16 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 1:9: Unexpected 'let'",
                 $"{Parser.UnexpectedToken.Id} 4:10: Unexpected 'let'",
                 $"{Parser.UnexpectedToken.Id} 5:13: Unexpected 'private'",
-                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected 'let'",
+                $"{Parser.MissingSeparator.Id} 11:13: Consecutive members on a line must be separated by ';' or a newline",
                 $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.UnexpectedToken.Id} 14:13: Unexpected 'let'",
-                $"{Parser.UnexpectedToken.Id} 15:13: Unexpected 'class'",
+                $"{Parser.MissingSeparator.Id} 14:13: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 15:13: Consecutive declarations on a line must be separated by ';' or a newline",
                 $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
                 $"{Binder.TooManyArguments.Id} 27:10: Too many arguments for 'Kept': it takes 0",
             ]
         },
-        // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line does not.
+        // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line
+        // does not: the property keeps its type, but nothing says that it must be assigned.
         {
             "errors/text-after-declaration.silk",
             [
@@ -1113,10 +1312,9 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedMemberDeclaration.Id} 5:20: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 6:14: Expected member declaration",
                 $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedMemberDeclaration.Id} 12:19: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 12:20: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 13:24: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 15:9: Expected member declaration",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 16:9: This constructor must assign property 'Kept' on every path",
                 $"{Parser.UnexpectedToken.Id} 19:7: Unexpected 'Int'",
                 $"{Parser.UnexpectedToken.Id} 20:12: Unexpected '{{'",
                 $"{Parser.UnexpectedToken.Id} 21:10: Unexpected '-'",
@@ -1124,6 +1322,7 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 23:1: Unexpected '-'",
                 $"{Parser.MissingSeparator.Id} 28:13: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 29:20: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 31:24: Cannot convert type 'Int' to 'String'",
             ]
         },
         // A keyword used as a name is one error, and starts no declaration. The members after it are bound.
@@ -1227,6 +1426,40 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedTokenAfter.Id} 14:14: Expected ':' after parameter name",
                 $"{Parser.ExpectedToken.Id} 17:18: Expected '(', got 'H'",
                 $"{Binder.TooManyArguments.Id} 20:7: Too many arguments for 'H': it takes 0",
+            ]
+        },
+        // So does a declaration without its keyword. One written like a function with the name of its type may be a constructor.
+        {
+            "errors/modifier-without-keyword.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:12: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 11:12: Expected member declaration",
+                $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'N' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedMemberDeclaration.Id} 15:12: Expected member declaration",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 17:9: Expected declaration after modifiers",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 18:8: Expected declaration after modifiers",
+                $"{Parser.UnexpectedToken.Id} 22:5: Unexpected 'private'",
+                $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
+            ]
+        },
+        // So does any token before the name that cannot start one, and each name of a list.
+        {
+            "errors/stray-token-before-name.silk",
+            [
+                $"{Lexer.InvalidCharacter.Id} 2:9: Invalid character '$'",
+                $"{Parser.ExpectedName.Id} 3:9: Expected property name",
+                $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedName.Id} 7:10: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:10: Expected member declaration",
+                $"{Parser.ExpectedName.Id} 12:8: Expected struct name",
+                $"{Parser.ExpectedName.Id} 15:5: Expected property name",
+                $"{Parser.ExpectedName.Id} 16:6: Expected function name",
+                $"{Parser.ExpectedName.Id} 20:9: Expected property name",
+                $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'F': it takes 0",
             ]
         },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
