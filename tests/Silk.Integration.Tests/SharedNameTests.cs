@@ -190,4 +190,47 @@ public sealed class SharedNameTests
         }
         func Main() { }
         """, "SILK2015 2:40: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    /// <summary>
+    /// A <c>DateTime?</c> is not a <c>DateTime</c>, since that is a value type.
+    /// </summary>
+    [Fact]
+    public void NullableValue_DoesNotHaveTheNameOfItsType() => AssertDiagnostics(WithLibrary, """
+        class Book : Edition() {
+            func F() { DateTime.Now }
+        }
+        func Main() { }
+        """, "SILK2068 2:16: 'Edition.DateTime' needs Nullable<T>, which is not yet supported by the compiler");
+
+    /// <summary>
+    /// A <c>protected</c> property cannot be used yet, but hides a type of its name as any other does.
+    /// </summary>
+    [Theory]
+    [InlineData("Edition", "")]
+    [InlineData("Paper", "open class Paper { protected let Random: Int = 4; protected let Guid: System.Guid = System.Guid() }")]
+    public async Task InheritedProtectedProperty_IsTheTypeOnlyIfItHasThatType(string baseClass, string declaration)
+    {
+        AssertDiagnostics(WithLibrary, $$"""
+            class Book : {{baseClass}}() {
+                func F() {
+                    Random.Shared
+                    Random.Shared.Next()
+                    Guid.ToString()
+                }
+            }
+            func Main() { }
+            {{declaration}}
+            """,
+            "SILK2015 3:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 4:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:9: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+        await AssertRunsAsync($$"""
+            class Book : {{baseClass}}() {
+                func F() { Print(Guid.Empty == Guid.Parse("00000000-0000-0000-0000-000000000000")) }
+            }
+            func Main() { Book().F() }
+            {{declaration}}
+            """, "true\n", WithLibrary);
+    }
 }

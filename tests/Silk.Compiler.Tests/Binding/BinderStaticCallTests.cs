@@ -48,7 +48,7 @@ public sealed class BinderStaticCallTests
                 let Math = 1
                 Math.Max(1, 2)
             }
-            """, DiagnosticDescriptors.Binder.MemberIsStatic, 3, 10);
+            """, DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, 3, 10);
 
         AssertSingleError("""
             func Main() {

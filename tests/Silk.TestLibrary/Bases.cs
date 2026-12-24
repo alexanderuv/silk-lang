@@ -397,6 +397,15 @@ public class Edition
 
     /// <summary>Is static and has a type with static members.</summary>
     public static Gauge Gauge { get; set; } = new();
+
+    /// <summary>Has a type that is not supported yet.</summary>
+    public DateTime? DateTime => null;
+
+    /// <summary>Can be used only by subclasses.</summary>
+    protected Guid Guid { get; } = Guid.NewGuid();
+
+    /// <summary>Can be used only by subclasses, and does not have the type of its name.</summary>
+    protected int Random { get; } = 4;
 }
 
 /// <summary>A class with static methods and others of the same names.</summary>

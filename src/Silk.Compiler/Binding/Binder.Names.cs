@@ -239,6 +239,10 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
         var value = LookUpValue(syntax, context);
+
+        // It cannot be used yet, which reading it reports, but it hides what is further out.
+        if (value is not (VariableSymbol or ParameterSymbol) && FindProtectedValue(name, context) is { } protectedValue)
+            value = protectedValue;
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -263,7 +267,9 @@ internal sealed partial class Binder
             VariableSymbol variable => variable.Type,
             ParameterSymbol parameter => parameter.Type,
             PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
-            MetadataValueMember member => member.Type,
+            MetadataValueMember { Obstacle: null } member => member.Type,
+            // Its type is not known, and reading it reports why it cannot be used.
+            MetadataValueMember => TypeSymbol.Error,
             BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
             _ => null,
         };

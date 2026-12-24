@@ -493,12 +493,12 @@ func Main() {
 
 > **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04-declarations.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
 
-> **Rule 6.26.3:** Before a dot, a name means the closest declaration of a variable, parameter, property, type or namespace, as in C#. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
+> **Rule 6.26.3:** Before a dot, a name can mean a variable, parameter or property, a type, or a namespace. A value and a type are found as in C#: the closest declaration of the name wins. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
 >
 > - **A value that has the name of its own type** means both, and the member after the dot decides. A static member or a nested type is found through the type, and an instance member through the value, which is read only then. A call takes the overloads of both kinds as candidates. The type of a value of type `T?`, where `T` is a reference type, is `T` here. It does not matter by which of its names the type is known: `Int32` is the type of a value of type `Int`.
-> - **A value of any other type** hides a type or namespace of its name. A member that its type does not have is an error, also when the hidden type or namespace has it. The full name still leads to a hidden type.
+> - **A value of any other type** hides a type or namespace of its name. A member that its type does not have is an error, also when the hidden type or namespace has it. The full name still leads to a hidden type that is in a namespace, unless a value hides the first part of that name too.
 > - **A property of the top level** is further out than a type nested in a class around the code, which hides it before a dot. Every other value is closer than every type of its name.
-> - **Without a value of the name**, it is a type, and the first part of a namespace when there is no such type or the type has no member of the given name.
+> - **Where no value is meant**, the name is that of a type, and the first part of a namespace when there is no such type or the type has no member of the given name.
 
 ```silk
 class Meeting(var DayOfWeek: System.DayOfWeek) {

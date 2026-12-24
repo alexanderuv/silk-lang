@@ -1678,6 +1678,16 @@ internal static class DiagnosticDescriptors
             title: "Unknown member of a value that hides a type or namespace",
             messageFormat: "The type '{0}' has no member named '{1}'; '{2}' is a value here, not a {3}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A static member used through a value, where the value hides a type or namespace of its name that has a member of
+        /// that name too (rule 6.26.3). Arguments: as for <see cref="UnknownMemberOfHidingValue"/>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor StaticMemberOfHidingValue = new(
+            id: "SILK2251",
+            title: "Static member of a value that hides a type or namespace",
+            messageFormat: "'{0}.{1}' is static, and '{2}' is a value here, not a {3}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

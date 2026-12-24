@@ -200,7 +200,11 @@ internal sealed partial class Binder
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.Type is not DeclaredTypeSymbol declared || !MayInheritUnknownMember(declared, name, isStatic: false))
+        else if (type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic: false))
+            return;
+        else if (type.HiddenByValue is var (hiddenName, kind))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, type.Name, name, hiddenName, kind);
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, span, NameBeforeDot(type, context), name);
     }
 
