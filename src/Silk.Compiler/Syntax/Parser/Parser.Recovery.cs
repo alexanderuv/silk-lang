@@ -44,12 +44,18 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The start of the last error the parser reported, or left to the lexer's own error
-    /// there (<see cref="ExpectCloseBrace"/>), so that a construct abandoned
+    /// (<see cref="_lexerErrorStarts"/>, <see cref="ExpectCloseBrace"/>), so that a construct abandoned
     /// where an inner one already failed (an unclosed block at the end of the file
     /// inside another) reports nothing more there. The recovery points also read it, to keep the
     /// token an error was reported at in the construct that failed.
     /// </summary>
     private int _lastErrorStart = -1;
+
+    /// <summary>
+    /// Where the errors of the lexer start. The parser recovers from its own errors there as from any other,
+    /// but does not report them.
+    /// </summary>
+    private readonly HashSet<int> _lexerErrorStarts = [];
 
     /// <summary>
     /// The position of the last keyword, or modifier before one, that an error was reported at where it does
@@ -110,15 +116,16 @@ internal sealed partial class Parser
         => new(Report(descriptor, Current.Span, args));
 
     /// <summary>
-    /// Reports a parser diagnostic at <paramref name="span"/>, unless one was already reported
-    /// at its start, and returns its formatted message.
+    /// Reports a parser diagnostic at <paramref name="span"/>, unless the parser or the lexer already
+    /// reported one at its start, and returns its formatted message.
     /// </summary>
     private string Report(DiagnosticDescriptor descriptor, TextSpan span, params ReadOnlySpan<object> args)
     {
-        if (span.Start == _lastErrorStart)
+        var isReported = span.Start == _lastErrorStart || _lexerErrorStarts.Contains(span.Start);
+        _lastErrorStart = span.Start;
+        if (isReported)
             return new Diagnostic(descriptor, span, [], args).Message;
 
-        _lastErrorStart = span.Start;
         return _diagnostics.Report(descriptor, span, args).Message;
     }
 

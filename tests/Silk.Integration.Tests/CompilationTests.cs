@@ -684,6 +684,18 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapeSequence.Id} 3:18: Invalid escape sequence '\\'",
             ]
         },
+        // What the lexer reports is not reported again by the parser, which still finds the errors after it.
+        {
+            "errors/invalid-characters.silk",
+            [
+                $"{Lexer.InvalidCharacter.Id} 1:5: Invalid character '$'",
+                $"{Lexer.InvalidCharacter.Id} 4:13: Invalid character '#'",
+                $"{Lexer.InvalidCharacter.Id} 6:14: Invalid character '#'",
+                $"{Lexer.InvalidNumericLiteral.Id} 7:13: Invalid numeric literal '0x'",
+                $"{Lexer.InvalidCharacter.Id} 8:13: Invalid character '😀'",
+                $"{Parser.UnexpectedToken.Id} 9:13: Unexpected ')'",
+            ]
+        },
         // A line starting with '?.' continues the expression, and one starting with '...' or an
         // assignment operator does not.
         {
@@ -779,7 +791,6 @@ public sealed class CompilationTests
             "errors/multi-line-interpolation.silk",
             [
                 $"{Lexer.UnterminatedString.Id} 2:20: Unterminated string literal",
-                $"{Parser.UnexpectedToken.Id} 2:20: Unexpected end of string",
                 $"{Parser.MissingSeparator.Id} 3:10: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.UnexpectedToken.Id} 3:12: Unexpected string",
                 $"{Lexer.UnterminatedString.Id} 3:13: Unterminated string literal",
