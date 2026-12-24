@@ -81,6 +81,7 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("if a F({ if b H() })\nG()", "if { F({ if b H() }) } | G()", "F")]
     [InlineData("F({ if a 1 }, if b 2)\nG()", "F({ if a 1 }, if b 2) | G()", "1", "2")]
     [InlineData("if a F(); if b H()\nG()", "if { F() } | if { H() } | G()", "F", "H")]
+    [InlineData("if a if b\n    if c F(1 +)\nG()", "if { if { <if c F(1 +)> } } | G()", "if b", "if c", "F")]
     [InlineData("if a xs\n    .F()\nG()", "if { xs\n    .F() } | G()", "xs")]
     [InlineData("if a x - 1 else x -= 1\nG()", "if { x - 1 } else { x -= 1 } | G()", "x")]
     [InlineData("if a x -= 1\nG()", "if { x -= 1 } | G()", "x")]
@@ -118,6 +119,10 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("while a do F()\nwhile b { H() }\nG()", "<while a do F()> | while { H() } | G()", "do")]
     [InlineData("for i in a do F()\nwhile b\n    H()\nG()", "<for i in a do F()> | while { H() } | G()", "do", "H")]
     [InlineData("if a F() { H() }\nG()", "<if a F() { H() }> | G()", "F")]
+    [InlineData("if a self.F() { H() }\nG()", "<if a self.F() { H() }> | G()", "self")]
+    [InlineData("if a super.F() { H() }\nG()", "<if a super.F() { H() }> | G()", "super")]
+    [InlineData("if a F({ if b\nH(1 +)\n}) x y\nG()", "<if a F({ if b\nH(1 +)\n}) x y> | G()", "F")]
+    [InlineData("if a F({ if b if c\nH(1 +)\n}) x y\nG()", "<if a F({ if b if c\nH(1 +)\n}) x y> | G()", "F")]
     [InlineData("if a then (b)\nG()", "<if a then (b)> | G()", "then")]
     [InlineData("if a then [1]\nG()", "<if a then [1]> | G()", "then")]
     [InlineData("if a F(\n    1) H()\nG()", "<if a F(\n    1) H()> | G()", "F")]
@@ -223,6 +228,22 @@ public sealed class ParserUnbracedBodyTests
 
         Assert.Single(parser.Diagnostics);
         Assert.Equal(["A", "B"], type.Members.Select(member => source[Assert.IsType<PropertyDeclaration>(member).Name.Span.Start].ToString()));
+    }
+
+    /// <summary>
+    /// The statement after a <c>;</c> in an initializer is in the outermost body without braces.
+    /// </summary>
+    [Fact]
+    public void StatementAfterASemicolonInAnInitializer_IsInTheOutermostBody()
+    {
+        const string source = "class K {\n    let A: Int = if a if b 1; 2 else 3\n}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(parser.Parse().Declarations));
+
+        var value = Assert.IsType<IfExpression>(Assert.IsType<PropertyDeclaration>(Assert.Single(type.Members)).Initializer);
+        Assert.Equal(2, Assert.IsType<Block>(value.ThenBranch).Statements.Length);
+        Assert.NotNull(value.ElseBranch);
     }
 
     /// <summary>
@@ -336,6 +357,21 @@ public sealed class ParserUnbracedBodyTests
 
         Assert.Equal(["Expected '{', got 'b'", "Unexpected ')'"], messages);
         Assert.Equal("<if a b +> | <) 1> | G()", Describe(block, source));
+    }
+
+    /// <summary>
+    /// An extra <c>}</c> is compared with the block that the abandoned statement is in, and not with the <c>when</c>
+    /// that the error was in.
+    /// </summary>
+    [Fact]
+    public void CloseBraceAfterAnErrorInAWhen_BelongsToTheStatement()
+    {
+        const string source = "if c {\n    F(if a 1 else 2,\n        when b { 1 -> x y }) }\n    H()\n}\nG()";
+
+        var block = Parse(source, out var messages);
+
+        Assert.Equal(["Expected '{', got '1'", "Consecutive 'when' entries on a line must be separated by ';' or a newline"], messages);
+        Assert.Equal("if { <F(if a 1 else 2,\n        when b { 1 -> x y }) }> | H() } | G()", Describe(block, source));
     }
 
     /// <summary>
