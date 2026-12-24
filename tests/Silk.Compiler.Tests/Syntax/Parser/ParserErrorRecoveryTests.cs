@@ -1022,6 +1022,25 @@ public sealed class ParserErrorRecoveryTests
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 
+    /// <summary>
+    /// An identifier on the line after a <c>.</c> is a member name, as on the line of the dot, and starts no statement.
+    /// </summary>
+    [Theory]
+    [InlineData("a.b.Each { }")]
+    [InlineData("a.\n    b.Each { }")]
+    [InlineData("a?.\n    b.Each { }")]
+    public void IdentifierOnTheLineAfterADotInABrokenMember_StartsNoStatement(string text)
+    {
+        var source = $"class C {{\n    func F(): Int = ) {text}\n    }}\n    func G() {{ }}\n}}";
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        // The braces count as the body of F, so the '}' after them closes the type.
+        Assert.Equal(["Unexpected ')'", "Unexpected '}'"], parser.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        Assert.IsType<ErrorNode>(Assert.Single(MembersOf(unit.Declarations[0])));
+    }
+
     [Theory]
     [InlineData("class C {\n    func F() Print(1) }\n}")] // The last member.
     [InlineData("class C { func F() Print(1) } func G() { } }")]
@@ -1921,12 +1940,18 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("let x = s is A.", "SILK1011", "Expected identifier after '.'")]
     [InlineData("let x = \\A.", "SILK1009", "Expected member name after '.' in key path")]
     [InlineData("let x: A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let x: List<A.", "SILK1011", "Expected identifier after '.'")]
     public void StatementAfterALineThatEndsInADot_IsWhole(string unfinished, string id, string message)
     {
-        foreach (var next in new[] { "let y = 1", "if a { }", "while a { }", "return 1", "self.F()", "func G() { }", "true", "extension G { }" })
+        string[] nexts =
+        [
+            "let y = 1", "if a { }", "while a { }", "return 1", "self.F()", "func G() { }", "true", "extension G { }",
+            "(a as A).G()", "((a) + 1).G()", "(a).G()", "(a - (b)).G()",
+        ];
+        foreach (var next in nexts)
         {
-            var unit = ParseWithOneError(
-                $"func F() {{\n{unfinished}\n{next}\n}}", id, message, next.Split(' ', '.')[0], unfinished.Length + 12);
+            var at = next[0] == '(' ? "(" : next.Split(' ', '.')[0];
+            var unit = ParseWithOneError($"func F() {{\n{unfinished}\n{next}\n}}", id, message, at, unfinished.Length + 12);
 
             Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
                 error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),

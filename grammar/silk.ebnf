@@ -739,7 +739,8 @@ indexingSuffix
 (* A member name after "." or "?." may be any keyword, without backticks:
    token.class, range.in. A hard keyword must be on the line of the operator
    (rule 5.5.8): on a later line it is no member name, and starts a statement or
-   declaration of its own. An IDENTIFIER may be on a later line. The same goes for
+   declaration of its own. An IDENTIFIER may be on a later line, except an "infix" or
+   "extension" that starts a declaration there (see Keywords). The same goes for
    keyPathExpression. Type.init is a constructor reference and Type.self is metatype
    access. *)
 navigationSuffix
@@ -1079,10 +1080,12 @@ A statement can start with a name, so there the parser looks at what follows:
                after any type parameters. "extension Person { }" is a declaration, and so
                is "extension And b", which is no call of an infix function And;
                "extension = 1" and "extension(2)" start with a name. The same holds at the
-               start of a line that the line before it leaves incomplete, as "let x =" does,
-               except before the "by" of a delegation, where extension names the base type or
-               the property's type.
-    infix      is a modifier when a "func" follows, on the same line or the next.
+               start of a line that the line before it leaves incomplete, as "let x =" or "s."
+               does, except before the "by" of a delegation, where extension names the base
+               type or the property's type.
+    infix      is a modifier when a "func" follows, on the same line or the next. At the
+               start of a line that the line before it leaves incomplete, it is one only
+               when the declaration follows on its line.
     by         is a name, except that directly after a base type of a class or object,
                or after a property's type, it always delegates, on the next line too. A
                statement there that starts with a variable named by needs a ";" before it

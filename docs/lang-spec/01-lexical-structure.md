@@ -161,8 +161,8 @@ Twice(by: it)                           // 14
 
 A statement can start with a name, so what follows the keyword decides there:
 
-- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` does, except before the `by` of a delegation, where `extension` names the base type or the property's type.
-- `infix` is a modifier when a `func` follows, on the same line or the next.
+- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` or `s.` does, except before the `by` of a delegation, where `extension` names the base type or the property's type.
+- `infix` is a modifier when a `func` follows, on the same line or the next. At the start of a line that the line before it leaves incomplete, as `let x =` or `s.` does, it is one only when the declaration follows on its line.
 - `by` is a name, except that directly after a base type of a class or object, or after a property's type, it always delegates, on the next line too, because a declaration's header continues over lines ([rule 4.3.7](04-declarations.md#separating-declarations)). A statement there that starts with a variable named `by` needs a `;` before it or backticks: `` `by` = 2 ``.
 
 ## 1.6 Operators and Punctuation

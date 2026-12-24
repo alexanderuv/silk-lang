@@ -79,14 +79,14 @@ internal sealed partial class Parser
             var simpleType = new SimpleTypeSyntax(name, typeArgs);
 
             // Check for function type with receiver: Type.() -> Return
-            if (Check(TokenKind.Dot) && Peek(1).Kind == TokenKind.OpenParen)
+            if (Check(TokenKind.Dot) && AreReceiversParametersNext())
             {
                 return ParseFunctionTypeSyntax(simpleType, Advance());
             }
 
             // A nullable receiver, Type?.() -> Return: maximal munch reads '?.' as one
             // token, which here is the receiver's '?' followed by the receiver's '.'.
-            if (Check(TokenKind.QuestionDot) && Peek(1).Kind == TokenKind.OpenParen && IsAttachedToPrevious())
+            if (Check(TokenKind.QuestionDot) && IsAttachedToPrevious() && AreReceiversParametersNext())
             {
                 var questionDot = Advance();
                 var question = new Token(TokenKind.Question, new TextSpan(questionDot.Span.Start, 1), null, questionDot.LeadingTrivia, []);
@@ -98,6 +98,38 @@ internal sealed partial class Parser
         }
 
         throw Error(DiagnosticDescriptors.Parser.ExpectedType, DescribeCurrent());
+    }
+
+    /// <summary>
+    /// Whether the parameters of a function type follow the current <c>.</c> or <c>?.</c>, which makes the type
+    /// before it the receiver: a <c>(</c>. On a later line, it more likely starts a statement, as in
+    /// <c>(a as B).F()</c>, unless only what a type may have is in the parentheses and a <c>-></c> follows them.
+    /// </summary>
+    private bool AreReceiversParametersNext()
+    {
+        if (Peek(1).Kind != TokenKind.OpenParen)
+            return false;
+        if (!IsAtStartOfLine(1))
+            return true;
+
+        var depth = 1;
+        for (var offset = 2; ; offset++)
+        {
+            switch (Peek(offset).Kind)
+            {
+                case TokenKind.OpenParen:
+                    depth++;
+                    break;
+                case TokenKind.CloseParen when --depth == 0:
+                    return IsArrowNext(offset + 1);
+                case TokenKind.CloseParen or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma
+                    or TokenKind.Dot or TokenKind.Question or TokenKind.QuestionDot:
+                case var kind when IsIdentifier(kind):
+                    break;
+                default:
+                    return false;
+            }
+        }
     }
 
     private TypeSyntax ParseFunctionTypeSyntax(TypeSyntax? receiverType, Token? receiverDot)

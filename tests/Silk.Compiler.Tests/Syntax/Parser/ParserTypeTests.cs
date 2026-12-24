@@ -108,6 +108,22 @@ public sealed class ParserTypeTests
         Assert.Equal(new TextSpan(28, 1), funcType.ReceiverDot!.Value.Span);
     }
 
+    [Theory]
+    [InlineData("let f: A.\n() -> Int")]
+    [InlineData("let f: A?.\n(Int) -> Int")]
+    [InlineData("let f: A.\n(List<Int?>, (B.C, D?.() -> Int) -> Int) -> Int")]
+    public void Parse_FunctionType_WithItsParametersOnTheLineAfterTheReceiver(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Empty(parser.Diagnostics);
+        var type = Assert.IsType<FunctionTypeSyntax>(Assert.IsType<PropertyDeclaration>(Assert.Single(unit.Declarations)).Type);
+        Assert.NotNull(type.ReceiverType);
+        Assert.Equal(source.Length, type.Span.End);
+    }
+
     [Fact]
     public void Parse_NullableGenericType()
     {
