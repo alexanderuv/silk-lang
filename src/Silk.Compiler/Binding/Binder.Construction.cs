@@ -72,8 +72,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
-    /// <paramref name="name"/>, alone or, if <paramref name="includesSelf"/>, after <c>self.</c>. A compound assignment reads it first, so it
-    /// does not give it its first value.
+    /// <paramref name="name"/>, alone or, if <paramref name="includesSelf"/>, after <c>self.</c>. A compound
+    /// assignment reads it first, so it does not give it its first value.
     /// </summary>
     private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name, bool includesSelf)
     {

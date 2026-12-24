@@ -1439,8 +1439,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A member that the type before the dot does not have, or not as a static one, in a type with a
-        /// property of that type's name (rule 6.26.1). Arguments: the name and the member.
+        /// A member that the type before the dot does not have, or not as a static one, but that a property
+        /// of that type's name has or may have (rule 6.26.1). Arguments: the name and the member.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfPropertyNamedLikeType = new(
             id: "SILK2179",

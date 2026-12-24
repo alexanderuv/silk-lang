@@ -476,7 +476,7 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Where a type is in scope, its name always means the type, in an expression as in an annotation. This holds for every type that a simple name can mean there ([rule 4.3.3](04-declarations.md#type-name-lookup)), whether it is declared in the program, imported, built in or one of `System`.
+> **Rule 6.26.1:** Where a type is in scope, its name always means the type, in an expression as in an annotation. This holds for every type that a simple name can mean there (rules [4.3.3](04-declarations.md#type-name-lookup) and [4.6.6](04-declarations.md#nested-types)), whether it is declared in the program, imported, built in or one of `System`, and whatever number of type parameters it has.
 >
 > - A local variable, parameter, loop variable or top-level property cannot have the name of a type in scope. The parameters of a primary constructor without `let` or `var` are used in the body of their type, so they cannot have the name of a type nested there either.
 > - A property of a class or struct can, also when a primary constructor parameter with `let` or `var` declares it. It is used through `self.` or another object, and as the name of an argument. Its bare name means the type, in the body of the type too. Which names are taken depends on the imports, and a property must not break when one is added.

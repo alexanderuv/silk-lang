@@ -27,7 +27,7 @@ public sealed class TypeNameTests
         """, "true\nfalse Friday\ntrue\n");
 
     [Fact]
-    public void LocalNamedLikeAType_IsAnError() => AssertDiagnostics("""
+    public void LocalNamedLikeAType_AndAPropertyWithoutSelf_AreErrors() => AssertDiagnostics("""
         import System
         class Meeting(var DayOfWeek: DayOfWeek) {
             func IsMonday(): Bool = self.DayOfWeek == DayOfWeek.Monday

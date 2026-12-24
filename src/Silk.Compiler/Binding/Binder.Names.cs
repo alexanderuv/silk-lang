@@ -214,7 +214,7 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
-        // Both a value and a type are found only where the type failed, so which of them is meant is not known.
+        // Both a value and a type are found only where either has been reported, so which one is meant is not known.
         if (valueType is not null
             && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasVisibleMember(NamedTypeOf(valueType), memberName, context.Scope)))
         {
@@ -243,7 +243,8 @@ internal sealed partial class Binder
         NamedType? UseOnlyType(TypeLookup found)
         {
             if (!found.IsErroneous
-                && FindPropertyHiddenByType(name, context) is not null
+                && FindPropertyHiddenByType(name, context) is { } property
+                && MayHaveMember(property, memberName, context.Scope)
                 && found.Types.All(type => LacksStaticMember(type, memberName, context.Scope)))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfPropertyNamedLikeType, syntax.Identifier.Span, name, memberName);
@@ -253,6 +254,16 @@ internal sealed partial class Binder
             return GetOnlyType(found, syntax.Span) is { } only ? UseType(only, syntax.Span) : null;
         }
     }
+
+    /// <summary>
+    /// Gets whether the value of <paramref name="property"/> has a member <paramref name="name"/> that is
+    /// visible in <paramref name="scope"/>, or may have it because its type is not known. While a type is
+    /// being inferred, that of the property is not, because it may depend on the first.
+    /// </summary>
+    private bool MayHaveMember(PropertySymbol property, string name, Scope scope)
+        => !property.IsTypeKnown && _beingInferred.Count > 0
+            || property.Type == TypeSymbol.Error
+            || HasVisibleMember(NamedTypeOf(property.Type), name, scope);
 
     /// <summary>
     /// Gets whether nothing in <paramref name="type"/> that is visible in <paramref name="scope"/> can be

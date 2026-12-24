@@ -9,6 +9,9 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderTypeNameTests
 {
+    private const string Imports =
+        "import System.IO.Path; import System.Text.StringBuilder as Text; import System.Threading; import System.Timers; import System.Collections.Generic";
+
     [Theory]
     [InlineData("func Main() { let $ = 1 }", 19)]
     [InlineData("func Main() { var $: Int = 1 }", 19)]
@@ -34,9 +37,10 @@ public sealed class BinderTypeNameTests
         {
             AssertErrors(
                 $$"""
+                {{Imports}}
                 {{program.Replace("$", type, StringComparison.Ordinal)}}
                 struct Point(let X: Int)
-                """.Insert(0, "import System.IO.Path; import System.Text.StringBuilder as Text; import System.Threading; import System.Timers; import System.Collections.Generic\n"),
+                """,
                 $"SILK2177 2:{column}: '{type}' is the name of a type");
         }
     }
@@ -132,15 +136,13 @@ public sealed class BinderTypeNameTests
     [InlineData("var Point: Point", "Point.X++", 1, "X")]
     [InlineData("var Point: Point", "Point.F()", 1, "F")]
     [InlineData("var Point: Point", "Int.TryParse(\"1\", &Point.X)", 20, "X")]
-    [InlineData("var Point: Lib", "Point.Nope.Nope", 1, "Nope")]
-    [InlineData("var Lib: Int", "Lib.Hidden", 1, "Hidden")]
     public void MemberOfAPropertyNamedLikeAType_UsedWithoutSelf_IsAnErrorThatNamesSelf(string property, string statement, int column, string member)
     {
         var type = property.Split(' ', ':')[1];
         foreach (var program in ProgramsWithMember(property, statement))
         {
             AssertErrors(
-                $"{program}\nstruct Point(var X: Int) {{ func F() {{ }} }}\nclass Lib {{ private let Hidden: Int = 1 }}",
+                $"{program}\nstruct Point(var X: Int) {{ func F() {{ }} }}",
                 $"SILK2179 4:{column}: The type '{type}' has no accessible static member named '{member}'; write 'self.{type}' for the property");
         }
     }
@@ -181,6 +183,47 @@ public sealed class BinderTypeNameTests
             "SILK2178 3:22: 'Timer' is a type and cannot be used as a value; write 'self.Timer' for the property",
             "SILK2179 3:36: The type 'Timer' has no accessible static member named 'CompareTo'; write 'self.Timer' for the property",
             "SILK2083 3:63: The type name 'Timer' is ambiguous between 'System.Threading.Timer' and 'System.Timers.Timer'; write the full name");
+
+    [Theory]
+    [InlineData("var DayOfWeek: DayOfWeek", "DayOfWeek.Mondy", "SILK2065 4:11: The type 'DayOfWeek' has no member named 'Mondy'")]
+    [InlineData("var Path: String", "Path.Combin(1)", "SILK2065 4:6: The type 'Path' has no member named 'Combin'")]
+    [InlineData("var Point: String", "Point.X", "SILK2067 4:7: 'Point.X' is not static; use it through a value of type 'Point'")]
+    [InlineData("var Lib: Int", "Lib.Hidden", "SILK2066 4:5: 'Hidden' is private and cannot be used here")]
+    [InlineData("var Lib: Int", "Lib.Inner()", "SILK2066 4:5: 'Inner' is private and cannot be used here")]
+    public void MemberThatNeitherTheTypeNorThePropertyHas_IsAnErrorAboutTheType(string property, string statement, string expected)
+    {
+        foreach (var program in ProgramsWithMember(property, statement))
+            AssertErrors($"{program}\nstruct Point(var X: Int)\nclass Lib {{ private let Hidden: Int = 1\nprivate class Inner }}", expected);
+    }
+
+    [Fact]
+    public void MemberOfAPropertyWhoseTypeFailed_IsMeantForTheProperty()
+        => AssertErrors(
+            "import Lib.Missing\nclass C(let Path: Missing) { func F() { Path.Nope } }\nclass Path\nfunc Main() { }",
+            "SILK2079 1:8: Cannot import 'Lib.Missing': 'Lib' does not exist",
+            "SILK2179 2:41: The type 'Path' has no accessible static member named 'Nope'; write 'self.Path' for the property");
+
+    [Fact]
+    public void MemberOfAPropertyWhoseTypeIsInferred_AddsNoErrorAboutTheInference()
+        => AssertErrors(
+            """
+            class A { let Version = F()
+                func F() = Version.Foo }
+            class B {
+                init { Version.Length; Version.Mondy }
+                let Version = "1"
+                func F() = Version.Length
+                func G() = Version.Mondy
+            }
+            class C { let Version = Version.Length }
+            func Main() { }
+            """,
+            "SILK2179 2:16: The type 'Version' has no accessible static member named 'Foo'; write 'self.Version' for the property",
+            "SILK2179 4:12: The type 'Version' has no accessible static member named 'Length'; write 'self.Version' for the property",
+            "SILK2065 4:36: The type 'Version' has no member named 'Mondy'",
+            "SILK2179 6:16: The type 'Version' has no accessible static member named 'Length'; write 'self.Version' for the property",
+            "SILK2065 7:24: The type 'Version' has no member named 'Mondy'",
+            "SILK2179 9:25: The type 'Version' has no accessible static member named 'Length'; write 'self.Version' for the property");
 
     [Fact]
     public void NameOfAType_WhereThereIsNoSelf_DoesNotSuggestSelf()
