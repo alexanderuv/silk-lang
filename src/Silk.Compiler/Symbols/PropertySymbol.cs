@@ -180,8 +180,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool CanBeOverridden => (IsOpen || IsAbstract || IsOverride || Overridden is not null) && !IsFinal;
 
     /// <summary>
-    /// Gets the property of the closest base class that this one, a property of a class, overrides. It is
-    /// <see langword="null"/> if there is none, and until <see cref="Override"/> has set it.
+    /// Gets the property of the closest base class that this one, a property of a class, overrides, or one further out
+    /// where that has an error of its own. It is <see langword="null"/> if there is none, and until <see cref="Override"/>
+    /// has set it.
     /// </summary>
     public PropertySymbol? Overridden { get; private set; }
 

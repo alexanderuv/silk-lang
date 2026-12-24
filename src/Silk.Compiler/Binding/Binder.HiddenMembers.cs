@@ -19,13 +19,14 @@ internal sealed partial class Binder
     {
         foreach (var property in type.Properties)
         {
-            if (!property.IsOverride
-                && !_reportedOverrides.Contains(property)
-                && !IsNameReported(property.Name)
-                && ReportHidingMember(type, property, property.DeclaredAt))
-            {
-                _reportedOverrides.Add(property);
-            }
+            if (property.IsOverride || _failedOverrides.Contains(property))
+                continue;
+
+            var hidesMember = IsNameReported(property.Name)
+                ? FindMemberHiddenBy(type, property) is not null
+                : ReportHidingMember(type, property, property.DeclaredAt);
+            if (hidesMember)
+                _failedOverrides.Add(property);
         }
 
         foreach (var nested in type.NestedTypes.DistinctBy(static nested => nested.Name))

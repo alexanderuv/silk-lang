@@ -442,6 +442,8 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
             else if (!ScopeOf(function).LookupLocalValueCandidates(function.Name).Any(static value => value is FunctionSymbol))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, function.Name);
+            if (isFirst)
+                _failedOverrides.Add(sameName);
             return isFirst;
         }
 

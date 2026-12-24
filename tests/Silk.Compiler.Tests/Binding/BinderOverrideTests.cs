@@ -179,7 +179,7 @@ public sealed class BinderOverrideTests
     {
         AssertErrors($"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; class C : B() {{ override func F(): {type} = 3 }}{Main}", error);
 
-        // Neither is one further down, where the type is inferred.
+        // Neither is one further down, also where the type is inferred.
         AssertErrors(
             $"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; open class C : B() {{ override func F(): {type} = 3 }}; class D : C() {{ override func F(){(type == "Int" ? "" : $": {type}")} = 4 }}{Main}",
             error);
@@ -238,13 +238,29 @@ public sealed class BinderOverrideTests
             "SILK2198 4:7: 'D' does not implement 'B.F(): Int'");
 
     /// <summary>
-    /// The first method may be one of .NET, which cannot be overridden yet.
+    /// A method whose name is taken still implements the abstract method, and is not compared with the overrides below it.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = 2")]
+    [InlineData("func F(): String = \"\"")]
+    [InlineData("override func F(): String = \"\"")]
+    [InlineData("abstract func F(): String")]
+    public void OverrideBelowAMethodWhoseNameIsTaken_IsComparedWithTheFirstMethod(string inMiddle)
+        => AssertErrors(
+            $"abstract class A {{ abstract func F(): Int }}\nabstract class B : A() {{ let F: Int = 1\n{inMiddle} }}\nopen class C : B() {{ override func F() = \"\" }}\nclass D : C() {{ override func F(): Int = 3 }}\nclass E : B() {{ override func F(): Int = 3 }}{Main}",
+            $"SILK2003 3:{inMiddle.IndexOf('F', StringComparison.Ordinal) + 1}: A symbol named 'F' is already defined in this scope",
+            "SILK2126 4:36: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:34: 'A.F' is declared here");
+
+    /// <summary>
+    /// The first method may be one of .NET, which cannot be overridden yet. One that lacks <c>override</c> is still
+    /// reported with it.
     /// </summary>
     [Fact]
     public void OverrideBelowAMethodThatShouldOverrideOneOfDotNet_IsNotReported()
         => AssertErrors(
-            "open class B : System.IO.StringWriter() { func Flush(): Int = 1 }\nclass C : B() { override func Flush() { } }" + Main,
-            "SILK2122 1:48: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'");
+            "open class B : System.IO.StringWriter() { func Flush(): Int = 1 }\nclass C : B() { override func Flush() { } }\nclass D : B() { func Flush() { } }" + Main,
+            "SILK2122 1:48: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'",
+            "SILK2122 3:22: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'");
 
     /// <summary>
     /// The type of the overridden method is still being inferred when that of the override is known.

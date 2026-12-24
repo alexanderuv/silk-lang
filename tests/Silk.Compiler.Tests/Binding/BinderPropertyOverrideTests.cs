@@ -300,7 +300,7 @@ public sealed class BinderPropertyOverrideTests
     {
         AssertErrors($"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; class C : B() {{ override let P: Int = 3 }}{Main}", error);
 
-        // Neither is one further down, where the type is inferred.
+        // Neither is one further down, also where the type is inferred.
         AssertErrors(
             $"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; open class C : B() {{ override let P: Int = 3 }}; class D : C() {{ override let P = 4 }}{Main}",
             error);
@@ -337,13 +337,43 @@ public sealed class BinderPropertyOverrideTests
             "SILK2122 4:21: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here");
 
     /// <summary>
-    /// The first property may be one of .NET, which cannot be overridden yet.
+    /// The visibility of a setter does not come from the property in the middle, neither further down nor at a use.
+    /// </summary>
+    [Theory]
+    [InlineData("open let P: Int = 1", "var P: Int = 2\ninternal set", "SILK2122 4:5: 'P' must be marked 'override' because it overrides 'A.P'")]
+    [InlineData("open var P: Int = 1\nprotected set", "let P: Int = 2", "SILK2122 5:5: 'P' must be marked 'override' because it overrides 'A.P'")]
+    [InlineData("open var P: Int = 1\nprotected set", "override let P: Int = 2", "SILK2211 5:14: Property 'P' must have a setter because 'A.P' has one")]
+    [InlineData("", "override var P: Int = 2\ninternal set", "SILK2124 4:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]
+    public void SettersBelowAPropertyWithAnError_AreNotReported(string inBase, string inMiddle, string error)
+    {
+        var usesFirst = inBase.Contains("var", StringComparison.Ordinal);
+        AssertErrors(
+            $"open class A {{ {(usesFirst ? "func G(c: C) { c.P = 2 }" : "")}\n{inBase} }}\nopen class B : A() {{\n{inMiddle} }}\nopen class C : B() {{ override var P: Int = 3\nprotected set }}\nclass D : C() {{ override var P: Int = 4\nprotected set }}{Main}",
+            inBase.Length == 0 ? error : $"{error}\n2:10: 'A.P' is declared here");
+    }
+
+    /// <summary>
+    /// The name of the property in the middle is the mistake, or hides why it has another one.
+    /// </summary>
+    [Theory]
+    [InlineData("open let X: Int = 1", "class P : A() { open let P: String = \"\" }", "SILK2102 2:31: A member cannot have the name of its type, 'P'")]
+    [InlineData("let P: Int = 1", "class B : A() { open let P: String = \"\"; func P(): Int = 1 }", "SILK2003 2:52: A symbol named 'P' is already defined in this scope")]
+    [InlineData("open let X: Int = 1", "class B : A() { func P(): Int = 1; open let P: String = \"\" }", "SILK2003 2:50: A symbol named 'P' is already defined in this scope")]
+    public void OverrideBelowAPropertyWithAnErrorInItsName_IsNotReported(string inBase, string middle, string error)
+        => AssertErrors(
+            $"open class A {{ {inBase} }}\nopen {middle}\nclass C : {middle[6]}() {{ override let P: Int = 1 }}{Main}",
+            error);
+
+    /// <summary>
+    /// The first property may be one of .NET, which cannot be overridden yet. One that lacks <c>override</c> is still
+    /// reported with it.
     /// </summary>
     [Fact]
     public void OverrideBelowAPropertyThatShouldOverrideOneOfDotNet_IsNotReported()
         => AssertErrors(
-            "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: String = \"\" }" + Main,
-            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
+            "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: String = \"\" }\nclass D : B() { let Encoding: Int = 1 }" + Main,
+            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'",
+            "SILK2122 3:21: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
 
     /// <summary>
     /// Which members the class inherits, or which setter the property has, is not known.
