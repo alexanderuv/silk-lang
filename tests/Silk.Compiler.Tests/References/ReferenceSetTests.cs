@@ -529,6 +529,27 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Person", "Find", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Self", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "get_Age", nameof(ValueNullability.NotNull))]
+    [InlineData("Legacy", "Marked", nameof(ValueNullability.Nullable))]
+    [InlineData("Legacy", "Something", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "IsNull", nameof(ValueNullability.NotNull))]
+    [InlineData("Silent", "ToString", nameof(ValueNullability.NotNull))] // Always String (section 3.1)
+    public void Method_SaysNothingAboutNullWithoutAnnotations(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).Methods.First(method => method.Name == name).ReturnNullability.ToString());
+
+    [Theory]
+    [InlineData("Person", "Title", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "Motto", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Score", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "Name", nameof(ValueNullability.NotNull))]
+    [InlineData("Legacy", "Field", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "Next", nameof(ValueNullability.Unannotated))]
+    public void PropertyOrField_SaysNothingAboutNullWithoutAnnotations(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Nullability.ToString());
+
+    [Theory]
     [InlineData("Person", "Parts", "Array<String?>")]
     [InlineData("Person", "Lines", "Array<String>")]
     [InlineData("Person", "Rows", "Array<Array<String?>>")]

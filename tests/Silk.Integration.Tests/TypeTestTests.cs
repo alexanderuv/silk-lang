@@ -1,3 +1,5 @@
+using Silk.Compiler;
+using Silk.Compiler.Text;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
@@ -128,6 +130,29 @@ public sealed class TypeTestTests
             """, options: WithLibrary);
         Assert.Equal("next\ntrue\nnext\nfalse\nfalse\n", result.Output);
         Assert.Null(result.Exception);
+    }
+
+    /// <summary>
+    /// The type of a .NET value that may be null does not answer a test, so there is no warning, and null takes the way of
+    /// no match (rules 3.15.1 and 3.15.2).
+    /// </summary>
+    [Fact]
+    public async Task TestOfANetValueThatMayBeNull_FindsNull()
+    {
+        const string Source = """
+            func Find(isFound: Bool) = isFound ? Pawn() : Upcasts.MissingPawn()
+            func Describe(isFound: Bool): String = when Find(isFound) { is Piece -> "piece"; else -> "none" }
+            func Main() {
+                Print(Upcasts.MissingPawn() is Pawn)
+                Print(Upcasts.MissingPawn() !is Pawn)
+                let pawn = Upcasts.MissingPawn()
+                Print("${pawn is Piece} ${Find(true) is Piece} ${Find(false) is Piece}")
+                Print("${Describe(true)} ${Describe(false)}")
+                when pawn { is Pawn -> Print("pawn"); !is Pawn -> Print("null") }
+            }
+            """;
+        Assert.Empty(new Compilation(SourceText.From(Source), "program", WithLibrary).Compile(new InMemoryAssemblyOutput()));
+        await AssertRunsAsync(Source, "false\ntrue\nfalse true false\npiece none\nnull\n", WithLibrary);
     }
 
     [Fact]
