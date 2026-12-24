@@ -17,4 +17,4 @@ Start a fresh reviewer agent on the pull request. Fix every finding, nits includ
 
 ## Hand back
 
-Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.
+Delete the copies of the repo and the build output that you and the reviewer made outside your worktree. Then report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.

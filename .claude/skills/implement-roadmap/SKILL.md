@@ -48,7 +48,7 @@ When an implementer asks a question that the spec does not answer, the user deci
 
 ## 5. Hunt
 
-Start a fresh hunter subagent, in a worktree of the newest main, that has seen none of the work. Give it the vertical's URL and this job:
+Start a fresh hunter subagent, in a free lane of /implement-epic reset to the newest main, that has seen none of the work. Give it the vertical's URL and this job:
 
 > Try to prove that this vertical is not done. Run every acceptance criterion through the compiler yourself and look at the result, whatever the tests say. Then write programs of your own that combine this vertical with everything before it, and look for crashes, wrong output, output that fails ILVerify, wrong or missing diagnostics, and disagreement with the spec. Report each bug with the smallest program that shows it, what happens, and the rule or criterion that says what should happen. List the criteria you confirmed. Change nothing in the repo.
 
