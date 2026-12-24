@@ -59,6 +59,12 @@ internal sealed class BranchFinder : BoundTreeWalker
             ? Find()
             : base.VisitConversionExpression(node);
 
+    /// <summary>
+    /// A cast to an integer type or an enum tests the object first.
+    /// </summary>
+    protected internal override object? VisitCastExpression(BoundCastExpression node)
+        => node.NeedsTypeTest ? Find() : base.VisitCastExpression(node);
+
     private object? Find()
     {
         _isFound = true;

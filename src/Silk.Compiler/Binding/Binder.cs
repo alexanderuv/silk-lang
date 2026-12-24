@@ -143,6 +143,7 @@ internal sealed partial class Binder
             DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
+        CheckInheritedDefaults();
         InferOverriddenTypes();
         foreach (var type in _typesInOrder.OfType<ClassSymbol>())
             CheckAbstractMembers(type);
@@ -170,6 +171,7 @@ internal sealed partial class Binder
         CheckOverridesOfInferred();
         ReportInferenceCycles();
         DefineBridges();
+        FindTypesNeededInAssembly();
 
         // Among overloads of Main, the first without parameters is the entry point;
         // without one, the first Main is checked as the entry point and rejected. It has no
@@ -1028,6 +1030,8 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
+        IsExpression test => BindIsExpression(test, context),
+        AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
         ErrorExpression => new BoundErrorExpression(syntax, BoundErrorKind.UnknownCondition),
@@ -1383,7 +1387,9 @@ internal sealed partial class Binder
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(name, context);
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
+            var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
+            return BindCallOfCandidates(
+                syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
@@ -1480,7 +1486,10 @@ internal sealed partial class Binder
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
-        if (!CheckMethodOfSuper(call.Function, receiver, name))
+        var hiddenOverride = receiver is BoundSelfExpression { SuperType: not null } super
+            ? FindHiddenOverride(call.Function, super, UseSite.Of(receiver, context.Scope))
+            : null;
+        if (!CheckMethodOfSuper(call.Function, hiddenOverride, receiver, name))
             return new BoundErrorExpression(syntax);
 
         // The one that is meant, and so the type of the call, is not known.
@@ -1499,7 +1508,11 @@ internal sealed partial class Binder
             }
         }
 
-        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver)
+        {
+            InheritedDefaults = call.InheritedDefaults,
+            HiddenOverride = hiddenOverride,
+        };
         if (PropertyCopies.FindUndecidedRead(bound) is { } read)
         {
             ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");
@@ -1559,7 +1572,7 @@ internal sealed partial class Binder
                     hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
-                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best);
+                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best, candidates.IsSuper);
 
             return null;
         }
@@ -1571,7 +1584,8 @@ internal sealed partial class Binder
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        if (MapArguments(list, function) is not { } mapping)
+        var defaults = candidates.InheritedDefaults?.GetValueOrDefault(function);
+        if (MapArguments(list, function, defaults) is not { } mapping)
             return null;
 
         var argumentsOk = true;
@@ -1600,9 +1614,9 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return null;
 
-        return function is MetadataFunction dotNet
+        return function is MetadataFunction dotNet && defaults is null
             ? AddOmittedArguments(list, dotNet, boundArguments, mapping, context)
-            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument);
+            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults };
     }
 
     /// <summary>
@@ -1691,11 +1705,14 @@ internal sealed partial class Binder
     /// the mapping when every argument fits and every parameter left without one has a
     /// default; otherwise <see langword="null"/>.
     /// </summary>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function)
+    /// <param name="list">The arguments.</param>
+    /// <param name="function">The function.</param>
+    /// <param name="defaults">The interface method whose default values it has here (see <see cref="Candidates.InheritedDefaults"/>), if any.</param>
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, MethodSymbol? defaults)
     {
         var arguments = list.Arguments;
         var names = ArgumentNames(arguments);
-        var mapping = ArgumentMapping.Map(function.Parameters, names);
+        var mapping = ArgumentMapping.Map(function.Parameters, names, defaults?.Parameters);
 
         // An argument that fits no parameter was usually meant for one reported missing,
         // so missing arguments are reported only when every argument fits.
@@ -1795,7 +1812,11 @@ internal sealed partial class Binder
     /// The arguments in source order, followed by those that are left out in a call of a .NET function.
     /// </param>
     /// <param name="ParameterForArgument">For each argument, the index of the parameter it fills.</param>
-    private sealed record ChosenCall(FunctionSymbol Function, IReadOnlyList<BoundExpression> Arguments, IReadOnlyList<int> ParameterForArgument);
+    private sealed record ChosenCall(FunctionSymbol Function, IReadOnlyList<BoundExpression> Arguments, IReadOnlyList<int> ParameterForArgument)
+    {
+        /// <inheritdoc cref="BoundCallExpression.InheritedDefaults"/>
+        public MethodSymbol? InheritedDefaults { get; init; }
+    }
 
     /// <summary>
     /// Reports when an expression of type <c>Unit</c> or <c>Nothing</c> is used where a

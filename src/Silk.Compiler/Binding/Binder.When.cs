@@ -49,11 +49,11 @@ internal sealed partial class Binder
 
         List<FlexibleWhenEntry> tests = [];
         FlexibleValue? elseBody = null;
-        HashSet<bool> coveredBools = [];
+        WhenCoverage covered = new([], []);
 
         foreach (var entry in entries)
         {
-            var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, coveredBools, context);
+            var conditions = entry.IsElse ? null : BindWhenConditions(entry, subject, covered, context);
             var body = BindBranch(entry.Body, context, use);
             if (conditions is null)
                 elseBody = body;
@@ -66,7 +66,7 @@ internal sealed partial class Binder
 
         // A Bool subject tested against both true and false is covered whatever its
         // value, so if every earlier entry fails the last one must match.
-        var isExhaustive = elseBody is null && tests.Count > 0 && coveredBools.Count == 2;
+        var isExhaustive = elseBody is null && tests.Count > 0 && covered.Bools.Count == 2;
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)
@@ -100,13 +100,13 @@ internal sealed partial class Binder
     /// A read of the subject's local, or <see langword="null"/> for a subjectless <c>when</c>.
     /// Each condition gets a read of its own, so no node appears twice in the tree.
     /// </param>
-    /// <param name="coveredBools">The <c>Bool</c> values earlier conditions compared the subject with.</param>
+    /// <param name="covered">What earlier conditions tested the subject for.</param>
     /// <param name="context">The context at the <c>when</c>.</param>
-    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundVariableExpression? subject, HashSet<bool> coveredBools, BindingContext context)
+    private List<BoundExpression> BindWhenConditions(WhenEntry entry, BoundVariableExpression? subject, WhenCoverage covered, BindingContext context)
         => entry.Conditions
             .Select(condition => subject is null
                 ? BindWhenCondition(condition, context)
-                : BindSubjectCondition(condition, new BoundVariableExpression(subject.Syntax, subject.Variable), coveredBools, context))
+                : BindSubjectCondition(condition, new BoundVariableExpression(subject.Syntax, subject.Variable), covered, context))
             .ToList();
 
     /// <summary>
@@ -131,16 +131,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a condition that tests the subject: a value it must equal by the rules
-    /// of <c>==</c>, or a range it must (<c>in</c>) or must not (<c>!in</c>) lie in.
+    /// of <c>==</c>, a range it must (<c>in</c>) or must not (<c>!in</c>) lie in, or a type it must
+    /// (<c>is</c>) or must not (<c>!is</c>) have.
     /// </summary>
-    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, HashSet<bool> coveredBools, BindingContext context)
+    private BoundExpression BindSubjectCondition(WhenCondition condition, BoundExpression subject, WhenCoverage covered, BindingContext context)
     {
         switch (condition)
         {
             case ExpressionWhenCondition e:
                 var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
                 if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
-                    && !coveredBools.Add(literal.Value.BooleanValue))
+                    && !covered.Bools.Add(literal.Value.BooleanValue))
                 {
                     _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, e.Span, literal.Value.ToString());
                 }
@@ -155,8 +156,7 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(e);
 
             case IsWhenCondition e:
-                ReportUnsupported(e.Span, "A type test ('is' or '!is') in 'when'");
-                return new BoundErrorExpression(e);
+                return BindTypeTest(e, subject, e.BangToken, e.IsKeyword, e.Type, context, covered.Types);
 
             default:
                 throw new UnreachableException($"Unexpected 'when' condition '{condition.GetType().Name}'.");
@@ -203,4 +203,12 @@ internal sealed partial class Binder
             BindConversion(subject, type), BindConversion(lower, type), BindConversion(upper, type),
             range.IsInclusive, condition.IsNegated);
     }
+
+    /// <summary>
+    /// What the conditions of a <c>when</c> bound so far test its subject for, so that a later one that can never match is
+    /// found.
+    /// </summary>
+    /// <param name="Bools">The <c>Bool</c> values that the subject is compared with.</param>
+    /// <param name="Types">The types of the <c>is</c> conditions.</param>
+    private sealed record WhenCoverage(HashSet<bool> Bools, List<TypeSymbol> Types);
 }

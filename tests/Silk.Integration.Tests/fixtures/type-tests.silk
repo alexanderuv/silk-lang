@@ -1,0 +1,86 @@
+// Type tests with 'is', also in 'when', and casts with 'as'.
+import System.Text.StringBuilder as Builder
+
+interface Payable { func Total(): Int }
+
+abstract class Item(let Name: String) {
+    var Notes: Int = 0
+    abstract func Show(): String
+}
+
+open class Book(name: String, let Pages: Int) : Item(name) {
+    override func Show(): String = "$Name, $Pages pages"
+}
+
+class Atlas(name: String) : Book(name, 90), Payable {
+    override func Total(): Int = 40
+}
+
+class Pen : Item("pen") {
+    class Ink(let Color: String)
+    override func Show(): String = "a pen"
+}
+
+struct Price(var Amount: Int) {
+    func Twice(): Int = Amount * 2
+}
+
+func Next(item: Item): Item {
+    Print("next ${item.Name}")
+    return item
+}
+
+func Describe(x: Any): String = when x {
+    7 -> "seven"
+    is Atlas -> "atlas"
+    is Book, is Pen -> "item"
+    is Int -> "number"
+    is String -> "text"
+    !is Price -> "something else"
+    else -> "price"
+}
+
+func PriceOf(item: Item): Int {
+    if item is Payable { return (item as Payable).Total() }
+    return item !is Book ? 1 : (item as Book).Pages / 10
+}
+
+func Main() {
+    let atlas: Item = Atlas("World")
+    let pen: Item = Pen()
+    Print("${atlas is Book} ${atlas is Atlas} ${atlas is Payable} ${pen is Book} ${pen !is Payable}")
+    Print("${PriceOf(atlas)} ${PriceOf(Book("Silk", 120))} ${PriceOf(pen)}")
+
+    // The operand is evaluated once.
+    Print(Next(pen) is Pen)
+    Print((Next(atlas) as Book).Show())
+
+    // Every kind of type, on a value of type Any.
+    let number: Any = 5
+    Print("${number is Int} ${number is System.IComparable} ${number is Long} ${number is Item}")
+    Print("${number as Int + 2} ${number as Int * 3 == 15 && number is Int == true}")
+    let ink: Any = Pen.Ink("blue")
+    Print("${ink is Pen.Ink} ${(ink as Pen.Ink).Color}")
+    let builder: Any = Builder("ab")
+    Print("${builder is Builder} ${(builder as System.Text.StringBuilder).Length}")
+
+    // A member of the result is assigned, and a struct is a copy.
+    (atlas as Book).Notes = 3
+    (atlas as Atlas).Notes += 1
+    Print(atlas.Notes)
+    let price: Any = Price(4)
+    var copy = price as Price
+    copy.Amount = 10
+    Print("${copy.Amount} ${(price as Price).Amount} ${(price as Price).Twice()}")
+
+    let day: Any = System.DayOfWeek.Friday
+    Print("${day is Int} ${day is System.DayOfWeek} ${day as System.DayOfWeek}")
+
+    for i in 1...2 { Print(Describe(if i == 1 { atlas } else { pen })) }
+    Print("${Describe(7)} ${Describe(8)} ${Describe("a")} ${Describe(price)} ${Describe(1.5)}")
+    when Next(atlas) {
+        is Pen -> Print("pen")
+        is Payable, is Book -> Print("matched once")
+        else -> Print("too late")
+    }
+}

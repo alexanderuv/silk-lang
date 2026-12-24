@@ -171,6 +171,16 @@ public sealed class BinderBaseConstructorTests
         "open class Shape(open let Id: Int) { open func Draw(n: Int = 1) { }; open var Level: Int = 1; open let Text: String = \"a\"; func Plain() { }; var Stored: Int = 1 }\n\n";
 
     /// <summary>
+    /// A subclass can override what a class that can be extended inherits from an interface.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C : I {\ninit() { F(); self.P; super.F() } }", "3:10 F", "3:20 P")]
+    [InlineData("abstract class C : I {\nlet Q: Int = 1; init { Q; F() } }", "3:27 F")]
+    [InlineData("class C : I {\ninit() { F(); P } }")]
+    public void DefaultThatASubclassCanOverride_IsAWarningDuringConstruction(string declaration, params string[] warnings)
+        => AssertWarnings($"interface I {{ func F(): Int = 1; var P: Int get() = 1 }}; open class Shape(n: Int)\n{declaration}{Main}", warnings);
+
+    /// <summary>
     /// A subclass supplies the member of an interface that an abstract class leaves out, and can override one that an
     /// <c>open</c> class implements.
     /// </summary>

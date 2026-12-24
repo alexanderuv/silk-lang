@@ -67,6 +67,14 @@ public static class Upcasts
     /// <summary>Returns the name of the type of the object it is given.</summary>
     public static string TypeOf(object value) => value.GetType().Name;
 
+    /// <summary>Returns null, without saying so.</summary>
+#nullable disable
+    public static object Missing() => null;
+
+    /// <summary>Returns null as a more specific type, without saying so.</summary>
+    public static Pawn MissingPawn() => null;
+#nullable restore
+
     /// <summary>Takes any object.</summary>
     public static string Choose(object value) => $"object {value.GetType().Name}";
 

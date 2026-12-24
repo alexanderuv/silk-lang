@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Text;
 
@@ -54,6 +55,18 @@ internal class FunctionSymbol(
     /// <see langword="null"/> if there is none.
     /// </summary>
     public virtual FunctionSymbol? Overridden => null;
+
+    /// <summary>
+    /// Gets whether this is an <c>abstract</c> member, which has no body.
+    /// </summary>
+    public virtual bool IsAbstract => false;
+
+    /// <summary>
+    /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
+    /// this one extends which it overrides and which override nothing themselves. In .NET, an override in an interface only
+    /// gives them another body, so a call of it names one of them (runtime semantics 10.13). It is empty for every other function.
+    /// </summary>
+    public virtual ImmutableArray<FunctionSymbol> CalledThrough => [];
 
     /// <summary>
     /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or

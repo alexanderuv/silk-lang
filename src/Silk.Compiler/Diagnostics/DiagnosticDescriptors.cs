@@ -1165,11 +1165,13 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be 'mutating', because it is also called on values that may not change",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>self</c> in a class (rule 4.4.4).</summary>
-        public static readonly DiagnosticDescriptor CannotAssignToSelfInClass = new(
+        /// <summary>
+        /// An assignment of <c>self</c> outside of a struct (rule 4.4.4). Argument: the kind of type, with its article.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotAssignToSelf = new(
             id: "SILK2128",
-            title: "'self' assigned in a class",
-            messageFormat: "Cannot assign to 'self' in a class",
+            title: "'self' assigned outside of a struct",
+            messageFormat: "Cannot assign to 'self' in {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1809,6 +1811,94 @@ internal static class DiagnosticDescriptors
             id: "SILK2255",
             title: "Protected member of an object that is not of the subclass",
             messageFormat: "'{0}.{1}' is protected; in '{2}' it needs a receiver of type '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>private</c> member of an interface that nothing could implement (rule 4.10.2).</summary>
+        public static readonly DiagnosticDescriptor PrivateInterfaceMemberWithoutBody = new(
+            id: "SILK2265",
+            title: "'private' interface member without a body",
+            messageFormat: "A 'private' interface member must have a body",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A default property of an interface with a body for only one of its accessors (rule 4.10.1). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor DefaultPropertyWithoutBody = new(
+            id: "SILK2266",
+            title: "Accessor of a default property without a body",
+            messageFormat: "Default property '{0}' needs a body for every accessor",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// Members with the same name and parameters that a type inherits from several interfaces, one of them with a body
+        /// (rule 4.11). Arguments: the type, the member's name and two of the interfaces.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SeveralDefaults = new(
+            id: "SILK2267",
+            title: "Member inherited from several interfaces",
+            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'; override it to choose one",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that stands for two others which both declare default values (rule 4.9.3). Arguments: its name, and the
+        /// two with the types that declare them.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SeveralDefaultValues = new(
+            id: "SILK2268",
+            title: "Default values from several declarations",
+            messageFormat: "'{0}' takes default values from both '{1}' and '{2}'; only one of them may declare defaults",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member used on <c>super</c> that several interfaces have a body for (rule 5.5.9). Arguments: its name and the
+        /// list of members.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AmbiguousSuperMember = new(
+            id: "SILK2269",
+            title: "Ambiguous member on 'super'",
+            messageFormat: "'super.{0}' could mean {1}; name one with 'super<T>'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A type test or cast that no value can pass (rule 3.15.2). Arguments: the type of the value and the type after
+        /// <c>is</c>, <c>!is</c> or <c>as</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TypeTestNeverSucceeds = new(
+            id: "SILK2275",
+            title: "Type test that can never succeed",
+            messageFormat: "A value of type '{0}' can never be a '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type test of a value whose type already answers it (rule 3.15.2). Argument: the result.</summary>
+        public static readonly DiagnosticDescriptor TypeTestAlwaysSame = new(
+            id: "SILK2276",
+            title: "Type test that always has the same result",
+            messageFormat: "The result of this test is always '{0}'",
+            severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// An <c>as</c> between two numeric types (rule 3.15). Arguments: the function that converts the number, the type
+        /// of the value and the type after <c>as</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CastBetweenNumbers = new(
+            id: "SILK2277",
+            title: "Cast between numeric types",
+            messageFormat: "'as' does not convert numbers; use '{0}()' to convert '{1}' to '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type test or cast to a type without values (rule 3.15.2). Arguments: the type and the operator.</summary>
+        public static readonly DiagnosticDescriptor TestedTypeHasNoValues = new(
+            id: "SILK2278",
+            title: "Type test for a type without values",
+            messageFormat: "'{0}' cannot follow '{1}' because it has no values to test for",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The name of a member after the type of an <c>as</c>, where only a nested type can be (rule 3.15.3). Arguments: the
+        /// type, as the program writes it, and the name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CastTypeHasNoNestedType = new(
+            id: "SILK2279",
+            title: "Member after the type of a cast",
+            messageFormat: "'{0}' has no nested type '{1}'; use '(... as {0}).{1}' to read the member",
             severity: DiagnosticSeverity.Error);
     }
 

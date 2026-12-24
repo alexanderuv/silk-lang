@@ -245,21 +245,19 @@ public sealed class BinderWhenSubjectTests
     }
 
     [Theory]
-    [InlineData("is Int", 4, 9)]
-    [InlineData("!is Int", 4, 9)]
-    [InlineData("is Int?", 4, 9)]
-    [InlineData("!is Int?", 4, 9)]
-    public void TypeConditions_AreNotYetSupported(string condition, int line, int column)
+    [InlineData("is Int?", 4, 12)]
+    [InlineData("!is Int?", 4, 13)]
+    public void NullableTypeConditions_AreNotYetSupported(string condition, int line, int column)
     {
         var d = AssertSingleError($$"""
             func Main() {
-                let n = 2
+                let n: Any = 2
                 when n {
                     {{condition}} -> Print(2)
                 }
             }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, line, column);
-        Assert.Equal("A type test ('is' or '!is') in 'when' is not yet supported by the compiler", d.Message);
+        Assert.Equal("A nullable type is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

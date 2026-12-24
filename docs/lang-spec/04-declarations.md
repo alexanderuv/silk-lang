@@ -530,7 +530,7 @@ class Cat : Animal {
 > 4. run the class's own property initializers and `init` blocks in source order
 > 5. run the body of the `init(...)` constructor, when that is the one being run
 >
-> Initializers and blocks can read inherited properties. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. An inherited `let` property cannot be assigned.
+> Initializers and blocks can read the properties that a base class declares. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. Reading a default property of an interface is such a use, because its getter can use the whole object. An inherited `let` property cannot be assigned.
 
 > **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Reading or assigning such a property counts as a call, except for the first assignment of Rule 4.22.4. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
 
@@ -558,7 +558,7 @@ class Cat : Animal {
 >
 > One member may override or implement several members if it fits each of them. When their types allow no such member, it is an error for a class or struct to inherit them together, except as Rule 4.10.5 allows. When one is a method and another a property of the same name, a class may inherit both, and Rule 4.10 says when it must implement them.
 >
-> An interface may extend interfaces with any of these members. A call through it takes the methods that fit, and any other use the property. Of several methods with the same parameters, or of several properties, it takes the one whose type fits all the others. When none does, the use is an error, and converting the value to one of the extended interfaces says which member is meant. A property with a setter fits only properties of the same type, so an assignment does not choose the property that has the setter when the types differ.
+> An interface may extend interfaces with any of these members. A call through it takes the methods that fit, and any other use the property. Of several methods with the same parameters, or of several properties, it takes the one whose type fits all the others. When none does, the use is an error, and converting the value to one of the extended interfaces says which member is meant. The same holds for a call that omits an argument when several of these methods declare default values. A property with a setter fits only properties of the same type, so an assignment does not choose the property that has the setter when the types differ.
 
 ```silk
 open class Animal { open func Clone(): Animal = Animal() }

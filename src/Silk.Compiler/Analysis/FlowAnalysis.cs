@@ -592,11 +592,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Gets whether <paramref name="call"/>, on <c>self</c> of <paramref name="type"/>, reads a property of a
     /// base class. The base constructor has run, so it can be read before the properties of the type are
-    /// assigned (rule 4.7.3).
+    /// assigned (rule 4.7.3). A default property of an interface has no value of its own, and may read those of the type.
     /// </summary>
     private static bool ReadsInheritedProperty(BoundCallExpression call, TypeSymbol type)
         => call.Property is not null
-            || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type;
+            || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type && property.DeclaringType is not InterfaceSymbol;
 
     /// <summary>
     /// Follows <paramref name="call"/>, a call on <c>self</c>.

@@ -1010,9 +1010,9 @@ internal sealed partial class Binder
     /// </summary>
     private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site)
     {
-        if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, site))
+        if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
-            if (!type.IsSuper && !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span))
+            if (type.IsSuper ? ReportAmbiguousSuperProperty(type, property, span, site) : !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span, site))
                 return null;
 
             var usable = type.IsSuper ? property : WithVisibleSetter(property, site);
@@ -1020,7 +1020,7 @@ internal sealed partial class Binder
             return usable;
         }
 
-        var declared = (DeclaredTypeSymbol)type.Type;
+        var declared = InheritingTypeOf(type) ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
         if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
