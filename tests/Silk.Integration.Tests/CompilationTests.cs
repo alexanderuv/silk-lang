@@ -1087,6 +1087,25 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 34:11: The type 'Int' has no member named 'Missing'",
             ]
         },
+        // A broken line after a property may be an accessor of it, so nothing is reported about a missing initializer
+        // or setter. The type and the initializer of the property are still checked, and so are its uses.
+        {
+            "errors/broken-accessor-on-its-own-line.silk",
+            [
+                $"{Parser.ExpectedName.Id} 3:14: Expected function name",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:9: Expected member declaration",
+                $"{Binder.PropertyNotInitialized.Id} 7:9: Property 'Named' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedMemberDeclaration.Id} 8:13: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 9:22: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:9: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 16:9: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 20:5: Unexpected '['",
+                $"{Binder.TopLevelPropertyWithoutInitializer.Id} 21:5: Top-level property 'Other' must have an initializer",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 22:8: Expected declaration after modifiers",
+                $"{Binder.TypeMismatch.Id} 30:24: Cannot convert type 'Int' to 'String'",
+            ]
+        },
         // So does text that starts with a 'let', a modifier or another declaration, up to the end of the type's body. A
         // declaration on a later line is bound, and the type before it stays as it is.
         {
@@ -1103,7 +1122,8 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:10: Too many arguments for 'Kept': it takes 0",
             ]
         },
-        // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line does not.
+        // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line
+        // does not: the property keeps its type, but nothing says that it must be assigned.
         {
             "errors/text-after-declaration.silk",
             [
@@ -1116,7 +1136,6 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedMemberDeclaration.Id} 12:19: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 13:24: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 15:9: Expected member declaration",
-                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 16:9: This constructor must assign property 'Kept' on every path",
                 $"{Parser.UnexpectedToken.Id} 19:7: Unexpected 'Int'",
                 $"{Parser.UnexpectedToken.Id} 20:12: Unexpected '{{'",
                 $"{Parser.UnexpectedToken.Id} 21:10: Unexpected '-'",
@@ -1124,6 +1143,7 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 23:1: Unexpected '-'",
                 $"{Parser.MissingSeparator.Id} 28:13: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 29:20: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 31:24: Cannot convert type 'Int' to 'String'",
             ]
         },
         // A keyword used as a name is one error, and starts no declaration. The members after it are bound.

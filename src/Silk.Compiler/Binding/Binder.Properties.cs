@@ -51,19 +51,21 @@ internal sealed partial class Binder
 
         var fieldInGetter = FindField(getter);
         var fieldInSetter = FindField(setter);
-        var isGetterGenerated = getter?.Body is null;
+        var hasUnknownAccessors = syntax.HasUnknownAccessors;
+        var isGetterGenerated = getter is null ? !hasUnknownAccessors : getter.Body is null;
         var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
-        var mayBeStored = !isStored && (fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
+        var mayBeStored = !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
         var isMutable = CheckKeyword(syntax, isStored || mayBeStored);
-        var hasSetter = setter is not null || isMutable && (isGetterGenerated || fieldInGetter.MayBeUsed);
+        var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
         CheckSetterVisibility(property, setter);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
-        // such code or code that the parser abandoned may store needs a value.
-        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || !CheckInitializer(syntax, property))
+        // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
+        // have a setter that needs an initializer, or its initializer on the broken line.
+        if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || hasUnknownAccessors || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
@@ -107,7 +109,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the symbol of the property <paramref name="syntax"/>, whose type is written or inferred
-    /// from its initializer, or reports that there is neither (rule 4.22.9).
+    /// from its initializer, or reports that there is neither (rule 4.22.9), unless the initializer may be on a
+    /// broken line.
     /// </summary>
     private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape)
     {
@@ -118,7 +121,8 @@ internal sealed partial class Binder
         var propertyType = BindType(syntax.Type, BodyScopeOf(type));
         if (syntax.Type is null)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
+            if (!syntax.HasUnknownAccessors)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
         }
         else if (propertyType == TypeSymbol.Unit)
         {
@@ -134,9 +138,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a property may be a <c>let</c> if it is one: it has no <c>set</c> and it has a
-    /// backing field (rules 4.22.1 and 4.22.3).
+    /// backing field (rules 4.22.1 and 4.22.3). A <c>let</c> whose <c>set</c> may be on a broken line may have to
+    /// be a <c>var</c>.
     /// </summary>
-    /// <returns>Whether it is a <c>var</c>, or is reported because it must be one.</returns>
+    /// <returns>Whether it is a <c>var</c>, or must be one, which is reported if it is known.</returns>
     private bool CheckKeyword(PropertyDeclaration syntax, bool hasBackingField)
     {
         if (syntax.IsVar)
@@ -148,7 +153,7 @@ internal sealed partial class Binder
         else if (!hasBackingField)
             _diagnostics.Report(DiagnosticDescriptors.Binder.ComputedLet, syntax.Keyword.Span, name);
         else
-            return false;
+            return syntax.HasUnknownAccessors;
 
         return true;
     }
