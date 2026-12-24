@@ -38,6 +38,22 @@ internal sealed class PropertyDeclaration(
     /// <summary>Gets the number of levels in the property, itself included (see <see cref="Nesting.MaxDepth"/>).</summary>
     public int NestingDepth { get; init; }
 
+    /// <summary>
+    /// Gets whether broken text after the property may be an accessor of it, so that it is not known which
+    /// ones it has besides <see cref="Accessors"/>.
+    /// </summary>
+    public bool HasUnknownAccessors { get; private init; }
+
+    /// <summary>
+    /// Returns the same property with <see cref="HasUnknownAccessors"/> set.
+    /// </summary>
+    public PropertyDeclaration WithUnknownAccessors()
+        => new(Modifiers, Keyword, Name, Colon, Type, EqualsToken, Initializer, ByKeyword, DelegateTarget, Accessors)
+        {
+            NestingDepth = NestingDepth,
+            HasUnknownAccessors = true,
+        };
+
     public override TextSpan Span
     {
         get

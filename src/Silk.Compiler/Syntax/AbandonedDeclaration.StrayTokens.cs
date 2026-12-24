@@ -10,13 +10,18 @@ namespace Silk.Compiler.Syntax;
 internal readonly partial record struct AbandonedDeclaration
 {
     /// <summary>
-    /// The first name after tokens that cannot start one.
+    /// The first name after a declaration's keyword.
     /// </summary>
     /// <param name="Keyword">The index of the declaration's keyword, the last one before the name.</param>
-    /// <param name="Name">The index of the name, which may be that of a literal, such as <c>"Size"</c>.</param>
-    /// <param name="IsAfterColon">Whether a <c>:</c> comes before the name, which is then more likely a type.</param>
+    /// <param name="Name">
+    /// The index of the name, which may be that of a keyword, as in <c>let class: Int</c>, or of a literal, such as
+    /// <c>"Size"</c>.
+    /// </param>
+    /// <param name="IsAfterColon">
+    /// Whether a <c>:</c> or <c>-></c> comes before the name, which is then more likely a type.
+    /// </param>
     /// <param name="IsInPattern">Whether the name is in brackets, as in <c>let (P, Q) = 5</c>.</param>
-    private readonly record struct NameAfterStrayTokens(int Keyword, int Name, bool IsAfterColon, bool IsInPattern);
+    private readonly record struct FirstName(int Keyword, int Name, bool IsAfterColon = false, bool IsInPattern = false);
 
     /// <summary>
     /// What <see cref="AddListedNames"/> is at in a list of variables.
@@ -37,6 +42,67 @@ internal readonly partial record struct AbandonedDeclaration
     }
 
     /// <summary>
+    /// Finds the first name after the declaration keyword at <paramref name="keyword"/>. It may come after other
+    /// keywords, as in <c>let var X</c>. Without one, a keyword where the name is due, as in <c>let class: Int</c>,
+    /// is the name: a member can be used by it. Otherwise it may come after tokens that cannot start a name
+    /// (<see cref="FindNameAfterStrayTokens"/>).
+    /// </summary>
+    /// <returns>The name, or <see langword="null"/> when there is none.</returns>
+    private static FirstName? FindFirstName(ReadOnlySpan<Token> tokens, int keyword)
+    {
+        var last = keyword;
+        var start = keyword + 1;
+        while (start < tokens.Length && !Parser.IsIdentifier(tokens[start].Kind)
+            && (Parser.IsModifier(tokens[start].Kind) || Parser.IsDeclarationKeyword(tokens[start].Kind)))
+        {
+            if (Parser.IsDeclarationKeyword(tokens[start].Kind))
+                last = start;
+            start++;
+        }
+
+        if (start < tokens.Length && Parser.IsIdentifier(tokens[start].Kind))
+            return new FirstName(last, start);
+        if (!IsKeywordAsName(tokens, keyword + 1) && FindNameAfterStrayTokens(tokens, last, start) is { } found)
+            return found;
+        return keyword + 1 < tokens.Length && Parser.IsHardKeyword(tokens[keyword + 1].Kind) ? new FirstName(keyword, keyword + 1) : null;
+    }
+
+    /// <summary>
+    /// Reads a <c>let</c> or <c>var</c>, which may be a list of variables (<see cref="AddListedNames"/>).
+    /// </summary>
+    /// <param name="tokens">The tokens of the declaration.</param>
+    /// <param name="first">The first name.</param>
+    /// <param name="row">The row of names that starts with the first one.</param>
+    /// <param name="hasVar">Whether there is a <c>var</c> before the first name.</param>
+    private static AbandonedDeclaration OfVariables(ImmutableArray<Token> tokens, FirstName first, List<int> row, bool hasVar)
+    {
+        var keyword = tokens[first.Keyword].Kind;
+        var end = row[^1] + 1;
+        if (row.FindIndex(1, index => StartsDelegation(tokens.AsSpan(), index)) is var by and > 0)
+        {
+            end = row[by];
+            row.RemoveRange(by, row.Count - by);
+        }
+
+        var names = NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters: false).ToBuilder();
+        if (first.IsAfterColon && names is [var only])
+        {
+            var next = end < tokens.Length ? tokens[end].Kind : TokenKind.EndOfFile;
+            if (next is TokenKind.Dot or TokenKind.QuestionDot)
+                return new AbandonedDeclaration(keyword, [], IsAssignable: true); // It qualifies a type.
+            names[0] = only with { IsAfterColon = next != TokenKind.Colon };
+        }
+
+        var rowLength = names.Count;
+        var firstDeclared = row[names.TakeWhile(static name => name.IsOnlyType).Count()];
+        var (haveValues, hasListedVar) = AddListedNames(tokens.AsSpan()[..EndOfLine(tokens.AsSpan(), end - 1)], end, names);
+        if (names.Count == rowLength || first.IsInPattern)
+            haveValues = HasValue(tokens, firstDeclared);
+        return new AbandonedDeclaration(
+            keyword, names.ToImmutable(), IsAssignable: keyword == TokenKind.VarKeyword || hasVar || hasListedVar || !haveValues);
+    }
+
+    /// <summary>
     /// Finds the name of the declaration whose keyword is at <paramref name="keyword"/>, from
     /// <paramref name="start"/> up to the end of the line, the value or the body. Everything that cannot start a
     /// name is passed over: invalid characters, operators, numbers and other keywords. Brackets are passed over
@@ -44,7 +110,7 @@ internal readonly partial record struct AbandonedDeclaration
     /// <c>var</c>, any others hold its names, as in <c>let (P, Q) = 5</c>.
     /// </summary>
     /// <returns>The name, or <see langword="null"/> when there is none.</returns>
-    private static NameAfterStrayTokens? FindNameAfterStrayTokens(ReadOnlySpan<Token> tokens, int keyword, int start)
+    private static FirstName? FindNameAfterStrayTokens(ReadOnlySpan<Token> tokens, int keyword, int start)
     {
         var line = tokens[..EndOfLine(tokens, start)];
         var (isAfterColon, isInPattern) = (false, false);
@@ -57,9 +123,9 @@ internal readonly partial record struct AbandonedDeclaration
             var kind = line[i].Kind;
             var isVariable = line[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword;
             if (Parser.IsIdentifier(kind))
-                return new NameAfterStrayTokens(keyword, i, isAfterColon, isInPattern);
+                return new FirstName(keyword, i, isAfterColon, isInPattern);
             if (NameInLiteral(line, i) is { } literal)
-                return new NameAfterStrayTokens(keyword, literal, isAfterColon, isInPattern);
+                return new FirstName(keyword, literal, isAfterColon, isInPattern);
 
             if (Parser.IsDeclarationKeyword(kind))
             {
@@ -68,7 +134,7 @@ internal readonly partial record struct AbandonedDeclaration
                 else if (!isVariable)
                     return null;
             }
-            else if (kind == TokenKind.Colon)
+            else if (kind == TokenKind.Colon || (kind == TokenKind.GreaterThan && line[i - 1].Kind == TokenKind.Minus))
             {
                 // After the ':' of a type come its base types.
                 if (!isVariable && line[keyword].Kind != TokenKind.FuncKeyword)
@@ -102,26 +168,57 @@ internal readonly partial record struct AbandonedDeclaration
     }
 
     /// <summary>
-    /// Finds the names after a row of names that ends with the one at <paramref name="last"/>, when a <c>*</c>, a
-    /// <c>&amp;</c>, an invalid character or a literal follows the row on its line, as in <c>let Int* X</c>,
-    /// <c>let static $X</c> or <c>func extern "C" F()</c>. The names of the row may then be a type, or words that
-    /// Silk does not have. Other operators more likely belong to a value whose <c>=</c> is missing.
+    /// Finds the names after a row of names that ends with the one at <paramref name="last"/>, when nothing but
+    /// invalid characters, literals and marks of a type (<see cref="IsTypeMark"/>) is between them on their line,
+    /// as in <c>let static $X</c>, <c>func extern "C" F()</c> or <c>let Int* X</c>. The names of the row may then
+    /// be a type, or words that Silk does not have. Any other operator more likely belongs to a value whose
+    /// <c>=</c> is missing. So does a literal, unless a name, a <c>:</c>, a <c>=</c> or a <c>(</c> follows it.
     /// </summary>
     /// <returns>The indexes of the names, or <see langword="null"/> when there are none.</returns>
-    private static List<int>? RowAfterStrayToken(ReadOnlySpan<Token> tokens, int keyword, int last)
+    private static List<int>? RowAfterStrayTokens(ReadOnlySpan<Token> tokens, int last)
     {
         var line = tokens[..EndOfLine(tokens, last)];
-        if (PastType(line, last) is not { } stray || stray >= line.Length
-            || line[stray].Kind is not (TokenKind.Star or TokenKind.Ampersand or TokenKind.Invalid
-                or (>= TokenKind.IntegerLiteral and <= TokenKind.StringStart))
-            || FindNameAfterStrayTokens(line, keyword, stray) is not { IsAfterColon: false, IsInPattern: false } found
-            || found.Keyword != keyword)
+        if (PastType(line, last) is not { } start)
             return null;
 
-        // A literal with no name after it is a value.
-        var row = Row(line, found.Name);
-        return Parser.IsIdentifier(line[row[^1]].Kind) ? row : null;
+        for (var i = start; i < line.Length; i++)
+        {
+            var kind = line[i].Kind;
+            if (IsNameAt(line, i))
+                return i > start ? Row(line, i) : null;
+
+            if (NameInLiteral(line, i) is { } literal)
+            {
+                var next = kind == TokenKind.StringStart ? i + 3 : i + 1;
+                if (IsNameAt(line, next)
+                    || (next < line.Length && line[next].Kind is TokenKind.Colon or TokenKind.Equals or TokenKind.OpenParen))
+                    return Row(line, literal);
+                i = next - 1;
+            }
+            else if (kind == TokenKind.StringStart)
+            {
+                if (PastBrackets(line, i) is not { } end)
+                    return null;
+                i = end - 1;
+            }
+            else if (!(kind is TokenKind.Invalid or (>= TokenKind.IntegerLiteral and <= TokenKind.CharacterLiteral) || IsTypeMark(line, i)))
+            {
+                return null;
+            }
+        }
+
+        return null;
     }
+
+    /// <summary>
+    /// Gets whether the token at <paramref name="index"/> is a <c>*</c> or <c>&amp;</c> that marks a type, as in
+    /// C++: it is written against the name on one side of it only, as in <c>Int* X</c> or <c>Int *X</c>. In
+    /// <c>Price * Count</c> it is an operator.
+    /// </summary>
+    private static bool IsTypeMark(ReadOnlySpan<Token> tokens, int index)
+        => tokens[index].Kind is TokenKind.Star or TokenKind.Ampersand
+            && IsNameAt(tokens, index + 1)
+            && tokens[index - 1].IsJoinedTo(tokens[index]) != tokens[index].IsJoinedTo(tokens[index + 1]);
 
     /// <summary>
     /// Adds to <paramref name="names"/> the names after each <c>,</c> in a list of variables, as <c>Y</c> in
@@ -131,11 +228,18 @@ internal readonly partial record struct AbandonedDeclaration
     /// <param name="line">The tokens up to the end of the list's line.</param>
     /// <param name="start">The index of the token after the first name.</param>
     /// <param name="names">The names, which already have those of the first variable.</param>
-    /// <returns>Whether each variable, the first one included, has a <c>=</c> of its own.</returns>
-    private static bool AddListedNames(ReadOnlySpan<Token> line, int start, ImmutableArray<RowName>.Builder names)
+    /// <returns>
+    /// Whether each variable, the first one included, has a <c>=</c> of its own, and whether a later one has a
+    /// <c>var</c>.
+    /// </returns>
+    private static (bool HaveValues, bool HasVar) AddListedNames(ReadOnlySpan<Token> line, int start, ImmutableArray<RowName>.Builder names)
     {
         var part = ListPart.Type; // Any other names of the first variable are already known.
-        var (haveValues, mayHaveTypeArguments) = (true, true);
+        var (haveValues, hasVar) = (true, false);
+
+        // Up to this index, a '<' that closed nowhere was looked past. Others before it are not, so that the time
+        // stays linear.
+        var searched = start;
         for (var i = start; i < line.Length; i++)
         {
             var kind = line[i].Kind;
@@ -155,14 +259,16 @@ internal readonly partial record struct AbandonedDeclaration
             }
             else if (kind == TokenKind.LessThan)
             {
-                // In a value it may be a comparison. Only the first one that closes nowhere is looked past, so that
-                // the time stays linear.
-                if (mayHaveTypeArguments && PastTypeArguments(line, i) is { } end)
+                if (i < searched)
+                    continue;
+                if (PastTypeArguments(line, i, out searched) is { } end)
                     i = end - 1;
-                else if (part != ListPart.Value)
+                else if (part != ListPart.Value) // In a value it may be a comparison.
                     break;
-                else
-                    mayHaveTypeArguments = false;
+            }
+            else if (part == ListPart.NameDue && kind == TokenKind.VarKeyword)
+            {
+                hasVar = true;
             }
             else if (part == ListPart.NameDue && NameInLiteral(line, i) is { } literal)
             {
@@ -182,7 +288,7 @@ internal readonly partial record struct AbandonedDeclaration
             }
         }
 
-        return haveValues && part == ListPart.Value;
+        return (haveValues && part == ListPart.Value, hasVar);
     }
 
     /// <summary>
@@ -256,19 +362,22 @@ internal readonly partial record struct AbandonedDeclaration
     /// <summary>
     /// Gets whether the token at <paramref name="index"/>, right after a declaration's keyword, is a keyword used
     /// as the name, as in <c>let class: Int</c>: it is the last token on its line, or has after it what follows a
-    /// name. After a modifier, a <c>(</c> or <c>&lt;</c> does not show it, because the name may come later, as in
-    /// <c>let private (P, Q) = 5</c>.
+    /// name. A bracket does not show it after a modifier, or after a second keyword in a <c>let</c> or <c>var</c>,
+    /// because the name may come later, as in <c>let private (P, Q) = 5</c> or <c>let func (a: A) F()</c>.
     /// </summary>
     private static bool IsKeywordAsName(ReadOnlySpan<Token> tokens, int index)
-        => index < tokens.Length
-            && Parser.IsHardKeyword(tokens[index].Kind)
-            && (index + 1 == tokens.Length
-                || tokens[index].IsLastOnLineBefore(tokens[index + 1])
-                || StartsDelegation(tokens, index + 1)
-                || tokens[index + 1].Kind switch
-                {
-                    TokenKind.Colon or TokenKind.Equals or TokenKind.OpenBrace or TokenKind.Comma or TokenKind.Semicolon => true,
-                    TokenKind.OpenParen or TokenKind.LessThan => !Parser.IsModifier(tokens[index].Kind),
-                    _ => false,
-                });
+    {
+        if (index >= tokens.Length || !Parser.IsHardKeyword(tokens[index].Kind))
+            return false;
+        if (index + 1 == tokens.Length || tokens[index].IsLastOnLineBefore(tokens[index + 1]) || StartsDelegation(tokens, index + 1))
+            return true;
+
+        return tokens[index + 1].Kind switch
+        {
+            TokenKind.Colon or TokenKind.Equals or TokenKind.Comma or TokenKind.Semicolon => true,
+            TokenKind.OpenParen or TokenKind.LessThan or TokenKind.OpenBrace => !Parser.IsModifier(tokens[index].Kind)
+                && !(Parser.IsDeclarationKeyword(tokens[index].Kind) && tokens[index - 1].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword),
+            _ => false,
+        };
+    }
 }
