@@ -5,15 +5,18 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Statements;
 
 /// <summary>
-/// Represents a block of statements.
+/// Represents a block of statements. The body of a control flow statement without its braces, which is an error,
+/// has neither of them, but at least one statement.
 /// </summary>
 internal sealed class Block(
-    Token openBrace,
+    Token? openBrace,
     ImmutableArray<Statement> statements,
     ImmutableArray<Token> semicolons,
-    Token closeBrace) : SyntaxNode
+    Token? closeBrace) : SyntaxNode
 {
-    public Token OpenBrace { get; } = openBrace;
+    private TextSpan? _span;
+
+    public Token? OpenBrace { get; } = openBrace;
     public ImmutableArray<Statement> Statements { get; } = statements;
 
     /// <summary>
@@ -22,9 +25,13 @@ internal sealed class Block(
     /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 
-    public Token CloseBrace { get; } = closeBrace;
+    public Token? CloseBrace { get; } = closeBrace;
 
-    public override TextSpan Span => TextSpan.FromBounds(OpenBrace.Span.Start, CloseBrace.Span.End);
+    // It is found only once: without braces it depends on two statements, so finding it each time would take twice as long
+    // for each such block in another.
+    public override TextSpan Span => _span ??= TextSpan.FromBounds(
+        OpenBrace?.Span.Start ?? Statements[0].Span.Start,
+        CloseBrace?.Span.End ?? Math.Max(Statements[^1].Span.End, Semicolons.IsEmpty ? 0 : Semicolons[^1].Span.End));
 
     public override string Description => "block";
 

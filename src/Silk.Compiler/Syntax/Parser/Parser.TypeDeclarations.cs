@@ -498,7 +498,9 @@ internal sealed partial class Parser
         _constructedTypeName = name?.Value as string;
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
-        var indentation = IndentationOfOwner(keyword, _position);
+        var outerBody = _body;
+        _body = _body.Enter(BodyKind.Members, keyword, _position);
+        var indentation = IndentationOfOwner(_body);
 
         while (!IsAtBodyEnd)
         {
@@ -512,7 +514,7 @@ internal sealed partial class Parser
             EndDeclaration(semicolons, member, RecoveryScope.TypeMember, keyword.Kind);
         }
 
-        _constructedTypeName = outerName;
+        (_constructedTypeName, _body) = (outerName, outerBody);
         return (members.ToImmutable(), semicolons.ToImmutable());
     }
 

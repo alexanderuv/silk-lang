@@ -88,7 +88,7 @@ internal sealed partial class Parser
     private AbandonedSyntaxException MissingToken(TokenKind kind)
     {
         if (kind == TokenKind.OpenBrace)
-            _missingOpenBrace = _position;
+            MissOpenBrace(_position);
         return Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
     }
 
@@ -110,7 +110,7 @@ internal sealed partial class Parser
             return Advance();
 
         if (kind == TokenKind.OpenBrace)
-            _missingOpenBrace = _position;
+            MissOpenBrace(_position);
         throw Error(DiagnosticDescriptors.Parser.ExpectedTokenAfter, TokenSpelling.Of(kind), construct);
     }
 

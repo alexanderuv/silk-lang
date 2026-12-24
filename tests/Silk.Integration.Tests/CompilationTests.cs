@@ -1187,6 +1187,43 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 42:14: Expected '{{', got 'Print'",
             ]
         },
+        // A body without braces is still the body of its statement: a loop variable is known in it, and what
+        // continues the statement after it has no error of its own.
+        {
+            "errors/statement-without-braces.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 3:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 4:20: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 6:9: Expected '{{', got 'let'",
+                $"{Binder.UndefinedBinaryOperator.Id} 8:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 13:9: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 16:8: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 18:9: Expected '{{', got 'a'",
+                $"{Binder.TypeMismatch.Id} 18:13: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 19:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 23:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 25:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 27:9: Expected '{{', got 'Print'",
+                $"{Binder.UndefinedBinaryOperator.Id} 27:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 29:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 32:9: Expected '{{', got 'Print'",
+                $"{Binder.UndefinedBinaryOperator.Id} 32:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 34:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 41:9: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 43:9: Expected '{{', got string",
+                $"{Binder.UndefinedBinaryOperator.Id} 43:13: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 44:14: Expected '{{', got 'return'",
+                $"{Parser.ExpectedToken.Id} 48:9: Expected '{{', got '1'",
+                $"{Parser.ExpectedToken.Id} 52:36: Expected '{{', got 'a'",
+                $"{Binder.TypeMismatch.Id} 53:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 56:14: Expected '{{', got 'then'",
+                $"{Parser.ExpectedToken.Id} 59:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 60:19: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 62:24: Expected '{{', got 'to'",
+                $"{Parser.ExpectedToken.Id} 64:10: Expected '{{', got '='",
+                $"{Binder.UndefinedBinaryOperator.Id} 65:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+            ]
+        },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the

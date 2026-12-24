@@ -31,6 +31,8 @@ internal sealed partial class Parser
             var start = _position;
             _topLevelStart = start;
             _takenCloseBraces.Clear();
+            _missingOpenBraces.Clear();
+            _body = new EnclosingBody(BodyKind.Members, null, start);
             var keyword = Current.Span;
             SyntaxNode node;
             switch (Current.Kind)
