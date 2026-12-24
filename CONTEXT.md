@@ -9,7 +9,7 @@ The parser's notion of where in the token stream we are while parsing an express
 _Avoid_: parser state, parsing mode
 
 **Soft terminator**:
-A newline that acts as a statement terminator at the top level of expression parsing. Suppression is lifted inside `(` or `[` so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`. A line that starts with `.`, `?.`, `??`, a lone `?` or `:` continues the expression instead, since no statement starts with any of them.
+A newline that acts as a statement terminator at the top level of expression parsing. Suppression is lifted inside `(` or `[` so multi-line argument lists and array literals work. Encoded by `ExpressionContext.IsSoftTerminatorSuppressed`. A line that starts with `.`, `?.`, `??`, a lone `?` or `:` continues the expression instead. The exception is a `.` that starts the next entry of a `when`, after the body of one: its line leads to a `->` outside any brackets. `ExpressionContext.IsWhenCondition` tells the conditions, where there is no such line.
 _Avoid_: implicit semicolon, line break terminator
 
 **Trailing-lambda suppression**:

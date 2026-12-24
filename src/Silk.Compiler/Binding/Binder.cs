@@ -767,7 +767,7 @@ internal sealed partial class Binder
         {
             if (syntax.Value is { } returned)
             {
-                BindExpression(returned, context);
+                BindExpression(returned, context, ExpressionUse.Misplaced);
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorReturnsValue, returned.Span);
             }
 
@@ -966,11 +966,13 @@ internal sealed partial class Binder
         InterpolatedStringExpression template => BindStringTemplate(template, context),
         IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
         SelfExpression self => BindSelfExpression(self, context),
+        ImplicitMemberExpression member => CheckNotNull(BindImplicitMember(member, call: null, context, use), use),
+        CallExpression { Callee: ImplicitMemberExpression member } call => CheckNotNull(BindImplicitMember(member, call, context, use), use),
         CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
         MemberAccessExpression member => CheckNotNull(BindMemberAccessExpression(member, context), use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
-        BinaryExpression binary => BindBinaryExpression(binary, context),
+        BinaryExpression binary => BindBinaryExpression(binary, context, use),
         ReturnExpression returnExpression => BindReturnExpression(returnExpression, context),
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
@@ -1088,12 +1090,20 @@ internal sealed partial class Binder
         return new BoundErrorExpression(syntax);
     }
 
-    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
+    private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context, ExpressionUse use)
     {
-        var left = BindExpression(syntax.Left, context);
-        var right = BindExpression(syntax.Right, context);
         var kind = syntax.Operator.Kind;
+        var (left, right) = kind switch
+        {
+            BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
+            // The expected type applies to both operands (rule 7.6).
+            BinaryOperatorKind.NullCoalescing => BindOperands(ExpressionUse.Value with { MemberType = use.MemberType }),
+            _ => BindOperands(ExpressionUse.Value),
+        };
         return BindBinaryOperator(syntax, kind, syntax.Operator.Span, BinaryOperatorTable.ByKind[kind].Spelling, left, right);
+
+        (BoundExpression Left, BoundExpression Right) BindOperands(ExpressionUse operandUse)
+            => (BindExpression(syntax.Left, context, operandUse), BindExpression(syntax.Right, context, operandUse));
     }
 
     /// <summary>

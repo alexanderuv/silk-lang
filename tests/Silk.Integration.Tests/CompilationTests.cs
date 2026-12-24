@@ -148,6 +148,31 @@ public sealed class CompilationTests
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
+        {
+            "implicit-members.silk",
+            """
+            day Friday
+            name ''
+            true
+            false
+            true
+            8
+            00000000-0000-0000-0000-000000000000 1.2
+            Int 2147483647
+            Double NaN
+            Tuesday
+            Wednesday
+            Friday
+            Saturday
+            Sunday
+            Sunday Saturday
+            none one some all
+            Shift(Day=Monday, Hours=8)
+            Shift(Day=Friday, Hours=6)
+            Sunday
+
+            """
+        },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
         // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
         { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
@@ -612,6 +637,23 @@ public sealed class CompilationTests
                 $"{Lexer.InvalidEscapedIdentifier.Id} 5:11: Escaped identifier must contain a name",
                 $"{Binder.DuplicateSymbol.Id} 7:9: A symbol named 'count' is already defined in this scope",
                 $"{Binder.UndefinedIdentifier.Id} 8:11: The name 'object' does not exist in the current context",
+            ]
+        },
+        {
+            "errors/implicit-members.silk",
+            [
+                $"{Binder.MemberOfUnknownType.Id} 8:13: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 9:11: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 10:21: Nothing here says which type '.Monday' is a member of; write the type before the '.'",
+                $"{Binder.MemberOfUnknownType.Id} 11:8: Nothing here says which type '.Parse' is a member of; write the type before the '.'",
+                $"{Binder.UnknownMember.Id} 14:25: The type 'DayOfWeek' has no member named 'Mondy'",
+                $"{Binder.MemberIsNotStatic.Id} 15:22: 'String.Length' is not static; use it through a value of type 'String'",
+                $"{Binder.MemberOfOtherType.Id} 16:22: 'Double.Sign' has type 'Int', and only a member of type 'Double' can be used here without its type; write the type before the '.'",
+                $"{Binder.NoMatchingOverload.Id} 17:5: No overload of 'Two' accepts these arguments",
+                $"{Binder.UndefinedIdentifier.Id} 20:5: The name 'missing' does not exist in the current context",
+                $"{Binder.UndefinedIdentifier.Id} 21:29: The name 'missing' does not exist in the current context",
+                $"{Binder.UnknownMember.Id} 23:22: The type 'DayOfWeek' has no member named 'Someday'",
+                $"{Parser.UnexpectedToken.Id} 28:18: Unexpected '.'",
             ]
         },
         {

@@ -1,0 +1,29 @@
+import System
+
+func Two(day: DayOfWeek) { }
+func Two(name: String) { }
+
+func Main() {
+    // Nothing says which type the member is one of.
+    let a = .Monday
+    Print(.Monday)
+    let b: String = .Monday.ToString()
+    if .Parse("true") { }
+
+    // The type has no such member, or one of another type.
+    let c: DayOfWeek = .Mondy
+    let d: String = .Length
+    let e: Double = .Sign(1.5)
+    Two(.Mondy)
+
+    // An earlier error is the only one.
+    missing = .Monday
+    let f: DayOfWeek = when missing {
+        .Monday -> .Tuesday
+        .Tuesday -> .Someday
+        else -> .Sunday
+    }
+
+    // Two dots are those of a range without its start.
+    let g: Int = ..Monday
+}

@@ -233,11 +233,12 @@ internal sealed partial class Parser
     /// <c>is</c> condition. As in any type, a <c>?</c> written against the type makes it
     /// nullable (<c>x as Int?</c>); a <c>?</c> with whitespace before it is left to start
     /// a ternary (<c>x as Int ? a : b</c>), which a <c>when</c> entry's <c>is</c>
-    /// condition cannot hold.
+    /// condition cannot hold. A name on the next line that starts a <c>when</c> entry,
+    /// <c>.Monday -> 1</c>, is not part of the type.
     /// </summary>
-    private TypeSyntax ParseOperandType()
+    private TypeSyntax ParseOperandType(in ExpressionContext ctx)
     {
-        var type = ParseTypeSyntax();
+        var type = ParseTypeSyntax(mayEndEntry: !ctx.IsWhenCondition);
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
             type = new NullableTypeSyntax(type, Advance());
 
@@ -247,12 +248,16 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a type that is only a name, or several separated by dots (<c>System.Text.Rune</c>).
     /// </summary>
-    private TypeSyntax ParseTypeSyntax()
+    /// <param name="mayEndEntry">
+    /// Whether the type may end the body of a <c>when</c> entry, so that a line after it can start the
+    /// next (<see cref="IsAtEntryWithLeadingDot"/>).
+    /// </param>
+    private TypeSyntax ParseTypeSyntax(bool mayEndEntry = false)
     {
         var outer = EnterNested("type");
         var start = _position;
         TypeSyntax type = ParseSimpleTypeName();
-        while (IsAtDotAndIdentifier())
+        while (IsAtDotAndIdentifier() && !(mayEndEntry && IsAtStartOfLine() && IsAtEntryWithLeadingDot()))
         {
             NestParsed("type", start);
             type = new QualifiedTypeSyntax(type, Advance(), ParseSimpleTypeName());

@@ -74,9 +74,9 @@ internal sealed partial class Parser
             Infix(Precedence.Call, static (Parser p, Expression left, InfixOperator _, in ExpressionContext ctx) => p.ParseIndexExpression(left, ctx), TokenKind.OpenBracket),
             Infix(Precedence.Call, static (Parser p, Expression left, InfixOperator _, in ExpressionContext ctx) => p.ParseIndexExpression(left, ctx), TokenKind.QuestionOpenBracket),
 
-            Infix(Precedence.TypeCast, static (Parser p, Expression left, InfixOperator _, in ExpressionContext _) => p.ParseAsExpression(left), TokenKind.AsKeyword),
-            Infix(Precedence.TypeCheck, static (Parser p, Expression left, InfixOperator _, in ExpressionContext _) => p.ParseIsExpression(left, negated: false), TokenKind.IsKeyword),
-            Infix(Precedence.TypeCheck, static (Parser p, Expression left, InfixOperator _, in ExpressionContext _) => p.ParseIsExpression(left, negated: true), TokenKind.Bang, TokenKind.IsKeyword),
+            Infix(Precedence.TypeCast, static (Parser p, Expression left, InfixOperator _, in ExpressionContext ctx) => p.ParseAsExpression(left, ctx), TokenKind.AsKeyword),
+            Infix(Precedence.TypeCheck, static (Parser p, Expression left, InfixOperator _, in ExpressionContext ctx) => p.ParseIsExpression(left, negated: false, ctx), TokenKind.IsKeyword),
+            Infix(Precedence.TypeCheck, static (Parser p, Expression left, InfixOperator _, in ExpressionContext ctx) => p.ParseIsExpression(left, negated: true, ctx), TokenKind.Bang, TokenKind.IsKeyword),
             Infix(Precedence.Containment, static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseInExpression(left, op, ctx), TokenKind.InKeyword),
             Infix(Precedence.Containment, static (Parser p, Expression left, InfixOperator op, in ExpressionContext ctx) => p.ParseInExpression(left, op, ctx), TokenKind.Bang, TokenKind.InKeyword),
 

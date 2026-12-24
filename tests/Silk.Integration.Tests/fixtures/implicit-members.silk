@@ -1,0 +1,75 @@
+// Where the type is known, its name can be left out before a static member.
+import System
+import System.IO
+
+struct Shift(let Day: DayOfWeek = .Monday, let Hours: Int = 8)
+
+class Week {
+    var First: DayOfWeek = .Monday
+}
+
+let Epoch: DateTime = .UnixEpoch
+
+func Plan(day: DayOfWeek) { Print("day $day") }
+func Plan(name: String) { Print("name '$name'") }
+
+func Limit(n: Int) { Print("Int $n") }
+func Limit(n: Double) { Print("Double $n") }
+
+func Next(day: DayOfWeek): DayOfWeek {
+    if day == .Saturday { return .Sunday }
+
+    // A line that starts with '.' and leads to '->' is a branch, and any other continues the one before it.
+    return when day {
+        .Monday -> .Tuesday
+        .Tuesday -> .Wednesday
+        .Wednesday,
+        .Thursday -> .Friday
+        else -> DayOfWeek
+            .Saturday
+    }
+}
+
+func Rest(isLate: Bool): DayOfWeek = isLate ? .Sunday : if Epoch.DayOfWeek == .Thursday { .Saturday } else { .Monday }
+
+func Size(n: Int): String = when n {
+    in .MinValue...0 -> "none"
+    .Parse("1") -> "one"
+    .MaxValue -> "all"
+    else -> "some"
+}
+
+func Main() {
+    let d: DayOfWeek = .Monday
+    Plan(.Friday)
+    Plan(.Empty)
+    Print(d == .Monday)
+    Print(.Friday == d)
+    Print(d != (d == .Monday ? .Sunday : .Monday))
+    let n = when d { .Saturday, .Sunday -> 0; else -> 8 }
+    Print(n)
+
+    let g: Guid = .Empty
+    let v: Version = .Parse("1.2")
+    Print("$g $v")
+    Limit(.MaxValue)
+    Limit(.NaN)
+
+    var day: DayOfWeek = .Monday
+    while day != .Sunday {
+        day = Next(day)
+        Print(day)
+    }
+
+    Print("${Rest(true)} ${Rest(false)}")
+    Print("${Size(-5)} ${Size(1)} ${Size(2)} ${Size(.MaxValue)}")
+    Print(Shift())
+    Print(Shift(.Friday, Hours: .Parse("6")))
+
+    let week = Week()
+    week.First = .Sunday
+    Print(week.First)
+
+    let writer: TextWriter = .Null
+    writer.WriteLine("nowhere")
+}

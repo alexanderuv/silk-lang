@@ -1423,6 +1423,23 @@ internal static class DiagnosticDescriptors
             title: "Top-level property used before it is initialized",
             messageFormat: "'{0}' cannot be used in this initializer because it is not initialized yet",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
+            id: "SILK2180",
+            title: "Type of a member is not known",
+            messageFormat: "Nothing here says which type '.{0}' is a member of; write the type before the '.'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member with a leading dot that is not of the expected type (rule 5.5.13). Arguments: the
+        /// expected type, the member and the type of the member.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MemberOfOtherType = new(
+            id: "SILK2181",
+            title: "Member is not of the expected type",
+            messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

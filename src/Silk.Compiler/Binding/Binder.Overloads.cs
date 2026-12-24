@@ -132,13 +132,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the arguments of a call, in source order, and chooses the overload it refers
-    /// to. Without a conditional argument, each argument has one type whatever the
-    /// overload, so the arguments are bound first. A conditional argument is bound against
-    /// the type of the parameter it fills, so its branches unify to it and its literals
-    /// adapt to it, except that of <c>Print</c>, which takes its own type (see
-    /// <see cref="ArgumentUses"/>). With a single candidate, that parameter is known before
+    /// to. Without a flexible argument, each argument has one type whatever the
+    /// overload, so the arguments are bound first. A flexible one is a conditional or a member of
+    /// the expected type, <c>.Monday</c>. It is bound against the type of the parameter it fills,
+    /// so the branches of a conditional unify to it and its literals adapt to it, except that of
+    /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single candidate, that parameter is known before
     /// the arguments are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
-    /// are discarded, a conditional argument being tested against each candidate by a
+    /// are discarded, a flexible argument being tested against each candidate by a
     /// trial against its parameter's type, and then every argument is bound against the
     /// chosen overload. A call ambiguous between several overloads binds its arguments
     /// against the first of them, which they all fit, so that only the ambiguity is
@@ -156,7 +156,7 @@ internal sealed partial class Binder
         BindingContext context)
     {
         var (levels, unusable) = candidates;
-        if (!arguments.Any(IsConditional))
+        if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument, ExpressionUse.Value, context))];
             return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
@@ -168,20 +168,20 @@ internal sealed partial class Binder
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, levels, unusable, context);
 
-        // What a type that is not known creates may take a conditional of any type, and so may another function.
+        // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
             || MayReferToUnknownFunction(resolution, candidates);
         var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
         List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument, uses?[i] ?? ExpressionUse.Value, context))];
+            BindArgument(argument, uses?[i] ?? ExpressionUse.Misplaced, context))];
         return (bound, resolution);
     }
 
     /// <summary>
     /// Chooses among several candidates by trial bindings of the arguments: each
-    /// argument's own type, and, for a conditional argument, whether its branches convert
+    /// argument's own type, and, for a flexible argument, whether it, or each of its branches, converts
     /// to each candidate's parameter type when bound against it.
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
@@ -195,14 +195,15 @@ internal sealed partial class Binder
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
         {
-            if (!IsConditional(arguments[argument]))
+            if (!IsFlexible(arguments[argument]))
                 return CanConvert(boundWithOwnTypes[argument], type);
 
             // Bound against a type, a conditional takes it, and converts each branch to it;
             // the candidate fits only when every branch converts. A conditional that fails
-            // to bind for another reason fits every candidate, as an erroneous argument does.
+            // to bind for another reason fits every candidate, as an erroneous argument does. One that
+            // is, or ends in, a member of the expected type fits only a type that has the member.
             var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), context).Value;
-            return trial.Type == TypeSymbol.Error || CanSettle(trial, type);
+            return !LacksImplicitMember(trial, type) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
         return ResolveOverload(levels, unusable, arguments, boundWithOwnTypes, ArgumentConvertsTo,
@@ -210,13 +211,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether an argument, bound with its own type, has none only because it is a
-    /// conditional whose branches do not unify: every branch has a value, none of them
-    /// erroneous, and binding the conditional against a type they all convert to would
-    /// report nothing. A conditional that failed for another reason is erroneous instead.
+    /// Gets whether an argument, bound with its own type, has none only because it is a member of
+    /// the expected type, or a conditional whose branches do not unify or end in such members: every
+    /// branch has a value, none of them erroneous, and binding the conditional against a type they
+    /// all convert to would report nothing. A conditional that failed for another reason is erroneous instead.
     /// </summary>
     private static bool HasNoTypeOfItsOwn(FlexibleValue argument)
-        => argument is FlexibleIf or FlexibleWhen && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
+        => ImplicitMemberOf(argument) is not null
+            || argument is FlexibleIf or FlexibleWhen && argument.Type == TypeSymbol.Error && HasOnlyValuedBranches(argument);
 
     /// <summary>
     /// Gets whether every expression <paramref name="value"/> ends in has a value or never
@@ -224,7 +226,7 @@ internal sealed partial class Binder
     /// </summary>
     private static bool HasOnlyValuedBranches(FlexibleValue value) => value switch
     {
-        SettledValue settled => settled.Type.HasValue || settled.Type == TypeSymbol.Nothing,
+        SettledValue settled => ImplicitMemberOf(settled) is not null || settled.Type.HasValue || settled.Type == TypeSymbol.Nothing,
         FlexibleBlock block => block.Value is { } blockValue && HasOnlyValuedBranches(blockValue),
         FlexibleIf { Else: null } => false,
         _ => value.Type != TypeSymbol.Unit && Branches(value).All(HasOnlyValuedBranches),
@@ -241,14 +243,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
     /// <paramref name="function"/> it fills, or taking its own type when it fills none or that of
-    /// <c>Print</c>, which has the type <c>Any</c> only to accept every value.
+    /// <c>Print</c>, which has the type <c>Any</c> only to accept every value. One that fills none is reported.
     /// </summary>
     private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
     {
         var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
             ? UseFor(function.Parameters[parameterForArgument[i]])
-            : ExpressionUse.Value)];
+            : ExpressionUse.Misplaced)];
 
         ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
             ? ExpressionUse.Printed
@@ -263,7 +265,7 @@ internal sealed partial class Binder
     private BoundExpression BindArgument(Argument argument, ExpressionUse use, BindingContext context)
         => _trialDepth == 0
             ? Settle(BindFlexibleArgument(argument, use, context))
-            : BindInTrial(argument, IsConditional(argument) ? use : ExpressionUse.Value, context).Bound;
+            : BindInTrial(argument, IsFlexible(argument) ? use : ExpressionUse.Value, context).Bound;
 
     /// <summary>
     /// Binds the value of an argument, without settling its type, or the variable after its <c>&amp;</c>.
@@ -274,11 +276,12 @@ internal sealed partial class Binder
             : new SettledValue(BindReferenceOperand(argument.Expression, context));
 
     /// <summary>
-    /// Gets whether an argument is a conditional, whose type depends on the parameter it fills.
-    /// One marked with <c>&amp;</c> is an error whatever its type is.
+    /// Gets whether an argument is a conditional or a member of the expected type, whose type depends
+    /// on the parameter it fills. One marked with <c>&amp;</c> is an error whatever its type is.
     /// </summary>
-    private static bool IsConditional(Argument argument)
-        => argument.Ampersand is null && WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression;
+    private static bool IsFlexible(Argument argument)
+        => argument.Ampersand is null && WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression
+            or ImplicitMemberExpression or CallExpression { Callee: ImplicitMemberExpression };
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
@@ -339,7 +342,7 @@ internal sealed partial class Binder
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
     /// <param name="hasNoTypeOfItsOwn">
-    /// Gets whether an argument, by index, is a conditional without a type of its own (see
+    /// Gets whether an argument, by index, has no type of its own though it has no error either (see
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </param>
     private OverloadResolution ResolveOverload(
@@ -424,7 +427,8 @@ internal sealed partial class Binder
 
         return fitting.Count == 1
             ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
-            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(fitting, boundArguments, Accepts, hasNoTypeOfItsOwn));
+            : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
     }
 
     /// <summary>
@@ -505,9 +509,9 @@ internal sealed partial class Binder
         List<Fit> fitting,
         IReadOnlyList<BoundExpression> arguments,
         Func<Fit, int, bool> accepts,
-        Func<int, bool> hasNoTypeOfItsOwn)
+        Func<int, bool> hasIncompatibleBranches)
     {
-        bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasNoTypeOfItsOwn(i);
+        bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasIncompatibleBranches(i);
 
         var indices = Enumerable.Range(0, arguments.Count);
         return indices.Any(IsReportedOnItsOwn)
@@ -518,8 +522,8 @@ internal sealed partial class Binder
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
     /// already reported: at some argument, the argument or a tied candidate's parameter
     /// type failed to bind, and the tied candidates' parameter types there may differ.
-    /// Fixing that error could then make the argument match one of them exactly. A
-    /// conditional without a type of its own is not an error: it fits each tied candidate.
+    /// Fixing that error could then make the argument match one of them exactly. An
+    /// argument without a type of its own is not an error: it fits each tied candidate.
     /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
     /// following from an error: that modifier is reported as not yet supported, and could
     /// decide the call.
@@ -580,7 +584,7 @@ internal sealed partial class Binder
     /// <param name="first">The candidate that may be more specific.</param>
     /// <param name="second">The candidate it is compared with.</param>
     /// <param name="arguments">The arguments bound with their own types.</param>
-    /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, is a conditional without a type of its own.</param>
+    /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, has no type of its own though it has no error either.</param>
     private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
     {
         var better = false;
@@ -614,8 +618,8 @@ internal sealed partial class Binder
     /// type.
     /// </summary>
     /// <param name="argument">
-    /// The type of the argument, or <see langword="null"/> for a conditional without a type of its
-    /// own, whose branches do not unify. It matches no parameter exactly.
+    /// The type of the argument, or <see langword="null"/> for one without a type of its
+    /// own (see <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>). It matches no parameter exactly.
     /// </param>
     /// <param name="first">The type of the parameter that the argument may fit better.</param>
     /// <param name="second">The type of the parameter it is compared with.</param>

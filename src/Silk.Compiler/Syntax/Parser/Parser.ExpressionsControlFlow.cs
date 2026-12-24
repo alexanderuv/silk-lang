@@ -121,7 +121,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = ParseOperandType();
+            var type = ParseOperandType(ExpressionContext.WhenCondition);
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
@@ -132,12 +132,12 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
+            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.WhenCondition);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
         // Expression condition
-        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
+        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.WhenCondition);
         return new ExpressionWhenCondition(expression);
     }
 
@@ -145,7 +145,8 @@ internal sealed partial class Parser
     /// Parses a <c>when</c> entry's body: a block or a statement (<c>controlBody</c>).
     /// An expression body is returned as the expression itself. The body ends at the
     /// end of its line (a soft terminator), so an entry starting with <c>in</c> on the
-    /// next line is not taken for a containment test.
+    /// next line is not taken for a containment test. So does an entry that starts with a
+    /// <c>.</c> (<see cref="IsAtEntryWithLeadingDot"/>).
     /// </summary>
     private SyntaxNode ParseWhenBody()
     {

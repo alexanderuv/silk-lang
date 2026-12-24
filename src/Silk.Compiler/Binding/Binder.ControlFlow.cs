@@ -475,7 +475,12 @@ internal sealed partial class Binder
         var annotatedType = annotation is null ? null : BindType(annotation, context.Scope);
 
         // Only an integer annotation is expected of the bounds; any other is reported alone.
-        var use = annotatedType is { IsInteger: true } ? ExpressionUse.Expecting(annotatedType) : ExpressionUse.Value;
+        var use = annotatedType switch
+        {
+            null => ExpressionUse.Value,
+            { IsInteger: true } => ExpressionUse.Expecting(annotatedType),
+            _ => ExpressionUse.Misplaced,
+        };
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, context, use);
 

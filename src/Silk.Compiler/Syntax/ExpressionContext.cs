@@ -46,10 +46,17 @@ internal readonly struct ExpressionContext
     /// </summary>
     public bool IsConditionPosition { get; }
 
-    private ExpressionContext(int bracketDepth, bool isConditionPosition)
+    /// <summary>
+    /// True when parsing a condition of a <c>when</c> entry. No other entry can start before
+    /// the <c>-></c> after it, so a line that starts with <c>.</c> always continues it.
+    /// </summary>
+    public bool IsWhenCondition { get; }
+
+    private ExpressionContext(int bracketDepth, bool isConditionPosition, bool isWhenCondition)
     {
         BracketDepth = bracketDepth;
         IsConditionPosition = isConditionPosition;
+        IsWhenCondition = isWhenCondition;
     }
 
     /// <summary>
@@ -59,14 +66,19 @@ internal readonly struct ExpressionContext
     public static ExpressionContext Default => default;
 
     /// <summary>
+    /// The top-level state in a condition of a <c>when</c> entry (<see cref="IsWhenCondition"/>).
+    /// </summary>
+    public static ExpressionContext WhenCondition => new(bracketDepth: 0, isConditionPosition: false, isWhenCondition: true);
+
+    /// <summary>
     /// Returns a context with <see cref="IsConditionPosition"/> set to true.
     /// </summary>
-    public ExpressionContext AsCondition() => new(BracketDepth, isConditionPosition: true);
+    public ExpressionContext AsCondition() => new(BracketDepth, isConditionPosition: true, IsWhenCondition);
 
     /// <summary>
     /// Returns a context with <see cref="BracketDepth"/> incremented by one.
     /// </summary>
-    public ExpressionContext EnteringBrackets() => new(BracketDepth + 1, IsConditionPosition);
+    public ExpressionContext EnteringBrackets() => new(BracketDepth + 1, IsConditionPosition, IsWhenCondition);
 
     /// <summary>
     /// Soft-terminator suppression rule: a newline does not terminate the
