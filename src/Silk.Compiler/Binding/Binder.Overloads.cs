@@ -136,13 +136,13 @@ internal sealed partial class Binder
     /// overload, so the arguments are bound first. A flexible one is a conditional or a member of
     /// the expected type, <c>.Monday</c>. It is bound against the type of the parameter it fills,
     /// so the branches of a conditional unify to it and its literals adapt to it, except that of
-    /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single candidate, that parameter is known before
-    /// the arguments are bound. Otherwise the overload is chosen from trial bindings whose diagnostics
-    /// are discarded, a flexible argument being tested against each candidate by a
-    /// trial against its parameter's type, and then every argument is bound against the
-    /// chosen overload. A call ambiguous between several overloads binds its arguments
-    /// against the first of them, which they all fit, so that only the ambiguity is
-    /// reported.
+    /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single
+    /// candidate, that parameter is known before the arguments are bound. Otherwise the overload is
+    /// chosen from trial bindings whose diagnostics are discarded, a flexible argument being tested
+    /// against each candidate by a trial against its parameter's type, and then every argument is
+    /// bound against the chosen overload. A call ambiguous between several overloads binds its
+    /// arguments against the first of them, which they all fit, so that only the ambiguity is
+    /// reported. A member of the expected type fits by its name alone, so nothing is expected of it there.
     /// </summary>
     /// <param name="arguments">The arguments.</param>
     /// <param name="candidates">
@@ -174,9 +174,12 @@ internal sealed partial class Binder
         var uses = mayTakeAnyType
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault()) is { } function ? ArgumentUses(function, arguments) : null;
-        List<BoundExpression> bound = [.. arguments.Select((argument, i) =>
-            BindArgument(argument, uses?[i] ?? ExpressionUse.Misplaced, context))];
+        var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
+        List<BoundExpression> bound = [.. arguments.Select((argument, i) => BindArgument(argument, UseOf(argument, i), context))];
         return (bound, resolution);
+
+        ExpressionUse UseOf(Argument argument, int i)
+            => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
     }
 
     /// <summary>
@@ -276,12 +279,12 @@ internal sealed partial class Binder
             : new SettledValue(BindReferenceOperand(argument.Expression, context));
 
     /// <summary>
-    /// Gets whether an argument is a conditional or a member of the expected type, whose type depends
-    /// on the parameter it fills. One marked with <c>&amp;</c> is an error whatever its type is.
+    /// Gets whether an argument is a conditional or a member of the expected type, also as an operand of
+    /// <c>??</c>, whose type depends on the parameter it fills. One marked with <c>&amp;</c> is an error whatever its type is.
     /// </summary>
     private static bool IsFlexible(Argument argument)
-        => argument.Ampersand is null && WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression
-            or ImplicitMemberExpression or CallExpression { Callee: ImplicitMemberExpression };
+        => argument.Ampersand is null
+            && (WithoutParentheses(argument.Expression) is IfExpression or WhenExpression or TernaryExpression || EndsInImplicitMember(argument.Expression));
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument

@@ -20,6 +20,8 @@ public sealed class BinderImplicitMemberTests
 
         """;
 
+    private const string SameCandidates = "\n3:6: Candidate: Same(a: Int16)\n4:6: Candidate: Same(a: UInt16)";
+
     /// <summary>
     /// Asserts that <paramref name="statement"/>, on line 8 of a program after <see cref="Functions"/>, has
     /// exactly the errors <paramref name="expected"/>.
@@ -97,6 +99,7 @@ public sealed class BinderImplicitMemberTests
     [InlineData("Int.TryParse(\"1\", &.Foo)", "8:20", "Foo")]
     [InlineData(".Monday = 1", "8:1", "Monday")]
     [InlineData(".Monday++", "8:1", "Monday")]
+    [InlineData("return .Monday", "8:8", "Monday")]
     public void WithoutAKnownType_ItIsAnError(string statement, string position, string name)
         => AssertStatementErrors(statement, $"SILK2180 {position}: Nothing here says which type '.{name}' is a member of; write the type before the '.'");
 
@@ -115,12 +118,17 @@ public sealed class BinderImplicitMemberTests
 
     [Theory]
     [InlineData("let x: Double = .Sign(1.5)", "Double.Sign", "Int", "8:18")]
-    [InlineData("let x: DateTime = .DaysInMonth(2024, 2)", "DateTime.DaysInMonth", "Int", "8:20")]
-    [InlineData("let x: Decimal = .ToInt32(5)", "Decimal.ToInt32", "Int", "8:19")]
-    [InlineData("let x: TimeSpan = .TicksPerDay", "TimeSpan.TicksPerDay", "Long", "8:20")]
-    public void MemberOfAnotherType_IsAnError(string statement, string member, string type, string position)
+    [InlineData("let x: Double = .Sign(c ? 1.5 : 2.5)", "Double.Sign", "Int", "8:18")]
+    public void MemberOfATypeThatConverts_AsksForTheType(string statement, string member, string type, string position)
         => AssertStatementErrors(statement,
             $"SILK2181 {position}: '{member}' has type '{type}', and only a member of type '{member[..member.IndexOf('.', StringComparison.Ordinal)]}' can be used here without its type; write the type before the '.'");
+
+    [Theory]
+    [InlineData("let x: DateTime = .DaysInMonth(2024, 2)", "Int", "DateTime", "8:20")]
+    [InlineData("let x: TimeSpan = .TicksPerDay", "Long", "TimeSpan", "8:20")]
+    [InlineData("let x: Bool = .TrueString", "String", "Bool", "8:16")]
+    public void MemberOfATypeThatDoesNotConvert_IsAsWrongAsWithItsType(string statement, string type, string expected, string position)
+        => AssertStatementErrors(statement, $"SILK2009 {position}: Cannot convert type '{type}' to '{expected}'");
 
     [Fact]
     public void NestedType_IsNoMemberOfTheTypeAroundIt() => AssertErrors("""
@@ -131,7 +139,7 @@ public sealed class BinderImplicitMemberTests
         }
         """,
         "SILK2064 3:21: 'Outer.Inner' is a type and cannot be used as a value",
-        "SILK2181 4:21: 'Outer.Inner' has type 'Inner', and only a member of type 'Outer' can be used here without its type; write the type before the '.'");
+        "SILK2009 4:21: Cannot convert type 'Inner' to 'Outer'");
 
     [Theory]
     [InlineData("Two(.Monday)", "DayOfWeek")]
@@ -176,10 +184,45 @@ public sealed class BinderImplicitMemberTests
     [Fact]
     public void CallThatSeveralOverloadsFit_IsAmbiguous() => AssertStatementErrors(
         "Same(.MaxValue)",
-        "SILK2056 8:1: The call to 'Same' is ambiguous between 2 overloads\n3:6: Candidate: Same(a: Int16)\n4:6: Candidate: Same(a: UInt16)");
+        $"SILK2056 8:1: The call to 'Same' is ambiguous between 2 overloads{SameCandidates}");
+
+    [Fact]
+    public void ArgumentsOfTheMemberInAnAmbiguousCall_AreReportedOnlyForTheirOwnErrors()
+    {
+        const string Ambiguous = $"SILK2056 8:1: The call to 'Same' is ambiguous between 2 overloads{SameCandidates}";
+        AssertStatementErrors("Same(.Parse(1, 2, 3, 4, 5))", Ambiguous);
+        AssertStatementErrors("Same(c ? .MaxValue : .Parse(true))", Ambiguous);
+        AssertStatementErrors("Same(.Parse(missing))", Ambiguous, "SILK2001 8:13: The name 'missing' does not exist in the current context");
+    }
+
+    [Theory]
+    [InlineData("Same(.Parse)")]
+    [InlineData("Same(.MaxValue())")]
+    public void OverloadDoesNotFit_WhenAMethodIsNotCalledOrAConstantIs(string call)
+        => AssertStatementErrors(call, $"SILK2055 8:1: No overload of 'Same' accepts these arguments{SameCandidates}");
+
+    [Theory]
+    [InlineData("F(.Parse(\"1.2\"))", "Version")]
+    [InlineData("F(.MaxValue)", "Int")]
+    public void MethodThatNoProgramCanUse_MakesNoOverloadFit(string call, string parameterType)
+    {
+        // Every enum inherits the generic 'Enum.Parse'.
+        var program = AssertNoDiagnostics($$"""
+            func F(a: DayOfWeek) { }
+            func F(a: {{parameterType}}) { }
+            func Main() { {{call}} }
+            """);
+
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        Assert.Equal(parameterType, Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters).Type.Name);
+    }
 
     [Theory]
     [InlineData("let x: DayOfWeek = d ?? .Monday", "SILK2020 8:22: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
+    [InlineData("One(d ?? .Monday, 1)", "SILK2020 8:7: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
+    [InlineData("Two(d ?? .Monday)", "SILK2020 8:7: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
+    [InlineData("Print(d == (d ?? .Monday))", "SILK2020 8:15: Operator '??' cannot be applied to operands of type 'DayOfWeek' and 'DayOfWeek'")]
+    [InlineData("missing = .Foo(gone)", "SILK2001 8:1: The name 'missing' does not exist in the current context", "SILK2001 8:16: The name 'gone' does not exist in the current context")]
     [InlineData("missing = .Monday", "SILK2001 8:1: The name 'missing' does not exist in the current context")]
     [InlineData("let x: Missing = .Monday", "SILK2014 8:8: The type 'Missing' could not be found")]
     [InlineData("Print(missing == .Monday)", "SILK2001 8:7: The name 'missing' does not exist in the current context")]
@@ -189,7 +232,7 @@ public sealed class BinderImplicitMemberTests
     [InlineData("One(.Monday, 1, .Foo)", "SILK2006 8:17: Too many arguments for 'One': it takes 2")]
     [InlineData("for i: String in .Foo...0 { }", "SILK2037 8:8: The bounds of a range must be integers, not 'String'")]
     [InlineData("let x: Int = .Parse(missing)", "SILK2001 8:21: The name 'missing' does not exist in the current context")]
-    public void EarlierError_IsTheOnlyOne(string statement, string expected)
+    public void EarlierError_IsTheOnlyOne(string statement, params string[] expected)
         => AssertStatementErrors(statement, expected);
 
     [Fact]

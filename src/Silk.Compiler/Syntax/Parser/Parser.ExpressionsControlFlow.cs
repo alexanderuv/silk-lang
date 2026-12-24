@@ -121,7 +121,7 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var isKeyword = Advance();
-            var type = ParseOperandType(ExpressionContext.WhenCondition);
+            var type = ParseOperandType();
             return new IsWhenCondition(bangToken, isKeyword, type);
         }
 
@@ -132,12 +132,12 @@ internal sealed partial class Parser
             if (Check(TokenKind.Bang))
                 bangToken = Advance();
             var inKeyword = Advance();
-            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.WhenCondition);
+            var range = ParseExpressionCore(op.RightOperandPrecedence, ExpressionContext.Default);
             return new InWhenCondition(bangToken, inKeyword, range);
         }
 
         // Expression condition
-        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.WhenCondition);
+        var expression = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         return new ExpressionWhenCondition(expression);
     }
 
@@ -153,7 +153,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
             return ParseBlock();
 
-        var statement = ParseStatement();
+        var statement = WithEntryBodyAt(BracketDepth, ParseStatement);
         return statement is ExpressionStatement expressionStatement ? expressionStatement.Expression : statement;
     }
 
@@ -346,7 +346,7 @@ internal sealed partial class Parser
 
         // Parse components (.member, .member, ...)
         var components = ImmutableArray.CreateBuilder<KeyPathComponent>();
-        while (Check(TokenKind.Dot))
+        while (Check(TokenKind.Dot) && !IsAtEntryWithLeadingDot())
         {
             var dot = Advance();
             var member = ExpectMemberName(DiagnosticDescriptors.Parser.ExpectedKeyPathMember);

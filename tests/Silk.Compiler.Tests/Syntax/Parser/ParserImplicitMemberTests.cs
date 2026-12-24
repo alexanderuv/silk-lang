@@ -68,9 +68,19 @@ public sealed class ParserImplicitMemberTests
     [Theory]
     [InlineData("if d == .A { 1 }")]
     [InlineData("while d == .A { }")]
-    [InlineData("when .A { else -> 1 }")]
+    [InlineData("when d == .A { else -> 1 }")]
     public void BraceAfterACondition_IsNoTrailingLambda(string source)
-        => Assert.DoesNotContain("LambdaExpression", ParseStatement(source).Children.Select(static child => child.GetType().Name));
+    {
+        var condition = ParseStatement(source) switch
+        {
+            WhileStatement loop => loop.Condition,
+            ExpressionStatement { Expression: IfExpression conditional } => conditional.Condition,
+            ExpressionStatement { Expression: WhenExpression conditional } => conditional.Subject,
+            _ => null,
+        };
+
+        Assert.IsType<ImplicitMemberExpression>(Assert.IsType<BinaryExpression>(condition).Right);
+    }
 
     [Theory]
     [InlineData("let x = . 5", "Expected member name")]
@@ -118,6 +128,15 @@ public sealed class ParserImplicitMemberTests
     [InlineData("x is Int")]
     [InlineData(".C")]
     [InlineData("list\n        .First()\n        .Name")]
+    [InlineData("\\String.Length")]
+    [InlineData("let x: Foo")]
+    [InlineData("let x: System\n        .Int32")]
+    [InlineData("let x: List<Int>")]
+    [InlineData("func F(): Foo")]
+    [InlineData("func F(a: System\n        .Int32, f: (Int) -> Int) { }")]
+    [InlineData("let x: Map<System\n        .Int32, (Int) -> Int>")]
+    [InlineData("F({ x: System\n        .Int32 -> x })")]
+    [InlineData("when e { else -> 1 }")]
     public void LineOfAWhenThatLeadsToAnArrow_StartsAnEntry(string body)
     {
         var entries = ParseWhen($"    .A -> {body}\n    .B -> 2\n    else -> 3").Entries;
@@ -137,6 +156,7 @@ public sealed class ParserImplicitMemberTests
     [InlineData(".Parse(\n        \"${F({ x -> x })}\") -> 2", 1)]
     [InlineData(".Find { x -> x } -> 2", 1)]
     [InlineData(".Get<Int>(1) -> 2", 1)]
+    [InlineData(".Get<(Int) -> Int>(1) -> 2", 1)]
     public void EntryThatStartsWithADot_MayHaveMoreConditionsAndArguments(string entry, int conditions)
     {
         var entries = ParseWhen($"    1 -> F()\n    {entry}").Entries;
@@ -150,6 +170,7 @@ public sealed class ParserImplicitMemberTests
     [InlineData(".Map { x -> x }")]
     [InlineData(".Map { x -> x }\n        .First()")]
     [InlineData(".Map({ x -> x })")]
+    [InlineData(".Map<(Int) -> Int>(1)")]
     [InlineData("?.First()")]
     [InlineData(".Name\n    5 -> 2")]
     [InlineData(".Name; 5 -> 2")]
@@ -158,6 +179,17 @@ public sealed class ParserImplicitMemberTests
         var body = ParseWhen($"    1 -> list\n        {line}").Entries[0].Body;
 
         Assert.True(body is MemberAccessExpression or CallExpression, body.GetType().Name);
+    }
+
+    [Theory]
+    [InlineData("let x = 5\n.Foo -> 3")]
+    [InlineData("when d { else -> 1 }\n.Foo -> 3")]
+    [InlineData("when d { else -> { F()\n.Foo -> 3 } }")]
+    public void LineOutsideTheEntriesOfAWhen_ContinuesTheOneBeforeIt(string source)
+    {
+        ParseBlock(source, out var diagnostics);
+
+        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", Assert.Single(diagnostics).Message);
     }
 
     [Fact]

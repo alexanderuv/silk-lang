@@ -24,14 +24,21 @@ internal sealed partial class Binder
     private BoundExpression BindImplicitMember(ImplicitMemberExpression syntax, CallExpression? call, BindingContext context, ExpressionUse use)
     {
         var error = new BoundErrorExpression(call ?? (Expression)syntax);
-        if (use.MemberType is not { } expected)
+        var expected = use.MemberType;
+
+        // A place that takes no value, such as that of a 'return' in a function without a type, says nothing either.
+        if (expected is null || expected == TypeSymbol.Unit || expected == TypeSymbol.Nothing)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
             return error;
         }
 
         if (expected == TypeSymbol.Error)
+        {
+            foreach (var argument in call?.Arguments ?? [])
+                BindArgument(argument, ExpressionUse.Misplaced, context);
             return error;
+        }
 
         // Neither the constructor 'Type.init' nor the type object 'Type.self' is a member of the type (rule 5.5.8).
         var type = NamedTypeOf(expected);
@@ -72,13 +79,20 @@ internal sealed partial class Binder
         }
     }
 
+    /// <summary>
+    /// Reports a member of the type <paramref name="actual"/> where one of <paramref name="expected"/> is due.
+    /// Where the value converts, writing the type is all it takes.
+    /// </summary>
     private void ReportMemberOfOtherType(ImplicitMemberExpression syntax, TypeSymbol expected, TypeSymbol actual)
     {
         if (actual == TypeSymbol.Error)
             return;
 
         var (expectedName, actualName) = TypeNames.Of(expected, actual);
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfOtherType, syntax.MemberName.Span, expectedName, syntax.Name, actualName);
+        if (IsImplicitConversion(actual, expected))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfOtherType, syntax.MemberName.Span, expectedName, syntax.Name, actualName);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.TypeMismatch, syntax.MemberName.Span, actualName, expectedName);
     }
 
     /// <summary>
@@ -90,9 +104,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the member that <paramref name="syntax"/> names, with
-    /// that type. A type that is not known, or that may have members that are not, counts as having it.
+    /// that type: a method if it is called, and a property or field if not. A type that is not known, or
+    /// that may have members that are not, counts as having it.
     /// </summary>
-    private bool HasImplicitMember(TypeSymbol type, ImplicitMemberExpression syntax)
+    /// <param name="type">The type.</param>
+    /// <param name="syntax">The member.</param>
+    /// <param name="isCalled">Whether <paramref name="syntax"/> is the callee of a call.</param>
+    private bool HasImplicitMember(TypeSymbol type, ImplicitMemberExpression syntax, bool isCalled)
     {
         if (type == TypeSymbol.Error)
             return true;
@@ -105,11 +123,11 @@ internal sealed partial class Binder
         return !IsTypeKeyword(syntax.Name) && FindMember(named, syntax.Name) switch
         {
             null => false,
-            (_, null) => named.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, syntax.Name)))
-                .Any(level => level.Any(method => IsStatic(method) && MayGive(method, type))),
-            var (declaring, member) => member is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }
+            (_, null) => isCalled && named.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, syntax.Name)))
+                .Any(level => level.Any(method => IsStatic(method) && method.ReturnType == type)),
+            var (declaring, member) => !isCalled && member is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }
                 && declaring.FindValueMember(member.Name) is { IsStatic: true } value
-                && (value.Obstacle is not null || value.Type == type),
+                && value.Type == type,
         };
     }
 
@@ -134,8 +152,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is a member with a leading dot, or a conditional that has
-    /// one as the value of a branch.
+    /// Gets whether <paramref name="syntax"/> is a member with a leading dot, or a conditional or <c>??</c>
+    /// that has one as the value of a branch or as an operand.
     /// </summary>
     private static bool EndsInImplicitMember(SyntaxNode? syntax) => syntax switch
     {
@@ -143,6 +161,7 @@ internal sealed partial class Binder
         IfExpression conditional => EndsInImplicitMember(conditional.ThenBranch) || EndsInImplicitMember(conditional.ElseBranch),
         TernaryExpression ternary => EndsInImplicitMember(ternary.WhenTrue) || EndsInImplicitMember(ternary.WhenFalse),
         WhenExpression conditional => conditional.Entries.Any(static entry => EndsInImplicitMember(entry.Body)),
+        BinaryExpression { Operator.Kind: BinaryOperatorKind.NullCoalescing } binary => EndsInImplicitMember(binary.Left) || EndsInImplicitMember(binary.Right),
         Block { Statements: [.., ExpressionStatement { Expression: var value }] } => EndsInImplicitMember(value),
         _ => ImplicitMemberOf(syntax) is not null,
     };
@@ -170,7 +189,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool LacksImplicitMember(FlexibleValue value, TypeSymbol type) => value switch
     {
-        SettledValue => ImplicitMemberOf(value) is { } member && !HasImplicitMember(type, member),
+        SettledValue settled => ImplicitMemberOf(value) is { } member
+            && !HasImplicitMember(type, member, isCalled: settled.Expression.Syntax is CallExpression),
         FlexibleBlock block => block.Value is { } blockValue && LacksImplicitMember(blockValue, type),
         FlexibleIf { Else: null } => false,
         _ => Branches(value).Any(branch => LacksImplicitMember(branch, type)),

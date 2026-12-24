@@ -76,10 +76,10 @@ internal sealed partial class Parser
     /// suppressed inside <c>(</c> and <c>[</c> so multi-line argument lists work. A
     /// <c>.</c>, <c>?.</c>, <c>??</c> or lone <c>?</c> continues the expression from the start
     /// of a line too (<see cref="IsAtLineContinuation"/>), as the <c>:</c> of a ternary does,
-    /// unless a <c>.</c> starts the next entry of a <c>when</c>.
+    /// unless a <c>.</c> starts the next entry of a <c>when</c> (<see cref="IsAtEntryWithLeadingDot"/>).
     /// </remarks>
     private InfixOperator? NextInfixOperator(in ExpressionContext ctx)
-        => CurrentIsSoftTerminator(ctx) && (!IsAtLineContinuation() || !ctx.IsWhenCondition && IsAtEntryWithLeadingDot())
+        => CurrentIsSoftTerminator(ctx) && (!IsAtLineContinuation() || IsAtEntryWithLeadingDot())
             ? null
             : MatchInfixOperator();
 
@@ -90,39 +90,6 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtLineContinuation()
         => MatchInfixOperator() is { Tokens: [TokenKind.Dot or TokenKind.QuestionDot or TokenKind.QuestionQuestion or TokenKind.Question] };
-
-    /// <summary>
-    /// Whether the current token, at the start of a line, is the <c>.</c> of a member that starts a
-    /// <c>when</c> entry, as in <c>.Monday -> 1</c>: its line leads to a <c>-></c> outside any brackets. A
-    /// line that ends in a <c>,</c> goes on, and so does one whose <c>-></c> starts the next. Nothing
-    /// but an entry has a <c>-></c> there, so where the line is not in a <c>when</c>, this is false or the
-    /// <c>-></c> is an error anyway.
-    /// </summary>
-    private bool IsAtEntryWithLeadingDot()
-    {
-        if (!Check(TokenKind.Dot))
-            return false;
-
-        var open = new Stack<TokenKind>();
-        for (var offset = 1; ; offset++)
-        {
-            var kind = Peek(offset).Kind;
-            if (open.Count == 0)
-            {
-                if (IsArrowNext(offset))
-                    return true;
-                if (kind == TokenKind.Semicolon || (IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
-                    return false;
-            }
-
-            if (CloserOf(kind) is { } closer)
-                open.Push(closer);
-            else if (open.TryPeek(out var awaited) && awaited == kind)
-                open.Pop();
-            else if (kind is TokenKind.EndOfFile or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.InterpolationEnd)
-                return false;
-        }
-    }
 
     /// <summary>
     /// Parses a prefix unary operator and its operand, or a primary expression. The
@@ -487,18 +454,18 @@ internal sealed partial class Parser
         return new RangeExpression(start, tokens, tokens[^1].Kind == TokenKind.LessThan, end);
     }
 
-    private Expression ParseIsExpression(Expression expression, bool negated, in ExpressionContext ctx)
+    private Expression ParseIsExpression(Expression expression, bool negated)
     {
         Token? bangToken = null;
         if (negated)
             bangToken = Advance(); // !
 
         var isKeyword = Advance(); // is
-        var type = ParseOperandType(ctx);
+        var type = ParseOperandType();
         return new IsExpression(expression, bangToken, isKeyword, type);
     }
 
-    private Expression ParseAsExpression(Expression expression, in ExpressionContext ctx)
+    private Expression ParseAsExpression(Expression expression)
     {
         var asKeyword = Advance(); // as
         // 'as?' is written with the '?' against 'as'.
@@ -506,7 +473,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
             questionToken = Advance(); // ?
 
-        var type = ParseOperandType(ctx);
+        var type = ParseOperandType();
         return new AsExpression(expression, asKeyword, questionToken, type);
     }
 
