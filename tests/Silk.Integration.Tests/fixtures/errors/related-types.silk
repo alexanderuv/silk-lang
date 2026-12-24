@@ -1,0 +1,38 @@
+interface Priced { func Price(): Int }
+interface Labelled { let Label: String }
+open class Animal
+class Dog : Animal()
+class Cat : Animal()
+class Rect : Priced, Labelled {
+    override func Price(): Int = 1
+    override let Label: String = "rect"
+}
+
+func Tag(x: Priced) { }
+func Tag(x: Labelled) { }
+
+func Main() {
+    let c = true
+    let dog = Dog()
+    let cat = Cat()
+    let rect = Rect()
+    let priced: Priced = rect
+    let labelled: Labelled = rect
+    let any: Any = dog
+    Tag(rect)
+    let a = if c { dog } else { cat }
+    let b = c ? dog : cat
+    let d = when { c -> dog; else -> cat }
+    let e = c ? priced : labelled
+    let f: Priced = c ? rect : dog
+    let g: Animal = when { c -> dog; else -> "cat" }
+    dog == cat
+    priced != labelled
+    dog == priced
+    when dog { cat -> { }; else -> { } }
+    when priced { labelled -> { }; else -> { } }
+    dog === cat
+    dog === priced
+    priced !== dog
+    any === dog
+}
