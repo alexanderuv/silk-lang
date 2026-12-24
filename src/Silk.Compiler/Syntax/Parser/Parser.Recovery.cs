@@ -186,14 +186,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started
-    /// at token <paramref name="start"/>, while it does not close the type around the member. It may be the
-    /// member's own when the member opened no body, the rest of the file closes more braces than are open
-    /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
-    /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
-    /// they belong to statements. In any other member, <see cref="HasOwnBody"/> tells. Text after the <c>}</c> on its line that starts no member belongs to the same
-    /// broken member, with what follows it up to the next member. So does an accessor after that of a
-    /// property, which may lack its <c>{</c> too.
+    /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started at
+    /// token <paramref name="start"/>, while it does not close the type around the member. It may be the
+    /// member's own when the member opened no body, the rest of the file closes more braces than are open here,
+    /// and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are no body
+    /// in a member that an error found without its <c>{</c>, or in text that starts no member: there they
+    /// belong to statements. In any other member, <see cref="HasOwnBody"/> tells. Text after the <c>}</c> on
+    /// its line that starts no member belongs to the same broken member, with what follows it up to the next
+    /// member. So does an accessor after that of a property, which may lack its <c>{</c> too.
     /// </summary>
     private ErrorNode TakeCloseBraces(ErrorNode member, int start, int? typeIndentation)
     {
