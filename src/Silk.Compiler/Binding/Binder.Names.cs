@@ -123,7 +123,8 @@ internal sealed partial class Binder
     /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
     /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
     /// classes that a class of the program extends, also without methods, one for all the interfaces that a type of the
-    /// program has (rule 4.10.3), and those of <c>Any</c> are the last. The conversion members that the compiler supplies
+    /// program has (rule 4.10.3), whose order a call finds itself (see <see cref="WithoutExtended"/>), and those of
+    /// <c>Any</c> are the last. The conversion members that the compiler supplies
     /// come before those of .NET. An override takes the place of the method that it overrides, at the level that first
     /// declared it.
     /// </summary>

@@ -339,7 +339,8 @@ internal sealed partial class Binder
     /// arguments fill, by arity and argument names, and whose parameter types each
     /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
     /// (rule 4.19.3). Among that level's applicable candidates, the call refers to the one
-    /// more specific than every other (see <see cref="IsMoreSpecific"/>).
+    /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
+    /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and the call refers to the only one left, or is ambiguous between those
     /// left, whatever outer levels hold.
@@ -398,8 +399,11 @@ internal sealed partial class Binder
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        var innermostApplicable = fittingByLevel
-            .Select(fits => fits.Where(fit => AcceptsAll(fit) && FittingHider(fit) is null).ToList())
+        var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
+        if (candidates.IsSuper)
+            applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
+        var innermostApplicable = applicableByLevel
+            .Select(applicable => WithoutExtended(applicable, candidates))
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
@@ -440,6 +444,55 @@ internal sealed partial class Binder
             ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+    }
+
+    /// <summary>
+    /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
+    /// a default is among them at any level (rule 5.5.9). On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
+    /// declares are at another level than those that it inherits.
+    /// </summary>
+    private static IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel, Candidates candidates)
+    {
+        return applicableByLevel.Exists(level => level.Exists(fit => IsOfInterface(fit, isAbstract: false)))
+            ? applicableByLevel.Select(level => level.FindAll(fit => !IsOfInterface(fit, isAbstract: true)))
+            : applicableByLevel;
+
+        bool IsOfInterface(Fit fit, bool isAbstract) => candidates.InterfaceMethodsFor(fit.Function) is [var first, ..] && first.IsAbstract == isAbstract;
+    }
+
+    /// <summary>
+    /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
+    /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
+    /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
+    /// left out only where that is so for each of them (rule 4.17.6).
+    /// </summary>
+    private static List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
+    {
+        if (applicable.Count < 2)
+            return applicable;
+
+        var declarations = applicable.ConvertAll(fit => DeclarationsOf(fit.Function));
+        return [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
+
+        // An override in an interface is at the level of what it overrides, which can be in several interfaces.
+        List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
+            => candidates.InterfaceMethodsFor(function) is { Count: > 0 } methods
+                ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
+                : [function];
+
+        bool IsExtended(FunctionSymbol declaration)
+            => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
+
+        static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
+        {
+            // Where the type of a parameter is not known, neither is whether the method fits the call.
+            (MethodSymbol { DeclaringType: InterfaceSymbol type }, MethodSymbol { DeclaringType: InterfaceSymbol extended })
+                => type != extended && type.IsOrImplements(extended) && !HasFailedParameterType(function),
+            // An override in a .NET class is at the level of the base class, so only interfaces are compared.
+            (MetadataFunction { DeclaringType.Kind: MetadataTypeKind.Interface } dotNet, MetadataFunction extended)
+                => dotNet.IsInMoreDerivedTypeThan(extended),
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -826,6 +879,29 @@ internal sealed partial class Binder
         /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
         /// </summary>
         public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
+
+        /// <summary>
+        /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones.
+        /// A candidate can stand for several of them (see <see cref="InterfaceMethodsOf"/>).
+        /// </summary>
+        public ImmutableArray<MethodSymbol> InterfaceMembers { get; init; } = [];
+
+        /// <summary>
+        /// Gets the interface methods that <paramref name="function"/>, one of the candidates, stands for: those of
+        /// <see cref="InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or not among them. On
+        /// <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
+        /// function that is not one of an interface of the program.
+        /// </summary>
+        public List<MethodSymbol> InterfaceMethodsFor(FunctionSymbol function)
+        {
+            if (function is not MethodSymbol { DeclaringType: InterfaceSymbol } method)
+                return [];
+
+            List<MethodSymbol> methods = method.Visibility == Visibility.Private ? [] : [.. InterfaceMembers.Where(member => HaveSameSignature(member, method))];
+            if (IsSuper && methods.Exists(static member => !member.IsAbstract))
+                methods.RemoveAll(static member => member.IsAbstract);
+            return methods.Count > 0 ? methods : [method];
+        }
     }
 
     /// <summary>
