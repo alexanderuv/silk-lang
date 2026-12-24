@@ -127,7 +127,7 @@ internal sealed partial class Binder
         {
             // Its members are not bound yet, and the generated 'Copy' of a struct is not there either.
             var name = names[known];
-            if (IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || NamesOfMembers(declared.Declaration).Contains(name))
+            if (IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || NamesOfMembers(declared.Declaration, static _ => false).Contains(name))
             {
                 if (known == names.Length - 1)
                 {

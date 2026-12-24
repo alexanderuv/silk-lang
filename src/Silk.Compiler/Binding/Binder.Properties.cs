@@ -241,7 +241,7 @@ internal sealed partial class Binder
                 // What the parser abandoned has been reported. It may use it, or have a local or member of that name.
                 case ErrorExpression abandoned:
                     mayBeUsed |= abandoned.SkippedTokens.Any(IsFieldKeyword);
-                    isDeclared |= abandoned.Declaration is { NameText: FieldName }
+                    isDeclared |= abandoned.Declaration?.MayDeclare(FieldName) is true
                         || abandoned.SkippedTokens is [{ Kind: TokenKind.ForKeyword }, { Value: FieldName }, ..];
                     break;
                 case ErrorNode abandoned:

@@ -46,5 +46,27 @@ internal readonly struct Token(
     public bool IsJoinedTo(Token next) =>
         TrailingTrivia.IsDefaultOrEmpty && next.LeadingTrivia.IsDefaultOrEmpty;
 
+    /// <summary>
+    /// True if there is a newline between this token and <paramref name="next"/>, the token after it.
+    /// The lexer puts EndOfLine into the TRAILING trivia of the preceding token
+    /// (it breaks at the first newline), and any extra newlines spill into the
+    /// LEADING trivia of the next token, so we must check both sides.
+    /// </summary>
+    public bool IsLastOnLineBefore(Token next) => HasEndOfLine(TrailingTrivia) || HasEndOfLine(next.LeadingTrivia);
+
+    /// <summary>
+    /// True if <paramref name="trivia"/> has a newline.
+    /// </summary>
+    private static bool HasEndOfLine(ImmutableArray<SyntaxTrivia> trivia)
+    {
+        foreach (var item in trivia)
+        {
+            if (item.Kind == SyntaxTriviaKind.EndOfLine)
+                return true;
+        }
+
+        return false;
+    }
+
     public override string ToString() => $"{Kind}@{Span}";
 }

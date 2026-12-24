@@ -1,0 +1,27 @@
+class A {
+    public Int Count = 5
+    private List<Int> Items = [1]
+    let Int Total = 5
+    func Int Sum() { return Count + Items.Count }
+    func Valid(): Int = "a"
+}
+struct S {
+    var Int? Size { get; set; }
+    internal Int[] Copies(Int n) {
+        return [n]
+    }
+}
+let Int Limit = 3
+public A Shared = A()
+func List<Int> Numbers() { return [1] }
+var let Calls: Int = 0
+func Main() {
+    let Int t = 5
+    const Int u = 6
+    Print(A().Count + A().Total + A().Sum() + t + u)
+    Print(S().Size)
+    Print(S().Copies(1))
+    Print(Shared.Count + Limit + Numbers().Count)
+    Calls += 1
+    Print(A(1).Nope)
+}

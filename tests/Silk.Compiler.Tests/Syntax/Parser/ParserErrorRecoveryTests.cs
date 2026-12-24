@@ -1412,6 +1412,67 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    [Fact]
+    public void DeclarationWithoutItsKeyword_EndsTheBrokenOneBeforeIt()
+    {
+        const string Declarations = "public Int A = 1\npublic List<Int> B() { let x = 1 }\nprivate Int C; private Int D\nfunc F() { }";
+        Assert.Equal(["A", "B", "C", "D"], NamesIn(Declarations, static unit => unit.Declarations, DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers));
+        Assert.Equal(["A", "B", "C", "D"], NamesIn(
+            $"class X {{\n{Declarations}\n}}",
+            static unit => Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
+
+        static IEnumerable<object?> NamesIn(string source, Func<CompilationUnit, ImmutableArray<SyntaxNode>> nodesOf, DiagnosticDescriptor expected)
+        {
+            var text = SourceText.From(source);
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+            var unit = parser.Parse();
+            TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+            Assert.All(parser.Diagnostics, diagnostic => Assert.Same(expected, diagnostic.Descriptor));
+
+            // Each is reported once, at its type.
+            Assert.Equal(["Int", "List", "Int", "Int"], parser.Diagnostics.Select(diagnostic => text.GetText(diagnostic.Span)));
+
+            var nodes = nodesOf(unit);
+            Assert.IsType<FunctionDeclaration>(nodes[^1]);
+            return nodes[..^1].Select(static node => (Assert.IsType<ErrorNode>(node).Declaration is { } declaration ? declaration.NameAfterType ?? declaration.Name : null)?.Value);
+        }
+    }
+
+    [Fact]
+    public void InfixAsANameAtTheStartOfALineInABrokenMember_StartsNoDeclaration()
+        => ParseWithOneError("class A {\nfunc F(): Int = ) +\ninfix And b\n}", "SILK1002", "Unexpected ')'", ")", 26);
+
+    [Theory]
+    [InlineData("let ")]
+    [InlineData("let class ")]
+    [InlineData("let public ")]
+    [InlineData("let public\n")]
+    public void ManyKeywordsWithoutAName_TakeLinearTime(string keywords)
+    {
+        // Looking through all of them again at each one takes minutes.
+        var source = string.Concat(Enumerable.Repeat(keywords, 40_000)) + "\nfunc F() { }";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("class C(\nlet X: Int,\nprivate Int Y,\nlet Z: Int\n)", "SILK1012", "Expected ':' after parameter name", "Y")]
+    [InlineData("class C(\nlet X: Int\nprivate Int Y,\nlet Z: Int\n)", "SILK1001", "Expected ')', got 'private'", "private")]
+    [InlineData("class C {\ninit(\na: Int,\nprivate Int b,\nlet c: Int\n) { }\n}", "SILK1007", "Expected parameter name", "private")]
+    [InlineData("class C {\ninit(\na: Int\nprivate Int b,\nlet c: Int\n) { }\n}", "SILK1001", "Expected ')', got 'private'", "private")]
+    public void ParameterWithAModifierAndItsTypeBeforeItsName_StartsNoDeclaration(string type, string id, string message, string at)
+    {
+        var unit = ParseWithOneError($"{type}\nfunc F() {{ }}", id, message, at);
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[1]);
+    }
+
     [Theory]
     [InlineData("let A: Int", "init() { }")]
     [InlineData("func A(): Int", "subscript { }")]
