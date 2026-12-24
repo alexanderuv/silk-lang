@@ -60,3 +60,13 @@ func Main() {
     let sign = Sign()
     Print(sign.Text(1))
 }
+
+open class Counter {
+    open func Next(): Int = 1
+}
+open class Named : Counter() {
+    func Next(): String = "one"
+}
+class Third : Named() {
+    override func Next(): Int = 3
+}

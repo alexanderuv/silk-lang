@@ -161,6 +161,92 @@ public sealed class BinderOverrideTests
         => AssertErrors($"open class A {{ open func F() {{ }} }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override func F() {{ }} }}\nfunc Main() {{ C().F() }}", error);
 
     /// <summary>
+    /// A method whose own declaration is reported is not compared with an override below it, which is compared with the
+    /// method that the reported one would have overridden.
+    /// </summary>
+    [Theory]
+    [InlineData("open func F(): Int = 1", "func F(): String = \"\"", "SILK2122 3:6: 'F' must be marked 'override' because it overrides 'A.F'\n2:11: 'A.F' is declared here")]
+    [InlineData("open func F() = 1", "func F() = \"\"", "SILK2122 3:6: 'F' must be marked 'override' because it overrides 'A.F'\n2:11: 'A.F' is declared here")]
+    [InlineData("open func F(): Int = 1", "final func F(): Int = 2", "SILK2122 3:12: 'F' must be marked 'override' because it overrides 'A.F'\n2:11: 'A.F' is declared here")]
+    [InlineData("abstract func F(): Int", "abstract func F(): String", "SILK2122 3:15: 'F' must be marked 'override' because it overrides 'A.F'\n2:15: 'A.F' is declared here")]
+    [InlineData("open func F(): Any = 1", "private override func F(): String = \"\"", "SILK2163 3:1: 'F' must be 'public' like 'A.F'\n2:11: 'A.F' is declared here", "Any")]
+    [InlineData("func F(): Int = 1", "override func F(): String = \"\"", "SILK2196 3:15: Cannot override 'A.F' because it is not 'open'\n2:6: 'A.F' is declared here")]
+    [InlineData("func F(): Int = 1", "override func F(): Int = 1", "SILK2196 3:15: Cannot override 'A.F' because it is not 'open'\n2:6: 'A.F' is declared here")]
+    [InlineData("func F(): Int = 1", "func F(): Int = 2", "SILK2129 3:6: 'F' would hide the inherited method 'A.F'\n2:6: 'A.F' is declared here")]
+    [InlineData("func F(): Int = 1", "open func F(): String = \"\"", "SILK2129 3:11: 'F' would hide the inherited method 'A.F'\n2:6: 'A.F' is declared here")]
+    [InlineData("", "override func F(): String = \"\"", "SILK2124 3:15: 'F' overrides nothing; no base type of 'B' has a member named 'F'")]
+    public void OverrideBelowAMethodWithAnError_IsNotReported(string inBase, string inMiddle, string error, string type = "Int")
+    {
+        AssertErrors($"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; class C : B() {{ override func F(): {type} = 3 }}{Main}", error);
+
+        // Neither is one further down, where the type is inferred.
+        AssertErrors(
+            $"abstract class A {{\n{inBase} }}; abstract class B : A() {{\n{inMiddle} }}; open class C : B() {{ override func F(): {type} = 3 }}; class D : C() {{ override func F(){(type == "Int" ? "" : $": {type}")} = 4 }}{Main}",
+            error);
+    }
+
+    /// <summary>
+    /// An override that does not fit the first method either is reported with that one.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String = \"\"", "SILK2122 2:27: 'F' must be marked 'override' because it overrides 'A.F'")]
+    [InlineData("private override func F(): Int = 1", "SILK2163 2:22: 'F' must be 'public' like 'A.F'")]
+    public void WrongOverrideBelowAMethodWithAnError_IsComparedWithTheFirstMethod(string inMiddle, string error)
+        => AssertErrors(
+            $"open class A {{ open func F(): Int = 1 }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override func F(): String = \"\" }}\nclass D : B() {{ private override func F() = 1 }}{Main}",
+            $"{error}\n1:26: 'A.F' is declared here",
+            "SILK2126 3:36: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here",
+            "SILK2163 4:17: 'F' must be 'public' like 'A.F'\n1:26: 'A.F' is declared here");
+
+    /// <summary>
+    /// A method without <c>override</c> is reported once, with the first method.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String = \"\"")]
+    [InlineData("final func F(): Int = 2")]
+    public void MethodWithoutOverrideBelowAnother_IsReportedWithTheFirstMethod(string inMiddle)
+        => AssertErrors(
+            $"open class A {{ open func F(): Int = 1 }}\nopen class B : A() {{\n{inMiddle} }}\nclass C : B() {{ func F(): Int = 3 }}{Main}",
+            $"SILK2122 3:{inMiddle.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' must be marked 'override' because it overrides 'A.F'\n1:26: 'A.F' is declared here",
+            "SILK2122 4:22: 'F' must be marked 'override' because it overrides 'A.F'\n1:26: 'A.F' is declared here");
+
+    /// <summary>
+    /// The comparison that waits for inferred types passes over every reported method.
+    /// </summary>
+    [Fact]
+    public void OverrideBelowSeveralMethodsWithErrors_IsComparedWithTheFirstMethod()
+        => AssertErrors(
+            """
+            open class A { open func F() = 1 }
+            open class B : A() { func F(): Bool = true }
+            open class C : B() { override func F() = "" }
+            open class D : C() { override func F() = 2 }
+            class E : D() { override func F(): Double = 1.0 }
+            """ + Main,
+            "SILK2122 2:27: 'F' must be marked 'override' because it overrides 'A.F'\n1:26: 'A.F' is declared here",
+            "SILK2126 3:36: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here",
+            "SILK2126 5:36: 'F' returns 'Double', but 'D.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n4:36: 'D.F' is declared here");
+
+    /// <summary>
+    /// The class that is not abstract overrides the abstract method, also through a wrong declaration of it.
+    /// </summary>
+    [Fact]
+    public void OverrideBelowAnAbstractMethodWithAnError_ImplementsIt()
+        => AssertErrors(
+            "abstract class A { protected abstract func F(): Int }\nabstract class B : A() { public abstract override func F(): Int }\nclass C : B() { override func F(): Int = 1 }\nclass D : B()" + Main,
+            "SILK2163 2:26: 'F' must be 'protected' like 'A.F'\n1:44: 'A.F' is declared here",
+            "SILK2198 4:7: 'D' does not implement 'B.F(): Int'");
+
+    /// <summary>
+    /// The first method may be one of .NET, which cannot be overridden yet.
+    /// </summary>
+    [Fact]
+    public void OverrideBelowAMethodThatShouldOverrideOneOfDotNet_IsNotReported()
+        => AssertErrors(
+            "open class B : System.IO.StringWriter() { func Flush(): Int = 1 }\nclass C : B() { override func Flush() { } }" + Main,
+            "SILK2122 1:48: 'Flush' must be marked 'override' because it overrides 'TextWriter.Flush'");
+
+    /// <summary>
     /// The type of the overridden method is still being inferred when that of the override is known.
     /// </summary>
     [Fact]
