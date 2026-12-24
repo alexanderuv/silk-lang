@@ -991,7 +991,7 @@ public sealed class ParserErrorRecoveryTests
     /// </summary>
     [Fact]
     public void DelegationOfAnInterface_IsASyntaxError()
-        => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1002", "Unexpected 'by'", "by", 16);
+        => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1002", "Unexpected 'by'", "by b { }", 16);
 
     [Theory]
     [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 27)]
