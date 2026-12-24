@@ -32,7 +32,7 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private readonly Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
-    // Every conditional bound outside a trial (see BoundProgram.Conditionals).
+    // The conditionals bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
     private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
@@ -1381,7 +1381,7 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
 
         // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
-        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
+        var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayMissConstructors(unknown))
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
@@ -1475,12 +1475,8 @@ internal sealed partial class Binder
         if (BindArguments(list, candidates, context) is not { } call)
             return new BoundErrorExpression(syntax);
         // Another member of the name in the same type, which has been reported, may be the one that is meant.
-        if (call.Function is MethodSymbol { DeclaringType: var declaring } method
-            && (HasFailedMember(declaring, method.Name)
-                || method.Duplicate is not null && !IsVisible(method.Visibility, declaring, UseSite.Of(receiver, context.Scope))))
-        {
+        if (call.Function is MethodSymbol { DeclaringType: var declaring } && HasFailedMember(declaring, call.Function.Name))
             return new BoundErrorExpression(syntax);
-        }
         if (typeOrValue is not null)
         {
             if (IsStatic(call.Function))

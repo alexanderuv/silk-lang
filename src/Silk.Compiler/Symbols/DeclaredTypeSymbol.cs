@@ -59,6 +59,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public bool IsVisibilityKnown { get; }
 
     /// <summary>
+    /// Gets or sets whether a constructor that has been reported, because an earlier one has the same parameters, can be
+    /// used in places where the earlier one is hidden.
+    /// </summary>
+    public bool HasHiddenDuplicateConstructor { get; set; }
+
+    /// <summary>
     /// Gets whether the type lists, or inherits from a type that lists, a type after its <c>:</c> that is
     /// not known because it has been reported. What the type converts to and inherits is then not known either.
     /// </summary>

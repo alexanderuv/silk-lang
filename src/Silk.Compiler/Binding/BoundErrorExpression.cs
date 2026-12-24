@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 
@@ -11,9 +12,10 @@ namespace Silk.Compiler.Binding;
 /// for an error that takes the place of no code.
 /// </param>
 /// <param name="kind">What the error stands for.</param>
-/// <param name="conditionals">The conditionals in the code, which the lowerer adds.</param>
+/// <param name="conditionals">The conditionals in the code, which the lowerer adds, or <see langword="null"/> for none.</param>
 internal sealed class BoundErrorExpression(
-    SyntaxNode? syntax, BoundErrorKind kind = BoundErrorKind.Rejected, IReadOnlyList<BoundExpression>? conditionals = null) : BoundExpression, ILoweredNode
+    SyntaxNode? syntax, BoundErrorKind kind = BoundErrorKind.Rejected, IReadOnlyDictionary<SyntaxNode, BoundExpression>? conditionals = null)
+    : BoundExpression, ILoweredNode
 {
     public override SyntaxNode? Syntax { get; } = syntax;
 
@@ -23,10 +25,10 @@ internal sealed class BoundErrorExpression(
     public BoundErrorKind Kind { get; } = kind;
 
     /// <summary>
-    /// Gets the conditionals in the code that the error stands for, in source order and without those inside another
-    /// one, so that flow analysis can still follow their branches. There are none before lowering.
+    /// Gets the conditionals in the code that the error stands for by their syntax, without those inside another one,
+    /// so that flow analysis can still follow their branches. There are none before lowering.
     /// </summary>
-    public IReadOnlyList<BoundExpression> Conditionals { get; } = conditionals ?? [];
+    public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals ?? ReadOnlyDictionary<SyntaxNode, BoundExpression>.Empty;
 
     /// <inheritdoc/>
     public override TResult Accept<TResult>(BoundTreeVisitor<TResult> visitor) => visitor.VisitErrorExpression(this);

@@ -41,7 +41,7 @@ namespace Silk.Compiler.Lowering;
 /// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
-/// unconverted. An error for rejected code gets the conditionals in that code, lowered, since
+/// unconverted. The error for rejected code gets the conditionals in that code, lowered, since
 /// what their branches do still counts.
 /// </para>
 /// </remarks>
@@ -53,14 +53,14 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
-    // The conditionals that may be in rejected code: those not found in the tree so far
-    private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals;
+    // Those of the program, also in rejected code
+    private readonly IReadOnlyDictionary<SyntaxNode, BoundExpression> _conditionals;
 
     private Lowerer(BoundProgram program)
     {
         _core = program.Core;
         _text = new TextConversion(_core);
-        _conditionals = new(program.Conditionals);
+        _conditionals = program.Conditionals;
     }
 
     /// <summary>
@@ -123,7 +123,6 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
-        _conditionals.Remove(node.Syntax);
         var subject = RewriteOptional(node.Subject);
         var entries = RewriteList(node.Entries);
         var @else = RewriteOptional(node.Else);
@@ -147,31 +146,23 @@ internal sealed class Lowerer : BoundTreeRewriter
         return new BoundBlockExpression(node.Syntax, [declaration], chain);
     }
 
-    /// <inheritdoc/>
-    protected internal override BoundNode VisitIfExpression(BoundIfExpression node)
-    {
-        _conditionals.Remove(node.Syntax);
-        return base.VisitIfExpression(node);
-    }
-
     /// <summary>
-    /// Adds the conditionals in rejected code to the error that stands for it, except those that the tree
-    /// has already, such as one in the target of a compound assignment.
+    /// Adds the conditionals in rejected code to the error that stands for it.
     /// </summary>
     protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
     {
         if (node is not { Kind: BoundErrorKind.Rejected, Syntax: { } syntax })
             return node;
 
-        List<BoundExpression> conditionals = [];
+        Dictionary<SyntaxNode, BoundExpression>? found = null;
         AddConditionals(syntax);
-        return conditionals.Count == 0 ? node : new BoundErrorExpression(syntax, node.Kind, conditionals);
+        return found is null ? node : new BoundErrorExpression(syntax, node.Kind, found);
 
         void AddConditionals(SyntaxNode code)
         {
             if (_conditionals.TryGetValue(code, out var conditional))
             {
-                conditionals.Add(RewriteExpression(conditional));
+                (found ??= []).Add(code, RewriteExpression(conditional));
                 return;
             }
 

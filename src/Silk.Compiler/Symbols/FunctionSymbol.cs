@@ -51,22 +51,6 @@ internal class FunctionSymbol(
     public virtual Visibility Visibility { get; } = declaration is null ? Visibility.Public : Visibility.Of(declaration.Modifiers, declaringType: null);
 
     /// <summary>
-    /// Gets a function that the program declares again with the same name and signature, or <see langword="null"/> if there
-    /// is none. It has been reported and is not declared, but a use of this one may mean it, so this one can be used
-    /// where it could be. If there are several, each has the next one.
-    /// </summary>
-    public FunctionSymbol? Duplicate { get; private set; }
-
-    /// <summary>
-    /// Adds <paramref name="duplicate"/> to those that <see cref="Duplicate"/> leads to.
-    /// </summary>
-    public void AddDuplicate(FunctionSymbol duplicate)
-    {
-        duplicate.Duplicate = Duplicate;
-        Duplicate = duplicate;
-    }
-
-    /// <summary>
     /// Gets the function of the closest base class that this one, a method or an accessor of a class, overrides, or
     /// <see langword="null"/> if there is none.
     /// </summary>

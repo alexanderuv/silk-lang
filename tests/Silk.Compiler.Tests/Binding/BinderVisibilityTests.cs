@@ -282,46 +282,64 @@ public sealed class BinderVisibilityTests
         => AssertErrors($"class C {{\n{members}\n}}\nfunc Main() {{ {call} }}", expected);
 
     /// <summary>
-    /// A call that means the second of two functions with the same parameters, which has been reported, is not an error itself,
-    /// although the first one cannot be used there.
+    /// A use that means the second of two members with the same parameters, which has been reported, is not an error itself
+    /// where the first one is hidden. The second one may have other parameter names, defaults or another return type.
     /// </summary>
     [Theory]
-    [InlineData("private func F(x: Int) { }\nfunc F(x: Int) { }\nfunc F(s: String) { }", "C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
-    [InlineData("private func F(x: Int) { }\nfunc F(x: Int) { }", "C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
-    [InlineData("private init(x: Int) { }\ninit(x: Int) { }\ninit(s: String) { }", "C(1)", "SILK2054 3:1: Function 'C(Int)'", "2:9: Constructor 'C(x: Int)'")]
-    [InlineData("private init(x: Int) { }\ninit(x: Int) { }", "C(1)", "SILK2054 3:1: Function 'C(Int)'", "2:9: Constructor 'C(x: Int)'")]
-    // What the second one returns is not known.
-    [InlineData("private func F(x: Int): String = \"\"\nfunc F(x: Int): Int = 1\nfunc F(s: String) { }\ninit() { }", "let n: Int = C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
-    public void CallOfADuplicateWhoseFirstDeclarationIsHidden_IsNotReported(string members, string call, string error, string note)
-        => AssertErrors(
-            $"class C {{\n{members}\n}}\nfunc Main() {{ {call} }}",
-            $"{error} is already declared; overloads must differ in parameter types\n{note}");
+    [InlineData("func F(x: Int) { }", "C(\"\").F(1)")]
+    [InlineData("func F(y: Int) { }", "C(\"\").F(y: 1)")]
+    [InlineData("func F(y: Int = 1) { }", "C(\"\").F()")]
+    [InlineData("func F(x: Int): Int = 1", "let n: Int = C(\"\").F(1)")]
+    [InlineData("internal func F(x: Int) { }", "C(\"\").F(1)")]
+    [InlineData("private func F(y: Int) { }\nfunc F(z: Int) { }\nprivate func F(a: Int) { }", "C(\"\").F(1)")]
+    [InlineData("init(x: Int) { }", "C(1)")]
+    [InlineData("init(y: Int) { }", "C(y: 1)")]
+    [InlineData("init(y: Int = 1) { }", "C()")]
+    [InlineData("private init(y: Int) { }\ninit(z: Int) { }\nprivate init(a: Int) { }", "C(1)")]
+    [InlineData("protected init(x: Int) { }\ninit(y: Int) { }", "C(1)")]
+    // In a subclass
+    [InlineData("protected init(x: Int) { }", "Print(1)", "init() : super(1) { }")]
+    [InlineData("protected func F(x: Int) { }", "Print(1)", "init() : super(\"\") { F(1); self.F(1); super.F(1) }")]
+    [InlineData("open func F(x: Int) { }", "Print(1)", "init() : super(\"\") { }\noverride func F(x: Int) { }")]
+    [InlineData("protected open func F(x: Int) { }", "Print(1)", "init() : super(\"\") { }\nprotected override func F(x: Int) { }")]
+    public void UseOfADuplicateWhoseFirstDeclarationIsHidden_IsNotReported(string duplicates, string statement, string subclass = "init() : super(\"\") { }")
+    {
+        foreach (var other in new[] { "", "func F(s: String) { }" })
+        {
+            var (_, diagnostics, _) = Analyze($$"""
+                open class C {
+                init(s: String) { }
+                private init(x: Int) { }
+                private func F(x: Int) { }
+                {{duplicates}}
+                {{other}} }
+                class D : C { {{subclass}} }
+                func Main() { {{statement}} }
+                """);
+
+            Assert.NotEmpty(diagnostics);
+            Assert.All(diagnostics, static diagnostic => Assert.Equal("SILK2054", diagnostic.Descriptor.Id));
+        }
+    }
 
     [Fact]
-    public void ProtectedDuplicateOfAHiddenMember_IsMeantOnlyInSubclasses()
-    {
-        var (_, diagnostics, text) = Analyze("""
-            open class C {
-                private init(x: Int) { }
-                private init(y: Int) { }
-                protected init(z: Int) { }
-                init(s: String) { }
-                private func F(x: Int) { }
-                protected func F(y: Int) { }
-                func F(s: String) { }
-            }
-            class D : C {
-                init() : super(1) { F(1); self.F(1); super.F(1) }
-            }
-            func Main() {
-                C(1)
-                C("").F(1)
-            }
-            """);
+    public void OverrideOfADuplicateInAnInterface_IsNotReported()
+        => AssertErrors(
+            "interface I {\nprivate func F(x: Int): Int = 1\nfunc F(x: Int): Int }\nclass C : I { override func F(x: Int): Int = 2 }\nfunc Main() { C().F(1) }",
+            "SILK2054 3:6: Function 'I.F(Int)' is already declared; overloads must differ in parameter types\n2:14: Previous declaration of 'I.F(x: Int)'");
 
-        Assert.Equal(
-            [("SILK2054", 3), ("SILK2054", 4), ("SILK2054", 7), ("SILK2007", 14), ("SILK2007", 15)],
-            diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start).Select(diagnostic => (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start).Line)));
+    /// <summary>
+    /// A duplicate that is hidden wherever the first one is changes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("private init(x: Int) { }\nprivate init(y: Int) { }", "C(1)", "SILK2054", "SILK2007")]
+    [InlineData("private func F(x: Int) { }\nprivate func F(y: Int) { }", "C(\"\").F(1)", "SILK2054", "SILK2007")]
+    [InlineData("func F(x: Int) { }\nprivate func F(y: Int) { }", "C(\"\").F(true)", "SILK2054", "SILK2055")]
+    public void DuplicateThatIsHiddenToo_LeavesTheErrorOfACall(string members, string call, params string[] ids)
+    {
+        var (_, diagnostics, _) = Analyze($"class C {{\ninit(s: String) {{ }}\nfunc F(s: String) {{ }}\n{members} }}\nfunc Main() {{ {call} }}");
+
+        Assert.Equal(ids, diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
     }
 
     [Fact]

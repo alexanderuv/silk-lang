@@ -45,9 +45,9 @@ namespace Silk.Compiler.Analysis;
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes
 /// on from it, so after it nothing reads as unassigned and the function's end is not
 /// reached through it; unlike after a jump, the code after it, or after a loop it may
-/// have broken out of, is not reported unreachable. So does the branch that a
-/// conditional lacks, except that it leaves no loop: the <c>else</c> that its value needs, or the path where a
-/// <c>when</c> over a value of an unknown type matches no entry, which may not exist.
+/// have broken out of, is not reported unreachable. So does the path where a <c>when</c> over a
+/// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
+/// The <c>else</c> that a conditional needs and does not have goes on instead, with everything assigned.
 /// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
@@ -694,23 +694,26 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
-    /// an unknown condition, and the branch that a conditional lacks (see
-    /// <see cref="BoundErrorKind.MissingBranch"/>). Any other error leaves the path as it is, except for what
-    /// the conditionals in the rejected code do.
+    /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
+    /// no entry. A missing <c>else</c> may have assigned anything. Any other error leaves the path as it is, except
+    /// for what the conditionals in the rejected code do.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
-        if (node.Kind == BoundErrorKind.Rejected)
-        {
-            if (_state.IsReachable)
-                AssumeArgumentsAssigned(node.Syntax);
-            foreach (var conditional in node.Conditionals)
-                Visit(conditional);
-            return;
-        }
-
         if (!_state.IsReachable)
             return;
+
+        switch (node.Kind)
+        {
+            case BoundErrorKind.Rejected when node.Syntax is { } syntax:
+                VisitRejected(syntax, node.Conditionals);
+                return;
+            case BoundErrorKind.Rejected:
+                return;
+            case BoundErrorKind.MissingElse:
+                _state.Assigned.UnionWith(_tracked);
+                return;
+        }
 
         if (node.Kind == BoundErrorKind.AbandonedStatement)
         {
@@ -722,16 +725,29 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Takes every local and every property of <c>self</c> that is an argument in
-    /// <paramref name="syntax"/>, code that did not bind, as assigned from here on: a call might have
+    /// Follows <paramref name="syntax"/>, code that did not bind: the branches of its <paramref name="conditionals"/>, and
+    /// the operators that may not run their right operand. Every local and every property of <c>self</c> that is an
+    /// argument outside the conditionals counts as assigned from there on: a call might have
     /// assigned it if it is marked with <c>&amp;</c> or lacks the mark, or else would itself have been
     /// reported for reading it. Only the name in <c>a</c> is known, so everything of that name counts,
     /// also what a local hides. In <c>self.a</c> it can only be a property.
     /// </summary>
-    private void AssumeArgumentsAssigned(SyntaxNode? syntax)
+    private void VisitRejected(SyntaxNode syntax, IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals)
     {
-        if (syntax is null)
+        if (conditionals.TryGetValue(syntax, out var conditional))
+        {
+            Visit(conditional);
             return;
+        }
+
+        if (syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or or BinaryOperatorKind.NullCoalescing } binary)
+        {
+            VisitRejected(binary.Left, conditionals);
+            var skipped = _state.Clone();
+            VisitRejected(binary.Right, conditionals);
+            _state = State.Join(skipped, _state);
+            return;
+        }
 
         if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
             _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
@@ -739,7 +755,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
 
         foreach (var child in syntax.Children)
-            AssumeArgumentsAssigned(child);
+            VisitRejected(child, conditionals);
     }
 
     private static bool IsSelf(Expression expression)

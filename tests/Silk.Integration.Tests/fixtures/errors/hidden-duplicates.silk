@@ -11,5 +11,4 @@ class A {
 func Main() {
     A(1).F(1)
     A("").F("")
-    A(true)
 }

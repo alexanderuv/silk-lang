@@ -55,7 +55,7 @@ internal sealed class BoundProgram(
     public BoundFunction? MainFunction { get; } = mainFunction;
 
     /// <summary>
-    /// Gets each <c>if</c>, ternary and <c>when</c> of the program by its syntax, also those in code that was
+    /// Gets each <c>if</c>, ternary and <c>when</c> that was bound by its syntax, also those in code that was then
     /// rejected, of which the tree has only a <see cref="BoundErrorExpression"/>.
     /// </summary>
     public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals;

@@ -55,7 +55,7 @@ internal sealed partial class Binder
                 return new FlexibleIf(syntax, condition, then, null, TypeSymbol.Unit);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.IfExpressionMissingElse, syntax.IfKeyword.Span);
-            return new FlexibleIf(syntax, condition, then, MissingBranch(syntax), TypeSymbol.Error);
+            return new FlexibleIf(syntax, condition, then, MissingElse(syntax), TypeSymbol.Error);
         }
 
         var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use);
@@ -63,9 +63,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Creates the branch that <paramref name="conditional"/> lacks: what it would do is not known.
+    /// Creates the <c>else</c> that <paramref name="conditional"/> needs and does not have, which has been reported.
     /// </summary>
-    private static SettledValue MissingBranch(Expression conditional) => new(new BoundErrorExpression(conditional, BoundErrorKind.MissingBranch));
+    private static SettledValue MissingElse(Expression conditional) => new(new BoundErrorExpression(conditional, BoundErrorKind.MissingElse));
 
     private FlexibleValue BindElseIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -353,8 +353,7 @@ internal sealed partial class Binder
             _ => throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'."),
         };
 
-        // A trial's binding is not the one that the tree gets.
-        if (_trialDepth == 0 && value is FlexibleIf or FlexibleWhen)
+        if (value is FlexibleIf or FlexibleWhen)
             _conditionals[value.Syntax] = bound;
         return bound;
     }

@@ -75,7 +75,7 @@ internal sealed partial class Binder
             {
                 // Only an exhaustive Bool subject can do without else (rule 5.10).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
-                return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingBranch(syntax), isExhaustive, TypeSymbol.Error);
+                return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
 
             List<FlexibleValue> branches = [.. tests.Select(static test => test.Body)];
@@ -87,7 +87,7 @@ internal sealed partial class Binder
 
         // What happens to a value that no entry covers is then unknown too.
         if (mayBeExhaustive)
-            elseBody = MissingBranch(syntax);
+            elseBody = new SettledValue(new BoundErrorExpression(syntax, BoundErrorKind.UnmatchedWhen));
 
         return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, elseBody, isExhaustive, type);
     }

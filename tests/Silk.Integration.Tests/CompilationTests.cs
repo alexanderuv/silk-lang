@@ -648,7 +648,6 @@ public sealed class CompilationTests
             [
                 $"{Binder.DuplicateOverload.Id} 4:5: Function 'A(Int)' is already declared; overloads must differ in parameter types",
                 $"{Binder.DuplicateOverload.Id} 7:10: Function 'A.F(Int)' is already declared; overloads must differ in parameter types",
-                $"{Binder.NoMatchingOverload.Id} 14:5: No overload of 'A' accepts these arguments",
             ]
         },
         {

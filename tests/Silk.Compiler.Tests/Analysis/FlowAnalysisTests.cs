@@ -1280,6 +1280,14 @@ public sealed class FlowAnalysisTests
     [InlineData("F(1, if B() { let z: Int; x = z; 1 } else { x = 6; 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 6:31: Variable 'z' must be assigned before it is used")]
     [InlineData("Box(1).N += if B() { x = 5 } else { x = 6 }", "SILK2016 6:13: An expression of type 'Unit' does not produce a value")]
     [InlineData("\"a\".Split(\",\")[if B() { x = 5; 0 } else { x = 6; 1 }] -= 1", "SILK2020 6:55: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
+    [InlineData("F(1, if B() { x = 5; F(x) } else { 2 })", "SILK2006 6:6: Too many arguments for 'F': it takes 1", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("\"a\".Split(\",\")[when { B() -> { x = 5; 0 }; else -> { x = 6; 1 } }] -= 1", "SILK2020 6:68: Operator '-=' cannot be applied to operands of type 'String' and 'Int'")]
+    // The right operand of these operators may not run.
+    [InlineData("let y: Int = B() && (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = B() || (if B() { x = 5; true } else { x = 6; true })", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
+    [InlineData("let y: Int = (if B() { x = 5; true } else { x = 6; true }) && B()", "SILK2009 6:14: Cannot convert type 'Bool' to 'Int'")]
+    [InlineData("let y: Int = B() && (if B() { return } else { return }); x = 1", "SILK2016 6:22: An expression of type 'Nothing' does not produce a value")]
+    [InlineData("let s: Int = \"a\" ?? (if B() { x = 5; \"a\" } else { x = 6; \"b\" })", "SILK2020 6:18: Operator '??' cannot be applied to operands of type 'String' and 'String'", "SILK2030 7:7: Variable 'x' must be assigned before it is used")]
     public void BranchesOfAConditionalWithoutAValue_AreFollowed(string statement, params string[] errors)
         => AssertErrors(BeforeUseOfX(statement), errors);
 
@@ -1292,6 +1300,34 @@ public sealed class FlowAnalysisTests
         {{statement}}
         Print(x) }
         """;
+
+    /// <summary>
+    /// A missing <c>else</c> may assign anything, but the path goes on after it.
+    /// </summary>
+    [Fact]
+    public void CodeAfterAMissingElse_IsFollowed()
+        => AssertErrors(
+            BeforeUseOfX("let y: Int = when 1 { 1 -> return }; let z: Int; Print(z); x = 1"),
+            "SILK2042 6:14: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            "SILK2030 6:56: Variable 'z' must be assigned before it is used");
+
+    [Fact]
+    public void FunctionThatEndsAfterAMissingElse_MustReturnAValue()
+        => AssertErrors(
+            "func F(): Int { let y: Int = when 1 { 1 -> { return 2 } } }\nfunc Main() { }",
+            "SILK2042 1:30: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+            "SILK2010 1:6: Function 'F' must return a value of type 'Int'");
+
+    /// <summary>
+    /// The generated <c>ToString</c> of a struct is erroneous when the type of a property is, but does not stand for the
+    /// code of the struct, which is followed once.
+    /// </summary>
+    [Fact]
+    public void ConditionalInAStructWithAnUnknownType_IsFollowedOnce()
+        => AssertErrors(
+            "struct S(let N: Nope) { let Y: Int = if true { let z: Int; z } else { 1 } }\nfunc Main() { }",
+            "SILK2014 1:17: The type 'Nope' could not be found",
+            "SILK2030 1:60: Variable 'z' must be assigned before it is used");
 
     /// <summary>
     /// The same goes for the properties of an object that is being created (rule 4.6.3).
