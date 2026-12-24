@@ -333,17 +333,17 @@ public sealed class BinderNestedTypeTests
             "SILK2002 4:19: The function 'Missing' does not exist");
 
     [Fact]
-    public void Variable_ComesBeforeATypeWithTheMember()
+    public void Value_HidesATypeOfItsName_ExceptItsOwnType()
         => AssertErrors(
             """
             class Outer { class Inner }
             class Holder(let Outer: Outer, let Inner: Int) {
-                func F() { Outer.Inner(); let Holder = 1; Holder.Inner }
+                func F() { let made: Outer.Inner = Outer.Inner(); let Holder = 1; Holder.Inner }
             }
             func Main() { let Outer = 1; Outer.Inner() }
             """,
-            "SILK2072 3:22: 'Outer.Inner' is static; use it through the type 'Outer'",
-            "SILK2067 3:54: 'Holder.Inner' is not static; use it through a value of type 'Holder'");
+            "SILK2065 3:78: The type 'Int' has no member named 'Inner'",
+            "SILK2250 5:36: The type 'Int' has no member named 'Inner'; 'Outer' is a value here, not a type");
 
     [Fact]
     public void MessageAboutTypesOfOneName_GivesTheirFullNames()

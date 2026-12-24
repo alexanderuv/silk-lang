@@ -1711,6 +1711,27 @@ internal static class DiagnosticDescriptors
             title: "Member that can be overridden is used during construction",
             messageFormat: "Using '{0}' during construction runs a subclass's override before the subclass's own properties are assigned",
             severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// A member that a value does not have, where the value hides a type or namespace of its name that has the member
+        /// (rule 6.26.3). Arguments: the type of the value, the member, the name of the value, and what the value hides, a
+        /// type or a namespace.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnknownMemberOfHidingValue = new(
+            id: "SILK2250",
+            title: "Unknown member of a value that hides a type or namespace",
+            messageFormat: "The type '{0}' has no member named '{1}'; '{2}' is a value here, not a {3}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A static member used through a value, where the value hides a type or namespace of its name that has a member of
+        /// that name too (rule 6.26.3). Arguments: as for <see cref="UnknownMemberOfHidingValue"/>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor StaticMemberOfHidingValue = new(
+            id: "SILK2251",
+            title: "Static member of a value that hides a type or namespace",
+            messageFormat: "'{0}.{1}' is static, and '{2}' is a value here, not a {3}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

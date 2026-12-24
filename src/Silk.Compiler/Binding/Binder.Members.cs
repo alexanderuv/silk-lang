@@ -200,7 +200,11 @@ internal sealed partial class Binder
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.Type is not DeclaredTypeSymbol declared || !MayInheritUnknownMember(declared, name, isStatic: false))
+        else if (type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic: false))
+            return;
+        else if (type.HiddenByValue is var (hiddenName, kind))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
+        else
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsStatic, span, NameBeforeDot(type, context), name);
     }
 
@@ -248,7 +252,16 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        switch (ResolveTarget(callee, context))
+        var target = ResolveTarget(callee, context);
+        if (target is ValueOrTypeMeaning both)
+        {
+            if (FindNestedType(both.Type, callee.Name, context.Scope) is null && HasStaticMethod(both.Type, callee.Name, context.Scope))
+                return BindMethodCall(syntax, callee, both.Type, receiver: null, context, typeOrValue: both);
+
+            target = ChooseByMember(both, callee.Name, context);
+        }
+
+        switch (target)
         {
             case NamespaceMeaning @namespace:
                 switch (ResolveInNamespace(@namespace, callee, memberName: null, context.Scope))
@@ -271,8 +284,8 @@ internal sealed partial class Binder
             case ValueMeaning when callee.IsSafeNavigation:
                 ReportUnsupported(callee.Span, "Calling a member");
                 break;
-            case ValueMeaning { Value: var receiver } when CheckHasValue(receiver):
-                return BindMethodCall(syntax, callee, TypeOfMembers(receiver), receiver, context);
+            case ValueMeaning { Value: var receiver } meaning when CheckHasValue(receiver):
+                return BindMethodCall(syntax, callee, TypeOfMembers(meaning), receiver, context);
         }
 
         return new BoundErrorExpression(syntax);
@@ -290,13 +303,18 @@ internal sealed partial class Binder
     /// <param name="receiver">The value the method is called on, or <see langword="null"/> for a static method.</param>
     /// <param name="context">The context at the call.</param>
     /// <param name="isCandidate">Gets whether a method can be a candidate, or <see langword="null"/> if all can.</param>
+    /// <param name="typeOrValue">
+    /// What is before the dot if it is both a type and a value of it, and the type has static methods of the name. Its
+    /// other methods are then candidates too, and there is no <paramref name="receiver"/> yet.
+    /// </param>
     private BoundExpression BindMethodCall(
         CallExpression syntax,
         MemberExpression callee,
         NamedType type,
         BoundExpression? receiver,
         BindingContext context,
-        Func<FunctionSymbol, bool>? isCandidate = null)
+        Func<FunctionSymbol, bool>? isCandidate = null,
+        ValueOrTypeMeaning? typeOrValue = null)
     {
         var isStatic = receiver is null;
         if (isStatic && ReportTypeKeyword(callee))
@@ -321,11 +339,11 @@ internal sealed partial class Binder
         if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
             return new BoundErrorExpression(syntax);
 
-        var methods = MethodsOf(type, callee.Name, isStatic, context.Scope);
-        var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic && isCandidate?.Invoke(method) != false));
+        var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
+        var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
-            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context);
+            return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with { MayMissInherited = mayMissInherited }, receiver, context, typeOrValue);
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
@@ -519,10 +537,10 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (type.Type is DeclaredTypeSymbol declared && owner.Type is DeclaredTypeSymbol declaringType)
+        if (type.Type is DeclaredTypeSymbol && owner.Type is DeclaredTypeSymbol declaringType)
         {
             if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
-                return FindProperty(declared, declaringType, memberName, name, isStatic, context.Scope, type.IsSuper);
+                return FindProperty(type, declaringType, memberName, name, isStatic, context.Scope);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)
@@ -561,8 +579,21 @@ internal sealed partial class Binder
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
         else
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, name, type.Name, memberName);
+            ReportUnknownMember(type, memberName, name);
         return null;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="type"/> has no member <paramref name="name"/>, and, where the type or namespace that
+    /// has it is hidden by the value before the dot, that the name there means the value (rule 6.26.3). A type that shares
+    /// its simple name with the value has its full name in that message.
+    /// </summary>
+    private void ReportUnknownMember(NamedType type, string name, TextSpan span)
+    {
+        if (type.HiddenByValue is var (hiddenName, kind))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
+        else
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
     }
 
     /// <summary>

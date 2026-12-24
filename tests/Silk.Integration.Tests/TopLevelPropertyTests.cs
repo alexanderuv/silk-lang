@@ -154,15 +154,16 @@ public sealed class TopLevelPropertyTests
     public Task NameOfATypeOrBuiltIn_CanBeThatOfAProperty() => AssertRunsAsync("""
         let Print = "p"
         let Version = "1"
+        let Guid = System.Guid.Empty
         let Box = 3
         class Box(let N: Int)
         func Main() {
             Print(Print)
             Print(Version.Length)
-            Print(Version.Parse("2.5").Minor)
+            Print(Guid == Guid.Empty)
             Print(Box(4).N + Box)
         }
-        """, "p\n1\n5\n7\n");
+        """, "p\n1\ntrue\n7\n");
 
     [Fact]
     public Task Initializer_CanBranchAndNest() => AssertRunsAsync("""

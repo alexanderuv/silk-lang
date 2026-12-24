@@ -104,8 +104,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type whose members are used on <paramref name="receiver"/>: its own type, or the base class for <c>super</c>.
     /// </summary>
-    private NamedType TypeOfMembers(BoundExpression receiver)
-        => receiver is BoundSelfExpression { SuperType: { } baseType } ? NamedTypeOf(baseType) with { IsSuper = true } : NamedTypeOf(receiver.Type);
+    private NamedType TypeOfMembers(ValueMeaning receiver)
+        => receiver.Value is BoundSelfExpression { SuperType: { } baseType }
+            ? NamedTypeOf(baseType) with { IsSuper = true }
+            : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden };
 
     /// <summary>
     /// Checks that <paramref name="function"/>, which a call at <paramref name="name"/> chose, has an implementation to

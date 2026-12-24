@@ -8,12 +8,10 @@ func Main() {
     Print(StringBuilder(5))
     Print(StringBuilder().Append("built"))
 
-    // Before a dot, a variable comes first, then a type, then a namespace.
+    // Before a dot, a variable hides a type of its name, but not the full name of the type.
     let Math = "abc"
     Print(Math.Length)
-    Print(Math.Max(1, 2))
-    let System = "a variable"
-    Print(System.Length)
+    Print(System.Math.Max(1, 2))
     Print(System.Text.StringBuilder("a full name"))
 
     // The backticks around a name are not part of it.
@@ -24,4 +22,8 @@ func Main() {
 
     // A primitive type has more than one name.
     Print(Int32.MaxValue == Int.MaxValue && System.Int32.Parse("7") == 7)
+
+    // A variable hides a namespace of its name too.
+    let System = "a variable"
+    Print(System.Length)
 }
