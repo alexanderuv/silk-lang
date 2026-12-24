@@ -631,7 +631,7 @@ internal sealed partial class Binder
     {
         if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
             && property.Overridden is not { HasSetter: true }
-            && implemented.OfType<PropertySymbol>().FirstOrDefault(other => other is { HasSetter: true, IsSetterUnknown: false } && !_failedOverrides.Contains(other)) is { } withSetter)
+            && implemented.OfType<PropertySymbol>().FirstOrDefault(other => other is { HasSetter: true, IsSetterUnknown: false } && !_failedOverrides.Contains(other) && !IsCheckedInBaseClass(property, other)) is { } withSetter)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), property.Name, OwnerNameOf(withSetter, type));
@@ -659,14 +659,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> overrides one of a base class that implements <paramref name="implemented"/> or has
-    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces.
+    /// been reported because it does not fit: a class that can be created has a member for each one of its interfaces. The
+    /// class of <paramref name="member"/> is checked all the same for an interface that it lists again.
     /// </summary>
     private bool IsCheckedInBaseClass(ValueSymbol member, ValueSymbol implemented)
-        => member is MethodSymbol { Overridden: not null } or PropertySymbol { Overridden: not null }
-            && SelfAndSupertypesOf(DeclaringTypeOfMember(member)!)
-                .OfType<ClassSymbol>()
-                .Skip(1)
-                .Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements((InterfaceSymbol)OwnerOf(implemented)));
+    {
+        if (member is not (MethodSymbol { Overridden: not null } or PropertySymbol { Overridden: not null }))
+            return false;
+
+        var (type, owner) = (DeclaringTypeOfMember(member)!, (InterfaceSymbol)OwnerOf(implemented));
+        return !type.Interfaces.Any(listed => listed.IsOrImplements(owner))
+            && SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner));
+    }
 
     private static bool HasFailedParameterType(ValueSymbol member)
         => member is FunctionSymbol method && method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error);

@@ -1060,12 +1060,28 @@ public sealed class BinderInterfaceTests
     public void MemberOfABaseClassThatDoesNotFit_IsReportedOnce(string classes, string error, string listed = "", string baseClass = "C")
         => AssertErrors($"interface I {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\n{classes}\nclass D : {baseClass}(){listed} {{\noverride func F(): Int = 2 }}{Main}", error);
 
-    /// <inheritdoc cref="MemberOfABaseClassThatDoesNotFit_IsReportedOnce"/>
-    [Fact]
-    public void PropertyOfABaseClassThatDoesNotFit_IsReportedOnce()
+    /// <summary>
+    /// The same holds for the type and the setter of a property. A class that lists the interface again is checked itself.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C()")]
+    [InlineData("class D : C(), K")]
+    [InlineData(
+        "class D : C(), I, J",
+        "SILK2211 6:14: Property 'P' must have a setter because 'I.P' has one\n1:19: 'I.P' is declared here",
+        "SILK2126 7:17: 'Q' returns 'Int', but 'J.Q' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:19: 'J.Q' is declared here")]
+    [InlineData(
+        "class D : C(), Both",
+        "SILK2211 6:14: Property 'P' must have a setter because 'I.P' has one\n1:19: 'I.P' is declared here",
+        "SILK2126 7:17: 'Q' returns 'Int', but 'J.Q' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:19: 'J.Q' is declared here")]
+    public void PropertyOfABaseClassThatDoesNotFit_IsReportedOnce(string header, params string[] errors)
         => AssertErrors(
-            $"interface I {{ let P: String }}\nopen class A {{ open let P: Int = 1 }}\nopen class C : A(), I\nclass D : C() {{ override let P: Int = 2 }}{Main}",
-            "SILK2225 3:21: 'C' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n2:25: 'A.P' is declared here\n1:19: 'I.P' is declared here");
+            $"interface I {{ var P: Int }}\ninterface J {{ let Q: String }}\nopen class A {{ open let P: Int = 1; open let Q: Int = 1 }}\nopen class C : A(), I, J\n{header} {{\noverride let P: Int = 2\noverride let Q: Int = 2 }}\ninterface K; interface Both : I, J{Main}",
+            [
+                "SILK2198 4:12: 'C' does not implement 'I.P: Int'",
+                "SILK2225 4:24: 'C' cannot inherit both 'A.Q' and 'J.Q' because no return type fits both\n3:46: 'A.Q' is declared here\n2:19: 'J.Q' is declared here",
+                .. errors,
+            ]);
 
     /// <summary>
     /// The base class is reported for the member that it lacks, which says nothing about the type of the one in the subclass.
