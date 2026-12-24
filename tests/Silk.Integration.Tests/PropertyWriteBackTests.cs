@@ -611,6 +611,90 @@ public sealed class PropertyWriteBackTests
         }
         """, $"{expected}\n", WithLibrary);
 
+    /// <summary>
+    /// The types of the receivers do not show that the class has a property of its own for the interface, which the runtime
+    /// semantics (11.5) describe as a limit.
+    /// </summary>
+    [Theory]
+    [InlineData("pane: Pane, other: IBordered")]
+    [InlineData("pane: IFramed, other: IBordered")]
+    public Task FieldsOfTwoDotNetPropertiesOfOneName_ShareACopy_IfNoTypeShowsThatTheyDiffer(string parameters) => AssertRunsAsync($$"""
+        func Fill({{parameters}}) { ByReference.GetBoth(&pane.Area.X, &other.Area.Y) }
+        func Main() { let w = BorderedPane("w"); Fill(w, w) }
+        """, "get w.Area\nset w.Area 1 2 0 0\n", WithLibrary);
+
+    /// <summary>
+    /// The last argument may be the property of either of the others, but it is known to be that of the second.
+    /// </summary>
+    [Fact]
+    public Task FieldOfAPropertyThatTwoOthersMayBe_SharesTheCopyOfTheOneWithItsOrigin() => AssertRunsAsync("""
+        func Fill(a: IBordered, b: BorderedPane, c: Pane) { ByReference.GetThree(&a.Area.X, &b.Area.X, &c.Area.Y) }
+        func Main() { let w = BorderedPane("w"); Fill(w, w, w) }
+        """, """
+        get border.Area
+        get w.Area
+        set w.Area 2 3 0 0
+        set border.Area 1 0 0 0
+
+        """, WithLibrary);
+
+    [Fact]
+    public Task FieldsOfStaticPropertiesOfTwoInterfaces_StayApart() => AssertRunsAsync("""
+        func Main() {
+            ByReference.GetBoth(&IFramed.Shared.X, &IBordered.Shared.Y)
+            Print("${IFramed.Shared} | ${IBordered.Shared}")
+        }
+        """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfAPropertyAndOfADotNetInterfacePropertyThatABaseClassImplements_StayApart() => AssertRunsAsync("""
+        class A : Border() { var Area: Area = Area() }
+        func Fill(a: A, b: IBordered) {
+            ByReference.GetBoth(&a.Area.X, &b.Area.Y)
+            Print("${a.Area} | ${b.Area}")
+        }
+        func Main() { let a = A(); Fill(a, a) }
+        """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfPropertiesOfOneNameAndDifferentTypes_KeepEveryChange() => AssertRunsAsync("""
+        interface I { var P: Area }
+        interface J { var P: Spot }
+        class A : I { override var P: Area = Area() }
+        class B : J { override var P: Spot = Spot() }
+        func Fill(a: A, b: J, c: I) { ByReference.GetThree(&a.P.X, &b.P.X, &c.P.Y) }
+        func Main() {
+            let a = A()
+            let b = B()
+            Fill(a, b, a)
+            Print("${a.P} | ${b.P.X}")
+        }
+        """, "1 3 0 0 | 2\n", WithLibrary);
+
+    /// <summary>
+    /// A <c>private</c> property of a base class does not run instead of the default.
+    /// </summary>
+    [Fact]
+    public Task FieldsOfADefaultOnSuperAndOnTheObject_KeepBothChanges_BesideAPrivatePropertyOfABaseClass() => AssertRunsAsync("""
+        class Store { var Area: Area = Area() }
+        interface I {
+            let S: Store
+            var Area: Area
+                get() = S.Area
+                set(v) { S.Area = v }
+        }
+        open class Base { private var Area: Area = Area() }
+        class A : Base(), I {
+            override let S: Store = Store()
+            func Test(other: I) { ByReference.GetBoth(&super<I>.Area.X, &other.Area.Y) }
+        }
+        func Main() {
+            let a = A()
+            a.Test(a)
+            Print(a.S.Area)
+        }
+        """, "1 2 0 0\n", WithLibrary);
+
     [Fact]
     public Task FieldsOfADefaultOnSuperAndOfADotNetPropertyThatRunsInsteadOfIt_StayApart() => AssertRunsAsync("""
         class Store { var Area: Area = Area() }
@@ -636,17 +720,20 @@ public sealed class PropertyWriteBackTests
     [InlineData("pane: IFramed, other: SubPane", "SubPane(\"w\")", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("pane: IFramed, other: ReframedPane", "ReframedPane(\"w\")", "get own.Area, set own.Area 1 2 0 0")]
     [InlineData("pane: IFramed, other: Named", "Own()", "get w.Area, set w.Area 1 2 0 0")]
+    [InlineData("pane: Pane, other: IBordered", "SharingPane(\"w\")", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("pane: Pane, other: Named", "Own()", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("pane: Own, other: Named", "Own()", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("pane: Own, other: IFramed", "Own()", "get w.Area, set w.Area 1 2 0 0")]
     // The class has a property of its own for the interface, or for itself.
     [InlineData("pane: BorderedPane, other: IBordered", "BorderedPane(\"w\")", "get w.Area, get border.Area, set border.Area 0 2 0 0, set w.Area 1 0 0 0")]
     [InlineData("pane: IFramed, other: HidingPane", "HidingPane(\"w\")", "get w.Area, get own.Area, set own.Area 0 2 0 0, set w.Area 1 0 0 0")]
-    [InlineData("pane: Border, other: IBordered", "Border()", "get w.Area, get border.Area, set border.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("pane: RelistingPane, other: IBordered", "RelistingPane(\"w\")", "get w.Area, get border.Area, set border.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("pane: RoundPane, other: IBordered", "RoundPane(\"w\")", "get w.Area, get border.Area, set border.Area 0 2 0 0, set w.Area 1 0 0 0")]
+    [InlineData("pane: Bordered, other: IBordered", "Bordered()", "get w.Area, get border.Area, set border.Area 0 2 0 0, set w.Area 1 0 0 0")]
     public Task FieldsOfADotNetPropertyAndOfTheInterfacePropertyItImplements_KeepBothChanges(string parameters, string value, string trace) => AssertRunsAsync($$"""
         interface Named { var Area: Area }
         class Own : Pane("w"), Named { }
-        class Border : BorderedPane("w") { }
+        class Bordered : BorderedPane("w") { }
         func Fill({{parameters}}) { ByReference.GetBoth(&pane.Area.X, &other.Area.Y) }
         func Main() { let w = {{value}}; Fill(w, w) }
         """, trace.Replace(", ", "\n", StringComparison.Ordinal) + "\n", WithLibrary);

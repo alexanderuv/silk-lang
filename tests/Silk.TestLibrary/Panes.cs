@@ -5,6 +5,9 @@ public interface IFramed
 {
     /// <summary>A struct.</summary>
     Area Area { get; set; }
+
+    /// <summary>A struct in a static property.</summary>
+    static Area Shared { get; set; }
 }
 
 /// <summary>Another interface with the property.</summary>
@@ -12,7 +15,13 @@ public interface IBordered
 {
     /// <summary>A struct.</summary>
     Area Area { get; set; }
+
+    /// <summary>A struct in a static property.</summary>
+    static Area Shared { get; set; }
 }
+
+/// <summary>An interface that extends the other one.</summary>
+public interface IRoundBordered : IBordered;
 
 /// <summary>A class with properties that hold structs and print when they are used.</summary>
 /// <param name="name">The name, which the accessors print.</param>
@@ -106,6 +115,31 @@ public class BorderedPane(string name) : Pane(name), IBordered
     {
         get => _border.Area;
         set => _border.Area = value;
+    }
+}
+
+/// <summary>A class that lists the interface again, and inherits its implementation.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class RelistingPane(string name) : BorderedPane(name), IBordered;
+
+/// <summary>A class that lists an interface which extends the other one, and inherits the implementation of that.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class RoundPane(string name) : BorderedPane(name), IRoundBordered;
+
+/// <summary>A class that implements the property for both interfaces with the one that it inherits.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class SharingPane(string name) : Pane(name), IBordered;
+
+/// <summary>A class with the property only for the interface.</summary>
+public class Border : IBordered
+{
+    private Area _area;
+
+    /// <inheritdoc/>
+    Area IBordered.Area
+    {
+        get => _area;
+        set => _area = value;
     }
 }
 

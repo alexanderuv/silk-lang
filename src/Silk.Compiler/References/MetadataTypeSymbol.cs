@@ -422,23 +422,55 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether <paramref name="property"/>, a public one that this class has, implements <paramref name="member"/>, a
-    /// property of an interface with the same name and type. If the class does not have the interface, that is whether it does
-    /// so in a subclass that lists the interface and has no other property for it.
+    /// property of an interface with the same name and type, or can do so in a subclass if this class does not have the
+    /// interface.
     /// </summary>
-    public bool Implements(MetadataProperty member, MetadataProperty property)
+    public bool CanImplement(MetadataProperty member, MetadataProperty property)
     {
-        var @interface = member.DeclaringType;
-
-        // The most derived class that lists the interface says what implements its members.
-        var listing = LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(type => type.Assembly.Read(type.ResolveInterfaces)
-            .Exists(listed => listed.Type is { } other && other.Supertypes.Types.Contains(@interface)));
-        if (listing is null)
+        // The search for the implementation starts at the most derived class that lists the interface. In each class, one that
+        // implements the member explicitly comes first.
+        var searched = LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => !type.Lists(member.DeclaringType)).ToList();
+        if (searched.Count == 0)
             return true;
 
-        // C# names a property that implements another explicitly after the interface.
-        return listing.FindOtherMember($"{@interface.FullName}.{member.Name}") is null
-            && listing.FindPublicProperty(member.Name)?.Origin == property.Origin;
+        return searched
+            .Select(type => type.FindExplicitImplementation(member) ?? type.FindDeclaredPublicProperty(member.Name))
+            .FirstOrDefault(static found => found is not null)
+            ?.Origin == property.Origin;
     }
+
+    /// <summary>
+    /// Gets whether this type itself lists <paramref name="interface"/>, or an interface that extends it.
+    /// </summary>
+    private bool Lists(MetadataTypeSymbol @interface)
+        => Assembly.Read(ResolveInterfaces).Exists(listed => listed.Type is { } type && type.Supertypes.Types.Contains(@interface));
+
+    /// <summary>
+    /// Finds the property that this type declares to implement <paramref name="member"/>, one of an interface, explicitly,
+    /// whatever its own name and visibility are. A method without a property does not count: C# generates one that calls the
+    /// property of a base class in another assembly.
+    /// </summary>
+    private MetadataProperty? FindExplicitImplementation(MetadataProperty member) => Assembly.Read(reader =>
+    {
+        var definition = reader.GetTypeDefinition(_handle);
+        var getters = definition.GetMethodImplementations()
+            .Select(reader.GetMethodImplementation)
+            .Where(implementation => IsGetterOfMember(implementation.MethodDeclaration))
+            .Select(static implementation => implementation.MethodBody)
+            .ToHashSet();
+        return definition.GetProperties()
+            .Where(property => reader.GetPropertyDefinition(property).GetAccessors().Getter is { IsNil: false } getter && getters.Contains(getter))
+            .Select(property => FindValueMember(reader.GetString(reader.GetPropertyDefinition(property).Name)) as MetadataProperty)
+            .FirstOrDefault();
+
+        bool IsGetterOfMember(EntityHandle method)
+        {
+            var (type, name) = method.Kind == HandleKind.MethodDefinition
+                ? (reader.GetMethodDefinition((MethodDefinitionHandle)method).GetDeclaringType(), reader.GetMethodDefinition((MethodDefinitionHandle)method).Name)
+                : (reader.GetMemberReference((MemberReferenceHandle)method).Parent, reader.GetMemberReference((MemberReferenceHandle)method).Name);
+            return member.Getter?.Method is { } getter && reader.StringComparer.Equals(name, getter.Name) && Resolve(reader, type).Type == member.DeclaringType;
+        }
+    });
 
     /// <summary>
     /// Finds the instance property <paramref name="name"/> with a public getter that this type has: its own or the closest one
@@ -447,9 +479,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataProperty? FindPublicProperty(string name)
         => LookupLevels.Types
             .SelectMany(static level => level)
-            .Select(type => type.FindValueMember(name))
-            .OfType<MetadataProperty>()
-            .FirstOrDefault(static property => property is { IsStatic: false, Getter.Method.IsProtected: false });
+            .Select(type => type.FindDeclaredPublicProperty(name))
+            .FirstOrDefault(static property => property is not null);
+
+    private MetadataProperty? FindDeclaredPublicProperty(string name)
+        => FindValueMember(name) is MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false } property ? property : null;
 
     /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the
