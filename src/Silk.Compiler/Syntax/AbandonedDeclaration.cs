@@ -267,9 +267,10 @@ internal readonly partial record struct AbandonedDeclaration(
     }
 
     /// <summary>
-    /// Gets, at the index of each opening bracket or brace in <paramref name="tokens"/>, the index after the one
-    /// that closes it, and <see langword="null"/> at that of any other token and of one that nothing closes. They
-    /// are all found at once, so that the time stays linear.
+    /// Gets, at the index of each token in <paramref name="tokens"/> that opens a bracket, braces, a string or an
+    /// interpolation, the index after the one that closes it, and <see langword="null"/> at that of any other token and
+    /// of one that nothing closes. A <c>)</c> or <c>]</c> closes nothing outside the braces it is in. They are all
+    /// found at once, so that the time stays linear.
     /// </summary>
     private static int?[] EndsOfBrackets(ReadOnlySpan<Token> tokens)
     {
@@ -277,13 +278,30 @@ internal readonly partial record struct AbandonedDeclaration(
         Stack<int> open = [];
         for (var i = 0; i < tokens.Length; i++)
         {
-            if (tokens[i].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
+            var kind = tokens[i].Kind;
+            if (Parser.CloserOf(kind) is not null)
+            {
                 open.Push(i);
-            else if (tokens[i].Kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace && open.TryPop(out var start))
-                ends[start] = i + 1;
+                continue;
+            }
+
+            if (kind is not (TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.StringEnd or TokenKind.InterpolationEnd))
+                continue;
+
+            // A '}' leaves the brackets in its braces open, and the end of a string or an interpolation everything in it.
+            while (open.TryPeek(out var inner) && !IsClosedBy(tokens[inner].Kind, kind)
+                && (kind is TokenKind.StringEnd or TokenKind.InterpolationEnd || (kind == TokenKind.CloseBrace && IsBracket(tokens[inner].Kind))))
+                open.Pop();
+            if (open.TryPeek(out var start) && IsClosedBy(tokens[start].Kind, kind))
+                ends[open.Pop()] = i + 1;
         }
 
         return ends;
+
+        static bool IsBracket(TokenKind kind) => kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket;
+
+        static bool IsClosedBy(TokenKind opener, TokenKind closer)
+            => IsBracket(opener) ? closer is TokenKind.CloseParen or TokenKind.CloseBracket : Parser.CloserOf(opener) == closer;
     }
 
     /// <summary>

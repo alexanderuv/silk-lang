@@ -92,7 +92,16 @@ internal sealed partial class Binder
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
+        // Those after a missing '}' are in the declaration that it leaves open, the last one.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
+        var unclosed = unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true } last] ? last : null;
+        AbandonedDeclaration[] inUnclosedBodies = unclosed is null ? [] : [.. AbandonedDeclaration.InUnclosedBodies(unclosed.SkippedTokens)];
+        foreach (var type in inUnclosedBodies.Where(static declaration => declaration.IsType))
+        {
+            if (type.Name?.Value is string name && _declaredTypes.TryAdd(name, TypeSymbol.Error))
+                _typesInUnclosedBodies.Add(name);
+        }
+
         BindImports(unit);
         BindBaseTypes();
 
@@ -126,6 +135,10 @@ internal sealed partial class Binder
 
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
+
+        // Which of several declarations of a name a use means is not known, so an assignment may be right.
+        foreach (var declaration in inUnclosedBodies)
+            DeclareAbandoned(_topLevelScope, declaration with { IsAssignable = true });
         foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
             DeclareGenericFunction(generic);
 
@@ -164,7 +177,7 @@ internal sealed partial class Binder
         // A Main that the parser abandoned, or a generic one, may be the entry point instead of one with parameters, and is not missing.
         // Neither is one that the file may declare inside a body that never closes.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function is { Name.Value: "Main", TypeParameters: null })];
-        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
+        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unclosed is not null;
         var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainFailed ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 
@@ -922,9 +935,10 @@ internal sealed partial class Binder
     /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
-    /// function still reports nothing (<see cref="Scope.MayMeanFailedFunction"/>). The name of a type is declared
-    /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
-    /// all names that it may have are declared when it is not known which one is right (<see cref="NamesOfAbandoned"/>).
+    /// function still reports only what is wrong in its arguments (<see cref="Scope.MayMeanFailedFunction"/>). The
+    /// name of a type is declared earlier, with those of the other types. In <c>let Int X</c> and
+    /// <c>let X Int</c> the name is <c>X</c>, and all names that it may have are declared when it is not known
+    /// which one is right (<see cref="NamesOfAbandoned"/>).
     /// </summary>
     /// <param name="scope">The scope.</param>
     /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
@@ -1360,7 +1374,7 @@ internal sealed partial class Binder
         }
 
         if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
-            return new BoundErrorExpression(syntax);
+            return BindCallOfFailed(syntax, context);
 
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
@@ -1383,7 +1397,7 @@ internal sealed partial class Binder
         {
             return GetOnlyType(types, nameSpan) is { } type
                 ? BindConstructorCall(syntax, nameSpan, type, context)
-                : new BoundErrorExpression(syntax);
+                : BindCallOfFailed(syntax, context);
         }
 
         if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
@@ -1396,6 +1410,8 @@ internal sealed partial class Binder
             case VariableSymbol variable when variable.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "variable", variable.Type.Name);
                 break;
+            case VariableSymbol:
+                return BindCallOfFailed(syntax, context);
             case ParameterSymbol parameter when parameter.Type != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, "parameter", parameter.Type.Name);
                 break;
@@ -1405,7 +1421,7 @@ internal sealed partial class Binder
             case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, inherited.KindName, inherited.Type.Name);
                 break;
-            case VariableSymbol or ParameterSymbol or ValueMemberSymbol:
+            case ParameterSymbol or ValueMemberSymbol:
                 break;
             case null when ReportNameOfNoMember(name, nameSpan, context):
                 break;
@@ -1417,6 +1433,17 @@ internal sealed partial class Binder
                 break;
         }
 
+        return new BoundErrorExpression(syntax);
+    }
+
+    /// <summary>
+    /// Binds a call that means, or may mean, a function, type, variable or member whose declaration has been reported.
+    /// What it takes is not known, so only the errors that the arguments have whatever it takes are reported.
+    /// </summary>
+    private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
+    {
+        foreach (var argument in syntax.Arguments)
+            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
         return new BoundErrorExpression(syntax);
     }
 

@@ -76,7 +76,7 @@ internal sealed partial class Binder
 
         if (imported is { } type)
         {
-            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared)
+            if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared && !_typesInUnclosedBodies.Contains(name))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
                 return;

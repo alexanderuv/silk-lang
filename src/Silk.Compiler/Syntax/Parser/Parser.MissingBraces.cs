@@ -201,15 +201,20 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token, where a statement starts, starts a member that is no statement: an <c>init</c>, a
-    /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when the file never
-    /// closes the top-level declaration around it. The missing <c>}</c> may be that of the body before the member then,
-    /// and is reported at the end of the file, unless an error that is already reported left a <c>{</c> unmatched.
+    /// <c>subscript</c>, a <c>get</c> or a <c>set</c>, after any modifiers. It counts only when a <c>}</c> is missing
+    /// (<see cref="IsInUnclosedDeclaration"/>).
     /// </summary>
     private bool IsAtMemberAfterMissingCloseBrace()
-    {
-        if (PeekPastModifiers() is not (TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword))
-            return false;
+        => PeekPastModifiers() is TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
+            && IsInUnclosedDeclaration();
 
+    /// <summary>
+    /// Whether the file never closes the top-level declaration around the current token. The missing <c>}</c> may be
+    /// that of a body that should have ended before the token then, and is reported at the end of the file, unless an
+    /// error that is already reported left a <c>{</c> unmatched.
+    /// </summary>
+    private bool IsInUnclosedDeclaration()
+    {
         _braceBalance ??= new BraceBalance(_tokens);
         return _braceBalance.NeverCloses(_position, _topLevelStart);
     }

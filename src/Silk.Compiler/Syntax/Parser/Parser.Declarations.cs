@@ -107,7 +107,7 @@ internal sealed partial class Parser
     {
         if (Check(TokenKind.Semicolon))
             semicolons.Add(Advance());
-        else if (node is not ErrorNode && !IsAtStartOfLine() && IsKeywordIn(scope, PeekPastModifiers(), owner))
+        else if (node is not ErrorNode && !IsAtStartOfLine() && MayStartIn(scope, PeekPastModifiers(), owner))
             Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope));
     }
 
@@ -116,13 +116,21 @@ internal sealed partial class Parser
     /// a member, <paramref name="owner"/> is the keyword of the type whose body it is in: only a class or object
     /// can have an extension block, and an interface or extension block cannot have an <c>object</c>.
     /// </summary>
-    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner = null) => kind switch
+    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner) => kind switch
     {
         _ when scope != RecoveryScope.TypeMember => IsDeclarationKeyword(kind),
         TokenKind.ObjectKeyword => owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword),
         TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
         _ => IsMemberKeyword(kind),
     };
+
+    /// <summary>
+    /// Whether a declaration whose keyword is <paramref name="kind"/> may start at the current token, in
+    /// <paramref name="scope"/>: the body can have it (<see cref="IsKeywordIn"/>), or may have ended before it,
+    /// because a <c>}</c> is missing (<see cref="IsInUnclosedDeclaration"/>).
+    /// </summary>
+    private bool MayStartIn(RecoveryScope scope, TokenKind kind, TokenKind? owner)
+        => IsKeywordIn(scope, kind, owner) || (IsDeclarationKeyword(kind) && IsInUnclosedDeclaration());
 
     /// <summary>
     /// What a missing separator is reported between in <paramref name="scope"/>.
