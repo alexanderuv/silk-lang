@@ -1064,6 +1064,22 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 34:11: The type 'Int' has no member named 'Missing'",
             ]
         },
+        // So does text that starts with a 'let', a modifier or another declaration, up to the end of the type's body. A
+        // declaration on a later line is bound, and the type before it stays as it is.
+        {
+            "errors/declaration-after-type-header.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:9: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 4:10: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 5:13: Unexpected 'private'",
+                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected 'let'",
+                $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 14:13: Unexpected 'let'",
+                $"{Parser.UnexpectedToken.Id} 15:13: Unexpected 'class'",
+                $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
+                $"{Binder.TooManyArguments.Id} 27:10: Too many arguments for 'Kept': it takes 0",
+            ]
+        },
         // Text after a property or function on its line abandons it, and its uses report nothing. Junk on a later line does not.
         {
             "errors/text-after-declaration.silk",

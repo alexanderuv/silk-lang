@@ -110,14 +110,21 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses a statement, or abandons it on its first error and skips to its end.
+    /// Parses a statement, or abandons it on its first error and skips to its end. A type that is abandoned
+    /// because of the declaration after it (<see cref="IsAtDeclarationAfterHeader"/>) ends before that one.
     /// </summary>
     private Statement ParseStatementOrRecover()
     {
         var (start, nesting) = (_position, _nesting);
         try
         {
-            return ParseStatement();
+            var statement = ParseStatement();
+            if (!(statement is DeclarationStatement { Declaration: var type } && IsAtDeclarationAfterHeader(type)))
+                return statement;
+
+            _nesting = nesting;
+            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
         {
@@ -137,9 +144,10 @@ internal sealed partial class Parser
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
     {
         var (start, nesting) = (_position, _nesting);
+        string message;
         if (start == _misplacedKeyword)
         {
-            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
             var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
             _position += OffsetPastModifiers() + 1;
 
@@ -152,18 +160,32 @@ internal sealed partial class Parser
 
         try
         {
-            return parse();
+            var declaration = parse();
+            if (!IsAtDeclarationAfterHeader(declaration))
+                return declaration;
+
+            message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
-            _nesting = nesting;
-            var error = _position;
-            SkipAbandoned(start, scope);
-            if (_position == error && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
-                _misplacedKeyword = error;
-            return new ErrorNode(SpanFrom(start), abandoned.Message, TokensFrom(start));
+            message = abandoned.Message;
         }
+
+        _nesting = nesting;
+        SkipAbandoned(start, scope);
+        if (Current.Span.Start == _lastErrorStart && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
+            _misplacedKeyword = _position;
+        return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
     }
+
+    /// <summary>
+    /// Whether <paramref name="declaration"/>, which was just parsed, is a type that ended with its header,
+    /// and the current token starts a declaration or a member on the same line. It abandons the type.
+    /// </summary>
+    private bool IsAtDeclarationAfterHeader(SyntaxNode declaration)
+        => IsTypeWithoutBody(declaration)
+            && !IsAtStartOfLine()
+            && (IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind));
 
     /// <summary>
     /// Whether the recovery point of a construct in <paramref name="scope"/> takes
@@ -183,6 +205,107 @@ internal sealed partial class Parser
         SkipAbandoned(start, scope);
         var span = SpanFrom(start);
         return new ErrorNode(span, Report(descriptor, span, args), TokensFrom(start));
+    }
+
+    /// <summary>
+    /// Ends the header of a type that has no body. Parameters without their <c>(</c> on its line
+    /// (<see cref="FindEndOfUnopenedParameters"/>) abandon the type, and belong to it with the body after them.
+    /// Those without a <c>let</c>, <c>var</c> or modifier are left to be skipped as a run, like other text
+    /// that starts no declaration (<see cref="AddDeclaration"/>).
+    /// </summary>
+    private void EndTypeHeader()
+    {
+        if (IsAtStartOfLine()
+            || FindEndOfUnopenedParameters() is not { } end
+            || !_tokens[_position..end].Exists(static token =>
+                token.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword || IsModifier(token.Kind)))
+            return;
+
+        var error = Error(DiagnosticDescriptors.Parser.UnexpectedToken, DescribeCurrent());
+        _position = end;
+        throw error;
+    }
+
+    /// <summary>
+    /// Expects the <c>{</c> of a type that must have a body. Parameters where it is due
+    /// (<see cref="FindEndOfUnopenedParameters"/>) belong to the abandoned type.
+    /// </summary>
+    private Token ExpectTypeBody()
+    {
+        if (Check(TokenKind.OpenBrace) || IsAtStartOfLine() || FindEndOfUnopenedParameters() is not { } end)
+            return Expect(TokenKind.OpenBrace);
+
+        _missingOpenBrace = _position;
+        var error = Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(TokenKind.OpenBrace), DescribeCurrent());
+        _position = end;
+        throw error;
+    }
+
+    /// <summary>
+    /// The index after the parameters that start at the current token, after the header of a type, and whose
+    /// <c>(</c> is missing, as in <c>class A let N: Int) { }</c>: that of the token after their <c>)</c> or,
+    /// without one, of the type's <c>{</c> or of what ends them. It is <see langword="null"/> when no <c>)</c>,
+    /// <c>{</c> or <c>,</c> shows that the text is parameters and not a declaration of its own. They end at a
+    /// <c>;</c>, at the end of the enclosing body, at any declaration but a <c>let</c> or <c>var</c>, and at a
+    /// new line, unless it follows a <c>,</c> or starts with a <c>)</c>, <c>,</c> or <c>{</c>. Braces after a
+    /// <c>=</c> or a keyword such as <c>if</c>, or with a <c>,</c> or <c>)</c> later on their line, are in a
+    /// default value.
+    /// </summary>
+    private int? FindEndOfUnopenedParameters()
+    {
+        var awaited = new AwaitedClosers();
+        var (hasComma, areBracesValue) = (false, false);
+        int? body = null;
+        var offset = 0;
+        for (; !IsAtEndOfParameters(); offset++)
+        {
+            var kind = Peek(offset).Kind;
+            if (awaited.Count == 0)
+            {
+                if (kind == TokenKind.CloseParen)
+                    return _position + offset + 1;
+                if (kind is TokenKind.GetKeyword or TokenKind.SetKeyword && Peek(offset + 1).Kind == TokenKind.OpenParen)
+                    return null; // An accessor, which only a property has.
+
+                if (kind == TokenKind.Comma)
+                    (hasComma, body) = (true, null);
+                else if (kind == TokenKind.OpenBrace && !areBracesValue)
+                    body = _position + offset;
+                areBracesValue = (areBracesValue && kind != TokenKind.OpenBrace)
+                    || HasBracesAfter(offset)
+                    || (kind == TokenKind.Equals && Peek(offset + 1).Kind == TokenKind.OpenBrace);
+            }
+
+            awaited.Track(kind);
+        }
+
+        return body ?? (hasComma ? _position + offset : null);
+
+        bool IsAtEndOfParameters()
+        {
+            var kind = Peek(offset).Kind;
+            if (kind == TokenKind.EndOfFile)
+                return true;
+
+            var startsLine = offset > 0 && IsAtStartOfLine(offset);
+            if (awaited.Count > 0)
+                return startsLine && StartsOtherDeclaration() && !awaited.Contains(TokenKind.CloseBrace) && !awaited.Contains(TokenKind.StringEnd);
+
+            return kind is TokenKind.Semicolon or TokenKind.CloseBrace or TokenKind.InterpolationEnd
+                || (startsLine && Peek(offset - 1).Kind != TokenKind.Comma
+                    && kind is not (TokenKind.CloseParen or TokenKind.Comma or TokenKind.OpenBrace))
+                || StartsOtherDeclaration();
+        }
+
+        // One with no name after it is a parameter's name or starts a default value. The modifiers before it are
+        // looked past only from the first one, so that the time stays linear.
+        bool StartsOtherDeclaration()
+        {
+            var keyword = IsModifier(Peek(offset).Kind) && !IsModifier(Peek(offset - 1).Kind) ? OffsetPastModifiers(offset) : offset;
+            return IsMemberKeyword(Peek(keyword).Kind)
+                && Peek(keyword).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)
+                && (IsIdentifier(Peek(keyword + 1).Kind) || Peek(keyword + 1).Kind == TokenKind.OpenParen);
+        }
     }
 
     /// <summary>
@@ -490,12 +613,13 @@ internal sealed partial class Parser
     private static bool MayContinue(SyntaxNode declaration, TokenKind text) => declaration switch
     {
         PropertyDeclaration or LocalDeclarationStatement or FunctionDeclaration { Body: not BlockFunctionBody } => true,
-        ClassOrStructDeclaration { OpenBrace: null }
-            or InterfaceDeclaration { OpenBrace: null }
-            or ObjectDeclaration { OpenBrace: null } => text is not (TokenKind.Semicolon or TokenKind.CloseBrace),
         DeclarationStatement statement => MayContinue(statement.Declaration, text),
-        _ => false,
+        _ => IsTypeWithoutBody(declaration) && text is not (TokenKind.Semicolon or TokenKind.CloseBrace),
     };
+
+    private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is ClassOrStructDeclaration { OpenBrace: null }
+        or InterfaceDeclaration { OpenBrace: null }
+        or ObjectDeclaration { OpenBrace: null };
 
     /// <summary>
     /// Skips what follows the last of <paramref name="statements"/>, which started at token

@@ -434,6 +434,21 @@ public sealed class BinderErrorSyntaxTests
         => AssertOnlySyntaxErrors("class C\nclass B extends private C\nfunc Main() { B(1) }");
 
     [Theory]
+    [InlineData("class A let N: Int) { func F(): Int = 1 }", "A(1).F()")]
+    [InlineData("struct A let X: Int, let Y: Int) { }", "A(1, 2).X")]
+    [InlineData("class A private let N: Int { }", "A(1)")]
+    [InlineData("class A N: Int, let M: Int) { }", "A(1, 2)")]
+    [InlineData("class A let N: Int = 1", "A(N)")]
+    [InlineData("class A class B(let N: Int)", "A(B(1))")]
+    [InlineData("class A func F(): Int = 1", "A(F())")]
+    public void DeclarationKeywordAfterATypeHeader_AbandonsTheType(string declaration, string use)
+    {
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print({use}) }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint({use})\n}}");
+        AssertOnlySyntaxErrors($"class Outer {{\n{declaration}\nfunc G() {{ Print({use}) }}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
     [InlineData("public X by Make(1)")]
     [InlineData("public Int X by Make(1)")]
     [InlineData("public static Int X by Make(1)")]
