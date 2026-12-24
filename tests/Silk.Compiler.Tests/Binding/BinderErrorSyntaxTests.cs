@@ -328,7 +328,7 @@ public sealed class BinderErrorSyntaxTests
     // ---- A declaration with tokens before its name that cannot start one ----
 
     [Theory]
-    // Invalid characters, whose error the lexer has already reported, and operators.
+    // Invalid characters and operators.
     [InlineData("let $X: Int = 1", "X")]
     [InlineData("var #X: Int = 1", "X")]
     [InlineData("let $%$ X = 1", "X")]

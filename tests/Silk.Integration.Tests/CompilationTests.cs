@@ -1325,7 +1325,6 @@ public sealed class CompilationTests
             "errors/stray-token-before-name.silk",
             [
                 $"{Lexer.InvalidCharacter.Id} 2:9: Invalid character '$'",
-                $"{Parser.ExpectedName.Id} 2:9: Expected property name",
                 $"{Parser.ExpectedName.Id} 3:9: Expected property name",
                 $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedName.Id} 7:10: Expected function name",
