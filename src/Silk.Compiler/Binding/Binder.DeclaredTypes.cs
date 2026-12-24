@@ -565,7 +565,7 @@ internal sealed partial class Binder
             return null;
         if (function.Name[0] == 'g')
             return function.Parameters.Count == 0 ? property : null;
-        if (!property.HasSetter)
+        if (!property.HasSetter || property.IsSetterUnknown)
             return null;
         if (property.IsTypeKnown)
             return property.Setter is { } setter && HaveSameSignature(setter, function) ? property : null;
@@ -660,11 +660,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what the code at <paramref name="context"/> uses <paramref name="property"/> through:
     /// its backing field in the body of the struct that declares it, on any value of the struct, if
-    /// it has no custom accessor, and otherwise the property itself, whose accessors are called
-    /// (rule 4.4.2.2).
+    /// it has no custom accessor and none that is not known, and otherwise the property itself, whose
+    /// accessors are called (rule 4.4.2.2).
     /// </summary>
     private static ValueMemberSymbol StorageOf(PropertySymbol property, BindingContext context)
-        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false } && context.EnclosingType == type ? property.BackingField : property;
+        => property is { DeclaringType: StructSymbol type, HasCustomAccessor: false, HasUnknownAccessors: false } && context.EnclosingType == type ? property.BackingField : property;
 
     /// <summary>
     /// Reports why <paramref name="name"/>, which means no value or only a top-level function, is

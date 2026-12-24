@@ -1794,6 +1794,41 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("(")]
+    [InlineData("{")]
+    [InlineData("@A(")]
+    public void ManyUnclosedBracketsAfterAProperty_TakeLinearTime(string bracket)
+    {
+        // If each looked for its end through all those after it, they would take minutes.
+        var source = "var X: Int\n" + string.Concat(Enumerable.Repeat(bracket, 100_000));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.True(Assert.IsType<PropertyDeclaration>(unit.Declarations[0]).HasUnknownAccessors);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
+    [InlineData("static get() = 1", true)]
+    [InlineData("foo", true)]
+    [InlineData("private Y: Int", false)]
+    [InlineData("init(x) { }", false)]
+    public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown_UnlessItIsADeclaration(string line, bool isUnknown)
+    {
+        var text = SourceText.From($"class C {{\nvar X: Int\n{line}\nvar Z: Int = 1\n}}");
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(text));
+        var unit = parser.Parse();
+
+        Assert.Single(parser.Diagnostics);
+        TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
+        Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+            before => Assert.Equal(isUnknown, Assert.IsType<PropertyDeclaration>(before).HasUnknownAccessors),
+            broken => Assert.Equal(line.Length, Assert.IsType<ErrorNode>(broken).Span.Length),
+            after => Assert.False(Assert.IsType<PropertyDeclaration>(after).HasUnknownAccessors));
+    }
+
+    [Theory]
     [InlineData("let init: Int = 1", "property", "init", "init")]
     [InlineData("let class: Int = 1", "property", "class", "class")]
     [InlineData("var func = 1", "property", "func", "func")]

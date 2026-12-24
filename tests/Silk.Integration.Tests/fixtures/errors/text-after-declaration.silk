@@ -28,4 +28,5 @@ func Main() {
     let one Int = 1
     let later: Int 1
     later = one
+    let kept: String = Outer.S().Kept
 }
