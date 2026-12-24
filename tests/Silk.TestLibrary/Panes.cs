@@ -1,8 +1,22 @@
 namespace System;
 
+/// <summary>An interface with a property that holds a struct.</summary>
+public interface IFramed
+{
+    /// <summary>A struct.</summary>
+    Area Area { get; set; }
+}
+
+/// <summary>Another interface with the property.</summary>
+public interface IBordered
+{
+    /// <summary>A struct.</summary>
+    Area Area { get; set; }
+}
+
 /// <summary>A class with properties that hold structs and print when they are used.</summary>
 /// <param name="name">The name, which the accessors print.</param>
-public class Pane(string name)
+public class Pane(string name) : IFramed
 {
     private Area _area;
     private static Area s_shared;
@@ -80,6 +94,38 @@ public class SubPane(string name) : Pane(name)
         set => base.Area = value;
     }
 }
+
+/// <summary>A class that implements the property for one interface and has another one for the other.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class BorderedPane(string name) : Pane(name), IBordered
+{
+    private readonly Pane _border = new("border");
+
+    /// <inheritdoc/>
+    Area IBordered.Area
+    {
+        get => _border.Area;
+        set => _border.Area = value;
+    }
+}
+
+/// <summary>A class that hides the property, which the interface still has.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class HidingPane(string name) : Pane(name)
+{
+    private readonly Pane _own = new("own");
+
+    /// <summary>Another struct.</summary>
+    public new Area Area
+    {
+        get => _own.Area;
+        set => _own.Area = value;
+    }
+}
+
+/// <summary>A class that hides the property and implements that of the interface again.</summary>
+/// <param name="name">The name, which the accessors print.</param>
+public class ReframedPane(string name) : HidingPane(name), IFramed;
 
 /// <summary>A struct with fields, and with properties that hold a struct and print when they are used.</summary>
 public struct Area

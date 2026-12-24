@@ -421,6 +421,31 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             ?.Property;
 
     /// <summary>
+    /// Gets whether <paramref name="property"/>, a public one that this class has, implements <paramref name="member"/>, a
+    /// property of an interface with the same name and type. If the class does not have the interface, that is whether it does
+    /// so in a subclass that lists the interface and has no other property for it.
+    /// </summary>
+    public bool Implements(MetadataProperty member, MetadataProperty property)
+    {
+        var @interface = member.DeclaringType;
+
+        // The most derived class that lists the interface says what implements its members.
+        var listing = LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(type => type.Assembly.Read(type.ResolveInterfaces)
+            .Exists(listed => listed.Type is { } other && other.Supertypes.Types.Contains(@interface)));
+        if (listing is null)
+            return true;
+
+        // C# names a property that implements another explicitly after the interface.
+        return listing.FindOtherMember($"{@interface.FullName}.{member.Name}") is null
+            && listing.LookupLevels.Types
+                .SelectMany(static level => level)
+                .Select(type => type.FindValueMember(member.Name))
+                .OfType<MetadataProperty>()
+                .FirstOrDefault(static other => other is { IsStatic: false, Getter.Method.IsProtected: false })
+                ?.Origin == property.Origin;
+    }
+
+    /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the
     /// compiler itself needs, so every version of the target has it. It may have a
     /// <c>params</c> parameter, whose array the compiler passes.

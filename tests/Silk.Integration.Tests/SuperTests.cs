@@ -211,12 +211,20 @@ public sealed class SuperTests
                 func Test() { ByReference.Swap(&super.P.X, &P.X) }
             }
             class Last : Mid() { func Own() { ByReference.Swap(&super.P.X, &P.X) } }
+            interface I { var P: Corner; var Q: Corner }
+            open class Open : Base() {
+                func Test(other: I) {
+                    ByReference.Swap(&super.P.X, &other.P.X)
+                    ByReference.Swap(&super.Q.X, &other.Q.X)
+                }
+            }
             func Main() { }
             """,
             "SILK2015 6:39: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
             "SILK2015 7:33: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
             "SILK2015 8:39: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler",
-            "SILK2015 9:48: Changing property 'R' both with and without 'super' in one call is not yet supported by the compiler");
+            "SILK2015 9:48: Changing property 'R' both with and without 'super' in one call is not yet supported by the compiler",
+            "SILK2015 23:39: Changing property 'P' both with and without 'super' in one call is not yet supported by the compiler");
 
     /// <summary>
     /// The defaults are those of the method, computed once for the object, and its own body runs with them (rule 4.9.3).

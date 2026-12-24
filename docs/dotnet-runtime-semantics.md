@@ -753,7 +753,9 @@ F(&tmp[0].X, &tmp[n].Y)
 if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 ```
 
-Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. A property used on `super` is another one than on the object if the class that the code is in overrides it. If only a subclass can override it, just the running program knows, and one call that changes both is not supported. The compiler cannot see that two properties store the same value in other cases, and then the copy stored back last wins. Two examples are a property of an interface and that of a class that implements it, which another class may implement differently, and two values of a `readonly struct` that refer to one object.
+Elements of arrays are compared by the array and the index, and an override counts as the property that it overrides. A property also counts as the interface property that it implements, even if only a subclass has the interface, and so do two interface properties that one property implements. A property used on `super` is another one than on the object if the class that the code is in overrides it. If only a subclass can override it, just the running program knows, and one call that changes both is not supported. The compiler cannot see that two properties store the same value in other cases, such as two values of a `readonly struct` that refer to one object, and then the copy stored back last wins.
+
+A .NET class can have two properties of one name: it can hide one that it inherits, or implement the one of an interface explicitly. They stay apart if the type of the receiver shows it. If only a subclass does so, the compiler takes the two for one property, and both changes are stored through the first argument that uses it.
 
 **Inside the struct's body** there is no copy: a property without custom accessors is used through its backing field (rule 4.4.2.2). The difference shows in these cases:
 

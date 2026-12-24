@@ -256,12 +256,17 @@ internal sealed class PropertyCopies
     };
 
     /// <summary>
-    /// Gets whether the paths of two properties from their owners are the same.
+    /// Gets whether the paths of two properties from their owners are the same, by their names and types, so that they can
+    /// share a step. Two different properties never share a copy in it, because the numbers of their owners differ.
     /// </summary>
+    /// <remarks>
+    /// <see cref="IsSameProperty"/> would not do: an interface property is one with those of two unrelated classes, which
+    /// are not one with each other.
+    /// </remarks>
     private static bool HaveSamePath(BoundExpression left, BoundExpression right) => (left, right) switch
     {
         (BoundFieldExpression { Receiver: { } outer } a, BoundFieldExpression { Receiver: { } otherOuter } b) => a.Field == b.Field && HaveSamePath(outer, otherOuter),
-        (BoundCallExpression a, BoundCallExpression b) => IsSameProperty(a, b) && (a.Receiver, b.Receiver) switch
+        (BoundCallExpression a, BoundCallExpression b) => NameOf(a) == NameOf(b) && a.Type == b.Type && (a.Receiver, b.Receiver) switch
         {
             ({ } outer, { } otherOuter) when Places.IsCopyOfProperty(outer) && Places.IsCopyOfProperty(otherOuter) => HaveSamePath(outer, otherOuter),
             var (outer, otherOuter) => !(outer is not null && Places.IsCopyOfProperty(outer)) && !(otherOuter is not null && Places.IsCopyOfProperty(otherOuter)),
@@ -270,7 +275,8 @@ internal sealed class PropertyCopies
     };
 
     /// <summary>
-    /// Gets whether two reads are of one property. An override is the same one as what it overrides,
+    /// Gets whether two reads are of one property if they are of one object. An override is the same one as what it
+    /// overrides, and a property is the same one as the interface property that it implements,
     /// because a call of either accessor runs that of the object. Only a call on <c>super</c> does not, so it reads
     /// another property if the class that it is in overrides the one that it names. Where only a subclass may do so, the
     /// binder has rejected the call (see <see cref="FindUndecidedRead"/>).
@@ -279,7 +285,43 @@ internal sealed class PropertyCopies
         => HaveSameOrigin(left, right) && (left.IsSuperCall == right.IsSuperCall || !IsOverriddenBeside(left.IsSuperCall ? left : right));
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
-        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
+        => OriginOf(left.Function) == OriginOf(right.Function)
+            || left.Property is { } a && right.Property is { } b && a.Origin == b.Origin
+            || !(left.IsSuperCall && right.IsSuperCall) && NameOf(left) == NameOf(right) && left.Type == right.Type && HaveOneImplementation(left, right);
+
+    /// <summary>
+    /// Gets whether one property of an object implements, or is, both of those that two reads name, which have the same name
+    /// and type. At least one of them is then of an interface.
+    /// </summary>
+    /// <remarks>
+    /// Which class the object has may be known only when the program runs. A class of the program never has two properties of
+    /// one name that code outside of it can use (rule 4.9.4). One of .NET can, by hiding the property or by implementing that
+    /// of the interface explicitly, but only what the type of the receiver shows of that is known.
+    /// </remarks>
+    private static bool HaveOneImplementation(BoundCallExpression left, BoundCallExpression right)
+    {
+        return IsPublic(left) && IsPublic(right) && (IsOfInterface(left), IsOfInterface(right)) switch
+        {
+            (true, true) => true,
+            (false, true) => Implements(left, right),
+            (true, false) => Implements(right, left),
+            _ => false,
+        };
+
+        static bool IsPublic(BoundCallExpression read) => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
+
+        static bool IsOfInterface(BoundCallExpression read)
+            => read is { Function.EnclosingType.IsInterface: true } or { Property.DeclaringType.IsInterface: true };
+
+        // A class of the program implements no interface of .NET itself.
+        static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface) => (read.Property, ofInterface.Property) switch
+        {
+            (_, null) => true,
+            ({ } property, { } implemented) => (read.Receiver?.Type is ClassSymbol type ? type.DotNetBaseClass : read.Receiver?.Type as MetadataTypeSymbol)
+                ?.Implements(implemented, property) is true,
+            _ => false,
+        };
+    }
 
     /// <summary>
     /// Gets whether the class that <paramref name="read"/>, a read on <c>super</c>, is in overrides the property.
@@ -324,13 +366,6 @@ internal sealed class PropertyCopies
         while (getter.Overridden is { } overridden)
             getter = overridden;
         return getter;
-    }
-
-    private static MetadataProperty OriginOf(MetadataProperty property)
-    {
-        while (property.Overridden is { } overridden)
-            property = overridden;
-        return property;
     }
 
     /// <summary>

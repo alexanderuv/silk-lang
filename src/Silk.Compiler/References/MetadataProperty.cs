@@ -46,6 +46,12 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// </summary>
     public MetadataProperty? Overridden { get; }
 
+    /// <summary>
+    /// Gets the property that the first of the overrides which lead to this one overrides, or the property itself if it
+    /// overrides none. All that have the same one are one property of an object.
+    /// </summary>
+    public MetadataProperty Origin => Overridden?.Origin ?? this;
+
     /// <inheritdoc/>
     public override string MemberName => IsIndexer ? MetadataIndexer.SilkName : Name;
 
