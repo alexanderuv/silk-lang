@@ -626,8 +626,8 @@ internal sealed partial class Parser
     /// Whether the current token, which could start a declaration, belongs to the one that the last error
     /// was reported in: it is the token of that error, or follows it after nothing but modifiers, on the line
     /// of the code before the error. It is then a keyword used as a name, as in <c>func init() { }</c>,
-    /// unless it has a name after it, or other keywords and then a name (<see cref="_misplacedKeyword"/>). Modifiers with their keyword on a
-    /// later line are not part of the declaration there.
+    /// unless it has a name after it, or other keywords and then a name (<see cref="_misplacedKeyword"/>).
+    /// Modifiers with their keyword on a later line are not part of the declaration there.
     /// </summary>
     private bool IsInBrokenDeclaration()
     {

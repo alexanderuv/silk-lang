@@ -10,7 +10,8 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
-/// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> follows its name, and as a <c>var</c> otherwise.
+/// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or <c>&lt;</c> follows its name, and
+/// as a <c>var</c> otherwise.
 /// </param>
 /// <param name="Name">
 /// The declared name, or <see langword="null"/> when there is none where it is due. After a type that can be
@@ -19,7 +20,8 @@ namespace Silk.Compiler.Syntax;
 /// </param>
 /// <param name="NameAfterType">
 /// The name right after <paramref name="Name"/> on its line in a variable or function, as in
-/// <c>let Int Count</c>. It is probably the declared one, but in <c>let Count Int</c> it is the type.
+/// <c>let Int Count</c>. It is probably the declared one, but in <c>let Count Int</c> it is the type. In
+/// <c>func F&lt;T&gt; Int</c>, where the <c>&lt;T&gt;</c> may be type parameters, it comes after them.
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
