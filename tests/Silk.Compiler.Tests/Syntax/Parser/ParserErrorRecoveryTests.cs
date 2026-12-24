@@ -2807,10 +2807,10 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("private ?.", "?.")]
     [InlineData("public final (", "(")]
     [InlineData("private ( .", "(")]
-    public void DeclarationAfterModifiersAndAStrayOpenBracketOrDot_IsKept(string text, string stray)
+    public void DeclarationAfterModifiersAndAStrayOpenBracketOrDot_IsAbandonedToo_AndDeclaresItsName(string text, string stray)
     {
         var at = text.IndexOf(stray, StringComparison.Ordinal);
-        foreach (var declaration in new[] { "let X: Int = (1)", "private var X: Int", "func X(a: Int) { }", "class X(let Y: Int) { }" })
+        foreach (var declaration in new[] { "let X: Int = (1)", "private var X: Int", "func X(a: Int) {\n}", "class X(let Y: Int) { }" })
         {
             var topLevel = ParseWithOneError($"{text} {declaration}\nfunc G() {{ }}", "SILK1013", "Expected declaration after modifiers", stray, at);
             var member = ParseWithOneError(
@@ -2819,8 +2819,12 @@ public sealed class ParserErrorRecoveryTests
             foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members })
             {
                 Assert.Collection(nodes,
-                    error => Assert.Equal(text.Length, Assert.IsType<ErrorNode>(error).Span.Length),
-                    kept => Assert.IsNotType<ErrorNode>(kept),
+                    node =>
+                    {
+                        var error = Assert.IsType<ErrorNode>(node);
+                        Assert.Equal(text.Length + 1 + declaration.Length, error.Span.Length);
+                        Assert.Equal("X", error.Declaration?.Name?.Value);
+                    },
                     next => Assert.IsType<FunctionDeclaration>(next));
             }
         }
@@ -3107,8 +3111,13 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("( . ")]
     [InlineData("( .let { } ")]
     [InlineData("private ( var X: Int = 0\n")]
+    [InlineData("private ( var X: Int = 0 ")]
+    [InlineData("private . var X: Int = 0\n")]
+    [InlineData("private ( var X: Int = 0\nfunc F() { }\n")]
     [InlineData("private ( ")]
     [InlineData("private . ")]
+    [InlineData("let A: class Int = 1\n")]
+    [InlineData("let A: class Int = 1 as class Int ")]
     public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)
     {
         // Looking for the end of the brackets up to the end of the body from each one takes minutes.

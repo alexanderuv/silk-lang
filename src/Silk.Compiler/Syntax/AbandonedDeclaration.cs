@@ -125,18 +125,26 @@ internal readonly partial record struct AbandonedDeclaration(
 
     /// <summary>
     /// Reads the declaration that the <paramref name="tokens"/> of an error node start (<see cref="From"/>), also when
-    /// it is in brackets, as in <c>(var X: Int = 0)</c> or <c>private (var X: Int = 0)</c>.
+    /// it comes after brackets or dots, as in <c>(var X: Int = 0)</c>, and modifiers before them, as in
+    /// <c>private ( var X: Int = 0</c>.
     /// </summary>
     public static AbandonedDeclaration? FromErrorNode(ImmutableArray<Token> tokens)
     {
         if (From(tokens) is { } declaration)
             return declaration;
 
-        var start = PastModifiers(tokens.AsSpan(), 0);
-        while (start < tokens.Length && tokens[start].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket)
-            start++;
+        var start = 0;
+        while (PastModifiers(tokens.AsSpan(), start) is var stray && stray < tokens.Length && IsOpenBracketOrDot(tokens[stray].Kind))
+            start = stray + 1;
         return From(tokens[start..]);
     }
+
+    /// <summary>
+    /// Gets whether a token of <paramref name="kind"/> before the keyword of a declaration abandons the declaration
+    /// too: a bracket may hold parameters, and the keyword after a dot may be the name of a member.
+    /// </summary>
+    public static bool IsOpenBracketOrDot(TokenKind kind)
+        => kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.Dot or TokenKind.QuestionDot;
 
     /// <summary>
     /// Gets whether <paramref name="tokens"/> start with a <c>get</c> or <c>set</c>, after nothing but text before a

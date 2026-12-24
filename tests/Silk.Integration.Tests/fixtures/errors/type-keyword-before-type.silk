@@ -1,7 +1,7 @@
 class C {
     let A: class Int = 1
     func F(x: struct Int) { }
-    func G(): interface Int { return 1 }
+    func G(x: class Int): interface Int { return x }
     func Last(): Int = "bad"
 }
 // Nothing else is named D, so this is a class after a missing type.

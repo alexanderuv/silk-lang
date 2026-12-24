@@ -2075,14 +2075,13 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
             ]
         },
-        // So does one between the modifiers and the keyword.
+        // One between the modifiers and the keyword leaves the declaration unknown, so its uses are not reported.
         {
             "errors/stray-token-after-modifiers.silk",
             [
                 $"{Parser.ExpectedMemberDeclaration.Id} 2:13: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 3:18: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 4:13: Expected member declaration",
-                $"{Binder.TypeMismatch.Id} 4:35: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:14: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 5:13: Expected member declaration",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 8:9: Expected declaration after modifiers",
                 $"{Binder.TooManyArguments.Id} 13:11: Too many arguments for 'A.Sum': it takes 0",
@@ -2094,7 +2093,7 @@ public sealed class CompilationTests
             [
                 $"{Parser.ExpectedType.Id} 2:12: Expected type, got 'class'",
                 $"{Parser.ExpectedType.Id} 3:15: Expected type, got 'struct'",
-                $"{Parser.ExpectedType.Id} 4:15: Expected type, got 'interface'",
+                $"{Parser.ExpectedType.Id} 4:15: Expected type, got 'class'",
                 $"{Binder.TypeMismatch.Id} 5:24: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedType.Id} 8:8: Expected type, got 'class'",
             ]

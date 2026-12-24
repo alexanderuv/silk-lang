@@ -23,8 +23,9 @@ internal sealed partial class Binder
     // The types that the program declares at the top level, by name. The name of one whose declaration
     // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
-    // Those of them that are in a body without its '}', so that they may also be nested types.
-    private readonly HashSet<string> _typesInUnclosedBodies = new(StringComparer.Ordinal);
+    // Those of them that may be no types of the top level: they are in a body without its '}', so that they may
+    // also be nested types, or where another type is due (see DeclareTypesAtTypes).
+    private readonly HashSet<string> _uncertainTypes = new(StringComparer.Ordinal);
     // The classes, structs and interfaces in source order, each before those nested in it, also those whose name is declared twice.
     private readonly List<DeclaredTypeSymbol> _typesInOrder = [];
     // The names that the members of each type have in its declaration.
@@ -44,21 +45,20 @@ internal sealed partial class Binder
     /// <param name="declarations">The declarations of the file or of the body of a class.</param>
     /// <param name="types">The types by name.</param>
     /// <param name="declaringType">The class, or <see langword="null"/> at the top level.</param>
-    private void DeclareTypeNames(ImmutableArray<SyntaxNode> declarations, Dictionary<string, TypeSymbol> types, ClassSymbol? declaringType)
+    private void DeclareTypeNames(IEnumerable<SyntaxNode> declarations, Dictionary<string, TypeSymbol> types, ClassSymbol? declaringType)
     {
         Scope enclosing = declaringType is null ? _topLevelScope : _bodyScopes[declaringType];
         var memberPositions = declaringType is null ? [] : PositionsOfMembers(declaringType);
         HashSet<(string Name, int Arity)> seen = [];
-
-        // Those that failed come before the types nested in the others, as DeclareTypesAtTypes needs.
         foreach (var syntax in declarations)
         {
-            if (syntax is not TypeDeclaration && NameOfType(syntax)?.Value is string failed && !IsTypeAtType(syntax, enclosing, failed))
-                types[failed] = TypeSymbol.Error;
-        }
+            if (syntax is not TypeDeclaration declaration)
+            {
+                if (NameOfType(syntax)?.Value is string failed && !IsTypeAtType(syntax, enclosing, failed))
+                    types[failed] = TypeSymbol.Error;
+                continue;
+            }
 
-        foreach (var declaration in declarations.OfType<TypeDeclaration>())
-        {
             var name = declaration.Name.Value as string ?? "";
             DeclaredTypeSymbol declared = declaration switch
             {
@@ -235,22 +235,30 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Declares the abandoned types where another type is due, once the imports are bound: each is one only when
-    /// nothing else is a type of its name. Otherwise only its keyword is wrong, as in <c>let A: class Int</c>.
-    /// Looking for one may bind the headers of the classes around it, which can name those declared outside them,
-    /// so these come first.
+    /// Declares the abandoned types where another type is due, once every other type is declared: each is one only
+    /// when no type around it, in the namespace, built in or in <c>System</c> has its name. Otherwise only its keyword
+    /// is wrong, as in <c>let A: class Int</c>. Imports and base classes are not known yet, because they may depend
+    /// on these types.
     /// </summary>
     private void DeclareTypesAtTypes()
     {
-        foreach (var (scope, name) in _typesAtTypes)
+        foreach (var (scope, name) in _typesAtTypes.Where(type => !IsType(type.Name, type.Scope)).ToList())
         {
-            if (LookUpType(name, scope) is not null)
-                continue;
-
-            if (scope is TopLevelScope)
-                _declaredTypes.Add(name, TypeSymbol.Error);
-            else
+            if (scope is not TopLevelScope)
                 scope.TryDeclareType(name, TypeSymbol.Error);
+            else if (_declaredTypes.TryAdd(name, TypeSymbol.Error))
+                _uncertainTypes.Add(name);
+        }
+
+        bool IsType(string name, Scope scope)
+        {
+            for (var current = scope; current is not null; current = current.Parent)
+            {
+                if (current.LookupLocalType(name) is not null)
+                    return true;
+            }
+
+            return (LookUpType(name, isGeneric: false) ?? LookUpType(name, isGeneric: true)) is not null;
         }
     }
 

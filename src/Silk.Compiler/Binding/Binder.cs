@@ -96,16 +96,16 @@ internal sealed partial class Binder
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
         // Those after a missing '}' are in the declaration that it leaves open, the last one.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
+        DeclareTypesAtTypes();
         var unclosed = unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true } last] ? last : null;
         AbandonedDeclaration[] inUnclosedBodies = unclosed is null ? [] : [.. AbandonedDeclaration.InUnclosedBodies(unclosed.SkippedTokens)];
         foreach (var type in inUnclosedBodies.Where(static declaration => declaration.IsType))
         {
             if (type.Name?.Value is string name && _declaredTypes.TryAdd(name, TypeSymbol.Error))
-                _typesInUnclosedBodies.Add(name);
+                _uncertainTypes.Add(name);
         }
 
         BindImports(unit);
-        DeclareTypesAtTypes();
         BindBaseTypes();
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
