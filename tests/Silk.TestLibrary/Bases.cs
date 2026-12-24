@@ -282,3 +282,10 @@ public class Monument : IComparable
     /// <summary>Is virtual only because it implements an interface member.</summary>
     public int CompareTo(object? obj) => 0;
 }
+
+/// <summary>A class with a method that hides one of <c>object</c>.</summary>
+public class Signpost
+{
+    /// <summary>Is not that of <c>object</c>.</summary>
+    public new virtual string ToString() => "Signpost";
+}

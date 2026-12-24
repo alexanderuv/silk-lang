@@ -22,6 +22,8 @@ internal sealed partial class Binder
     // The overrides of a method whose own return type is inferred, and those further down that override them, base
     // classes first. The types are compared once every body is bound, because the body of either method may use the other.
     private readonly OrderedDictionary<FunctionSymbol, FunctionSymbol> _overridesOfInferred = [];
+    // Those of them that have been compared.
+    private readonly HashSet<FunctionSymbol> _checkedOverridesOfInferred = [];
     // The overrides whose return types do not fit, which has been reported.
     private readonly HashSet<FunctionSymbol> _overridesWithWrongTypes = [];
 
@@ -128,7 +130,7 @@ internal sealed partial class Binder
             if (!hasDefaults)
             {
                 ReportUnsupported(span, overridden is MethodSymbol ? "Overriding a method that has default values"
-                    : HasSignatureOfAny(overridden) ? $"Overriding '{method.Name}'"
+                    : overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'"
                     : "Overriding a method of a .NET class");
             }
 
@@ -361,8 +363,37 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckOverridesOfInferred()
     {
-        foreach (var (method, overridden) in _overridesOfInferred)
-            CheckOverrideReturnType(method, method.ReturnType, overridden, _diagnostics);
+        foreach (var method in _overridesOfInferred.Keys)
+            TryCheckOverridesUpTo(method);
+    }
+
+    /// <summary>
+    /// Compares the return type of <paramref name="method"/> with that of the method it overrides, if that was put off
+    /// until now, and before that the types of those in its base classes, so that it is known which of them fit.
+    /// </summary>
+    /// <returns>Whether every type that this needs is known.</returns>
+    private bool TryCheckOverridesUpTo(FunctionSymbol method)
+    {
+        Stack<(FunctionSymbol Method, FunctionSymbol Overridden)> pending = [];
+        for (var current = method; ;)
+        {
+            if (!current.IsReturnTypeKnown)
+                return false;
+            if (_checkedOverridesOfInferred.Contains(current) || !_overridesOfInferred.TryGetValue(current, out var overridden))
+                break;
+
+            pending.Push((current, overridden));
+            current = overridden;
+        }
+
+        // Each is compared only once, so it is reported for good even from a trial.
+        foreach (var (current, overridden) in pending)
+        {
+            _checkedOverridesOfInferred.Add(current);
+            CheckOverrideReturnType(current, current.ReturnType, overridden, _programDiagnostics);
+        }
+
+        return true;
     }
 
     /// <summary>

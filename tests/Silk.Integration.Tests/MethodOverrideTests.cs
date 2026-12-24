@@ -129,6 +129,13 @@ public sealed class MethodOverrideTests
             "SILK2196 2:19: Cannot override 'Monument.ToString' because it is marked 'final'",
             "SILK2196 3:19: Cannot override 'Monument.CompareTo' because it is not virtual in .NET");
 
+    [Fact]
+    public void DotNetMethodThatHidesOneOfAny_CannotBeOverriddenYet()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class Arrow : System.Signpost() { override func ToString(): String = \"arrow\" }\nfunc Main() { Arrow() }",
+            "SILK2015 1:49: Overriding a method of a .NET class is not yet supported by the compiler");
+
     /// <summary>
     /// The <c>$default</c> method that fills in an argument, and an <c>internal</c> method, which .NET code cannot override.
     /// </summary>

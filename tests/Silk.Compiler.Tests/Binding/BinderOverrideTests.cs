@@ -105,6 +105,8 @@ public sealed class BinderOverrideTests
     [InlineData("open override let P: Int = 1", "SILK2162 2:6: 'open' and 'override' cannot be combined")]
     [InlineData("private open let P: Int = 1", "SILK2162 2:9: 'private' and 'open' cannot be combined")]
     [InlineData("abstract func F() { }", "SILK2194 2:1: Abstract member 'F' cannot have a body")]
+    [InlineData("open abstract func F(): Int { }", "SILK2162 2:6: 'open' and 'abstract' cannot be combined")]
+    [InlineData("private abstract func F() { }", "SILK2162 2:9: 'private' and 'abstract' cannot be combined")]
     [InlineData("abstract func F(): Int { }", "SILK2194 2:1: Abstract member 'F' cannot have a body")]
     [InlineData("abstract func F(): Int = \"\"", "SILK2194 2:1: Abstract member 'F' cannot have a body")]
     [InlineData("abstract override func ToString() = 1", "SILK2194 2:1: Abstract member 'ToString' cannot have a body")]
@@ -123,6 +125,7 @@ public sealed class BinderOverrideTests
     [InlineData("final", "open func F() { }", "SILK2192 2:1: 'F' is 'open', but class 'A' cannot be extended; declare the class 'open' or 'abstract'")]
     [InlineData("", "open let P: Int = 1", "SILK2192 2:1: 'P' is 'open', but class 'A' cannot be extended; declare the class 'open' or 'abstract'")]
     [InlineData("", "abstract func F()", "SILK2193 2:1: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
+    [InlineData("", "abstract func F() { }", "SILK2193 2:1: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
     [InlineData("open", "abstract func F(): Int", "SILK2193 2:1: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
     [InlineData("", "abstract override func ToString(): String", "SILK2193 2:1: 'ToString' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
     public void OpenOrAbstractMember_NeedsAClassThatCanBeExtended(string modifier, string member, string error)
@@ -179,6 +182,36 @@ public sealed class BinderOverrideTests
             """,
             "SILK2126 2:41: 'F' returns 'String', but 'A.F' returns 'Double'; an override returns the same type or a reference type that is a subtype of it\n4:26: 'A.F' is declared here",
             "SILK2126 3:31: 'F' returns 'String', but 'A.F' returns 'Double'; an override returns the same type or a reference type that is a subtype of it\n4:26: 'A.F' is declared here");
+
+    /// <summary>
+    /// The method in the middle is compared before the one below it, also where the type of the first one is known late.
+    /// </summary>
+    [Theory]
+    [InlineData("1", "override func F(): String = \"\"", "SILK2126 2:41: 'F' returns 'String'")]
+    [InlineData("1", "override func F(): Long = 2L", "SILK2126 2:41: 'F' returns 'Long'")]
+    [InlineData("1", "override func F() = \"\"", "SILK2126 2:36: 'F' returns 'String'")]
+    [InlineData("B().F().Length", "override func F() = \"\"", "SILK2126 2:36: 'F' returns 'String'")]
+    [InlineData("B().F().Length", "override func F(): String = \"\"", "SILK2126 2:41: 'F' returns 'String'")]
+    public void InferredOverrideBelowAWrongOne_IsComparedWithTheFirstMethod(string body, string inMiddle, string error)
+    {
+        var expected = $"{error}, but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here";
+        AssertErrors($"open class A {{ open func F() = {body} }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override func F() = 2 }}\nfunc Main() {{ let n: Int = C().F() }}", expected);
+        AssertErrors(
+            $"open class A {{ open func F() = {body} }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override func F() = \"\" }}{Main}",
+            expected,
+            "SILK2126 3:31: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here");
+    }
+
+    /// <summary>
+    /// The binder needs the types of these properties before it binds any body.
+    /// </summary>
+    [Theory]
+    [InlineData("struct S { let P = B().F() }")]
+    [InlineData("class S { var P = B().F(); func set_P(x: String) { } }")]
+    public void OverrideOfAnInferredMethod_IsNotReportedAtAPropertyThatUsesIt(string type)
+        => AssertErrors(
+            $"open class A {{ open func F() = 1.0 }}\nclass B : A() {{ override func F() = \"\" }}\n{type}\nfunc Main() {{ let d: Double = S().P; let e: Double = B().F() }}",
+            "SILK2126 2:31: 'F' returns 'String', but 'A.F' returns 'Double'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'A.F' is declared here");
 
     /// <summary>
     /// The visibility is that of the overridden method, whatever the modifier says.
@@ -249,7 +282,7 @@ public sealed class BinderOverrideTests
     [InlineData("override func GetHashCode() = \"\"", "SILK2126 2:15: 'GetHashCode' returns 'String', but 'Any.GetHashCode' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
     [InlineData("internal override func ToString(): String = \"\"", "SILK2163 2:1: 'ToString' must be 'public' like 'Any.ToString'")]
     [InlineData("override func Equals(other: Any): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
-    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2015 2:29: A nullable type is not yet supported by the compiler")]
+    [InlineData("override func Equals(other: Any?): Bool = true", "SILK2015 2:15: Overriding 'Equals' is not yet supported by the compiler")]
     public void OverrideOfAMethodOfAny_ThatDoesNotFit_IsReportedOnce_AndNotAtItsUses(string method, string error)
         => AssertErrors(
             $"open class C {{\n{method} }}\nclass D : C()\nfunc Main() {{ let s: String = C().ToString(); let h: Int = D().GetHashCode(); let t: System.Type = D().GetType(); let e: Bool = D().Equals(1) }}",

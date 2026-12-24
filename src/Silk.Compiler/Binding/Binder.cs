@@ -125,7 +125,8 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
 
-        // Both infer the types of properties, which may use any declaration.
+        // These infer the types of methods and properties, which may use any declaration.
+        InferOverriddenReturnTypes();
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _classesAndStructs.OfType<StructSymbol>()]))
         {
@@ -136,8 +137,6 @@ internal sealed partial class Binder
                 names.Of(path[0]),
                 string.Join(" -> ", path.Select(names.Of)));
         }
-
-        InferOverriddenReturnTypes();
 
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
@@ -420,7 +419,7 @@ internal sealed partial class Binder
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return _overrides.TryGetValue(symbol, out var overridden) && overridden.IsReturnTypeKnown && !CheckOverrideReturnType(symbol, bodyType, overridden, _programDiagnostics)
+        return _overrides.TryGetValue(symbol, out var overridden) && TryCheckOverridesUpTo(overridden) && !CheckOverrideReturnType(symbol, bodyType, overridden, _programDiagnostics)
             ? TypeSymbol.Error
             : bodyType;
     }

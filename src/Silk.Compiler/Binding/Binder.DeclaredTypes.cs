@@ -8,6 +8,7 @@ using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -377,13 +378,14 @@ internal sealed partial class Binder
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
     {
-        CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type, declaration.Name);
+        var modifiers = CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type, declaration.Name);
         foreach (var constraint in declaration.Constraints)
             ReportUnsupported(constraint.Span, "A constraint on a method");
         var method = (MethodSymbol)BindSignature(declaration, type);
         var span = declaration.Name.Span;
-        if (method.IsAbstract && declaration is { Body: not null, Modifiers: var modifiers })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, modifiers.First(static modifier => modifier.Kind == ModifierKind.Abstract).Span, method.Name, "a body");
+        // An 'abstract' that is wrong itself has been reported.
+        if (method.IsAbstract && declaration.Body is not null && modifiers.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberWithPart, @abstract.Span, method.Name, "a body");
         if (method.Name == type.Name)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, span, type.Name);
@@ -760,8 +762,11 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        // A class can override an overload of a base class.
-        FunctionDeclaration { Name.Value: "Equals" } method when type is StructSymbol && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
+        // In a class it may be an overload of a base class, which only its types tell (see CheckOverride). With 'Any?', which
+        // cannot be a type yet, it is meant to be that of 'Any'.
+        FunctionDeclaration { Name.Value: "Equals" } method
+            when (type is StructSymbol || method.Parameters is [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }])
+                && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),
@@ -792,7 +797,8 @@ internal sealed partial class Binder
     /// property at the top level and its accessors.
     /// </param>
     /// <param name="member">The name of the method or property, or <see langword="null"/> for anything else.</param>
-    private void CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null)
+    /// <returns>The modifiers without those that do not fit the class or each other (see <see cref="CheckInheritanceModifiers"/>).</returns>
+    private List<Modifier> CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null)
     {
         var isInClass = type is ClassSymbol;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
@@ -857,6 +863,8 @@ internal sealed partial class Binder
                     break;
             }
         }
+
+        return distinct;
     }
 
     /// <summary>
