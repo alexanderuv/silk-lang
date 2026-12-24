@@ -59,7 +59,7 @@ public sealed class BinderImportTests
             }
             """);
 
-        var calls = MainOf(program).Body.Statements
+        var calls = MainOf(program).Statements
             .Select(statement => Assert.IsType<BoundCallExpression>(Assert.IsType<BoundVariableDeclaration>(statement).Initializer));
         Assert.Equal(["System.Text.Rune", "Int"], calls.Select(call => call.Type is MetadataTypeSymbol type ? type.FullName : call.Type.Name));
     }

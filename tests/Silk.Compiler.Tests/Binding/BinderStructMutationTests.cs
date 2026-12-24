@@ -31,7 +31,7 @@ public sealed class BinderStructMutationTests
     {
         var program = AssertNoDiagnostics("struct S(var X: Int)\nfunc Main() { var s = S(1); s.X = 2 }");
 
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[1]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[1]);
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
         Assert.Same(program.Structs[0].Properties[0].Setter, call.Function);
         Assert.IsType<BoundVariableExpression>(call.Receiver);

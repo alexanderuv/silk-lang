@@ -140,14 +140,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         {
             foreach (var method in functionsByType[type.Symbol].Select(static function => function.Symbol).OfType<MethodSymbol>())
             {
-                if (method is not { HasMoreSpecificReturnType: true, Overridden: { } overridden })
+                if (method is not { HasMoreSpecificReturnType: true, Overridden: MethodSymbol overridden })
                     continue;
 
                 var definition = layout.GetHandle(methods[method]);
-                metadata.AddMethodImplementation(
-                    typeHandles[type.Symbol],
-                    definition,
-                    overridden is MetadataMethod dotNet ? references.GetMethodReference(dotNet).Method : layout.GetHandle(methods[overridden]));
+                metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[overridden]));
                 Mark(definition, references.GetPreserveBaseOverridesConstructor());
             }
         }

@@ -32,7 +32,7 @@ internal sealed class NodeReplacer : BoundTreeRewriter
         var lowered = Lowerer.Lower(program);
         var replacer = new NodeReplacer(forLiteral ?? (static _ => null), forIf ?? (static _ => null));
         var functions = lowered.Functions.ToDictionary(function => function, function => new BoundFunction(
-            function.Symbol, function.Parameters, function.HasBody ? replacer.RewriteBlock(function.Body) : null, function.Defaults, function.DefaultConstants));
+            function.Symbol, function.Parameters, function.Body is { } body ? replacer.RewriteBlock(body) : null, function.Defaults, function.DefaultConstants));
         var replaced = new LoweredProgram(
             lowered.Types,
             lowered.Properties,

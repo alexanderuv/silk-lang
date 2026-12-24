@@ -33,7 +33,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
         foreach (var function in program.Functions)
         {
             var rewritten = new BoundFunction(
-                function.Symbol, function.Parameters, function.HasBody ? hoister.RewriteBlock(function.Body) : null, hoister.RewriteDefaults(function), function.DefaultConstants);
+                function.Symbol, function.Parameters, function.Body is { } body ? hoister.RewriteBlock(body) : null, hoister.RewriteDefaults(function), function.DefaultConstants);
             functions.Add(rewritten);
             if (function == program.MainFunction)
                 main = rewritten;

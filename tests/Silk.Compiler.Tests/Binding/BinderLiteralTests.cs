@@ -31,9 +31,9 @@ public sealed class BinderLiteralTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        Assert.Single(main.Body.Statements);
+        Assert.Single(main.Statements);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
         var arg = Assert.IsType<BoundLiteralExpression>(call.Arguments[0]);
 
@@ -54,9 +54,9 @@ public sealed class BinderLiteralTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        Assert.Single(main.Body.Statements);
+        Assert.Single(main.Statements);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
 
         // Print expects string but we're passing int - this should still bind

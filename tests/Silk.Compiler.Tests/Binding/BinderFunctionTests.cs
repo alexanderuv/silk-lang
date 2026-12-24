@@ -54,7 +54,7 @@ public sealed class BinderFunctionTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        var stmt = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var stmt = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
 
         Assert.Equal("Greet", call.Function.Name);
@@ -79,7 +79,7 @@ public sealed class BinderFunctionTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        var stmt = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var stmt = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
 
         Assert.Equal("Greet", call.Function.Name);
@@ -125,7 +125,7 @@ public sealed class BinderFunctionTests
         var greet = program.Functions.FirstOrDefault(f => f.Symbol.Name == "Greet");
         Assert.NotNull(greet);
 
-        var stmt = Assert.IsType<BoundExpressionStatement>(greet.Body.Statements[0]);
+        var stmt = Assert.IsType<BoundExpressionStatement>(greet.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
         var arg = Assert.IsType<BoundParameterExpression>(call.Arguments[0]);
 

@@ -248,7 +248,7 @@ public sealed class BinderIfExpressionTests
             }
             func Main() { }
             """);
-        var declaration = Assert.IsType<BoundVariableDeclaration>(program.Functions[0].Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(program.Functions[0].Statements[0]);
         Assert.Equal(TypeSymbol.Int, declaration.Variable.Type);
     }
 

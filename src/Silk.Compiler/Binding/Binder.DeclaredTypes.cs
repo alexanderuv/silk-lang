@@ -413,7 +413,7 @@ internal sealed partial class Binder
         }
 
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
-        var isValid = isNameFree && CheckOverride(method, declaration, replaced);
+        var isValid = isNameFree && CheckOverrideInStruct(method, declaration, replaced);
         if (HidesMethodOfAny(method) || !isValid && replaced is not null)
         {
             // Whether a call means this method or the one that every type of the kind has is not known.
@@ -459,13 +459,13 @@ internal sealed partial class Binder
     /// <param name="declaration">Its declaration.</param>
     /// <param name="replaced">The method with the same signature that every struct has, or <see langword="null"/>.</param>
     /// <returns>Whether nothing is reported. An inferred return type is checked when it is inferred.</returns>
-    private bool CheckOverride(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
+    private bool CheckOverrideInStruct(MethodSymbol method, FunctionDeclaration declaration, FunctionSymbol? replaced)
     {
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
 
         if (IsGeneratedOperator(method)
-            || replaced is not null && type is StructSymbol @struct && replaced != @struct.ToStringMethod && replaced != @struct.GetHashCodeMethod)
+            || replaced is not null and not { Name: "ToString" or "GetHashCode" })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
         }
@@ -760,8 +760,8 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        FunctionDeclaration { Name.Value: "Equals" } method
-            when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override) && (type is StructSymbol || IsOverrideOfEquals(method))
+        // A class can override an overload of a base class.
+        FunctionDeclaration { Name.Value: "Equals" } method when type is StructSymbol && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),

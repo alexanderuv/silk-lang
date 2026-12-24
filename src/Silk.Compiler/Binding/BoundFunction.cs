@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Binding;
@@ -27,12 +26,7 @@ internal sealed class BoundFunction(
     public FunctionSymbol Symbol { get; } = symbol;
 
     /// <summary>
-    /// Gets whether the function has a body: every one but an <c>abstract</c> method does.
+    /// Gets the bound body of the function, or <see langword="null"/> for an <c>abstract</c> method, which has none.
     /// </summary>
-    public bool HasBody => body is not null;
-
-    /// <summary>
-    /// Gets the bound body of the function, which <see cref="HasBody"/> says that it has.
-    /// </summary>
-    public BoundBlockStatement Body => body ?? throw new UnreachableException($"The abstract method '{Symbol.Name}' has no body.");
+    public BoundBlockStatement? Body { get; } = body;
 }

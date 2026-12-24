@@ -71,7 +71,7 @@ internal static class LoweredTree
 
         walker.Visit(properties.Initializers);
         foreach (var function in functions)
-            VisitCallable(function, function.HasBody ? function.Body : null);
+            VisitCallable(function, function.Body);
 
         return walker.Nodes;
 

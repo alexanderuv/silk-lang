@@ -126,7 +126,7 @@ internal sealed partial class Binder
                     // The code in a base class may not be able to use the override itself, only what it overrides.
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
-                        overrides.TryAdd(overridden, named); // One closer to the type may be there, if this one is 'private' by mistake.
+                        overrides.Add(overridden, named);
                     else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
                         level.Add(named);
                 }

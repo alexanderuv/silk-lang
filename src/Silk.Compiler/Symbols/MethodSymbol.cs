@@ -30,11 +30,10 @@ internal sealed class MethodSymbol(
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
     private readonly Visibility _declaredVisibility = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
-    private readonly bool _hasVisibilityModifier = declaration?.Modifiers.Any(static modifier => modifier.Kind.Visibility is not null) ?? true;
 
     /// <inheritdoc/>
-    /// <remarks>An override that does not say it has the visibility of the method it overrides (rule 4.9.2).</remarks>
-    public override Visibility Visibility => Overridden is { } overridden && !_hasVisibilityModifier ? overridden.Visibility : _declaredVisibility;
+    /// <remarks>An override has the visibility of the method it overrides, and any other modifier is an error (rule 4.9.2).</remarks>
+    public override Visibility Visibility => Overridden?.Visibility ?? _declaredVisibility;
 
     /// <inheritdoc/>
     public override bool IsMutating { get; } = declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);

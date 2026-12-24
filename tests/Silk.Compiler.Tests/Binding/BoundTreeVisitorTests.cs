@@ -75,9 +75,9 @@ public sealed class BoundTreeVisitorTests
         foreach (var function in BoundAndLoweredFunctions())
         {
             var walker = new RecordingWalker();
-            walker.Visit(function.Body);
+            walker.Visit(function.Block);
 
-            Assert.Equal(Descendants(function.Body), walker.Visited);
+            Assert.Equal(Descendants(function.Block), walker.Visited);
         }
     }
 
@@ -86,7 +86,7 @@ public sealed class BoundTreeVisitorTests
     {
         var walker = new RecordingWalker();
         foreach (var function in BoundAndLoweredFunctions())
-            walker.Visit(function.Body);
+            walker.Visit(function.Block);
 
         var expected = ConcreteNodeTypes().Where(t => t != typeof(BoundErrorExpression));
         Assert.Equal(
@@ -103,7 +103,7 @@ public sealed class BoundTreeVisitorTests
             }
             """);
         var walker = new RecordingWalker();
-        walker.Visit(MainOf(program).Body);
+        walker.Visit(MainOf(program).Block);
 
         Assert.Contains(walker.Visited, n => n is BoundErrorExpression);
     }
@@ -112,7 +112,7 @@ public sealed class BoundTreeVisitorTests
     public void Rewriter_ThatChangesNothing_ReturnsTheSameInstance()
     {
         foreach (var function in BoundAndLoweredFunctions())
-            Assert.Same(function.Body, new IdentityRewriter().Visit(function.Body));
+            Assert.Same(function.Block, new IdentityRewriter().Visit(function.Block));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class BoundTreeVisitorTests
                 let b = 2 + 3
                 Print(a + b)
             }
-            """)).Body;
+            """)).Block;
         var first = Assert.IsType<BoundVariableDeclaration>(body.Statements[0]);
         var second = Assert.IsType<BoundVariableDeclaration>(body.Statements[1]);
         var sum = Assert.IsType<BoundBinaryExpression>(second.Initializer);
@@ -155,8 +155,8 @@ public sealed class BoundTreeVisitorTests
     {
         foreach (var function in BoundAndLoweredFunctions())
         {
-            var rewritten = new LiteralCopier().Visit(function.Body);
-            AssertRebuiltAboveLiterals(function.Body, rewritten);
+            var rewritten = new LiteralCopier().Visit(function.Block);
+            AssertRebuiltAboveLiterals(function.Block, rewritten);
         }
     }
 

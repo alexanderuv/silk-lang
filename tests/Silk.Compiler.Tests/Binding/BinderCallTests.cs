@@ -31,7 +31,7 @@ public sealed class BinderCallTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
 
         Assert.Same(BuiltInFunctions.Print, call.Function);
@@ -52,7 +52,7 @@ public sealed class BinderCallTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(statement.Expression);
 
         Assert.Single(call.Arguments);

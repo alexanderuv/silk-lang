@@ -137,6 +137,8 @@ internal sealed partial class Binder
                 string.Join(" -> ", path.Select(names.Of)));
         }
 
+        InferOverriddenReturnTypes();
+
         // Pass 3: Bind the constructors, the accessors and the function bodies, in declaration order.
         // A body or an initializer may already have been bound to infer its type for an earlier use.
         var types = _classesAndStructs.ConvertAll(BindConstruction);
@@ -418,7 +420,7 @@ internal sealed partial class Binder
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
-        return _overrides.TryGetValue(symbol, out var overridden) && !CheckOverrideReturnType(symbol, bodyType, overridden, _programDiagnostics)
+        return _overrides.TryGetValue(symbol, out var overridden) && overridden.IsReturnTypeKnown && !CheckOverrideReturnType(symbol, bodyType, overridden, _programDiagnostics)
             ? TypeSymbol.Error
             : bodyType;
     }
@@ -598,8 +600,9 @@ internal sealed partial class Binder
         // starts from a context of its own, not the caller's.
         var declaration = DeclarationOf(symbol);
         var defaults = BindDefaultValues(symbol, [.. declaration.Parameters.Select(static parameter => parameter.DefaultValue)]);
+        // An abstract method has no body. One that is written has been reported.
         bodyType = null;
-        var boundBody = declaration.Body is null && symbol is MethodSymbol { IsAbstract: true }
+        var boundBody = symbol is MethodSymbol { IsAbstract: true }
             ? null
             : BindFunctionBodyStatements(declaration, declaration.Body, BindingContext.ForFunction(symbol, DeclareParameters(symbol)), out bodyType);
 

@@ -34,9 +34,9 @@ public sealed class BinderVariableTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        Assert.Equal(2, main.Body.Statements.Count);
+        Assert.Equal(2, main.Statements.Count);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(main.Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(main.Statements[0]);
         Assert.Equal("x", declaration.Variable.Name);
         Assert.Same(TypeSymbol.Int, declaration.Variable.Type);
 
@@ -58,10 +58,10 @@ public sealed class BinderVariableTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        Assert.Equal(2, main.Body.Statements.Count);
+        Assert.Equal(2, main.Statements.Count);
 
         // Check Print call references the variable
-        var printStmt = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[1]);
+        var printStmt = Assert.IsType<BoundExpressionStatement>(main.Statements[1]);
         var call = Assert.IsType<BoundCallExpression>(printStmt.Expression);
         var arg = Assert.IsType<BoundVariableExpression>(call.Arguments[0]);
 
@@ -82,7 +82,7 @@ public sealed class BinderVariableTests
         var main = program.MainFunction;
 
         Assert.NotNull(main);
-        var declaration = Assert.IsType<BoundVariableDeclaration>(main.Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(main.Statements[0]);
         Assert.Same(TypeSymbol.String, declaration.Variable.Type);
     }
 

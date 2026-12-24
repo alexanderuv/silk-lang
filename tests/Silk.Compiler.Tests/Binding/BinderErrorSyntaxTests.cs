@@ -43,7 +43,7 @@ public sealed class BinderErrorSyntaxTests
             }
             """);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.MainFunction!.Body.Statements));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.MainFunction!.Statements));
         Assert.IsType<BoundErrorExpression>(statement.Expression);
         Assert.Same(TypeSymbol.Error, statement.Expression.Type);
     }
@@ -66,7 +66,7 @@ public sealed class BinderErrorSyntaxTests
             }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.MainFunction!.Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.MainFunction!.Statements));
         Assert.Equal("x", declaration.Variable.Name);
         Assert.Same(TypeSymbol.Error, declaration.Variable.Type);
         Assert.False(declaration.Variable.IsMutable);

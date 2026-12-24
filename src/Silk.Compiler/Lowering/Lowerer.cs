@@ -87,25 +87,25 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     private BoundFunction LowerFunction(BoundFunction function)
-        => new(function.Symbol, function.Parameters, function.HasBody ? LowerBody(function) : null, LowerDefaults(function), function.DefaultConstants);
+        => new(function.Symbol, function.Parameters, function.Body is { } body ? LowerBody(body, function.Symbol) : null, LowerDefaults(function), function.DefaultConstants);
 
     private IReadOnlyList<BoundExpression?> LowerDefaults(BoundCallable callable)
         => [.. callable.Defaults.Select(value => value is null ? null : RewriteExpression(value))];
 
     /// <summary>
-    /// Lowers a function body and ends it explicitly unless it already ends in a
+    /// Lowers <paramref name="body"/>, that of <paramref name="function"/>, and ends it explicitly unless it already ends in a
     /// <c>return</c>: a <c>Unit</c> function may fall off its end, so it returns there;
     /// no other function may, so its end is marked unreachable, which flow analysis checks.
     /// </summary>
-    private BoundBlockStatement LowerBody(BoundFunction function)
+    private BoundBlockStatement LowerBody(BoundBlockStatement body, FunctionSymbol function)
     {
-        var body = RewriteBlock(function.Body);
+        body = RewriteBlock(body);
         if (body.Statements is [.., BoundExpressionStatement { Expression: BoundReturnExpression }])
             return body;
 
-        var syntax = body.Syntax ?? function.Symbol.Declaration
-            ?? throw new UnreachableException($"Function '{function.Symbol.Name}' has no syntax.");
-        BoundStatement end = function.Symbol.ReturnType == TypeSymbol.Unit
+        var syntax = body.Syntax ?? function.Declaration
+            ?? throw new UnreachableException($"Function '{function.Name}' has no syntax.");
+        BoundStatement end = function.ReturnType == TypeSymbol.Unit
             ? new BoundExpressionStatement(syntax, new BoundReturnExpression(syntax, value: null))
             : new BoundUnreachableStatement(syntax);
         return new BoundBlockStatement(body.Syntax, [.. body.Statements, end]);

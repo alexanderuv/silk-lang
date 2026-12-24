@@ -95,7 +95,7 @@ public sealed class BinderStructBodyTests
     {
         var program = AssertNoDiagnostics($"{Members}func F(other: S): Int = {read}\n}}\nfunc Main() {{ }}");
 
-        var body = program.Functions.Single(static function => function.Symbol.Name == "F").Body;
+        var body = program.Functions.Single(static function => function.Symbol.Name == "F").Block;
         var value = Assert.IsType<BoundReturnExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(body.Statements)).Expression).Value;
         Assert.Equal(expected, value switch
         {

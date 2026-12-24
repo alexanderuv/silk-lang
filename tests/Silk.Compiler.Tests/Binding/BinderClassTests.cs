@@ -47,7 +47,7 @@ public sealed class BinderClassTests
             func Main() { }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Statements));
         var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Equal(ReceiverPassing.Reference, bound.ReceiverPassing);
         Assert.False(bound.NeedsReceiverCopy);

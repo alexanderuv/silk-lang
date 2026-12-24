@@ -272,3 +272,13 @@ public class Depot(DayOfWeek day)
     /// <summary>A nested type that only subclasses can use.</summary>
     protected class Bay;
 }
+
+/// <summary>A class whose methods cannot be overridden, though the runtime has them as virtual.</summary>
+public class Monument : IComparable
+{
+    /// <summary>Is <c>sealed</c>.</summary>
+    public sealed override string ToString() => "Monument";
+
+    /// <summary>Is virtual only because it implements an interface member.</summary>
+    public int CompareTo(object? obj) => 0;
+}

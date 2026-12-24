@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -110,6 +111,23 @@ public sealed class MethodOverrideTests
             }
             """,
             "P2\nP2 P2 LOUD LOUD P2\nP2P5\n155 155\nwriter writer writer\n");
+
+    /// <summary>
+    /// The runtime has both methods as virtual and final, but only one was virtual in C#.
+    /// </summary>
+    [Fact]
+    public void DotNetMethodThatIsFinal_CannotBeOverridden()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            """
+            class Statue : System.Monument() {
+                override func ToString(): String = "statue"
+                override func CompareTo(other: Any): Int = 1
+            }
+            func Main() { Print(Statue()) }
+            """,
+            "SILK2196 2:19: Cannot override 'Monument.ToString' because it is marked 'final'",
+            "SILK2196 3:19: Cannot override 'Monument.CompareTo' because it is not virtual in .NET");
 
     /// <summary>
     /// The <c>$default</c> method that fills in an argument, and an <c>internal</c> method, which .NET code cannot override.

@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -19,9 +19,11 @@ internal sealed partial class Binder
     private readonly Dictionary<ClassSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsOfClasses = [];
     // The overrides whose return types are inferred, each with the method it overrides.
     private readonly Dictionary<FunctionSymbol, FunctionSymbol> _overrides = [];
-    // The overrides of a method whose own return type is inferred. The two are compared once every body is bound,
-    // because the body of either may use the other method.
-    private readonly List<(MethodSymbol Method, FunctionSymbol Overridden)> _overridesOfInferred = [];
+    // The overrides of a method whose own return type is inferred, and those further down that override them, base
+    // classes first. The types are compared once every body is bound, because the body of either method may use the other.
+    private readonly OrderedDictionary<FunctionSymbol, FunctionSymbol> _overridesOfInferred = [];
+    // The overrides whose return types do not fit, which has been reported.
+    private readonly HashSet<FunctionSymbol> _overridesWithWrongTypes = [];
 
     /// <summary>
     /// Finds what the methods of every class override, and adds them to their classes, once the methods of all
@@ -102,32 +104,46 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (FindReasonNotToOverride(overridden) is { } reason)
+        // One without a body may be meant to be 'abstract', which has been reported.
+        var mayBeAbstract = overridden is MethodSymbol { IsFinal: false, Declaration.Body: null };
+        if (!mayBeAbstract && FindReasonNotToOverride(overridden) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(overridden, type), OwnerNameOf(overridden, type), method.Name, reason);
             return false;
         }
 
         // A call that leaves an argument out would have to find the default of the overridden method.
-        var defaults = declaration.Parameters.Where(static parameter => parameter.DefaultValue is not null).ToList();
-        foreach (var parameter in defaults)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueInOverride, parameter.DefaultValue!.Span, parameter.Name.Value as string ?? "");
+        var hasDefaults = false;
+        foreach (var parameter in declaration.Parameters)
+        {
+            if (parameter.DefaultValue is not { } value)
+                continue;
+
+            hasDefaults = true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueInOverride, value.Span, NotesAt(overridden, type), parameter.Name.Value as string ?? "");
+        }
+
         if (!CanOverrideNow(overridden))
         {
-            if (defaults.Count == 0)
-                ReportUnsupported(span, overridden is MethodSymbol ? "Overriding a method that has default values" : "Overriding a method of a .NET class");
+            if (!hasDefaults)
+            {
+                ReportUnsupported(span, overridden is MethodSymbol ? "Overriding a method that has default values"
+                    : HasSignatureOfAny(overridden) ? $"Overriding '{method.Name}'"
+                    : "Overriding a method of a .NET class");
+            }
+
             return false;
         }
 
         method.Override(overridden);
         var hasRightVisibility = CheckOverrideVisibility(method, declaration, overridden);
-        if (overridden.IsReturnTypeInferred)
-            _overridesOfInferred.Add((method, overridden));
-        else if (method.IsReturnTypeInferred)
+        if (method.IsReturnTypeInferred)
             _overrides.Add(method, overridden);
-        else if (!CheckOverrideReturnType(method, method.ReturnType, overridden, _diagnostics))
+        if (overridden.IsReturnTypeInferred || _overridesOfInferred.ContainsKey(overridden))
+            _overridesOfInferred.Add(method, overridden);
+        else if (!method.IsReturnTypeInferred && !CheckOverrideReturnType(method, method.ReturnType, overridden, _diagnostics))
             return false;
-        return hasRightVisibility && defaults.Count == 0;
+        return hasRightVisibility && !hasDefaults;
     }
 
     /// <summary>
@@ -167,11 +183,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether overriding <paramref name="inherited"/>, which rule 4.8 allows, is supported already: a method of the
-    /// program without default values, or one of <c>Any</c>, also where a .NET base class overrides that.
+    /// program without default values, or one of <c>Any</c> but <c>Equals</c>, also where a .NET base class overrides that.
     /// </summary>
     private bool CanOverrideNow(FunctionSymbol inherited) => inherited switch
     {
         MethodSymbol method => !method.HasDefaults,
+        MetadataMethod { Name: "Equals" } => false,
         MetadataMethod method => method.DeclaringType == _core.Object || method.IsOverride && HasSignatureOfAny(method),
         _ => false,
     };
@@ -290,10 +307,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="returnType"/>, written in the declaration of <paramref name="method"/> or inferred
     /// from its body, is that of <paramref name="overridden"/> or a reference type that is a subtype of it (rule
-    /// 4.9.1), or reports to <paramref name="diagnostics"/> that it is not.
+    /// 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. If the type of <paramref name="overridden"/>
+    /// does not fit itself, the closest one that does counts.
     /// </summary>
     private bool CheckOverrideReturnType(FunctionSymbol method, TypeSymbol returnType, FunctionSymbol overridden, DiagnosticBag diagnostics)
     {
+        while (_overridesWithWrongTypes.Contains(overridden) && overridden is MethodSymbol { Overridden: { } next })
+            overridden = next;
+
         var expected = overridden.ReturnType;
         if (returnType == expected
             || returnType == TypeSymbol.Error
@@ -305,11 +326,12 @@ internal sealed partial class Binder
 
         // The annotation helps only where it makes the value of the body fit.
         var fitsWithAnnotation = method.IsReturnTypeInferred
-            && _boundFunctions.GetValueOrDefault(method)?.Body.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
+            && _boundFunctions.GetValueOrDefault(method)?.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
             && CanConvert(value, expected);
 
+        _overridesWithWrongTypes.Add(method);
         // The generated methods of a struct stand for those of 'Any' that they override.
-        var type = method.EnclosingType!;
+        var type = method.EnclosingType ?? throw new UnreachableException($"The function '{method.Name}' overrides nothing.");
         var owner = type is StructSymbol ? TypeSymbol.Any : DeclaringTypeOf(overridden).Single();
         var names = new TypeNames([returnType, expected, owner]);
         var declaration = DeclarationOf(method);
@@ -325,6 +347,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Infers the return types of the overridden methods before those of their overrides, so that an override that does
+    /// not fit is reported before its type is used, unless the body of the one uses the other.
+    /// </summary>
+    private void InferOverriddenReturnTypes()
+    {
+        foreach (var (method, overridden) in _overridesOfInferred)
+            _ = (overridden.ReturnType, method.ReturnType);
+    }
+
+    /// <summary>
     /// Compares the return types of the overrides with those of the methods they override that are inferred, once every body is bound.
     /// </summary>
     private void CheckOverridesOfInferred()
@@ -336,7 +368,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="type"/>, unless it is <c>abstract</c>, overrides every abstract method that it
     /// inherits from the classes of the program, or reports those that it leaves out (rule 4.24). A base class that
-    /// is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET classes.
+    /// is not <c>abstract</c> itself has been checked, and so have the abstract members of .NET classes. A method with
+    /// an error in its own types is not mentioned.
     /// </summary>
     private void CheckAbstractMethods(ClassSymbol type)
     {
@@ -349,7 +382,13 @@ internal sealed partial class Binder
         Stack<IEnumerable<MethodSymbol>> missing = [];
         for (var current = type.BaseType as ClassSymbol; current is { IsAbstract: true }; current = current.BaseType as ClassSymbol)
         {
-            missing.Push([.. current.Methods.Where(method => method.IsAbstract && method.Visibility != Visibility.Private && !overridden.Contains(method) && !failed.Contains(method.Name))]);
+            missing.Push([.. current.Methods.Where(method
+                => method is { IsAbstract: true, IsReturnTypeInferred: false }
+                    && method.Visibility != Visibility.Private
+                    && method.ReturnType != TypeSymbol.Error
+                    && method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error)
+                    && !overridden.Contains(method)
+                    && !failed.Contains(method.Name))]);
             overridden.UnionWith(current.Methods.Select(static method => method.Overridden).OfType<FunctionSymbol>());
             failed.UnionWith(NamesOfFailedOverrides(current));
         }
@@ -389,12 +428,4 @@ internal sealed partial class Binder
     /// </summary>
     private static string OwnerNameOf(FunctionSymbol member, DeclaredTypeSymbol type)
         => type is StructSymbol ? TypeSymbol.Any.Name : TypeNames.Of(type, DeclaringTypeOf(member).Single()).Second;
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/>, an <c>override</c> of a class, is meant to override <c>Equals(other: Any?)</c>
-    /// of <c>Any</c>, which is not supported yet, and no overload that a base class declares.
-    /// </summary>
-    private static bool IsOverrideOfEquals(FunctionDeclaration method)
-        => method.Parameters is [{ Type: var type }]
-            && (type is NullableTypeSyntax nullable ? nullable.ElementType : type) is SimpleTypeSyntax { Name.Value: "Any", TypeArguments: null };
 }

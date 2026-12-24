@@ -185,7 +185,7 @@ public sealed class BinderParameterModifierTests
             """);
 
         Assert.Equal([RefMessage], diagnostics.Select(d => d.Message));
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements));
         Assert.Same(BuiltInFunctions.Print, Assert.IsType<BoundCallExpression>(statement.Expression).Function);
     }
 

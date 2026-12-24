@@ -57,7 +57,7 @@ public sealed class LoweredTreeVisitorTests
             func Main() {
                 for i in 1...3 { }
             }
-            """)).Body;
+            """)).Block;
 
         var exception = Assert.Throws<UnreachableException>(() => new StatementWalker().Visit(body));
         Assert.Equal($"'{nameof(BoundForRangeStatement)}' is not expected after lowering.", exception.Message);

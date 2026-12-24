@@ -129,7 +129,7 @@ internal static class BinderTestHelper
             {{body}}
             }
             """);
-        return MainOf(program).Body.Statements;
+        return MainOf(program).Statements;
     }
 
     /// <summary>

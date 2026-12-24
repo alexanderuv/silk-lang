@@ -116,7 +116,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             // A function that returns a value must not be able to fall off its end.
             var symbol = function.Symbol;
             var returnType = symbol.ReturnType;
-            if (function.HasBody && Analyze(function.Body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
+            if (function.Body is { } body && Analyze(body, diagnostics) && returnType != TypeSymbol.Unit && returnType != TypeSymbol.Error)
             {
                 if (symbol is AccessorSymbol { Property.Name: var property, Syntax: { } accessor })
                 {

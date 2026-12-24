@@ -44,7 +44,7 @@ public sealed class BinderDefaultArgumentTests
     {
         Assert.Empty(program.Diagnostics);
         var main = Assert.IsType<BoundFunction>(program.MainFunction);
-        var statement = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(main.Statements[0]);
         var print = Assert.IsType<BoundCallExpression>(statement.Expression);
         return Assert.IsType<BoundCallExpression>(print.Arguments[0]);
     }
@@ -267,7 +267,7 @@ public sealed class BinderDefaultArgumentTests
     {
         Assert.Empty(program.Diagnostics);
         var main = Assert.IsType<BoundFunction>(program.MainFunction);
-        return Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(main.Body.Statements[0]).Expression);
+        return Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(main.Statements[0]).Expression);
     }
 
     [Fact]

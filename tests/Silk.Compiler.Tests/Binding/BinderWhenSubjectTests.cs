@@ -117,7 +117,7 @@ public sealed class BinderWhenSubjectTests
             }
             """);
 
-        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[2]).Expression);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[2]).Expression);
         var test = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[0].Conditions));
         Assert.Equal(TypeSymbol.UInt8, test.Upper.Type);
     }
@@ -138,7 +138,7 @@ public sealed class BinderWhenSubjectTests
             }
             """);
 
-        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[1]).Expression);
+        var when = Assert.IsType<BoundWhenExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[1]).Expression);
         var test = Assert.IsType<BoundRangeTestExpression>(Assert.Single(when.Entries[0].Conditions));
         Assert.Equal([TypeSymbol.Int, TypeSymbol.Int, TypeSymbol.Int], [test.Value.Type, test.Lower.Type, test.Upper.Type]);
     }

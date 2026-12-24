@@ -73,7 +73,7 @@ public sealed class LoweredNodeTests
 
     private static SyntaxNode SyntaxOfALiteral()
     {
-        var declaration = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics("func Main() { let s = \"a\" }")).Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics("func Main() { let s = \"a\" }")).Statements[0]);
         return Assert.IsAssignableFrom<SyntaxNode>(declaration.Initializer!.Syntax);
     }
 }

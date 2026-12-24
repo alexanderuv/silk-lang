@@ -42,7 +42,7 @@ public sealed class BinderStructMethodTests
             """);
 
         var type = program.Structs[0];
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Statements));
         var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Same(type.Methods[0], bound.Function);
         Assert.Equal(ReceiverPassing.Address, bound.ReceiverPassing);
@@ -70,7 +70,7 @@ public sealed class BinderStructMethodTests
             func Main() { }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[4].Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[4].Statements));
         Assert.Same(program.Structs[0].Methods[method], Assert.IsType<BoundCallExpression>(declaration.Initializer).Function);
     }
 
@@ -86,7 +86,7 @@ public sealed class BinderStructMethodTests
             func Main() { }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[0].Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[0].Statements));
         var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Equal($"Any.{name}", bound.Function.DisplayName);
         Assert.Null(bound.Receiver);

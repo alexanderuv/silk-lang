@@ -61,9 +61,9 @@ public sealed class BinderTopLevelPropertyTests
             """);
 
         Assert.Equal(["get_A", "Main"], program.Functions.Select(static function => function.Symbol.Name));
-        var returned = Assert.IsType<BoundReturnExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions[0].Body.Statements)).Expression);
+        var returned = Assert.IsType<BoundReturnExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions[0].Statements)).Expression);
         Assert.Null(Assert.IsType<BoundFieldExpression>(returned.Value).Receiver);
-        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements)).Expression);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements)).Expression);
         Assert.Equal(("set_A", null), (call.Function.Name, call.Receiver));
     }
 
