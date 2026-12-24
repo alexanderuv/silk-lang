@@ -2411,6 +2411,65 @@ public sealed class ParserErrorRecoveryTests
             Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members.Select(static member => member.GetType()));
     }
 
+    [Theory]
+    [InlineData(".init")]
+    [InlineData(".class.name")]
+    [InlineData(".let")]
+    [InlineData(".let<Int>({ it })")]
+    [InlineData(".init + 1")]
+    [InlineData(".var = 5")]
+    public void KeywordAsAMemberNameOnTheLineAfterBrokenText_StartsNoDeclaration(string line)
+    {
+        foreach (var broken in new[] { "func F(): Int = foo(1 2)", "func F(): Int = foo(1 2) { 1 }" })
+        {
+            var unit = ParseWithOneError($"class C {{\n{broken}\n{line}\nfunc G() {{ }}\n}}", "SILK1001", "Expected ')', got '2'", "2");
+
+            Assert.Collection(Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
+                error => Assert.IsType<ErrorNode>(error),
+                next => Assert.IsType<FunctionDeclaration>(next));
+        }
+    }
+
+    [Theory]
+    [InlineData("class T", "[", "let A: Int, let B: Int) { }")]
+    [InlineData("class T", "[", "var A: Int) {\nfunc F(): Int = A\n}")]
+    [InlineData("class T $\n", "", "( let A: Int\n, let B: Int\n) { }")]
+    [InlineData("class T $\n", "", "( let A: Int,\nlet B: Int\n) { }")]
+    [InlineData("class T $\n", "", "(\nlet A: Int\nlet B: Int\n) { }")]
+    public void ParametersAfterABrokenHeader_StartNoDeclaration(string header, string at, string rest)
+    {
+        foreach (var (before, after) in new[] { ("", ""), ("class C {\n", "\n}") })
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(
+                SourceText.From($"{before}{header}{at}{rest}\nfunc G() {{ }}{after}")));
+
+            var unit = parser.Parse();
+
+            // The lexer reports the '$' itself.
+            Assert.Equal(before.Length + header.Length - (at.Length == 0 ? 2 : 0), Assert.Single(parser.Diagnostics).Span.Start);
+            var nodes = before.Length == 0 ? unit.Declarations : Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
+            Assert.IsType<FunctionDeclaration>(nodes[^1]);
+            Assert.All(nodes.SkipLast(1), static node => Assert.IsType<ErrorNode>(node));
+        }
+    }
+
+    [Theory]
+    [InlineData("( let X: Int = 1; ( func F() { }")]
+    [InlineData("( let X: Int = 1; func F() { }")]
+    [InlineData("( let X: Int = 1; . func F() { }")]
+    public void StrayOpenBracketBeforeAMember_EndsAtTheNextOneOnItsLine(string members)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"class C {{ {members} }}")));
+
+        var unit = parser.Parse();
+
+        Assert.Equal(
+            [typeof(PropertyDeclaration), typeof(FunctionDeclaration)],
+            Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members
+                .Where(static member => member is not ErrorNode).Select(static member => member.GetType()));
+        Assert.Equal(members.Count(static c => c is '(' or '.') - 1, parser.Diagnostics.Count());
+    }
+
     [Fact]
     public void StrayOpenBracketBeforeAMember_IsNotClosedInALaterOne()
     {
@@ -2428,6 +2487,9 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("( var X: Int = 0\n")]
     [InlineData(". var X: Int = 0\n")]
+    [InlineData("( var X: Int = 0; ")]
+    [InlineData("( let X: Int ; ; ")]
+    [InlineData("( func F() { } ")]
     [InlineData("( . ")]
     [InlineData("( .let { } ")]
     public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)

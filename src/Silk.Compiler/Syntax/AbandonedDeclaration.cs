@@ -124,8 +124,8 @@ internal readonly partial record struct AbandonedDeclaration(
     }
 
     /// <summary>
-    /// Reads the declaration that <paramref name="tokens"/>, those of an error node, start (<see cref="From"/>), also
-    /// when it is in brackets, as in <c>(var X: Int = 0)</c>.
+    /// Reads the declaration that the <paramref name="tokens"/> of an error node start (<see cref="From"/>), also when
+    /// it is in brackets, as in <c>(var X: Int = 0)</c>.
     /// </summary>
     public static AbandonedDeclaration? FromErrorNode(ImmutableArray<Token> tokens)
     {

@@ -626,6 +626,12 @@ public sealed class BinderErrorSyntaxTests
     public void UseOfATypeAfterAStrayTokenOrInBrackets_AddsNoDiagnostic(string type)
         => AssertOnlySyntaxErrors($"{type}\nfunc F(b: B) {{ Print(b) }}\nfunc Main() {{ F(B()) }}");
 
+    [Fact]
+    public void ConstructorAfterAStrayOpenBracket_IsBound()
+        => Assert.Same(
+            DiagnosticDescriptors.Binder.TypeMismatch,
+            Assert.Single(AnalyzeWithSyntaxErrors("class A {\nlet N: Int\n( init(n: Int) { N = \"a\" }\n}\nfunc Main() { Print(A(1).N) }").Diagnostics).Descriptor);
+
     [Theory]
     [InlineData("( init(n: Int) { N = n }")]
     [InlineData(". init(n: Int) { N = n }")]
