@@ -311,7 +311,7 @@ internal sealed partial class Binder
     /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
     private NamedType FindOwner(NamedType type, string name, UseSite site)
         => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site))
-            ?? (type.Type is DeclaredTypeSymbol declared && FindInterfaceWith(declared, name, site) is { } inherited ? NamedTypeOf(inherited) : type);
+            ?? (InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is { } inherited ? NamedTypeOf(inherited) : type);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that the code
@@ -335,7 +335,7 @@ internal sealed partial class Binder
         var own = _memberScopes[type].LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
-            ?? (FindInterfaceWith(type, name, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
+            ?? (FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
             ?? own.FirstOrDefault();
 
         ValueSymbol? FindValue(NamedType declaring)

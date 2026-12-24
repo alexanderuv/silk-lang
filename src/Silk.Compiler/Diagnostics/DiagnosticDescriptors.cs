@@ -1165,11 +1165,13 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot be 'mutating', because it is also called on values that may not change",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An assignment of <c>self</c> in a class (rule 4.4.4).</summary>
-        public static readonly DiagnosticDescriptor CannotAssignToSelfInClass = new(
+        /// <summary>
+        /// An assignment of <c>self</c> outside of a struct (rule 4.4.4). Argument: the kind of type, with its article.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CannotAssignToSelf = new(
             id: "SILK2128",
-            title: "'self' assigned in a class",
-            messageFormat: "Cannot assign to 'self' in a class",
+            title: "'self' assigned outside of a struct",
+            messageFormat: "Cannot assign to 'self' in {0}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1809,6 +1811,50 @@ internal static class DiagnosticDescriptors
             id: "SILK2255",
             title: "Protected member of an object that is not of the subclass",
             messageFormat: "'{0}.{1}' is protected; in '{2}' it needs a receiver of type '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>private</c> member of an interface that nothing could implement (rule 4.10.2).</summary>
+        public static readonly DiagnosticDescriptor PrivateInterfaceMemberWithoutBody = new(
+            id: "SILK2265",
+            title: "'private' interface member without a body",
+            messageFormat: "A 'private' interface member must have a body",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A default property of an interface with a body for only one of its accessors (rule 4.10.1). Argument: its name.</summary>
+        public static readonly DiagnosticDescriptor DefaultPropertyWithoutBody = new(
+            id: "SILK2266",
+            title: "Accessor of a default property without a body",
+            messageFormat: "Default property '{0}' needs a body for every accessor",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// Members with the same name and parameters that a type inherits from several interfaces, one of them with a body
+        /// (rule 4.11). Arguments: the type, the member's name and two of the interfaces.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SeveralDefaults = new(
+            id: "SILK2267",
+            title: "Member inherited from several interfaces",
+            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'; override it to choose one",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that stands for two others which both declare default values (rule 4.9.3). Arguments: its name, and the
+        /// two with the types that declare them.
+        /// </summary>
+        public static readonly DiagnosticDescriptor SeveralDefaultValues = new(
+            id: "SILK2268",
+            title: "Default values from several declarations",
+            messageFormat: "'{0}' takes default values from both '{1}' and '{2}'; only one of them may declare defaults",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member used on <c>super</c> that several interfaces have a body for (rule 5.5.9). Arguments: its name and the
+        /// list of members.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AmbiguousSuperMember = new(
+            id: "SILK2269",
+            title: "Ambiguous member on 'super'",
+            messageFormat: "'super.{0}' could mean {1}; name one with 'super<T>'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

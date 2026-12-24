@@ -94,7 +94,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override bool IsVirtual { get; }
 
     /// <summary>Gets whether the method has no body, so that only a call of an override can run.</summary>
-    public bool IsAbstract { get; }
+    public override bool IsAbstract { get; }
 
     /// <summary>
     /// Gets whether no derived type can override the method though it <see cref="IsVirtual"/>: an override that is

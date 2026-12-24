@@ -24,6 +24,9 @@ internal sealed partial class Binder
     /// <param name="scope">The scope of the code.</param>
     private static bool IsVisibleWithoutInheritance(Visibility visibility, DeclaredTypeSymbol? declaringType, Scope scope)
     {
+        // A class can list an interface that is less visible than itself, whose members are no more visible (rule 4.5.1).
+        if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
+            return false;
         if (declaringType is null || visibility is Visibility.Public or Visibility.Internal)
             return true;
 
@@ -48,6 +51,8 @@ internal sealed partial class Binder
             || visibility == Visibility.Protected && declaringType is not null && IsUsableInSubclass(declaringType, site);
 
     private static bool IsVisible(FunctionSymbol method, UseSite site) => IsVisible(method.Visibility, method.EnclosingType, site);
+
+    private static bool IsVisible(PropertySymbol property, UseSite site) => IsVisible(property.Visibility, property.DeclaringType, site);
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
@@ -90,6 +95,42 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the closest of <paramref name="type"/> and the types that it is nested in that the code in
+    /// <paramref name="scope"/> cannot use, or returns <see langword="null"/> if it can use all of them.
+    /// </summary>
+    private static DeclaredTypeSymbol? FindHiddenAround(DeclaredTypeSymbol type, Scope scope)
+    {
+        for (var around = type; around is not null; around = around.DeclaringType)
+        {
+            if (!IsVisible(around, scope))
+                return around;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Finds the interfaces that a class lists although they are less visible than itself, the types that their overrides
+    /// show, and the types around them. Its subclasses list the interfaces again in .NET, calls of its methods use their
+    /// default values, and calls on <c>super</c> run their overrides (see <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
+    /// </summary>
+    private void FindTypesNeededInAssembly()
+    {
+        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        {
+            foreach (var around in type.AllInterfaces.SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited)).SelectMany(TypesAround))
+                around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
+        }
+
+        // The parameters have the types of those of the overridden member.
+        static IEnumerable<DeclaredTypeSymbol> ShownByOverrides(InterfaceSymbol type)
+            => type.Methods.Where(IsOverrideInInterface).Select(static method => method.ReturnType)
+                .Concat(type.Properties.Where(static property => !property.Implemented.IsEmpty).Select(static property => property.Type))
+                .Select(WithoutArrays)
+                .OfType<DeclaredTypeSymbol>();
+    }
+
+    /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
     /// at <paramref name="site"/> can use, is that of a member, its own or an inherited one, that is not
     /// visible there (rule 4.5.7).
@@ -97,7 +138,9 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
     {
-        var hidden = HierarchyOf(NamedTypeOf(type)).Select(declaring => FindHiddenMember(declaring, name, site)).OfType<HiddenMember>();
+        var hidden = HierarchyOf(NamedTypeOf(type)).Concat(type.AllInterfaces.Select(NamedTypeOf))
+            .Select(declaring => FindHiddenMember(declaring, name, site))
+            .OfType<HiddenMember>();
         if (ClosestToUsable(hidden, site) is not { } closest)
             return false;
 
@@ -107,13 +150,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the property, method or nested type <paramref name="name"/> that <paramref name="type"/> itself has and that
-    /// the code at <paramref name="site"/> cannot use, or returns <see langword="null"/> if there is none. A .NET type
+    /// the code at <paramref name="site"/> cannot use, or returns <see langword="null"/> if there is none. In an interface
+    /// that the code cannot use, that is every one, and its visibility is the one of the interface. A .NET type
     /// also has those that it inherits.
     /// </summary>
     private HiddenMember? FindHiddenMember(NamedType type, string name, UseSite site)
     {
         if (type.Type is not DeclaredTypeSymbol declared)
             return FindMember(type, name, site) is { IsUsable: false } found ? found.AsHidden() : null;
+
+        if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
+            return declared.FindProperty(name) is not null || declared.FindMethods(name).Any() ? new HiddenMember(declared, around.Visibility.Keyword) : null;
 
         if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
             return new HiddenMember(declared, nested.Visibility.Keyword);
@@ -242,9 +289,7 @@ internal sealed partial class Binder
     private static void CheckShownType(
         DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
-        while (shown is ArrayTypeSymbol array)
-            shown = array.ElementType;
-        if (shown is not NamedTypeSymbol type
+        if (WithoutArrays(shown) is not NamedTypeSymbol type
             || type is DeclaredTypeSymbol { IsVisibilityKnown: false }
             || declaringType is { IsVisibilityKnown: false }
             || visibility is not { } known)
@@ -254,6 +299,17 @@ internal sealed partial class Binder
 
         if (FindLessVisible(type, known, declaringType) is var (limit, less))
             diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, less.Keyword);
+    }
+
+    /// <summary>
+    /// Gets the type of the elements of <paramref name="type"/> if that is an array, also one of arrays, and otherwise the
+    /// type itself.
+    /// </summary>
+    private static TypeSymbol WithoutArrays(TypeSymbol type)
+    {
+        while (type is ArrayTypeSymbol array)
+            type = array.ElementType;
+        return type;
     }
 
     /// <summary>

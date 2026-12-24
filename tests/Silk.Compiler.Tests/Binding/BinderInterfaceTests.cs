@@ -107,11 +107,19 @@ public sealed class BinderInterfaceTests
     [InlineData("func Finalize()", "SILK2129 2:6: 'Finalize' would hide the inherited method 'Any.Finalize'")]
     [InlineData("let GetType: Int", "SILK2121 2:5: A property cannot be named 'GetType', because every interface has a member with that name")]
     [InlineData("func I()", "SILK2102 2:6: A member cannot have the name of its type, 'I'")]
-    [InlineData("func P(): Int { return 1 }", "SILK2015 2:6: An interface member with a body is not yet supported by the compiler")]
-    [InlineData("func P() = 1", "SILK2015 2:6: An interface member with a body is not yet supported by the compiler")]
-    [InlineData("var P: Int get() = 1", "SILK2015 2:5: An interface member with a body is not yet supported by the compiler")]
-    [InlineData("private func P() { }", "SILK2015 2:1: A 'private' interface member is not yet supported by the compiler")]
-    [InlineData("func P(n: Int = 1)", "SILK2015 2:17: A default value in an interface is not yet supported by the compiler")]
+    [InlineData("let P: Int get() = 1", "SILK2134 2:1: Property 'P' is computed and must be declared with 'var'")]
+    [InlineData("let P: Int get() = field", "SILK2224 2:20: An interface cannot have a backing field")]
+    [InlineData("var P: Int get() = 1 set", "SILK2266 2:5: Default property 'P' needs a body for every accessor")]
+    [InlineData("var P: Int get set(v) { }", "SILK2266 2:5: Default property 'P' needs a body for every accessor")]
+    [InlineData("private var P: Int get() = 1 set", "SILK2266 2:13: Default property 'P' needs a body for every accessor")]
+    [InlineData("private func P()", "SILK2265 2:14: A 'private' interface member must have a body")]
+    [InlineData("private func P(): Int", "SILK2265 2:14: A 'private' interface member must have a body")]
+    [InlineData("private let P: Int", "SILK2265 2:13: A 'private' interface member must have a body")]
+    [InlineData("private var P: Int", "SILK2265 2:13: A 'private' interface member must have a body")]
+    [InlineData("private let P: Int = 1", "SILK2224 2:22: An interface cannot have a property initializer")]
+    [InlineData("func P(n: Int = \"\")", "SILK2051 2:17: Default value of parameter 'n' of 'I.P': cannot convert type 'String' to 'Int'")]
+    [InlineData("func P(): Int { }", "SILK2010 2:6: Function 'I.P' must return a value of type 'Int'")]
+    [InlineData("func P() { self = self }", "SILK2128 2:12: Cannot assign to 'self' in an interface")]
     [InlineData("subscript(i: Int): Int { get }", "SILK2015 2:1: A subscript is not yet supported by the compiler")]
     [InlineData("func P<T>(t: T)", "SILK2015 2:7: A generic method is not yet supported by the compiler")]
     public void PartThatAnInterfaceCannotHave_IsReportedOnce(string member, string error)
@@ -122,7 +130,7 @@ public sealed class BinderInterfaceTests
     [InlineData("let P = 1", "SILK2224 2:9: An interface cannot have a property initializer")]
     [InlineData("var P: Int get() = field", "SILK2224 2:20: An interface cannot have a backing field")]
     [InlineData("let P: Missing", "SILK2014 2:8: The type 'Missing' could not be found")]
-    [InlineData("var P: Int get() = 1", "SILK2015 2:5: An interface member with a body is not yet supported by the compiler")]
+    [InlineData("var P: Int get() = 1 set", "SILK2266 2:5: Default property 'P' needs a body for every accessor")]
     public void MemberWithAWrongPart_IsNotReportedAtItsUses(string member, string error)
         => AssertErrors($"interface I {{\n{member} }}\nfunc Use(i: I): Int = i.P{Main}", error);
 
@@ -174,14 +182,23 @@ public sealed class BinderInterfaceTests
             "SILK2075 5:7: Cannot create 'Inner' because it is an interface");
 
     /// <summary>
-    /// A member of an interface that it also inherits needs <c>override</c>, which is not supported there yet.
+    /// A member of an interface that it also inherits needs <c>override</c>, and one with <c>override</c> an inherited one that
+    /// it fits (rules 4.9 to 4.9.5 and 4.10.4).
     /// </summary>
     [Theory]
     [InlineData("func F(): Int", "SILK2122 3:6: 'F' must be marked 'override' because it overrides 'I.F'\n2:6: 'I.F' is declared here")]
     [InlineData("let P: Int", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'I.P'\n2:20: 'I.P' is declared here")]
-    [InlineData("override func F(): Int", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
-    [InlineData("override func F(): Int = 1", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
-    [InlineData("override let P: Int", "SILK2015 3:1: Overriding an interface member in an interface is not yet supported by the compiler")]
+    [InlineData("override func F(): Int")]
+    [InlineData("public override func F(): Int = 1")]
+    [InlineData("override func F() = 1")]
+    [InlineData("override let P: Int")]
+    [InlineData("override var P: Int")]
+    [InlineData("override var P: Int get() = 1 set(v) { }")]
+    [InlineData("override func F(): String", $"SILK2126 3:20: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
+    [InlineData("override func F() = \"\"", $"SILK2126 3:15: 'F' returns 'String', but 'I.F' returns 'Int'; {Returns}\n2:6: 'I.F' is declared here")]
+    [InlineData("override let P: Any", $"SILK2126 3:17: 'P' returns 'Any', but 'I.P' returns 'Int'; {Returns}\n2:20: 'I.P' is declared here")]
+    [InlineData("private override func F(): Int = 1", "SILK2163 3:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
+    [InlineData("private override func F(): Int", "SILK2163 3:1: 'F' must be 'public' like 'I.F'\n2:6: 'I.F' is declared here")]
     [InlineData("override func F(n: Int): Int", "SILK2125 3:15: 'F(Int)' overrides nothing; 'I' declares 'F()'\n2:6: 'I.F' is declared here")]
     [InlineData("let F: Int", "SILK2129 3:5: 'F' would hide the inherited method 'I.F'\n2:6: 'I.F' is declared here")]
     [InlineData("func P(): Int", "SILK2129 3:6: 'P' would hide the inherited property 'I.P'\n2:20: 'I.P' is declared here")]
@@ -1169,7 +1186,6 @@ public sealed class BinderInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
-    [InlineData("interface I { func F() = 1 }\ninterface J { func F(): String }", "SILK2015 1:20: An interface member with a body is not yet supported by the compiler")]
     [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
     [InlineData("interface I { func F(): Missing }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Missing' could not be found")]
     [InlineData("interface I { func F(): String? }\ninterface J { func F(): String }", "SILK2015 1:25: A nullable type is not yet supported by the compiler")]

@@ -92,7 +92,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
         {
-            var method = methods[function.Symbol];
+            // An abstract override in an interface has none.
+            if (!methods.TryGetValue(function.Symbol, out var method))
+                continue;
+
             bodyOffsets[method] = MethodBodyEmitter.EmitFunction(context, function);
             if (function.Symbol is MethodSymbol { IsGenerated: true })
                 MarkAsGenerated(layout.GetHandle(method));
@@ -150,7 +153,10 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var ownMethods = functionsByType[type.Symbol].Select(static function => function.Symbol);
             foreach (var method in ownMethods.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
-                var definition = layout.GetHandle(methods[method]);
+                if (!methods.TryGetValue(method, out var defined))
+                    continue;
+
+                var definition = layout.GetHandle(defined);
                 if (method is MethodSymbol { ExplicitlyImplemented: { } implemented })
                     metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[implemented]));
                 if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
@@ -173,7 +179,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var defined = ImmutableArray.CreateBuilder<EmittedMethod>();
             foreach (var function in functionsByType[declaringType])
             {
-                var declaration = (function.Symbol as MethodSymbol)?.FirstDeclaration ?? function.Symbol;
+                if (!function.Symbol.CalledThrough.IsEmpty)
+                {
+                    if (InheritanceAttributes.DefineOverrideInInterface(function.Symbol) is { } overriding)
+                        defined.Add(methods[function.Symbol] = overriding);
+                    continue;
+                }
+
+                var declaration = (function.Symbol as MethodSymbol)?.DefaultsDeclaration ?? function.Symbol;
                 var method = DefineMethod(function, functions[declaration]);
                 defined.Add(methods[function.Symbol] = method);
                 if (declaration != function.Symbol || !declaration.HasDefaults)

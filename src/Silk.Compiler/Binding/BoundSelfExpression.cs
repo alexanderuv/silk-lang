@@ -1,5 +1,6 @@
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
+using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
 
@@ -37,6 +38,37 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     /// <c>self</c>. A call on <c>super</c> runs the method that it names and no override of it (rule 5.5.9).
     /// </summary>
     public TypeSymbol? SuperType { get; init; }
+
+    /// <summary>
+    /// Gets the type of the program whose interfaces the members of <c>super</c> come from: that of the code, or for a
+    /// <c>super</c> with a type in angle brackets that one. It is <see langword="null"/> for <c>self</c>, and where the
+    /// type in the brackets is one of .NET.
+    /// </summary>
+    public DeclaredTypeSymbol? InheritingType => (SuperType, Syntax) switch
+    {
+        (null, _) => null,
+        (_, SuperExpression { BaseType: null }) => (DeclaredTypeSymbol)Type,
+        _ => SuperType as DeclaredTypeSymbol,
+    };
+
+    /// <summary>
+    /// Gets the accessor that runs where <c>super</c> names <paramref name="accessor"/>: that one, or the override of it that
+    /// <see cref="InheritingType"/> has in an interface. The code names the overridden one if it cannot see that interface.
+    /// </summary>
+    public AccessorSymbol FindRunning(AccessorSymbol accessor)
+    {
+        var property = accessor.Property;
+        if (property.DeclaringType is not InterfaceSymbol || InheritingType is not { } type)
+            return accessor;
+
+        List<PropertySymbol> overrides = [.. type.AllInterfaces.SelectMany(static inherited => inherited.Properties).Where(other => other.Implemented.Contains(property))];
+        HashSet<PropertySymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];
+        overrides.RemoveAll(overridden.Contains);
+
+        // One with a body comes before one without. The binder has reported a use that several with a body are for.
+        var running = overrides.Find(static other => !other.IsAbstract) ?? overrides.FirstOrDefault(property);
+        return accessor == property.Getter ? running.Getter : running.Setter ?? accessor;
+    }
 
     /// <summary>
     /// Gets whether this is only compared with another reference, in code that the program does not

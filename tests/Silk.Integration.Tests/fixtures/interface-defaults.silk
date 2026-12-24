@@ -1,0 +1,88 @@
+// Interface members with a body: a small library of things that can be shown, sorted and drawn.
+interface Labelled {
+    let Name: String
+
+    var Label: String
+        get() = "<$Name>"
+
+    // Only the interface itself uses it.
+    private func Line(width: Int, mark: String = Label): String = mark + Dots(width)
+
+    func Show(width: Int = Name.Length): String = Line(width) + self.Line(1, mark: "|")
+}
+
+interface Scored : Labelled {
+    var Score: Int
+
+    var Percent: Int
+        get() = Score * 10
+        set(value) { Score = value / 10 }
+
+    func Compare(other: Scored): Int {
+        if (Score == other.Score) {
+            return 0
+        }
+        return Score > other.Score ? 1 : -1
+    }
+
+    func Beats(other: Scored): Bool = Compare(other) > 0
+
+    // It replaces the default, also for code that knows only the other interface.
+    override var Label: String
+        get() = "$Name ($Percent%)"
+}
+
+interface Loud : Labelled {
+    override func Show(width: Int): String = Shout() + "!"
+    func Shout(): String
+}
+
+open class Player(override let Name: String, override var Score: Int) : Scored
+
+// A golfer wins with fewer points.
+class Golfer(name: String, score: Int) : Player(name, score) {
+    override func Compare(other: Scored): Int = -super.Compare(other)
+}
+
+// Both interfaces have a body for a member, so the class chooses.
+interface Left { func Side(): String = "left" }
+interface Right { func Side(): String = "right" }
+
+class Both : Left, Right, Loud {
+    override let Name: String = "both"
+    override func Side(): String = super<Left>.Side() + super<Right>.Side()
+    override func Shout(): String = Side() + super.Label
+}
+
+// The member of the base class wins over the default.
+open class Sided { func Side(): String = "base" }
+class Inherits : Sided(), Left
+
+func Dots(count: Int): String {
+    var text = ""
+    for i in 0..<count {
+        text += "."
+    }
+    return text
+}
+
+func Main() {
+    let ann = Player("Ann", 3)
+    let bob = Player("Bob", 5)
+    Print("${ann.Beats(bob)} ${bob.Beats(ann)} ${ann.Compare(ann)}")
+
+    ann.Percent += 40
+    let scored: Scored = ann
+    let labelled: Labelled = ann
+    Print("${ann.Score} ${scored.Label} ${labelled.Show()} ${labelled.Show(1)}")
+
+    Print("${Golfer("Cy", 1).Beats(bob)} ${Golfer("Di", 9).Beats(bob)}")
+
+    let both = Both()
+    let left: Left = both
+    let right: Right = both
+    Print("${left.Side()} ${right.Side()} ${both.Show()}")
+
+    let inherits: Left = Inherits()
+    Print(inherits.Side())
+}
