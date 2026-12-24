@@ -584,6 +584,48 @@ public sealed class BinderErrorSyntaxTests
         => AssertOnlySyntaxErrors("class C\nclass B extends private C\nfunc Main() { B(1) }");
 
     [Theory]
+    [InlineData("class A let N: Int) { func F(): Int = 1 }", "A(1).F()")]
+    [InlineData("struct A let X: Int, let Y: Int) { }", "A(1, 2).X")]
+    [InlineData("class A private let N: Int { }", "A(1)")]
+    [InlineData("class A N: Int, let M: Int) { }", "A(1, 2)")]
+    [InlineData("class A let N: Int = 1", "N")]
+    [InlineData("class A let N: Map<String, Int> = Map<String, Int>()", "N")]
+    [InlineData("class A var N: Int { get() = 5 }", "N")]
+    [InlineData("class A let N: Int by lazy { 5 }", "N")]
+    [InlineData("class A let N = listOf(1).Map { it + 1 }", "N")]
+    [InlineData("class A let N = object { let X: Int = 1 }", "N")]
+    [InlineData("class A private Int N = 5", "N")]
+    [InlineData("class A public Int F(Int a, Int b) { }", "A(F(1, 2))")]
+    [InlineData("class A let N: Int = Config.get(1), let M: Int) { }", "A(1, 2)")]
+    [InlineData("class A class B(let N: Int)", "A(B(1))")]
+    [InlineData("class A func F(): Int = 1", "A(F())")]
+    public void DeclarationKeywordAfterATypeHeader_AbandonsTheType(string declaration, string use)
+    {
+        AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print({use}) }}");
+        AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint({use})\n}}");
+        AssertOnlySyntaxErrors($"class Outer {{\n{declaration}\nfunc G() {{ Print({use}) }}\n}}\nfunc Main() {{ }}");
+    }
+
+    /// <summary>
+    /// The commas of type arguments that go on over several lines separate no parameters.
+    /// </summary>
+    [Theory]
+    [InlineData("let N: Map<\n    Int,\n    Int\n> = 5")]
+    [InlineData("let N: Map<Int,\n    Int\n>")]
+    [InlineData("let N = F<\n    Int,\n    Int\n>(1)")]
+    public void TypeArgumentsOverSeveralLinesAfterATypeHeader_LeaveTheNameDeclared(string declaration)
+    {
+        AssertOnlySyntaxErrors($"class A {declaration}\nfunc Main() {{ Print(N) }}");
+        AssertOnlySyntaxErrors($"class Outer {{\nclass A {declaration}\nfunc G() {{ Print(N) }}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("enum A let N: Map<Int, Int> = 1")]
+    [InlineData("enum A let N: Int { get() = 1 }")]
+    public void DeclarationWhereTheBodyOfATypeIsDue_IsDeclared(string declaration)
+        => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print(N) }}");
+
+    [Theory]
     [InlineData("public X by Make(1)")]
     [InlineData("public Int X by Make(1)")]
     [InlineData("public static Int X by Make(1)")]
