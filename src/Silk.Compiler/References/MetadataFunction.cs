@@ -84,6 +84,13 @@ internal abstract class MetadataFunction(
     public abstract MetadataFunction WithParametersOf(MetadataFunction declaration);
 
     /// <summary>
+    /// Gets whether the type that declares this member derives from the one that declares <paramref name="other"/>, or
+    /// is an interface that extends it.
+    /// </summary>
+    public bool IsInMoreDerivedTypeThan(MetadataFunction other)
+        => DeclaringType != other.DeclaringType && DeclaringType.Supertypes.Types.Contains(other.DeclaringType);
+
+    /// <summary>
     /// Gets the members of more derived types that hide this one, which have the same parameters.
     /// A call leaves this one out where one of them fits, also one that is static when this one is
     /// not, or the reverse, and one that no program can use (rule 4.17.6).

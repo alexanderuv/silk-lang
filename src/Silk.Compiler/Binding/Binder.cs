@@ -32,6 +32,8 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private readonly Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
+    // The conditionals bound so far (see BoundProgram.Conditionals). What a trial bound is replaced by the binding after it.
+    private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
@@ -199,6 +201,7 @@ internal sealed partial class Binder
             properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
+            conditionals: _conditionals,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
@@ -1390,9 +1393,17 @@ internal sealed partial class Binder
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is not null && MayInheritUnknownMember(name, context);
-            var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
-            return BindCallOfCandidates(
-                syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
+            if (context.EnclosingType is { } type)
+            {
+                var site = new UseSite(context.Scope, type);
+                candidates = candidates with
+                {
+                    InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
+                    InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<MethodSymbol>()],
+                };
+            }
+
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))

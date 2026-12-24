@@ -55,12 +55,17 @@ internal sealed partial class Binder
                 return new FlexibleIf(syntax, condition, then, null, TypeSymbol.Unit);
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.IfExpressionMissingElse, syntax.IfKeyword.Span);
-            return new SettledValue(new BoundErrorExpression(syntax));
+            return new FlexibleIf(syntax, condition, then, MissingElse(syntax), TypeSymbol.Error);
         }
 
         var type = UnifyBranches(syntax.IfKeyword.Span, "if", [then, @else], use);
         return new FlexibleIf(syntax, condition, then, @else, type);
     }
+
+    /// <summary>
+    /// Creates the <c>else</c> that <paramref name="conditional"/> needs and does not have, which has been reported.
+    /// </summary>
+    private static SettledValue MissingElse(Expression conditional) => new(new BoundErrorExpression(conditional, BoundErrorKind.MissingElse));
 
     private FlexibleValue BindElseIf(IfExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -335,7 +340,7 @@ internal sealed partial class Binder
         if (value is FlexibleIf or FlexibleWhen && value.Type.IsValueType && !type.IsValueType)
             return BindConversion(Settle(value), type);
 
-        return value switch
+        BoundExpression bound = value switch
         {
             SettledValue settled => type.HasValue ? BindConversion(settled.Expression, type) : settled.Expression,
             FlexibleBlock block => new BoundBlockExpression(block.Syntax, block.Statements,
@@ -347,6 +352,10 @@ internal sealed partial class Binder
                 whenValue.Else is null ? null : SettleOn(whenValue.Else, type), whenValue.IsExhaustive, type),
             _ => throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'."),
         };
+
+        if (value is FlexibleIf or FlexibleWhen)
+            _conditionals[value.Syntax] = bound;
+        return bound;
     }
 
     /// <summary>

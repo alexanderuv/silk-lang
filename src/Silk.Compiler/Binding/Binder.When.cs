@@ -75,7 +75,7 @@ internal sealed partial class Binder
             {
                 // Only an exhaustive Bool subject can do without else (rule 5.10).
                 _diagnostics.Report(DiagnosticDescriptors.Binder.WhenExpressionMissingElse, syntax.WhenKeyword.Span);
-                return new SettledValue(new BoundErrorExpression(syntax));
+                return new FlexibleWhen(syntax, subjectValue, subjectVariable, tests, MissingElse(syntax), isExhaustive, TypeSymbol.Error);
             }
 
             List<FlexibleValue> branches = [.. tests.Select(static test => test.Body)];
@@ -175,7 +175,7 @@ internal sealed partial class Binder
         var lower = BindFlexible(range.Start, context, use);
         var upper = BindFlexible(range.End, context, use);
         if (subject.Type == TypeSymbol.Error)
-            return new BoundErrorExpression(condition);
+            return Reject();
 
         var subjectType = subject.Type;
         TypeSymbol type;
@@ -187,13 +187,13 @@ internal sealed partial class Binder
         {
             var elementType = RangeElementType(range, lower, upper);
             if (elementType == TypeSymbol.Error)
-                return new BoundErrorExpression(condition);
+                return Reject();
 
             if (!Conversions.IsImplicit(subjectType, elementType))
             {
                 var (subjectName, elementName) = TypeNames.Of(subjectType, elementType);
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SubjectNotInRangeType, condition.Span, subjectName, elementName);
-                return new BoundErrorExpression(condition);
+                return Reject();
             }
 
             type = elementType;
@@ -202,6 +202,14 @@ internal sealed partial class Binder
         return new BoundRangeTestExpression(condition,
             BindConversion(subject, type), BindConversion(lower, type), BindConversion(upper, type),
             range.IsInclusive, condition.IsNegated);
+
+        BoundErrorExpression Reject()
+        {
+            // The conditionals among the bounds are followed all the same (see BoundProgram.Conditionals).
+            _ = Settle(lower);
+            _ = Settle(upper);
+            return new BoundErrorExpression(condition);
+        }
     }
 
     /// <summary>

@@ -40,7 +40,7 @@ internal static class GeneratedMethods
 
         parts.Add(Text(properties.Length == 0 ? $"{before})" : ")"));
         BoundExpression text = properties.Any(static property => property.Type == TypeSymbol.Error)
-            ? new BoundErrorExpression(syntax)
+            ? new BoundErrorExpression(syntax: null)
             : new BoundStringTemplateExpression(syntax, parts);
         return Create(type.ToStringMethod, syntax, text, defaults: []);
 
