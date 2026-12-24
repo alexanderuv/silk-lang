@@ -711,6 +711,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces (rules 4.11 and 10.5.4).
+    /// The types that inherit from it are not reported again.
     /// </summary>
     [Fact]
     public void SeveralBodiesThatNoProgramCanOverride_AreReportedWithTheReason()
@@ -724,6 +725,13 @@ public sealed class DotNetInterfaceTests
             class D : C()
             class E : Sentry(), IGuardedTwice
             class F : IFirstSignals, ISecondSignals
+            interface G : IFirstSignals, ISecondSignals
+            class H : G
+            interface I : G
+            abstract class J : I
+            class K : J()
+            interface L : ISelfGuarded, IGuardedTwice
+            struct M : L
             func Main() { }
             """,
             "SILK2226 2:21: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
@@ -731,7 +739,10 @@ public sealed class DotNetInterfaceTests
             "SILK2226 4:30: 'C' cannot implement 'IGuarded.Guard' because it is not accessible",
             "SILK2226 6:21: 'E' cannot implement 'IGuarded.Guard' because it is not accessible",
             "SILK2226 7:26: 'F' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
-            "SILK2226 7:26: 'F' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet");
+            "SILK2226 7:26: 'F' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
+            "SILK2226 8:30: 'G' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2226 8:30: 'G' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
+            "SILK2226 13:29: 'L' cannot implement 'IGuarded.Guard' because it is not accessible");
 
     /// <summary>
     /// A class that lists again an interface which its .NET base class implements keeps that implementation, also one that no

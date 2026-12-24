@@ -22,6 +22,8 @@ internal sealed partial class Binder
     // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
     // It stands for all those with its name and parameters.
     private readonly Dictionary<DeclaredTypeSymbol, List<ValueSymbol>> _conflictingMembers = [];
+    // The same for the members of .NET interfaces that no program can name, by the interface that declares each and its name.
+    private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
     /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them. Which

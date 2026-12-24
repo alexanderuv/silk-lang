@@ -493,15 +493,13 @@ internal sealed partial class Binder
             .SelectMany(static inherited => inherited.ExplicitImplementations)
             .Select(static other => other.Overridden)
             .Distinct();
-        HashSet<(MetadataTypeSymbol, string)> reported = [];
         foreach (var method in overridden)
         {
             // Those of the base class come first, so the last one is new if any is.
             var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
             if (overrides is not [var (first, _), .., var (second, _)]
                 || overrides.TrueForAll(static other => other.IsAbstract)
-                || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol)
-                || overrides.TrueForAll(other => ofBase.Contains(other.Interface)))
+                || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol))
             {
                 continue;
             }
@@ -510,8 +508,14 @@ internal sealed partial class Binder
             if (PublicMembersOf(method.DeclaringType).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
             {
                 var unnamed = method.DeclaringType.DescribeMemberOf(method);
-                if (!IsImplementedByDotNet(type, unnamed, method) && reported.Add((unnamed.DeclaringType, unnamed.Name)))
+                var key = (unnamed.DeclaringType, unnamed.Name);
+                if (!IsImplementedByDotNet(type, unnamed, method)
+                    && !SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, key)))
+                    && _conflictingUnnamed.Add((type, key)))
+                {
                     ReportUndeclarableMember(type, unnamed.DeclaringType, unnamed.Name, unnamed.Obstacle ?? "it is not accessible", SpanOfListed(type, second));
+                }
+
                 continue;
             }
 
