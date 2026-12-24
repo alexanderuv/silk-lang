@@ -39,7 +39,7 @@ public sealed class BinderStructTests
     {
         var program = AssertNoDiagnostics("struct S(let X: Int)\nfunc Main() { let x = S(1).X }");
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(MainOf(program).Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(MainOf(program).Statements));
         var read = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Same(program.Structs[0].Properties[0].Getter, read.Function);
         Assert.Equal(ReceiverPassing.Address, read.ReceiverPassing);

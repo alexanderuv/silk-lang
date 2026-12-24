@@ -71,7 +71,7 @@ public sealed class BinderArithmeticTests
             """);
 
         var sum = program.Functions.Single(f => f.Symbol.Name == "Sum");
-        var declaration = Assert.IsType<BoundVariableDeclaration>(sum.Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(sum.Statements[0]);
         Assert.Same(TypeSymbol.Int, declaration.Variable.Type);
     }
 

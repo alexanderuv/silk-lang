@@ -111,7 +111,8 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `class Dog(name: String) : Animal(name)` extends an `open` or `abstract` class, or a .NET class that is not sealed, and calls its constructor in the header. The object has the members of all its base classes and converts to each of them. Every other type is an error with the reason, and so is a class that extends itself.
   - The arguments of the base constructor run first, then it runs, and then the initializers of the class, which can read inherited properties.
   - A name in a class means a local, then a member of the class, then an inherited one, from the closest base class out, and then a top-level function or a built-in.
-  - `open`, `abstract` and `override` members, `super`, `protected` members of a base class, base classes of a class that has only `init(...)` constructors, and interfaces are reported once as not yet supported.
+  - A call runs the override of the object's own class. A method is `open`, `abstract`, `override` or `final`; an override has the parameters and the visibility of the method it overrides, and the same return type or a reference type that is a subtype of it. `ToString()` and `GetHashCode()` can be overridden in every class. A class that is not `abstract` and leaves an abstract method out is an error.
+  - `open`, `abstract` and `override` properties, overriding `Equals`, a method with default values or a method of a .NET class, `super`, `protected` members of a base class, base classes of a class that has only `init(...)` constructors, and interfaces are reported once as not yet supported.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
 - **Next:** the rest of V7. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 

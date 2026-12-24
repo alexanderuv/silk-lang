@@ -109,7 +109,7 @@ public sealed class BinderConstructionTests
         var program = AssertNoDiagnostics(
             $"class C {{\ninit(a: Int) {{ }}\ninit(s: String = \"\", b: Int = 1) {{ }}\ninit(a: Int, b: Int) {{ }}\n}}\nfunc Main() {{ {call} }}");
 
-        var creation = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements)).Expression);
+        var creation = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements)).Expression);
         Assert.Same(Assert.Single(program.Types).Constructors[expected].Symbol, creation.Function);
     }
 

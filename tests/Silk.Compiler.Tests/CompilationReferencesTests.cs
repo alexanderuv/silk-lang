@@ -526,6 +526,7 @@ public sealed class CompilationReferencesTests : IDisposable
                 ("System.Reflection", "AssemblyMetadataAttribute"),
                 ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute"),
                 ("System.Runtime.CompilerServices", "IsReadOnlyAttribute"),
+                ("System.Runtime.CompilerServices", "PreserveBaseOverridesAttribute"),
                 ("System.Runtime.InteropServices", "InAttribute"),
             ],
         }.Build());

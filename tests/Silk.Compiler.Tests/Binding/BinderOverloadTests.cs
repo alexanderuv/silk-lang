@@ -14,7 +14,7 @@ public sealed class BinderOverloadTests
     private static BoundCallExpression CallInMain(BoundProgram program, int statement = 0)
     {
         var main = MainOf(program);
-        var expression = Assert.IsType<BoundExpressionStatement>(main.Body.Statements[statement]).Expression;
+        var expression = Assert.IsType<BoundExpressionStatement>(main.Statements[statement]).Expression;
         return Assert.IsType<BoundCallExpression>(expression);
     }
 
@@ -449,7 +449,7 @@ public sealed class BinderOverloadTests
                 func Main() { }
                 """);
 
-            var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions.Single(f => f.Symbol.Name == "Call").Body.Statements));
+            var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(program.Functions.Single(f => f.Symbol.Name == "Call").Statements));
             Assert.Equal(expected, Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters[0].Type.Name);
         }
     }
@@ -1122,7 +1122,7 @@ public sealed class BinderOverloadTests
             }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(MainOf(program).Body.Statements[0]);
+        var declaration = Assert.IsType<BoundVariableDeclaration>(MainOf(program).Statements[0]);
         Assert.Equal("Int", declaration.Initializer!.Type.Name);
     }
 }

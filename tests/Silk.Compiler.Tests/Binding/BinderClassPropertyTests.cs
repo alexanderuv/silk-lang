@@ -60,7 +60,7 @@ public sealed class BinderClassPropertyTests
         var initializers = Assert.Single(program.Types).Initializers.Statements;
         Assert.Equal("A", CallerOf(Assert.IsType<BoundFieldAssignmentStatement>(initializers[0]).Value));
         Assert.Equal(".ctor", CallerOfFirst(Assert.IsType<BoundBlockStatement>(initializers[1])));
-        Assert.Equal(["A", "A"], program.Functions.Take(2).Select(static accessor => CallerOfFirst(accessor.Body)));
+        Assert.Equal(["A", "A"], program.Functions.Take(2).Select(static accessor => CallerOfFirst(accessor.Block)));
 
         static object? CallerOfFirst(BoundBlockStatement block)
             => CallerOf(Assert.IsType<BoundExpressionStatement>(block.Statements[0]).Expression);
@@ -85,7 +85,7 @@ public sealed class BinderClassPropertyTests
         Assert.Equal(["set_A", "get_B", "Main"], program.Functions.Select(static function => function.Symbol.Name));
         var setter = Assert.IsType<AccessorSymbol>(program.Functions[0].Symbol);
         Assert.Equal((false, "v", TypeSymbol.Int), (setter.IsGenerated, setter.Parameters[0].Name, setter.Parameters[0].Type));
-        var assignment = Assert.IsType<BoundFieldAssignmentStatement>(Assert.Single(program.Functions[0].Body.Statements));
+        var assignment = Assert.IsType<BoundFieldAssignmentStatement>(Assert.Single(program.Functions[0].Statements));
         Assert.Same(setter.Property.BackingField, assignment.Field);
         Assert.IsType<BoundSelfExpression>(assignment.Receiver);
     }
@@ -104,7 +104,7 @@ public sealed class BinderClassPropertyTests
 
     [Theory]
     [InlineData("const let P: Int = 1", "SILK2015 2:1: The modifier 'const' is not yet supported by the compiler")]
-    [InlineData("abstract var P: Int", "SILK2015 2:1: The modifier 'abstract' is not yet supported by the compiler")]
+    [InlineData("abstract var P: Int", "SILK2193 2:1: 'P' is 'abstract', but class 'C' is not; declare the class 'abstract'")]
     [InlineData("mutating var P: Int = 1", "SILK2061 2:1: 'mutating' applies only to struct members")]
     [InlineData("sealed var P: Int = 1", "SILK2109 2:1: 'sealed' does not apply to a property")]
     [InlineData("var P: Int = 1 final set", "SILK2109 2:16: 'final' does not apply to a setter")]
@@ -262,7 +262,7 @@ public sealed class BinderClassPropertyTests
     {
         var program = AssertNoDiagnostics($"class C {{ var P: Long = 0 }}\nfunc Main() {{ let c = C(); let n = 1; {statement} }}");
 
-        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[^1]).Expression);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[^1]).Expression);
         Assert.Same(Assert.Single(Assert.Single(program.Types).Symbol.Properties).Setter, call.Function);
         Assert.Equal("c", Assert.IsType<BoundVariableExpression>(call.Receiver).Variable.Name);
         var assigned = Assert.Single(call.Arguments);

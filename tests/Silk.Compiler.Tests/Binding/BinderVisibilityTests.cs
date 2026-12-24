@@ -261,7 +261,7 @@ public sealed class BinderVisibilityTests
     {
         var program = AssertNoDiagnostics($"class C {{\n{members}\n}}\nfunc Main() {{ {call} }}");
 
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements));
         var function = Assert.IsType<BoundCallExpression>(statement.Expression).Function;
         Assert.Equal(TypeSymbol.Double, Assert.Single(function.Parameters).Type);
     }

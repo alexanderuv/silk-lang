@@ -43,7 +43,7 @@ internal sealed partial class Binder
     private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
         var (getter, setter) = (syntax.Accessors?.Getter, syntax.Accessors?.Setter);
-        CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type);
+        CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type, syntax.Name);
         CheckModifiers(getter?.Modifiers ?? [], ModifierTarget.Getter, type);
         CheckModifiers(setter?.Modifiers ?? [], ModifierTarget.Setter, type);
         if (syntax.ByKeyword is { } by)
@@ -132,7 +132,7 @@ internal sealed partial class Binder
 
         var property = new PropertySymbol(type, syntax, shape, propertyType);
         if (syntax.Type is not null)
-            CheckShownType(_diagnostics, name, syntax.Modifiers, type, propertyType, syntax.Type.Span);
+            CheckShownType(_diagnostics, name, KnownVisibilityOf(property, syntax.Modifiers), type, propertyType, syntax.Type.Span);
         return property;
     }
 
@@ -383,7 +383,7 @@ internal sealed partial class Binder
 
         if (value.Type != TypeSymbol.Unit)
         {
-            CheckShownType(_programDiagnostics, property.Name, property.Declaration?.Modifiers ?? [], property.DeclaringType, value.Type, property.DeclaredAt);
+            CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property, property.Declaration?.Modifiers ?? []), property.DeclaringType, value.Type, property.DeclaredAt);
             return value.Type;
         }
 

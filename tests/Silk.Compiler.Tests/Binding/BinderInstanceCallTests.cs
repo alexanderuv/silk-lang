@@ -68,7 +68,7 @@ public sealed class BinderInstanceCallTests
             func Main() { }
             """);
 
-        var statements = program.Functions[0].Body.Statements;
+        var statements = program.Functions[0].Statements;
         Assert.True(CallIn(statements[0]).NeedsReceiverCopy);
         Assert.False(CallIn(statements[1]).NeedsReceiverCopy);
         Assert.False(CallIn(Assert.IsType<BoundForRangeStatement>(statements[2]).Body.Statements[0]).NeedsReceiverCopy);
@@ -178,7 +178,7 @@ public sealed class BinderInstanceCallTests
             }
             """);
 
-        var types = MainOf(program).Body.Statements.Select(static statement => Assert.IsType<BoundVariableDeclaration>(statement).Variable.Type.Name);
+        var types = MainOf(program).Statements.Select(static statement => Assert.IsType<BoundVariableDeclaration>(statement).Variable.Type.Name);
         Assert.Equal(["Guid", "Int"], types);
     }
 

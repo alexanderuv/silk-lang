@@ -93,7 +93,7 @@ public sealed class BinderReferenceConversionTests
             }
             """);
 
-        var parameters = MainOf(program).Body.Statements
+        var parameters = MainOf(program).Statements
             .Select(static statement => Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statement).Expression))
             .Select(static call => call.Function.Parameters[0].Type.Name);
         Assert.Equal(["IComparable", "Long", "Long", "Any"], parameters);
@@ -132,7 +132,7 @@ public sealed class BinderReferenceConversionTests
     {
         var program = AssertNoDiagnostics($"func F() {{ }}\nfunc Main() {{ {call} }}");
 
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[0]);
         Assert.Equal(expected, Assert.IsType<BoundCallExpression>(statement.Expression).Function.CallKind);
     }
 

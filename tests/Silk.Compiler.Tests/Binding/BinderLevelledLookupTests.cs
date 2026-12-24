@@ -13,7 +13,7 @@ public sealed class BinderLevelledLookupTests
 {
     private static FunctionSymbol CalledInMain(BoundProgram program, int statement)
     {
-        var expression = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[statement]).Expression;
+        var expression = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[statement]).Expression;
         return Assert.IsType<BoundCallExpression>(expression).Function;
     }
 
@@ -95,7 +95,7 @@ public sealed class BinderLevelledLookupTests
             """);
 
         var print = program.Functions.Single(f => f.Symbol.Name == "Print");
-        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(print.Body.Statements[0]).Expression);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(print.Statements[0]).Expression);
         Assert.Same(BuiltInFunctions.Print, call.Function);
     }
 
@@ -150,7 +150,7 @@ public sealed class BinderLevelledLookupTests
         Assert.Equal(DiagnosticDescriptors.Binder.UndefinedIdentifier, diagnostic.Descriptor);
         // The user level is ambiguous for an erroneous argument; falling back would have
         // bound a call to the built-in.
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[0]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[0]);
         Assert.IsType<BoundErrorExpression>(statement.Expression);
     }
 
@@ -251,7 +251,7 @@ public sealed class BinderLevelledLookupTests
             """);
 
         var show = program.Functions.Single(f => f.Symbol.Name == "Show");
-        var calls = show.Body.Statements
+        var calls = show.Statements
             .Select(statement => Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statement).Expression).Function)
             .ToList();
         Assert.Same(BuiltInFunctions.Print, calls[0]);

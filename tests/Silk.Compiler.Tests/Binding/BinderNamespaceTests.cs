@@ -12,7 +12,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class BinderNamespaceTests
 {
     private static BoundVariableDeclaration DeclarationInMain(BoundProgram program, int statement)
-        => Assert.IsType<BoundVariableDeclaration>(MainOf(program).Body.Statements[statement]);
+        => Assert.IsType<BoundVariableDeclaration>(MainOf(program).Statements[statement]);
 
     [Fact]
     public void Function_NamedLikeABuiltInType_IsDeclared()
@@ -70,7 +70,7 @@ public sealed class BinderNamespaceTests
             }
             """);
 
-        var ifStatement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[1]);
+        var ifStatement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[1]);
         var then = Assert.IsType<BoundBlockExpression>(Assert.IsType<BoundIfExpression>(ifStatement.Expression).Then);
         var text = Assert.IsType<BoundVariableDeclaration>(then.Statements[0]);
         Assert.Same(TypeSymbol.String, text.Variable.Type);
@@ -88,7 +88,7 @@ public sealed class BinderNamespaceTests
             """);
 
         var describe = Assert.Single(program.Functions, f => f.Symbol.Name == "Describe");
-        var doubled = Assert.IsType<BoundVariableDeclaration>(describe.Body.Statements[0]);
+        var doubled = Assert.IsType<BoundVariableDeclaration>(describe.Statements[0]);
         Assert.Same(TypeSymbol.Int, doubled.Variable.Type);
         Assert.IsType<BoundBinaryExpression>(doubled.Initializer);
     }

@@ -58,13 +58,16 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of <paramref name="function"/>.
+    /// Emits the body of <paramref name="function"/>, if it has one.
     /// </summary>
-    /// <returns>The offset of the body in the IL stream.</returns>
+    /// <returns>The offset of the body in the IL stream, or -1 for an <c>abstract</c> method.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
+        if (function.Body is not { } body)
+            return -1;
+
         var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
-        emitter.EmitBlockStatement(function.Body);
+        emitter.EmitBlockStatement(body);
         return emitter.AddMethodBody();
     }
 

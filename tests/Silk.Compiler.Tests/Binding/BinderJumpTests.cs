@@ -304,7 +304,7 @@ public sealed class BinderJumpTests
             func Main() { }
             """);
         var a = program.Functions.Single(f => f.Symbol.Name == "A");
-        var loop = Assert.IsType<BoundWhileStatement>(a.Body.Statements[1]);
+        var loop = Assert.IsType<BoundWhileStatement>(a.Statements[1]);
         var statements = loop.Body.Statements;
 
         var print = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statements[2]).Expression);

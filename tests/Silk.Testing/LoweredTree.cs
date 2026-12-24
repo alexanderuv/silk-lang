@@ -75,7 +75,7 @@ internal static class LoweredTree
 
         return walker.Nodes;
 
-        void VisitCallable(BoundCallable callable, BoundBlockStatement body)
+        void VisitCallable(BoundCallable callable, BoundBlockStatement? body)
         {
             foreach (var value in callable.Defaults)
             {
@@ -83,7 +83,8 @@ internal static class LoweredTree
                     walker.Visit(value);
             }
 
-            walker.Visit(body);
+            if (body is not null)
+                walker.Visit(body);
         }
     }
 

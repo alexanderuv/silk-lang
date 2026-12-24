@@ -1,0 +1,62 @@
+abstract class Shape {
+    abstract func Area(): Double
+    abstract func Draw(times: Int)
+    open func Scale(by: Int): Shape = self
+    open func Count(): Int = 1
+    func Fixed() { }
+    protected open func Inner() { }
+    private func Own() { }
+    let Size: Int = 1
+    abstract func Outline() { }
+    func Forgotten()
+    open final func Both() { }
+    open override func GetHashCode(): Int = 1
+    private open func Hidden() { }
+    private abstract func Secret()
+}
+class Square : Shape()
+class Circle : Shape() {
+    override func Area() = 1
+    func Draw(times: Int) { }
+    override func Scale(by: String): Circle = self
+    override func Count(): Long = 1L
+    override func Fixed() { }
+    public override func Inner() { }
+    override func Own() { }
+    override func Size(): Int = 2
+    override func Missing() { }
+    override func Outline() { }
+    override func Finalize() { }
+    override func MemberwiseClone(): Any = self
+    override func GetType(): Int = 1
+}
+open class Label {
+    open func Text(size: Int): String = ""
+    open func Any(): Any = ""
+}
+open class Sign : Label() {
+    final override func Text(size: Int): String = "sign"
+    override func Any(): Int = 1
+}
+class Neon : Sign() {
+    override func Text(size: Int): String = "neon"
+}
+class Poster : Label() {
+    override func Text(size: Int = 2): String = "poster"
+}
+class Closed {
+    open func Speak() { }
+    abstract func Listen()
+}
+abstract class Printed {
+    abstract override func ToString(): String
+}
+class Page : Printed()
+class Log : System.IO.StringWriter() {
+    override func Flush() { }
+}
+
+func Main() {
+    let sign = Sign()
+    Print(sign.Text(1))
+}

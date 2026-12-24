@@ -151,7 +151,7 @@ public sealed class BinderImplicitMemberTests
     {
         var program = AssertNoDiagnostics($"{Functions}func Main() {{ let c = true; let d = DayOfWeek.Friday; {call} }}");
 
-        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Body.Statements[^1]);
+        var statement = Assert.IsType<BoundExpressionStatement>(MainOf(program).Statements[^1]);
         var function = Assert.IsType<BoundCallExpression>(statement.Expression).Function;
         Assert.Equal(parameterType, Assert.Single(function.Parameters).Type.Name);
     }
@@ -168,7 +168,7 @@ public sealed class BinderImplicitMemberTests
             func Main() { F(.MaxValue) }
             """);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements));
         Assert.Equal(TypeSymbol.Int, Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters).Type);
     }
 
@@ -213,7 +213,7 @@ public sealed class BinderImplicitMemberTests
             func Main() { {{call}} }
             """);
 
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements));
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Statements));
         Assert.Equal(parameterType, Assert.Single(Assert.IsType<BoundCallExpression>(statement.Expression).Function.Parameters).Type.Name);
     }
 

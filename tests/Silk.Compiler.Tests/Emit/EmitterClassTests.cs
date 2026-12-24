@@ -457,4 +457,107 @@ public sealed class EmitterClassTests
     [Fact]
     public void DefaultStub_CallsItsMethodOnTheObject()
         => Assert.Equal(["ldarg.0", "ldarg.1", "callvirt Pad", "ret"], InstructionsOf(Members, "C", "Pad$default", "by, $mask0").TakeLast(4));
+
+    /// <summary>
+    /// Which slot a method has, and who can override it (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void MethodOfAClass_IsVirtualOnlyWhereItIsOpenOrAnOverride()
+    {
+        const MethodAttributes Method = MethodAttributes.Public | MethodAttributes.HideBySig;
+        const MethodAttributes Internal = MethodAttributes.Assembly | MethodAttributes.HideBySig;
+        const MethodAttributes Open = MethodAttributes.Virtual | MethodAttributes.NewSlot;
+        const MethodAttributes Strict = MethodAttributes.CheckAccessOnOverride;
+        const string Source = """
+            abstract class A {
+                func Plain() { }
+                final func Final() { }
+                open func Open(n: Int = 1) { }
+                abstract func Abstract()
+                internal open func Inner() { }
+                protected open func Hidden() { }
+                abstract override func ToString(): String
+            }
+            class B : A() {
+                override func Abstract() { }
+                override func Inner() { }
+                override func Hidden() { }
+                final override func ToString(): String = ""
+            }
+            class C : D() { final override func Inner() { } }
+            open class D { internal open func Inner() { } }
+            func Main() { }
+            """;
+        Inspect(Source, static reader =>
+        {
+            Assert.Equal(
+                [
+                    ("Plain", Method),
+                    ("Final", Method),
+                    ("Open", Method | Open),
+                    ("Open$default", Method),
+                    ("Abstract", Method | Open | MethodAttributes.Abstract),
+                    ("Inner", Internal | Open | Strict),
+                    ("Hidden", MethodAttributes.Family | MethodAttributes.HideBySig | Open),
+                    ("ToString", Method | MethodAttributes.Virtual | MethodAttributes.Abstract),
+                ],
+                MethodsOf(reader, "A"));
+            Assert.Equal(
+                [
+                    ("Abstract", Method | MethodAttributes.Virtual),
+                    ("Inner", Internal | MethodAttributes.Virtual | Strict),
+                    ("Hidden", MethodAttributes.Family | MethodAttributes.HideBySig | MethodAttributes.Virtual),
+                    ("ToString", Method | MethodAttributes.Virtual | MethodAttributes.Final),
+                ],
+                MethodsOf(reader, "B"));
+            Assert.Equal([("Inner", Internal | MethodAttributes.Virtual | MethodAttributes.Final)], MethodsOf(reader, "C"));
+            Assert.Empty(reader.TypeDefinitions.SelectMany(type => reader.GetTypeDefinition(type).GetMethodImplementations()));
+            Assert.All(
+                reader.MethodDefinitions.Select(reader.GetMethodDefinition),
+                static method => Assert.Equal(method.Attributes.HasFlag(MethodAttributes.Abstract), method.RelativeVirtualAddress == 0));
+        });
+
+        static IEnumerable<(string, MethodAttributes)> MethodsOf(MetadataReader reader, string type)
+            => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition)
+                .Select(method => (reader.GetString(method.Name), method.Attributes))
+                .Where(static method => method.Item1 != ".ctor");
+    }
+
+    /// <summary>
+    /// An override with a more specific return type has a slot of its own, connected to the method that it overrides
+    /// (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void OverrideWithAMoreSpecificReturnType_ImplementsTheOverriddenMethod()
+    {
+        const string Source = """
+            class C : B() { final override func F(): C = self }
+            open class B : A() { override func F(): B = self
+            override func G(): A = self }
+            open class A { open func F(): A = self
+            open func G(): A = self }
+            func Main() { }
+            """;
+        Inspect(Source, static reader =>
+        {
+            const MethodAttributes Covariant = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Virtual | MethodAttributes.NewSlot;
+            Assert.Equal(
+                [("C.F", "B.F", Covariant | MethodAttributes.Final), ("B.F", "A.F", Covariant)],
+                from type in reader.TypeDefinitions
+                from handle in reader.GetTypeDefinition(type).GetMethodImplementations()
+                let row = reader.GetMethodImplementation(handle)
+                select (NameOf(reader, row.MethodBody), NameOf(reader, row.MethodDeclaration), reader.GetMethodDefinition((MethodDefinitionHandle)row.MethodBody).Attributes));
+            Assert.Equal(
+                ["C.F", "B.F"],
+                reader.MethodDefinitions
+                    .Where(method => AttributesOf(reader, reader.GetMethodDefinition(method).GetCustomAttributes()) == "PreserveBaseOverridesAttribute")
+                    .Select(method => NameOf(reader, method)));
+        });
+
+        static string NameOf(MetadataReader reader, EntityHandle handle)
+        {
+            var method = reader.GetMethodDefinition((MethodDefinitionHandle)handle);
+            return $"{reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)}.{reader.GetString(method.Name)}";
+        }
+    }
 }

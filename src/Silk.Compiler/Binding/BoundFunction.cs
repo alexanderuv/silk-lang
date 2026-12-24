@@ -7,7 +7,7 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 /// <param name="symbol">The function symbol.</param>
 /// <param name="parameters">The parameters.</param>
-/// <param name="body">The body.</param>
+/// <param name="body">The body, or <see langword="null"/> for an <c>abstract</c> method.</param>
 /// <param name="defaults">For each parameter, its default value, or <see langword="null"/>.</param>
 /// <param name="defaultConstants">For each parameter, the constant of its default, or <see langword="null"/>.</param>
 /// <exception cref="ArgumentException">
@@ -16,7 +16,7 @@ namespace Silk.Compiler.Binding;
 internal sealed class BoundFunction(
     FunctionSymbol symbol,
     IReadOnlyList<ParameterSymbol> parameters,
-    BoundBlockStatement body,
+    BoundBlockStatement? body,
     IReadOnlyList<BoundExpression?> defaults,
     IReadOnlyList<ConstantValue?> defaultConstants) : BoundCallable(parameters, defaults, defaultConstants)
 {
@@ -26,7 +26,7 @@ internal sealed class BoundFunction(
     public FunctionSymbol Symbol { get; } = symbol;
 
     /// <summary>
-    /// Gets the bound body of the function.
+    /// Gets the bound body of the function, or <see langword="null"/> for an <c>abstract</c> method, which has none.
     /// </summary>
-    public BoundBlockStatement Body { get; } = body;
+    public BoundBlockStatement? Body { get; } = body;
 }

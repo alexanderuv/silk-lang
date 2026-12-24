@@ -65,6 +65,11 @@ internal class FunctionSymbol(
     public bool IsReturnTypeInferred => _inferredReturnType is not null;
 
     /// <summary>
+    /// Gets whether <see cref="ReturnType"/> can be read without inferring it: it is written, or has been inferred.
+    /// </summary>
+    public bool IsReturnTypeKnown => _inferredReturnType?.IsKnown ?? true;
+
+    /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the
     /// first read of <see cref="ReturnType"/>.
     /// </summary>

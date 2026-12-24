@@ -192,6 +192,25 @@ public sealed class CompilationTests
         { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },
+        // A call runs the override of the object's own class.
+        {
+            "method-overrides.silk",
+            """
+            Buddy says Woof! Buddy II says Woof!
+            Buddy eats 50 g, Buddy wolfs down a bone, Buddy is excited
+            Rex says Woof! Rex II says Woof!
+            Rex eats 50 g, Rex wolfs down a bone, Rex is excited
+            Bit says Yip! Bit Jr. says Yip!
+            Bit eats 50 g, Bit wolfs down a bone, Bit is excited
+            Woof! Woof!
+            Sam Jr. plays
+            ticket #7
+            ticket #7, ticket #7, ticket #7
+            7
+            ticket #7ticket #7
+
+            """
+        },
         { "nested-structs.silk", "3 9 (6, 3) to (4, 10)\nedge: (-100, 3) to (107, 113)\n(6, 3) to (4, 10), then (4, 10) to (14, 20)\n" },
         {
             "nested-types.silk",
@@ -433,6 +452,37 @@ public sealed class CompilationTests
                 $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
             ]
         },
+        {
+            "errors/method-overrides.silk",
+            [
+                $"{Binder.AbstractMemberWithPart.Id} 10:5: Abstract member 'Outline' cannot have a body",
+                $"{Binder.MethodMissingBody.Id} 11:10: Method 'Forgotten' must have a body or be marked 'abstract'",
+                $"{Binder.ModifiersCannotBeCombined.Id} 12:10: 'open' and 'final' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 13:10: 'open' and 'override' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 14:13: 'private' and 'open' cannot be combined",
+                $"{Binder.ModifiersCannotBeCombined.Id} 15:13: 'private' and 'abstract' cannot be combined",
+                $"{Binder.MembersNotImplemented.Id} 17:7: 'Square' does not implement 'Shape.Area(): Double', 'Shape.Draw(Int)' and 'Shape.Outline()'",
+                $"{Binder.OverrideInferredReturnTypeMismatch.Id} 19:19: 'Area' returns the inferred type 'Int', but 'Shape.Area' returns 'Double'; add the return type ': Double'",
+                $"{Binder.MissingOverride.Id} 20:10: 'Draw' must be marked 'override' because it overrides 'Shape.Draw'",
+                $"{Binder.OverridesNoSignature.Id} 21:19: 'Scale(String)' overrides nothing; 'Shape' declares 'Scale(Int)'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 22:28: 'Count' returns 'Long', but 'Shape.Count' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.CannotOverride.Id} 23:19: Cannot override 'Shape.Fixed' because it is not 'open'",
+                $"{Binder.OverrideVisibilityMismatch.Id} 24:5: 'Inner' must be 'protected' like 'Shape.Inner'",
+                $"{Binder.InaccessibleMember.Id} 25:19: 'Own' is private and cannot be used here",
+                $"{Binder.HidesInheritedMember.Id} 26:19: 'Size' would hide the inherited property 'Shape.Size'",
+                $"{Binder.OverridesNoMember.Id} 27:19: 'Missing' overrides nothing; no base type of 'Circle' has a member named 'Missing'",
+                $"{Binder.CannotOverride.Id} 29:19: Cannot override 'Any.Finalize' because Silk does not support finalizers",
+                $"{Binder.CannotOverride.Id} 30:19: Cannot override 'Any.MemberwiseClone' because it is not virtual in .NET",
+                $"{Binder.CannotOverride.Id} 31:19: Cannot override 'Any.GetType' because it is not virtual in .NET",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 39:26: 'Any' returns 'Int', but 'Label.Any' returns 'Any'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.CannotOverride.Id} 42:19: Cannot override 'Sign.Text' because it is marked 'final'",
+                $"{Binder.DefaultValueInOverride.Id} 45:36: Parameter 'size' cannot have a default value in an override; the overridden member declares the defaults",
+                $"{Binder.OpenMemberOfFinalClass.Id} 48:5: 'Speak' is 'open', but class 'Closed' cannot be extended; declare the class 'open' or 'abstract'",
+                $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Closed' is not; declare the class 'abstract'",
+                $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
+                $"{Binder.UnsupportedConstruct.Id} 56:19: Overriding a method of a .NET class is not yet supported by the compiler",
+            ]
+        },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
         {
             "errors/delegated-property-lambda.silk",
@@ -519,7 +569,7 @@ public sealed class CompilationTests
             "errors/class-invalid-members.silk",
             [
                 $"{Parser.ExpectedTokenAfter.Id} 2:25: Expected ':' after parameter name",
-                $"{Binder.MissingBody.Id} 3:10: 'Withdraw' must have a body",
+                $"{Binder.MethodMissingBody.Id} 3:10: Method 'Withdraw' must have a body or be marked 'abstract'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 4:5: Expected member declaration",
                 $"{Binder.TypeMismatch.Id} 5:26: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedTokenAfter.Id} 6:28: Expected ':' after parameter name",
@@ -588,9 +638,9 @@ public sealed class CompilationTests
             "errors/class-unsupported-forms.silk",
             [
                 $"{Binder.UnsupportedConstruct.Id} 1:36: A 'vararg' parameter is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'abstract' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 3:5: The modifier 'open' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:5: The modifier 'open' is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 4:25: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UnsupportedConstruct.Id} 6:23: The modifier 'abstract' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 7:1: The modifier 'sealed' is not yet supported by the compiler",
                 $"{Binder.UndefinedType.Id} 7:51: The type 'Drawable' could not be found",
                 $"{Binder.UnsupportedConstruct.Id} 7:67: Delegation with 'by' is not yet supported by the compiler",

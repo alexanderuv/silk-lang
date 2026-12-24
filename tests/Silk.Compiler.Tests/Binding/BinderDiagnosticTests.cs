@@ -28,7 +28,7 @@ public sealed class BinderDiagnosticTests
 
         Assert.Empty(program.Diagnostics);
         var echo = program.Functions.Single(f => f.Symbol.Name == "Echo");
-        var stmt = Assert.IsType<BoundExpressionStatement>(echo.Body.Statements[0]);
+        var stmt = Assert.IsType<BoundExpressionStatement>(echo.Statements[0]);
         var call = Assert.IsType<BoundCallExpression>(stmt.Expression);
         var arg = Assert.IsType<BoundParameterExpression>(call.Arguments[0]);
         Assert.Same(echo.Symbol.Parameters[1], arg.Parameter);
@@ -328,7 +328,7 @@ public sealed class BinderDiagnosticTests
 
         Assert.Empty(program.Diagnostics);
         var f = program.Functions.Single(fn => fn.Symbol.Name == "F");
-        var statement = Assert.IsType<BoundExpressionStatement>(f.Body.Statements[^1]);
+        var statement = Assert.IsType<BoundExpressionStatement>(f.Statements[^1]);
         var ret = Assert.IsType<BoundReturnExpression>(statement.Expression);
         Assert.IsType<BoundParameterExpression>(ret.Value);
     }
@@ -596,7 +596,7 @@ public sealed class BinderDiagnosticTests
             """);
 
         Assert.Empty(program.Diagnostics);
-        var decl = Assert.IsType<BoundVariableDeclaration>(BinderTestHelper.MainOf(program).Body.Statements[0]);
+        var decl = Assert.IsType<BoundVariableDeclaration>(BinderTestHelper.MainOf(program).Statements[0]);
         Assert.Same(TypeSymbol.Bool, decl.Variable.Type);
     }
 

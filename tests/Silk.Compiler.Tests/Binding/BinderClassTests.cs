@@ -47,7 +47,7 @@ public sealed class BinderClassTests
             func Main() { }
             """);
 
-        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Body.Statements));
+        var declaration = Assert.IsType<BoundVariableDeclaration>(Assert.Single(program.Functions[1].Statements));
         var bound = Assert.IsType<BoundCallExpression>(declaration.Initializer);
         Assert.Equal(ReceiverPassing.Reference, bound.ReceiverPassing);
         Assert.False(bound.NeedsReceiverCopy);
@@ -72,17 +72,11 @@ public sealed class BinderClassTests
     [Theory]
     [InlineData("open")]
     [InlineData("override")]
-    public void ModifierOfAMemberThatIsNotYetSupported_IsReportedOnce(string modifier)
+    public void ModifierOfAPropertyThatIsNotYetSupported_IsReportedOnce(string modifier)
         => AssertErrors(
-            $"class C(\n{modifier} let P: Int) {{\n{modifier} func F(): Int = P }}\nfunc Main() {{ C(1).F() }}",
+            $"open class C(\n{modifier} let P: Int) {{\n{modifier} let Q: Int = P }}\nfunc Main() {{ C(1).Q }}",
             $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
             $"SILK2015 3:1: The modifier '{modifier}' is not yet supported by the compiler");
-
-    [Fact]
-    public void AbstractMethod_NeedsNoBody()
-        => AssertErrors(
-            "class C {\nabstract func F(): Int }\nfunc Main() { C().F() }",
-            "SILK2015 2:1: The modifier 'abstract' is not yet supported by the compiler");
 
     [Fact]
     public void Final_IsTheDefault_AndPublicToo()
@@ -182,7 +176,7 @@ public sealed class BinderClassTests
     public void MethodWithoutABody_IsReportedOnce()
         => AssertErrors(
             "class C {\nfunc F(): Int }\nfunc Main() { let n: Int = C().F() }",
-            "SILK2104 2:6: 'F' must have a body");
+            "SILK2195 2:6: Method 'F' must have a body or be marked 'abstract'");
 
     [Theory]
     [InlineData("func Broken(x Int): Int = x")]

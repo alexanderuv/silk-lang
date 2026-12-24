@@ -93,11 +93,29 @@ internal sealed partial class Binder
     /// <param name="returnType">The return type, or <see langword="null"/> if it is not written.</param>
     private void CheckShownTypes(FunctionSymbol function, IReadOnlyList<Modifier> modifiers, IEnumerable<TypeSyntax> parameterTypes, TypeSyntax? returnType)
     {
+        var visibility = KnownVisibilityOf(function, modifiers);
         foreach (var (parameter, syntax) in function.Parameters.Zip(parameterTypes))
-            CheckShownType(_diagnostics, function.Name, modifiers, function.EnclosingType, parameter.Type, syntax.Span);
+            CheckShownType(_diagnostics, function.Name, visibility, function.EnclosingType, parameter.Type, syntax.Span);
         if (returnType is not null)
-            CheckShownType(_diagnostics, function.Name, modifiers, function.EnclosingType, function.ReturnType, returnType.Span);
+            CheckShownType(_diagnostics, function.Name, visibility, function.EnclosingType, function.ReturnType, returnType.Span);
     }
+
+    /// <summary>
+    /// Checks <paramref name="function"/> as the other overload does, with the types that <paramref name="declaration"/> writes.
+    /// </summary>
+    private void CheckShownTypes(FunctionSymbol function, FunctionDeclaration declaration)
+        => CheckShownTypes(function, declaration.Modifiers, declaration.Parameters.Select(static parameter => parameter.Type), declaration.ReturnType);
+
+    /// <summary>
+    /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
+    /// own, are errors that hide which one was meant.
+    /// </summary>
+    private static Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
+        => Visibility.IsUnknown(modifiers, function.EnclosingType) ? null : function.Visibility;
+
+    /// <inheritdoc cref="KnownVisibilityOf(FunctionSymbol, IReadOnlyList{Modifier})"/>
+    private static Visibility? KnownVisibilityOf(PropertySymbol property, IReadOnlyList<Modifier> modifiers)
+        => Visibility.IsUnknown(modifiers, property.DeclaringType) ? null : property.Visibility;
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the
@@ -107,24 +125,22 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="diagnostics">Where the error is reported.</param>
     /// <param name="name">The name of the declaration.</param>
-    /// <param name="modifiers">Its modifiers.</param>
+    /// <param name="visibility">Its visibility, or <see langword="null"/> if that is not known.</param>
     /// <param name="declaringType">The type that it is a member of, or <see langword="null"/> at the top level.</param>
     /// <param name="shown">The type.</param>
     /// <param name="span">Where the type is written, or the name of the declaration if the type is inferred.</param>
     private static void CheckShownType(
-        DiagnosticBag diagnostics, string name, IReadOnlyList<Modifier> modifiers, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
+        DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
         if (shown is not DeclaredTypeSymbol { IsVisibilityKnown: true } type
             || declaringType is { IsVisibilityKnown: false }
-            || Visibility.IsUnknown(modifiers, declaringType))
+            || visibility is not { } known)
         {
             return;
         }
 
-        var visibility = Visibility.Of(modifiers, declaringType);
-
-        if (FindLessVisible(type, visibility, declaringType) is { } limit)
-            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, visibility.Keyword, limit.Name, limit.Visibility.Keyword);
+        if (FindLessVisible(type, known, declaringType) is { } limit)
+            diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, limit.Visibility.Keyword);
     }
 
     /// <summary>
