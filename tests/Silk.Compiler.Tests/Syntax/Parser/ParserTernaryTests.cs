@@ -108,22 +108,22 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
-    public void Elvis_InBranches_BindsTighter_Than_Ternary()
+    public void NullCoalescing_InBranches_BindsTighter_Than_Ternary()
     {
-        // c ? a ?: b : d ?: e parses as c ? (a ?: b) : (d ?: e)
-        var ternary = Assert.IsType<TernaryExpression>(Parse("c ? a ?: b : d ?: e"));
+        // c ? a ?? b : d ?? e parses as c ? (a ?? b) : (d ?? e)
+        var ternary = Assert.IsType<TernaryExpression>(Parse("c ? a ?? b : d ?? e"));
 
-        Assert.Equal(BinaryOperatorKind.Elvis, Assert.IsType<BinaryExpression>(ternary.WhenTrue).Operator.Kind);
-        Assert.Equal(BinaryOperatorKind.Elvis, Assert.IsType<BinaryExpression>(ternary.WhenFalse).Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, Assert.IsType<BinaryExpression>(ternary.WhenTrue).Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, Assert.IsType<BinaryExpression>(ternary.WhenFalse).Operator.Kind);
     }
 
     [Fact]
-    public void Elvis_InCondition_BindsTighter_Than_Ternary()
+    public void NullCoalescing_InCondition_BindsTighter_Than_Ternary()
     {
-        // a ?: b ? c : d parses as (a ?: b) ? c : d
-        var ternary = Assert.IsType<TernaryExpression>(Parse("a ?: b ? c : d"));
+        // a ?? b ? c : d parses as (a ?? b) ? c : d
+        var ternary = Assert.IsType<TernaryExpression>(Parse("a ?? b ? c : d"));
 
-        Assert.Equal(BinaryOperatorKind.Elvis, Assert.IsType<BinaryExpression>(ternary.Condition).Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, Assert.IsType<BinaryExpression>(ternary.Condition).Operator.Kind);
         Assert.Equal("c", Name(ternary.WhenTrue));
     }
 
@@ -172,11 +172,11 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
-    public void QuestionColon_IsElvis()
+    public void QuestionQuestion_IsNullCoalescing()
     {
-        var elvis = Assert.IsType<BinaryExpression>(Parse("a?:b"));
+        var coalescing = Assert.IsType<BinaryExpression>(Parse("a??b"));
 
-        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
     }
 
     [Fact]
@@ -188,19 +188,22 @@ public sealed class ParserTernaryTests
         Assert.Equal("a", Name(index.Target));
     }
 
-    [Fact]
-    public void SeparatedQuestionAndColon_AreATernaryMissingItsFirstBranch()
+    [Theory]
+    // '?:' is no operator: a '?' followed by a ':' is a ternary, however it is spaced.
+    [InlineData("a ? : b", 4)]
+    [InlineData("a ?: b", 3)]
+    [InlineData("a?:b", 2)]
+    public void QuestionThenColon_IsATernaryMissingItsFirstBranch(string source, int colon)
     {
-        // '? :' is two tokens, not the '?:' token.
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From("a ? : b")));
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
 
         var error = Assert.IsType<ErrorExpression>(parser.ParseExpression());
 
         var diagnostic = Assert.Single(parser.Diagnostics);
         Assert.Equal("SILK1017", diagnostic.Descriptor.Id);
         Assert.Equal("Expected an expression after '?' in a ternary", diagnostic.Message);
-        Assert.Equal(new TextSpan(4, 1), diagnostic.Span);
-        Assert.Equal(new TextSpan(0, 3), error.Span);
+        Assert.Equal(new TextSpan(colon, 1), diagnostic.Span);
+        Assert.Equal(TextSpan.FromBounds(0, source.IndexOf('?', StringComparison.Ordinal) + 1), error.Span);
     }
 
     [Fact]
@@ -314,13 +317,24 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
-    public void QuestionColon_AfterACastType_IsElvisOverTheCast()
+    public void QuestionQuestion_AfterACastType_IsNullCoalescingOverTheCast()
     {
-        // 'x as Int?: 0' lexes '?:', so it is (x as Int) ?: 0.
-        var elvis = Assert.IsType<BinaryExpression>(Parse("x as Int?: 0"));
+        // 'x as Int?? 0' lexes '??', so it is (x as Int) ?? 0.
+        var coalescing = Assert.IsType<BinaryExpression>(Parse("x as Int?? 0"));
 
-        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
-        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(elvis.Left).Type);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
+        Assert.IsType<SimpleTypeSyntax>(Assert.IsType<AsExpression>(coalescing.Left).Type);
+    }
+
+    [Theory]
+    [InlineData("c ? x as Int?: y")]
+    [InlineData("c ? x as Int?:y")]
+    public void QuestionThenColon_AfterACastTypeInABranch_IsTheNullableMarkerAndTheTernarysColon(string source)
+    {
+        var ternary = Assert.IsType<TernaryExpression>(Parse(source));
+
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(ternary.WhenTrue).Type);
+        Assert.Equal("y", Name(ternary.WhenFalse));
     }
 
     [Fact]
@@ -344,13 +358,13 @@ public sealed class ParserTernaryTests
     }
 
     [Fact]
-    public void Elvis_AfterANullableCast_AppliesToTheCast()
+    public void NullCoalescing_AfterANullableCast_AppliesToTheCast()
     {
-        // x as Int? ?: y is (x as Int?) ?: y
-        var elvis = Assert.IsType<BinaryExpression>(Parse("x as Int? ?: y"));
+        // x as Int? ?? y is (x as Int?) ?? y
+        var coalescing = Assert.IsType<BinaryExpression>(Parse("x as Int? ?? y"));
 
-        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
-        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(elvis.Left).Type);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
+        Assert.IsType<NullableTypeSyntax>(Assert.IsType<AsExpression>(coalescing.Left).Type);
     }
 
     [Fact]

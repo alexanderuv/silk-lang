@@ -539,6 +539,7 @@ internal sealed partial class Parser
     {
         TokenKind.ByKeyword or TokenKind.ExtensionKeyword => false,
         TokenKind.GreaterThan => Peek(offset - 1).Kind != TokenKind.Minus, // Not the '->' of a function type.
+        TokenKind.QuestionQuestion => IsAttachedToPrevious(offset), // Meant as part of a type, as in 'Int??'.
         TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.Question
             or TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
             or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or TokenKind.SelfKeyword

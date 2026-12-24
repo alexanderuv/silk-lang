@@ -111,7 +111,7 @@ internal static class TokenSpelling
         TokenKind.Bang => "'!'",
         TokenKind.Question => "'?'",
         TokenKind.QuestionDot => "'?.'",
-        TokenKind.QuestionColon => "'?:'",
+        TokenKind.QuestionQuestion => "'??'",
         TokenKind.QuestionOpenBracket => "'?['",
         TokenKind.Dot => "'.'",
         TokenKind.Backslash => "'\\'",

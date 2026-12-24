@@ -95,30 +95,88 @@ public sealed class ParserPrecedenceTests
         Assert.Equal(BinaryOperatorKind.And, left.Operator.Kind);
     }
 
-    [Fact]
-    public void Disjunction_BindsTighter_Than_Elvis()
+    [Theory]
+    [InlineData("a ?? b > c", BinaryOperatorKind.GreaterThan)]
+    [InlineData("a ?? b == c", BinaryOperatorKind.Equals)]
+    [InlineData("a ?? b && c", BinaryOperatorKind.And)]
+    [InlineData("a ?? b || c", BinaryOperatorKind.Or)]
+    public void NullCoalescing_OnTheLeft_BindsTighter_Than(string source, Enum looser)
     {
-        // a || b ?: c should parse as (a || b) ?: c
-        var expr = Parse("a || b ?: c");
+        // a ?? b > c parses as (a ?? b) > c
+        var binary = Assert.IsType<BinaryExpression>(Parse(source));
 
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Elvis, binary.Operator.Kind);
+        Assert.Equal(looser, binary.Operator.Kind);
+        AssertNullCoalescing(binary.Left, "a", "b");
+        Assert.Equal("c", Assert.IsType<IdentifierExpression>(binary.Right).Name);
+    }
 
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.Or, left.Operator.Kind);
+    [Theory]
+    [InlineData("a > b ?? c", BinaryOperatorKind.GreaterThan)]
+    [InlineData("a == b ?? c", BinaryOperatorKind.Equals)]
+    [InlineData("a && b ?? c", BinaryOperatorKind.And)]
+    [InlineData("a || b ?? c", BinaryOperatorKind.Or)]
+    public void NullCoalescing_OnTheRight_BindsTighter_Than(string source, Enum looser)
+    {
+        // a > b ?? c parses as a > (b ?? c)
+        var binary = Assert.IsType<BinaryExpression>(Parse(source));
+
+        Assert.Equal(looser, binary.Operator.Kind);
+        Assert.Equal("a", Assert.IsType<IdentifierExpression>(binary.Left).Name);
+        AssertNullCoalescing(binary.Right, "b", "c");
+    }
+
+    [Theory]
+    [InlineData("a ?? b in r", false)]
+    [InlineData("a ?? b !in r", true)]
+    public void NullCoalescing_BindsTighter_Than_Containment(string source, bool isNegated)
+    {
+        // a ?? b in r parses as (a ?? b) in r
+        var containment = Assert.IsType<InExpression>(Parse(source));
+
+        Assert.Equal(isNegated, containment.IsNegated);
+        AssertNullCoalescing(containment.Element, "a", "b");
     }
 
     [Fact]
-    public void Elvis_BindsTighter_Than_Assignment()
+    public void NullCoalescing_InTheContainer_BindsTighter_Than_Containment()
     {
-        // a = b ?: c should parse as a = (b ?: c)
-        var assignment = ParseAssignment("a = b ?: c");
+        // x in a ?? b parses as x in (a ?? b)
+        var containment = Assert.IsType<InExpression>(Parse("x in a ?? b"));
+
+        AssertNullCoalescing(containment.Container, "a", "b");
+    }
+
+    [Theory]
+    [InlineData("a ?? b is Int", false)]
+    [InlineData("a ?? b !is Int", true)]
+    public void NullCoalescing_BindsTighter_Than_TypeCheck(string source, bool isNegated)
+    {
+        // a ?? b is Int parses as (a ?? b) is Int
+        var check = Assert.IsType<IsExpression>(Parse(source));
+
+        Assert.Equal(isNegated, check.IsNegated);
+        AssertNullCoalescing(check.Expression, "a", "b");
+    }
+
+    private static void AssertNullCoalescing(Expression expression, string left, string right)
+    {
+        var binary = Assert.IsType<BinaryExpression>(expression);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, binary.Operator.Kind);
+        Assert.Equal(left, Assert.IsType<IdentifierExpression>(binary.Left).Name);
+        Assert.Equal(right, Assert.IsType<IdentifierExpression>(binary.Right).Name);
+    }
+
+    [Fact]
+    public void NullCoalescing_BindsTighter_Than_Assignment()
+    {
+        // a = b ?? c should parse as a = (b ?? c)
+        var assignment = ParseAssignment("a = b ?? c");
 
         var target = Assert.IsType<IdentifierExpression>(assignment.Target);
         Assert.Equal("a", target.Name);
 
         var value = Assert.IsType<BinaryExpression>(assignment.Value);
-        Assert.Equal(BinaryOperatorKind.Elvis, value.Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, value.Operator.Kind);
     }
 
     #endregion
@@ -158,19 +216,19 @@ public sealed class ParserPrecedenceTests
     }
 
     [Fact]
-    public void Elvis_IsRightAssociative()
+    public void NullCoalescing_IsRightAssociative()
     {
-        // a ?: b ?: c should parse as a ?: (b ?: c)
-        var expr = Parse("a ?: b ?: c");
+        // a ?? b ?? c should parse as a ?? (b ?? c)
+        var expr = Parse("a ?? b ?? c");
 
         var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Elvis, binary.Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, binary.Operator.Kind);
 
         var left = Assert.IsType<IdentifierExpression>(binary.Left);
         Assert.Equal("a", left.Name);
 
         var right = Assert.IsType<BinaryExpression>(binary.Right);
-        Assert.Equal(BinaryOperatorKind.Elvis, right.Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, right.Operator.Kind);
     }
 
     #endregion
@@ -256,12 +314,23 @@ public sealed class ParserPrecedenceTests
     }
 
     [Fact]
-    public void Range_BindsTighter_Than_Elvis()
+    public void Range_BindsTighter_Than_NullCoalescing()
     {
-        // a ?: b...c parses as a ?: (b...c)
-        var elvis = Assert.IsType<BinaryExpression>(Parse("a ?: b...c"));
-        Assert.Equal(BinaryOperatorKind.Elvis, elvis.Operator.Kind);
-        Assert.IsType<RangeExpression>(elvis.Right);
+        // a ?? b...c parses as a ?? (b...c)
+        var coalescing = Assert.IsType<BinaryExpression>(Parse("a ?? b...c"));
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
+        Assert.IsType<RangeExpression>(coalescing.Right);
+    }
+
+    [Theory]
+    [InlineData("a ?? throw e", typeof(ThrowExpression))]
+    [InlineData("a ?? return", typeof(ReturnExpression))]
+    [InlineData("a ?? return b", typeof(ReturnExpression))]
+    public void Jump_IsARightOperandOfNullCoalescing(string source, Type jump)
+    {
+        var coalescing = Assert.IsType<BinaryExpression>(Parse(source));
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
+        Assert.IsType(jump, coalescing.Right);
     }
 
     [Fact]

@@ -510,14 +510,14 @@ public sealed class ParserExpressionTests
 
     #endregion
 
-    #region Elvis Operator
+    #region Null Coalescing Operator
 
     [Fact]
-    public void Parse_ElvisOperator()
+    public void Parse_NullCoalescingOperator()
     {
-        var expr = Parse("a ?: b");
+        var expr = Parse("a ?? b");
         var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Elvis, binary.Operator.Kind);
+        Assert.Equal(BinaryOperatorKind.NullCoalescing, binary.Operator.Kind);
     }
 
     #endregion

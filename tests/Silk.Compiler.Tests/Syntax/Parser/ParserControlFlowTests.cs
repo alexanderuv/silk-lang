@@ -452,7 +452,7 @@ public sealed class ParserControlFlowTests
     [Fact]
     public void Parse_WhenBody_IsAFullExpression()
     {
-        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> b > c && d; else -> x ?: y }"));
+        var when = Assert.IsType<WhenExpression>(ParseExpression("when { a -> b > c && d; else -> x ?? y }"));
         Assert.IsType<BinaryExpression>(when.Entries[0].Body);
         Assert.IsType<BinaryExpression>(when.Entries[1].Body);
     }
