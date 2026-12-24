@@ -298,6 +298,9 @@ public class Dial
 
     /// <summary>Cannot be overridden.</summary>
     public string Read(int? unit) => $"Dial.Read {unit ?? 0}";
+
+    /// <summary>Takes any number of them.</summary>
+    public virtual int Sum(params int?[] steps) => steps.Sum() ?? 0;
 }
 
 /// <summary>A class with members that only its own assembly, or a subclass, can use.</summary>

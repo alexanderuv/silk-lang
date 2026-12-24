@@ -14,8 +14,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    private const string OverrideOfDotNetMethod = "Overriding a method of a .NET class";
-
     // The methods of each class in source order, with whether their names are free. What they override is
     // known only once every class has its methods.
     private readonly Dictionary<ClassSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsOfClasses = [];
@@ -131,7 +129,7 @@ internal sealed partial class Binder
         {
             if (!hasDefaults)
             {
-                ReportUnsupported(span, overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'" : OverrideOfDotNetMethod);
+                ReportUnsupported(span, overridden.Name == "Equals" && HasSignatureOfAny(overridden) ? "Overriding 'Equals'" : "Overriding a method of a .NET class");
             }
 
             return false;
@@ -256,28 +254,14 @@ internal sealed partial class Binder
         }
 
         var overridable = inherited.Where(static other => FindReasonNotToOverride(other) is null);
-        if ((overridable.FirstOrDefault(static other => !HasObstacle(other)) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
+        if ((overridable.FirstOrDefault(HasSilkSignature) ?? overridable.FirstOrDefault() ?? inherited.FirstOrDefault()) is { } closest)
         {
-            // Silk may have no name for a type in its parameters, so the two may look the same.
-            if (!HasObstacle(closest))
-            {
-                _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.OverridesNoSignature,
-                    span,
-                    NotesAt(closest, type),
-                    SignatureInItsType(method),
-                    OwnerNameOf(closest, type),
-                    SignatureInItsType(closest));
-            }
-            else if (FindReasonNotToOverride(closest) is { } reason)
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(closest, type), method.Name, reason);
-            }
+            var signature = SignatureInItsType(method);
+            var owner = OwnerNameOf(closest, type);
+            if (HasSilkSignature(closest))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoSignature, span, NotesAt(closest, type), signature, owner, SignatureInItsType(closest));
             else
-            {
-                ReportUnsupported(span, OverrideOfDotNetMethod);
-            }
-
+                _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesOtherParameters, span, signature, owner, method.Name);
             return;
         }
 
@@ -295,7 +279,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, method.Name, type.Name);
         }
 
-        static bool HasObstacle(FunctionSymbol inherited) => inherited is MetadataMethod { Obstacle: not null };
+        static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }
 
     /// <summary>

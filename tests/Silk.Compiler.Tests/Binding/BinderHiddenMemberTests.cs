@@ -203,12 +203,22 @@ public sealed class BinderHiddenMemberTests
     /// An override with other parameters than such a method, whose own ones may have no name in Silk.
     /// </summary>
     [Theory]
-    [InlineData("Contains(item: Int)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
+    [InlineData("Contains(item: Int)", "SILK2201 3:15: 'Contains(Int)' overrides nothing; 'Collection' declares 'Contains' with other parameters")]
+    [InlineData("ClearItems(n: Int)", "SILK2125 3:15: 'ClearItems(Int)' overrides nothing; 'Collection' declares 'ClearItems()'")]
     [InlineData("Contains(item: MailAddress)", "SILK2196 3:15: Cannot override 'Collection.Contains' because it is not virtual in .NET")]
     [InlineData("InsertItem(item: Int)", "SILK2125 3:15: 'InsertItem(Int)' overrides nothing; 'MailAddressCollection' declares 'InsertItem(Int, MailAddress)'")]
     [InlineData("SetItem(index: Int, item: MailAddress)", "SILK2015 3:15: Overriding a method of a .NET class is not yet supported by the compiler")]
     public void OverrideOfAMethodOfAGenericDotNetClass_IsReported(string method, string error)
         => AssertErrors($"import System.Net.Mail\nclass C : MailAddressCollection() {{\noverride func {method} {{ }} }}{Main}", error);
+
+    /// <summary>
+    /// The method of .NET is shown also when a program cannot use it, if Silk has names for the types of its parameters.
+    /// </summary>
+    [Theory]
+    [InlineData("ReadAsync(n: Int)", "'ReadAsync(Int)' overrides nothing; 'MemoryStream' declares 'ReadAsync(Array<UInt8>, Int, Int, CancellationToken)'")]
+    [InlineData("BeginRead()", "'BeginRead()' overrides nothing; 'MemoryStream' declares 'BeginRead(Array<UInt8>, Int, Int, AsyncCallback, Any)'")]
+    public void OverrideThatMatchesNoDotNetMethod_ShowsTheClosestOne(string method, string error)
+        => AssertErrors($"class C : System.IO.MemoryStream() {{\noverride func {method} {{ }} }}{Main}", $"SILK2125 2:15: {error}");
 
     [Theory]
     [InlineData("func Contains(item: Any): Bool = true")]

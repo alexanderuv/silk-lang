@@ -1565,6 +1565,16 @@ internal static class DiagnosticDescriptors
             title: "Constructor property hides an inherited one",
             messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{0}: {2}' without '{3}' for a plain constructor parameter",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> with other parameters than a .NET method of its name, of which Silk cannot show the
+        /// signature. Arguments: its own signature, the type that declares the .NET method, and the name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridesOtherParameters = new(
+            id: "SILK2201",
+            title: "'override' with other parameters than a .NET method",
+            messageFormat: "'{0}' overrides nothing; '{1}' declares '{2}' with other parameters",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

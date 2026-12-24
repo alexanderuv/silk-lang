@@ -322,11 +322,24 @@ public sealed class MethodOverrideTests
             TestReferences.WithLibrary);
 
     [Fact]
-    public void OverrideOfAMethodThatTakesNull_IsNotYetSupported()
+    public void OverrideThatMatchesNoMethodThatTakesNull_ShowsNoSignatureOfThat()
         => AssertDiagnostics(
             TestReferences.WithLibrary,
-            "class Knob : Dial() { override func Turn(steps: Int): String = \"\" }\nfunc Main() { }",
-            "SILK2015 1:37: Overriding a method of a .NET class is not yet supported by the compiler");
+            """
+            class Knob : Dial() {
+                override func Turn(): String = ""
+                override func Turn(steps: Int): String = ""
+                override func Turn(steps: String): String = ""
+                override func Read(unit: Int): String = ""
+                override func Sum(steps: Int): Int = 1
+            }
+            func Main() { }
+            """,
+            "SILK2201 2:19: 'Turn()' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 3:19: 'Turn(Int)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 4:19: 'Turn(String)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 5:19: 'Read(Int)' overrides nothing; 'Dial' declares 'Read' with other parameters",
+            "SILK2201 6:19: 'Sum(Int)' overrides nothing; 'Dial' declares 'Sum' with other parameters");
 
     [Theory]
     [InlineData("func Opened() { }", "2:6: 'Opened' would hide the inherited event 'Vault.Opened'")]

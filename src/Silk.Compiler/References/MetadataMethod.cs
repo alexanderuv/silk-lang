@@ -163,6 +163,15 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public ImmutableArray<TypeSymbol> ParameterTypes { get; }
 
+    /// <summary>
+    /// Gets whether Silk has no type for one of the parameters, so that the signature cannot be shown: the parameter has
+    /// a type parameter, a type that no value can have, or a <c>Nullable</c>, for which its type stands in
+    /// (see <see cref="SignatureType"/>).
+    /// </summary>
+    public bool HasParameterWithoutSilkType
+        => Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error || parameter.Type == SignatureType.Unrepresentable)
+            || IdentifyParameters([]).Any(static identity => identity.Contains("]System.Nullable`1<", StringComparison.Ordinal));
+
     /// <inheritdoc/>
     public override string NameWith(string typeName) => IsConstructor ? typeName : base.NameWith(typeName);
 
