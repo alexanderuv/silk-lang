@@ -161,7 +161,7 @@ internal sealed partial class Parser
             return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
         }
 
-        var isAtDeclarationWithoutKeyword = false;
+        var isDeclarationNext = false;
         try
         {
             var declaration = parse();
@@ -169,16 +169,19 @@ internal sealed partial class Parser
                 return declaration;
 
             message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
-            isAtDeclarationWithoutKeyword = AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position);
+            var keyword = OffsetPastModifiers();
+            isDeclarationNext = !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
+                && (IsKeywordAsDeclaredName(keyword + 1)
+                    || AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position));
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, scope))
         {
             message = abandoned.Message;
         }
 
-        // Skipping stops at a declaration without a keyword only at the start of a line.
+        // On the line of other code, skipping does not stop at a declaration without a keyword or with one as its name.
         _nesting = nesting;
-        if (!isAtDeclarationWithoutKeyword)
+        if (!isDeclarationNext)
             SkipAbandoned(start, scope);
         if (Current.Span.Start == _lastErrorStart && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
             _misplacedKeyword = _position;
@@ -909,10 +912,10 @@ internal sealed partial class Parser
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
     /// statement, so the next statement does not fail at it again with no diagnostic of its
-    /// own; a <c>;</c> is never kept. A type keeps its body (<see cref="IsAtBodyOfType"/>). A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>), at an <c>object</c> expression
-    /// (<see cref="IsAtObjectExpression"/>) or at an <c>init</c> that belongs to a broken constructor
-    /// (<see cref="IsAtInitOfBrokenConstructor"/>).
+    /// own; a <c>;</c> is never kept. A type keeps its body (<see cref="IsAtBodyOfType"/>). A declaration or
+    /// member ends where the next one starts, which is not at a keyword used as a name
+    /// (<see cref="IsAtKeywordAsName"/>), at an <c>object</c> expression (<see cref="IsAtObjectExpression"/>) or
+    /// at an <c>init</c> that belongs to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
@@ -925,12 +928,23 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token, at the start of a line, is the <c>{</c> of the type that the abandoned
-    /// statement started at token <paramref name="start"/> declares.
+    /// statement started at token <paramref name="start"/> declares: no braces came before it, except in brackets.
     /// </summary>
     private bool IsAtBodyOfType(int start)
-        => Check(TokenKind.OpenBrace)
-            && Peek(-1).Kind != TokenKind.CloseBrace
-            && AbandonedDeclaration.From(TokensFrom(start)) is { IsType: true };
+    {
+        if (!Check(TokenKind.OpenBrace) || AbandonedDeclaration.From(TokensFrom(start)) is not { IsType: true })
+            return false;
+
+        var awaited = new AwaitedClosers();
+        for (var i = start; i < _position; i++)
+        {
+            if (awaited.Count == 0 && _tokens[i].Kind == TokenKind.OpenBrace)
+                return false;
+            awaited.Track(_tokens[i].Kind);
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Whether the current token, on the line of other code, is the <c>object</c> of an expression, as in
@@ -942,7 +956,18 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token, which could start a declaration, is taken for a name instead.
     /// </summary>
-    private bool IsAtKeywordAsName() => IsAfterDot() || IsInBrokenDeclaration();
+    private bool IsAtKeywordAsName() => IsAfterDot() || IsKeywordAsDeclaredName(0) || IsInBrokenDeclaration();
+
+    /// <summary>
+    /// Whether the token <paramref name="offset"/> places after the current one is a keyword written where the
+    /// name of a declaration is due, right after the declaration's own keyword on its line, as in
+    /// <c>let class: Int</c>. A <c>:</c>, a <c>=</c> or a <c>(</c> after it shows that it starts nothing.
+    /// </summary>
+    private bool IsKeywordAsDeclaredName(int offset)
+        => IsHardKeyword(Peek(offset).Kind)
+            && Peek(offset + 1).Kind is TokenKind.Colon or TokenKind.Equals or TokenKind.OpenParen
+            && IsDeclarationKeyword(Peek(offset - 1).Kind)
+            && !IsAtStartOfLine(offset);
 
     /// <summary>
     /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers

@@ -174,7 +174,8 @@ internal readonly record struct AbandonedDeclaration(
         // Nothing past this end is looked at, so that the time stays linear when many rows are read.
         var end = start + 1;
         while (end < tokens.Length && !tokens[end - 1].IsLastOnLineBefore(tokens[end])
-            && tokens[end].Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace))
+            && tokens[end].Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
+            && (!Parser.IsDeclarationKeyword(tokens[end].Kind) || Parser.IsIdentifier(tokens[end].Kind)))
             end++;
 
         var line = tokens[..end];

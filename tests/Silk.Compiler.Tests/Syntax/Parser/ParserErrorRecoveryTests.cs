@@ -707,6 +707,7 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A let N: Int)\n{\n    func F() { }\n}")]
     [InlineData("class A(let N Int)\n{\n    func F() { }\n}")]
     [InlineData("public class A let N: Int, let M: Int\n{\n    init { }\n}")]
+    [InlineData("class A(let N Int = F({ 1 }))\n{\n    init { }\n}")]
     public void BodyOnTheLineAfterABrokenTypeHeaderInABlock_BelongsToTheType(string declaration)
     {
         var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{declaration}\nG()\n}}")));
@@ -715,6 +716,50 @@ public sealed class ParserErrorRecoveryTests
         Assert.Single(parser.Diagnostics);
         Assert.Equal(2, statements.Length);
         Assert.Equal(declaration.Length, statements[0].Span.Length);
+    }
+
+    [Fact]
+    public void BlockAfterABrokenTypeWithABodyInABlock_IsAStatementOfItsOwn()
+    {
+        const string type = "class A(let N Int) { } x";
+        var statements = BodyOf(Assert.Single(Parse($"func F() {{\n{type}\n{{ G() }}\n}}").Declarations)).Statements;
+
+        Assert.Equal(2, statements.Length);
+        Assert.Equal(type.Length, statements[0].Span.Length);
+    }
+
+    /// <summary>
+    /// A keyword as the name of what follows a header starts no declaration of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("let class: Int = 1", "class")]
+    [InlineData("let func: Int { }", "func")]
+    [InlineData("private var enum: Int = 1", "enum")]
+    [InlineData("let var = 1", "var")]
+    [InlineData("let object: Int = 1", "object")]
+    [InlineData("let init: Int = 1", "init")]
+    [InlineData("var subscript: Int = 1", "subscript")]
+    [InlineData("func class(a: Int) { }", "class")]
+    [InlineData("func init(a: Int) { }", "init")]
+    public void KeywordAsANameAfterATypeHeader_IsOneError(string text, string name)
+    {
+        const string Header = "class A ";
+        const string Outer = "class Outer { ";
+        var at = text.Split(' ')[0];
+        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, Header.Length);
+        var nested = ParseWithOneError(
+            $"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, Outer.Length + Header.Length);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
+        {
+            Assert.Equal(3, nodes.Length);
+            Assert.Equal("A", Assert.IsType<ErrorNode>(nodes[0]).Declaration?.Name?.Value);
+            var declaration = Assert.IsType<ErrorNode>(nodes[1]);
+            Assert.Equal(text.Length, declaration.Span.Length);
+            Assert.Equal(
+                new TextSpan(declaration.Span.Start + text.IndexOf(name, StringComparison.Ordinal), name.Length),
+                declaration.Declaration?.Name?.Span);
+        }
     }
 
     [Theory]
