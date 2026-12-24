@@ -1,0 +1,7 @@
+interface I {
+    func F()
+
+object O {
+    func F() { }
+}
+func Main() { }

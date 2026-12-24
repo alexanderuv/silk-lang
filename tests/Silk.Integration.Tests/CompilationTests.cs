@@ -1067,6 +1067,16 @@ public sealed class CompilationTests
         { "errors/missing-close-brace.silk", [$"{Parser.ExpectedToken.Id} 6:1: Expected '}}', got end of file"] },
         // The members after a missing '}' are read as statements, but are no errors of their own.
         { "errors/missing-close-brace-before-init.silk", [$"{Parser.ExpectedToken.Id} 10:1: Expected '}}', got end of file"] },
+        // The declarations after a missing '}' are known before it, and may be ones that the open type cannot have.
+        {
+            "errors/missing-close-brace-before-declarations.silk",
+            [
+                $"{Binder.UndefinedFunction.Id} 6:5: The function 'Nope' does not exist",
+                $"{Parser.ExpectedToken.Id} 26:1: Expected '}}', got end of file",
+            ]
+        },
+        { "errors/missing-close-brace-before-extension.silk", [$"{Parser.ExpectedToken.Id} 8:1: Expected '}}', got end of file"] },
+        { "errors/missing-close-brace-before-object.silk", [$"{Parser.ExpectedToken.Id} 8:1: Expected '}}', got end of file"] },
         // The '}' of a member without its '{' belongs to the member, so the members after it are bound.
         {
             "errors/member-without-open-brace.silk",

@@ -1797,6 +1797,45 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    /// <summary>
+    /// A declaration that the body of the type before it cannot have is no error when the <c>}</c> of the type is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("struct A {\n    let X: Int = 1", "extension String {\n    func F() { }\n}")]
+    [InlineData("struct A {\n    func F() { }", "private extension String { }")]
+    [InlineData("struct A {", "extension String { }\nextension Int { }")]
+    [InlineData("interface A {\n    func F()", "extension String { }")]
+    [InlineData("interface A {\n    func F()", "object B { }")]
+    [InlineData("interface A {\n    func F()", "object B")]
+    [InlineData("extension Int {\n    func F() { }", "object B {\n    func F() { }\n}")]
+    [InlineData("extension Int {\n    func F() { }", "extension String { }")]
+    [InlineData("class C {\n    struct A {\n        func F() { }\n}", "extension String { }")]
+    [InlineData("struct A {", "extension String {\n    func F() { }")]
+    public void MissingCloseBrace_BeforeADeclarationThatTheTypeCannotHave_ReportsOneError(string type, string declaration)
+    {
+        foreach (var rest in (string[])["", "func Main() { }\n", "class D {\n    extension Int { }\n}\n"])
+        {
+            var unit = ParseWithOneError($"{type}\n\n{declaration}\n{rest}", "SILK1001", "Expected '}', got end of file", "");
+            Assert.IsType<ErrorNode>(Assert.Single(unit.Declarations));
+        }
+    }
+
+    [Theory]
+    [InlineData("struct A {\n    extension String { }\n}", "extension")]
+    [InlineData("interface A {\n    object B { }\n}", "object")]
+    [InlineData("extension Int {\n    object B { }\n}", "object")]
+    [InlineData("class C {\n    struct A {\n        extension String { }\n    }\n}", "extension")]
+    public void DeclarationThatTheTypeCannotHave_InAClosedBody_IsReported(string source, string at)
+    {
+        // The declaration after it lacks its '}', which says nothing about this one.
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"{source}\nfunc Main() {{\n")));
+
+        parser.Parse();
+
+        Assert.Equal([("Expected member declaration", source.IndexOf(at, StringComparison.Ordinal)), ("Expected '}', got end of file", source.Length + 15)],
+            parser.Diagnostics.Select(static diagnostic => (diagnostic.Message, diagnostic.Span.Start)));
+    }
+
     [Fact]
     public void MissingCloseBrace_BeforeAnInit_LeavesTheErrorsInTheInit()
     {

@@ -111,7 +111,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// The braces of the file, counted when the first broken member or statement ends at a <c>}</c>, or when a
-    /// statement starts like a member (<see cref="IsAtMemberAfterMissingCloseBrace"/>).
+    /// member or declaration is where only a missing <c>}</c> allows it (<see cref="IsInUnclosedDeclaration"/>).
     /// </summary>
     private BraceBalance? _braceBalance;
 
@@ -227,13 +227,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Reports the current token, which abandons the type before it (<see cref="IsAtDeclarationAfterHeader"/>):
     /// the separator is missing when a declaration that may be there has its keyword on that line
-    /// (<see cref="IsKeywordIn"/>), and the token is unexpected otherwise, as in <c>class A private Int X</c>.
+    /// (<see cref="MayStartIn"/>), and the token is unexpected otherwise, as in <c>class A private Int X</c>.
     /// </summary>
     /// <returns>The formatted message.</returns>
     private string ReportDeclarationAfterHeader(RecoveryScope scope, TokenKind? owner = null)
     {
         var keyword = OffsetPastModifiers();
-        return IsKeywordIn(scope, Peek(keyword).Kind, owner) && IsOnLineUpTo(keyword)
+        return MayStartIn(scope, Peek(keyword).Kind, owner) && IsOnLineUpTo(keyword)
             ? Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope))
             : Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
     }

@@ -92,7 +92,16 @@ internal sealed partial class Binder
         _namespace = unit.NamespaceDirective?.Name.FullName ?? "";
 
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
+        // Those after a missing '}' are in the declaration that it leaves open, the last one.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
+        var unclosed = unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true } last] ? last : null;
+        AbandonedDeclaration[] inUnclosedBodies = unclosed is null ? [] : [.. AbandonedDeclaration.InUnclosedBodies(unclosed.SkippedTokens)];
+        foreach (var type in inUnclosedBodies.Where(static declaration => declaration.IsType))
+        {
+            if (type.Name?.Value is string name && _declaredTypes.TryAdd(name, TypeSymbol.Error))
+                _typesInUnclosedBodies.Add(name);
+        }
+
         BindImports(unit);
         BindBaseTypes();
 
@@ -125,6 +134,10 @@ internal sealed partial class Binder
 
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
+
+        // Which of several declarations of a name a use means is not known, so an assignment may be right.
+        foreach (var declaration in inUnclosedBodies)
+            DeclareAbandoned(_topLevelScope, declaration with { IsAssignable = true });
         foreach (var generic in unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function.TypeParameters is not null))
             DeclareGenericFunction(generic);
 
@@ -160,7 +173,7 @@ internal sealed partial class Binder
         // A Main that the parser abandoned, or a generic one, may be the entry point instead of one with parameters, and is not missing.
         // Neither is one that the file may declare inside a body that never closes.
         FunctionDeclaration[] mains = [.. unit.Declarations.OfType<FunctionDeclaration>().Where(static function => function is { Name.Value: "Main", TypeParameters: null })];
-        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true }];
+        var isMainFailed = _topLevelScope.MayMeanFailedFunction("Main") || unclosed is not null;
         var entryPoint = mains.FirstOrDefault(static main => main.Parameters.Count == 0) ?? (isMainFailed ? null : mains.FirstOrDefault());
         var mainFunction = entryPoint is null ? null : boundFunctions.Find(function => function.Symbol.Declaration == entryPoint);
 

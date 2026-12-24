@@ -1,6 +1,8 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Analysis;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.Lexer;
 using Silk.Compiler.Lowering;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
@@ -1393,6 +1395,120 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func F() {\n    Print({ 1)\n}\nfunc Main() { }")]
     [InlineData("func Main(x: Int) { }\nclass A {\nfunc Main() { }")] // The one in A may be the entry point.
     public void FileThatEndsInAnUnclosedBody_ReportsNoMissingMain(string source) => AssertOnlySyntaxErrors(source);
+
+    /// <summary>
+    /// The declarations after a missing <c>}</c> are read as part of the open body, so a use before it may mean one of them.
+    /// </summary>
+    [Theory]
+    [InlineData("func G() { }", "G()")]
+    [InlineData("func G(a: Int): Int {\n    return a\n}", "let x: Int = G(1) + 1")]
+    [InlineData("private func G() = 1", "Print(G())")]
+    [InlineData("private\nfunc G() = 1", "Print(G())")]
+    [InlineData("func G<T>(a: T) { }", "G(1)")]
+    [InlineData("func Print(a: Int, b: Int) { }", "Print(1, 2)")]
+    [InlineData("let X: Int = 1", "Print(X + 1)")]
+    [InlineData("let X = 1, Y = 2", "Print(X + Y)")]
+    [InlineData("var X: Int = 1", "X = 2")]
+    [InlineData("var X: Int\n    get() { return 1 }\n    set(v) { }", "X = 2")]
+    [InlineData("class B(let X: Int) { }", "let b: B = B(1)\n    Print(b.X)")]
+    [InlineData("open class B { }", "Print(B() == B())")]
+    [InlineData("struct B { }", "B()")]
+    [InlineData("interface B { }", "let b: B = 1")]
+    [InlineData("object B { let X: Int = 1 }", "Print(B.X)")]
+    [InlineData("enum B { X }", "Print(B.X)")]
+    // Another declaration before it, on its line or not closed either.
+    [InlineData("class C { }\nfunc H() { }; func G() { }", "G()")]
+    [InlineData("func H() {\nfunc G() { }", "G()")]
+    [InlineData("class C {\nlet X: Int = 1\nfunc G() { }", "G()")]
+    [InlineData("func G() {", "G()")]
+    // A broken one, or one in text that is skipped.
+    [InlineData("func G(a Int) { }", "G(1)")]
+    [InlineData("public X: Int = 1", "Print(X)")]
+    [InlineData("public Int X = 1", "Print(X)")]
+    [InlineData("func H( {\nfunc G() { }", "G()")]
+    [InlineData("Print(1) func G() { }", "G()")]
+    public void DeclarationAfterAMissingCloseBrace_IsKnownBeforeIt(string declaration, string use)
+    {
+        string[] unclosed =
+        [
+            "class A {\n    func F() {\n        Print(1)\n}",
+            "class A {\n    func F() { }\n",
+            "struct A {\n    let Z: Int = 1\n",
+            "func F() {\n    Print(1)\n",
+            "func F() {\n    if true {\n        Print(1)\n}",
+            "let F = {\n    Print(1)\n",
+        ];
+        foreach (var body in unclosed)
+            AssertOnlySyntaxErrors($"func Main() {{\n    {use}\n}}\n{body}\n{declaration}\n");
+    }
+
+    [Theory]
+    [InlineData("G()", "The function 'G' does not exist")]
+    [InlineData("Print(X)", "The name 'X' does not exist in the current context")]
+    [InlineData("let b: B = 1", "The type 'B' could not be found")]
+    [InlineData("a = 1", "The name 'a' does not exist in the current context")]
+    public void NameThatNothingDeclares_BesideAMissingCloseBrace_IsReported(string use, string error)
+    {
+        // The braces around the declarations of these names are closed.
+        const string open = "class A {\n    func F() {\n        Print(1)\n}\nfunc H(a: Int) {\n    func G() { }\n    let X: Int = 1\n    class B { }\n}\n";
+
+        Assert.Equal([error], AnalyzeWithSyntaxErrors($"func Main() {{\n    {use}\n}}\n{open}").Diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
+
+    [Theory]
+    [InlineData("a.G")] // A member that is only used.
+    [InlineData("G(1)")]
+    [InlineData("let y: G = 1")]
+    [InlineData("let y = object : G { }")]
+    [InlineData("Print(\"func G() { }\")")]
+    [InlineData("extension G { }")]
+    [InlineData("func G.H() { }")]
+    public void NameOnlyUsedAfterAMissingCloseBrace_IsReported(string statement)
+        => Assert.Equal(
+            ["The function 'G' does not exist"],
+            AnalyzeWithSyntaxErrors($"func Main() {{ G() }}\nfunc F() {{\n    {statement}\n").Diagnostics.Select(static diagnostic => diagnostic.Message));
+
+    [Theory]
+    [InlineData("import System.Text.StringBuilder", "class StringBuilder { }", "StringBuilder().Append(1)")]
+    [InlineData("import B.C", "class B { class C { } }", "C()")]
+    public void ImportOfANameDeclaredAfterAMissingCloseBrace_AddsNoDiagnostic(string import, string declaration, string use)
+        => AssertOnlySyntaxErrors($"{import}\nfunc Main() {{ {use} }}\nclass A {{\n    func F() {{\n}}\n{declaration}\n");
+
+    /// <summary>
+    /// Which of the declarations a use means is not known, so an assignment that is right for one of them is not reported.
+    /// </summary>
+    [Fact]
+    public void AssignmentToANameDeclaredAfterAMissingCloseBrace_AddsNoDiagnostic()
+        => AssertOnlySyntaxErrors("func Main() { x = 2 }\nfunc F() {\n    let x = 1\n    if x > 1 {\n}\nvar x: Int = 0\n");
+
+    [Fact]
+    public void DeclaredName_KeepsItsMeaning_BesideADeclarationAfterAMissingCloseBrace()
+    {
+        const string source = "let X: Int = 1\nclass B { }\nfunc Main() {\n    let a: String = X\n    let b: String = B()\n}\nclass A {\n    func F() {\n}\nlet X: Int = 2\nclass B { }\n";
+
+        Assert.Equal(["SILK2009", "SILK2009"], AnalyzeWithSyntaxErrors(source).Diagnostics.Select(static diagnostic => diagnostic.Descriptor.Id));
+    }
+
+    [Theory]
+    [InlineData("func G() { }\n")]
+    [InlineData("func G() {\n")]
+    [InlineData("func G() { } ")]
+    [InlineData("let X = 1 < 2, ")]
+    [InlineData("public Int X = 1\n")]
+    [InlineData("private let ")]
+    [InlineData("{ let X = (")]
+    public void ManyDeclarationsAfterAMissingCloseBrace_TakeLinearTime(string declaration)
+    {
+        // Reading the rest of the file again for each of them takes minutes.
+        const int Count = 20_000;
+        ImmutableArray<Token> tokens = [.. new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{string.Concat(Enumerable.Repeat(declaration, Count))}")).Tokenize()];
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var names = AbandonedDeclaration.InUnclosedBodies(tokens).ToList();
+
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), $"It took {time.Elapsed}.");
+        Assert.NotEmpty(names);
+    }
 
     [Theory]
     [InlineData("class A {\n    func F() { let }\n}")]

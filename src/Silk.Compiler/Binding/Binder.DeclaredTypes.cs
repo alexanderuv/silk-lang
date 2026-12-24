@@ -23,6 +23,8 @@ internal sealed partial class Binder
     // The types that the program declares at the top level, by name. The name of one whose declaration
     // failed, or that is declared twice, is here as an erroneous type, so that its uses report nothing more.
     private readonly Dictionary<string, TypeSymbol> _declaredTypes = new(StringComparer.Ordinal);
+    // Those of them that are in a body without its '}', so that they may also be nested types.
+    private readonly HashSet<string> _typesInUnclosedBodies = new(StringComparer.Ordinal);
     // The classes and structs in source order, each before those nested in it, also those whose name is declared twice.
     private readonly List<DeclaredTypeSymbol> _classesAndStructs = [];
     // The names that the members of each class and struct have in its declaration.

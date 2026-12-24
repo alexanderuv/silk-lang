@@ -485,7 +485,8 @@ internal sealed partial class Parser
     /// Parses the members of a type body up to its end (<see cref="IsAtBodyEnd"/>). A run
     /// of tokens that starts no member is one error node with one diagnostic. Only the body
     /// of a class or object can have an extension block, and that of an interface or extension
-    /// block cannot have an <c>object</c>. The binder reports one in a struct, as every other type there.
+    /// block cannot have an <c>object</c>, unless the <c>}</c> of the body is missing (<see cref="MayStartIn"/>).
+    /// The binder reports one in a struct, as every other type there.
     /// The <c>;</c> written after the members are returned with them.
     /// </summary>
     /// <param name="keyword">The keyword of the declaration or expression that the body belongs to.</param>
@@ -524,7 +525,7 @@ internal sealed partial class Parser
 
         SyntaxNode member = Current.Kind switch
         {
-            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            var kind when !MayStartIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
