@@ -1,0 +1,43 @@
+// Values that have the name of a type.
+import System.Text.Rune
+
+let Version: Version = Version.Parse("1.2")
+
+// A value that has the name of its own type: the member after the dot decides between the two.
+class Meeting(var DayOfWeek: System.DayOfWeek) {
+    func IsMonday(): Bool = DayOfWeek == DayOfWeek.Monday
+    func Text(): String = DayOfWeek.ToString()
+    func Move() { DayOfWeek = DayOfWeek.Friday }
+}
+
+class Outer {
+    class Inner(let Name: String) {
+        class Leaf { let Name: String = "leaf" }
+    }
+
+    func Describe(Inner: Inner): String = "${Inner.Leaf().Name} of ${Inner.Name}"
+}
+
+open class Base(let Number: Int)
+class Release(let Version: Int) : Base(Version)
+
+func Main() {
+    let meeting = Meeting(DayOfWeek.Monday)
+    Print("${meeting.IsMonday()} ${meeting.Text()}")
+    meeting.Move()
+    Print("${meeting.IsMonday()} ${meeting.Text()}")
+
+    Print(Version.Parse("3.4").Major + Version.Major)
+    Print(Outer().Describe(Outer.Inner("tree")))
+    for Int in 1...2 { Print(Int.Parse("40") + Int) }
+
+    // Both meanings have an 'Equals'.
+    let Rune = Rune('a')
+    Print(Rune.Equals(Rune) && Rune.Equals(Rune, Rune) && Rune.IsLetter(Rune))
+
+    // A type position names a type, and a call passes over a value that cannot be called.
+    let Random = 4
+    let random: Random = Random()
+    Print(random.Next(1) + Random)
+    Print(Release(7).Number)
+}
