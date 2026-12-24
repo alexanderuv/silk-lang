@@ -269,24 +269,26 @@ internal readonly partial record struct AbandonedDeclaration
             {
                 hasVar |= kind == TokenKind.VarKeyword;
             }
-            else if (kind == TokenKind.LessThan)
+            else
             {
-                if (i < searched)
-                    continue;
-                if (PastTypeArguments(line, i, out searched) is { } end)
+                if (part == ListPart.NameDue)
+                    part = ListPart.Rest; // No name comes first, so it is not looked for later.
+
+                if (kind == TokenKind.LessThan)
+                {
+                    if (i < searched)
+                        continue;
+                    if (PastTypeArguments(line, i, out searched) is { } end)
+                        i = end - 1;
+                    else if (part != ListPart.Value) // In a value it may be a comparison.
+                        break;
+                }
+                else if (IsOpener(kind))
+                {
+                    if (PastBrackets(line, i) is not { } end)
+                        break;
                     i = end - 1;
-                else if (part != ListPart.Value) // In a value it may be a comparison.
-                    break;
-            }
-            else if (IsOpener(kind))
-            {
-                if (PastBrackets(line, i) is not { } end)
-                    break;
-                i = end - 1;
-            }
-            else if (part == ListPart.NameDue)
-            {
-                part = ListPart.Rest;
+                }
             }
         }
 

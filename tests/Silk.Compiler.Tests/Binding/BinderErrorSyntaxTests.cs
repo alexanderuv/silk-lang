@@ -493,6 +493,13 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let X = 1, Q == 1")]
     [InlineData("let X = 1, -Q")]
     [InlineData("let X = 1, (Q)")]
+    [InlineData("let X = 1, (Int) Q")]
+    [InlineData("let X = 1, [Int] Q")]
+    [InlineData("let X = 1, <T> Q")]
+    [InlineData("let X = 1, { 1 } Q")]
+    [InlineData("let X = 1, \"a ${1}\" Q")]
+    // A keyword with a '(' after it stands where the name is due.
+    [InlineData("let $null(Q) = 5")]
     [InlineData("let X 5 * Q")]
     [InlineData("let X \"a\" + Q")]
     [InlineData("let X \"a ${1} b\" - Q")]
