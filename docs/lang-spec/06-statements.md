@@ -541,7 +541,7 @@ let sum = 1 +
     3
 ```
 
-> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. An `else` followed by `->` starts an entry of the enclosing `when` instead. The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
+> **Rule 6.27:** A newline terminates a statement unless the statement is clearly incomplete, or the next line starts with `.`, `?.`, `??`, the `?` or `:` of a ternary ([rule 5.9.5](05-expressions.md#ternary-expression)), or with `else`, `catch` or `finally`, which continue the `if` or `try` before them. A line that starts with a range operator (`...` or `..<`) or an assignment operator (`=`, `+=` and the rest) continues nothing. An `else` followed by `->` starts an entry of the enclosing `when` instead, and so does a line that starts with `.Name` and leads to a `->` after the body of an entry ([rule 5.10.4](05-expressions.md#when-conditions)). The header of a declaration also continues on the next line, `by` included, until its body opens or the declaration is complete ([rule 4.3.7](04-declarations.md#separating-declarations)).
 
 ## 6.8 Type Rules for Control Flow
 

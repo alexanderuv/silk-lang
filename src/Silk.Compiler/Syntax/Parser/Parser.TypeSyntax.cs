@@ -45,9 +45,13 @@ internal sealed partial class Parser
         return type;
     }
 
+    /// <summary>
+    /// Whether the current token is a <c>.</c> that continues a type with the name after it, and does not start the
+    /// next entry of a <c>when</c>.
+    /// </summary>
     private bool IsAtDotAndIdentifier()
     {
-        if (!Check(TokenKind.Dot))
+        if (!Check(TokenKind.Dot) || IsAtEntryWithLeadingDot())
             return false;
 
         _position++;
@@ -199,10 +203,10 @@ internal sealed partial class Parser
     private TypeArgumentList ParseTypeArgumentList()
     {
         var lessThan = Advance(); // <
-        var args = ParseSeparatedList(
+        var args = WithEntryBodyAt(null, () => ParseSeparatedList(
             ParseFullTypeSyntax,
             TokenKind.Comma,
-            TokenKind.GreaterThan);
+            TokenKind.GreaterThan));
         var greaterThan = Expect(TokenKind.GreaterThan);
 
         return new TypeArgumentList(lessThan, args, greaterThan);
