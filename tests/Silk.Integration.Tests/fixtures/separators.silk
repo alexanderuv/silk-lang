@@ -1,0 +1,15 @@
+import System.Text; class Point(let X: Int, let Y: Int) { func Sum(): Int = X + Y; func Twice(): Int { return Sum() * 2 }; }
+struct Meter { var Count: Int get() = field private set; init() { Count = 0 }; mutating func Next(): Int { Count += 1; return Count } }
+class Marker; let Limit: Int = 3; func Triple(n: Int): Int = n * Limit
+
+class Shop {
+    class Item { let Name: String = "tea" }; struct Price { let Cents: Int = 250; }
+    func Label(): String = "${Item().Name} ${Price().Cents}";
+}
+
+func Main() {
+    let p = Point(1, 2); Print("${p.Sum()} ${p.Twice()}")
+    var m = Meter(); m.Next(); Print(m.Next())
+    Print(Triple(4)); Print(Marker() === Marker())
+    Print(Shop().Label()); Print(StringBuilder("end"))
+};

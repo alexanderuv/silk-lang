@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class BinderStructMutationTests
 {
     private const string Counter = """
-        struct Counter(var Count: Int, let Id: Int) { mutating func Next(): Int { return 1 } func Get(): Int = Count }
+        struct Counter(var Count: Int, let Id: Int) { mutating func Next(): Int { return 1 }; func Get(): Int = Count }
         struct Holder(var A: Counter, let B: Counter, var P: System.Drawing.Point, let Q: System.Drawing.Point)
         func Make(): Counter = Counter(0, 0)
         """;
@@ -245,7 +245,7 @@ public sealed class BinderStructMutationTests
     /// </summary>
     private static string InMethod(string signature, string statement) => $$"""
         struct Inner(var N: Int) { mutating func Up() { N++ } }
-        struct S(var X: Int, let Y: Int, var In: Inner) { mutating func M() { X++ } {{signature}} {
+        struct S(var X: Int, let Y: Int, var In: Inner) { mutating func M() { X++ }; {{signature}} {
         {{statement}}
         } }
         func Main() { }

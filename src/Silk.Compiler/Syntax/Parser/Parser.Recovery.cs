@@ -143,7 +143,7 @@ internal sealed partial class Parser
                 return statement;
 
             _nesting = nesting;
-            var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
             return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
@@ -186,7 +186,7 @@ internal sealed partial class Parser
             if (!IsAtDeclarationAfterHeader(declaration))
                 return declaration;
 
-            message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            message = ReportDeclarationAfterHeader(scope);
             var keyword = OffsetPastModifiers();
             isDeclarationNext = !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
                 && (IsKeywordAsDeclaredName(keyword + 1)
@@ -215,6 +215,20 @@ internal sealed partial class Parser
         => IsTypeWithoutBody(declaration)
             && !IsAtStartOfLine()
             && (IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind));
+
+    /// <summary>
+    /// Reports the current token, which abandons the type before it (<see cref="IsAtDeclarationAfterHeader"/>):
+    /// the separator is missing when a declaration has its keyword on that line, and the token is unexpected
+    /// otherwise, as in <c>class A private Int X</c>.
+    /// </summary>
+    /// <returns>The formatted message.</returns>
+    private string ReportDeclarationAfterHeader(RecoveryScope scope)
+    {
+        var keyword = OffsetPastModifiers();
+        return IsKeywordIn(scope, Peek(keyword).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
+            ? Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope))
+            : Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+    }
 
     /// <summary>
     /// Whether the recovery point of a construct in <paramref name="scope"/> takes
@@ -627,18 +641,20 @@ internal sealed partial class Parser
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
     /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>). Any other one after
     /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
+    /// Braces after the <c>;</c> of a function without a body, as in <c>func F(); { }</c>, were meant as its
+    /// body and abandon it too, with that <c>;</c>, the last of <paramref name="semicolons"/>.
     /// </summary>
-    private void AddDeclaration(ImmutableArray<SyntaxNode>.Builder declarations, SyntaxNode node, RecoveryScope scope)
+    private void AddDeclaration(
+        ImmutableArray<SyntaxNode>.Builder declarations, ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope)
     {
-        if (node is ErrorNode { SkippedTokens: [var first, ..] skipped } error
-            && StartsNoDeclaration(skipped, scope)
+        if (node is ErrorNode { SkippedTokens: [_, ..] skipped } error
             && declarations is [.., var previous]
-            && MayContinue(previous, first.Kind)
-            && _tokens[_position - skipped.Length - 1].Span.End == previous.Span.End
-            && !IsAtStartOfLine(-skipped.Length))
+            && IsRestOf(previous, skipped, scope))
         {
             var start = _tokens.FindLastIndex(_position - 1, token => token.Span.Start == previous.Span.Start);
             declarations.RemoveAt(declarations.Count - 1);
+            if (Peek(-skipped.Length - 1).Kind == TokenKind.Semicolon)
+                semicolons.RemoveAt(semicolons.Count - 1);
             node = new ErrorNode(SpanFrom(start), error.Message, TokensFrom(start));
         }
         else if (node is ErrorNode { SkippedTokens: [var start, ..] } broken && MayBeAccessor(broken, scope))
@@ -659,6 +675,27 @@ internal sealed partial class Parser
         }
 
         declarations.Add(node);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="skipped"/>, the tokens of an error that ends before the current token, may be the
+    /// rest of <paramref name="previous"/>, the declaration before it: text on the line that it ends on, or
+    /// braces after the <c>;</c> of a function without a body.
+    /// </summary>
+    private bool IsRestOf(SyntaxNode previous, ImmutableArray<Token> skipped, RecoveryScope scope)
+    {
+        var last = Peek(-skipped.Length - 1);
+        if (last.Kind == TokenKind.Semicolon)
+        {
+            return skipped[0].Kind == TokenKind.OpenBrace
+                && previous is FunctionDeclaration { Body: null }
+                && Peek(-skipped.Length - 2).Span.End == previous.Span.End;
+        }
+
+        return StartsNoDeclaration(skipped, scope)
+            && MayContinue(previous, skipped[0].Kind)
+            && last.Span.End == previous.Span.End
+            && !IsAtStartOfLine(-skipped.Length);
     }
 
     /// <summary>
@@ -686,14 +723,14 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of
     /// <paramref name="declaration"/>, which it follows on its line. It may not after the <c>}</c> of
-    /// the declaration's body, and a <c>;</c> or <c>}</c> ends the header of a type. After a property
-    /// or a function, those may still have an accessor or the body after them.
+    /// the declaration's body, and a <c>}</c> ends the header of a type. After a property
+    /// or a function, it may still have an accessor or the body after it.
     /// </summary>
     private static bool MayContinue(SyntaxNode declaration, TokenKind text) => declaration switch
     {
         PropertyDeclaration or LocalDeclarationStatement or FunctionDeclaration { Body: not BlockFunctionBody } => true,
         DeclarationStatement statement => MayContinue(statement.Declaration, text),
-        _ => IsTypeWithoutBody(declaration) && text is not (TokenKind.Semicolon or TokenKind.CloseBrace),
+        _ => IsTypeWithoutBody(declaration) && text != TokenKind.CloseBrace,
     };
 
     private static bool IsTypeWithoutBody(SyntaxNode declaration) => declaration is ClassOrStructDeclaration { OpenBrace: null }
@@ -711,7 +748,7 @@ internal sealed partial class Parser
     {
         var textStart = _position;
         SkipAbandoned(textStart, RecoveryScope.Statement);
-        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), "statements");
+        var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
         if (textStart == _bareReturnEnd
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind)))

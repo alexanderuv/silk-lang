@@ -24,7 +24,7 @@ internal sealed class CompilationUnit(
     public ImmutableArray<ImportDirective> Imports { get; } = imports;
 
     /// <summary>
-    /// Gets the <c>;</c> written after the namespace directive and the imports, in source order.
+    /// Gets the <c>;</c> written after the directives and the declarations, in source order.
     /// </summary>
     public ImmutableArray<Token> Semicolons { get; } = semicolons;
 

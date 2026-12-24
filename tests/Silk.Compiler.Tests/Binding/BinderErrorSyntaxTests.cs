@@ -1181,7 +1181,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public Int F() = 1")]
     [InlineData("[A] private Y: Int")]
     [InlineData("[A] let Y: Int = 1")]
-    [InlineData("; let Y: Int = 1")]
+    [InlineData(";; let Y: Int = 1")]
     [InlineData("let let Y: Int = 1")]
     [InlineData("let class: Int = 1")]
     [InlineData("let get: Int = 1")]

@@ -212,6 +212,7 @@ public sealed class CompilationTests
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         // Each soft keyword names something outside its own context.
+        { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
         // The done-when program of V5.
@@ -1132,7 +1133,7 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedName.Id} 5:10: Expected parameter name",
                 $"{Parser.ExpectedName.Id} 7:12: Expected parameter name",
                 $"{Binder.TypeMismatch.Id} 8:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedMemberDeclaration.Id} 13:22: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:13: Expected member declaration",
                 $"{Parser.ExpectedName.Id} 16:13: Expected parameter name",
                 $"{Binder.TypeMismatch.Id} 18:22: Cannot convert type 'String' to 'Int'",
                 $"{Parser.UnexpectedToken.Id} 22:15: Unexpected '5'",
@@ -1152,11 +1153,27 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 9:22: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 10:9: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 14:9: Expected member declaration",
-                $"{Parser.ExpectedMemberDeclaration.Id} 16:9: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 16:11: Expected member declaration",
                 $"{Parser.UnexpectedToken.Id} 20:5: Unexpected '['",
                 $"{Binder.TopLevelPropertyWithoutInitializer.Id} 21:5: Top-level property 'Other' must have an initializer",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 22:8: Expected declaration after modifiers",
                 $"{Binder.TypeMismatch.Id} 30:24: Cannot convert type 'Int' to 'String'",
+            ]
+        },
+        // Two members or declarations on a line without a ';' are one error, and both are bound. A type without a body
+        // may lack more than the ';', so it is abandoned, and its uses report nothing.
+        {
+            "errors/missing-separators.silk",
+            [
+                $"{Parser.MissingSeparator.Id} 1:29: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 2:30: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 2:56: Cannot convert type 'Int' to 'String'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:15: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:32: Expected member declaration",
+                $"{Parser.MissingSeparator.Id} 4:21: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 4:41: Unexpected ';'",
+                $"{Parser.MissingSeparator.Id} 5:31: Consecutive members on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 6:12: Consecutive declarations on a line must be separated by ';' or a newline",
             ]
         },
         // So does text that starts with a 'let', a modifier or another declaration, up to the end of the type's body. A
@@ -1167,10 +1184,10 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 1:9: Unexpected 'let'",
                 $"{Parser.UnexpectedToken.Id} 4:10: Unexpected 'let'",
                 $"{Parser.UnexpectedToken.Id} 5:13: Unexpected 'private'",
-                $"{Parser.UnexpectedToken.Id} 11:13: Unexpected 'let'",
+                $"{Parser.MissingSeparator.Id} 11:13: Consecutive members on a line must be separated by ';' or a newline",
                 $"{Binder.TypeMismatch.Id} 12:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.UnexpectedToken.Id} 14:13: Unexpected 'let'",
-                $"{Parser.UnexpectedToken.Id} 15:13: Unexpected 'class'",
+                $"{Parser.MissingSeparator.Id} 14:13: Consecutive declarations on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 15:13: Consecutive declarations on a line must be separated by ';' or a newline",
                 $"{Binder.TypeMismatch.Id} 17:18: Cannot convert type 'String' to 'Int'",
                 $"{Binder.TooManyArguments.Id} 27:10: Too many arguments for 'Kept': it takes 0",
             ]
@@ -1186,7 +1203,7 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedMemberDeclaration.Id} 5:20: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 6:14: Expected member declaration",
                 $"{Binder.TypeMismatch.Id} 7:18: Cannot convert type 'String' to 'Int'",
-                $"{Parser.ExpectedMemberDeclaration.Id} 12:19: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 12:20: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 13:24: Expected member declaration",
                 $"{Parser.ExpectedMemberDeclaration.Id} 15:9: Expected member declaration",
                 $"{Parser.UnexpectedToken.Id} 19:7: Unexpected 'Int'",
