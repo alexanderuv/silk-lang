@@ -49,3 +49,6 @@ plan/tmp
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Worktrees of the lanes that agents work in
+.claude/worktrees/

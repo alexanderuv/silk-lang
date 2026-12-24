@@ -11,10 +11,12 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Commit your work, and open a pull request.
 
+Keep every scratch file, copy of the repo and build output that is outside your worktree in one folder named after the issue, and have the reviewer use it too. Delete that folder once the review approves.
+
 ## Review
 
 Start a fresh reviewer agent on the pull request. Fix every finding, nits included. When you think one is wrong, say why; if the reviewer insists, fix it or hand it back as a decision. Send each round back to the same reviewer, with what you fixed and what you dispute, until it approves with no observations left.
 
 ## Hand back
 
-Delete the copies of the repo and the build output that you and the reviewer made outside your worktree. Then report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.
+Report the pull request and its approved head to whoever gave you the work, and stop: the merge is theirs. Hand back early with any decision only they can make, or when the pull request can't open yet. When they send you back, because a slot opened, CI failed, or the pull request conflicts with or falls behind its base, open or fix it and take it through the same reviewer again.
