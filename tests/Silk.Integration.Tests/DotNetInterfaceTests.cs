@@ -256,6 +256,122 @@ public sealed class DotNetInterfaceTests
             "SILK2290 10:19: The default value of 'value' may change a copy of 'Changing', because 'Changing.Greet' is 'mutating'; pass an argument for it");
 
     /// <summary>
+    /// The methods of a .NET interface come before those of the interfaces that it extends, on a type of the program as on a value
+    /// of the interface, in whatever order it lists them (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ExtendingDotNetInterface_ComesFirst()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : IWideStamp { func Calls(): String = "${Mark(1)}, ${self.Mark(1)}, ${super.Mark(1)}, ${super<IWideStamp>.Mark(1)}" }
+            class B : IStamp, IWideStamp
+            class C : IWideStamp, IStamp { override func Mark(value: Int): String = "C $value" }
+            class C2 : IWideStamp, IStamp { override func Mark(value: Int64): String = "C2 $value" }
+            struct S : IStamp, IWideStamp { func Calls(): String = "${Mark(1)}, ${super.Mark(1)}" }
+            interface Mine : IStamp { func Mark(value: Int64): String = "Mine $value" }
+            class D : Mine
+            class E : IWideStamp, Mine { override func Mark(value: Int64): String = "E $value" }
+            func Main() {
+                let wide: IWideStamp = A()
+                Print("${wide.Mark(1)}, ${A().Mark(1)}, ${A().Mark("a")}")
+                Print(A().Calls())
+                Print("${B().Mark(1)}, ${C().Mark(1)}, ${C2().Mark(1)}, ${S().Mark(1)}, ${S().Calls()}")
+                let mine: Mine = D()
+                Print("${mine.Mark(1)}, ${D().Mark(1)}, ${D().Mark("d")}, ${E().Mark(1)}")
+            }
+            """,
+            """
+            IWideStamp 1, IWideStamp 1, IStamp a
+            IWideStamp 1, IWideStamp 1, IWideStamp 1, IWideStamp 1
+            IWideStamp 1, C 1, C2 1, IWideStamp 1, IWideStamp 1, IWideStamp 1
+            Mine 1, Mine 1, IStamp d, E 1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public Task AbstractOverloadOfADotNetInterface_LeavesOutNoDefaultOnSuper()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : IBlankStamp { override func Mark(value: Double): String = "A $value"
+                func Calls(): String = "${super.Mark(1)}, ${super<IBlankStamp>.Mark(1)}, ${Mark(1)}" }
+            struct S : IBlankStamp { override func Mark(value: Double): String = "S $value"
+                func Calls(): String = "${super.Mark(1)}, ${Mark(1)}" }
+            func Main() { Print(A().Calls()); Print(S().Calls()) }
+            """,
+            """
+            IStamp 1, IStamp 1, A 1
+            IStamp 1, S 1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A <c>mutating</c> member changes the struct, or the object of the interface, that it is called on. One of another interface
+    /// does not matter for a default.
+    /// </summary>
+    [Fact]
+    public Task MutatingMemberOfADotNetInterface_ChangesWhatItIsCalledOn()
+        => AssertRunsAsync(
+            """
+            import System
+            struct S(var N: Int = 0) : IWideStamp { override mutating func Mark(value: Int): String { N += value; return "S $N" } }
+            struct U(var N: Int = 0) : IDisposable, IStamp { override mutating func Dispose() { N += 1 } }
+            func Main() {
+                var s = S()
+                s.Mark(2)
+                s.Mark(3)
+                let boxed: IStamp = s
+                boxed.Mark(1)
+                Print("${s.N} ${boxed.Mark(1)} ${s.N}")
+                var u = U()
+                u.Dispose()
+                Print("${u.N} ${u.Mark("ok")}")
+            }
+            """,
+            """
+            5 S 7 5
+            1 IStamp ok
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A default runs on a copy of the struct, and so do the default values of a method (rule 4.4.1.2). They can call the
+    /// <c>mutating</c> implementation of a member of a .NET interface.
+    /// </summary>
+    [Fact]
+    public void MutatingMemberOfADotNetInterface_CannotChangeACopy()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            struct S(var N: Int = 0) : IWideStamp { override mutating func Mark(value: Int): String { N += value; return "S $N" } }
+            interface ITexts : IStamp { func Text(value: String = Mark(1)): String }
+            struct T(var N: Int = 0) : ITexts {
+                override mutating func Mark(value: Int): String { N += value; return "T $N" }
+                override func Text(value: String): String = value
+            }
+            struct U(var N: Int = 0) : IDisposable, IStamp { override mutating func Dispose() { N += 1 } }
+            func Main() {
+                S().Mark(1L)
+                S().Mark("x")
+                T().Text()
+                T().Mark("x")
+                U().Mark("ok")
+            }
+            """,
+            "SILK2285 10:9: Calling the default 'IWideStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; call it on '(... as IWideStamp)'",
+            "SILK2285 11:9: Calling the default 'IStamp.Mark' would change a copy of 'S', because its 'Mark' is 'mutating'; call it on '(... as IStamp)'",
+            "SILK2290 12:9: The default value of 'value' may change a copy of 'T', because 'T.Mark' is 'mutating'; pass an argument for it",
+            "SILK2285 13:9: Calling the default 'IStamp.Mark' would change a copy of 'T', because its 'Mark' is 'mutating'; call it on '(... as IStamp)'");
+
+    /// <summary>
     /// A class that leaves out members of a .NET interface is an error that names them. A member that a .NET class or another
     /// .NET interface implements is not left out, except in an interface that makes it abstract again.
     /// </summary>

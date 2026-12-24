@@ -665,3 +665,27 @@ public class Original : ICloneable
 {
     object ICloneable.Clone() => "copy";
 }
+
+/// <summary>An interface with an overloaded member.</summary>
+public interface IStamp
+{
+    /// <summary>Is left out where that of an interface that extends this one fits.</summary>
+    string Mark(int value) => $"IStamp {value}";
+
+    /// <summary>Has parameters that no other overload accepts.</summary>
+    string Mark(string text) => $"IStamp {text}";
+}
+
+/// <summary>An interface that overloads the member of the one that it extends.</summary>
+public interface IWideStamp : IStamp
+{
+    /// <summary>Comes before the one of the extended interface.</summary>
+    string Mark(long value) => $"IWideStamp {value}";
+}
+
+/// <summary>An interface that extends the same one, with an overload that has no body.</summary>
+public interface IBlankStamp : IStamp
+{
+    /// <summary>Must be implemented.</summary>
+    string Mark(double value);
+}

@@ -84,7 +84,7 @@ internal sealed record LookupLevels(
             => first.Member.Arity == second.Member.Arity && first.Parameters.SequenceEqual(second.Parameters);
 
         static bool IsMoreDerived(Entry<TMember> member, Entry<TMember> other)
-            => member.Level < other.Level || (member.Level == other.Level && IsInMoreDerivedType(member.Member, other.Member));
+            => member.Level < other.Level || (member.Level == other.Level && member.Member.IsInMoreDerivedTypeThan(other.Member));
     }
 
     /// <summary>
@@ -96,7 +96,4 @@ internal sealed record LookupLevels(
     /// <param name="Parameters">The parameters of <paramref name="Member"/>, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.</param>
     private readonly record struct Entry<TMember>(int Level, TMember Member, TMember Declaration, ImmutableArray<string> Parameters)
         where TMember : MetadataFunction;
-
-    private static bool IsInMoreDerivedType(MetadataFunction member, MetadataFunction other)
-        => member.DeclaringType != other.DeclaringType && member.DeclaringType.Supertypes.Types.Contains(other.DeclaringType);
 }

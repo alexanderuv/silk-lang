@@ -1,0 +1,23 @@
+func B(): Bool = true
+func F(n: Int): Int = n
+
+// Both branches assign, so nothing is unassigned after a conditional without a value.
+class C {
+    let X: Int
+    let Y: Int = if true { X = 5 } else { X = 6 }
+    let Z: Int
+    init { Print(when { true -> Z = 1; else -> Z = 2 }); Show() }
+    func Show() { Print(X + Y + Z) }
+}
+
+func Main() {
+    let x: Int
+    let y: Int = if B() { x = 5 } else { x = 6 }
+    let z: Int
+    F(B() ? (if B() { z = 1 } else { z = 2 }) : 3)
+    var a: Int
+    a = when B() { true -> { let b = 1; a = b }; false -> a = 2 }
+    Print(x + y + a)
+    // A ternary assigns z on one path only.
+    Print(z)
+}

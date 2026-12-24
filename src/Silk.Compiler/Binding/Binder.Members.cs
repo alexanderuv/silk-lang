@@ -351,6 +351,7 @@ internal sealed partial class Binder
                 IsOnDotNetType = type.Type is not DeclaredTypeSymbol,
                 IsSuper = type.IsSuper,
                 InheritedDefaults = FindInheritedDefaults(type, callee.Name, site),
+                InterfaceMembers = InheritingTypeOf(type) is { } inheritor ? [.. EffectiveMembersOf(inheritor, callee.Name, type.IsSuper, site).OfType<FunctionSymbol>()] : [],
             }, receiver, context, typeOrValue);
 
         if (!candidates.Unusable.IsEmpty)

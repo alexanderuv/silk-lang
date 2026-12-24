@@ -50,9 +50,15 @@ internal sealed partial class Binder
         {
             var changesCopy = ChangesCopy(target);
             target = ReadCopies(syntax, EvaluateOnce(syntax, target, statements), statements, stores);
-            var value = BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
-                Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, context));
-            statements.Add(Assign(syntax, target, BindConversion(value, target.Type)));
+            var value = BindConversion(
+                BindBinaryOperator(syntax, compound, SpanOf(syntax.OperatorTokens), assignment.Spelling,
+                    Read(syntax.Target, target, changesCopy), BindExpression(syntax.Value, context)),
+                target.Type);
+
+            // The tree has the target already, so the error stands only for the value.
+            if (value is BoundErrorExpression)
+                value = new BoundErrorExpression(syntax.Value);
+            statements.Add(Assign(syntax, target, value));
         }
 
         statements.AddRange(stores);
