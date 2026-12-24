@@ -496,6 +496,43 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
+    /// The same holds for <c>super&lt;T&gt;</c>, among the methods that the interface declares itself and those that it inherits
+    /// (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public Task AbstractOverload_LeavesOutNoDefaultOnSuperOfAnInterface()
+        => AssertRunsAsync(
+            """
+            interface I { func F(x: Int): String = "I" }
+            interface L : I { func F(x: Long): String }
+            interface Own { func F(x: Long): String = "Own"; func F(x: Int): String }
+            interface Default : I { func F(x: Long): String = "Default" }
+            class C : L { override func F(x: Long): String = "C"; func Calls(): String = super.F(1) + super<L>.F(1) }
+            struct S : L { override func F(x: Long): String = "S"; func Calls(): String = super.F(1) + super<L>.F(1) }
+            class D : Own { override func F(x: Int): String = "D"; func Calls(): String = super.F(1) + super<Own>.F(1) }
+            class E : Default { func Calls(): String = super.F(1) + super<Default>.F(1) }
+            func Main() { Print("${C().Calls()} ${S().Calls()} ${D().Calls()} ${E().Calls()}") }
+            """,
+            "II II OwnOwn DefaultDefault\n");
+
+    /// <summary>
+    /// A <c>private</c> method of an interface is not one with the public methods that have its parameters. It is left out
+    /// where a method of an interface that extends its own fits, and nowhere else (rules 4.10.2 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("interface B { func F(x: Int): String = \"B\" }\ninterface L : B { func F(x: Long): String = \"L\" }\nclass C : A, L", "private")]
+    [InlineData("interface L : A { func F(x: Int): String = \"L\" }\nclass C : L", "L")]
+    [InlineData("interface B { func F(x: Int): String = \"B\" }\ninterface L : A { func F(x: Long): String = \"L\" }\nclass C : L, B", "B")]
+    public Task PrivateMethod_StandsOnlyForItself(string declarations, string expected)
+        => AssertRunsAsync(
+            $$"""
+            interface A { private func F(x: Int): String = "private"; func Call(c: C): String = c.F(1) }
+            {{declarations}}
+            func Main() { Print(C().Call(C())) }
+            """,
+            $"{expected}\n");
+
+    /// <summary>
     /// An extending interface comes first only for the calls that its method fits, by the number of arguments, by their names
     /// and by what a conditional or a member of the expected type can be (rule 4.17.6). It does so also where the code cannot
     /// see the interface that declares the method.

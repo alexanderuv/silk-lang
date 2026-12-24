@@ -399,8 +399,11 @@ internal sealed partial class Binder
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        var innermostApplicable = fittingByLevel
-            .Select(fits => WithoutExtended(fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null), candidates))
+        var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
+        if (candidates.IsSuper)
+            applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
+        var innermostApplicable = applicableByLevel
+            .Select(applicable => WithoutExtended(applicable, candidates))
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
@@ -444,39 +447,38 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
+    /// a default is among them at any level (rule 5.5.9). On <c>super&lt;T&gt;</c>, the methods that the interface <c>T</c>
+    /// declares are at another level than those that it inherits.
+    /// </summary>
+    private static IEnumerable<List<Fit>> WithoutAbstractBesideDefault(List<List<Fit>> applicableByLevel, Candidates candidates)
+    {
+        return applicableByLevel.Exists(level => level.Exists(fit => IsOfInterface(fit, isAbstract: false)))
+            ? applicableByLevel.Select(level => level.FindAll(fit => !IsOfInterface(fit, isAbstract: true)))
+            : applicableByLevel;
+
+        bool IsOfInterface(Fit fit, bool isAbstract) => candidates.InterfaceMethodsFor(fit.Function) is [var first, ..] && first.IsAbstract == isAbstract;
+    }
+
+    /// <summary>
     /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
     /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
     /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
-    /// left out only where that is so for each of them (rule 4.17.6). On <c>super</c>, an abstract method of an interface
-    /// counts only where no default accepts the arguments (rule 5.5.9).
+    /// left out only where that is so for each of them (rule 4.17.6).
     /// </summary>
     private static List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
     {
         if (applicable.Count < 2)
             return applicable;
 
-        var found = applicable.ConvertAll(fit => (Fit: fit, Members: InterfaceMembersLike(fit.Function)));
-        if (candidates.IsSuper && found.Exists(static candidate => candidate.Members.Exists(static member => !member.IsAbstract)))
-        {
-            foreach (var (_, members) in found)
-                members.RemoveAll(static member => member.IsAbstract);
-            found.RemoveAll(static candidate => candidate.Members.Count == 0);
-        }
-
-        var declarations = found.ConvertAll(static candidate => DeclarationsOf(candidate.Fit.Function, candidate.Members));
-        return [.. found.Where((_, i) => !declarations[i].All(IsExtended)).Select(static candidate => candidate.Fit)];
-
-        // A candidate stands for every method with its parameters that the type has from its interfaces.
-        List<MethodSymbol> InterfaceMembersLike(FunctionSymbol function)
-            => function is MethodSymbol { DeclaringType: InterfaceSymbol }
-                ? [.. candidates.InterfaceMembers.Where(member => HaveSameSignature(member, function))]
-                : [];
+        var declarations = applicable.ConvertAll(fit => DeclarationsOf(fit.Function));
+        return [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
-        static List<FunctionSymbol> DeclarationsOf(FunctionSymbol function, List<MethodSymbol> members)
-            => members.Count == 0
-                ? [function]
-                : [.. members.SelectMany(static member => member.CalledThrough is { IsEmpty: false } overridden ? overridden : [member])];
+        List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
+            => candidates.InterfaceMethodsFor(function) is { Count: > 0 } methods
+                ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
+                : [function];
 
         bool IsExtended(FunctionSymbol declaration)
             => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
@@ -883,6 +885,23 @@ internal sealed partial class Binder
         /// A candidate can stand for several of them (see <see cref="InterfaceMethodsOf"/>).
         /// </summary>
         public ImmutableArray<MethodSymbol> InterfaceMembers { get; init; } = [];
+
+        /// <summary>
+        /// Gets the interface methods that <paramref name="function"/>, one of the candidates, stands for: those of
+        /// <see cref="InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or not among them. On
+        /// <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
+        /// function that is not one of an interface of the program.
+        /// </summary>
+        public List<MethodSymbol> InterfaceMethodsFor(FunctionSymbol function)
+        {
+            if (function is not MethodSymbol { DeclaringType: InterfaceSymbol } method)
+                return [];
+
+            List<MethodSymbol> methods = method.Visibility == Visibility.Private ? [] : [.. InterfaceMembers.Where(member => HaveSameSignature(member, method))];
+            if (IsSuper && methods.Exists(static member => !member.IsAbstract))
+                methods.RemoveAll(static member => member.IsAbstract);
+            return methods.Count > 0 ? methods : [method];
+        }
     }
 
     /// <summary>
