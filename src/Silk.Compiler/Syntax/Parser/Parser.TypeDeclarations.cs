@@ -41,7 +41,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(classKeyword);
+            members = ParseTypeMembers(classKeyword, name);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -80,7 +80,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.OpenBrace))
         {
             openBrace = Advance();
-            members = ParseTypeMembers(structKeyword);
+            members = ParseTypeMembers(structKeyword, name);
             closeBrace = ExpectCloseBrace();
         }
 
@@ -467,8 +467,11 @@ internal sealed partial class Parser
     /// block cannot have an <c>object</c>. The binder reports one in a struct, as every other type there.
     /// </summary>
     /// <param name="keyword">The keyword of the declaration or expression that the body belongs to.</param>
-    private ImmutableArray<SyntaxNode> ParseTypeMembers(Token keyword)
+    /// <param name="name">The name of a class or struct. No other body can have constructors.</param>
+    private ImmutableArray<SyntaxNode> ParseTypeMembers(Token keyword, Token? name = null)
     {
+        var outerName = _constructedTypeName;
+        _constructedTypeName = name?.Value as string;
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
         var indentation = IndentationOfType(keyword);
 
@@ -483,6 +486,7 @@ internal sealed partial class Parser
             AddDeclaration(members, member, RecoveryScope.TypeMember);
         }
 
+        _constructedTypeName = outerName;
         return members.ToImmutable();
     }
 

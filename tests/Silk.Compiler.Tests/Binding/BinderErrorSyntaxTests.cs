@@ -366,7 +366,17 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private B(Int n) { N = n }")]
     [InlineData("public B(n: Int) : this() { }")]
     [InlineData("func B(Int n) { N = n }")]
-    // The 'init' after the ':' belongs to it, wherever the error is.
+    // An 'init' on the line of its error belongs to it.
+    [InlineData("public B(n: Int): Foo, init() { }")]
+    [InlineData("public B(n: Int) -> init() { }")]
+    [InlineData("public B(n: Int) => init()")]
+    [InlineData("public B(n: Int) init() { }")]
+    [InlineData("private readonly B(n: Int) => init()")]
+    [InlineData("public B<T>(n: T) => init()")]
+    [InlineData("func B(n Int) => init()")]
+    // So does one after the ':' that follows its parameters, wherever the error is.
+    [InlineData("public B(n: Int): private init() { }")]
+    [InlineData("public B(\nn: Int\n): private init() { }")]
     [InlineData("public B(n: Int): init() { }")]
     [InlineData("private readonly B(n: Int): init() { }")]
     [InlineData("func B(n Int): init() { }")]
@@ -414,6 +424,12 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("class A private X: Int = 1", "X")]
     public void DeclarationWithoutItsKeywordAfterATypeHeader_IsDeclared(string declaration, string use)
         => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ {use} }}");
+
+    [Theory]
+    [InlineData("class A func constructor(Int n) { }")]
+    [InlineData("class A private func constructor(Int n) { }")]
+    public void FunctionNamedConstructorAfterATypeHeader_IsDeclared(string declaration)
+        => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ constructor(1) }}");
 
     [Fact]
     public void ConstructorAfterTheHeaderOfALocalType_AbandonsTheType()

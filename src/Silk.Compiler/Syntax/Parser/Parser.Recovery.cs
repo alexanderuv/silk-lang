@@ -74,6 +74,12 @@ internal sealed partial class Parser
     private int _missingOpenBrace = -1;
 
     /// <summary>
+    /// The name of the class or struct whose members are being parsed, or <see langword="null"/> in any other
+    /// body. Only an error that abandons the whole top-level declaration leaves it set.
+    /// </summary>
+    private string? _constructedTypeName;
+
+    /// <summary>
     /// The position that the top-level declaration being parsed started at, where no braces are open.
     /// </summary>
     private int _topLevelStart;
@@ -484,11 +490,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether <paramref name="skipped"/>, right after the header of the type <paramref name="declaration"/>,
-    /// are its constructor as Kotlin writes it, as in <c>class A private constructor(let X: Int)</c>, and no
-    /// function of their own.
+    /// are its constructor as Kotlin writes it, as in <c>class A private constructor(let X: Int)</c>. With a
+    /// <c>func</c> they are a function of that name.
     /// </summary>
     private static bool IsConstructorOfHeader(SyntaxNode declaration, ImmutableArray<Token> skipped)
         => declaration is ClassOrStructDeclaration or DeclarationStatement { Declaration: ClassOrStructDeclaration }
+            && skipped.First(static token => !IsModifier(token.Kind)).Kind == TokenKind.Identifier
             && AbandonedDeclaration.From(skipped) is { Keyword: TokenKind.FuncKeyword, Name.Value: "constructor" };
 
     /// <summary>
@@ -773,8 +780,9 @@ internal sealed partial class Parser
     /// token its error was reported at when that token starts a new line but starts no
     /// statement and no declaration, not even one without its keyword, so the next statement does
     /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A declaration
-    /// or member ends where the next one starts, which is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs
-    /// to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
+    /// or member ends where the next one starts, which is not at a keyword used as a name
+    /// (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs to a broken constructor
+    /// (<see cref="IsAtInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
@@ -815,25 +823,50 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
     /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
-    /// It does after the <c>:</c> that follows parameters, on its line, as in
-    /// <c>public A(s: String): init(1) { }</c>, where only a type can be. It also does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
-    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
+    /// It does in two cases:
+    /// <list type="bullet">
+    /// <item>It follows the <c>:</c> after the parameters of any member, on its line, where only a type can be.</item>
+    /// <item>The member is a constructor, or was meant as one (<see cref="IsMeantAsConstructor"/>), and the
+    /// <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.</item>
+    /// </list>
     /// </summary>
     private bool IsAtInitOfBrokenConstructor(int start)
     {
         var init = OffsetPastModifiers();
         if (Peek(init).Kind != TokenKind.InitKeyword || IsAtStartOfLine())
             return false;
-        if (Peek(-1).Kind == TokenKind.Colon && Peek(-2).Kind == TokenKind.CloseParen)
-            return !Enumerable.Range(1, init).Any(IsAtStartOfLine);
-        if (Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
-            return false;
 
-        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
-            == TokenKind.InitKeyword;
+        // Skipping also looks at the modifiers before the 'init' one by one, and then at the 'init' itself.
+        var previous = -1;
+        while (IsModifier(Peek(previous).Kind))
+            previous--;
+        if (Peek(previous).Kind == TokenKind.Colon && Peek(previous - 1).Kind == TokenKind.CloseParen)
+            return !Enumerable.Range(previous + 1, init - previous).Any(IsAtStartOfLine);
+
+        return Peek(-1).Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
+            && LineOf(Peek(init).Span.Start) == LineOf(_lastErrorStart)
+            && IsMeantAsConstructor(start);
 
         int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
+    }
+
+    /// <summary>
+    /// Whether the member started at token <paramref name="start"/> is a constructor or was meant as one: it is
+    /// an <c>init</c>, also after a <c>func</c>, or is written like a function with the name of its class or
+    /// struct, as in <c>public A(s: String)</c> (<see cref="ErrorNode.MayDeclareConstructorOf"/>).
+    /// </summary>
+    private bool IsMeantAsConstructor(int start)
+    {
+        var first = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
+        if (_tokens[first].Kind == TokenKind.InitKeyword)
+            return true;
+
+        // Any words before the name are a type, or words that Silk does not have.
+        var end = _tokens.FindIndex(first, static token => !IsModifier(token.Kind) && !IsIdentifier(token.Kind));
+        return _tokens[end].Kind is TokenKind.OpenParen or TokenKind.LessThan
+            && end - 1 > start
+            && _constructedTypeName is { } name
+            && name.Equals(_tokens[end - 1].Value);
     }
 
     /// <summary>

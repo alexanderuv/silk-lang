@@ -1868,6 +1868,22 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("class C", "public B(n: Int) init(x: Int) { }", 1)]
+    [InlineData("class C", "public C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("struct C", "public C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("class C", "class B { }\npublic C(n: Int) init(x: Int) { }", 0)]
+    [InlineData("class C", "class B { let X = object { } }\npublic B(n: Int) init(x: Int) { }", 1)]
+    [InlineData("class C", "public B(n: Int): private\ninit(x: Int) { }", 1)]
+    public void InitOnTheLineOfABrokenFunction_BelongsToItWhenItIsNamedLikeItsType(string type, string members, int constructors)
+    {
+        var unit = Parse($"{type} {{\n{members}\n}}");
+
+        var body = Assert.IsAssignableFrom<ClassOrStructDeclaration>(Assert.Single(unit.Declarations)).Members;
+        Assert.Equal(constructors, body.OfType<ConstructorDeclaration>().Count());
+        Assert.Single(body.OfType<ErrorNode>());
+    }
+
+    [Theory]
     [InlineData("func X() a.class B")]
     [InlineData("func X() a.let Z")]
     [InlineData("func X() self.func(1)")]
