@@ -13,7 +13,6 @@ public sealed class BinderStructFormTests
     [InlineData("abstract")]
     [InlineData("sealed")]
     [InlineData("final")]
-    [InlineData("override")]
     [InlineData("operator")]
     [InlineData("infix")]
     public void ModifierWithoutAMeaning_OnAStructOrAParameter_IsAnError(string modifier)
@@ -52,7 +51,6 @@ public sealed class BinderStructFormTests
     [InlineData("open let P: Int = 1", "'open' does not apply to a property")]
     [InlineData("sealed let P: Int = 1", "'sealed' does not apply to a property")]
     [InlineData("mutating let P: Int = 1", "'mutating' does not apply to a property")]
-    [InlineData("override let P: Int = 1", "'override' does not apply to a property")]
     [InlineData("mutating init(n: Int = 1) { }", "'mutating' does not apply to a constructor")]
     [InlineData("public init { }", "'public' does not apply to an 'init' block")]
     [InlineData("mutating init { }", "'mutating' does not apply to an 'init' block")]
@@ -117,10 +115,10 @@ public sealed class BinderStructFormTests
             "SILK2112 6:1: 'protected' applies only to members of a class");
 
     [Fact]
-    public void OverrideInAStructWithInterfaces_IsNotReported()
+    public void OverrideInAStructWithAnUnknownInterface_IsNotReported()
         => AssertErrors(
-            "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\ninterface I\nfunc Main() { S(1).F() }",
-            "SILK2015 1:33: An interface on a struct is not yet supported by the compiler");
+            "struct S(override let P: Int) : I {\noverride let Q: Int = 1\noverride func F() { }\noverride func ToString(n: Int): String = \"\" }\nfunc Main() { S(1).F() }",
+            "SILK2014 1:33: The type 'I' could not be found");
 
     [Theory]
     [InlineData("struct S : Base(1)", "1:16")]
@@ -281,7 +279,7 @@ public sealed class BinderStructFormTests
             S(1) == d; d != S(1); S(1)[0]; let c = true ? S(1) : d
             let n: Int = S(1) }
             """,
-            "SILK2015 2:24: An interface on a struct is not yet supported by the compiler",
+            "SILK2015 2:24: Implementing a .NET interface is not yet supported by the compiler",
             "SILK2009 8:14: Cannot convert type 'S' to 'Int'");
 
     [Fact]
@@ -289,17 +287,14 @@ public sealed class BinderStructFormTests
         => AssertErrors(
             """
             struct S(let X: Int = A, let Y: Int = B()) : I {
-            func F(n: Int) { self.F("") }
             }
             func Main() { S.C; S.D() }
-            interface I
             """,
-            "SILK2015 1:46: An interface on a struct is not yet supported by the compiler",
+            "SILK2014 1:46: The type 'I' could not be found",
             "SILK2001 1:23: The name 'A' does not exist in the current context",
             "SILK2002 1:39: The function 'B' does not exist",
-            "SILK2007 2:25: Argument for parameter 'n' of 'S.F': cannot convert type 'String' to 'Int'",
-            "SILK2065 4:17: The type 'S' has no member named 'C'",
-            "SILK2065 4:22: The type 'S' has no member named 'D'");
+            "SILK2065 3:17: The type 'S' has no member named 'C'",
+            "SILK2065 3:22: The type 'S' has no member named 'D'");
 
     [Theory]
     [InlineData("func F(c: IComparable): Int = 1", "func F(c: Any): String = \"\"")]
@@ -308,7 +303,7 @@ public sealed class BinderStructFormTests
     public void OverloadThatDependsOnAListedInterface_IsNotChosen(string first, string second)
         => AssertErrors(
             $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{ let s: String = F(S()); let n: Int = F(S()) }}",
-            "SILK2015 2:12: An interface on a struct is not yet supported by the compiler");
+            "SILK2015 2:12: Implementing a .NET interface is not yet supported by the compiler");
 
     [Theory]
     [InlineData("func F(s: S): Int = 1", "func F(d: IDisposable): String = \"\"", "S()")]
@@ -317,7 +312,7 @@ public sealed class BinderStructFormTests
     public void OverloadThatDoesNotDependOnAListedInterface_IsChosen(string first, string second, string arguments)
         => AssertErrors(
             $"import System\nstruct S : IDisposable\n{first}\n{second}\nfunc Main() {{\nlet s: String = F({arguments}) }}",
-            "SILK2015 2:12: An interface on a struct is not yet supported by the compiler",
+            "SILK2015 2:12: Implementing a .NET interface is not yet supported by the compiler",
             "SILK2009 6:17: Cannot convert type 'Int' to 'String'");
 
     [Theory]

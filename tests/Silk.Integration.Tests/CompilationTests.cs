@@ -421,6 +421,19 @@ public sealed class CompilationTests
             "true true false\ntrue\nfalse\ntrue\ntrue false\ntrue false false\na point, an object equal to it\n"
         },
         {
+            "struct-interfaces.silk",
+            """
+            Tile, blue, side 3, area 9
+            Hello, blue
+            side 3, area 9, true
+            Welcome, Ann!
+            Counter(Count=5) Counter(Count=17) true
+            Counter(Count=18) Counter(Count=17)
+            Counter(Count=5)
+
+            """
+        },
+        {
             "struct-generated-members.silk",
             """
             Point(X=1, Y=2)
@@ -1081,7 +1094,7 @@ public sealed class CompilationTests
                 $"{Binder.HidesInheritedMember.Id} 23:32: 'F' would hide the inherited method 'Abstract.F'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 24:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.MissingOverride.Id} 25:31: 'F' must be marked 'override' because it overrides 'A.F'",
-                $"{Binder.UnsupportedConstruct.Id} 26:43: 'super' in an interface is not yet supported by the compiler",
+                $"{Binder.SuperTypeNotListed.Id} 26:49: 'Nested' does not list 'B' as a base type, so 'super<B>' is not available",
                 $"{Binder.TypeMismatch.Id} 29:28: Cannot convert type 'Overrides' to 'Extends'",
                 $"{Binder.InaccessibleMember.Id} 31:13: 'Hidden' is private and cannot be used here",
             ]
@@ -1288,6 +1301,55 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedToken.Id} 42:14: Expected '{{', got 'Print'",
             ]
         },
+        // A body without braces is still the body of its statement: a loop variable is known in it, and what
+        // continues the statement after it has no error of its own.
+        {
+            "errors/statement-without-braces.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 3:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 4:20: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 6:9: Expected '{{', got 'let'",
+                $"{Binder.UndefinedBinaryOperator.Id} 8:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 13:9: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 16:8: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 18:9: Expected '{{', got 'a'",
+                $"{Binder.TypeMismatch.Id} 18:13: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 19:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 23:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 25:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 27:9: Expected '{{', got 'Print'",
+                $"{Binder.UndefinedBinaryOperator.Id} 27:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Binder.UndefinedBinaryOperator.Id} 29:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 32:9: Expected '{{', got 'Print'",
+                $"{Binder.UndefinedBinaryOperator.Id} 32:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 34:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 41:9: Expected '{{', got 'a'",
+                $"{Parser.ExpectedToken.Id} 43:9: Expected '{{', got string",
+                $"{Binder.UndefinedBinaryOperator.Id} 43:13: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 44:14: Expected '{{', got 'return'",
+                $"{Parser.ExpectedToken.Id} 48:9: Expected '{{', got '1'",
+                $"{Parser.ExpectedToken.Id} 52:36: Expected '{{', got 'a'",
+                $"{Binder.TypeMismatch.Id} 53:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 56:14: Expected '{{', got 'then'",
+                $"{Parser.ExpectedToken.Id} 59:9: Expected '{{', got 'Print'",
+                $"{Parser.ExpectedToken.Id} 60:19: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 62:24: Expected '{{', got 'to'",
+                $"{Parser.ExpectedToken.Id} 64:10: Expected '{{', got '='",
+                $"{Binder.UndefinedBinaryOperator.Id} 65:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 66:21: Expected '{{', got 'to'",
+                $"{Binder.TypeMismatch.Id} 67:25: Cannot convert type 'Int' to 'String'",
+                $"{Parser.ExpectedToken.Id} 71:15: Expected '{{', got ':'",
+                $"{Parser.ExpectedToken.Id} 75:16: Expected '{{', got 'do'",
+                $"{Parser.ExpectedToken.Id} 80:9: Expected '{{', got 'Print'",
+                $"{Parser.UnexpectedToken.Id} 81:11: Unexpected 'let'",
+                $"{Binder.UndefinedBinaryOperator.Id} 82:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 84:9: Expected '{{', got 'Print'",
+                $"{Parser.UnexpectedToken.Id} 85:9: Unexpected ')'",
+                $"{Binder.UndefinedBinaryOperator.Id} 86:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 87:14: Expected '{{', got ')'",
+                $"{Binder.UndefinedBinaryOperator.Id} 89:15: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+            ]
+        },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the
@@ -1423,6 +1485,26 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedIdentifier.Id} 23:11: The name 'missing' does not exist in the current context",
             ]
         },
+        {
+            "errors/struct-interfaces.silk",
+            [
+                $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 6:55: In an interface, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
+                $"{Binder.DefaultChangesCopy.Id} 11:20: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.DefaultChangesCopy.Id} 11:35: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.SuperOutsideClassReachesOnlyDefaults.Id} 12:33: In a struct, 'super' reaches only the defaults of interfaces, and 'ToString' is a member of 'Any'",
+                $"{Binder.SuperTypeNotListed.Id} 13:26: 'Counter' does not list 'Loud' as a base type, so 'super<Loud>' is not available",
+                $"{Binder.MembersNotImplemented.Id} 15:8: 'Missing' does not implement 'Steps.Step(Int)' and 'Steps.Name: String'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 16:21: 'Name' must be marked 'override' because it implements 'Steps.Name'",
+                $"{Binder.MissingOverrideOfInterfaceMember.Id} 16:50: 'Step' must be marked 'override' because it implements 'Steps.Step'",
+                $"{Binder.DefaultValueInOverride.Id} 17:83: Parameter 'by' cannot have a default value in an override; the overridden member declares the defaults",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 18:33: 'Name' returns 'Int', but 'Steps.Name' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.ListsOnlyInterfaces.Id} 19:18: 'Extends' can list only interfaces, and 'Base' is not an interface",
+                $"{Binder.CannotCallMutatingMethod.Id} 23:13: Cannot call 'mutating' method 'Counter.Step' because 'counter' is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.DefaultChangesCopy.Id} 24:13: Calling the default 'Steps.Twice' would change a copy of 'Counter', because its 'Step' is 'mutating'; call it on '(... as Steps)'",
+                $"{Binder.CannotChangeMember.Id} 26:24: Cannot change 'N' because it belongs to a temporary copy",
+                $"{Binder.TypeMismatch.Id} 27:22: Cannot convert type 'Counter' to 'Loud'",
+            ]
+        },
         // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
         {
             "errors/struct-invalid-forms.silk",
@@ -1443,7 +1525,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 13:31: Cannot convert type 'String' to 'Int'",
                 $"{Parser.ExpectedMemberDeclaration.Id} 14:5: Expected member declaration",
                 $"{Binder.StructListsOnlyInterfaces.Id} 16:43: A struct can list only interfaces after ':'",
-                $"{Binder.ModifierDoesNotApply.Id} 17:14: 'override' does not apply to a property",
+                $"{Binder.OverridesNoMember.Id} 17:27: 'Held' overrides nothing; no base type of 'Plain' has a member named 'Held'",
                 $"{Binder.ProtectedOutsideClass.Id} 17:38: 'protected' applies only to members of a class",
                 $"{Parser.ExpectedName.Id} 19:25: Expected parameter name",
                 $"{Parser.ExpectedTokenAfter.Id} 22:18: Expected ':' after parameter name",
@@ -1536,8 +1618,8 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 3:11: A generic struct is not yet supported by the compiler",
                 $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 8:41: A 'vararg' parameter is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:69: An interface on a struct is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:82: An interface on a struct is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:69: Implementing a .NET interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 8:82: Implementing a .NET interface is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 9:9: An array property in a struct body is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 10:5: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 11:5: A subscript is not yet supported by the compiler",

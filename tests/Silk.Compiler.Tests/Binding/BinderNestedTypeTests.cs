@@ -405,8 +405,7 @@ public sealed class BinderNestedTypeTests
     public void ImportOfAnUnknownTypeOfAStructWithAnInterface_IsAnError_BecauseItInheritsNoTypes()
         => AssertErrors(
             "namespace N\nimport N.S.Node\nstruct S : I\ninterface I\nfunc Main() { }",
-            "SILK2079 2:12: Cannot import 'N.S.Node': 'N.S.Node' does not exist",
-            "SILK2015 3:12: An interface on a struct is not yet supported by the compiler");
+            "SILK2079 2:12: Cannot import 'N.S.Node': 'N.S.Node' does not exist");
 
     [Fact]
     public void NestedTypeWithASyntaxError_LeavesTheOthersBound()

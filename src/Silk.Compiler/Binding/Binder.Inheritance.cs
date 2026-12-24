@@ -26,7 +26,7 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
 
     /// <summary>
-    /// Finds the base class and the interfaces of every class and interface of the program, once every type name is
+    /// Finds the base class and the interfaces of every type of the program, once every type name is
     /// declared and before any member is, and reports what is wrong with them.
     /// </summary>
     private void BindBaseTypes()
@@ -53,6 +53,7 @@ internal sealed partial class Binder
         foreach (var type in classes)
             CheckBaseClass(type);
         BindInterfaceHeaders();
+        BindStructHeaders();
     }
 
     private void ReportBaseTypeCycle(ClassSymbol type, DelegationSpecifier specifier)
@@ -276,6 +277,11 @@ internal sealed partial class Binder
         var (name, extendedName) = TypeNames.Of(type, extended);
         _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, span, extendedName, $"it is less visible than '{name}'");
     }
+
+    /// <summary>
+    /// Gets the class of the program that <paramref name="type"/> extends, or <see langword="null"/> if there is none.
+    /// </summary>
+    private static ClassSymbol? BaseClassOf(DeclaredTypeSymbol type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
 
     /// <summary>
     /// Gets <paramref name="type"/> and the classes that it extends, innermost first. A .NET class

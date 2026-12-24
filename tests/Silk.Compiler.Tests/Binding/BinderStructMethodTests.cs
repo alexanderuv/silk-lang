@@ -123,8 +123,7 @@ public sealed class BinderStructMethodTests
             func Use() { self.ReferenceEquals(1); self.Finalize(); Finalize() }
         }
         func Main() { S().ReferenceEquals(1); S().Finalize() }
-        interface I
-        """, "SILK2015 1:12: An interface on a struct is not yet supported by the compiler");
+        """, "SILK2014 1:12: The type 'I' could not be found");
 
     [Theory]
     [InlineData("ReferenceEquals(1)", "SILK2050 2:18: No argument for parameter 'objB' of 'Any.ReferenceEquals'")]
@@ -132,7 +131,6 @@ public sealed class BinderStructMethodTests
     [InlineData("let f = GetType", "SILK2084 2:9: 'Any.GetType' is a method and must be called")]
     public void MethodThatEveryStructHas_IsCheckedAlsoInAStructThatListsAnInterface(string statement, string expected) => AssertErrors(
         $"struct S : I {{ func Use() {{\n{statement}\n}} }}\ninterface I\nfunc Main() {{ }}",
-        "SILK2015 1:12: An interface on a struct is not yet supported by the compiler",
         expected);
 
     [Theory]

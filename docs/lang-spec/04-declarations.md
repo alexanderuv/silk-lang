@@ -616,7 +616,7 @@ circle.Draw()
 circle.GetColor()    // "black": the inherited default
 ```
 
-> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself or through an inherited member. An abstract class may leave them to its subclasses, and its own members can already call them.
+> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself or through an inherited member. A generated member of a struct, such as `Copy`, counts as one that it declares. An abstract class may leave them to its subclasses, and its own members can already call them.
 
 ### Interface Members
 

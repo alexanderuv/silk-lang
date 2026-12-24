@@ -30,7 +30,7 @@ internal static class InheritanceAttributes
 
     /// <summary>
     /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members
-    /// when its class cannot be extended, or a generated one that implements a member explicitly. In an interface, such a
+    /// when its type cannot be extended, or a generated one that implements a member explicitly. In an interface, such a
     /// one only gives the member another body, or none, and has no slot of its own.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)

@@ -380,6 +380,8 @@ internal sealed class Lowerer : BoundTreeRewriter
             call = StoreReceiver(call, declarations);
         if (!call.IsInParameterOrder && call.ParameterForArgument is { } parameterForArgument)
             call = PassInParameterOrder(call, parameterForArgument, declarations);
+        if (call is { Receiver.Type.IsValueType: true, Function.EnclosingType: InterfaceSymbol })
+            call = StoreArguments(call, declarations);
         if (call.Function.Parameters.Any(static parameter => parameter.IsIn))
             call = StoreReferencedValues(call);
 
@@ -402,10 +404,7 @@ internal sealed class Lowerer : BoundTreeRewriter
             : Places.ChangesCopyOfReceiver(node) ? Places.StoreOwner(syntax, owner, statements)
             : Places.StoreReceiver(syntax, owner, statements);
 
-        // A variable stays in place if no argument that could change it runs after it.
-        var stored = node.Arguments.Count;
-        while (stored > 0 && node.Arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
-            stored--;
+        var stored = CountToStore(node.Arguments);
         var arguments = new (int Parameter, BoundExpression Value)[node.Arguments.Count];
         List<int> changed = [];
         for (var i = 0; i < arguments.Length; i++)
@@ -505,8 +504,8 @@ internal sealed class Lowerer : BoundTreeRewriter
         // A receiver passed by value is evaluated before the stored arguments, so it is stored
         // too. One passed by address already is a place, which is read when the call runs, but the
         // object whose field it may be, or the array and index of the element, are stored. The 'self'
-        // of a class is always the same object.
-        if (inPlace.Contains(false) && node.Receiver is { } receiver and not (BoundLiteralExpression or BoundSelfExpression { Type.IsValueType: false }))
+        // of a class is always the same object, and that of a struct is a variable, also as 'super'.
+        if (inPlace.Contains(false) && node.Receiver is { } receiver and not (BoundLiteralExpression or BoundSelfExpression))
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)
@@ -545,6 +544,37 @@ internal sealed class Lowerer : BoundTreeRewriter
             [.. ordered.Select(static argument => argument.Argument)],
             [.. ordered.Select(static argument => argument.Parameter)],
             node.Receiver);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="call"/>, one of a default interface member on a struct, with the arguments that could change
+    /// the struct read from locals, whose declarations are added to <paramref name="declarations"/>. The member runs on a
+    /// copy, which is made after the arguments run (rule 4.4.2.1). When they are evaluated in place, the JIT of .NET 10 makes
+    /// the copy of a <c>constrained.</c> call before them, unless it optimizes.
+    /// </summary>
+    private static BoundCallExpression StoreArguments(BoundCallExpression call, List<BoundStatement> declarations)
+    {
+        var stored = CountToStore(call.Arguments);
+        if (stored == 0)
+            return call;
+
+        var receiver = Places.StoreReceiver(call.Syntax, call.Receiver!, declarations);
+        return call.With(
+            [.. call.Arguments.Select((argument, i) => i < stored ? Places.StoreArgument(call.Syntax, argument, call.ParameterOf(i).Type, declarations) : argument)],
+            call.ParameterForArgument,
+            receiver);
+    }
+
+    /// <summary>
+    /// Gets how many of <paramref name="arguments"/> are stored in locals when nothing that they change may be read before
+    /// they have run: a variable stays in place if no argument that could change it runs after it.
+    /// </summary>
+    private static int CountToStore(IReadOnlyList<BoundExpression> arguments)
+    {
+        var stored = arguments.Count;
+        while (stored > 0 && arguments[stored - 1] is BoundLiteralExpression or BoundTypedConstantExpression or BoundVariableExpression or BoundParameterExpression)
+            stored--;
+        return stored;
     }
 
     /// <summary>

@@ -247,6 +247,17 @@ internal static class Places
     }
 
     /// <summary>
+    /// Gets whether <paramref name="place"/> is a variable, a parameter or <c>self</c>, or a field of
+    /// a struct in one, so that getting its address has no effect and always gives the same one.
+    /// </summary>
+    public static bool HasFixedAddress(BoundExpression place) => place switch
+    {
+        BoundVariableExpression or BoundParameterExpression or BoundSelfExpression => true,
+        BoundFieldExpression { Receiver: { Type.IsValueType: true } outer } => HasFixedAddress(outer),
+        _ => false,
+    };
+
+    /// <summary>
     /// Copies <paramref name="place"/>, a result of <see cref="StoreObject"/>, <see cref="StoreReference"/>
     /// or <see cref="StoreArgument"/>, or a place in <see cref="PropertyCopies"/>, so that a tree that uses it twice shares no node.
     /// </summary>

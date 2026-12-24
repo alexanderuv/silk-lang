@@ -444,13 +444,18 @@ internal sealed partial class Binder
         if (syntax.BindingKeyword is { } keyword)
             _diagnostics.Report(DiagnosticDescriptors.Binder.LoopVariableKeyword, keyword.Span, keyword.Kind == TokenKind.VarKeyword ? "var" : "let");
 
-        if (WithoutParentheses(syntax.Iterable) is not RangeExpression range)
+        var iterable = WithoutParentheses(syntax.Iterable);
+        if (iterable is not (RangeExpression or ErrorExpression))
         {
             ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
-        var (lower, upper, elementType) = BindRangeBounds(range, syntax.VariableType, context);
+        // The parser already reported a broken iterable. The variable is still known in the body.
+        var range = iterable as RangeExpression;
+        var (lower, upper, elementType) = range is null
+            ? (BindExpression(iterable, context), BindExpression(iterable, context), BindBrokenElementType())
+            : BindRangeBounds(range, syntax.VariableType, context);
 
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
@@ -460,7 +465,10 @@ internal sealed partial class Binder
         TryDeclareLocal(syntax.Variable, variable, loopContext);
         var body = BindLoopBody(syntax.Body, loopContext);
 
-        return new BoundForRangeStatement(syntax, target, variable, lower, upper, range.IsInclusive, body);
+        return new BoundForRangeStatement(syntax, target, variable, lower, upper, range is { IsInclusive: true }, body);
+
+        TypeSymbol BindBrokenElementType()
+            => syntax.VariableType is { } annotation && BindType(annotation, context.Scope) is { IsInteger: true } type ? type : TypeSymbol.Error;
     }
 
     /// <summary>

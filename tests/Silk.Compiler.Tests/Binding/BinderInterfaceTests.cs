@@ -36,7 +36,10 @@ public sealed class BinderInterfaceTests
     [InlineData("struct C : B", "SILK2221 1:12: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("struct C : Any", "SILK2221 1:12: 'C' can list only interfaces, and 'Any' is not an interface")]
     [InlineData("struct C : Missing", "SILK2014 1:12: The type 'Missing' could not be found")]
-    [InlineData("struct C : I", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    [InlineData("struct C : I")]
+    [InlineData("struct C : I, J, I", "SILK2220 1:18: Interface 'I' is listed more than once")]
+    [InlineData("struct C : I()", "SILK2111 1:13: A struct can list only interfaces after ':'")]
+    [InlineData("struct C : IDisposable", "SILK2015 1:12: Implementing a .NET interface is not yet supported by the compiler")]
     [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("interface C : B(1)", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("interface C : Any", "SILK2221 1:15: 'C' can list only interfaces, and 'Any' is not an interface")]
@@ -1233,16 +1236,13 @@ public sealed class BinderInterfaceTests
             "SILK2056 4:35: The call to 'I.F' is ambiguous between 2 overloads\n1:20: Candidate: I.F(a: Any, b: String)\n2:20: Candidate: J.F(a: String, b: Any)");
 
     /// <summary>
-    /// A type that is not known may have another overload, except for a struct, which has no base class.
+    /// A type that is not known may have another overload, also one with a default body that a struct gets.
     /// </summary>
     [Theory]
     [InlineData("interface T : I { func F(n: Int) }")]
-    [InlineData(
-        "struct T : Missing { func F(n: Int) { } }",
-        "SILK2014 2:12: The type 'Missing' could not be found",
-        "SILK2007 3:22: Argument for parameter 'n' of 'T.F': cannot convert type 'String' to 'Int'",
-        "SILK2050 3:32: No argument for parameter 'n' of 'T.F'")]
-    public void CallOfAMethodOfATypeWithAnUnknownSupertype_IsReportedOnlyForAStruct(string declaration, params string[] errors)
+    [InlineData("struct T : I { func F(n: Int) { } }")]
+    [InlineData("struct T : Missing { func F(n: Int) { } }", "SILK2014 2:12: The type 'Missing' could not be found")]
+    public void CallOfAMethodOfATypeWithAnUnknownSupertype_IsNotReported(string declaration, params string[] errors)
         => AssertErrors(
             $"interface I : Missing\n{declaration}\nfunc Use(t: T) {{ t.F(\"a\"); t.F() }}{Main}",
             ["SILK2014 1:15: The type 'Missing' could not be found", .. errors]);

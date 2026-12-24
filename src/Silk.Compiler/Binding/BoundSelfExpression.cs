@@ -34,8 +34,9 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     public override bool IsMutablePlace { get; } = isMutable;
 
     /// <summary>
-    /// Gets the base class whose member is used if this is written <c>super</c>, and <see langword="null"/> for
-    /// <c>self</c>. A call on <c>super</c> runs the method that it names and no override of it (rule 5.5.9).
+    /// Gets the base class whose member is used if this is written <c>super</c>, which is <c>Any</c> in a struct or an
+    /// interface, or the interface in its angle brackets, and <see langword="null"/> for <c>self</c>. A call on <c>super</c>
+    /// runs the method that it names and no override of it (rule 5.5.9).
     /// </summary>
     public TypeSymbol? SuperType { get; init; }
 
@@ -55,10 +56,16 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     /// Gets the accessor that runs where <c>super</c> names <paramref name="accessor"/>: that one, or the override of it that
     /// <see cref="InheritingType"/> has in an interface. The code names the overridden one if it cannot see that interface.
     /// </summary>
-    public AccessorSymbol FindRunning(AccessorSymbol accessor)
+    public AccessorSymbol FindRunning(AccessorSymbol accessor) => InheritingType is { } type ? FindRunning(accessor, type) : accessor;
+
+    /// <summary>
+    /// Gets the accessor that runs for <paramref name="accessor"/> among those that <paramref name="type"/> has from its
+    /// interfaces: that one, or the override of it in one of them.
+    /// </summary>
+    public static AccessorSymbol FindRunning(AccessorSymbol accessor, DeclaredTypeSymbol type)
     {
         var property = accessor.Property;
-        if (property.DeclaringType is not InterfaceSymbol || InheritingType is not { } type)
+        if (property.DeclaringType is not InterfaceSymbol)
             return accessor;
 
         List<PropertySymbol> overrides = [.. type.AllInterfaces.SelectMany(static inherited => inherited.Properties).Where(other => other.Implemented.Contains(property))];

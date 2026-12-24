@@ -20,7 +20,6 @@ internal sealed class ClassSymbol(
 {
     private readonly List<DeclaredTypeSymbol> _nestedTypes = [];
     private readonly Dictionary<string, DeclaredTypeSymbol> _firstNestedTypes = new(StringComparer.Ordinal);
-    private bool _listsUnknownTypes;
 
     /// <inheritdoc/>
     public override string KindName => "class";
@@ -74,7 +73,7 @@ internal sealed class ClassSymbol(
 
             for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
             {
-                if (type._listsUnknownTypes || type.BaseType is null || type.BaseType == Error)
+                if (type.ListsUnknownTypes || type.BaseType is null || type.BaseType == Error)
                     return true;
             }
 
@@ -92,10 +91,9 @@ internal sealed class ClassSymbol(
     /// <param name="listsUnknownTypes">Whether the header lists another type that has been reported.</param>
     public void DefineBaseTypes(TypeSymbol baseType, DelegationSpecifier? specifier, ImmutableArray<InterfaceSymbol> interfaces, bool listsUnknownTypes)
     {
-        Interfaces = interfaces;
+        DefineInterfaces(interfaces, listsUnknownTypes);
         BaseType = baseType;
         BaseSpecifier = specifier;
-        _listsUnknownTypes = listsUnknownTypes;
     }
 
     /// <inheritdoc/>
@@ -111,12 +109,12 @@ internal sealed class ClassSymbol(
         }
     }
 
-    /// <summary>
-    /// Gets the interfaces whose members .NET has to match with those of this class again (runtime semantics 10.13): the
-    /// ones that it lists, with all those that they extend, and the ones that a member which it declares implements a
-    /// member of, also when a base class already lists them.
-    /// </summary>
-    public IEnumerable<InterfaceSymbol> ReimplementedInterfaces
+    /// <inheritdoc/>
+    /// <remarks>
+    /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
+    /// implements a member of, also when a base class already lists them.
+    /// </remarks>
+    public override IEnumerable<InterfaceSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
             .Concat(Methods.SelectMany(static method => method.Implemented).Select(static member => member.DeclaringType)
                 .Concat(Properties.SelectMany(static property => property.Implemented).Select(static member => member.DeclaringType))

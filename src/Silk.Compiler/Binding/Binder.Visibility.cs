@@ -27,12 +27,17 @@ internal sealed partial class Binder
         // A class can list an interface that is less visible than itself, whose members are no more visible (rule 4.5.1).
         if (declaringType is InterfaceSymbol && FindHiddenAround(declaringType, scope) is not null)
             return false;
-        if (declaringType is null || visibility is Visibility.Public or Visibility.Internal)
-            return true;
+        return declaringType is null || visibility is Visibility.Public or Visibility.Internal || IsIn(declaringType, scope);
+    }
 
+    /// <summary>
+    /// Gets whether <paramref name="scope"/> is that of code in <paramref name="type"/>, or in a type nested in it.
+    /// </summary>
+    private static bool IsIn(DeclaredTypeSymbol type, Scope scope)
+    {
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current is TypeScope { Type: var around } && around == declaringType)
+            if (current is TypeScope { Type: var around } && around == type)
                 return true;
         }
 
@@ -110,13 +115,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the interfaces that a class lists although they are less visible than itself, the types that their overrides
-    /// show, and the types around them. Its subclasses list the interfaces again in .NET, calls of its methods use their
-    /// default values, and calls on <c>super</c> run their overrides (see <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
+    /// Finds the interfaces that a class or struct lists although they are less visible than itself, the types that their
+    /// overrides show, and the types around them. The subclasses of a class list the interfaces again in .NET, calls of its
+    /// methods use their default values, and calls on <c>super</c> run their overrides (see
+    /// <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
     /// </summary>
     private void FindTypesNeededInAssembly()
     {
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             foreach (var around in type.AllInterfaces.SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited)).SelectMany(TypesAround))
                 around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);

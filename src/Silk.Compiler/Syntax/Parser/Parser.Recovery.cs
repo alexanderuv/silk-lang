@@ -17,7 +17,8 @@ namespace Silk.Compiler.Syntax;
 /// (<see cref="Error"/>). The abandoned construct becomes one error node holding the
 /// tokens it consumed and the tokens skipped after them (<see cref="SkipAbandoned"/>).
 /// Two errors abandon the whole top-level declaration instead (<see cref="RecoversFrom"/>): code that
-/// nests too deeply, and an error at the end of the file.
+/// nests too deeply, and an error at the end of the file. One error may abandon nothing: a statement without the
+/// <c>{</c> of its body is parsed with the body that it has (<see cref="ParseBody"/>).
 /// </summary>
 internal sealed partial class Parser
 {
@@ -83,6 +84,11 @@ internal sealed partial class Parser
     private int _missingOpenBrace = -1;
 
     /// <summary>
+    /// Each position since <see cref="_topLevelStart"/> that <see cref="_missingOpenBrace"/> had.
+    /// </summary>
+    private readonly HashSet<int> _missingOpenBraces = [];
+
+    /// <summary>
     /// The name of the class or struct whose members are being parsed, or <see langword="null"/> in any other
     /// body. Only an error that abandons the whole top-level declaration leaves it set.
     /// </summary>
@@ -142,7 +148,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatementOrRecover()
     {
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting, body) = (_position, _nesting, _body);
         try
         {
             var statement = ParseStatement();
@@ -150,13 +156,13 @@ internal sealed partial class Parser
                 return statement;
 
             _nesting = nesting;
-            _missingOpenBrace = _position;
+            MissOpenBrace(_position);
             var message = ReportDeclarationAfterHeader(RecoveryScope.Statement);
             return new ExpressionStatement(new ErrorExpression(SpanFrom(start), message, TokensFrom(start)), null);
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
         {
-            _nesting = nesting;
+            (_nesting, _body) = (nesting, body);
             SkipAbandoned(start, RecoveryScope.Statement);
             return new ExpressionStatement(
                 new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start)), null);
@@ -172,7 +178,7 @@ internal sealed partial class Parser
     /// </summary>
     private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope, TokenKind? owner = null)
     {
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting, body) = (_position, _nesting, _body);
         string message;
         if (start == _misplacedKeyword)
         {
@@ -206,7 +212,7 @@ internal sealed partial class Parser
         }
 
         // On the line of other code, skipping does not stop at a declaration without a keyword or with one as its name.
-        _nesting = nesting;
+        (_nesting, _body) = (nesting, body);
         if (!isDeclarationNext)
             SkipAbandoned(start, scope);
         if (Current.Span.Start == _lastErrorStart && !IsAtStartOfLine() && Current.Kind is not (TokenKind.NamespaceKeyword or TokenKind.ImportKeyword))
@@ -609,7 +615,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the lines show that the <c>}</c> at the current token closes the body whose owner is indented by
-    /// <paramref name="ownerIndentation"/> (<see cref="IndentationOfOwner"/>) and not the broken member or statement
+    /// <paramref name="ownerIndentation"/> (<see cref="IndentationOfOwner(Token, int)"/>) and not the broken member or statement
     /// before it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
     /// that is indented no deeper than the owner, or when the next token, after a <c>;</c> if there is
     /// one, starts one. A <c>}</c> there must be less deep than the owner, because at the same depth it may be the
@@ -633,6 +639,8 @@ internal sealed partial class Parser
     /// </summary>
     private int? IndentationOfOwner(Token keyword, int first)
         => IndentationOf(keyword) is var owner && IsAtStartOfLine(first - _position) && IndentationOf(_tokens[first]) <= owner ? null : owner;
+
+    private int? IndentationOfOwner(EnclosingBody body) => body.Owner is { } owner ? IndentationOfOwner(owner, body.First) : null;
 
     /// <summary>
     /// The number of spaces and tabs that the line of <paramref name="token"/> starts with. A tab counts as
@@ -785,7 +793,7 @@ internal sealed partial class Parser
         // The body of a function or type is due before the text, so no braces from there on are it.
         var isAfterHeader = isRest && statements[^1] is DeclarationStatement;
         if (isAfterHeader)
-            _missingOpenBrace = textStart;
+            MissOpenBrace(textStart);
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
         // that is read as a statement, which has no body after the text.

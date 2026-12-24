@@ -145,7 +145,7 @@ internal sealed partial class Binder
         // These infer the types of methods and properties, which may use any declaration.
         CheckInheritedDefaults();
         InferOverriddenTypes();
-        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
             CheckAbstractMembers(type);
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
@@ -1034,7 +1034,7 @@ internal sealed partial class Binder
         AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
-        ErrorExpression => new BoundErrorExpression(syntax),
+        ErrorExpression => new BoundErrorExpression(syntax, BoundErrorKind.UnknownCondition),
         _ => BindUnsupportedExpression(syntax)
     };
 
@@ -1386,7 +1386,7 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(name, context);
+            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is not null && MayInheritUnknownMember(name, context);
             var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
             return BindCallOfCandidates(
                 syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
@@ -1502,7 +1502,8 @@ internal sealed partial class Binder
             receiver ??= BindSelfExpression(syntax.Callee, context, usedByName: call.Function);
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
-                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context))
+                && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)
+                || !CheckDefaultOnStruct(call.Function, receiver, name))
             {
                 return new BoundErrorExpression(syntax);
             }
@@ -1513,14 +1514,34 @@ internal sealed partial class Binder
             InheritedDefaults = call.InheritedDefaults,
             HiddenOverride = hiddenOverride,
         };
-        if (PropertyCopies.FindUndecidedRead(bound) is { } read)
-        {
-            ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");
+        if (!CheckChangedProperties(bound))
             return new BoundErrorExpression(syntax);
-        }
 
         ReportUsageNotices(call.Function, name);
         return bound;
+    }
+
+    /// <summary>
+    /// Checks that the types show which of the properties that <paramref name="call"/> changes structs in are one, or reports
+    /// the first that may be the same as one before it.
+    /// </summary>
+    private bool CheckChangedProperties(BoundCallExpression call)
+    {
+        if (PropertyCopies.FindUndecidedReads(call, _core) is not var (earlier, later))
+            return true;
+
+        var name = PropertyCopies.NameOf(later);
+        if (earlier.IsSuperCall != later.IsSuperCall)
+        {
+            ReportUnsupported(later.Syntax.Span, $"Changing property '{name}' both with and without 'super' in one call");
+        }
+        else
+        {
+            var (first, second) = TypeNames.Of(earlier.Receiver!.Type, later.Receiver!.Type);
+            ReportUnsupported(later.Syntax.Span, $"Changing property '{name}' through both '{first}' and '{second}' in one call");
+        }
+
+        return false;
     }
 
     /// <summary>
