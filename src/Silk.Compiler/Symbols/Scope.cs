@@ -130,7 +130,7 @@ internal abstract class Scope(Scope? parent = null)
     {
         for (var scope = this; scope is not null; scope = scope.ParentOfValues)
         {
-            if (scope._abandonedFunctions?.Contains(name) == true)
+            if (scope._abandonedFunctions?.Contains(name) is true)
                 return true;
         }
 

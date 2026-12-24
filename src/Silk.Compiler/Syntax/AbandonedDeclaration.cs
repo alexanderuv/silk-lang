@@ -11,12 +11,13 @@ namespace Silk.Compiler.Syntax;
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
 /// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or <c>&lt;</c> follows its name, and
-/// as a <c>var</c> otherwise.
+/// as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Name">
 /// The declared name, or <see langword="null"/> when there is none where it is due. After a type that can be
 /// no name, as in <c>let Int? Count</c> or <c>func List&lt;Int&gt; F()</c>, it is the name that follows the type.
-/// With a <paramref name="NameAfterType"/>, it is probably the type.
+/// With a <paramref name="NameAfterType"/>, it is probably the type. An extension function, as in
+/// <c>func String.F()</c>, has none, because its name alone means nothing.
 /// </param>
 /// <param name="NameAfterType">
 /// The name right after <paramref name="Name"/> on its line in a variable or function, as in
@@ -73,6 +74,14 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (name == tokens.Length || !Parser.IsIdentifier(tokens[name].Kind))
             (keyword, name) = (i, i + 1);
 
+        if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword
+            && tokens[i..keyword].Any(static token => token.Kind == TokenKind.FuncKeyword)
+            && IsFunctionName(tokens.AsSpan(), TryFindNameAfterType(tokens.AsSpan(), name, out var typed) ? typed : name))
+        {
+            while (tokens[keyword].Kind != TokenKind.FuncKeyword)
+                keyword--;
+        }
+
         Token? nameAfterType = null;
         if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
             && TryFindNameAfterType(tokens.AsSpan(), name, out var second)
@@ -88,8 +97,10 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                 name = second;
         }
 
-        // An extension declares no name: the identifier after it is the type it extends.
+        // An extension declares no name: the identifier after it is the type it extends, as is the one
+        // before the dot in an extension function.
         var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
+            && !(tokens[keyword].Kind == TokenKind.FuncKeyword && IsExtendedType(tokens.AsSpan(), name))
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
             || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
@@ -127,6 +138,16 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         => index + 1 < tokens.Length && tokens[index + 1].Kind is TokenKind.OpenParen or TokenKind.LessThan;
 
     /// <summary>
+    /// Gets whether the name at <paramref name="index"/>, in a <c>func</c>, is that of the type that an
+    /// extension function extends, as in <c>func List&lt;Int&gt;?.F()</c>: a dot and a name follow the type.
+    /// </summary>
+    private static bool IsExtendedType(ReadOnlySpan<Token> tokens, int index)
+        => PastType(tokens, index, includesNested: false) is { } end
+            && end + 1 < tokens.Length
+            && tokens[end].Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Parser.IsIdentifier(tokens[end + 1].Kind);
+
+    /// <summary>
     /// Finds the name that follows the type at <paramref name="type"/> on its line.
     /// </summary>
     private static bool TryFindNameAfterType(ReadOnlySpan<Token> tokens, int type, out int name)
@@ -149,9 +170,9 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
     /// <summary>
     /// Gets the index after the type whose name is at <paramref name="start"/>, with the <c>?</c>,
     /// <c>[]</c>, type arguments and nested names after it, or <see langword="null"/> when its type
-    /// arguments do not end.
+    /// arguments do not end. Without <paramref name="includesNested"/>, it stops at a dot.
     /// </summary>
-    private static int? PastType(ReadOnlySpan<Token> tokens, int start)
+    private static int? PastType(ReadOnlySpan<Token> tokens, int start, bool includesNested = true)
     {
         var i = start + 1;
         while (i < tokens.Length)
@@ -163,7 +184,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                     i++;
                     break;
                 case TokenKind.OpenBracket or TokenKind.QuestionOpenBracket when next == TokenKind.CloseBracket:
-                case TokenKind.Dot when Parser.IsIdentifier(next):
+                case TokenKind.Dot when includesNested && Parser.IsIdentifier(next):
                     i += 2;
                     break;
                 case TokenKind.LessThan:

@@ -601,6 +601,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func Int G() { return 1 }")]
     [InlineData("private Int G() { return 1 }")]
     [InlineData("func G(: Int) { }")]
+    [InlineData("func let G(a: Int, b: Int) { }")]
+    [InlineData("func var Int G() { return 1 }")]
     public void AbandonedLocalFunction_HidesWhatHasItsNameFurtherOut(string function)
     {
         var uses = $$"""
@@ -652,6 +654,21 @@ public sealed class BinderErrorSyntaxTests
             """);
 
         Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("func H.Size(): Int = 1")]
+    [InlineData("func H?.Size(): Int = 1")]
+    [InlineData("func H[].Size(): Int = 1")]
+    [InlineData("func H<Int>.Size(): Int = 1")]
+    public void AbandonedExtensionFunction_DoesNotDeclareTheTypeItExtends(string function)
+    {
+        foreach (var source in new[] { $"func Main() {{\n{function}\nH(1)\n}}", $"{function}\nfunc Main() {{ H(1) }}" })
+        {
+            var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class H() {{ }}\n{source}");
+
+            Assert.Same(DiagnosticDescriptors.Binder.TooManyArguments, Assert.Single(diagnostics).Descriptor);
+        }
     }
 
     [Fact]
