@@ -692,8 +692,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <summary>
     /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
-    /// the unknown outcome too. The path where a <c>when</c> over a value of an unknown type matches
-    /// no entry ends the same way, but cannot leave a loop. Any other error leaves the path as it is.
+    /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
+    /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
+    /// no entry. Any other error leaves the path as it is.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {

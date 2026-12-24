@@ -19,4 +19,10 @@ internal enum BoundErrorKind
     /// happen is unknown, but it is no jump.
     /// </summary>
     UnmatchedWhen,
+
+    /// <summary>
+    /// A condition, or what a loop iterates over, that the parser could not tell from the text after it. Which path
+    /// is taken is unknown, but it is no jump.
+    /// </summary>
+    UnknownCondition,
 }

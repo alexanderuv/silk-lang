@@ -1034,7 +1034,7 @@ internal sealed partial class Binder
         AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
-        ErrorExpression => new BoundErrorExpression(syntax),
+        ErrorExpression => new BoundErrorExpression(syntax, BoundErrorKind.UnknownCondition),
         _ => BindUnsupportedExpression(syntax)
     };
 

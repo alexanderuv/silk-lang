@@ -76,7 +76,7 @@ public sealed class ParserErrorRecoveryTests
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         AssertAbandoned(Assert.Single(block.Statements), source, "let x =");
-        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace?.Span.Start);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class ParserErrorRecoveryTests
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         AssertAbandoned(Assert.Single(block.Statements), source, "G(1\n    H()");
-        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace?.Span.Start);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class ParserErrorRecoveryTests
 
         var block = BodyOf(Assert.Single(unit.Declarations));
         AssertAbandoned(Assert.Single(block.Statements), source, "G(1");
-        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace.Span.Start);
+        Assert.Equal(source.LastIndexOf('}'), block.CloseBrace?.Span.Start);
     }
 
     [Theory]

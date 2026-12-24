@@ -56,6 +56,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);
 
     /// <summary>
+    /// Removes every diagnostic after the first <paramref name="count"/>.
+    /// </summary>
+    internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);
+
+    /// <summary>
     /// Merges the diagnostics of two phases into one bag, ordered by where each starts in
     /// the source. Diagnostics that start at the same position keep the order they were
     /// reported in, <paramref name="first"/>'s before <paramref name="second"/>'s.

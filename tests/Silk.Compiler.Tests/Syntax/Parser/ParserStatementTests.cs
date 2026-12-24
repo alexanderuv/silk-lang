@@ -293,11 +293,11 @@ public sealed class ParserStatementTests
         Assert.Empty(diagnostics);
         var statement = Assert.Single(block.Statements);
         // The statement starts on the line after the function's opening brace.
-        Assert.Equal(block.OpenBrace.Span.End + 1, statement.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1, statement.Span.Start);
     }
 
     // A loop body is a block (grammar/silk.ebnf): unlike a when entry's controlBody,
-    // a single statement without braces is not a loop body.
+    // a single statement without braces is not a loop body. The loop is still parsed with it.
     [Theory]
     [InlineData("while c F()", "'F'", 8)]
     [InlineData("while c x = 1", "'x'", 8)]
@@ -313,8 +313,16 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedToken, only.Descriptor);
         Assert.Equal($"Expected '{{', got {found}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
-        AssertAbandoned(block, source);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
+        var body = Assert.Single(block.Statements) switch
+        {
+            WhileStatement loop => loop.Body,
+            ForStatement loop => loop.Body,
+            var loop => Assert.IsType<DoWhileStatement>(loop).Body,
+        };
+        Assert.Null(body.OpenBrace);
+        Assert.Null(body.CloseBrace);
+        Assert.Equal(only.Span.Start, Assert.Single(body.Statements).Span.Start);
     }
 
     [Fact]
@@ -383,7 +391,7 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = ".Length, only.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + "let x = ".Length, only.Span.Start);
         AssertAbandoned(block, source);
     }
 
@@ -399,7 +407,7 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + "let x = outer@ ".Length, only.Span.Start);
         AssertAbandoned(block, source);
     }
 
@@ -411,7 +419,7 @@ public sealed class ParserStatementTests
     {
         var statement = Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements));
         var error = Assert.IsType<ErrorExpression>(statement.Expression);
-        var start = block.OpenBrace.Span.End + 1;
+        var start = block.Span.Start + "{ ".Length;
         var end = start + source.Length;
         Assert.Equal(TextSpan.FromBounds(start, end), error.Span);
         Assert.Equal(start, error.SkippedTokens[0].Span.Start);
@@ -434,7 +442,7 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
         AssertAbandoned(block, source);
     }
 
@@ -454,7 +462,7 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.UnexpectedToken, only.Descriptor);
         Assert.Equal($"Unexpected {token}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
         AssertAbandoned(block, source);
     }
 
@@ -492,7 +500,7 @@ public sealed class ParserStatementTests
         var only = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticDescriptors.Parser.ExpectedLoopAfterLabel, only.Descriptor);
         Assert.Equal($"Expected 'for', 'while', or 'do' after label, got {found}", only.Message);
-        Assert.Equal(block.OpenBrace.Span.End + 1 + column, only.Span.Start);
+        Assert.Equal(block.OpenBrace?.Span.End + 1 + column, only.Span.Start);
     }
 
     [Theory]

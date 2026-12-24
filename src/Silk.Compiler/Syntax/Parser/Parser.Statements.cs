@@ -30,8 +30,8 @@ internal sealed partial class Parser
     /// </summary>
     private (ImmutableArray<Statement> Statements, ImmutableArray<Token> Semicolons) ParseStatementList(Token owner)
     {
-        var outer = _body;
-        _body = (owner, _position);
+        var (outer, outerError) = (_body, _unbracedBodyError);
+        _body = _body.Enter(BodyKind.Statements, owner, _position);
         List<BrokenStatement> broken = [];
         var statements = ImmutableArray.CreateBuilder<Statement>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
@@ -41,15 +41,7 @@ internal sealed partial class Parser
             var positionBefore = _position;
             if (!IsAtBodyEnd)
             {
-                statements.Add(ParseStatementOrRecover());
-
-                // Statement terminator: explicit ';', a newline before the next token,
-                // or end of block. What follows a statement on its line without ';' is
-                // skipped as an error, but not a declaration after stray tokens.
-                if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
-                    && !IsAtDeclarationAfterStrays(statements[^1]))
-                    SkipAfterStatement(statements, positionBefore);
-                KeepIfBodyIsDue(statements, broken);
+                ParseStatementOf(statements, broken);
             }
             else if (!TakeCloseBraceOf(broken, statements, semicolons))
             {
@@ -62,8 +54,29 @@ internal sealed partial class Parser
         }
 
         AddBodies(broken, statements);
-        _body = outer;
+        (_body, _unbracedBodyError) = (outer, outerError);
         return (statements.ToImmutable(), semicolons.ToImmutable());
+    }
+
+    /// <summary>
+    /// Parses the next of <paramref name="statements"/>, up to what ends it: an explicit <c>;</c>, a newline before the
+    /// next token, or the end of the block. What follows it on its line without a <c>;</c> is skipped as an error, but
+    /// not a declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>). A statement that a later <c>}</c>
+    /// may belong to is kept in <paramref name="broken"/>. In a body without braces, that of
+    /// <paramref name="unbracedOwner"/>, what comes after the body on that line ends the statement too.
+    /// </summary>
+    private void ParseStatementOf(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken, Token? unbracedOwner = null)
+    {
+        var (start, outer) = (_position, _body);
+        _body = _body with { Construct = start };
+        _unbracedBodyError = null;
+        statements.Add(ParseStatementOrRecover());
+        _body = outer;
+        if (!Check(TokenKind.Semicolon) && !IsAtBodyEnd && !IsAtStartOfLine()
+            && !IsAtDeclarationAfterStrays(statements[^1])
+            && !(unbracedOwner is { } owner && IsAfterUnbracedBody(owner)))
+            SkipAfterStatement(statements, start);
+        KeepIfBodyIsDue(statements, broken, start);
     }
 
     /// <summary>
@@ -283,8 +296,7 @@ internal sealed partial class Parser
         {
             var pattern = ParseDestructuringPattern();
             var patternIn = ExpectAfter(TokenKind.InKeyword, "variable");
-            var patternIterable = ParseConditionExpression();
-            var patternBody = ParseBlock(forKeyword);
+            var (patternIterable, patternBody) = ParseConditionAndBody(forKeyword);
             return new ForStatement(label, atToken, forKeyword, null, null, pattern,
                 null, null, patternIn, patternIterable, patternBody);
         }
@@ -302,8 +314,7 @@ internal sealed partial class Parser
         }
 
         var inKeyword = ExpectAfter(TokenKind.InKeyword, "variable");
-        var iterable = ParseConditionExpression();
-        var body = ParseBlock(forKeyword);
+        var (iterable, body) = ParseConditionAndBody(forKeyword);
 
         return new ForStatement(label, atToken, forKeyword, bindingKeyword, variableName, null,
             colon, variableType, inKeyword, iterable, body);
@@ -328,8 +339,7 @@ internal sealed partial class Parser
     private WhileStatement ParseWhileStatement(Token? label, Token? atToken)
     {
         var whileKeyword = Advance(); // while
-        var condition = ParseConditionExpression();
-        var body = ParseBlock(whileKeyword);
+        var (condition, body) = ParseConditionAndBody(whileKeyword);
 
         return new WhileStatement(label, atToken, whileKeyword, condition, body);
     }
@@ -337,7 +347,7 @@ internal sealed partial class Parser
     private DoWhileStatement ParseDoWhileStatement(Token? label, Token? atToken)
     {
         var doKeyword = Advance(); // do
-        var body = ParseBlock(doKeyword);
+        var body = ParseBody(doKeyword);
         var whileKeyword = ExpectAfter(TokenKind.WhileKeyword, "'do' block");
         var condition = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
 

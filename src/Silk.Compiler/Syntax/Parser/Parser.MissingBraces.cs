@@ -13,11 +13,60 @@ namespace Silk.Compiler.Syntax;
 internal sealed partial class Parser
 {
     /// <summary>
-    /// The keyword of the construct whose statements are being parsed, or the <c>{</c> of a lambda or a
-    /// <c>when</c> entry, and the position of the first statement. Only an error that abandons the whole
-    /// top-level declaration leaves it set.
+    /// What is being parsed in some <see cref="EnclosingBody"/>.
     /// </summary>
-    private (Token Owner, int First) _body;
+    private enum BodyKind
+    {
+        /// <summary>The members of a type, or the declarations of the file.</summary>
+        Members,
+
+        /// <summary>The statements of a block or lambda.</summary>
+        Statements,
+
+        /// <summary>The entries of a <c>when</c>.</summary>
+        WhenEntries,
+    }
+
+    /// <summary>
+    /// A body whose contents are being parsed.
+    /// </summary>
+    /// <param name="Kind">What it holds.</param>
+    /// <param name="Owner">
+    /// The keyword of the construct that it belongs to, or the <c>{</c> of a lambda, a <c>when</c> or an entry of
+    /// one. The declarations of the file have none.
+    /// </param>
+    /// <param name="First">The position of the first token in it.</param>
+    /// <param name="Construct">The start of the statement, member, declaration or entry in it that is being parsed.</param>
+    /// <param name="IsOnHeaderLine">
+    /// Whether the rest of the line of a header without its <c>{</c> is being tried as its body
+    /// (<see cref="ParseRestOfHeaderLine"/>).
+    /// </param>
+    /// <param name="UnbracedDepth">How many bodies without braces (<see cref="ParseBody"/>) are around the current token.</param>
+    /// <param name="OuterUnbracedDepth">How many of those are around this body.</param>
+    private readonly record struct EnclosingBody(
+        BodyKind Kind, Token? Owner, int First, int Construct, bool IsOnHeaderLine = false, int UnbracedDepth = 0, int OuterUnbracedDepth = 0)
+    {
+        /// <summary>
+        /// Gets the body of <paramref name="owner"/> that starts at token <paramref name="first"/> in this one.
+        /// </summary>
+        public EnclosingBody Enter(BodyKind kind, Token owner, int first)
+            => new(kind, owner, first, first, UnbracedDepth: UnbracedDepth, OuterUnbracedDepth: UnbracedDepth);
+    }
+
+    /// <summary>
+    /// The innermost body around the current token. An abandoned construct leaves no trace: the recovery
+    /// points restore it.
+    /// </summary>
+    private EnclosingBody _body;
+
+    /// <summary>
+    /// Keeps that a <c>{</c> is missing at token <paramref name="position"/>.
+    /// </summary>
+    private void MissOpenBrace(int position)
+    {
+        _missingOpenBrace = position;
+        _missingOpenBraces.Add(position);
+    }
 
     /// <summary>
     /// Whether a member that is read as a statement is being parsed (<see cref="ParseMemberAsStatement"/>).
@@ -33,16 +82,22 @@ internal sealed partial class Parser
     /// <returns>Whether it was taken.</returns>
     private bool TakeCloseBrace(int? ownerIndentation)
     {
-        if (!Check(TokenKind.CloseBrace))
-            return false;
-
-        _braceBalance ??= new BraceBalance(_tokens);
-        if (!_braceBalance.ClosesMoreThanIsOpen(_position, _topLevelStart, _takenCloseBraces.Count) || IsLinedUpWithOwner(ownerIndentation))
+        if (!Check(TokenKind.CloseBrace) || !IsExtraCloseBrace(ownerIndentation))
             return false;
 
         _takenCloseBraces.Add(_position);
         Advance();
         return true;
+    }
+
+    /// <summary>
+    /// Whether the <c>}</c> at the current token does not close the body whose owner is indented by
+    /// <paramref name="ownerIndentation"/> (<see cref="TakeCloseBrace"/>).
+    /// </summary>
+    private bool IsExtraCloseBrace(int? ownerIndentation)
+    {
+        _braceBalance ??= new BraceBalance(_tokens);
+        return _braceBalance.ClosesMoreThanIsOpen(_position, _topLevelStart, _takenCloseBraces.Count) && !IsLinedUpWithOwner(ownerIndentation);
     }
 
     /// <summary>
@@ -55,34 +110,39 @@ internal sealed partial class Parser
     /// <returns>Whether it was taken.</returns>
     private bool TakeCloseBraceOf(DueBodies bodies, RecoveryScope scope, AwaitedClosers awaited)
     {
-        ReadBodies(bodies);
+        ReadBodies(bodies, _position);
         if (!bodies.IsAnyDue(out var openBrace) || (openBrace is null && scope != RecoveryScope.Statement))
             return false;
 
-        var (owner, first) = openBrace is { } brace ? (_tokens[brace], brace + 1) : _body;
-        if (!TakeCloseBrace(IndentationOfOwner(owner, first)))
+        if (!TakeCloseBrace(openBrace is { } brace ? IndentationOfOwner(_tokens[brace], brace + 1) : IndentationOfOwner(_body)))
             return false;
 
         var openBefore = bodies.OpenCount;
-        ReadBodies(bodies);
+        ReadBodies(bodies, _position);
         awaited.CloseBrackets(openBefore - bodies.OpenCount);
         return true;
     }
 
     /// <summary>
     /// Keeps the last of <paramref name="statements"/>, which ends before the current token, in
-    /// <paramref name="broken"/> if it is broken and a body in it has no <c>{</c>. The body may be on the lines
-    /// after it.
+    /// <paramref name="broken"/> if a body in it has no <c>{</c>: it is broken, or has a body without braces
+    /// (<see cref="_unbracedBodyError"/>) and starts at token <paramref name="start"/>. More of the body may be on
+    /// the lines after it.
     /// </summary>
-    private void KeepIfBodyIsDue(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken)
+    private void KeepIfBodyIsDue(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken, int start)
     {
         if (statements[^1] is not ExpressionStatement { Expression: ErrorExpression error })
+        {
+            // Its tokens are read only when a '}' may belong to it, so that the time stays linear.
+            if (_unbracedBodyError is { } message)
+                broken.Add(new BrokenStatement(statements.Count - 1, new DueBodies(start), message, _position));
             return;
+        }
 
         var bodies = new DueBodies(_position - error.SkippedTokens.Length);
-        ReadBodies(bodies);
+        ReadBodies(bodies, _position);
         if (bodies.IsAnyDue(out _))
-            broken.Add(new BrokenStatement(statements.Count - 1, bodies, error.Message));
+            broken.Add(new BrokenStatement(statements.Count - 1, bodies, error.Message, _position));
     }
 
     /// <summary>
@@ -94,13 +154,14 @@ internal sealed partial class Parser
     private bool TakeCloseBraceOf(
         List<BrokenStatement> broken, ImmutableArray<Statement>.Builder statements, ImmutableArray<Token>.Builder semicolons)
     {
-        if (!Check(TokenKind.CloseBrace))
+        if (broken.Count == 0 || !Check(TokenKind.CloseBrace) || !IsExtraCloseBrace(IndentationOfOwner(_body)))
             return false;
 
         int? indentation = IsAtStartOfLine() ? IndentationOf(Current) : null;
         var owner = -1;
         for (var i = broken.Count - 1; i >= 0; i--)
         {
+            ReadBodies(broken[i].Bodies, broken[i].HeaderEnd);
             if (!broken[i].Bodies.IsAnyDue(out _))
                 continue;
 
@@ -110,13 +171,13 @@ internal sealed partial class Parser
         }
 
         var closeBrace = _position;
-        if (owner < 0 || !TakeCloseBrace(IndentationOfOwner(_body.Owner, _body.First)))
+        if (owner < 0 || !TakeCloseBrace(IndentationOfOwner(_body)))
             return false;
 
         var statement = broken[owner];
         statement.Bodies.Position = closeBrace;
         SkipAbandoned(closeBrace, RecoveryScope.Statement, statement.Bodies);
-        ReadBodies(statement.Bodies);
+        ReadBodies(statement.Bodies, _position);
         statement.End = _position;
 
         broken.RemoveRange(owner + 1, broken.Count - owner - 1);
@@ -151,7 +212,7 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsAtMoreOf(DueBodies bodies)
     {
-        ReadBodies(bodies);
+        ReadBodies(bodies, _position);
         if (!bodies.IsWhenUnopened)
             return Check(TokenKind.WhileKeyword) && bodies.IsAtEndOfDo;
         if (IsArrowNext(-ArrowOperator.Tokens.Length))
@@ -167,15 +228,15 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Reads the statement with <paramref name="bodies"/> on up to the current token.
+    /// Reads the statement with <paramref name="bodies"/> on up to token <paramref name="end"/>.
     /// </summary>
-    private void ReadBodies(DueBodies bodies)
+    private void ReadBodies(DueBodies bodies, int end)
     {
-        for (; bodies.Position < _position; bodies.Position++)
+        for (; bodies.Position < end; bodies.Position++)
         {
             var (i, offset) = (bodies.Position, bodies.Position - _position);
             var kind = _tokens[i].Kind;
-            if (i == _missingOpenBrace)
+            if (_missingOpenBraces.Contains(i))
                 bodies.Miss(i);
 
             if (_takenCloseBraces.Contains(i))
@@ -195,8 +256,8 @@ internal sealed partial class Parser
         }
 
         // The token that the error was reported at may start the next statement.
-        if (_position == _missingOpenBrace)
-            bodies.Miss(_position);
+        if (bodies.Position == end && _missingOpenBraces.Contains(end))
+            bodies.Miss(end);
     }
 
     /// <summary>
@@ -268,13 +329,18 @@ internal sealed partial class Parser
     /// A broken statement of a body, at <paramref name="index"/> among the statements, that a <c>}</c> after it may
     /// belong to.
     /// </summary>
-    private sealed class BrokenStatement(int index, DueBodies bodies, string message)
+    private sealed class BrokenStatement(int index, DueBodies bodies, string message, int headerEnd)
     {
         public int Index { get; } = index;
 
         public DueBodies Bodies { get; } = bodies;
 
         public string Message { get; } = message;
+
+        /// <summary>
+        /// Gets the position after its last token before it took any in.
+        /// </summary>
+        public int HeaderEnd { get; } = headerEnd;
 
         /// <summary>
         /// Gets or sets the position after the last token that it took in, if it took in any.
