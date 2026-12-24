@@ -1,0 +1,48 @@
+open class Rect(let W: Double, let H: Double) {
+    func Area(): Double = W * H
+    protected func Edge(at: Int) { }
+    private func Secret() { }
+    var Color: String = "red"
+    class Corner
+}
+
+class Square(let W: Double) : Rect(W, W)
+class Tile(size: Double) : Rect(size, size) {
+    func Area(): Double = 1.0
+    func Area(scale: Int): Double = 1.0
+    func Edge(index: Int) { }
+    func Secret() { }
+    let Color: String = "blue"
+    var Corner: Int = 1
+    let Edge: Int = 1
+    class H
+}
+class Label(let Color: String) : Rect(1.0, 1.0)
+
+class Failure(var HResult: Int) : System.Exception("") {
+    func Source() { }
+}
+class Log : System.IO.StringWriter() {
+    let Null: Int = 1
+    func Dispose() { }
+    class Write
+}
+
+abstract class Shape(open let Name: String) {
+    open var Tag: String = ""
+    abstract let Sides: Int
+}
+open class Round(let Name: String) : Shape(Name) {
+    override let Sides: Int = 1
+    final override var Tag: String = "round"
+}
+class Circle(let Tag: String) : Round("circle") {
+    let Sides: Int = 0
+    func Name(): String = "circle"
+}
+
+func Main() {
+    let tile = Tile(2.0)
+    let area: String = tile.Area()
+    Print(tile.Color + Square(1.0).W)
+}

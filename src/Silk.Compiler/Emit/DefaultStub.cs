@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using Silk.Compiler.Symbols;
 
@@ -8,7 +9,8 @@ namespace Silk.Compiler.Emit;
 /// takes <c>F</c>'s parameters and then one <c>Int</c> mask per 32 parameters, where
 /// bit <c>i % 32</c> of mask <c>i / 32</c> is set when parameter <c>i</c> was omitted.
 /// Callers that omit an argument pass the type's zero value for it. A constructor has
-/// <c>init$default</c> instead, which only computes the defaults (runtime semantics 10.10).
+/// <c>init$default</c> instead, and a method that can be overridden a static <c>F$default</c>, which
+/// only compute the defaults, and the caller then calls the function itself (runtime semantics 10.10).
 /// </summary>
 internal static class DefaultStub
 {
@@ -23,15 +25,15 @@ internal static class DefaultStub
     private const int ParametersPerMask = 32;
 
     /// <summary>
-    /// The stub of the function whose method is <paramref name="method"/>. The stub shares
+    /// The stub of the function whose method is <paramref name="method"/>, which is not virtual. The stub shares
     /// the method's attributes, so it has the accessibility of its function, and its
     /// parameters, which carry no constant default since every caller passes them. It changes the
-    /// struct exactly when the method may. It is not virtual: it calls the method, which runs the override.
+    /// struct exactly when the method may.
     /// </summary>
     public static EmittedMethod Define(EmittedMethod method)
         => new(
             method.Name + Suffix,
-            method.Attributes & ~InheritanceAttributes.Mask,
+            method.Attributes,
             [.. method.Parameters.Select(static parameter => parameter with { Constant = null }), .. DefineMasks(method.Parameters.Length)],
             method.ReturnType)
         {
@@ -46,13 +48,27 @@ internal static class DefaultStub
     /// <param name="constructor">The constructor.</param>
     /// <param name="accessibility">The accessibility of the constructor.</param>
     public static EmittedMethod Define(ConstructorSymbol constructor, MethodAttributes accessibility)
+        => DefineWithReferences("init", constructor, accessibility, self: []);
+
+    /// <summary>
+    /// The <c>F$default</c> of <paramref name="method"/>, which a subclass can override: a static method
+    /// like the <c>init$default</c> of a constructor, which takes the object before the parameters.
+    /// </summary>
+    /// <param name="method">The method, which declares the defaults.</param>
+    /// <param name="accessibility">The accessibility of the method.</param>
+    public static EmittedMethod Define(MethodSymbol method, MethodAttributes accessibility)
+        => DefineWithReferences(method.Name, method, accessibility, self: [new EmittedParameter("$self", method.DeclaringType)]);
+
+    private static EmittedMethod DefineWithReferences(
+        string name, FunctionSymbol function, MethodAttributes accessibility, ImmutableArray<EmittedParameter> self)
         => new(
-            "init" + Suffix,
+            name + Suffix,
             accessibility | MethodAttributes.HideBySig | MethodAttributes.Static,
             [
-                .. constructor.Parameters.Select(static parameter => new EmittedParameter(
+                .. self,
+                .. function.Parameters.Select(static parameter => new EmittedParameter(
                     parameter.Name, parameter.Type, ReferenceKind: parameter.HasDefault ? ReferenceKind.Ref : ReferenceKind.None)),
-                .. DefineMasks(constructor.Parameters.Count),
+                .. DefineMasks(function.Parameters.Count),
             ],
             TypeSymbol.Unit);
 

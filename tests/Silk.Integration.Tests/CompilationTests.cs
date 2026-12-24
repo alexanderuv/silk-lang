@@ -224,6 +224,18 @@ public sealed class CompilationTests
             """
         },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
+        // The defaults are those of the first declaration.
+        {
+            "overridden-defaults.silk",
+            """
+            Tile 30 31, Tile 2 3, Tile 30 4
+            Tile 30 7, Tile 30 7, Tile 30 7
+            Tile 30 31, Square at 5
+            red Square at 1, red Square at 1, Square at 1
+            Square 20 21, Square at 5
+
+            """
+        },
         // Parameters are readable at runtime; Parameters_HaveNamesInMetadata checks their names.
         { "parameters.silk", "echo\nanswer\n42\ntrue\n" },
         // The done-when program of V6.
@@ -478,6 +490,28 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/hidden-members.silk",
+            [
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 11:10: 'Area' would hide the inherited method 'Rect.Area'",
+                $"{Binder.HidesInheritedMember.Id} 13:10: 'Edge' would hide the inherited method 'Rect.Edge'",
+                $"{Binder.HidesInheritedMember.Id} 15:9: 'Color' would hide the inherited property 'Rect.Color'",
+                $"{Binder.HidesInheritedMember.Id} 16:9: 'Corner' would hide the inherited type 'Rect.Corner'",
+                $"{Binder.DuplicateSymbol.Id} 17:9: A symbol named 'Edge' is already defined in this scope",
+                $"{Binder.HidesInheritedMember.Id} 18:11: 'H' would hide the inherited property 'Rect.H'",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 20:17: Property 'Color' would hide 'Rect.Color'; write 'Color: String' without 'let' for a plain constructor parameter",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 22:19: Property 'HResult' would hide 'Exception.HResult'; write 'HResult: Int' without 'var' for a plain constructor parameter",
+                $"{Binder.HidesInheritedMember.Id} 23:10: 'Source' would hide the inherited property 'Exception.Source'",
+                $"{Binder.HidesInheritedMember.Id} 26:9: 'Null' would hide the inherited field 'TextWriter.Null'",
+                $"{Binder.HidesInheritedMember.Id} 27:10: 'Dispose' would hide the inherited method 'TextWriter.Dispose'",
+                $"{Binder.HidesInheritedMember.Id} 28:11: 'Write' would hide the inherited method 'StringWriter.Write'",
+                $"{Binder.MissingOverride.Id} 35:22: 'Name' must be marked 'override' because it overrides 'Shape.Name'",
+                $"{Binder.ConstructorPropertyHidesInherited.Id} 39:18: Property 'Tag' would hide 'Round.Tag'; write 'Tag: String' without 'let' for a plain constructor parameter",
+                $"{Binder.MissingOverride.Id} 40:9: 'Sides' must be marked 'override' because it overrides 'Round.Sides'",
+                $"{Binder.HidesInheritedMember.Id} 41:10: 'Name' would hide the inherited property 'Round.Name'",
+            ]
+        },
+        {
             "errors/method-overrides.silk",
             [
                 $"{Binder.AbstractMemberWithPart.Id} 10:5: Abstract member 'Outline' cannot have a body",
@@ -506,6 +540,7 @@ public sealed class CompilationTests
                 $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Closed' is not; declare the class 'abstract'",
                 $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
                 $"{Binder.UnsupportedConstruct.Id} 56:19: Overriding a method of a .NET class is not yet supported by the compiler",
+                $"{Binder.MissingOverride.Id} 68:10: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
             ]
         },
         {
@@ -531,6 +566,7 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 51:18: Overriding a property of a .NET class is not yet supported by the compiler",
                 $"{Binder.CannotAssignToLet.Id} 58:10: Cannot assign to 'Value' because it is declared with 'let'; declare it with 'var' to allow changes",
                 $"{Binder.CannotCreateType.Id} 59:11: Cannot create 'Shape' because it is an abstract class",
+                $"{Binder.MissingOverride.Id} 66:9: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
             ]
         },
         // The property takes the lambda of its delegate, so only the feature is reported, once for each property.
@@ -991,6 +1027,23 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedTokenAfter.Id} 20:14: Expected ':' after parameter name",
                 $"{Parser.ExpectedTokenAfter.Id} 24:20: Expected ':' after parameter name",
                 $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // The '}' of a statement without its '{' belongs to the statement, so the rest of the member and those after it are bound.
+        {
+            "errors/statement-without-open-brace.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 3:18: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 6:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 11:13: Expected '{{', got 'Print'",
+                $"{Binder.TypeMismatch.Id} 13:22: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 17:39: Expected '{{', got 'return'",
+                $"{Parser.ExpectedToken.Id} 22:13: Expected '{{', got '1'",
+                $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 31:23: Expected '{{', got '3'",
+                $"{Parser.ExpectedToken.Id} 36:13: Expected '{{', got 'if'",
+                $"{Binder.UndefinedBinaryOperator.Id} 38:19: Operator '*' cannot be applied to operands of type 'String' and 'Int'",
+                $"{Parser.ExpectedToken.Id} 42:14: Expected '{{', got 'Print'",
             ]
         },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },

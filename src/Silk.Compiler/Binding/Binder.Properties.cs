@@ -218,7 +218,11 @@ internal sealed partial class Binder
     private void CheckPropertyName(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (property.Name == type.Name)
+        {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
+            _failedOverrides.Add(property);
+        }
+
         if (IsNameOfCommonMember(property.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
         else if (IsNameOfMethodOfAny(property.Name))
@@ -280,8 +284,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the value that <paramref name="syntax"/> names: in an accessor, <c>field</c> is the
     /// backing field of the property, unless a local or parameter is declared with that name (see
-    /// <see cref="TryDeclareLocal"/>). A name of a property that may mean a member that is not known, or one
-    /// that failed, is a variable of the error type, so that its uses report nothing more.
+    /// <see cref="TryDeclareLocal"/>). A name of a property or method that may mean a member that is not known,
+    /// or one that failed, is a variable of the error type, so that its uses report nothing more.
     /// </summary>
     private ValueSymbol? LookUpValue(IdentifierExpression syntax, BindingContext context)
     {
@@ -289,8 +293,13 @@ internal sealed partial class Binder
             return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
         var value = LookUpName(syntax.Name, context);
-        var isUnknown = value is PropertySymbol { DeclaringType: var type }
-            && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name));
+        var isUnknown = value switch
+        {
+            PropertySymbol { DeclaringType: null } => MayMeanUnknownMember(syntax.Name, context),
+            PropertySymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
+            MethodSymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
+            _ => false,
+        };
         return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
     }
 

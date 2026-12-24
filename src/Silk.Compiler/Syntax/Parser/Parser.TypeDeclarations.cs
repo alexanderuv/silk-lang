@@ -380,7 +380,7 @@ internal sealed partial class Parser
         var openParen = Expect(TokenKind.OpenParen);
         var parameter = keyword.Kind == TokenKind.SetKeyword ? ParseSetterParameter() : null;
         var closeParen = Expect(TokenKind.CloseParen);
-        FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody();
+        FunctionBody body = Check(TokenKind.Equals) ? ParseExpressionFunctionBody() : ParseBlockFunctionBody(keyword);
         return new PropertyAccessor(modifiers, keyword, openParen, parameter, closeParen, body);
     }
 
@@ -496,7 +496,7 @@ internal sealed partial class Parser
         _constructedTypeName = name?.Value as string;
         var members = ImmutableArray.CreateBuilder<SyntaxNode>();
         var semicolons = ImmutableArray.CreateBuilder<Token>();
-        var indentation = IndentationOfType(keyword);
+        var indentation = IndentationOfOwner(keyword, _position);
 
         while (!IsAtBodyEnd)
         {
@@ -548,12 +548,12 @@ internal sealed partial class Parser
     {
         var initKeyword = Advance(); // init
         if (Check(TokenKind.OpenBrace))
-            return new InitializerBlock(modifiers, initKeyword, ParseBlock());
+            return new InitializerBlock(modifiers, initKeyword, ParseBlock(initKeyword));
 
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
-        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, ParseBlock());
+        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, ParseBlock(initKeyword));
     }
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)
