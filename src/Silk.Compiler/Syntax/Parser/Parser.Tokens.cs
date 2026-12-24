@@ -73,9 +73,17 @@ internal sealed partial class Parser
         if (Check(kind))
             return Advance();
 
+        throw MissingToken(kind);
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="kind"/> is due at the current token, and returns the exception to throw.
+    /// </summary>
+    private AbandonedSyntaxException MissingToken(TokenKind kind)
+    {
         if (kind == TokenKind.OpenBrace)
             _missingOpenBrace = _position;
-        throw Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
+        return Error(DiagnosticDescriptors.Parser.ExpectedToken, TokenSpelling.Of(kind), DescribeCurrent());
     }
 
     private Token Expect(TokenKind kind, DiagnosticDescriptor descriptor, params ReadOnlySpan<object> args)

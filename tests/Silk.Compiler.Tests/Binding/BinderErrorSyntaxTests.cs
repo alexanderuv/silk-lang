@@ -439,6 +439,14 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("class A private let N: Int { }", "A(1)")]
     [InlineData("class A N: Int, let M: Int) { }", "A(1, 2)")]
     [InlineData("class A let N: Int = 1", "A(N)")]
+    [InlineData("class A let N: Map<String, Int> = Map<String, Int>()", "A(N)")]
+    [InlineData("class A var N: Int { get() = 5 }", "A(N)")]
+    [InlineData("class A let N: Int by lazy { 5 }", "A(N)")]
+    [InlineData("class A let N = listOf(1).Map { it + 1 }", "A(N)")]
+    [InlineData("class A let N = object { let X: Int = 1 }", "A(N)")]
+    [InlineData("class A private Int N = 5", "A(N)")]
+    [InlineData("class A public Int F(Int a, Int b) { }", "A(F(1, 2))")]
+    [InlineData("class A let N: Int = Config.get(1), let M: Int) { }", "A(1, 2)")]
     [InlineData("class A class B(let N: Int)", "A(B(1))")]
     [InlineData("class A func F(): Int = 1", "A(F())")]
     public void DeclarationKeywordAfterATypeHeader_AbandonsTheType(string declaration, string use)
@@ -447,6 +455,12 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"func Main() {{\n{declaration}\nPrint({use})\n}}");
         AssertOnlySyntaxErrors($"class Outer {{\n{declaration}\nfunc G() {{ Print({use}) }}\n}}\nfunc Main() {{ }}");
     }
+
+    [Theory]
+    [InlineData("enum A let N: Map<Int, Int> = 1")]
+    [InlineData("enum A let N: Int { get() = 1 }")]
+    public void DeclarationWhereTheBodyOfATypeIsDue_IsDeclared(string declaration)
+        => AssertOnlySyntaxErrors($"{declaration}\nfunc Main() {{ Print(N) }}");
 
     [Theory]
     [InlineData("public X by Make(1)")]

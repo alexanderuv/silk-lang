@@ -616,7 +616,6 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A(let M: Int) let N: Int) { }", "let", 20)]
     [InlineData("class A let N: Int = F(1, [2]), let M: Int = 3) { }", "let")]
     [InlineData("class A let N: (Int) -> Int = { it }, let M: Int) { }", "let")]
-    [InlineData("class A let N: Int { func F() { } }", "let")]
     [InlineData("class A let N: Int, let M: Int { func F() { } }", "let")]
     [InlineData("class A N: Int, let M: Int) { }", "N")]
     [InlineData("class A(let M: Int) extends B(1), private C { }", "extends")]
@@ -625,8 +624,11 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class A let) { }", "let")]
     [InlineData("class A let object: Int, let init: Int) { }", "let")]
     [InlineData("class A let N: Any = object { }, let M: Int { let P: Int = 1 }", "let")]
+    [InlineData("class A let N: Map<String, Int>, let M: Int) { }", "let")]
+    [InlineData("class A let N: Bool = a < b, let M: Int { }", "let")]
+    [InlineData("class A let N: Int = Config.get(1), let M: Int) { }", "let")]
+    [InlineData("class A private Int N, private Int M) { }", "private")]
     [InlineData("class A let N: Int = if a { 1 } else { 2 }, let M: Int) { }", "let")]
-    [InlineData("class A let N: Int = if a { 1 } else { 2 } { let P: Int = 1 }", "let")]
     [InlineData("class A let N: Int, private let M: Int", "let")]
     public void ParametersAfterATypeHeader_AreOneErrorNodeWithTheHeaderAndTheBody(string declaration, string at, int? atOffset = null)
     {
@@ -671,6 +673,14 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("interface A", "func N(a: Int, b: Int) { }", "func")]
     [InlineData("class A", "let N: Int = if a { 1 } else { 2 }", "let")]
     [InlineData("class A", "let N: Int get() { return 1 }", "let")]
+    [InlineData("class A", "let N: Int { func F() { } }", "let")]
+    [InlineData("class A", "var N: Int { get() = 5 }", "var")]
+    [InlineData("class A", "let N: Map<String, List<(Int, Int) -> Int>> = Map<String, Int>()", "let")]
+    [InlineData("class A", "let N: Int by lazy(1) { 5 }", "let")]
+    [InlineData("class A", "let N = listOf(1).Map { it + 1 }", "let")]
+    [InlineData("class A", "let N = object : I { let X: Int = 1 }", "let")]
+    [InlineData("class A", "private Int N = 5", "private")]
+    [InlineData("class A", "public Int N(Int a, Int b) { }", "public")]
     public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at)
     {
         var declarations = $"{header} {text}";
@@ -683,17 +693,32 @@ public sealed class ParserErrorRecoveryTests
         foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
         {
             Assert.Equal(3, nodes.Length);
-            Assert.Equal(["A", "N"], nodes.Take(2).Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Name?.Value));
+            Assert.Equal(["A", "N"], nodes.Take(2).Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Names[^1].Token.Value));
             Assert.IsType<FunctionDeclaration>(nodes[2]);
         }
 
         var statements = BodyOf(Assert.Single(block.Declarations)).Statements;
         Assert.Equal(3, statements.Length);
         Assert.Equal(["A", "N"], statements.Take(2).Select(static statement =>
-            Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression).Declaration?.Name?.Value));
+            Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression).Declaration?.Names[^1].Token.Value));
     }
 
     [Theory]
+    [InlineData("class A let N: Int)\n{\n    func F() { }\n}")]
+    [InlineData("class A(let N Int)\n{\n    func F() { }\n}")]
+    [InlineData("public class A let N: Int, let M: Int\n{\n    init { }\n}")]
+    public void BodyOnTheLineAfterABrokenTypeHeaderInABlock_BelongsToTheType(string declaration)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{declaration}\nG()\n}}")));
+        var statements = BodyOf(Assert.Single(parser.Parse().Declarations)).Statements;
+
+        Assert.Single(parser.Diagnostics);
+        Assert.Equal(2, statements.Length);
+        Assert.Equal(declaration.Length, statements[0].Span.Length);
+    }
+
+    [Theory]
+    [InlineData("class A let N: Int, let M: Int { } let x: Int = 1", "\nfunc G() { }")]
     [InlineData("class A let N: Int, let M: Int", "\nfunc G(a: Int) { }")]
     [InlineData("class A let N: Int,", "\npublic func G() { }")]
     [InlineData("class A let N: Int = F(1,", "\npublic func G() { }")]
