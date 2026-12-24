@@ -385,3 +385,35 @@ public class Radio : Machine<int>
     /// <inheritdoc/>
     public override string Stop(int delay = 4) => $"Radio.Stop {delay}";
 }
+
+/// <summary>A class with members that have the names of their types.</summary>
+public class Edition
+{
+    /// <summary>May be null.</summary>
+    public Version? Version { get; set; }
+
+    /// <summary>Gets or sets the day.</summary>
+    public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Monday;
+
+    /// <summary>Is static and has a type with static members.</summary>
+    public static Gauge Gauge { get; set; } = new();
+}
+
+/// <summary>A class with static methods and others of the same names.</summary>
+public class Gauge
+{
+    /// <summary>The number of gauges read.</summary>
+    public static int Count;
+
+    /// <summary>The level.</summary>
+    public int Level = 5;
+
+    /// <summary>Is called on a value.</summary>
+    public string Read(string text) => $"value {Level} {text}";
+
+    /// <summary>Is called on the type.</summary>
+    public static string Read(int number) => $"type {number}";
+
+    /// <summary>Can be used only by subclasses.</summary>
+    protected static string Reset() => "reset";
+}

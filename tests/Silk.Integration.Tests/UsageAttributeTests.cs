@@ -51,6 +51,15 @@ public sealed class UsageAttributeTests
         "SILK2076 4:14: 'OldBox' is obsolete: Use Dated.");
 
     [Fact]
+    public Task ObsoleteType_IsNotNamedByAValueOfItsName() => AssertWarnsAndRunsAsync("""
+        let OldBox = OldBox()
+        Print(OldBox.Number())
+        Print(OldBox.Create().Number())
+        """, "5\n5\n",
+        "SILK2076 2:14: 'OldBox' is obsolete: Use Dated.",
+        "SILK2076 4:7: 'OldBox' is obsolete: Use Dated.");
+
+    [Fact]
     public Task FieldPassedByReference_IsReportedOnce() => AssertWarnsAndRunsAsync(
         "Print(ByReference.Add(&ByReference().Old, 1))", "1\n", "SILK2076 2:38: 'Old' is obsolete: Use Field.");
 

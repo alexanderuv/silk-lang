@@ -1,0 +1,193 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Values that have the name of a type (rules 6.26.1 and 6.26.3): the member after the dot decides between the
+/// value and its own type, and a value hides any other type or namespace.
+/// </summary>
+public sealed class SharedNameTests
+{
+    [Fact]
+    public Task PropertyNamedLikeItsType_IsTheTypeForAStaticMember() => AssertRunsAsync("""
+        class Meeting(var DayOfWeek: System.DayOfWeek) {
+            func IsMonday(): Bool = DayOfWeek == DayOfWeek.Monday
+            func Text(): String = DayOfWeek.ToString()
+            func Move() { DayOfWeek = DayOfWeek.Friday }
+            func MoveBack() { self.DayOfWeek = DayOfWeek.Monday }
+        }
+        struct Slot(let DayOfWeek: DayOfWeek) {
+            func IsFriday(): Bool = self.DayOfWeek == DayOfWeek.Friday
+        }
+        func Main() {
+            let meeting = Meeting(DayOfWeek.Monday)
+            Print("${meeting.IsMonday()} ${meeting.Text()}")
+            meeting.Move()
+            Print("${meeting.IsMonday()} ${meeting.Text()} ${Slot(meeting.DayOfWeek).IsFriday()}")
+            meeting.MoveBack()
+            Print(meeting.Text())
+        }
+        """, "true Monday\nfalse Friday true\nMonday\n");
+
+    /// <summary>
+    /// The value is a local, a parameter, a loop variable, a property, an inherited property and a top-level property.
+    /// </summary>
+    [Theory]
+    [InlineData("func Main() { let Int = 5; Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) }")]
+    [InlineData("func F(Int: Int) { Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) }\nfunc Main() { F(5) }")]
+    [InlineData("func Main() { for Int in 5...5 { Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) } }")]
+    [InlineData("class C(let Int: Int) { func F() { Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) } }\nfunc Main() { C(5).F() }")]
+    [InlineData("open class B { let Int: Int = 5 }\nclass C : B() { func F() { Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) } }\nfunc Main() { C().F() }")]
+    [InlineData("let Int = 5\nfunc Main() { Print(Int.Parse(\"40\") + Int); Print(Int.ToString()) }")]
+    public Task ValueOfABuiltInType_HasItsNameToo(string program) => AssertRunsAsync(program, "45\n5\n");
+
+    /// <summary>
+    /// The value is a local, a parameter, a property, an inherited property and a top-level property, and the type is one
+    /// that the program declares.
+    /// </summary>
+    [Theory]
+    [InlineData("func Main() { let Part = Part(3); Print(Part.Bolt().Kind); Print(Part.Size) }")]
+    [InlineData("func F(Part: Part) { Print(Part.Bolt().Kind); Print(Part.Size) }\nfunc Main() { F(Part(3)) }")]
+    [InlineData("class C(let Part: Part) { func F() { Print(Part.Bolt().Kind); Print(Part.Size) } }\nfunc Main() { C(Part(3)).F() }")]
+    [InlineData("open class B { let Part: Part = Part(3) }\nclass C : B() { func F() { Print(Part.Bolt().Kind); Print(Part.Size) } }\nfunc Main() { C().F() }")]
+    [InlineData("let Part = Part(3)\nfunc Main() { Print(Part.Bolt().Kind); Print(Part.Size) }")]
+    public Task ValueOfADeclaredType_HasItsNameToo(string program)
+        => AssertRunsAsync($"class Part(let Size: Int) {{ class Bolt {{ let Kind: String = \"bolt\" }} }}\n{program}", "bolt\n3\n");
+
+    [Fact]
+    public Task ValueOfAnImportedType_HasItsNameToo() => AssertRunsAsync("""
+        import System.Text.Rune
+        import System.Version as V
+        import System.Environment.SpecialFolder
+        func OfRune(Rune: Rune) = "${Rune.IsLetter(Rune)} ${Rune.Value}"
+        class Release(let V: V) { func Text(): String = "${V.Parse("3.1").Major} ${V.Major}" }
+        func Main() {
+            Print(OfRune(Rune('a')))
+            Print(Release(V(4, 5)).Text())
+            let SpecialFolder = SpecialFolder.System
+            Print(SpecialFolder == SpecialFolder.System)
+        }
+        """, "true 97\n3 4\ntrue\n");
+
+    [Fact]
+    public Task ValueOfANestedType_HasItsNameToo() => AssertRunsAsync("""
+        let Inner: Outer.Inner = Outer.Inner("top")
+        class Outer {
+            class Inner(let Name: String) { class Leaf { let Name: String = "leaf" } }
+            func OfParameter(Inner: Inner) = "${Inner.Leaf().Name} ${Inner.Name}"
+            func OfTopLevelProperty() = "${Inner.Leaf().Name} ${Inner.Name}"
+            class Other(let Inner: Inner) { func Text() = "${Inner.Leaf().Name} ${Inner.Name}" }
+        }
+        func Main() {
+            Print(Outer().OfParameter(Outer.Inner("parameter")))
+            Print(Outer().OfTopLevelProperty())
+            Print(Outer.Other(Outer.Inner("property")).Text())
+        }
+        """, "leaf parameter\nleaf top\nleaf property\n");
+
+    [Fact]
+    public Task Initializer_UsesTheTypeOfItsOwnName() => AssertRunsAsync("""
+        let Version: Version = Version.Parse("1.2")
+        class Release { let Version: Version = Version.Parse("3.4") }
+        func Major(Version: Version = Version.Parse("5.6")) = Version.Major
+        func Main() {
+            Print("${Version.Major} ${Release().Version.Major} ${Major()}")
+            let DayOfWeek: DayOfWeek
+            DayOfWeek = DayOfWeek.Friday
+            Print(DayOfWeek.ToString())
+        }
+        """, "1 3 5\nFriday\n");
+
+    [Fact]
+    public Task MethodGroupWithStaticOverloads_HasThoseOfTheTypeAndTheValue() => AssertRunsAsync("""
+        class Holder(let Gauge: Gauge) {
+            func F() {
+                Print(Gauge.Read("text"))
+                Print(Gauge.Read(7))
+                Print(Gauge.Equals(Gauge))
+                Print(Gauge.Equals(Gauge, Gauge()))
+            }
+        }
+        func Main() {
+            Holder(Gauge()).F()
+            let Gauge = Gauge()
+            Gauge.Level = 6
+            Gauge.Count = 8
+            Gauge.Count++
+            Print("${Gauge.Read("local")} ${Gauge.Count}")
+        }
+        """, "value 5 text\ntype 7\ntrue\nfalse\nvalue 6 local 9\n", WithLibrary);
+
+    [Fact]
+    public Task InheritedDotNetProperty_HasTheNameOfItsType() => AssertRunsAsync("""
+        class Book : Edition() {
+            func F() {
+                Print(DayOfWeek == DayOfWeek.Monday)
+                DayOfWeek = DayOfWeek.Friday
+                Print(DayOfWeek.ToString())
+                Print(Version.Parse("1.2").Major)
+                Version = Version.Parse("3.4")
+                Print(Gauge.Read("text") + Gauge.Read(1))
+            }
+        }
+        func Main() { Book().F() }
+        """, "true\nFriday\n1\nvalue 5 texttype 1\n", WithLibrary);
+
+    [Fact]
+    public void ValueThatMayBeNull_IsStillReportedWhereItIsMeant() => AssertDiagnostics(WithLibrary, """
+        class Book : Edition() {
+            func F() {
+                Version.Major
+                Version.Equals(Version.Parse("1.2"))
+            }
+        }
+        func Main() { }
+        """,
+        "SILK2089 3:9: 'Edition.Version' may return null, and nullable values are not yet supported by the compiler",
+        "SILK2089 4:9: 'Edition.Version' may return null, and nullable values are not yet supported by the compiler");
+
+    [Fact]
+    public Task TypeWithTheNameOfAValue_IsNamedInATypePositionAndInACall() => AssertRunsAsync("""
+        open class Base(let Number: Int)
+        class Release(let Version: Int) : Base(Version)
+        class Later(let Version: System.Version) : Base(Version.Major + Version.Parse("1.2").Minor)
+        func Main() {
+            let Random = 4
+            let s: Random = Random()
+            Print(s.Next(1) + Random)
+            Print(Release(7).Number)
+            Print(Later(System.Version(3, 0)).Number)
+        }
+        """, "4\n7\n5\n");
+
+    [Theory]
+    [InlineData("func Main() {\nlet Random = 4\nRandom.Shared.Next() }", "3:8")]
+    [InlineData("func F(Random: Int) {\n\nRandom.Shared.Next() }\nfunc Main() { }", "3:8")]
+    [InlineData("func Main() {\nfor Random in 1...2 {\nRandom.Shared.Next() } }", "3:8")]
+    [InlineData("class C(let Random: Int) {\nfunc F() {\nRandom.Shared.Next() } }\nfunc Main() { }", "3:8")]
+    [InlineData("open class B { let Random: Int = 4 }\nclass C : B() { func F() {\nRandom.Shared.Next() } }\nfunc Main() { }", "3:8")]
+    [InlineData("let Random = 4\nfunc Main() {\nRandom.Shared.Next() }", "3:8")]
+    public void ValueOfAnotherType_HidesTheType(string program, string position)
+        => AssertDiagnostics(WithLibrary, program, $"SILK2250 {position}: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type");
+
+    /// <summary>
+    /// What is before the dot is the type where a value would not have the member, also for one that cannot be used.
+    /// </summary>
+    [Theory]
+    [InlineData("Gauge.Reset()", "SILK2015 2:7: Using a 'protected' member of a base class is not yet supported by the compiler")]
+    [InlineData("Gauge.Read(true)", "SILK2055 2:7: No overload of 'Gauge.Read' accepts these arguments")]
+    [InlineData("Gauge.Read(missing)", "SILK2001 2:12: The name 'missing' does not exist in the current context")]
+    [InlineData("Gauge.Missing()", "SILK2065 2:7: The type 'Gauge' has no member named 'Missing'")]
+    [InlineData("Gauge.Level()", "SILK2058 2:7: 'Level' is a field of type 'Int' and cannot be called")]
+    public void ErrorInACall_IsAboutTheMember(string statement, string expected)
+        => AssertDiagnostics(WithLibrary, $"class Meter(let Other: Int) : Gauge() {{ func F(Gauge: Gauge) {{\n{statement} }} }}\nfunc Main() {{ }}", expected);
+
+    [Fact]
+    public void ProtectedNestedType_IsUsedThroughTheType() => AssertDiagnostics(WithLibrary, """
+        class Car : Vehicle() {
+            func F(Vehicle: Vehicle) { Vehicle.Engine() }
+        }
+        func Main() { }
+        """, "SILK2015 2:40: Using a 'protected' member of a base class is not yet supported by the compiler");
+}

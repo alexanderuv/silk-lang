@@ -185,13 +185,13 @@ public sealed class StructMethodTests
             func OfProperty(): Int = Point.X + Point(10).X + Point.Get() + String
             func OfParameter(Point: Point): Int = Point.X
             func OfLocal(): Int { let Point = Point(5); return Point.X }
-            func OfType(): String = String.Concat("a", "b")
+            func OfType(): String = "s${String}"
         }
         func Main() {
             let line = Line(Point(1), 100)
             Print("${line.OfProperty()} ${line.OfParameter(Point(2))} ${line.OfLocal()} ${line.OfType()}")
         }
-        """, "112 2 5 ab\n");
+        """, "112 2 5 s100\n");
 
     [Fact]
     public Task Calls_ChainOnResults_AndEvaluateTheReceiverOnceBeforeTheArguments() => AssertRunsAsync("""

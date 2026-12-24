@@ -78,15 +78,13 @@ public sealed class MemberTests
         """, "0\n1\n2\nthree\nat the end\nyes\n3\nabc.Length\n7\n2147483647\n9\n", WithLibrary);
 
     [Fact]
-    public Task VariableComesFirst_ThenAType_ThenANamespace() => AssertRunsAsync("""
+    public Task Variable_HidesATypeOfItsName_ButNotItsFullName() => AssertRunsAsync("""
         func Main() {
             let Math = "abc"
             Print(Math.Length)
-            Print(Math.Max(1, 2))
-            Print(Math.PI > 3.0)
             Print(System.Math.PI > 3.0)
         }
-        """, "3\n2\ntrue\ntrue\n");
+        """, "3\ntrue\n");
 
     [Fact]
     public Task Constant_HasTheValueAndTypeOfItsDeclaration() => AssertBodyRunsAsync("""

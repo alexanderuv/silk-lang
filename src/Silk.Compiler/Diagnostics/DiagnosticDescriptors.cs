@@ -1667,6 +1667,17 @@ internal static class DiagnosticDescriptors
             title: "Enclosing type without an object",
             messageFormat: "'{0}' has no object here; a nested class does not hold an object of the class around it",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that a value does not have, where the value hides a type or namespace of its name that has the member
+        /// (rule 6.26.3). Arguments: the type of the value, the member, the name of the value, and what the value hides, a
+        /// type or a namespace.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UnknownMemberOfHidingValue = new(
+            id: "SILK2250",
+            title: "Unknown member of a value that hides a type or namespace",
+            messageFormat: "The type '{0}' has no member named '{1}'; '{2}' is a value here, not a {3}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
