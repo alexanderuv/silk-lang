@@ -183,7 +183,7 @@ internal sealed partial class Binder
         {
             if (syntax.TypeArguments is null)
             {
-                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, hiddenOverride: null, receiver, name)
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, receiver, name)
                     ? new ValueMemberMeaning(member, receiver)
                     : null;
             }

@@ -134,26 +134,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the methods <paramref name="name"/> that <paramref name="type"/>, a class, inherits from its base classes
-    /// without default values, and that implement an interface method with some in it, each with that method (rule 4.9.3).
+    /// Finds the methods <paramref name="name"/> without default values that <paramref name="type"/>, a class or struct,
+    /// inherits from its base classes or that the compiler generates for it, and that implement an interface method with
+    /// some in it, each with that method (rule 4.9.3).
     /// One that names a hidden override on <c>super</c> (see <see cref="NamedOnSuper"/>) has the values of that too.
     /// </summary>
     /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
     private Dictionary<FunctionSymbol, MethodSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
     {
-        if (InheritingTypeOf(type) is not ClassSymbol @class)
+        if (InheritingTypeOf(type) is not { } inheriting || inheriting is InterfaceSymbol)
             return null;
 
         Dictionary<FunctionSymbol, MethodSymbol>? found = null;
-        foreach (var declared in InterfaceMembersOf(@class, name).OfType<MethodSymbol>().SelectMany(static method => method.DefaultsDeclarations))
+        foreach (var declared in InterfaceMembersOf(inheriting, name).OfType<MethodSymbol>().SelectMany(static method => method.DefaultsDeclarations))
         {
-            // On 'super', the class's own method does not count.
+            // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is null
-                ? FindMemberLike(@class, declared) as FunctionSymbol
-                : InheritedMethodsOf(@class, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
+                ? FindMemberLike(inheriting, declared) as FunctionSymbol
+                : InheritedMethodsOf(inheriting, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, inheriting));
             if (member is null
                 && type.IsSuper
-                && RunningOnSuper(@class, name, site).Find(running => HasParametersOf(running, declared, @class) && running.DefaultsDeclarations.Contains(declared)) is { } running)
+                && RunningOnSuper(inheriting, name, site).Find(running => HasParametersOf(running, declared, inheriting) && running.DefaultsDeclarations.Contains(declared)) is { } running)
             {
                 member = (FunctionSymbol)NamedOnSuper(running, site);
             }
@@ -192,10 +193,9 @@ internal sealed partial class Binder
     /// of one that this extends.
     /// </summary>
     /// <param name="member">The method or property.</param>
-    /// <param name="hiddenOverride">The override that runs instead of a method on <c>super</c>, if any (see <see cref="FindHiddenOverride"/>).</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, MethodSymbol? hiddenOverride, BoundExpression? receiver, TextSpan name)
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name)
     {
         if (receiver?.Type is not StructSymbol type || DeclaringTypeOfMember(member) is not InterfaceSymbol named || FindRunning() is not { } running)
             return true;
@@ -207,6 +207,8 @@ internal sealed partial class Binder
         if (mutating is null)
             return true;
 
+        // Through the interface, a call would run the struct's own member and not the default that 'super' means.
+        var isOverridden = type.Methods.Concat<ValueSymbol>(type.Properties).Any(own => ImplementedBy(own).Contains(member));
         var names = new TypeNames([named, type]);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.DefaultChangesCopy,
@@ -215,20 +217,19 @@ internal sealed partial class Binder
             names.Of(named),
             member.Name,
             names.Of(type),
-            mutating.Name);
+            mutating.Name,
+            isOverridden ? "" : $"; call it on '(... as {names.Of(named)})'");
         return false;
 
         bool MayBeCalled(ValueSymbol implemented) => ofRunning.IsOrImplements((InterfaceSymbol)OwnerOf(implemented));
 
-        // The default that runs can be in an interface that the code cannot see. There is none if the struct leaves out an
-        // abstract member, which has been reported.
+        // On 'super' it is the member itself, because a struct sees every interface that it lists. Elsewhere, it can be in an
+        // interface that the code cannot see. There is none if the struct leaves out an abstract member, which has been reported.
         ValueSymbol? FindRunning()
-        {
-            ValueSymbol[] candidates = receiver is BoundSelfExpression { SuperType: not null } super
-                ? [member is PropertySymbol property ? super.FindRunning(property.Getter).Property : hiddenOverride ?? member]
-                : [.. WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))];
-            return candidates.FirstOrDefault(static candidate => !IsAbstract(candidate));
-        }
+            => receiver is BoundSelfExpression { SuperType: not null }
+                ? member
+                : WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
+                    .Find(static candidate => !IsAbstract(candidate));
     }
 
     /// <summary>
@@ -322,7 +323,7 @@ internal sealed partial class Binder
     /// has: its own, and those of the interface methods that it implements there.
     /// </summary>
     /// <returns>The methods, or none if <paramref name="type"/> has no such member.</returns>
-    private FunctionSymbol[] FindDefaultsTogether(ClassSymbol type, MethodSymbol method)
+    private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, MethodSymbol method)
     {
         if (FindMemberLike(type, method) is not FunctionSymbol member)
             return [];
@@ -374,8 +375,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from several interfaces and must override, because one of
-    /// them has a body (rule 4.11), and the default values that an inherited member would have from several declarations
-    /// (rule 4.9.3).
+    /// them has a body (rule 4.11), and the default values that an inherited or generated member would have from several
+    /// declarations (rule 4.9.3).
     /// </summary>
     private void CheckInheritedDefaults(DeclaredTypeSymbol type)
     {
@@ -395,11 +396,11 @@ internal sealed partial class Binder
                     continue;
 
                 CheckInheritedTogether(type, same);
-                if (type is ClassSymbol @class
+                if (type is not InterfaceSymbol
                     && first is MethodSymbol method
-                    && FindMemberLike(@class, method) is FunctionSymbol member
-                    && OwnerOf(member) != type
-                    && FindDefaultsTogether(@class, method) is [var one, var other, ..])
+                    && FindMemberLike(type, method) is FunctionSymbol member
+                    && !type.Methods.Contains(member)
+                    && FindDefaultsTogether(type, method) is [var one, var other, ..])
                 {
                     ReportSeveralDefaults(first.Name, one, other, SpanOfListed(type, same[^1]));
                 }

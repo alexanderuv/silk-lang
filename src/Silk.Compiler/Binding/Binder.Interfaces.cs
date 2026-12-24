@@ -535,10 +535,21 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
     {
-        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
+        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second), TypeOf(first)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
         var (specific, general) = DifferByBoxing(first, second) ? (first, second) : (second, first);
-        if (DifferByBoxing(specific, general))
+        if (OwnerOf(first) is StructSymbol)
+        {
+            // Every method that the struct declares has been compared itself, so this one is generated.
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotImplement,
+                span,
+                notes,
+                names.Of(type),
+                QualifiedName(second),
+                $"its generated method '{first.Name}' returns '{names.Of(TypeOf(first))}'");
+        }
+        else if (DifferByBoxing(specific, general))
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotImplement,
@@ -639,7 +650,8 @@ internal sealed partial class Binder
                 || IsInConflict(type, member)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
-                || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method)))
+                || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method))
+                || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             {
                 continue;
             }
@@ -663,6 +675,9 @@ internal sealed partial class Binder
         }
 
         return missing;
+
+        // The generated 'Copy' has the parameters of the constructor, also when those have an error.
+        static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
     }
 
     /// <summary>

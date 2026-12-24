@@ -66,13 +66,43 @@ public sealed class BinderStructInterfaceTests
     /// interface.
     /// </summary>
     [Theory]
-    [InlineData("func Copy(X: Int = 0): S")]
+    [InlineData("func Copy(X: Int): S")]
+    [InlineData("func Copy(X: Int = 0): S", "SILK2268 2:24: 'Copy' takes default values from both 'S.Copy' and 'I.Copy'; only one of them may declare defaults\n1:20: 'I.Copy' is declared here")]
     [InlineData("func Equals(other: S): Bool")]
-    [InlineData("func Copy(X: Int): Int", "SILK2225 2:24: 'S' cannot inherit both 'S.Copy' and 'I.Copy' because no return type fits both\n1:20: 'I.Copy' is declared here")]
-    [InlineData("func Copy(X: Int): Int = 1", "SILK2225 2:24: 'S' cannot inherit both 'S.Copy' and 'I.Copy' because no return type fits both\n1:20: 'I.Copy' is declared here")]
+    [InlineData("func Copy(X: Int): Int", "SILK2226 2:24: 'S' cannot implement 'I.Copy' because its generated method 'Copy' returns 'S'\n1:20: 'I.Copy' is declared here")]
+    [InlineData("func Copy(X: Int): Int = 1", "SILK2226 2:24: 'S' cannot implement 'I.Copy' because its generated method 'Copy' returns 'S'\n1:20: 'I.Copy' is declared here")]
     [InlineData("func Copy(X: String): Int", "SILK2198 2:8: 'S' does not implement 'I.Copy(String): Int'")]
     public void GeneratedMethod_ImplementsWhatItFits(string member, params string[] errors)
         => AssertErrors($"interface I {{ {member} }}\nstruct S(let X: Int) : I{Main}", errors);
+
+    /// <summary>
+    /// A generated method uses the default values of the interface member that it implements, which can be only one that has
+    /// some (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public void GeneratedMethod_HasTheDefaultValuesOfOneInterface()
+    {
+        const string First = "interface I { func Equals(other: E = E(1)): Bool }\n";
+        AssertNoDiagnostics($"{First}struct E(let X: Int) : I {{ func T() = Equals() }}\nfunc Main() {{ E(1).Equals() }}");
+        AssertErrors(
+            $"{First}interface J {{ func Equals(other: E = E(2)): Bool }}\nstruct E(let X: Int) : I, J{Main}",
+            "SILK2268 3:27: 'Equals' takes default values from both 'I.Equals' and 'J.Equals'; only one of them may declare defaults\n1:20: 'I.Equals' is declared here\n2:20: 'J.Equals' is declared here");
+    }
+
+    [Fact]
+    public void DefaultValuesOfTwoInterfaces_AreReportedAtTheOverride()
+        => AssertErrors(
+            $"interface A {{ func F(k: Int = 1): Int }}\ninterface B {{ func F(k: Int = 2): Int }}\nstruct S : A, B {{ override func F(k: Int): Int = 1 }}{Main}",
+            "SILK2268 3:33: 'F' takes default values from both 'A.F' and 'B.F'; only one of them may declare defaults\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
+    /// <summary>
+    /// What the generated <c>Copy</c> takes is not known when the constructor has an error.
+    /// </summary>
+    [Theory]
+    [InlineData("let X: Missing", "SILK2014 2:17: The type 'Missing' could not be found")]
+    [InlineData("let X: Int, let X: Int", "SILK2003 2:26: A symbol named 'X' is already defined in this scope")]
+    public void GeneratedCopyOfAConstructorWithAnError_IsNotReportedAsMissing(string parameters, string error)
+        => AssertErrors($"interface I {{ func Copy(X: Int): S }}\nstruct S({parameters}) : I{Main}", error);
 
     [Fact]
     public void Struct_ConvertsOnlyToItsInterfaces()
@@ -112,8 +142,8 @@ public sealed class BinderStructInterfaceTests
     public void Change_NeedsAStructThatMayChange_OrAnObject(string statements, params string[] errors)
         => AssertErrors($"{Steps}func Main() {{\n{statements} }}", errors);
 
-    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24")
-        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'; call it on '(... as {type})'\n{note}: 'S.{mutating}' is declared here";
+    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24", bool hasAdvice = true)
+        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '(... as {type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
 
     /// <summary>
     /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that (rule
@@ -153,11 +183,38 @@ public sealed class BinderStructInterfaceTests
             Lost("15:42", "Size"));
 
     /// <summary>
+    /// Through the interface, an override would call itself instead of the default that it means with <c>super</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A { func Step() { } }", "struct S(var N: Int) : A { override mutating func Step() { super.Step() } }", "Step", "A", "2:51", "2:66")]
+    [InlineData("interface A { func Step() { } }", "struct S(var N: Int) : A { override mutating func Step() { super<A>.Step() } }", "Step", "A", "2:51", "2:69")]
+    [InlineData("interface A { var P: Int get() = 1 set(v) { } }", "struct S(var N: Int) : A { override var P: Int get() = super.P mutating set(v) { N = v } }", "P", "A", "2:41", "2:62")]
+    public void DefaultThatTheStructOverrides_IsReportedOnSuperWithoutAdvice(string first, string second, string member, string type, string note, string position)
+        => AssertErrors($"{first}\n{second}{Main}", Lost(position, member, type, member, note, hasAdvice: false));
+
+    /// <summary>
+    /// The default that runs can be in an interface that the code cannot see.
+    /// </summary>
+    [Fact]
+    public void HiddenDefaultThatMayChangeACopy_IsAnError()
+        => AssertErrors(
+            """
+            class Outer {
+                interface V { func F(n: Int = 1): Int = n + 1 }
+                private interface H : V { override func F(n: Int): Int { Step(); return n }; func Step() }
+                struct S(var P: Int) : H { override mutating func Step() { P += 1 } }
+            }
+            func Main() { var n = Outer.S(3); n.F() }
+            """,
+            Lost("6:37", "F", "V", note: "4:55"));
+
+    /// <summary>
     /// Only the members of the interface with the default, and of those that it extends, matter.
     /// </summary>
     [Theory]
     [InlineData("var", "struct S(override var P: Int) : Top", "s.D()", "Top.D", "P", "5:23")]
     [InlineData("let", "struct S(override let P: Int) : Top", "s.D()")]
+    [InlineData("let", "struct S(override var P: Int) : Top", "s.D()")]
     [InlineData("var", "struct S(var N: Int) : Top { override var P: Int get() = N mutating set(v) { N = v } }", "s.D()", "Top.D", "P", "5:43")]
     [InlineData("var", "struct S(var N: Int) : Top { override var P: Int get() = N set(v) { } }", "s.D()")]
     [InlineData("let", "struct S(var N: Int) : Top { override var P: Int get() = N\nmutating func Own() { N = 1 } }", "s.D()")]

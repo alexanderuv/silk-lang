@@ -1421,7 +1421,6 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedIdentifier.Id} 23:11: The name 'missing' does not exist in the current context",
             ]
         },
-        // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
         {
             "errors/struct-interfaces.silk",
             [
@@ -1442,6 +1441,7 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 27:22: Cannot convert type 'Counter' to 'Loud'",
             ]
         },
+        // What the parser accepts or abandons in a struct is reported once, and uses of its name report nothing.
         {
             "errors/struct-invalid-forms.silk",
             [

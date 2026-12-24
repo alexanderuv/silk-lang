@@ -1659,7 +1659,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' cannot inherit both '{1}' and '{2}' because no return type fits both",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>An interface member that no program can implement yet. Arguments: the type, the member with its interface, and the reason.</summary>
+        /// <summary>An interface member that the type cannot implement, or no program yet. Arguments: the type, the member with its interface, and the reason.</summary>
         public static readonly DiagnosticDescriptor CannotImplement = new(
             id: "SILK2226",
             title: "Interface member cannot be implemented",
@@ -1903,12 +1903,13 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A default interface member used on a struct whose own implementations it may call and thereby change a copy (rule
-        /// 4.4.1.2). Arguments: the interface, the default member, the struct, and its <c>mutating</c> member.
+        /// 4.4.1.2). Arguments: the interface, the default member, the struct, its <c>mutating</c> member, and what to do
+        /// instead, which is empty for a <c>super</c> call in an override of the default.
         /// </summary>
         public static readonly DiagnosticDescriptor DefaultChangesCopy = new(
             id: "SILK2285",
             title: "Default member would change a copy of a struct",
-            messageFormat: "Calling the default '{0}.{1}' would change a copy of '{2}', because its '{3}' is 'mutating'; call it on '(... as {0})'",
+            messageFormat: "Calling the default '{0}.{1}' would change a copy of '{2}', because its '{3}' is 'mutating'{4}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

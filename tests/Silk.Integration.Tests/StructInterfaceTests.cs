@@ -416,7 +416,7 @@ public sealed class StructInterfaceTests
     public Task GeneratedMethod_ImplementsAnInterfaceMember()
         => AssertRunsAsync(
             """
-            interface Comparable { func Equals(other: E): Bool; func Same(other: E): Bool = Equals(other); func Copy(X: Int = 7): E }
+            interface Comparable { func Equals(other: E): Bool; func Same(other: E): Bool = Equals(other); func Copy(X: Int): E }
             struct E(let X: Int) : Comparable
             func Main() {
                 let c: Comparable = E(1)
@@ -424,6 +424,25 @@ public sealed class StructInterfaceTests
             }
             """,
             "true false true E(X=4)\n");
+
+    /// <summary>
+    /// A generated method uses the default values of the interface, on the struct and through the interface (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public Task GeneratedMethod_UsesTheDefaultValuesOfTheInterface()
+        => AssertRunsAsync(
+            """
+            interface I { func Equals(other: E = Other()): Bool; func Other(): E }
+            struct E(let X: Int) : I {
+                override func Other(): E = E(1)
+                func Own(): Bool = Equals()
+            }
+            func Main() {
+                let i: I = E(1)
+                Print("${i.Equals()} ${E(1).Equals()} ${E(2).Equals()} ${E(1).Own()} ${E(2).Own()} ${E(2).Equals(E(2))}")
+            }
+            """,
+            "true true false true false true\n");
 
     /// <summary>
     /// The interface can be less visible than the struct that lists it, and its defaults still run.

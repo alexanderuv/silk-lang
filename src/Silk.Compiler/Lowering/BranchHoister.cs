@@ -130,9 +130,8 @@ internal sealed class BranchHoister : BoundTreeRewriter
     /// <param name="statements">The statements that run first.</param>
     private static BoundExpression StoreValue(SyntaxNode syntax, BoundExpression value, TypeSymbol type, List<BoundStatement> statements)
     {
-        // A constructor can only initialize 'self', not a copy of the reference to it. A value of 'super' is only passed to
-        // a call that does not dispatch.
-        if (value is BoundLiteralExpression or BoundTypedConstantExpression or BoundSelfExpression { Type.IsValueType: false } or BoundSelfExpression { SuperType: not null })
+        // A constructor can only initialize 'self', not a copy of the reference to it.
+        if (value is BoundLiteralExpression or BoundTypedConstantExpression or BoundSelfExpression { Type.IsValueType: false })
             return value;
 
         var variable = new VariableSymbol("<value>", type);
