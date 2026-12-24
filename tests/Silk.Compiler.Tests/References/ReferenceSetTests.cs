@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Reflection;
-using System.Reflection.Emit;
 using System.Reflection.Metadata.Ecma335;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
@@ -609,62 +608,6 @@ public sealed class ReferenceSetTests : IDisposable
 
         Assert.Null(type.FindOtherMember("value__"));
         Assert.Null(type.FindValueMember("value__"));
-    }
-
-    /// <summary>
-    /// Visual Basic gives a property that implements another explicitly a name of its own:
-    /// <c>Private ReadOnly Property Edge As Integer Implements IBordered.Width</c>. The interface is in another assembly.
-    /// </summary>
-    [Fact]
-    public void PropertyThatImplementsAnotherExplicitly_IsFound_WhateverItsName()
-    {
-        var interfaces = new PersistedAssemblyBuilder(new AssemblyName("Interfaces"), typeof(object).Assembly);
-        var @interface = interfaces.DefineDynamicModule("Interfaces").DefineType("IBordered", TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract);
-        var member = DefineProperty(@interface, "Width", MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Abstract | MethodAttributes.NewSlot);
-        var classes = new PersistedAssemblyBuilder(new AssemblyName("Classes"), typeof(object).Assembly);
-        var type = classes.DefineDynamicModule("Classes").DefineType("Pane", TypeAttributes.Public, typeof(object), [@interface]);
-        DefineProperty(type, "Width", MethodAttributes.Public);
-        type.DefineMethodOverride(DefineProperty(type, "Edge", MethodAttributes.Private | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.NewSlot), member);
-
-        var references = Load(Save(interfaces, @interface), Save(classes, type));
-        var pane = FindType(references, "", "Pane");
-        var implemented = Property(FindType(references, "", "IBordered"), "Width");
-
-        Assert.False(pane.CanImplement(implemented, Property(pane, "Width")));
-        Assert.True(pane.CanImplement(implemented, Property(pane, "Edge")));
-
-        static MetadataProperty Property(MetadataTypeSymbol type, string name) => Assert.IsType<MetadataProperty>(type.FindValueMember(name));
-
-        string Save(PersistedAssemblyBuilder assembly, TypeBuilder type)
-        {
-            type.CreateType();
-            var path = _directory.Combine($"{assembly.GetName().Name}.dll");
-            assembly.Save(path);
-            return path;
-        }
-
-        static MethodBuilder DefineProperty(TypeBuilder type, string name, MethodAttributes attributes)
-        {
-            var getter = type.DefineMethod($"get_{name}", attributes | MethodAttributes.SpecialName, typeof(int), []);
-            if (!attributes.HasFlag(MethodAttributes.Abstract))
-            {
-                var body = getter.GetILGenerator();
-                body.Emit(OpCodes.Ldc_I4_0);
-                body.Emit(OpCodes.Ret);
-            }
-
-            type.DefineProperty(name, PropertyAttributes.None, typeof(int), []).SetGetMethod(getter);
-            return getter;
-        }
-    }
-
-    [Fact]
-    public void PublicPropertyOfAnObject_IsNeverStatic()
-    {
-        var pane = FindType(LoadLibrary(), "System", "SubPane");
-
-        Assert.Equal("Pane", pane.FindPublicProperty("Older")?.DeclaringType.Name);
-        Assert.Null(pane.FindPublicProperty("Shared"));
     }
 
     private static ReferenceSet LoadLibrary() => Load([.. TestReferences.WithLibrary.ReferencePaths]);

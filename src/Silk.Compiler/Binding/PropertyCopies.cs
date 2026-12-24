@@ -80,10 +80,7 @@ internal sealed class PropertyCopies
     {
         var first = FirstProperty(paths[index]);
         BoundExpression number = Number(index);
-
-        // The later a path comes here, the earlier it is compared: those with the same origin before those that are only
-        // likely to be the same property, and of these the first in source order.
-        foreach (var i in Enumerable.Range(0, index).Reverse().OrderBy(i => HaveSameOrigin(first, FirstProperty(paths[i]))))
+        for (var i = index - 1; i >= 0; i--)
         {
             var other = FirstProperty(paths[i]);
             if (!IsSameProperty(first, other))
@@ -269,7 +266,7 @@ internal sealed class PropertyCopies
     private static bool HaveSamePath(BoundExpression left, BoundExpression right) => (left, right) switch
     {
         (BoundFieldExpression { Receiver: { } outer } a, BoundFieldExpression { Receiver: { } otherOuter } b) => a.Field == b.Field && HaveSamePath(outer, otherOuter),
-        (BoundCallExpression a, BoundCallExpression b) => NameOf(a) == NameOf(b) && a.Type == b.Type && (a.Receiver, b.Receiver) switch
+        (BoundCallExpression a, BoundCallExpression b) => HaveSameNameAndType(a, b) && (a.Receiver, b.Receiver) switch
         {
             ({ } outer, { } otherOuter) when Places.IsCopyOfProperty(outer) && Places.IsCopyOfProperty(otherOuter) => HaveSamePath(outer, otherOuter),
             var (outer, otherOuter) => !(outer is not null && Places.IsCopyOfProperty(outer)) && !(otherOuter is not null && Places.IsCopyOfProperty(otherOuter)),
@@ -277,68 +274,39 @@ internal sealed class PropertyCopies
         _ => false,
     };
 
+    private static bool HaveSameNameAndType(BoundCallExpression left, BoundCallExpression right) => NameOf(left) == NameOf(right) && left.Type == right.Type;
+
     /// <summary>
-    /// Gets whether two reads are of one property if they are of one object. An override is the same one as what it
-    /// overrides, and a property is the same one as the interface property that it implements,
+    /// Gets whether the types show that two reads are of one property if they are of one object. An override is the same one
+    /// as what it overrides, and the property of a class is the same one as that of an interface which the class has,
     /// because a call of either accessor runs that of the object. Only a call on <c>super</c> does not, so it reads
-    /// another property if the class that it is in has an override of the one that it names. Where only a subclass may do so,
-    /// the binder has rejected the call (see <see cref="FindUndecidedRead"/>).
+    /// another property if the class that it is in has an override of the one that it names. Where only the running program
+    /// knows, the binder has rejected the call (see <see cref="FindUndecidedReads"/>).
     /// </summary>
     private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right) => (left.IsSuperCall, right.IsSuperCall) switch
     {
-        (false, false) => CanBeSameProperty(left, right),
+        (false, false) => HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left),
         (true, true) => RunningGetter(left) == RunningGetter(right),
-        var (isLeftOnSuper, _) => CanBeSameProperty(left, right) && !IsOverridden(isLeftOnSuper ? left : right),
+        var (isLeftOnSuper, _) => !IsOverridden(isLeftOnSuper ? left : right) && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left)),
     };
 
-    /// <summary>
-    /// Gets whether two reads that do not both use <c>super</c> name one property of an object, as far as their names, types
-    /// and receivers show. Overrides on <c>super</c> are not considered.
-    /// </summary>
-    private static bool CanBeSameProperty(BoundCallExpression left, BoundCallExpression right)
-        => HaveSameOrigin(left, right) || CanBeOneThroughInterface(left, right);
-
-    /// <summary>
-    /// Gets whether two reads name one property, or overrides of one.
-    /// </summary>
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
-        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && a.Origin == b.Origin;
+        => OriginOf(left.Function) == OriginOf(right.Function) || left.Property is { } a && right.Property is { } b && OriginOf(a) == OriginOf(b);
 
     /// <summary>
-    /// Gets whether two reads, at least one of which names a property of an interface, can be of one property of an object,
-    /// which implements or is both.
+    /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
+    /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
+    /// the only public one of the name (rule 4.9.4).
     /// </summary>
-    /// <remarks>
-    /// Which class the object has may be known only when the program runs. A class of the program never has two properties of
-    /// one name that code outside of it can use (rule 4.9.4). One of .NET can, by hiding the property or by implementing that
-    /// of the interface explicitly, but that is known only where the type of a receiver shows it.
-    /// </remarks>
-    private static bool CanBeOneThroughInterface(BoundCallExpression left, BoundCallExpression right)
-    {
-        return NameOf(left) == NameOf(right)
-            && left.Type == right.Type
-            && IsPublicInstance(left)
-            && IsPublicInstance(right)
-            && (IsOfInterface(left), IsOfInterface(right)) switch
-        {
-            (true, true) => true,
-            (false, true) => CanImplement(left, right),
-            (true, false) => CanImplement(right, left),
-            _ => false,
-        };
+    private static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface)
+        => read.Receiver?.Type is ClassSymbol type
+            && ofInterface.Function.EnclosingType is InterfaceSymbol @interface
+            && type.IsOrImplements(@interface)
+            && HaveSameNameAndType(read, ofInterface)
+            && IsPublic(read);
 
-        static bool IsPublicInstance(BoundCallExpression read)
-            => read is { Receiver: not null, Function: AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false } };
-
-        // A class of the program implements no interface of .NET itself.
-        static bool CanImplement(BoundCallExpression read, BoundCallExpression ofInterface) => (read.Property, ofInterface.Property) switch
-        {
-            (_, null) => true,
-            ({ } property, { } implemented) => (read.Receiver?.Type is ClassSymbol type ? type.DotNetBaseClass : read.Receiver?.Type as MetadataTypeSymbol)
-                ?.CanImplement(implemented, property) is true,
-            _ => false,
-        };
-    }
+    private static bool IsPublic(BoundCallExpression read)
+        => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
 
     private static bool IsOfInterface(BoundCallExpression read)
         => read is { Function.EnclosingType.IsInterface: true } or { Property.DeclaringType.IsInterface: true };
@@ -355,13 +323,15 @@ internal sealed class PropertyCopies
 
         var name = NameOf(read);
         return type.FindProperty(name) is not null
-            || IsOfInterface(read) && read.Function is AccessorSymbol getter
+            || read.Function is AccessorSymbol { EnclosingType: InterfaceSymbol } getter
                 && (HasPublicProperty(type.BaseType) || RunningGetter(read) != BoundSelfExpression.FindRunning(getter, type));
 
         bool HasPublicProperty(TypeSymbol? baseType) => baseType switch
         {
             ClassSymbol declared => declared.FindProperty(name) is { Visibility: Visibility.Public } || HasPublicProperty(declared.BaseType),
-            MetadataTypeSymbol dotNet => dotNet.FindPublicProperty(name) is not null,
+            MetadataTypeSymbol dotNet => dotNet.LookupLevels.Types
+                .SelectMany(static level => level)
+                .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false }),
             _ => false,
         };
     }
@@ -373,25 +343,52 @@ internal sealed class PropertyCopies
         => read is { Receiver: BoundSelfExpression super, Function: AccessorSymbol getter } ? super.FindRunning(getter) : read.Function;
 
     /// <summary>
-    /// Finds a read of a property that <paramref name="call"/> changes a struct in and that it also changes one in on
-    /// <c>super</c>, where only the running program knows whether the two are one property: a subclass of the class that the
-    /// call is in may override it.
+    /// Finds two reads of properties that <paramref name="call"/> changes structs in, where only the running program knows
+    /// whether the two are one property:
+    /// <list type="bullet">
+    /// <item>One is on <c>super</c>, and a subclass of the class that the call is in may override the property.</item>
+    /// <item>One is of an interface property, and the types do not show which property the object has for it. It can have
+    /// another one of the name, which it hides or which is for another interface.</item>
+    /// </list>
     /// </summary>
-    /// <returns>The later one of the two reads, or <see langword="null"/> if there are none.</returns>
-    public static BoundCallExpression? FindUndecidedRead(BoundCallExpression call)
+    /// <returns>The first read that is undecided with one before it, after that one, or <see langword="null"/> if there is none.</returns>
+    public static (BoundCallExpression Earlier, BoundCallExpression Later)? FindUndecidedReads(BoundCallExpression call, CoreTypes core)
     {
         List<BoundCallExpression> reads = [];
         if (Places.ChangesCopyOfReceiver(call) && call.Receiver is { } receiver)
             reads.Add(FirstProperty(receiver));
         reads.AddRange(call.Arguments.Where((_, i) => Places.PassesFieldOfCopy(call, i)).Select(FirstProperty));
-        return reads.Where((read, i) => reads.Take(i).Any(earlier => IsUndecided(earlier, read))).FirstOrDefault();
+        for (var i = 1; i < reads.Count; i++)
+        {
+            if (reads.Take(i).FirstOrDefault(earlier => IsUndecided(earlier, reads[i])) is { } earlier)
+                return (earlier, reads[i]);
+        }
 
-        static bool IsUndecided(BoundCallExpression left, BoundCallExpression right)
-            => left.IsSuperCall != right.IsSuperCall
-                && CanBeSameProperty(left, right)
-                && (left.IsSuperCall ? left : right) is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: var getter } read
-                && getter is AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false }
-                && !IsOverridden(read);
+        return null;
+
+        bool IsUndecided(BoundCallExpression left, BoundCallExpression right)
+        {
+            if (left.IsSuperCall && right.IsSuperCall)
+                return false;
+
+            var onSuper = left.IsSuperCall ? left : right.IsSuperCall ? right : null;
+            if (onSuper is not null && IsOverridden(onSuper))
+                return false;
+
+            return IsSameProperty(left, right)
+                ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false } }
+                : CanBeSameProperty(left, right);
+        }
+
+        // One member of an object has the name and type of every interface property that it implements, and is public.
+        bool CanBeSameProperty(BoundCallExpression left, BoundCallExpression right)
+            => (IsOfInterface(left) || IsOfInterface(right))
+                && HaveSameNameAndType(left, right)
+                && IsPublic(left)
+                && IsPublic(right)
+                && left.Receiver is { Type: { IsValueType: false } type }
+                && right.Receiver is { Type: { IsValueType: false } otherType }
+                && OperatorTable.CanBeOneObject(type, otherType, core);
     }
 
     /// <summary>
@@ -404,11 +401,22 @@ internal sealed class PropertyCopies
         _ => throw new UnreachableException($"'{read.Function.Name}' reads no property."),
     };
 
+    /// <summary>
+    /// Gets the getter that <paramref name="getter"/> leads to: the first one that it overrides, or for an override in an
+    /// interface the one that a call names (see <see cref="FunctionSymbol.CalledThrough"/>).
+    /// </summary>
     private static FunctionSymbol OriginOf(FunctionSymbol getter)
     {
         while (getter.Overridden is { } overridden)
             getter = overridden;
-        return getter;
+        return getter.CalledThrough.FirstOrDefault(getter);
+    }
+
+    private static MetadataProperty OriginOf(MetadataProperty property)
+    {
+        while (property.Overridden is { } overridden)
+            property = overridden;
+        return property;
     }
 
     /// <summary>

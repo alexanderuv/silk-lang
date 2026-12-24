@@ -1513,14 +1513,34 @@ internal sealed partial class Binder
             InheritedDefaults = call.InheritedDefaults,
             HiddenOverride = hiddenOverride,
         };
-        if (PropertyCopies.FindUndecidedRead(bound) is { } read)
-        {
-            ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");
+        if (!CheckChangedProperties(bound))
             return new BoundErrorExpression(syntax);
-        }
 
         ReportUsageNotices(call.Function, name);
         return bound;
+    }
+
+    /// <summary>
+    /// Checks that the types show which of the properties that <paramref name="call"/> changes structs in are one, or reports
+    /// the first that may be the same as one before it.
+    /// </summary>
+    private bool CheckChangedProperties(BoundCallExpression call)
+    {
+        if (PropertyCopies.FindUndecidedReads(call, _core) is not var (earlier, later))
+            return true;
+
+        var name = PropertyCopies.NameOf(later);
+        if (earlier.IsSuperCall != later.IsSuperCall)
+        {
+            ReportUnsupported(later.Syntax.Span, $"Changing property '{name}' both with and without 'super' in one call");
+        }
+        else
+        {
+            var (first, second) = TypeNames.Of(earlier.Receiver!.Type, later.Receiver!.Type);
+            ReportUnsupported(later.Syntax.Span, $"Changing property '{name}' through both '{first}' and '{second}' in one call");
+        }
+
+        return false;
     }
 
     /// <summary>
