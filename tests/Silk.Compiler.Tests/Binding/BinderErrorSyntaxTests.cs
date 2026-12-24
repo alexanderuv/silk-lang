@@ -365,7 +365,13 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public B(n: Int) { N = n }")]
     [InlineData("private B(Int n) { N = n }")]
     [InlineData("public B(n: Int) : this() { }")]
+    [InlineData("func B(Int n) { N = n }")]
+    // The 'init' after the ':' belongs to it, wherever the error is.
     [InlineData("public B(n: Int): init() { }")]
+    [InlineData("private readonly B(n: Int): init() { }")]
+    [InlineData("func B(n Int): init() { }")]
+    [InlineData("public B(\nn: Int\n): init() { }")]
+    [InlineData("func init(\nn: Int\n): init() { }")]
     [InlineData("public B<T>(n: T) { }")]
     [InlineData("private final B(n: Int) { N = n }")]
     [InlineData("private readonly B(n: Int) { N = n }")]
@@ -400,6 +406,18 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("let y =\nprivate Int X = 1", "Print(X)")]
     public void UseOfALocalWithoutItsKeyword_AddsNoDiagnostic(string declaration, string uses)
         => AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\n{uses}\n}}");
+
+    [Theory]
+    [InlineData("class A private F(): Int = 1", "F()")]
+    [InlineData("class A private F<T>(a: T): T = a", "F(1)")]
+    [InlineData("class A(let X: Int) private F(n: Int) { }", "F(1); Print(A(1).X)")]
+    [InlineData("class A private X: Int = 1", "X")]
+    public void DeclarationWithoutItsKeywordAfterATypeHeader_IsDeclared(string declaration, string use)
+        => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ {use} }}");
+
+    [Fact]
+    public void ConstructorAfterTheHeaderOfALocalType_AbandonsTheType()
+        => AssertSyntaxErrors(1, "func Main() {\nclass L private constructor(let X: Int)\nlet l = L(1)\nPrint(l.X)\n}");
 
     [Theory]
     [InlineData("private X")]

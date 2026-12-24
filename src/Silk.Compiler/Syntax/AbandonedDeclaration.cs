@@ -11,7 +11,8 @@ namespace Silk.Compiler.Syntax;
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
 /// <c>public Count: Int = 5</c> or <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or
-/// <c>&lt;</c> follows its name, and as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
+/// <c>&lt;</c> follows its name, and as a <c>var</c> otherwise. Of several keywords it is the last, but
+/// <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Names">
 /// The name where the declared one is due, or none when there is none. A variable or function has several when
@@ -137,7 +138,8 @@ internal readonly record struct AbandonedDeclaration(
     /// of these forms:
     /// <list type="bullet">
     /// <item>A modifier and one name, with a <c>:</c>, <c>(</c>, <c>&lt;</c>, <c>=</c> or <c>{</c> after it on its
-    /// line, as in <c>public Count: Int</c>.</item>
+    /// line, as in <c>public Count: Int</c>. The modifier may be an <c>infix</c>, although
+    /// <c>infix And (b)</c> may be a call in an expression too.</item>
     /// <item>Two or more names in a row (<see cref="Row"/>), the last of which is declared, as in
     /// <c>public Int Count</c> or <c>public static Int Count</c>. It has a modifier before one of them, but not
     /// always before the first, as in <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in

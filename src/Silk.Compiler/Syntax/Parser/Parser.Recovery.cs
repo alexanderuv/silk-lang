@@ -484,14 +484,12 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether <paramref name="skipped"/>, right after the header of the type <paramref name="declaration"/>,
-    /// are more likely its constructor than a function of their own: a modifier, one name and a <c>(</c>, as in
-    /// <c>class A private constructor(let X: Int)</c>.
+    /// are its constructor as Kotlin writes it, as in <c>class A private constructor(let X: Int)</c>, and no
+    /// function of their own.
     /// </summary>
     private static bool IsConstructorOfHeader(SyntaxNode declaration, ImmutableArray<Token> skipped)
-        => declaration is ClassOrStructDeclaration or InterfaceDeclaration or ObjectDeclaration
-                or DeclarationStatement { Declaration: ClassOrStructDeclaration or InterfaceDeclaration or ObjectDeclaration }
-            && AbandonedDeclaration.From(skipped) is { Keyword: TokenKind.FuncKeyword, Names.Length: 1 }
-            && !IsMemberKeyword(skipped.First(static token => !IsModifier(token.Kind)).Kind);
+        => declaration is ClassOrStructDeclaration or DeclarationStatement { Declaration: ClassOrStructDeclaration }
+            && AbandonedDeclaration.From(skipped) is { Keyword: TokenKind.FuncKeyword, Name.Value: "constructor" };
 
     /// <summary>
     /// Whether unexpected text that starts with <paramref name="text"/> may be the rest of
@@ -773,16 +771,17 @@ internal sealed partial class Parser
     /// the current token. A statement ends at a <c>;</c>, which its
     /// block takes as a separator, or at a new line that does not continue it. It keeps the
     /// token its error was reported at when that token starts a new line but starts no
-    /// statement, so the next statement does not fail at it again with no diagnostic of its
-    /// own; a <c>;</c> is never kept. A declaration or member ends where the next one starts, which
-    /// is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs
+    /// statement and no declaration, not even one without its keyword, so the next statement does
+    /// not fail at it again with no diagnostic of its own; a <c>;</c> is never kept. A declaration
+    /// or member ends where the next one starts, which is not at a keyword used as a name (<see cref="IsAtKeywordAsName"/>) or at an <c>init</c> that belongs
     /// to a broken constructor (<see cref="IsAtInitOfBrokenConstructor"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope) => scope switch
     {
         RecoveryScope.Statement => Check(TokenKind.Semicolon)
             || (IsAtStartOfLine() && !IsAtStatementContinuation()
-                && (Current.Span.Start != _lastErrorStart || CanStartExpression() || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
+                && (Current.Span.Start != _lastErrorStart || CanStartExpression()
+                    || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
         RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName() && !IsAtInitOfBrokenConstructor(start),
         _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName()) || IsAtDirectiveStart(start),
     };
@@ -816,23 +815,23 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the current token starts an <c>init</c>, with any modifiers before it, that belongs to the
     /// abandoned member started at token <paramref name="start"/>, as in <c>init(s: String): init(1) { }</c>.
-    /// It does when that member is a constructor, or may be meant as one, as in <c>func init(s: String)</c> or
-    /// <c>public A(s: String)</c>, and the <c>init</c> is on the line of the last error, but not right after a
-    /// <c>;</c> or a <c>}</c>.
+    /// It does after the <c>:</c> that follows parameters, on its line, as in
+    /// <c>public A(s: String): init(1) { }</c>, where only a type can be. It also does when that member is a constructor, or was meant as one, as in <c>func init(s: String)</c>,
+    /// and the <c>init</c> is on the line of the last error, but not right after a <c>;</c> or a <c>}</c>.
     /// </summary>
     private bool IsAtInitOfBrokenConstructor(int start)
     {
         var init = OffsetPastModifiers();
-        if (Peek(init).Kind != TokenKind.InitKeyword
-            || Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
-            || IsAtStartOfLine()
+        if (Peek(init).Kind != TokenKind.InitKeyword || IsAtStartOfLine())
+            return false;
+        if (Peek(-1).Kind == TokenKind.Colon && Peek(-2).Kind == TokenKind.CloseParen)
+            return !Enumerable.Range(1, init).Any(IsAtStartOfLine);
+        if (Peek(-1).Kind is TokenKind.Semicolon or TokenKind.CloseBrace
             || LineOf(Peek(init).Span.Start) != LineOf(_lastErrorStart))
             return false;
 
-        var name = _tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword);
-        return _tokens[name].Kind == TokenKind.InitKeyword
-            || (name > start && IsModifier(_tokens[name - 1].Kind) && IsIdentifier(_tokens[name].Kind)
-                && _tokens[name + 1].Kind is TokenKind.OpenParen or TokenKind.LessThan);
+        return _tokens[_tokens.FindIndex(start, static token => !IsModifier(token.Kind) && token.Kind != TokenKind.FuncKeyword)].Kind
+            == TokenKind.InitKeyword;
 
         int LineOf(int position) => _lexer.Source.GetLineAndColumn(position).Line;
     }
