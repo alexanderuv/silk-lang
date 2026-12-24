@@ -593,7 +593,8 @@ internal sealed partial class Binder
         // The annotation helps only where it makes the value of the body fit. The message is about a return type, so a
         // property gets the general one.
         var fitsWithAnnotation = member is FunctionSymbol { IsReturnTypeInferred: true } method
-            && _boundFunctions.GetValueOrDefault(method)?.Body?.Statements is [BoundExpressionStatement { Expression: BoundReturnExpression { Value: { } value } }]
+            && _boundFunctions.GetValueOrDefault(method) is { } inferred
+            && ReturnedValueOf(inferred) is { } value
             && CanConvert(value, expected);
 
         _failedOverrides.Add(member);

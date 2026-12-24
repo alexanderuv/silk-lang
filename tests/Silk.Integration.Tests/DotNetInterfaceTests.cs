@@ -246,14 +246,17 @@ public sealed class DotNetInterfaceTests
                 override func Text(value: String): String = value
                 override mutating func Greet(times: Int): String { Target = "x"; return Target }
             }
+            struct World(var N: Int) : IWorldGreeter { override mutating func Greet(times: Int): String { N += 1; return "w" } }
             func Main() {
+                World(1).Target
                 Counted("a").Greeting
                 Changing("b").Text()
                 Changing("b").Text("c")
             }
             """,
-            "SILK2285 9:18: Calling the default 'IGreeter.Greeting' would change a copy of 'Counted', because its 'Count' is 'mutating'; call it on '(... as IGreeter)'",
-            "SILK2290 10:19: The default value of 'value' may change a copy of 'Changing', because 'Changing.Greet' is 'mutating'; pass an argument for it");
+            "SILK2285 10:14: Calling the default 'IGreeter.Target' would change a copy of 'World', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'",
+            "SILK2285 11:18: Calling the default 'IGreeter.Greeting' would change a copy of 'Counted', because its 'Count' is 'mutating'; call it on '(... as IGreeter)'",
+            "SILK2290 12:19: The default value of 'value' may change a copy of 'Changing', because 'Changing.Greet' is 'mutating'; pass an argument for it");
 
     /// <summary>
     /// The methods of a .NET interface come before those of the interfaces that it extends, on a type of the program as on a value
@@ -717,10 +720,18 @@ public sealed class DotNetInterfaceTests
             import System
             class A : IGreeter, INicknamed { override let Target: String = "a" }
             class B : IDefaultIn, IFirstIn, ISecondIn
+            open class C : ISelfGuarded, IGuardedTwice
+            class D : C()
+            class E : Sentry(), IGuardedTwice
+            class F : IFirstSignals, ISecondSignals
             func Main() { }
             """,
             "SILK2226 2:21: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 3:33: 'B' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet");
+            "SILK2226 3:33: 'B' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
+            "SILK2226 4:30: 'C' cannot implement 'IGuarded.Guard' because it is not accessible",
+            "SILK2226 6:21: 'E' cannot implement 'IGuarded.Guard' because it is not accessible",
+            "SILK2226 7:26: 'F' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2226 7:26: 'F' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet");
 
     /// <summary>
     /// A class that lists again an interface which its .NET base class implements keeps that implementation, also one that no
@@ -867,6 +878,7 @@ public sealed class DotNetInterfaceTests
             class G : Hermit(), IGreeter { func Use(): String = super.Target }
             interface Textual : ICloneable { override func Clone(): String }
             class H : Original(), Textual
+            class I : Globe(), IMarsGreeter
             func Main() { }
             """,
             "SILK2198 7:7: 'A' does not implement 'IGreeter.Greeting: String'",
@@ -875,10 +887,12 @@ public sealed class DotNetInterfaceTests
             "SILK2015 10:64: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
             "SILK2198 12:7: 'F' does not implement 'Assignable.Target: String'",
             "SILK2015 13:59: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
-            "SILK2198 15:7: 'H' does not implement 'Textual.Clone(): String'");
+            "SILK2198 15:7: 'H' does not implement 'Textual.Clone(): String'",
+            "SILK2267 16:20: 'I' inherits 'Target' from both 'IWorldGreeter' and 'IMarsGreeter'; override it to choose one");
 
     /// <summary>
-    /// Only another interface can implement a <c>protected</c> member of an interface.
+    /// Silk does not support implementing a <c>protected</c> or <c>internal</c> member of an interface, also not a
+    /// <c>protected</c> accessor beside a public one. In C#, a public member implements a <c>protected</c> one.
     /// </summary>
     [Fact]
     public void InterfaceWithAnInaccessibleAbstractMember_CannotBeImplemented()
@@ -890,11 +904,43 @@ public sealed class DotNetInterfaceTests
             struct B : IGuarded
             interface C : IGuarded
             class D : Sentry(), IGuarded
+            class E : ISecret
+            class F : IGuardedSetter { override var Value: Int = 1 }
+            class G : Fence(), IGuarded
             func Main() { }
             """,
             "SILK2187 2:11: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible",
             "SILK2187 3:12: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible",
-            "SILK2187 4:15: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible");
+            "SILK2187 4:15: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible",
+            "SILK2187 6:11: Cannot extend 'ISecret' because its abstract member 'Secret' is not accessible",
+            "SILK2187 7:11: Cannot extend 'IGuardedSetter' because its abstract member 'Value' is not accessible",
+            "SILK2187 8:20: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible");
+
+    /// <summary>
+    /// A member that another interface gives a body is not required, whatever its visibility is (rule 10.5.4).
+    /// </summary>
+    [Fact]
+    public Task InaccessibleMemberThatAnotherInterfaceImplements_IsNotRequired()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : ISelfGuarded
+            struct B : ISelfGuarded
+            interface I : IGuarded, ISelfGuarded
+            class C : I
+            class D : IOpenSecret, ISecret
+            struct E : IOpenSecret
+            class F : Keeper(), IGuardedTwice
+            func Main() {
+                let objects: Any = A()
+                let boxed: Any = B()
+                let other: Any = C()
+                Print("${objects is IGuarded} ${boxed is IGuarded} ${other is IGuarded}")
+                Print("${ISecret.Read(D())} ${ISecret.Read(E())}")
+            }
+            """,
+            "true true true\nopen open\n",
+            WithLibrary);
 
     /// <summary>
     /// A <c>sealed</c> member of a C# interface has a body that nothing can replace.
@@ -987,13 +1033,35 @@ public sealed class DotNetInterfaceTests
             class A : Service(), IService
             class B : Service(), IService { override func Serve(count: Int): String = "b $count" }
             class C : IService { override func Serve(count: Int): String = "c $count" }
+            class D : PlainService(), IService { override func Serve(count: Int): String = "d $count" }
+            class E : PlainService(), IService
             func Main() {
-                Print("${A().Serve()}, ${B().Serve()}, ${C().Serve()}")
-                Print("${Service.Use(A())}, ${Service.Use(B())}, ${Service.Use(C())}")
+                Print("${A().Serve()}, ${B().Serve()}, ${C().Serve()}, ${D().Serve()}, ${E().Serve()}")
+                Print("${Service.Use(A())}, ${Service.Use(B())}, ${Service.Use(C())}, ${Service.Use(D())}")
             }
             """,
-            "service 9, b 9, c 4\nservice 4, b 4, c 4\n",
+            "service 9, b 9, c 4, d 4, plain 4\nservice 4, b 4, c 4, d 4\n",
             WithLibrary);
+
+    /// <summary>
+    /// A .NET base class that does not have the interface does not repeat the default value of the interface. One that has it but
+    /// declares no default value leaves that of the interface.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfTheDotNetBaseClassAndOfAnotherInterface_AreAnError()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : Server(), IService
+            class B : Server(), IService { override func Serve(count: Int): String = "b" }
+            interface IServing { func Serve(count: Int = 4): String }
+            class C : PlainService(), IService, IServing { override func Serve(count: Int): String = "c" }
+            func Main() { }
+            """,
+            "SILK2268 2:21: 'Serve' takes default values from both 'Server.Serve' and 'IService.Serve'; only one of them may declare defaults",
+            "SILK2268 3:46: 'Serve' takes default values from both 'Server.Serve' and 'IService.Serve'; only one of them may declare defaults",
+            "SILK2268 5:62: 'Serve' takes default values from both 'IService.Serve' and 'IServing.Serve'; only one of them may declare defaults");
 
     /// <summary>
     /// The bodies of C# interfaces run on a struct through <c>super</c>.

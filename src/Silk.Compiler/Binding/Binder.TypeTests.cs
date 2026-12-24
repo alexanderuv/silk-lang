@@ -43,12 +43,13 @@ internal sealed partial class Binder
 
         if (!isNegated && coveredTypes?.Exists(covered => _core.IsSubtype(type, covered)) is true)
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateWhenValue, syntax.Span, $"is {type.Name}");
-        else if (_core.IsSubtype(value.Type, type))
+        else if (_core.IsSubtype(value.Type, type) && !IsPlatformValue(value))
             _diagnostics.Report(DiagnosticDescriptors.Binder.TypeTestAlwaysSame, operatorSpan, isNegated ? "false" : "true");
         if (!isNegated)
             coveredTypes?.Add(type);
 
-        // A test that always has the same result is done all the same: null from .NET code is of no type (rule 3.15.1).
+        // A test that always has the same result is done all the same. The value may be null where .NET code breaks what
+        // it says, or gave it to a Silk variable that is not checked yet (rule 7.17), and null is of no type (rule 3.15.1).
         BoundExpression test = new BoundTypeTestExpression(syntax, ToObject(value), type);
         return isNegated && OperatorTable.ApplyUnary(syntax, UnaryOperatorKind.Not, test) is { } negated ? negated : test;
     }

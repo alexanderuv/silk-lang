@@ -21,7 +21,7 @@ internal sealed class MetadataMethod : MetadataFunction
     /// </summary>
     public const string ConstructorName = ".ctor";
 
-    private bool? _mayReturnNull;
+    private ValueNullability? _returnNullability;
     private bool _isDeclarationObstacleKnown;
 
     // What IdentifyParameters returns when the declaring type has no type arguments.
@@ -133,14 +133,17 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string MemberName => IsConstructor ? "init" : Name;
 
     /// <summary>
-    /// Gets whether the method returns a reference and says that it may be null. What
-    /// <c>ToString()</c> and <c>GetType()</c> say does not count: on every type, they have the
-    /// signatures of those of <c>Any</c> (section 3.1).
+    /// Gets what the method says about null for the value it returns. What <c>ToString()</c> and
+    /// <c>GetType()</c> say does not count: on every type, they have the signatures of those of
+    /// <c>Any</c> (section 3.1).
     /// </summary>
-    public bool MayReturnNull => _mayReturnNull ??= ReturnType is { HasValue: true, IsValueType: false }
-        && !IsConstructor
-        && !HasSignatureOfAMemberOfAny
-        && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayReturnNull(reader, Handle));
+    public ValueNullability ReturnNullability => _returnNullability ??=
+        ReturnType is { HasValue: true, IsValueType: false } && !IsConstructor && !HasSignatureOfAMemberOfAny
+            ? DeclaringType.Assembly.Read(reader => NullableAnnotations.OfReturnValue(reader, Handle))
+            : ValueNullability.NotNull;
+
+    /// <summary>Gets whether the method returns a reference and says that it may be null.</summary>
+    public bool MayReturnNull => ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
     /// Gets whether the method says that it may store null in the variable passed for

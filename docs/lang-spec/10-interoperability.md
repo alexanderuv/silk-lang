@@ -312,7 +312,7 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 
 ### Implementing .NET Types
 
-> **Rule 10.5.4:** A type cannot implement or extend a .NET interface, or extend an abstract .NET class, that requires a member Silk cannot declare. The error names the member and the reason. A member with a default body, or one that the .NET base class of the type implements, is not required. The type must still override a member with several default bodies (Rule 4.11), so it cannot inherit those either when Silk cannot declare the member. No member can override a .NET member that Silk cannot declare, for the same reasons.
+> **Rule 10.5.4:** A type cannot implement or extend a .NET interface, or extend an abstract .NET class, that requires a member Silk cannot declare. The error names the member and the reason. A member with a default body, or one that the .NET base class of the type or another interface implements, is not required. A `protected` or `internal` member of an interface, or accessor of one, is among those that Silk cannot declare, although a public member of a C# class implements a `protected` one. The type must still override a member with several default bodies (Rule 4.11), so it cannot inherit those either when Silk cannot declare the member. No member can override a .NET member that Silk cannot declare, for the same reasons.
 >
 > A C# interface can give a member of an interface that it extends a body, or take its body away, by declaring it explicitly (`string IBase.F() => "";`). Rules 4.10.4 and 4.11 apply as if it were an override in Silk.
 

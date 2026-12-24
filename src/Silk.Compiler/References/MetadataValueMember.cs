@@ -34,8 +34,11 @@ internal abstract class MetadataValueMember(MetadataTypeSymbol declaringType, st
     /// <summary>Gets why a program cannot use the member, or <see langword="null"/> if it can.</summary>
     public MemberObstacle? Obstacle { get; } = obstacle;
 
+    /// <summary>Gets what the member says about null for the value that is read from it.</summary>
+    public abstract ValueNullability Nullability { get; }
+
     /// <summary>Gets whether the member holds a reference and says that it may be null.</summary>
-    public abstract bool MayBeNull { get; }
+    public bool MayBeNull => Nullability == ValueNullability.Nullable;
 
     /// <summary>Gets what a program that uses the member is told.</summary>
     public abstract ImmutableArray<UsageNotice> UsageNotices { get; }

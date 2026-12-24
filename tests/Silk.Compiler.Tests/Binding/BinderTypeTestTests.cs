@@ -1,6 +1,9 @@
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Text;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -10,6 +13,8 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderTypeTestTests
 {
+    private static readonly CoreTypes LibraryCore = TestReferences.LoadCore(TestReferences.WithLibrary);
+
     // Main is the second line, and what it declares after the parameters of F starts on the third.
     private const string Types = """
         interface Shape { func Area(): Double }; interface Loud { }; open class Animal(var Name: String) { func Hi(): Int = 1; private let Secret: Int = 1 }; open class Dog : Animal("") { class Tag }; class Cat : Animal("") { }; class Tin : Shape { override func Area(): Double = 1.0 }; struct Point(var X: Int); class Outer { class Inner }
@@ -25,12 +30,29 @@ public sealed class BinderTypeTestTests
     private static IEnumerable<string> Diagnose(string statement)
     {
         var (_, diagnostics, text) = Analyze(InF(statement));
-        return diagnostics.Select(diagnostic =>
+        return Format(diagnostics, text);
+    }
+
+    /// <summary>
+    /// Gets the binder's diagnostics of <paramref name="statement"/>, which uses the test library and is on the third line.
+    /// </summary>
+    private static IEnumerable<string> DiagnoseWithLibrary(string statement)
+    {
+        var (program, text) = Bind($$"""
+            func Find() = Upcasts.MissingPawn(); func FindAgain() = Find(); func Declared(): Pawn = Upcasts.MissingPawn(); let Found = Find(); class Holder { let Held = Upcasts.MissingPawn() }
+            func Main() { }; func F(flag: Bool, pawn: Pawn, piece: Piece, legacy: Legacy) {
+            {{statement}}
+            }
+            """, LibraryCore);
+        return Format(program.Diagnostics, text);
+    }
+
+    private static IEnumerable<string> Format(IEnumerable<Diagnostic> diagnostics, SourceText text)
+        => diagnostics.Select(diagnostic =>
         {
             var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
             return $"{diagnostic.Severity} {diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}";
         });
-    }
 
     [Theory]
     [InlineData("x is Dog")]
@@ -98,6 +120,104 @@ public sealed class BinderTypeTestTests
     [InlineData("x is Any", "3:3", "true")]
     public void Test_ThatTheTypeAnswers_IsAWarning(string test, string position, string result)
         => Assert.Equal([$"Warning SILK2276 {position}: The result of this test is always '{result}'"], Diagnose(test));
+
+    /// <summary>
+    /// A .NET value may be null if its member says nothing about that, and null is of no type (rules 3.15.1 and 10.1).
+    /// </summary>
+    [Theory]
+    [InlineData("Upcasts.MissingPawn() is Pawn")]
+    [InlineData("Upcasts.MissingPawn() is Piece")]
+    [InlineData("Upcasts.MissingPawn() is Any")]
+    [InlineData("Upcasts.MissingPawn() !is INamed")]
+    [InlineData("(Upcasts.MissingPawn()) is Piece")]
+    [InlineData("legacy.Field is String")]
+    [InlineData("legacy.Next is Legacy")]
+    [InlineData("legacy[0] is String")]
+    [InlineData("Legacy.Blank is String")]
+    [InlineData("Legacy.Items()[0] is String")]
+    [InlineData("Legacy.Rows()[1] is Any")]
+    // A conditional is null if one of its branches is
+    [InlineData("(flag ? pawn : Upcasts.MissingPawn()) is Pawn")]
+    [InlineData("(flag ? Upcasts.MissingPawn() : piece) is Piece")]
+    [InlineData("(if flag { pawn } else { Print(1); Upcasts.MissingPawn() }) is Pawn")]
+    [InlineData("(when flag { true -> Upcasts.MissingPawn(); else -> pawn }) is Pawn")]
+    [InlineData("(when flag { true -> pawn; else -> Upcasts.MissingPawn() }) is Pawn")]
+    // The inferred type is the platform type (rule 7.16)
+    [InlineData("let p = Upcasts.MissingPawn(); p is Piece")]
+    [InlineData("var p = Upcasts.MissingPawn(); let q = p; q !is Pawn")]
+    [InlineData("Find() is Piece")]
+    [InlineData("FindAgain() is Piece")]
+    [InlineData("Found is Piece")]
+    [InlineData("Holder().Held is Piece")]
+    // As the subject of a 'when'
+    [InlineData("when Upcasts.MissingPawn() { is Pawn -> 1; else -> 2 }")]
+    [InlineData("when Upcasts.MissingPawn() { is Piece -> 1; !is Piece -> 2 }")]
+    [InlineData("when Upcasts.MissingPawn() { is Pawn -> 1; is Piece -> 2; is INamed -> 3 }")]
+    [InlineData("let p = Upcasts.MissingPawn(); when p { !is Pawn -> 1; is Pawn -> 2 }")]
+    public void Test_OfANetValueThatMayBeNull_IsNotAlwaysTheSame(string statement)
+        => Assert.Empty(DiagnoseWithLibrary(statement));
+
+    [Theory]
+    [InlineData("pawn is Piece", "3:6", "true")]
+    // The member says that it is not null, or is a constant that is not
+    [InlineData("Upcasts.Named is INamed", "3:15", "true")]
+    [InlineData("Legacy.Greeting is String", "3:17", "true")]
+    [InlineData("Pawn() is Piece", "3:8", "true")]
+    [InlineData("legacy.ToString() is String", "3:19", "true")]
+    [InlineData("Legacy.IsNull(\"a\") is Bool", "3:20", "true")]
+    [InlineData("Legacy.Count(Legacy.Items()) !is Int", "3:30", "false")]
+    // The value was converted to a type that is not null (rule 7.17)
+    [InlineData("let p: Pawn = Upcasts.MissingPawn(); p is Pawn", "3:40", "true")]
+    [InlineData("Declared() is Pawn", "3:12", "true")]
+    [InlineData("Upcasts.MissingPawn() as Pawn is Piece", "3:31", "true")]
+    [InlineData("(flag ? pawn : Pawn()) is Pawn", "3:24", "true")]
+    [InlineData("when pawn { is Piece -> 1; else -> 2 }", "3:13", "true")]
+    public void Test_OfAValueThatIsNotNull_IsAWarning(string statement, string position, string result)
+        => Assert.Equal([$"Warning SILK2276 {position}: The result of this test is always '{result}'"], DiagnoseWithLibrary(statement));
+
+    /// <summary><c>field</c> and the parameter of the setter have the type of the property, unless another is written.</summary>
+    [Theory]
+    [InlineData("get() { Print(field is Pawn); return field }")]
+    [InlineData("set(v) { Print(v is Pawn); let w = v; when w { is Piece -> field = v } }")]
+    [InlineData("set(v: Pawn) { Print(v is Pawn); field = v }", "Warning SILK2276 3:24: The result of this test is always 'true'")]
+    public void Test_InAnAccessorOfAPlatformProperty_LooksAtTheType(string accessor, params string[] expected)
+    {
+        var (inType, typeText) = Bind($"class Holder {{\nvar Held = Upcasts.MissingPawn()\n{accessor}\n}}\nfunc Main() {{ }}", LibraryCore);
+        var (atTopLevel, topLevelText) = Bind($"\nvar Held = Upcasts.MissingPawn()\n{accessor}\nfunc Main() {{ }}", LibraryCore);
+
+        Assert.Equal(expected, Format(inType.Diagnostics, typeText));
+        Assert.Equal(expected, Format(atTopLevel.Diagnostics, topLevelText));
+    }
+
+    /// <summary>
+    /// A Silk assembly has no annotations yet, so its values count as not null, also one whose type was inferred from a
+    /// platform value.
+    /// </summary>
+    [Fact]
+    public void Test_OfAValueFromASilkAssembly_IsAWarning()
+    {
+        using var library = new SilkLibrary("Lib", """
+            namespace Kennel
+            public open class Dog { public let Name: String = "a"; public func Find(): Dog = self }
+            func Main() { }
+            """);
+        var (program, text) = Bind("func Main() { }\nfunc F(dog: Kennel.Dog) {\ndog.Find() is Kennel.Dog; dog.Name is String\n}", TestReferences.LoadCore(library.Options));
+
+        Assert.Equal(
+            ["Warning SILK2276 3:12: The result of this test is always 'true'", "Warning SILK2276 3:36: The result of this test is always 'true'"],
+            Format(program.Diagnostics, text));
+    }
+
+    [Fact]
+    public void Test_OfANetValue_ThatCanNeverSucceed_IsAnError()
+        => Assert.Equal(["Error SILK2275 3:23: A value of type 'Pawn' can never be a 'Queen'"], DiagnoseWithLibrary("Upcasts.MissingPawn() is Queen"));
+
+    /// <summary>A type covers its subtypes for null too, because no <c>is</c> condition matches it.</summary>
+    [Fact]
+    public void Condition_WhoseTypeAnEarlierOneCovers_IsAWarningForANetValueThatMayBeNull()
+        => Assert.Equal(
+            ["Warning SILK2046 3:45: 'is Pawn' is already covered by an earlier 'when' entry"],
+            DiagnoseWithLibrary("when Upcasts.MissingPawn() { is Piece -> 1; is Pawn -> 2 }"));
 
     [Fact]
     public void Test_ThatIsAlwaysTrue_IsNoConstantForFlowAnalysis()

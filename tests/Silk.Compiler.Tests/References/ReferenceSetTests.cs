@@ -578,25 +578,26 @@ public sealed class ReferenceSetTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Console", "ReadLine", true)]
-    [InlineData("String", "Trim", false)]
-    [InlineData("Person", "Find", true)]
-    [InlineData("Person", "Self", false)] // [NotNull]
-    [InlineData("Person", "Friend", true)] // [MaybeNull]
-    [InlineData("Person", "Lines", true)]
-    [InlineData("Person", "Parts", false)] // Only its elements may be null
-    [InlineData("Person", "get_Age", false)]
-    [InlineData("Person", "ToString", false)] // Always String (section 3.1)
-    [InlineData("Person", "GetType", false)]
-    [InlineData("Object", "ToString", false)]
-    [InlineData("Object", "GetHashCode", false)]
-    [InlineData("Legacy", "Something", false)]
-    [InlineData("Legacy", "Marked", true)]
-    public void Method_SaysWhetherItMayReturnNull(string typeName, string name, bool mayReturnNull)
+    [InlineData("Console", "ReadLine", nameof(ValueNullability.Nullable))]
+    [InlineData("String", "Trim", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "Find", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Self", nameof(ValueNullability.NotNull))] // [NotNull]
+    [InlineData("Person", "Friend", nameof(ValueNullability.Nullable))] // [MaybeNull]
+    [InlineData("Person", "Lines", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Parts", nameof(ValueNullability.NotNull))] // Only its elements may be null
+    [InlineData("Person", "get_Age", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "ToString", nameof(ValueNullability.NotNull))] // Always String (section 3.1)
+    [InlineData("Person", "GetType", nameof(ValueNullability.NotNull))]
+    [InlineData("Object", "ToString", nameof(ValueNullability.NotNull))]
+    [InlineData("Object", "GetHashCode", nameof(ValueNullability.NotNull))]
+    [InlineData("Legacy", "Something", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "Marked", nameof(ValueNullability.Nullable))]
+    [InlineData("Silent", "ToString", nameof(ValueNullability.NotNull))]
+    public void Method_SaysWhetherItMayReturnNull(string typeName, string name, string expected)
     {
         var type = FindType(LoadLibrary(), "System", typeName);
 
-        Assert.Equal(mayReturnNull, type.Methods.First(method => method.Name == name).MayReturnNull);
+        Assert.Equal(expected, type.Methods.First(method => method.Name == name).ReturnNullability.ToString());
     }
 
     [Theory]
@@ -628,23 +629,23 @@ public sealed class ReferenceSetTests : IDisposable
         => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Type.Name);
 
     [Theory]
-    [InlineData("Person", "Alias", true)]
-    [InlineData("Person", "Title", false)]
-    [InlineData("Person", "Motto", true)] // [MaybeNull]
-    [InlineData("Person", "Country", false)] // [NotNull]
-    [InlineData("Person", "Score", false)]
-    [InlineData("Person", "Species", true)]
-    [InlineData("Person", "Nickname", true)]
-    [InlineData("Person", "Name", false)] // [AllowNull]
-    [InlineData("Person", "Email", true)] // [MaybeNull]
-    [InlineData("Person", "Phone", false)] // [NotNull]
-    [InlineData("Legacy", "Field", false)]
-    [InlineData("Legacy", "Next", false)]
-    [InlineData("Traced", "WriteOnly", false)]
-    [InlineData("Exception", "InnerException", true)]
-    [InlineData("Exception", "Message", false)]
-    public void PropertyOrField_SaysWhetherItMayBeNull(string typeName, string name, bool mayBeNull)
-        => Assert.Equal(mayBeNull, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.MayBeNull);
+    [InlineData("Person", "Alias", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Title", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "Motto", nameof(ValueNullability.Nullable))] // [MaybeNull]
+    [InlineData("Person", "Country", nameof(ValueNullability.NotNull))] // [NotNull]
+    [InlineData("Person", "Score", nameof(ValueNullability.NotNull))]
+    [InlineData("Person", "Species", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Nickname", nameof(ValueNullability.Nullable))]
+    [InlineData("Person", "Name", nameof(ValueNullability.NotNull))] // [AllowNull]
+    [InlineData("Person", "Email", nameof(ValueNullability.Nullable))] // [MaybeNull]
+    [InlineData("Person", "Phone", nameof(ValueNullability.NotNull))] // [NotNull]
+    [InlineData("Legacy", "Field", nameof(ValueNullability.Unannotated))]
+    [InlineData("Legacy", "Next", nameof(ValueNullability.Unannotated))]
+    [InlineData("Traced", "WriteOnly", nameof(ValueNullability.NotNull))]
+    [InlineData("Exception", "InnerException", nameof(ValueNullability.Nullable))]
+    [InlineData("Exception", "Message", nameof(ValueNullability.NotNull))]
+    public void PropertyOrField_SaysWhetherItMayBeNull(string typeName, string name, string expected)
+        => Assert.Equal(expected, FindType(LoadLibrary(), "System", typeName).FindValueMember(name)?.Nullability.ToString());
 
     [Theory]
     [InlineData("", false)]

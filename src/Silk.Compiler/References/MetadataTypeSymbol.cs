@@ -146,6 +146,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets the methods that only the assembly of the type can call, or only the type itself. No program can use them, but one
+    /// of an interface that is abstract needs an implementation.
+    /// </summary>
+    private ImmutableArray<MetadataMethod> InaccessibleMethods
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadMethods(reader, static method => !IsPublic(method) && !IsProtectedAccess(method.Attributes)));
+            return field;
+        }
+    }
+
+    /// <summary>
     /// Gets the constructors that the constructor of a subclass in another assembly can call, in metadata order.
     /// </summary>
     public ImmutableArray<MetadataMethod> ConstructorsForSubclasses =>
@@ -672,6 +686,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Describes the member that <paramref name="method"/>, one that this type declares, belongs to, as if the method were
+    /// abstract.
+    /// </summary>
+    public AbstractMember DescribeMemberOf(MetadataMethod method) => Assembly.Read(reader => DescribeAbstractMembers(reader, [method.Handle])).Single();
+
+    /// <summary>
     /// Gets the members that <paramref name="methods"/>, abstract ones that this type declares, belong to: the methods
     /// themselves, or the properties and events whose accessors they are.
     /// </summary>
@@ -706,7 +726,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         AbstractMember Describe(EntityHandle member, ImmutableArray<MethodDefinitionHandle> abstractMethods)
         {
-            // Only another interface can use a 'protected' member of an interface.
+            // C# implements a 'protected' member of an interface with a public one, which Silk does not support.
             var usable = Kind == MetadataTypeKind.Interface ? Methods : Methods.Concat(ProtectedMethods);
             ImmutableArray<MetadataMethod> accessible = [.. usable.Where(method => abstractMethods.Contains(method.Handle))];
             var isStatic = reader.GetMethodDefinition(abstractMethods[0]).Attributes.HasFlag(MethodAttributes.Static);
@@ -719,7 +739,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     accessible.FirstOrDefault()?.DeclarationObstacle),
             };
             return new AbstractMember(
-                this, name, accessible.Length == abstractMethods.Length, accessible, symbol, isStatic ? UndeclarableMember.StaticAbstract : obstacle);
+                this, name, accessible.Length == abstractMethods.Length, [.. abstractMethods.Select(FindMethod)], symbol, isStatic ? UndeclarableMember.StaticAbstract : obstacle);
         }
 
         (string Name, ValueSymbol? Symbol, string? Obstacle) DescribeProperty(PropertyDefinitionHandle handle)
@@ -750,15 +770,20 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the public method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row of this type, refers to. In a
-    /// constructed type, whose methods have other parameter types there, it is one with as many parameters.
+    /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.
+    /// </summary>
+    private MetadataMethod FindMethod(MethodDefinitionHandle handle) => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods).First(method => method.Handle == handle);
+
+    /// <summary>
+    /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row of this type, refers to, whatever its
+    /// visibility is. In a constructed type, whose methods have other parameter types there, it is one with as many parameters.
     /// </summary>
     private MetadataMethod? FindDeclaration(MetadataReader reader, EntityHandle declaration)
     {
         if (declaration.Kind == HandleKind.MethodDefinition)
         {
             var handle = (MethodDefinitionHandle)declaration;
-            return _references.GetSymbol(Assembly, reader.GetMethodDefinition(handle).GetDeclaringType()).Methods.FirstOrDefault(method => method.Handle == handle);
+            return _references.GetSymbol(Assembly, reader.GetMethodDefinition(handle).GetDeclaringType()).FindMethod(handle);
         }
 
         var member = reader.GetMemberReference((MemberReferenceHandle)declaration);
@@ -767,7 +792,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         var name = reader.GetString(member.Name);
         var signature = member.DecodeMethodSignature(IdentityProvider, []);
-        return type.Methods.FirstOrDefault(method => method.Name == name
+        return type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods).FirstOrDefault(method => method.Name == name
             && method.Arity == signature.GenericParameterCount
             && method.Parameters.Count == signature.ParameterTypes.Length
             && (type.Arity > 0 || method.IdentifySignature([]).ParameterTypes.SequenceEqual(signature.ParameterTypes)));

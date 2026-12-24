@@ -123,8 +123,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the .NET interfaces and abstract .NET classes that <paramref name="type"/> lists and that require a member which
-    /// Silk cannot declare (rule 10.5.4), or an interface that requires one which no other assembly can implement, and leaves
-    /// them out of its supertypes. A .NET base class may have the member.
+    /// Silk cannot declare (rule 10.5.4), or an interface that requires one which is not <c>public</c>, and leaves them out of
+    /// its supertypes. A .NET base class or another interface may implement the member.
     /// </summary>
     private void CheckRequiredDotNetMembers(DeclaredTypeSymbol type)
     {
@@ -140,8 +140,8 @@ internal sealed partial class Binder
         {
             var undeclarable = listed.ExtendedInterfaces.Prepend(listed)
                 .SelectMany(static @interface => @interface.AbstractMembers)
-                .FirstOrDefault(member => !member.IsAccessible ? !HasDotNetInterface(type, member.DeclaringType)
-                    : member.Obstacle is not null && !member.Methods.All(method => !IsAbstractIn(type, method) || IsImplementedByDotNet(type, method)));
+                .FirstOrDefault(member => member is { IsAccessible: false } or { Obstacle: not null }
+                    && !member.Methods.All(method => !IsAbstractIn(type, method) || IsImplementedByDotNet(type, member, method)));
             if (undeclarable is null)
                 continue;
 
@@ -268,6 +268,13 @@ internal sealed partial class Binder
                 ? baseClass.Implements(method)
                 : baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Methods.Any(inherited
                     => inherited.IsVirtual && inherited.HasSignatureOf(method, baseClass.LookupLevels.TypeArgumentsOf(declaring)))));
+
+    /// <summary>
+    /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
+    /// <paramref name="member"/>, one of an interface. If it is not accessible, only a class that has the interface does.
+    /// </summary>
+    private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, AbstractMember member, MetadataMethod method)
+        => (member.IsAccessible || HasDotNetInterface(type, member.DeclaringType)) && IsImplementedByDotNet(type, method);
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,

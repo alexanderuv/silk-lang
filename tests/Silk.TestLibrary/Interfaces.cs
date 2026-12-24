@@ -461,6 +461,48 @@ public interface ISelfGuarded : IGuarded
     void IGuarded.Guard() { }
 }
 
+/// <summary>A class that implements the member itself, although an interface does it too.</summary>
+public class Keeper : ISelfGuarded
+{
+    void IGuarded.Guard() { }
+}
+
+/// <summary>A class with a method like that of <see cref="IGuarded"/>, which it does not have.</summary>
+public class Fence
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual void Guard() { }
+}
+
+/// <summary>An interface that implements the member in another way.</summary>
+public interface IGuardedTwice : IGuarded
+{
+    void IGuarded.Guard() { }
+}
+
+/// <summary>An interface with an abstract member that only its assembly can use.</summary>
+public interface ISecret
+{
+    /// <summary>Is not accessible to another assembly.</summary>
+    internal string Secret { get; }
+
+    /// <summary>Reads the member.</summary>
+    static string Read(ISecret secret) => secret.Secret;
+}
+
+/// <summary>An interface that implements the member.</summary>
+public interface IOpenSecret : ISecret
+{
+    string ISecret.Secret => "open";
+}
+
+/// <summary>An interface with a setter that only other interfaces can use.</summary>
+public interface IGuardedSetter
+{
+    /// <summary>Can be read by a program.</summary>
+    int Value { get; protected set; }
+}
+
 /// <summary>An interface with members that nothing can override.</summary>
 public interface ILabeled
 {
@@ -509,6 +551,22 @@ public interface ISignals
 
     /// <summary>Can be used.</summary>
     string Describe() => "signals";
+}
+
+/// <summary>An interface that gives the members other bodies.</summary>
+public interface IFirstSignals : ISignals
+{
+    event Action ISignals.Rang { add { } remove { } }
+
+    static int ISignals.Zero() => 1;
+}
+
+/// <summary>An interface that gives the members yet other bodies.</summary>
+public interface ISecondSignals : ISignals
+{
+    event Action ISignals.Rang { add { } remove { } }
+
+    static int ISignals.Zero() => 2;
 }
 
 /// <summary>An interface that extends a generic one and says again that its member has no body.</summary>
@@ -658,6 +716,29 @@ public class Bold : Shy
 {
     /// <summary>Does not implement the interface.</summary>
     public virtual string Greeting => "Bold";
+}
+
+/// <summary>An interface that implements a member which <see cref="IWorldGreeter"/> implements too.</summary>
+public interface IMarsGreeter : IGreeter
+{
+    string IGreeter.Target => "mars";
+}
+
+/// <summary>A class that leaves an abstract member of its interface to another interface.</summary>
+public class Globe : IWorldGreeter;
+
+/// <summary>A class without default values that implements an interface which has one.</summary>
+public class PlainService : IService
+{
+    /// <summary>Has the default value only through the interface.</summary>
+    public virtual string Serve(int count) => $"plain {count}";
+}
+
+/// <summary>A class with a method like that of <see cref="IService"/>, which it does not have, and a default value.</summary>
+public class Server
+{
+    /// <summary>Has the same default value as the method of the interface.</summary>
+    public virtual string Serve(int count = 4) => $"server {count}";
 }
 
 /// <summary>A class that implements its interface explicitly.</summary>

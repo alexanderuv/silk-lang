@@ -369,11 +369,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the methods whose default values the member of <paramref name="type"/> that implements
     /// <paramref name="implemented"/> has from them. When <paramref name="ofClass"/>, which that member is or overrides, has
-    /// some itself, those of an interface that the .NET base class implements do not count (rule 4.9.3).
+    /// some itself, those of the interfaces that the .NET base class has do not count (rule 4.9.3).
     /// </summary>
     private static IEnumerable<FunctionSymbol> DefaultsOf(DeclaredTypeSymbol type, IEnumerable<FunctionSymbol> implemented, FunctionSymbol? ofClass)
         => implemented.SelectMany(static method => method.DefaultsDeclarations)
-            .Where(declared => ofClass is not { HasDefaults: true } || declared is not MetadataMethod dotNet || !IsImplementedByDotNet(type, dotNet));
+            .Where(declared => ofClass is not { HasDefaults: true } || !HasDotNetInterface(type, declared.ContainingType));
 
     /// <summary>
     /// Checks that at most one of the methods that <paramref name="method"/> overrides and implements declares default values,
@@ -493,6 +493,7 @@ internal sealed partial class Binder
             .SelectMany(static inherited => inherited.ExplicitImplementations)
             .Select(static other => other.Overridden)
             .Distinct();
+        HashSet<(MetadataTypeSymbol, string)> reported = [];
         foreach (var method in overridden)
         {
             // Those of the base class come first, so the last one is new if any is.
@@ -505,7 +506,15 @@ internal sealed partial class Binder
                 continue;
             }
 
-            var member = PublicMembersOf(method.DeclaringType).First(member => IsOrHasAccessor(member, method));
+            // Those that no program can name, such as an event, have accessors that are reported together.
+            if (PublicMembersOf(method.DeclaringType).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
+            {
+                var unnamed = method.DeclaringType.DescribeMemberOf(method);
+                if (!IsImplementedByDotNet(type, unnamed, method) && reported.Add((unnamed.DeclaringType, unnamed.Name)))
+                    ReportUndeclarableMember(type, unnamed.DeclaringType, unnamed.Name, unnamed.Obstacle ?? "it is not accessible", SpanOfListed(type, second));
+                continue;
+            }
+
             if (HasMemberLike(type, member) || HasFailedMember(type, member.Name) || IsInConflict(type, member))
                 continue;
 

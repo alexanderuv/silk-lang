@@ -147,6 +147,12 @@ public class Legacy
     /// <summary>A field that is null.</summary>
     public string Field;
 
+    /// <summary>A constant that is not null.</summary>
+    public const string Greeting = "hello";
+
+    /// <summary>A constant that is null.</summary>
+    public const string Blank = null;
+
     /// <summary>A property that is null.</summary>
     public Legacy Next { get; set; }
 

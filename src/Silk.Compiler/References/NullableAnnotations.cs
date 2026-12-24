@@ -5,8 +5,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// Reads what .NET members of reference types say about null (rules 10.1 and 10.1.1). A
-/// member that says nothing is not one that may be null.
+/// Reads what .NET members of reference types say about null (rules 10.1 and 10.1.1).
 /// </summary>
 internal static class NullableAnnotations
 {
@@ -17,17 +16,17 @@ internal static class NullableAnnotations
     private const byte Nullable = 2;
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, which returns a reference type, says that it may
-    /// return null. A C# compiler repeats what a property says on the return value of its getter.
+    /// Gets what <paramref name="method"/>, which returns a reference type, says about null for the
+    /// value it returns. A C# compiler repeats what a property says on the return value of its getter.
     /// </summary>
-    public static bool MayReturnNull(MetadataReader reader, MethodDefinitionHandle method)
+    public static ValueNullability OfReturnValue(MetadataReader reader, MethodDefinitionHandle method)
     {
         var definition = reader.GetMethodDefinition(method);
         byte? annotation = null;
         if (FindParameter(reader, definition, sequenceNumber: 0) is { } returnValue)
             annotation = OfValueRead(reader, returnValue.GetCustomAttributes());
 
-        return (annotation ?? FindContext(reader, definition)) == Nullable;
+        return ToNullability(annotation ?? FindContext(reader, definition));
     }
 
     /// <summary>
@@ -73,10 +72,10 @@ internal static class NullableAnnotations
     }
 
     /// <summary>
-    /// Gets whether <paramref name="field"/>, which is of a reference type, says that it may be null.
+    /// Gets what <paramref name="field"/>, which is of a reference type, says about null.
     /// </summary>
-    public static bool MayBeNull(MetadataReader reader, FieldDefinition field)
-        => (OfValueRead(reader, field.GetCustomAttributes()) ?? FindContext(reader, field.GetDeclaringType())) == Nullable;
+    public static ValueNullability OfField(MetadataReader reader, FieldDefinition field)
+        => ToNullability(OfValueRead(reader, field.GetCustomAttributes()) ?? FindContext(reader, field.GetDeclaringType()));
 
     /// <summary>
     /// Adds to <paramref name="type"/>, if it is an array, what it says about null for its
@@ -138,6 +137,13 @@ internal static class NullableAnnotations
 
         return OfOutermost(MetadataAttributes.ReadNullable(reader, attributes));
     }
+
+    private static ValueNullability ToNullability(byte? annotation) => annotation switch
+    {
+        NotNull => ValueNullability.NotNull,
+        Nullable => ValueNullability.Nullable,
+        _ => ValueNullability.Unannotated,
+    };
 
     private static byte? OfOutermost(ImmutableArray<byte> annotations) => annotations is [var annotation, ..] ? annotation : null;
 

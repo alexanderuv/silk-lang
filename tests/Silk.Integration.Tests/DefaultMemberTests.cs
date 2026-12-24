@@ -484,14 +484,16 @@ public sealed class DefaultMemberTests
             class Abstract : Again { override func F(x: Int): String = "own"; func Calls(): String = super.F(1) + F(1) }
             class SharedByTwo : J, Shared, Low { override func F(x: Int): String = "own"; override func F(x: Long): String = "long"; func Calls(): String = super.F(1) + F(1) }
             interface Shared { func F(x: Long): String }
+            interface Both : I { func F(x: Long): String = "Both" }
+            class SharedWithAbstract : Both, J { override func F(x: Int): String = "own"; func Calls(): String = super.F(1) + F(1) }
             func Main() {
                 Print("${C().Calls()} ${S().Calls()} ${OfM().Calls()}")
-                Print("${Unrelated().Calls()} ${Abstract().Calls()} ${SharedByTwo().Calls()}")
+                Print("${Unrelated().Calls()} ${Abstract().Calls()} ${SharedByTwo().Calls()} ${SharedWithAbstract().Calls()}")
             }
             """,
             """
             IC IS IOfM
-            Kown Againown Lowown
+            Kown Againown Lowown Bothown
 
             """);
 
