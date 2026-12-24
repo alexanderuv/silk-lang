@@ -1,0 +1,386 @@
+using System.Collections.Immutable;
+using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
+
+namespace Silk.Compiler.Syntax;
+
+/// <summary>
+/// Statements whose <c>{</c> is missing. The <c>}</c> that belongs to it must not close the body around the
+/// statement.
+/// </summary>
+internal sealed partial class Parser
+{
+    /// <summary>
+    /// The keyword of the construct whose statements are being parsed, or the <c>{</c> of a lambda or a
+    /// <c>when</c> entry, and the position of the first statement. Only an error that abandons the whole
+    /// top-level declaration leaves it set.
+    /// </summary>
+    private (Token Owner, int First) _body;
+
+    /// <summary>
+    /// Takes the <c>}</c> at the current token into a broken statement or member, unless it closes the body around
+    /// that one, whose owner is indented by <paramref name="ownerIndentation"/>. It does not when the rest of the
+    /// file closes more braces than are open here, and the lines do not show that it closes the body
+    /// (<see cref="IsLinedUpWithOwner"/>).
+    /// </summary>
+    /// <returns>Whether it was taken.</returns>
+    private bool TakeCloseBrace(int? ownerIndentation)
+    {
+        if (!Check(TokenKind.CloseBrace))
+            return false;
+
+        _braceBalance ??= new BraceBalance(_tokens);
+        if (!_braceBalance.ClosesMoreThanIsOpen(_position, _topLevelStart, _takenCloseBraces.Count) || IsLinedUpWithOwner(ownerIndentation))
+            return false;
+
+        _takenCloseBraces.Add(_position);
+        Advance();
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the <c>}</c> at the current token into the construct being skipped, when a body is due in its
+    /// <paramref name="bodies"/>, unless it closes the body around that one. In a declaration or member, it only
+    /// does so in braces that it opened, as in <c>func F(): Int = when a { 1 -> if b 2 } else { 3 } }</c>. Outside
+    /// them, <see cref="TakeCloseBraces"/> does. The brackets of the body that are still in <paramref name="awaited"/>
+    /// end with it.
+    /// </summary>
+    /// <returns>Whether it was taken.</returns>
+    private bool TakeCloseBraceOf(DueBodies bodies, RecoveryScope scope, AwaitedClosers awaited)
+    {
+        ReadBodies(bodies);
+        if (!bodies.IsAnyDue(out var openBrace) || (openBrace is null && scope != RecoveryScope.Statement))
+            return false;
+
+        var (owner, first) = openBrace is { } brace ? (_tokens[brace], brace + 1) : _body;
+        if (!TakeCloseBrace(IndentationOfOwner(owner, first)))
+            return false;
+
+        var openBefore = bodies.OpenCount;
+        ReadBodies(bodies);
+        awaited.CloseBrackets(openBefore - bodies.OpenCount);
+        return true;
+    }
+
+    /// <summary>
+    /// Keeps the last of <paramref name="statements"/>, which ends before the current token, in
+    /// <paramref name="broken"/> if it is broken and a body in it has no <c>{</c>. The body may be on the lines
+    /// after it.
+    /// </summary>
+    private void KeepIfBodyIsDue(ImmutableArray<Statement>.Builder statements, List<BrokenStatement> broken)
+    {
+        if (statements[^1] is not ExpressionStatement { Expression: ErrorExpression error })
+            return;
+
+        var bodies = new DueBodies(_position - error.SkippedTokens.Length);
+        ReadBodies(bodies);
+        if (bodies.IsAnyDue(out _))
+            broken.Add(new BrokenStatement(statements.Count - 1, bodies, error.Message));
+    }
+
+    /// <summary>
+    /// Takes the <c>}</c> at the current token, where the statements before it would end, into one of
+    /// <paramref name="broken"/> whose <c>{</c> is missing. The statements between them were its body, and
+    /// belong to it too. It is the last one that is indented no deeper than a <c>}</c> that starts a line.
+    /// </summary>
+    /// <returns>Whether it was taken.</returns>
+    private bool TakeCloseBraceOf(
+        List<BrokenStatement> broken, ImmutableArray<Statement>.Builder statements, ImmutableArray<Token>.Builder semicolons)
+    {
+        if (!Check(TokenKind.CloseBrace))
+            return false;
+
+        int? indentation = IsAtStartOfLine() ? IndentationOf(Current) : null;
+        var owner = -1;
+        for (var i = broken.Count - 1; i >= 0; i--)
+        {
+            if (!broken[i].Bodies.IsAnyDue(out _))
+                continue;
+
+            owner = i;
+            if (!(IndentationOf(_tokens[broken[i].Bodies.Start]) > indentation))
+                break;
+        }
+
+        var closeBrace = _position;
+        if (owner < 0 || !TakeCloseBrace(IndentationOfOwner(_body.Owner, _body.First)))
+            return false;
+
+        var statement = broken[owner];
+        statement.Bodies.Position = closeBrace;
+        SkipAbandoned(closeBrace, RecoveryScope.Statement, statement.Bodies);
+        ReadBodies(statement.Bodies);
+        statement.End = _position;
+
+        broken.RemoveRange(owner + 1, broken.Count - owner - 1);
+        statements.Count = statement.Index + 1;
+        while (semicolons is [.., var last] && last.Span.Start > _tokens[statement.Bodies.Start].Span.Start)
+            semicolons.Count--;
+        return true;
+    }
+
+    /// <summary>
+    /// Gives each of <paramref name="broken"/> that took its body the tokens of it. This is done only when no
+    /// other one can take it in, so that the time stays linear.
+    /// </summary>
+    private void AddBodies(List<BrokenStatement> broken, ImmutableArray<Statement>.Builder statements)
+    {
+        foreach (var statement in broken)
+        {
+            if (statement.End is not { } end)
+                continue;
+
+            var start = statement.Bodies.Start;
+            var tokens = _tokens.GetRange(start, end - start);
+            var span = TextSpan.FromBounds(tokens[0].Span.Start, tokens[^1].Span.End);
+            statements[statement.Index] = new ExpressionStatement(new ErrorExpression(span, statement.Message, [.. tokens]), null);
+        }
+    }
+
+    /// <summary>
+    /// Whether the current token, where the abandoned statement with <paramref name="bodies"/> would end, belongs to
+    /// it because of the <c>{</c> that is missing in it: it starts an entry of the <c>when</c> whose <c>{</c> it is,
+    /// or the body of one, is the <c>;</c> before one, or is the <c>while</c> after the body of a <c>do</c>.
+    /// </summary>
+    private bool IsAtMoreOf(DueBodies bodies)
+    {
+        ReadBodies(bodies);
+        if (!bodies.IsWhenUnopened)
+            return Check(TokenKind.WhileKeyword) && bodies.IsAtEndOfDo;
+        return IsArrowNext(-ArrowOperator.Tokens.Length)
+            || LeadsToArrow(Check(TokenKind.Semicolon) ? _position + 1 : _position);
+    }
+
+    /// <summary>
+    /// Reads the statement with <paramref name="bodies"/> on up to the current token.
+    /// </summary>
+    private void ReadBodies(DueBodies bodies)
+    {
+        for (; bodies.Position < _position; bodies.Position++)
+        {
+            var (i, offset) = (bodies.Position, bodies.Position - _position);
+            var kind = _tokens[i].Kind;
+            if (i == _missingOpenBrace)
+                bodies.Miss(i);
+
+            if (_takenCloseBraces.Contains(i))
+            {
+                bodies.TakeCloseBrace();
+                continue;
+            }
+
+            var isHeader = i == bodies.Header;
+            if (isHeader && IsModifier(kind))
+                bodies.Header++;
+            else if (IsKeywordWithBody(offset)
+                || (isHeader && IsDeclarationKeyword(kind) && kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)))
+                bodies.Add(kind);
+
+            bodies.Track(i, kind);
+        }
+
+        // The token that the error was reported at may start the next statement.
+        if (_position == _missingOpenBrace)
+            bodies.Miss(_position);
+    }
+
+    /// <summary>
+    /// Whether the token <paramref name="offset"/> places after the current one, in a broken statement, is a
+    /// keyword that needs a body: not one used as a name, nor the <c>else</c> of an <c>else if</c> or of an
+    /// entry of a <c>when</c>.
+    /// </summary>
+    private bool IsKeywordWithBody(int offset)
+    {
+        var kind = Peek(offset).Kind;
+        var needsBody = kind switch
+        {
+            TokenKind.ElseKeyword => Peek(offset + 1).Kind != TokenKind.IfKeyword && !IsArrowNext(offset + 1),
+            TokenKind.ObjectKeyword => Peek(offset - 1).Kind == TokenKind.Equals,
+            TokenKind.IfKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword or TokenKind.CatchKeyword or TokenKind.FinallyKeyword => true,
+            _ => IsLoopKeyword(kind),
+        };
+        return needsBody
+            && !(Peek(offset - 1).Kind is TokenKind.Dot or TokenKind.QuestionDot && !IsAtStartOfLine(offset))
+            && !IsKeywordAsDeclaredName(offset);
+    }
+
+    /// <summary>
+    /// A broken statement of a body, at <paramref name="index"/> among the statements, that a <c>}</c> after it may
+    /// belong to.
+    /// </summary>
+    private sealed class BrokenStatement(int index, DueBodies bodies, string message)
+    {
+        public int Index { get; } = index;
+
+        public DueBodies Bodies { get; } = bodies;
+
+        public string Message { get; } = message;
+
+        /// <summary>
+        /// Gets or sets the position after the last token that it took in, if it took in any.
+        /// </summary>
+        public int? End { get; set; }
+    }
+
+    /// <summary>
+    /// The bodies that are due in a broken statement that starts at token <paramref name="start"/>, from its
+    /// tokens before <see cref="Position"/> (<see cref="ReadBodies"/>). Each keyword of an <c>if</c>, a loop or
+    /// such makes one due, and so does the header of a local function or type. A <c>{</c> after it opens it.
+    /// </summary>
+    private sealed class DueBodies(int start)
+    {
+        private readonly AwaitedClosers _awaited = new();
+        private readonly Stack<Scope> _scopes = new([new Scope(null, IsBracket: false)]);
+        private int _missedAt = start;
+
+        public int Start { get; } = start;
+
+        public int Position { get; set; } = start;
+
+        /// <summary>
+        /// Gets or sets the position of the first token that is not a modifier.
+        /// </summary>
+        public int Header { get; set; } = start;
+
+        /// <summary>
+        /// Gets whether the <c>{</c> that the error found missing is that of a <c>when</c>.
+        /// </summary>
+        public bool IsWhenUnopened { get; private set; }
+
+        /// <summary>
+        /// Gets how many brackets, braces and strings are open, with one more for the statement itself.
+        /// </summary>
+        public int OpenCount => _scopes.Count;
+
+        /// <summary>
+        /// Gets whether a <c>while</c> here ends a <c>do</c>.
+        /// </summary>
+        public bool IsAtEndOfDo => _scopes.Peek() is { UnfinishedDos: > 0, Due: 0, Missing: 0 };
+
+        /// <summary>
+        /// Makes a body due after the keyword <paramref name="kind"/>.
+        /// </summary>
+        public void Add(TokenKind kind)
+        {
+            var scope = _scopes.Peek();
+            if (kind == TokenKind.WhileKeyword && IsAtEndOfDo)
+            {
+                scope.UnfinishedDos--;
+                return;
+            }
+
+            if (kind == TokenKind.DoKeyword)
+                scope.UnfinishedDos++;
+            scope.Due++;
+            scope.LastKeyword = kind;
+        }
+
+        /// <summary>
+        /// Keeps that an error found a <c>{</c> missing at token <paramref name="position"/>. No braces from there
+        /// on open the body that is due.
+        /// </summary>
+        public void Miss(int position)
+        {
+            if (position == _missedAt)
+                return;
+
+            _missedAt = position;
+            var scope = _scopes.Peek();
+            IsWhenUnopened = scope is { Due: > 0, LastKeyword: TokenKind.WhenKeyword };
+            scope.Missing += Math.Max(scope.Due, 1);
+            scope.Due = 0;
+        }
+
+        /// <summary>
+        /// Ends the innermost body that is due, at a <c>}</c> that was taken into the statement, and the brackets
+        /// that are open in it.
+        /// </summary>
+        public void TakeCloseBrace()
+        {
+            if (!IsAnyDue(out _))
+                return;
+
+            var openCount = _scopes.Count;
+            while (!_scopes.Peek().IsAnyDue)
+                _scopes.Pop();
+            _awaited.CloseBrackets(openCount - _scopes.Count);
+
+            var scope = _scopes.Peek();
+            IsWhenUnopened = false;
+            if (scope.Missing > 0)
+                scope.Missing--;
+            else
+                scope.Due--;
+        }
+
+        /// <summary>
+        /// Reads the token at <paramref name="position"/>, which may open or close brackets.
+        /// </summary>
+        public void Track(int position, TokenKind kind)
+        {
+            var scope = _scopes.Peek();
+            if (scope.Due > 0
+                && (kind == TokenKind.OpenBrace
+                    || (kind == TokenKind.Equals && scope.LastKeyword == TokenKind.FuncKeyword)))
+                scope.Due--;
+
+            _awaited.Track(kind);
+            if (_awaited.Count == _scopes.Count)
+            {
+                var isBracket = kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket;
+                _scopes.Push(new Scope(isBracket ? scope.OpenBrace : position, isBracket));
+            }
+
+            // What is due in brackets stays so after them, as in 'F(if a b) }'.
+            var due = 0;
+            while (_awaited.Count < _scopes.Count - 1)
+            {
+                var closed = _scopes.Pop();
+                due = closed.IsBracket ? due + closed.Due + closed.Missing : 0;
+            }
+
+            _scopes.Peek().Missing += due;
+        }
+
+        /// <summary>
+        /// Whether a body is due here, outside any braces that are closed. <paramref name="openBrace"/> is the
+        /// position of the <c>{</c> of the statement that the body is in, if any.
+        /// </summary>
+        public bool IsAnyDue(out int? openBrace)
+        {
+            openBrace = _scopes.Peek().OpenBrace;
+            foreach (var scope in _scopes)
+            {
+                if (scope.IsAnyDue)
+                    return true;
+                if (!scope.IsBracket)
+                    return false;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// What is due in the statement, or in brackets, braces or a string opened in it. <paramref name="OpenBrace"/>
+        /// is the position of the innermost <c>{</c>, string or interpolation around it.
+        /// </summary>
+        private sealed record Scope(int? OpenBrace, bool IsBracket)
+        {
+            /// <summary>Gets or sets the number of bodies that a <c>{</c> may still open.</summary>
+            public int Due { get; set; }
+
+            /// <summary>Gets or sets the number of bodies whose <c>{</c> is missing.</summary>
+            public int Missing { get; set; }
+
+            /// <summary>Gets or sets the number of <c>do</c> that have no <c>while</c> yet.</summary>
+            public int UnfinishedDos { get; set; }
+
+            /// <summary>Gets or sets the last keyword that made a body due.</summary>
+            public TokenKind LastKeyword { get; set; }
+
+            public bool IsAnyDue => Due + Missing > 0;
+        }
+    }
+}

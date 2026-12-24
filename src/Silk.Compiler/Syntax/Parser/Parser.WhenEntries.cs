@@ -19,9 +19,16 @@ internal sealed partial class Parser
     private int[]? _bracketDepths;
 
     /// <summary>
+    /// The tokens that <see cref="LeadsToArrow"/> last read, the <see cref="BracketDepth"/> of the first, and its answer.
+    /// </summary>
+    private (int Start, int End, int Depth, bool LeadsToArrow) _entryScan;
+
+    /// <summary>
     /// The number of brackets, braces, strings and interpolations open before the current token.
     /// </summary>
-    private int BracketDepth => (_bracketDepths ??= CountOpenBrackets())[Math.Min(_position, _tokens.Count - 1)];
+    private int BracketDepth => BracketDepthAt(_position);
+
+    private int BracketDepthAt(int position) => (_bracketDepths ??= CountOpenBrackets())[Math.Min(position, _tokens.Count - 1)];
 
     /// <summary>
     /// Counts <see cref="_bracketDepths"/>. In broken code, a closer also closes the unclosed openers inside
@@ -87,20 +94,41 @@ internal sealed partial class Parser
     /// <c>-></c> starts the next.
     /// </summary>
     private bool IsAtEntryWithLeadingDot()
-    {
-        if (!Check(TokenKind.Dot) || _entryBodyDepth is not { } depth || depth != BracketDepth || !IsAtStartOfLine())
-            return false;
+        => Check(TokenKind.Dot) && _entryBodyDepth is { } depth && depth == BracketDepth && IsAtStartOfLine() && LeadsToArrow(_position);
 
+    /// <summary>
+    /// Whether the line of the token at <paramref name="start"/> leads from it to a <c>-></c> outside any brackets
+    /// and type arguments. It goes on after a <c>,</c> at its end, and to a <c>-></c> that starts the next line.
+    /// Tokens that were already read from an earlier one have the same answer (<see cref="_entryScan"/>).
+    /// </summary>
+    private bool LeadsToArrow(int start)
+    {
+        var depth = BracketDepthAt(start);
+        if (start < _entryScan.Start || start >= _entryScan.End || depth != _entryScan.Depth)
+        {
+            var end = FindEndOfConditions(start);
+            _entryScan = (start, end, depth, IsArrowNext(end - _position));
+        }
+
+        return _entryScan.LeadsToArrow;
+    }
+
+    /// <summary>
+    /// The position of the <c>-></c> that the conditions of an entry from token <paramref name="start"/> on lead to,
+    /// or of the token that ends them without one.
+    /// </summary>
+    private int FindEndOfConditions(int start)
+    {
         var open = new Stack<TokenKind>();
-        for (var offset = 1; ; offset++)
+        for (var offset = start - _position; ; offset++)
         {
             if (open.Count == 0)
             {
                 offset = SkipTypeArguments(offset);
-                if (IsArrowNext(offset))
-                    return true;
-                if (Peek(offset).Kind == TokenKind.Semicolon || (IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
-                    return false;
+                if (IsArrowNext(offset)
+                    || Peek(offset).Kind == TokenKind.Semicolon
+                    || (_position + offset > start && IsAtStartOfLine(offset) && Peek(offset - 1).Kind != TokenKind.Comma))
+                    return _position + offset;
             }
 
             var kind = Peek(offset).Kind;
@@ -109,7 +137,7 @@ internal sealed partial class Parser
             else if (open.TryPeek(out var awaited) && awaited == kind)
                 open.Pop();
             else if (kind == TokenKind.EndOfFile || IsCloser(kind))
-                return false;
+                return _position + offset;
         }
     }
 
