@@ -58,6 +58,11 @@ internal sealed partial class Parser
     private int _misplacedKeyword = -1;
 
     /// <summary>
+    /// The positions of the first and last of the keywords that <see cref="OffsetOfLastKeyword"/> last looked at.
+    /// </summary>
+    private (int Start, int Last) _keywordRun = (-1, -1);
+
+    /// <summary>
     /// The position after the last <c>return</c> without a value. Unexpected text there, on the line of
     /// the <c>return</c>, is its broken value.
     /// </summary>
@@ -626,9 +631,7 @@ internal sealed partial class Parser
     /// </summary>
     private bool IsInBrokenDeclaration()
     {
-        var keyword = OffsetPastModifiers();
-        while (!IsIdentifier(Peek(keyword + 1).Kind) && OffsetPastModifiers(keyword + 1) is var next && IsDeclarationKeyword(Peek(next).Kind))
-            keyword = next;
+        var keyword = OffsetOfLastKeyword();
         if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
             return false;
 
@@ -641,6 +644,27 @@ internal sealed partial class Parser
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The offset of the keyword that the current token starts a declaration with, after any modifiers, or of
+    /// the last one when declaration keywords and modifiers follow it on its line, as in <c>var let let X</c>.
+    /// Every keyword among them has the same last one, so it is found only once (<see cref="_keywordRun"/>).
+    /// </summary>
+    private int OffsetOfLastKeyword()
+    {
+        if (_position < _keywordRun.Start || _position > _keywordRun.Last)
+        {
+            var last = OffsetPastModifiers();
+            while (!IsIdentifier(Peek(last + 1).Kind)
+                && OffsetPastModifiers(last + 1) is var next
+                && IsDeclarationKeyword(Peek(next).Kind)
+                && !Enumerable.Range(last + 1, next - last).Any(IsAtStartOfLine))
+                last = next;
+            _keywordRun = (_position, _position + last);
+        }
+
+        return _keywordRun.Last - _position;
     }
 
     /// <summary>

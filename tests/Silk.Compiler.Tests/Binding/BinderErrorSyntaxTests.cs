@@ -283,6 +283,9 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private System.Random X = 5")]
     [InlineData("let System.Random X = 5")]
     [InlineData("func System.Random X() { }")]
+    [InlineData("func System.Random X { return 1 }")]
+    [InlineData("func size[] X { return 1 }")]
+    [InlineData("func size? X { return 1 }")]
     [InlineData("public size[] X = 5")]
     [InlineData("let size? X = 5")]
     [InlineData("let size<Int> X = 5")]
@@ -310,6 +313,7 @@ public sealed class BinderErrorSyntaxTests
 
     [Theory]
     [InlineData("let Int by = 5", "by")]
+    [InlineData("let Int by: Int = 5", "by")]
     [InlineData("public Int by", "by")]
     [InlineData("func Int by() { return 1 }", "by()")]
     [InlineData("internal Int by() { return 1 }", "by()")]
@@ -362,6 +366,10 @@ public sealed class BinderErrorSyntaxTests
     [Fact]
     public void LocalNamedFieldAfterItsTypeInAnAccessor_IsDeclared()
         => AssertOnlySyntaxErrors("class A {\nvar X: Int get() {\nlet Int field = 1\nreturn field\n}\n}\nfunc Main() { }");
+
+    [Fact]
+    public void KeywordAsTheNameAfterTwoKeywords_LeavesTheNextLineToItsDeclaration()
+        => AssertOnlySyntaxErrors("let var infix\nfunc Main() { Print(infix) }");
 
     // ---- An abandoned declaration named 'field' ----
 

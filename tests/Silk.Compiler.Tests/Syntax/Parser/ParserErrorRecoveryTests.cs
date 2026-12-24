@@ -1439,6 +1439,27 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    [Fact]
+    public void InfixAsANameAtTheStartOfALineInABrokenMember_StartsNoDeclaration()
+        => ParseWithOneError("class A {\nfunc F(): Int = ) +\ninfix And b\n}", "SILK1002", "Unexpected ')'", ")", 26);
+
+    [Theory]
+    [InlineData("let ")]
+    [InlineData("let class ")]
+    [InlineData("let public ")]
+    [InlineData("let public\n")]
+    public void ManyKeywordsWithoutAName_TakeLinearTime(string keywords)
+    {
+        // Looking through all of them again at each one takes minutes.
+        var source = string.Concat(Enumerable.Repeat(keywords, 40_000)) + "\nfunc F() { }";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
     [Theory]
     [InlineData("class C(\nlet X: Int,\nprivate Int Y,\nlet Z: Int\n)", "SILK1012", "Expected ':' after parameter name", "Y")]
     [InlineData("class C(\nlet X: Int\nprivate Int Y,\nlet Z: Int\n)", "SILK1001", "Expected ')', got 'private'", "private")]

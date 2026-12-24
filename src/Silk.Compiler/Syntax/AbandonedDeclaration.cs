@@ -71,19 +71,22 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (name == tokens.Length || !Parser.IsIdentifier(tokens[name].Kind))
             (keyword, name) = (i, i + 1);
 
-        // An extension declares no name: the identifier after it is the type it extends.
         Token? nameAfterType = null;
         if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
             && TryFindNameAfterType(tokens.AsSpan(), name, out var second)
             && (tokens[keyword].Kind == TokenKind.FuncKeyword || !StartsDelegation(tokens.AsSpan(), second)))
         {
             // The '<T>' in 'func F<T> Int = 1' may be the type parameters of F, whose '()' is missing.
-            if (second == name + 1 || tokens[keyword].Kind == TokenKind.FuncKeyword && !IsFunctionName(tokens.AsSpan(), second))
+            var mayBeTypeParameters = tokens[keyword].Kind == TokenKind.FuncKeyword
+                && tokens[name + 1].Kind == TokenKind.LessThan
+                && !IsFunctionName(tokens.AsSpan(), second);
+            if (second == name + 1 || mayBeTypeParameters)
                 nameAfterType = tokens[second];
             else
                 name = second;
         }
 
+        // An extension declares no name: the identifier after it is the type it extends.
         var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
@@ -95,14 +98,16 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
     /// <summary>
     /// Gets whether <paramref name="tokens"/> have a declaration without a keyword at <paramref name="type"/>,
     /// after its modifiers: a type and a name (<see cref="TryFindNameAfterType"/>), as in
-    /// <c>public Int Count</c>.
+    /// <c>public Int Count</c>. After an <c>infix</c>, which may be a name in an expression, as in
+    /// <c>infix And b</c>, the name must be that of a function.
     /// </summary>
     public static bool StartsWithoutKeyword(ReadOnlySpan<Token> tokens, int type, out int name)
     {
         name = 0;
         return type > 0
             && Parser.IsModifier(tokens[type - 1].Kind)
-            && TryFindNameAfterType(tokens, type, out name);
+            && TryFindNameAfterType(tokens, type, out name)
+            && (tokens[type - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, name));
     }
 
     /// <summary>
