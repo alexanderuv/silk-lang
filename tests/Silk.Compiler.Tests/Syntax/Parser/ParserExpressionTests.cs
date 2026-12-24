@@ -621,6 +621,52 @@ public sealed class ParserExpressionTests
         Assert.Equal(keyword, component.Member.Value);
     }
 
+    public static TheoryData<string> HardKeywords =>
+    [
+        .. Enum.GetValues<TokenKind>()
+            .Where(Silk.Compiler.Syntax.Parser.IsHardKeyword)
+            .Select(kind => TokenSpelling.Of(kind).Trim('\'')),
+    ];
+
+    [Theory]
+    [MemberData(nameof(HardKeywords))]
+    public void Parse_HardKeywordOnTheLineAfterADot_IsNoMemberName(string keyword)
+    {
+        AssertError($"a.\n{keyword}", "SILK1007: Expected member name");
+        AssertError($"a?. // comment\n{keyword}", "SILK1007: Expected member name");
+        AssertError($"\\T.\n{keyword}", "SILK1009: Expected member name after '.' in key path");
+
+        void AssertError(string source, string expected)
+        {
+            var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+            parser.ParseExpression();
+
+            var only = Assert.Single(parser.Diagnostics);
+            Assert.Equal(expected, $"{only.Descriptor.Id}: {only.Message}");
+            Assert.Equal(new TextSpan(source.Length - keyword.Length, keyword.Length), only.Span);
+        }
+    }
+
+    [Theory]
+    [InlineData("b", "b")]
+    [InlineData("`class`", "class")]
+    [InlineData("by", "by")]
+    [InlineData("infix", "infix")]
+    [InlineData("extension", "extension")]
+    public void Parse_IdentifierOnTheLineAfterADot_IsAMemberName(string written, string name)
+    {
+        Assert.Equal(name, Assert.IsType<MemberAccessExpression>(Parse($"a.\n{written}")).Name);
+        Assert.Equal(name, Assert.IsType<MemberAccessExpression>(Parse($"a?.\n\n{written}")).Name);
+
+        var component = Assert.Single(Assert.IsType<KeyPathExpression>(Parse($"\\T.\n{written}")).Components);
+        Assert.Equal(name, component.Member.Value);
+    }
+
+    [Theory]
+    [MemberData(nameof(HardKeywords))]
+    public void Parse_KeywordAfterADotThatStartsALine_IsAMemberName(string keyword)
+        => Assert.Equal(keyword, Assert.IsType<MemberAccessExpression>(Parse($"a\n.{keyword}")).Name);
+
     [Fact]
     public void Parse_ChainedMemberAccess()
     {

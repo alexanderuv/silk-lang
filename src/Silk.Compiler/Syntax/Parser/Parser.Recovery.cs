@@ -441,7 +441,7 @@ internal sealed partial class Parser
                     owner = BraceOwner.Member;
                     break;
                 case TokenKind.GetKeyword or TokenKind.SetKeyword when isProperty && i + 1 < _position
-                    && previous is not (TokenKind.Dot or TokenKind.QuestionDot)
+                    && (previous is not (TokenKind.Dot or TokenKind.QuestionDot) || IsAtStartOfLine(offset))
                     && (owner == BraceOwner.Member || IsModifier(previous) || IsAtStartOfLine(offset) || MayEndHeaderPart(offset - 1)):
                     (hasBody, owner, isAccessorHeader) = (false, BraceOwner.Member, true);
                     brackets.Clear();
@@ -507,16 +507,16 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
     /// line that is more likely a statement than more of the header: it starts an expression, after a token
-    /// that a header can end with. These continue the header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>,
-    /// also that of a <c>-></c>, a name with a <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a
-    /// type, and a parameter, which is a name with a <c>:</c> after it or, <paramref name="inBrackets"/>, with
-    /// another name.
+    /// that a header can end with, or after a <c>.</c>, if it is no name (rule 5.5.8). These continue the
+    /// header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>, also that of a <c>-></c>, a name with a
+    /// <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a type, and a parameter, which is a name
+    /// with a <c>:</c> after it or, <paramref name="inBrackets"/>, with another name.
     /// </summary>
     private bool StartsStatementLine(int offset, bool inBrackets)
     {
         var (kind, next) = (Peek(offset).Kind, Peek(offset + 1).Kind);
         return IsAtStartOfLine(offset)
-            && MayEndHeaderPart(offset - 1)
+            && (MayEndHeaderPart(offset - 1) || (Peek(offset - 1).Kind is TokenKind.Dot or TokenKind.QuestionDot && !IsIdentifier(kind)))
             && (IsIdentifier(kind)
                 ? kind != TokenKind.ByKeyword
                     && next is not (TokenKind.Colon or TokenKind.OpenBrace or TokenKind.Question or TokenKind.Comma or TokenKind.GreaterThan)
@@ -948,8 +948,8 @@ internal sealed partial class Parser
     /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers
     /// between them. The keyword after the dot is a member name (rule 5.5.8), as in <c>self.init(1)</c>, and
     /// what follows a modifier there, as in <c>a.private let X</c>, belongs to the same broken text. On the
-    /// line after a dot, as after the incomplete <c>import System.</c>, a keyword more likely starts a
-    /// declaration.
+    /// line after a dot, as after the incomplete <c>import System.</c>, a hard keyword is no member name by the
+    /// same rule, and may start a declaration.
     /// </summary>
     private bool IsAfterDot()
     {

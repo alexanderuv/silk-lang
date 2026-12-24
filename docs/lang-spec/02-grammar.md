@@ -498,7 +498,8 @@ indexingSuffix = ( "[" | "?[" ) expression { "," expression } "]" ;
 
 navigationSuffix = memberAccessOperator memberName [ typeArguments ] ;
 
-(* Type.init is a constructor reference and Type.self is metatype access *)
+(* Type.init is a constructor reference and Type.self is metatype access.
+   A hard keyword must be on the line of the operator (rule 5.5.8). *)
 memberName = IDENTIFIER | KEYWORD ;
 
 memberAccessOperator = "." | "?." ;

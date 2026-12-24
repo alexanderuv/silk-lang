@@ -108,6 +108,38 @@ public sealed class ParserTypeTests
         Assert.Equal(new TextSpan(28, 1), funcType.ReceiverDot!.Value.Span);
     }
 
+    [Theory]
+    [InlineData("let f: A.\n() -> Int")]
+    [InlineData("let f: A?.\n(Int) -> Int")]
+    [InlineData("let f: A.\n((B)) -> Int")]
+    [InlineData("let f: A.\n(List<Int?>, (B.C, D?.() -> Int) -> Int) -> Int")]
+    [InlineData("let f: A.\n(B.\n(C?.\n((D)) -> Int) -> Int) -> E.\n() -> Int")]
+    public void Parse_FunctionType_WithItsParametersOnTheLineAfterTheReceiver(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+
+        var unit = parser.Parse();
+
+        Assert.Empty(parser.Diagnostics);
+        var type = Assert.IsType<FunctionTypeSyntax>(Assert.IsType<PropertyDeclaration>(Assert.Single(unit.Declarations)).Type);
+        Assert.NotNull(type.ReceiverType);
+        Assert.Equal(source.Length, type.Span.End);
+    }
+
+    /// <summary>Text after the receiver's dot on its line can only be meant as the parameters.</summary>
+    [Theory]
+    [InlineData("let f: A.(a: Int) -> Int")]
+    [InlineData("let f: A?.(a: Int) -> Int")]
+    public void Parse_FunctionType_WithAParameterNameAfterItsReceiver_LacksACloseParen(string source)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(source)));
+        parser.Parse();
+
+        var only = Assert.Single(parser.Diagnostics);
+        Assert.Equal("Expected ')', got ':'", only.Message);
+        Assert.Equal(source.LastIndexOf(':'), only.Span.Start);
+    }
+
     [Fact]
     public void Parse_NullableGenericType()
     {

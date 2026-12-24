@@ -13,7 +13,7 @@ sourceElement = whitespace | comment | token ;
 
 ## 1.2 Whitespace
 
-Whitespace separates tokens and is otherwise insignificant, with few exceptions: a newline can end a statement ([rule 6.27](06-statements.md#67-statement-termination)), and the `?` of a nullable type ([rule 5.9.7](05-expressions.md#ternary-expression)) and the `<` of type arguments in an expression ([rule 5.5.12](05-expressions.md#function-call-precedence-16)) must follow without a space. Whitespace characters are:
+Whitespace separates tokens and is otherwise insignificant, with few exceptions: a newline can end a statement ([rule 6.27](06-statements.md#67-statement-termination)) and keeps a hard keyword after it from being a member name ([rule 5.5.8](05-expressions.md#member-access-precedence-16)), and the `?` of a nullable type ([rule 5.9.7](05-expressions.md#ternary-expression)) and the `<` of type arguments in an expression ([rule 5.5.12](05-expressions.md#function-call-precedence-16)) must follow without a space. Whitespace characters are:
 
 | Character | Name | Unicode |
 |-----------|------|---------|
@@ -78,7 +78,7 @@ unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
 1. Identifiers must begin with a letter (including Unicode letters) or an underscore
 2. Subsequent characters may be letters, digits, or underscores
 3. Identifiers are case-sensitive
-4. Hard keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
+4. Hard keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.` on the same line
 
 **Examples:**
 ```silk
@@ -102,7 +102,7 @@ The text between the backticks follows the rules for identifiers and keywords: s
 
 In a string, `$name` takes neither backticks nor a hard keyword, so an escaped keyword needs [braces](#string-interpolation): ``"${`class`}"``.
 
-A member name after `.` or `?.` needs no backticks, because only a name can appear there:
+A member name after `.` or `?.` on the same line needs no backticks, because only a name can appear there ([rule 5.5.8](05-expressions.md#member-access-precedence-16)):
 
 ```silk
 token.class
@@ -116,7 +116,7 @@ Keywords are words with special meaning. Hard keywords have it everywhere, soft 
 
 ### Hard Keywords
 
-Hard keywords are always reserved. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.`:
+Hard keywords are always reserved. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.` on the same line:
 
 ```
 abstract   as         break      catch      class      const
@@ -161,8 +161,8 @@ Twice(by: it)                           // 14
 
 A statement can start with a name, so what follows the keyword decides there:
 
-- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` does, except before the `by` of a delegation, where `extension` names the base type or the property's type.
-- `infix` is a modifier when a `func` follows, on the same line or the next.
+- `extension` starts a declaration when the extended type follows on the same line, after any type parameters. `extension Person { }` is a declaration, and so is `extension And b`, which is not a call of an infix function `And`. In `extension = 1` and `extension(2)` it is a name. The same holds at the start of a line that the line before it leaves incomplete, as `let x =` or `s.` does, except before the `by` of a delegation, where `extension` names the base type or the property's type.
+- `infix` is a modifier when a `func` follows, on the same line or the next. At the start of a line that the line before it leaves incomplete, as `let x =` or `s.` does, it is one only when the declaration follows on its line.
 - `by` is a name, except that directly after a base type of a class or object, or after a property's type, it always delegates, on the next line too, because a declaration's header continues over lines ([rule 4.3.7](04-declarations.md#separating-declarations)). A statement there that starts with a variable named `by` needs a `;` before it or backticks: `` `by` = 2 ``.
 
 ## 1.6 Operators and Punctuation
