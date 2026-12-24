@@ -1084,6 +1084,35 @@ public sealed class BinderInterfaceTests
             ]);
 
     /// <summary>
+    /// It makes no difference whether the type of the override is written, except that an error is at the name if it is not.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C()", false)]
+    [InlineData("class D : C(), I", true)]
+    public void OverrideBelowAConflict_IsCheckedForAnInterfaceThatItsClassListsAgain(string header, bool isReported)
+        => Assert.All([": Int", ""], type => AssertErrors(
+            $"interface I {{ func F(): String }}\nopen class A {{ open func F(): Int = 1 }}\nopen class C : A(), I\n{header} {{\noverride func F(){type} = 2 }}{Main}",
+            isReported ? [Conflict, OfTheOverride.Replace("5:20", type.Length > 0 ? "5:20" : "5:15", StringComparison.Ordinal)] : [Conflict]));
+
+    /// <summary>
+    /// A class gets one error for an inherited member, however many interface members it does not fit. Other names and
+    /// overloads have their own.
+    /// </summary>
+    [Fact]
+    public void InheritedMemberThatFitsNoneOfSeveralInterfaces_IsReportedOnce()
+        => AssertErrors(
+            """
+            interface I { func F(): String; func F(n: Int): String; let P: String; func H(): String }
+            interface J { func F(): String; var P: String }
+            open class A { func F(): Int = 1; func F(n: Int): Int = n; let P: Int = 1; func H(): Int = 1 }
+            class C : A(), I, J
+            """ + Main,
+            "SILK2225 4:16: 'C' cannot inherit both 'A.F' and 'I.F' because no return type fits both\n3:21: 'A.F' is declared here\n1:20: 'I.F' is declared here",
+            "SILK2225 4:16: 'C' cannot inherit both 'A.F' and 'I.F' because no return type fits both\n3:40: 'A.F' is declared here\n1:38: 'I.F' is declared here",
+            "SILK2225 4:16: 'C' cannot inherit both 'A.P' and 'I.P' because no return type fits both\n3:64: 'A.P' is declared here\n1:61: 'I.P' is declared here",
+            "SILK2225 4:16: 'C' cannot inherit both 'A.H' and 'I.H' because no return type fits both\n3:81: 'A.H' is declared here\n1:77: 'I.H' is declared here");
+
+    /// <summary>
     /// The base class is reported for the member that it lacks, which says nothing about the type of the one in the subclass.
     /// </summary>
     [Fact]

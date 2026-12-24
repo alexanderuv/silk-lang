@@ -467,8 +467,13 @@ internal sealed partial class Binder
 
         foreach (var (first, second, listed) in conflicts.OrderBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First)))
         {
-            if (!IsInConflict(type, second))
-                ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
+            if (IsInConflict(type, second))
+                continue;
+
+            if (!_conflictingMembers.TryGetValue(type, out var conflicting))
+                _conflictingMembers.Add(type, conflicting = []);
+            conflicting.Add(second);
+            ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
     }
 
@@ -484,10 +489,6 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportConflict(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second, TextSpan span)
     {
-        if (!_conflictingMembers.TryGetValue(type, out var conflicting))
-            _conflictingMembers.Add(type, conflicting = []);
-        conflicting.Add(second);
-
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
         ImmutableArray<DiagnosticNote> notes = [.. NoteAt(first), .. NoteAt(second)];
         var (specific, general) = DifferByBoxing(first, second) ? (first, second) : (second, first);
@@ -570,12 +571,14 @@ internal sealed partial class Binder
                 .SelectMany(ImplementedBy),
         ];
         List<ValueSymbol> missing = [];
+        List<ValueSymbol> reported = [];
         foreach (var member in type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? []).SelectMany(KnownAbstractMembersOf))
         {
             // One whose own parameter types have an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
                 || implemented.Contains(member)
                 || IsInConflict(type, member)
+                || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
                 || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method)))
             {
@@ -592,6 +595,7 @@ internal sealed partial class Binder
                 && type.Interfaces.FirstOrDefault(listed => listed.IsOrImplements((InterfaceSymbol)OwnerOf(member))) is { } listed)
             {
                 ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
+                reported.Add(member);
             }
             else
             {
