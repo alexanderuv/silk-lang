@@ -250,4 +250,23 @@ public sealed class BinderSuperTests
         => AssertErrors(
             $"interface I {{ func F(): IFormattable }}\ninterface J {{ func F(): IComparable }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{\n{use} }} }}\nfunc Main() {{ }}",
             $"SILK2234 5:{column}: Cannot call 'I.F' with 'super' because it is abstract");
+
+    /// <summary>
+    /// A type in the header that is not known may have a member that a plain <c>super</c> uses, but not one of the type in
+    /// angle brackets.
+    /// </summary>
+    [Theory]
+    [InlineData("super.Q(); super.Q; super.Q = 1; super<J>.X()", "SILK2234 5:43: Cannot call 'J.X' with 'super' because it is abstract")]
+    [InlineData("super<J>.Q()", "SILK2065 5:10: The type 'J' has no member named 'Q'")]
+    [InlineData("super<J>.Q", "SILK2065 5:10: The type 'J' has no member named 'Q'")]
+    [InlineData("super<J>.Q = 1", "SILK2065 5:10: The type 'J' has no member named 'Q'")]
+    [InlineData("super<A>.Q()", "SILK2065 5:10: The type 'A' has no member named 'Q'")]
+    [InlineData("super<A>.Q", "SILK2065 5:10: The type 'A' has no member named 'Q'")]
+    [InlineData("super<J>.X(1)", "SILK2006 5:12: Too many arguments for 'J.X': it takes 0")]
+    [InlineData("super.X(1)")]
+    [InlineData("super<K>.Q(); super<K>.Q")]
+    public void SuperOfAKnownType_HasOnlyItsMembers_BesideAnUnknownOne(string statements, params string[] errors)
+        => AssertErrors(
+            $"interface J {{ func X() }}\ninterface K : Missing\nopen class A\nabstract class C : A(), J, K, Missing {{ func G() {{\n{statements} }} }}\nfunc Main() {{ }}",
+            ["SILK2014 2:15: The type 'Missing' could not be found", "SILK2014 4:31: The type 'Missing' could not be found", .. errors]);
 }

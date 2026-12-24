@@ -159,7 +159,7 @@ internal sealed partial class Binder
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
-        type = WithMemberOfSuper(type, receiver, syntax.Name, context);
+        type = WithMemberOfSuper(type, syntax.Name, context);
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
         if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
@@ -310,12 +310,12 @@ internal sealed partial class Binder
         }
 
         var baseType = type.Type;
-        type = WithMemberOfSuper(type, receiver, callee.Name, context);
+        type = WithMemberOfSuper(type, callee.Name, context);
         var isOfListedInterface = type.Type != baseType;
 
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = (type.IsSuper ? context.EnclosingType : type.Type) is DeclaredTypeSymbol inheriting and not StructSymbol
+        var mayMissInherited = (type.IsPlainSuper ? context.EnclosingType : type.Type) is DeclaredTypeSymbol inheriting and not StructSymbol
             && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
@@ -525,7 +525,7 @@ internal sealed partial class Binder
         NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
         // The class may also inherit it from another type that its header lists, which has been reported.
-        if (type.IsSuper
+        if (type.IsPlainSuper
             && context.EnclosingType is { } user
             && MayInheritUnknownMember(user, memberName, isStatic)
             && !HasVisibleMember(type, memberName, context.Scope))

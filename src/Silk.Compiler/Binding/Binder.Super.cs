@@ -115,24 +115,26 @@ internal sealed partial class Binder
     /// or the interface between its angle brackets.
     /// </summary>
     private NamedType TypeOfMembers(BoundExpression receiver)
-        => receiver is BoundSelfExpression { SuperType: { } baseType } ? NamedTypeOf(baseType) with { IsSuper = true } : NamedTypeOf(receiver.Type);
+        => receiver is BoundSelfExpression { SuperType: { } baseType }
+            ? NamedTypeOf(baseType) with { IsSuper = true, IsPlainSuper = receiver.Syntax is SuperExpression { BaseType: null } }
+            : NamedTypeOf(receiver.Type);
 
     /// <summary>
-    /// Gets the type whose member <paramref name="name"/> is used on <paramref name="receiver"/>, if that is a <c>super</c>
-    /// that names no type: an interface that the class lists if it has the member and <paramref name="type"/>, the base
-    /// class, has none (rule 5.5.9). One where the name is a property comes first, because a call considers the methods of
-    /// all of them (see <see cref="MethodsOfListedInterfaces"/>). For any other receiver it is <paramref name="type"/>.
+    /// Gets the type whose member <paramref name="name"/> is used, if <paramref name="type"/> is the base class that a
+    /// <c>super</c> without a type means (see <see cref="NamedType.IsPlainSuper"/>): an interface that the class lists if it
+    /// has the member and the base class has none (rule 5.5.9). One where the name is a property comes first, because a call
+    /// considers the methods of all of them (see <see cref="MethodsOfListedInterfaces"/>). Any other type is returned as it is.
     /// </summary>
-    private NamedType WithMemberOfSuper(NamedType type, BoundExpression? receiver, string name, BindingContext context)
+    private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
     {
-        if (receiver?.Syntax is not SuperExpression { BaseType: null } || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
+        if (!type.IsPlainSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
             return type;
 
         var listed = user.Interfaces.Select(NamedTypeOf)
             .Where(listed => HasVisibleMember(listed, name, context.Scope))
             .OrderBy(listed => HasMethod(FindOwner(listed, name, context.Scope), name, context.Scope))
             .FirstOrDefault();
-        return listed is null ? type : listed with { IsSuper = true };
+        return listed is null ? type : listed with { IsSuper = true, IsPlainSuper = true };
     }
 
     /// <summary>

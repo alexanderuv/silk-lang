@@ -811,6 +811,12 @@ internal sealed partial class Binder
         /// </summary>
         public bool IsSuper { get; init; }
 
+        /// <summary>
+        /// Gets whether <see cref="IsSuper"/> is for a <c>super</c> without a type in angle brackets, whose member can also
+        /// be one of another type that the class lists (rule 5.5.9).
+        /// </summary>
+        public bool IsPlainSuper { get; init; }
+
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
 
