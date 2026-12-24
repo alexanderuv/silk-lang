@@ -169,7 +169,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(ReadIndexers);
+                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: false));
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets the type's indexers that only subclasses in another assembly can use, as <see cref="Indexers"/>
+    /// has the public ones.
+    /// </summary>
+    public ImmutableArray<MetadataIndexer> ProtectedIndexers
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadIndexers(reader, isProtected: true));
             return field;
         }
     }
@@ -575,7 +589,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return methods.DrainToImmutable();
     }
 
-    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader)
+    private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, bool isProtected)
     {
         var definition = reader.GetTypeDefinition(_handle);
         if (MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is not { } name)
@@ -585,8 +599,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return [.. definition.GetProperties()
             .Where(handle => HasParameters(reader, handle)
                 && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name)
-                && AccessOf(reader, handle) == MethodAttributes.Public)
-            .Select(handle => MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+                && (isProtected ? IsProtected(AccessOf(reader, handle)) : AccessOf(reader, handle) == MethodAttributes.Public))
+            .Select(handle => isProtected
+                ? CreateProtected(handle)
+                : MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+
+        MetadataIndexer CreateProtected(PropertyDefinitionHandle handle)
+        {
+            var accessors = reader.GetPropertyDefinition(handle).GetAccessors();
+            var accessor = ProtectedMethods.First(method => method.Handle == accessors.Getter || method.Handle == accessors.Setter);
+            return MetadataIndexer.CreateProtected(MetadataProperty.Read(reader, handle, this, provider), accessor, isSetter: accessor.Handle == accessors.Setter);
+        }
     }
 
     /// <summary>

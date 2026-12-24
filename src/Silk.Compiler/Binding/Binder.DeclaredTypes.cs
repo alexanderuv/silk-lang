@@ -695,9 +695,13 @@ internal sealed partial class Binder
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
                 continue;
 
-            // An object of the class would not help with a member that the code cannot use either.
-            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, context.Scope)) && ReportHiddenMember(outer, name, span, isStatic: false, context.Scope))
+            // An object of the class would not help with a private member of a base class.
+            if (declaring.All(declared => FindHiddenVisibility(NamedTypeOf(declared), name, context.Scope) != Visibility.Protected.Keyword
+                    && !DeclaresMember(NamedTypeOf(declared), name, context.Scope))
+                && ReportHiddenMember(outer, name, span, isStatic: false, context.Scope))
+            {
                 return true;
+            }
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
             return true;

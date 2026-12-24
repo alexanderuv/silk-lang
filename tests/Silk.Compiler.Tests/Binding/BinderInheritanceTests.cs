@@ -20,7 +20,7 @@ public sealed class BinderInheritanceTests
     public void OtherClass_CannotBeExtended(string modifiers)
         => AssertErrors(
             $"{modifiers}class A\nclass B : A()\nfunc Main() {{ B().Missing; let a: A = B() }}",
-            "SILK2177 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
+            "SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Theory]
     [InlineData("open final", "1:6: 'open' and 'final' cannot be combined")]
@@ -46,14 +46,14 @@ public sealed class BinderInheritanceTests
     public void CycleOfBaseClasses_IsReportedAtEachTypeInIt(string types, params string[] errors)
         => AssertErrors(
             $"{types}\nfunc Main() {{ A().Missing }}",
-            [.. errors.Select(static error => error.Split(' ')).Select(static error => $"SILK2180 {error[0]}: The base types of '{error[1]}' lead back to '{error[1]}'")]);
+            [.. errors.Select(static error => error.Split(' ')).Select(static error => $"SILK2189 {error[0]}: The base types of '{error[1]}' lead back to '{error[1]}'")]);
 
     [Fact]
     public void FinalClassOutsideTheCycle_IsReportedAsFinal()
         => AssertErrors(
             "class A : B()\nclass B : B()\nfunc Main() { }",
-            "SILK2177 1:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
-            "SILK2180 2:11: The base types of 'B' lead back to 'B'");
+            "SILK2186 1:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2189 2:11: The base types of 'B' lead back to 'B'");
 
     [Fact]
     public void NestedClass_CanExtendTheOneAroundIt()

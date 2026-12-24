@@ -44,7 +44,7 @@ internal sealed partial class Binder
             case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } receiver }:
                 return BindPropertyRead(syntax, property, receiver, context);
             case ValueMemberMeaning { Member: MetadataValueMember member, Receiver: var receiver }:
-                if (!CheckCanRead(name, member))
+                if (!CheckCanRead(name, member, receiver, context))
                     return new BoundErrorExpression(syntax);
 
                 ReportUsageNotices(member, name, isRead: true, isAssigned: false);
@@ -58,9 +58,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, can be read, or reports why not.
+    /// Checks that <paramref name="member"/> of <paramref name="receiver"/>, used at <paramref name="name"/>,
+    /// can be read, or reports why not. The receiver of a static one is <see langword="null"/>.
     /// </summary>
-    private bool CheckCanRead(TextSpan name, MetadataValueMember member)
+    private bool CheckCanRead(TextSpan name, MetadataValueMember member, BoundExpression? receiver, BindingContext context)
     {
         if (member is MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
         {
@@ -76,6 +77,8 @@ internal sealed partial class Binder
         };
         if (reason is null)
             return true;
+        if (member is MetadataProperty { Getter: { Method: null } getterInBase } && ReportProtectedAccessor(getterInBase.Visibility, member.DeclaringType, receiver, name, context))
+            return false;
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
         return false;
@@ -315,7 +318,8 @@ internal sealed partial class Binder
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
-        else if (FindValueMember(type, FindOwner(type, callee.Name, context.Scope), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
+        else if (!ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope)
+            && FindValueMember(type, FindOwner(type, callee.Name, context.Scope), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);

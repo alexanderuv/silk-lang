@@ -1335,6 +1335,9 @@ internal sealed partial class Binder
                 : new BoundErrorExpression(syntax);
         }
 
+        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
+            return new BoundErrorExpression(syntax);
+
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.
         switch (value)

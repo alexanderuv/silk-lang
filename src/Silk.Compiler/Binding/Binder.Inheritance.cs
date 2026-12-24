@@ -380,8 +380,8 @@ internal sealed partial class Binder
     /// <param name="isStatic">Whether it is used through the type itself.</param>
     /// <param name="scope">The scope of the use.</param>
     /// <param name="isCalled">
-    /// Whether it is called. A method is then not reported here, because the arguments decide which one is
-    /// called (see <see cref="IsProtectedInBaseClass"/>).
+    /// Whether it is called. Then only a type is reported here, whose constructors no lookup finds. The arguments
+    /// decide which method is called (see <see cref="IsProtectedInBaseClass"/>), and a property hides none (rule 4.17.5).
     /// </param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportProtectedMember(NamedType type, string name, TextSpan span, bool isStatic, Scope scope, bool isCalled = false)
@@ -392,8 +392,13 @@ internal sealed partial class Binder
             {
                 if (DeclaresMember(declaring, name, scope))
                     return false;
-                if (FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword && IsInSubclass(declared, type, isStatic, scope))
-                    return Report(isMethod: declared.Methods.Any(method => method.Name == name));
+                if ((!isCalled || _bodyScopes[declared].LookupLocalType(name) is not null)
+                    && FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword
+                    && IsInSubclass(declared, type, isStatic, scope))
+                {
+                    return Report();
+                }
+
                 continue;
             }
 
@@ -405,18 +410,19 @@ internal sealed partial class Binder
                     continue;
                 if (member.IsPublic)
                     return false;
-                if (member.Visibility == Visibility.Protected.Keyword && IsInSubclass(owner, type, isStatic, scope))
-                    return Report(member.Kind == MetadataMemberKind.Method);
+                if ((!isCalled || member.Kind is MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType)
+                    && member.Visibility == Visibility.Protected.Keyword
+                    && IsInSubclass(owner, type, isStatic, scope))
+                {
+                    return Report();
+                }
             }
         }
 
         return false;
 
-        bool Report(bool isMethod)
+        bool Report()
         {
-            if (isCalled && isMethod)
-                return false;
-
             ReportUnsupported(span, ProtectedMemberOfBaseClass);
             return true;
         }
@@ -435,6 +441,29 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsProtectedInBaseClass(FunctionSymbol function, Scope scope)
         => function is MetadataMethod { IsProtected: true } || !IsVisible(function, scope);
+
+    /// <summary>
+    /// Reports that an accessor that the code at <paramref name="context"/> cannot use yet is a <c>protected</c>
+    /// one of a base class, which rule 4.5.6 allows it to use.
+    /// </summary>
+    /// <param name="visibility">The visibility of the accessor.</param>
+    /// <param name="declaringType">The type that declares its property, or <see langword="null"/> at the top level.</param>
+    /// <param name="receiver">The value whose property it is, or <see langword="null"/> for a static one.</param>
+    /// <param name="span">Where the program names the property.</param>
+    /// <param name="context">The context of the use.</param>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportProtectedAccessor(string visibility, TypeSymbol? declaringType, BoundExpression? receiver, TextSpan span, BindingContext context)
+    {
+        if (visibility != Visibility.Protected.Keyword
+            || declaringType is null
+            || !IsInSubclass(declaringType, NamedTypeOf(receiver?.Type ?? declaringType), isStatic: receiver is null, context.Scope))
+        {
+            return false;
+        }
+
+        ReportUnsupported(span, ProtectedMemberOfBaseClass);
+        return true;
+    }
 
     /// <summary>
     /// Gets whether a class around <paramref name="scope"/> extends <paramref name="declaring"/>, so that the

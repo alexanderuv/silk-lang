@@ -326,7 +326,7 @@ public sealed class ClassInheritanceTests
         AssertDiagnostics(
             library.Options,
             "import Zoo\nclass Dog : Closed()\nfunc Main() { Pet(\"a\") }",
-            "SILK2178 2:13: Cannot extend 'Closed' because it is a sealed .NET class",
+            "SILK2187 2:13: Cannot extend 'Closed' because it is a sealed .NET class",
             "SILK2075 3:15: Cannot create 'Pet' because it is an abstract class");
     }
 
@@ -361,7 +361,7 @@ public sealed class ClassInheritanceTests
         => AssertDiagnostics(
             WithLibrary,
             $"abstract class C : {header} {{ func F() {{ Missing(); self.Missing }} }}\nfunc Main() {{ }}",
-            $"SILK2178 1:20: Cannot extend '{name}' because {reason}");
+            $"SILK2187 1:20: Cannot extend '{name}' because {reason}");
 
     [Theory]
     [InlineData("Form")]
@@ -445,6 +445,105 @@ public sealed class ClassInheritanceTests
             "SILK2066 11:34: 'Nested' is protected and cannot be used here");
 
     /// <summary>
+    /// The <c>protected</c> indexers and accessors of a .NET base class are not yet supported in a subclass either. They
+    /// are not skipped for a <c>public</c> indexer that fits less well, and other code cannot use them (rule 4.5.6).
+    /// </summary>
+    [Fact]
+    public void ProtectedIndexerOrAccessorOfADotNetBaseClass_IsNotYetSupported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class A : Partly() {
+                func F(other: Partly, g: Many, h: A.Many, i: Partly.Many) {
+                    self[1]
+                    self[1] = 2
+                    self["a"]
+                    Written = 3
+                    self.Written++
+                    Print(Read)
+                    Read += 1
+                    Place.X = 5
+                    self.Place.X = 5
+                    other.Written = 1
+                    other.Place.X = 1
+                    Print(other.Read)
+                    Print(other[1])
+                }
+            }
+            class B : PartlyHiding() { func F() { self["a"] = 1; self["a"] } }
+            func Main() { A().Written = 1; Print(A().Read) }
+            """,
+            "SILK2015 2:30: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:41: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:57: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 4:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:14: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 9:9: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 10:15: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 11:20: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 12:15: Cannot assign to 'Partly.Written' because its setter is protected",
+            "SILK2087 13:21: Cannot change 'X' because the setter of property 'Place' is protected",
+            "SILK2086 14:21: Cannot read 'Partly.Read' because its getter is protected",
+            "SILK2015 18:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 18:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 19:19: Cannot assign to 'Partly.Written' because its setter is protected",
+            "SILK2086 19:42: Cannot read 'Partly.Read' because its getter is protected");
+
+    [Fact]
+    public void ProtectedMemberOrSetterOfABaseClass_IsReportedByWhatTheCodeCanUse()
+        => AssertDiagnostics(
+            """
+            open class Base { protected let P: Int = 1
+              protected var Q: Int = 1
+              protected func M() { }
+              var X: Int = 1 protected set
+              class In0 }
+            class D : Base() { 
+              class In { func F(d: D) { P; M(); Q = 1 } } 
+              func T() { X = 3; self.X++; P(); self.P(); Base().X = 1 }
+              class Deep { func G(d: D) { d.X = 1 } } }
+            func Main() { D().X = 1 }
+            """,
+            "SILK2067 7:29: 'D.P' is not static; use it through a value of type 'D'",
+            "SILK2067 7:32: 'D.M' is not static; use it through a value of type 'D'",
+            "SILK2067 7:37: 'D.Q' is not static; use it through a value of type 'D'",
+            "SILK2015 8:14: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:26: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:31: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:41: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 8:53: Cannot assign to 'Base.X' because its setter is protected",
+            "SILK2015 9:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2085 10:19: Cannot assign to 'Base.X' because its setter is protected");
+
+    /// <summary>
+    /// A property hides no function of its name (rule 4.17.5), also when it is <c>protected</c>.
+    /// </summary>
+    [Fact]
+    public Task ProtectedPropertyOfABaseClass_HidesNoFunction()
+        => AssertRunsAsync(
+            """
+            open class S { let Pub: Int = 1
+             protected let Prot: Int = 1 }
+            func Pub(): String = "top"
+            func Prot(): String = "top prot"
+            func Taken(): String = "top taken"
+            class A : S() { func T(): String = Pub() + Prot() }
+            class B : Partly() { func T(): String = Taken() + self["a"] + self["b"] }
+            func Main() { Print(A().T() + B().T()); Print(PartlyHiding()["a"]); Print(Partly()[1]) }
+            """,
+            "toptop prottop taken11\n1\n1\n",
+            WithLibrary);
+
+    [Fact]
+    public void ConstructorOfAProtectedNestedType_IsNotSkippedForATypeFurtherOut()
+        => AssertDiagnostics(
+            "open class B { protected class T }\nclass T\nclass C : B() { func F() { T() } }\nfunc Main() { }",
+            "SILK2015 3:28: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    /// <summary>
     /// An inherited .NET member that is used by its name alone gets the errors and warnings of one after a dot.
     /// </summary>
     [Fact]
@@ -519,7 +618,7 @@ public sealed class ClassInheritanceTests
             "SILK2085 4:16: Cannot assign to 'Vehicle.Name' because it has no setter",
             "SILK2085 4:28: Cannot assign to 'Vehicle.MaxWheels' because it is a constant",
             "SILK2120 6:28: The default value of constructor parameter 'N' cannot use 'self'",
-            "SILK2182 6:46: 'Name' cannot be used in the arguments of the base constructor, which run before the object exists",
+            "SILK2191 6:46: 'Name' cannot be used in the arguments of the base constructor, which run before the object exists",
             "SILK2065 7:22: The type 'Car' has no member named 'Missing'",
             "SILK2072 7:38: 'Car.Kind' is static; use it through the type 'Car'",
             "SILK2067 7:50: 'Car.Speed' is not static; use it through a value of type 'Car'");

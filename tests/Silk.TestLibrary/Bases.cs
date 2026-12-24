@@ -199,3 +199,45 @@ public class Awkward
         public class Inner;
     }
 }
+
+/// <summary>A struct with a field.</summary>
+public struct Corner
+{
+    /// <summary>Its position.</summary>
+    public int X;
+}
+
+/// <summary>A class with members and accessors that only subclasses can use.</summary>
+public class Partly
+{
+    /// <summary>Can be assigned only by subclasses.</summary>
+    public int Written { get; protected set; } = 1;
+
+    /// <summary>Can be read only by subclasses.</summary>
+    public int Read { protected get; set; } = 1;
+
+    /// <summary>Holds a struct that only subclasses can store.</summary>
+    public Corner Place { get; protected set; }
+
+    /// <summary>Has the name of a top-level function of a test.</summary>
+    protected int Taken { get; set; }
+
+    /// <summary>Takes any value.</summary>
+    public int this[object key] => 1;
+
+    /// <summary>Fits a number better.</summary>
+    protected int this[int index] => 2;
+
+    /// <summary>A generic type for subclasses.</summary>
+    protected class Many<T>;
+}
+
+/// <summary>A class that hides the <c>public</c> indexer with a <c>protected</c> one, which can only be assigned.</summary>
+public class PartlyHiding : Partly
+{
+    /// <summary>Hides the indexer.</summary>
+    protected new int this[object key]
+    {
+        set => Written = value;
+    }
+}

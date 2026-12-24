@@ -618,7 +618,7 @@ internal sealed partial class Binder
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol
-            : FindMember(declaring, name) is (_, { Kind: MetadataMemberKind.NestedType, IsPublic: false });
+            : FindMember(declaring, name) is (_, { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false });
     }
 
     /// <summary>

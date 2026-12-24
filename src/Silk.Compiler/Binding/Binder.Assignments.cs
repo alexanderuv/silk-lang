@@ -215,8 +215,12 @@ internal sealed partial class Binder
 
         if (!isInitialized && !IsSetterVisible(property, context))
         {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), $"its setter is {property.SetterVisibility.Keyword}");
+            if (!ReportProtectedAccessor(property.SetterVisibility.Keyword, property.DeclaringType, receiver, name, context))
+            {
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.CannotAssignToMember, name, QualifiedNameOf(property), $"its setter is {property.SetterVisibility.Keyword}");
+            }
+
             return null;
         }
 
@@ -308,6 +312,9 @@ internal sealed partial class Binder
     private bool CheckCanAssign(
         TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
     {
+        if (member is MetadataProperty { Setter: { Method: null } setter } && ReportProtectedAccessor(setter.Visibility, member.DeclaringType, receiver, name, context))
+            return false;
+
         if (FindReasonNotToAssign(member) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
@@ -320,7 +327,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (isRead && !CheckCanRead(name, member))
+        if (isRead && !CheckCanRead(name, member, receiver, context))
             return false;
 
         if (isRead && member.MayBeNull)
@@ -362,6 +369,8 @@ internal sealed partial class Binder
                     break;
                 case { Accessor: { } accessor }:
                     _settersMissingMutating.Add(accessor);
+                    break;
+                case { HiddenSetter: var (visibility, declaringType, owner) } when ReportProtectedAccessor(visibility, declaringType, owner, span, context):
                     break;
                 case { Text: { } text }:
                     _diagnostics.Report(error, span, name, text);
@@ -442,20 +451,26 @@ internal sealed partial class Binder
         BoundFieldExpression { Field: MetadataField field, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToAssign(field, isNamed: true),
         BoundFieldExpression { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, context),
+            => FindReasonNotToChangeOwner(receiver, context) ?? FindReasonNotToChangeProperty(property, receiver, context),
         BoundCallExpression { Function: AccessorSymbol { Property: var property }, Receiver: var receiver }
-            => FindReasonNotToChangeOwner(receiver, context, property.Setter) ?? FindReasonNotToChangeProperty(property, context),
+            => FindReasonNotToChangeOwner(receiver, context, property.Setter) ?? FindReasonNotToChangeProperty(property, receiver, context),
+        BoundCallExpression { Property: { Setter: { Method: null, Visibility: var visibility } } property, Receiver: var receiver }
+            => FindReasonNotToChangeOwner(receiver, context)
+                ?? new Unchangeable($"{FindReasonNotToAssign(property, isNamed: true)}") { HiddenSetter = (visibility, property.DeclaringType, receiver) },
         BoundCallExpression { Property: { } property, Receiver: var receiver }
             => FindReasonNotToChangeOwner(receiver, context, property.Setter?.Method) ?? FindReasonNotToAssign(property, isNamed: true),
         BoundCallExpression => "it belongs to a copy returned by a call",
         _ => "it belongs to a temporary copy",
     };
 
-    private static Unchangeable? FindReasonNotToChangeProperty(PropertySymbol property, BindingContext context) => property switch
+    private static Unchangeable? FindReasonNotToChangeProperty(PropertySymbol property, BoundExpression? receiver, BindingContext context) => property switch
     {
         { IsMutable: false } => DeclaredWithLet(property.Name),
         { HasSetter: false } => $"property '{property.Name}' has no setter",
-        _ when !IsSetterVisible(property, context) => $"the setter of property '{property.Name}' is {property.SetterVisibility.Keyword}",
+        _ when !IsSetterVisible(property, context) => new Unchangeable($"the setter of property '{property.Name}' is {property.SetterVisibility.Keyword}")
+        {
+            HiddenSetter = (property.SetterVisibility.Keyword, property.DeclaringType, receiver),
+        },
         _ => null,
     };
 
@@ -631,7 +646,8 @@ internal sealed partial class Binder
     /// </summary>
     private sealed record Unchangeable
     {
-        private Unchangeable(string text) => Text = text;
+        /// <summary>Creates the reason that <paramref name="text"/> says.</summary>
+        public Unchangeable(string text) => Text = text;
 
         /// <summary>Creates the reason that <paramref name="accessor"/>, which the code is in, does not change its struct.</summary>
         public Unchangeable(AccessorSymbol accessor) => Accessor = accessor;
@@ -641,6 +657,12 @@ internal sealed partial class Binder
 
         /// <summary>Gets the text, or <see langword="null"/> if <see cref="Accessor"/> is why.</summary>
         public string? Text { get; }
+
+        /// <summary>
+        /// Gets the visibility of the setter that the code cannot use, the type that declares its property and the
+        /// value whose property it is, or <see langword="null"/> if that is not why.
+        /// </summary>
+        public (string Visibility, TypeSymbol? DeclaringType, BoundExpression? Receiver)? HiddenSetter { get; init; }
 
         [return: NotNullIfNotNull(nameof(text))]
         public static implicit operator Unchangeable?(string? text) => text is null ? null : new Unchangeable(text);

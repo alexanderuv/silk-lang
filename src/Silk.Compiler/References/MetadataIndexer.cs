@@ -17,8 +17,8 @@ internal sealed class MetadataIndexer : MetadataFunction
     // The accessor that has the parameters.
     private readonly MetadataMethod _accessor;
 
-    private MetadataIndexer(MetadataProperty property, MetadataMethod accessor, int parameterCount)
-        : base(property.Name, [.. accessor.Parameters.Take(parameterCount)], property.Type, property.DeclaringType, property.Obstacle)
+    private MetadataIndexer(MetadataProperty property, MetadataMethod accessor, int parameterCount, MemberObstacle? obstacle)
+        : base(property.Name, [.. accessor.Parameters.Take(parameterCount)], property.Type, property.DeclaringType, obstacle)
     {
         Property = property;
         _accessor = accessor;
@@ -31,6 +31,9 @@ internal sealed class MetadataIndexer : MetadataFunction
         _accessor = indexer._accessor;
         NamedBy = declaration;
     }
+
+    /// <summary>Gets whether only subclasses can use the indexer.</summary>
+    public bool IsProtected => _accessor.IsProtected;
 
     /// <summary>Gets the property in metadata.</summary>
     public MetadataProperty Property { get; }
@@ -53,13 +56,22 @@ internal sealed class MetadataIndexer : MetadataFunction
         var getter = property.Getter?.Method;
         var setter = property.Setter?.Method;
         if (getter is not null && (getter.DeclaringType == property.DeclaringType || setter is null))
-            return new MetadataIndexer(property, getter, getter.Parameters.Count);
+            return new MetadataIndexer(property, getter, getter.Parameters.Count, property.Obstacle);
 
         // The last parameter of a setter is the value.
         return setter is not null
-            ? new MetadataIndexer(property, setter, setter.Parameters.Count - 1)
+            ? new MetadataIndexer(property, setter, setter.Parameters.Count - 1, property.Obstacle)
             : throw new BadImageFormatException("A public property has a public accessor.");
     }
+
+    /// <summary>
+    /// Creates the indexer that <paramref name="property"/>, one with parameters that only subclasses can use, is.
+    /// </summary>
+    /// <param name="property">The property, which has no <see cref="MetadataAccessor.Method"/>, since those are public.</param>
+    /// <param name="accessor">The <c>protected</c> getter, or the setter if it has none.</param>
+    /// <param name="isSetter">Whether it is the setter, whose last parameter is the value.</param>
+    public static MetadataIndexer CreateProtected(MetadataProperty property, MetadataMethod accessor, bool isSetter)
+        => new(property, accessor, accessor.Parameters.Count - (isSetter ? 1 : 0), MemberObstacle.Worst(property.Obstacle, accessor.Obstacle));
 
     /// <inheritdoc/>
     public override ImmutableArray<string> IdentifyParameters(ImmutableArray<string> typeArguments)
