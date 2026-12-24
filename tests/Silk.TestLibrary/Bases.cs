@@ -289,3 +289,45 @@ public class Signpost
     /// <summary>Is not that of <c>object</c>.</summary>
     public new virtual string ToString() => "Signpost";
 }
+
+/// <summary>A class with methods that take a number or null, which are not those that take a number.</summary>
+public class Dial
+{
+    /// <summary>Can be overridden.</summary>
+    public virtual string Turn(int? steps) => $"Dial.Turn {steps ?? 0}";
+
+    /// <summary>Cannot be overridden.</summary>
+    public string Read(int? unit) => $"Dial.Read {unit ?? 0}";
+
+    /// <summary>Has type parameters that its parameter does not use.</summary>
+    public virtual void Set<TUnit, TScale>(int steps) { }
+
+    /// <summary>Takes any number of them.</summary>
+    public virtual int Sum(params int?[] steps) => steps.Sum() ?? 0;
+}
+
+/// <summary>A class with members that only its own assembly, or a subclass, can use.</summary>
+public class Vault
+{
+    /// <summary>Is not inherited in another assembly.</summary>
+    internal int Code = 1;
+
+    /// <summary>Is raised by nothing.</summary>
+#pragma warning disable CS0067
+    protected event Action? Opened;
+#pragma warning restore CS0067
+
+    /// <summary>Is not inherited in another assembly.</summary>
+    internal string Lock { get; } = "Vault.Lock";
+
+    /// <summary>Uses the members that a subclass in another assembly does not see.</summary>
+    public string Open() => $"{Code} {Lock} {Key()} {Turn(2)} {Hide()}";
+
+    /// <summary>Can be hidden in another assembly, and is virtual only in this one.</summary>
+    internal virtual string Key() => "Vault.Key";
+
+    /// <summary>Can be hidden outside of this assembly.</summary>
+    private protected virtual string Turn(int times) => $"Vault.Turn {times}";
+
+    private string Hide() => "Vault.Hide";
+}

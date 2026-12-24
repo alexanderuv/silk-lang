@@ -95,15 +95,18 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of the <c>init$default</c> of <paramref name="constructor"/> (see
-    /// <see cref="DefaultStub"/>): it computes the default of each omitted parameter, in parameter
-    /// order, into the variable that the parameter refers to.
+    /// Emits the body of the <c>init$default</c> of a constructor, or of the static <c>F$default</c> of a method that
+    /// can be overridden (see <see cref="DefaultStub"/>): it computes the default of each omitted
+    /// parameter, in parameter order, into the variable that the parameter refers to.
     /// </summary>
+    /// <param name="context">What the method bodies share.</param>
+    /// <param name="callable">The constructor or method.</param>
+    /// <param name="selfType">The type of the object that the method is called on, or <see langword="null"/> for a constructor, which has none yet.</param>
     /// <returns>The offset of the body in the IL stream.</returns>
-    public static int EmitConstructorDefaults(MethodBodyContext context, BoundConstructor constructor)
+    public static int EmitDefaultsIntoReferences(MethodBodyContext context, BoundCallable callable, DeclaredTypeSymbol? selfType)
     {
-        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType: null, defaultsAreReferences: true);
-        emitter.EmitOmittedDefaults(constructor);
+        var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, selfType, defaultsAreReferences: true);
+        emitter.EmitOmittedDefaults(callable);
         emitter._il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
     }
@@ -120,7 +123,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, constructor.DeclaringType);
         var il = emitter._il;
         emitter.LoadSelf();
-        emitter.EmitConstructorArguments(constructor, new BoundExpression?[constructor.Parameters.Count]);
+        emitter.EmitArgumentsAndDefaults(constructor, constructor, new BoundExpression?[constructor.Parameters.Count]);
         il.Call(context.Functions[constructor].OnExistingObject());
         il.OpCode(ILOpCode.Ret);
         return emitter.AddMethodBody();
@@ -1025,11 +1028,23 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             if (call.Function is ConstructorSymbol constructor)
             {
                 EmitReceiver(call);
-                EmitConstructorArguments(constructor, ArgumentsByParameter(call));
+                EmitArgumentsAndDefaults(constructor, constructor, ArgumentsByParameter(call));
                 if (call.InitializesReceiver)
                     _il.Call(_context.Functions[constructor].OnExistingObject());
                 else
                     _il.NewObject(_context.Functions[constructor]);
+                return;
+            }
+
+            if (call is { Function: MethodSymbol { FirstDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
+            {
+                // The object is needed twice: to compute the defaults, and for the call, which runs the override.
+                EmitReceiver(call);
+                var slot = _locals.Count;
+                _locals.Add((receiver.Type, IsReference: false));
+                _il.StoreLocal(slot);
+                EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), slot);
+                _il.CallVirtual(_context.Functions[call.Function]);
                 return;
             }
 
@@ -1251,20 +1266,22 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Pushes the arguments of a call of <paramref name="constructor"/> that leaves parameters to
-    /// their defaults. It evaluates the arguments there are, in parameter order, into locals, lets
-    /// <c>init$default</c> store the defaults of the others in theirs, and reads all of them.
+    /// Pushes the arguments of a call of <paramref name="function"/>, a constructor or a method that can be overridden,
+    /// that leaves parameters to their defaults. It evaluates the arguments there are, in parameter order, into
+    /// locals, lets the <see cref="DefaultStub"/> store the defaults of the others in theirs, and reads all of them.
     /// </summary>
-    /// <param name="constructor">The constructor.</param>
+    /// <param name="function">The function that is called.</param>
+    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override.</param>
     /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
-    private void EmitConstructorArguments(ConstructorSymbol constructor, BoundExpression?[] arguments)
+    /// <param name="receiver">The local that holds the object that a method is called on, which is pushed before the arguments, or <see langword="null"/> for a constructor.</param>
+    private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, int? receiver = null)
     {
-        if (!_context.DefaultStubs.TryGetValue(constructor, out var stub))
-            throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for the constructor of '{constructor.Name}'.");
+        if (!_context.DefaultStubs.TryGetValue(declaration, out var stub))
+            throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for '{function.DisplayName}'.");
 
         // The locals of this call are its own, since an argument can contain another call.
         // What one of an omitted argument holds does not matter: it is always overwritten.
-        var parameters = constructor.Parameters;
+        var parameters = function.Parameters;
         var firstSlot = _locals.Count;
         _locals.AddRange(parameters.Select(static parameter => (parameter.Type, IsReference: false)));
         for (var i = 0; i < arguments.Length; i++)
@@ -1276,6 +1293,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.StoreLocal(firstSlot + i);
         }
 
+        LoadReceiver();
         for (var i = 0; i < arguments.Length; i++)
         {
             if (parameters[i].HasDefault)
@@ -1286,8 +1304,15 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         EmitMasks(arguments);
         _il.Call(stub);
+        LoadReceiver();
         for (var i = 0; i < arguments.Length; i++)
             _il.LoadLocal(firstSlot + i);
+
+        void LoadReceiver()
+        {
+            if (receiver is { } slot)
+                _il.LoadLocal(slot);
+        }
     }
 
     /// <summary>

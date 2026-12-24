@@ -16,6 +16,8 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(): Int = 1", "abstract override func F(): Int")]
     [InlineData("open func F(): Int = 1", "public override func F(): Int = 2")]
     [InlineData("open func F(n: Int, s: String) { }", "override func F(other: Int, name: String) { }")]
+    [InlineData("open func F(n: Int = 1) { }", "override func F(n: Int) { }")]
+    [InlineData("abstract func F(n: Int = 1, s: String)", "override func F(other: Int, name: String) { }")]
     [InlineData("abstract func F(): Int", "override func F() = 2")]
     [InlineData("open func F() = 1.5", "override func F() = 2.5")]
     [InlineData("open func F(): A = self", "override func F(): B = self")]
@@ -62,7 +64,6 @@ public sealed class BinderOverrideTests
     [InlineData("open func F() { }", "private override func F() { }", "SILK2163 3:1: 'F' must be 'public' like 'A.F'\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(n: Int) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
     [InlineData("open func F(n: Int = 1) { }", "override func F(n: Int = 2) { }", "SILK2199 3:26: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults\n2:11: 'A.F' is declared here")]
-    [InlineData("open func F(n: Int = 1) { }", "override func F(n: Int) { }", "SILK2015 3:15: Overriding a method that has default values is not yet supported by the compiler")]
     [InlineData("open func F() { }", "open override func F() { }", "SILK2162 3:6: 'open' and 'override' cannot be combined")]
     [InlineData("open func F(n: Missing) { }", "override func F(n: Int) { }", "SILK2014 2:16: The type 'Missing' could not be found")]
     [InlineData("open func F(): Missing = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Missing' could not be found")]
@@ -361,4 +362,43 @@ public sealed class BinderOverrideTests
 
         Assert.Equal(["Candidate: B.F(m: Int)", "Candidate: A.F(s: String)"], Assert.Single(diagnostics).Notes.Select(static note => note.Message));
     }
+
+    /// <summary>
+    /// An override may rename the parameters, and a named argument uses the names of the receiver's static type.
+    /// </summary>
+    [Theory]
+    [InlineData("B().F(y: 1); a.F(x: 1)")]
+    [InlineData("C().F(y: 1)")]
+    [InlineData("B().F(x: 1)", "SILK2047 5:7: 'B.F' has no parameter named 'x'")]
+    [InlineData("C().F(x: 1)", "SILK2047 5:7: 'B.F' has no parameter named 'x'")]
+    [InlineData("a.F(y: 1)", "SILK2047 5:5: 'A.F' has no parameter named 'y'")]
+    public void NamedArgument_UsesTheNamesOfTheStaticType(string calls, params string[] errors)
+        => AssertErrors($"open class A {{ open func F(x: Int) {{ }} }}\nopen class B : A() {{ override func F(y: Int) {{ }} }}\nclass C : B()\nfunc Use(a: A) {{\n{calls} }}{Main}", errors);
+
+    /// <summary>
+    /// What an unknown base class, or one in a cycle, has is not known, so nothing that depends on it is reported. The
+    /// other error is about the name of the type, where it is written again.
+    /// </summary>
+    [Theory]
+    [InlineData("Missing", "SILK2014 1:16: The type 'Missing' could not be found", "SILK2014 11:12: The type 'Missing' could not be found")]
+    [InlineData("B", "SILK2189 1:16: The base types of 'C' lead back to 'C'", "SILK2189 9:16: The base types of 'B' lead back to 'B'")]
+    [InlineData("C", "SILK2189 1:16: The base types of 'C' lead back to 'C'")]
+    public void UnknownOrCyclicBaseClass_IsTheOnlyErrorOfAClassThatUsesIt(string baseClass, params string[] errors)
+        => AssertErrors(
+            $$"""
+            open class C : {{baseClass}}() {
+                override func F(n: Int): Int = 1
+                override func G() = Inherited(1, name: 2)
+                override func ToString(): String = "$Name ${self.Other}"
+                func H(n: Int = self.Count()): Int = H() + F(1) + F() + G()
+                let P: Int = Inherited(H())
+                class Nested { func I(c: C): Int = c.Inherited() }
+            }
+            open class B : C()
+            func Main() {
+                let b: {{baseClass}} = C()
+                C().F(); C().Inherited(""); C().Name = 1; C.Shared()
+            }
+            """,
+            errors);
 }

@@ -1,0 +1,30 @@
+// An override has the defaults of the method it overrides, and names its own parameters.
+abstract class Shape(let Size: Int) {
+    open func Factor(): Int = 1
+    open func Scale(by: Int = Size * Factor(), times: Int = by + 1): String = "Shape $by $times"
+    abstract func Draw(at: Int = 5): String
+    func All(): String = "${Scale()}, ${Draw()}"
+}
+
+open class Square(size: Int) : Shape(size) {
+    override func Factor(): Int = 10
+    override func Scale(factor: Int, count: Int): String = "Square $factor $count"
+    override func Draw(position: Int): String = "Square at $position"
+    // An overload of the subclass comes before a better match in the base class.
+    func Draw(position: Int64, color: String = "red"): String = "$color Square at $position"
+}
+
+class Tile : Square(3) {
+    final override func Scale(a: Int, b: Int): String = "Tile $a $b"
+}
+
+func Main() {
+    let tile = Tile()
+    let square: Square = tile
+    let shape: Shape = tile
+    Print("${tile.Scale()}, ${square.Scale(2)}, ${shape.Scale(times: 4)}")
+    Print("${tile.Scale(b: 7)}, ${square.Scale(count: 7)}, ${shape.Scale(times: 7)}")
+    Print(shape.All())
+    Print("${square.Draw(1)}, ${square.Draw(position: 1)}, ${shape.Draw(1)}")
+    Print(Square(2).All())
+}

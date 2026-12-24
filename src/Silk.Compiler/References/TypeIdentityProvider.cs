@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
@@ -105,8 +106,15 @@ internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAss
     /// <inheritdoc/>
     public string GetPinnedType(string elementType) => throw new BadImageFormatException("Only a local is pinned.");
 
-    private static string IdentityOf(MetadataTypeSymbol type)
-        => type.DeclaringType is { } outer
-            ? $"{IdentityOf(outer)}+{type.MetadataName}"
-            : $"[{type.Assembly.Name}]{type.Namespace}.{type.MetadataName}";
+    /// <summary>
+    /// Gets the text for <paramref name="type"/>, the same as for its short form in a signature if it has one, which is
+    /// named like the type (see <see cref="GetPrimitiveType"/>).
+    /// </summary>
+    public static string IdentityOf(MetadataTypeSymbol type)
+        => type switch
+        {
+            { SilkType: PrimitiveTypeSymbol } => type.MetadataName,
+            { DeclaringType: { } outer } => $"{IdentityOf(outer)}+{type.MetadataName}",
+            _ => $"[{type.Assembly.Name}]{type.Namespace}.{type.MetadataName}",
+        };
 }

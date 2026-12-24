@@ -9,12 +9,6 @@ namespace Silk.Compiler.Emit;
 internal static class InheritanceAttributes
 {
     /// <summary>
-    /// All the attributes that <see cref="Of(MethodSymbol)"/> and <see cref="Of(AccessorSymbol)"/> can give.
-    /// </summary>
-    public const MethodAttributes Mask
-        = MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Abstract | MethodAttributes.Final | MethodAttributes.CheckAccessOnOverride;
-
-    /// <summary>
     /// Gets the attributes of <paramref name="method"/>.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)
