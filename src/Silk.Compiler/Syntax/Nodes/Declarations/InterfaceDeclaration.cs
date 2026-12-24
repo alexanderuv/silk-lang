@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Other;
-using Silk.Compiler.Syntax.Nodes.Types;
-using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
@@ -14,44 +12,17 @@ internal sealed class InterfaceDeclaration(
     Token interfaceKeyword,
     Token name,
     TypeParameterList? typeParameters,
+    PrimaryConstructor? primaryConstructor,
     Token? colon,
-    SeparatedList<TypeSyntax> baseInterfaces,
+    SeparatedList<DelegationSpecifier> delegationSpecifiers,
     ImmutableArray<TypeConstraintClause> constraints,
     Token? openBrace,
     ImmutableArray<SyntaxNode> members,
     ImmutableArray<Token> semicolons,
-    Token? closeBrace) : Declaration
+    Token? closeBrace)
+    : TypeDeclaration(
+        modifiers, interfaceKeyword, name, typeParameters, primaryConstructor, colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace)
 {
-    public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
-    public Token InterfaceKeyword { get; } = interfaceKeyword;
-    public Token Name { get; } = name;
-    public TypeParameterList? TypeParameters { get; } = typeParameters;
-    public Token? Colon { get; } = colon;
-    public SeparatedList<TypeSyntax> BaseInterfaces { get; } = baseInterfaces;
-    public ImmutableArray<TypeConstraintClause> Constraints { get; } = constraints;
-    public Token? OpenBrace { get; } = openBrace;
-    public ImmutableArray<SyntaxNode> Members { get; } = members;
-
-    /// <summary>
-    /// Gets the <c>;</c> written after the members, in source order.
-    /// </summary>
-    public ImmutableArray<Token> Semicolons { get; } = semicolons;
-
-    public Token? CloseBrace { get; } = closeBrace;
-
-    public override TextSpan Span
-    {
-        get
-        {
-            var start = Modifiers.Length > 0 ? Modifiers[0].Span.Start : InterfaceKeyword.Span.Start;
-            var end = CloseBrace?.Span.End ??
-                      (Constraints.Length > 0 ? Constraints[^1].Span.End :
-                      (BaseInterfaces.Count > 0 ? BaseInterfaces[^1].Span.End :
-                      (TypeParameters?.Span.End ?? Name.Span.End)));
-            return TextSpan.FromBounds(start, end);
-        }
-    }
-
     public override string Description => "interface declaration";
 
     public override T? Accept<T>(SyntaxNodeVisitor<T> visitor) where T : default => visitor.VisitInterfaceDeclaration(this);

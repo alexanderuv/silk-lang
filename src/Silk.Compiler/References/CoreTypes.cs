@@ -181,6 +181,7 @@ internal sealed class CoreTypes
         PrimitiveTypeSymbol => type.HasValue && (type == supertype || supertype == TypeSymbol.Any),
         MetadataTypeSymbol target => FindDotNetSupertype(type)?.Supertypes.Types.Contains(target) ?? false,
         ClassSymbol target => type is ClassSymbol @class && @class.IsOrExtends(target),
+        InterfaceSymbol target => type is DeclaredTypeSymbol declared && declared.IsOrImplements(target),
         _ => type == supertype,
     };
 

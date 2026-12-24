@@ -1442,6 +1442,25 @@ public sealed class BinderErrorSyntaxTests
             AssertOnlySyntaxErrors($"func Main() {{\n    {use}\n}}\n{body}\n{declaration}\n");
     }
 
+    /// <summary>
+    /// What such a type declares is not known, so a type that inherits from it lacks nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : I { }")]
+    [InlineData("struct C : I { }")]
+    [InlineData("class C : B(), I { override func G() { } }")]
+    [InlineData("class C : A(), I { }")]
+    [InlineData("class C : A.I { }")]
+    [InlineData("interface J : I { func Z() }\nclass C : J { override func Z() { } }")]
+    public void TypeThatInheritsFromOneDeclaredAfterAMissingCloseBrace_AddsNoDiagnostic(string type)
+    {
+        var start = $"{type}\nfunc Main() {{\n    let i: I = C()\n    i.F()\n    C().F()\n}}\n";
+        AssertOnlySyntaxErrors($"{start}class A {{\n    func H() {{\n}}\ninterface I {{\n    func F()\n}}\nopen class B {{ }}\n");
+
+        // The interface itself never closes.
+        AssertOnlySyntaxErrors($"{start}open class A {{ }}\nopen class B {{ open func G() {{ }} }}\ninterface I {{\n    func F()\n".Replace("A.I", "I", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("G()", "The function 'G' does not exist")]
     [InlineData("Print(X)", "The name 'X' does not exist in the current context")]

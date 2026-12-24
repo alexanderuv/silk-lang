@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using Silk.Compiler.Binding;
@@ -8,8 +9,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Emit;
 
 /// <summary>
-/// The definitions of a class or struct that the program declares (runtime semantics, appendix A). Those
-/// that both have are here: the constructors, each with what fills in the defaults of its
+/// The definitions of a type that the program declares (runtime semantics, appendix A). Those
+/// that every kind has are here: the constructors, each with what fills in the defaults of its
 /// parameters, and for each property its accessors and, if it has one, its private backing field.
 /// </summary>
 internal abstract class EmittedDeclaredType
@@ -25,7 +26,7 @@ internal abstract class EmittedDeclaredType
     private readonly EmittedProperties _properties;
 
     /// <summary>
-    /// Creates the definitions that a class and a struct have.
+    /// Creates the definitions that every kind of type has.
     /// </summary>
     /// <param name="type">The type.</param>
     protected EmittedDeclaredType(BoundDeclaredType type)
@@ -35,25 +36,29 @@ internal abstract class EmittedDeclaredType
         _properties = new EmittedProperties(type.Symbol.Properties);
     }
 
-    /// <summary>Gets the class or struct.</summary>
+    /// <summary>Gets the class, struct or interface.</summary>
     public DeclaredTypeSymbol Symbol => _bound.Symbol;
 
     /// <summary>Gets the type that has the definitions.</summary>
     public abstract EmittedType Type { get; }
 
     /// <summary>
-    /// Creates the definitions of a class or struct.
+    /// Creates the definitions of a class, struct or interface.
     /// </summary>
-    /// <param name="type">The class or struct.</param>
+    /// <param name="type">The class, struct or interface.</param>
     /// <param name="methods">
     /// The methods that the program declares, the <see cref="Lowering.GeneratedMethods"/>, and their
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="references">The module's references.</param>
     public static EmittedDeclaredType Create(BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, MetadataReferences references)
-        => type.Symbol is StructSymbol symbol
-            ? new EmittedStruct(symbol, type, methods, references.ValueType)
-            : new EmittedClass((ClassSymbol)type.Symbol, type, methods);
+        => type.Symbol switch
+        {
+            StructSymbol symbol => new EmittedStruct(symbol, type, methods, references.ValueType),
+            ClassSymbol symbol => new EmittedClass(symbol, type, methods),
+            InterfaceSymbol => new EmittedInterface(type, methods),
+            _ => throw new UnreachableException($"Unexpected {type.Symbol.KindName}."),
+        };
 
     /// <summary>
     /// Gets what a call of each constructor, and of each method that is neither one of the functions nor an accessor,
@@ -128,9 +133,9 @@ internal abstract class EmittedDeclaredType
     /// <param name="attributes">The type's attributes, without its visibility.</param>
     /// <param name="constructors">The generated constructors that only its kind of type has.</param>
     /// <param name="methods">The methods after the accessors.</param>
-    /// <param name="baseType">The type it derives from.</param>
+    /// <param name="baseType">The type it derives from, or <see langword="null"/> for an interface.</param>
     protected EmittedType DefineType(
-        TypeAttributes attributes, IEnumerable<EmittedMethod> constructors, IEnumerable<EmittedMethod> methods, TypeSymbol baseType)
+        TypeAttributes attributes, IEnumerable<EmittedMethod> constructors, IEnumerable<EmittedMethod> methods, TypeSymbol? baseType)
         => new(
             // Only the type around a nested one has a namespace (II.22.37).
             Symbol.DeclaringType is null ? Symbol.Namespace : "",

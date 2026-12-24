@@ -29,7 +29,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers();
+            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ClassKeyword);
         }
 
         // Type constraints
@@ -73,7 +73,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers(ofStruct: true);
+            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.StructKeyword);
         }
 
         // Type constraints
@@ -108,16 +108,16 @@ internal sealed partial class Parser
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
 
-        // Base interfaces
+        // An interface has no constructor, which the binder reports.
+        var primaryConstructor = Check(TokenKind.OpenParen) ? ParsePrimaryConstructor() : null;
+
+        // Delegation specifiers (interfaces)
         Token? colon = null;
-        var baseInterfaces = SeparatedList<TypeSyntax>.Empty;
+        var delegationSpecifiers = SeparatedList<DelegationSpecifier>.Empty;
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            baseInterfaces = ParseSeparatedList(
-                ParseFullTypeSyntax,
-                TokenKind.Comma,
-                TokenKind.WhereKeyword, TokenKind.OpenBrace, TokenKind.EndOfFile);
+            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.InterfaceKeyword);
         }
 
         // Type constraints
@@ -140,8 +140,8 @@ internal sealed partial class Parser
         }
 
         return new InterfaceDeclaration(
-            modifiers, interfaceKeyword, name, typeParameters,
-            colon, baseInterfaces, constraints, openBrace, members, semicolons, closeBrace);
+            modifiers, interfaceKeyword, name, typeParameters, primaryConstructor,
+            colon, delegationSpecifiers, constraints, openBrace, members, semicolons, closeBrace);
     }
 
     private ObjectDeclaration ParseObjectDeclaration(ImmutableArray<Modifier> modifiers)
@@ -155,7 +155,7 @@ internal sealed partial class Parser
         if (Check(TokenKind.Colon))
         {
             colon = Advance();
-            delegationSpecifiers = ParseDelegationSpecifiers();
+            delegationSpecifiers = ParseDelegationSpecifiers(TokenKind.ObjectKeyword);
         }
 
         // Body (optional)
@@ -444,20 +444,21 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses the base types after a <c>:</c>, of which there is at least one. Those of a struct
-    /// can only be interfaces, but constructor arguments or a <c>by</c> on the line of the type
-    /// are parsed, so that the binder reports them and the rest of the struct is still checked.
+    /// Parses the base types after a <c>:</c>, of which there is at least one. Those of a struct or an interface
+    /// can only be interfaces, but constructor arguments on the line of the type, and in a struct a <c>by</c>,
+    /// are parsed, so that the binder reports them and the rest of the type is still checked.
     /// On a new line they start a statement.
     /// </summary>
-    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(bool ofStruct = false)
+    /// <param name="keyword">The keyword of the declaration that lists them.</param>
+    private SeparatedList<DelegationSpecifier> ParseDelegationSpecifiers(TokenKind keyword)
     {
-        return ParseSeparatedList(() => ParseDelegationSpecifier(ofStruct), TokenKind.Comma);
+        return ParseSeparatedList(() => ParseDelegationSpecifier(keyword), TokenKind.Comma);
     }
 
-    private DelegationSpecifier ParseDelegationSpecifier(bool ofStruct)
+    private DelegationSpecifier ParseDelegationSpecifier(TokenKind keyword)
     {
         var type = ParseFullTypeSyntax();
-        if (ofStruct && IsAtStartOfLine())
+        if (keyword is TokenKind.StructKeyword or TokenKind.InterfaceKeyword && IsAtStartOfLine())
             return new InterfaceDelegation(type, null, null);
 
         // Check for constructor call: Type(args)
@@ -472,7 +473,7 @@ internal sealed partial class Parser
         // Check for delegation: Type by expr, also with 'by' on a new line
         Token? byKeyword = null;
         Expression? delegateTarget = null;
-        if (Check(TokenKind.ByKeyword))
+        if (keyword != TokenKind.InterfaceKeyword && Check(TokenKind.ByKeyword))
         {
             byKeyword = Advance();
             delegateTarget = ParseConditionExpression();

@@ -233,10 +233,10 @@ public sealed class BinderDiagnosticTests
     public void UnsupportedTopLevelDeclaration_IsDescribedInWords()
     {
         var d = AssertSingleError("""
-            interface C { }
+            enum C { A }
             func Main() { }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 1);
-        Assert.Equal("A top-level interface declaration is not yet supported by the compiler", d.Message);
+        Assert.Equal("A top-level enum declaration is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

@@ -323,13 +323,13 @@ internal sealed partial class Binder
     private enum LookupLevel
     {
         /// <summary>
-        /// The members of the class or struct that the code is in, nested types included (rule 4.17.7), and
+        /// The members of the type that the code is in, nested types included (rule 4.17.7), and
         /// the types declared in a function and type parameters, which are all erroneous.
         /// </summary>
         Member,
 
         /// <summary>
-        /// What the class or struct inherits from the classes that it extends, and the methods of <c>Any</c>
+        /// What the type inherits from the classes that it extends and from its interfaces, and the methods of <c>Any</c>
         /// that it inherits or overrides (rule 4.17.6).
         /// </summary>
         Inherited,
