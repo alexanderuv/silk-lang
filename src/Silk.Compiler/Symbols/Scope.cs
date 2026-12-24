@@ -19,6 +19,7 @@ internal abstract class Scope(Scope? parent = null)
 {
     private readonly Dictionary<string, TypeSymbol> _types = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ImmutableArray<ValueSymbol>> _values = new(StringComparer.Ordinal);
+    private HashSet<string>? _abandonedFunctions;
 
     /// <summary>
     /// Gets the parent scope, or null if this is the global scope.
@@ -112,5 +113,27 @@ internal abstract class Scope(Scope? parent = null)
     {
         ref var candidates = ref CollectionsMarshal.GetValueRefOrAddDefault(_values, value.Name, out var exists);
         candidates = exists ? candidates.Add(value) : [value];
+    }
+
+    /// <summary>
+    /// Records that this scope may declare a function named <paramref name="name"/> that the parser
+    /// abandoned, whatever values it declares under the name.
+    /// </summary>
+    public void AddAbandonedFunction(string name) => (_abandonedFunctions ??= new(StringComparer.Ordinal)).Add(name);
+
+    /// <summary>
+    /// Gets whether this scope, or one further out where values are looked up, may declare a function named
+    /// <paramref name="name"/> that the parser abandoned. A call of the name may mean that function,
+    /// whatever else has the name.
+    /// </summary>
+    public bool MayMeanAbandonedFunction(string name)
+    {
+        for (var scope = this; scope is not null; scope = scope.ParentOfValues)
+        {
+            if (scope._abandonedFunctions?.Contains(name) == true)
+                return true;
+        }
+
+        return false;
     }
 }
