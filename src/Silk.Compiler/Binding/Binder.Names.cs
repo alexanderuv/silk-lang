@@ -305,7 +305,7 @@ internal sealed partial class Binder
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
         var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user
-            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited) is not null);
+            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null);
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
 
@@ -925,13 +925,9 @@ internal sealed partial class Binder
         public bool IsSuper { get; init; }
 
         /// <summary>
-        /// Gets whether <see cref="IsSuper"/> is for a <c>super</c> without a type in angle brackets, whose member can also
-        /// be one of an interface that the class has (rule 5.5.9).
-        /// </summary>
-        public bool IsPlainSuper => PlainSuperOf is not null;
-
-        /// <summary>
-        /// Gets the class that the code of such a <c>super</c> is in, or <see langword="null"/> if the type is that of anything else.
+        /// Gets the class that the code is in, if the type is the base class that a <c>super</c> without a type in angle
+        /// brackets means. The member can then also be one of an interface that the class has (rule 5.5.9). It is
+        /// <see langword="null"/> for any other type.
         /// </summary>
         public DeclaredTypeSymbol? PlainSuperOf { get; init; }
 

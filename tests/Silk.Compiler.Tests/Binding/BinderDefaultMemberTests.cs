@@ -210,6 +210,28 @@ public sealed class BinderDefaultMemberTests
     public void DefaultValuesOfOneDeclaration_AreInherited(string declarations)
         => AssertErrors($"interface A {{ func F(n: Int = 1) }}\n{declarations}\nfunc Use(c: C, a: A) {{ c.F(); a.F(); c.F(n: 2) }}{Main}");
 
+    /// <summary>
+    /// An inherited member has the default values of the interface only in the class that has the interface, and its own
+    /// parameter names.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfAnInheritedMember_AreThoseOfTheClass()
+        => AssertErrors(
+            $"interface A {{ func F(x: Int = 1) }}\nopen class P {{ func F(a: Int) {{ }} }}\nclass C : P(), A\nfunc Use(c: C, p: P) {{ c.F(); c.F(a: 2); c.F(x: 2); p.F() }}{Main}",
+            "SILK2047 4:46: 'P.F' has no parameter named 'x'",
+            "SILK2050 4:57: No argument for parameter 'a' of 'P.F'");
+
+    /// <summary>
+    /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
+    /// </summary>
+    [Fact]
+    public void LongChainOfOverrides_IsBoundQuickly()
+    {
+        const int Length = 60;
+        var chain = Enumerable.Range(1, Length).Select(static i => $"interface I{i} : I{i - 1} {{ override func F(n: Int) {{ }} }}\n");
+        AssertNoDiagnostics($"interface I0 {{ func F(n: Int = 1) }}\n{string.Concat(chain)}class C : I{Length}\nfunc Use(c: C) {{ c.F() }}{Main}");
+    }
+
     [Fact]
     public void OverrideInAnInterface_DeclaresNoDefaultValues()
         => AssertErrors(
@@ -280,7 +302,7 @@ public sealed class BinderDefaultMemberTests
 
     /// <summary>
     /// A default can use every member of the object, so it is not used before the properties of the class are assigned
-    /// (rule 4.7.3).
+    /// (rule 4.7.3), also where a base class has the interface.
     /// </summary>
     [Fact]
     public void DefaultInConstruction_NeedsTheWholeObject()
@@ -291,10 +313,12 @@ public sealed class BinderDefaultMemberTests
                 override let P: Int
                 init { F(); Q; super.F(); super.Q; P = 1; F(); Q }
             }
-            open class D : A { override final let P: Int = 1; init { super.F() } }{{Main}}
+            open class D : A { override final let P: Int = 1; init { super.F() } }
+            class E : D() { let R: Int; init { Print(P); Print(Q); R = 1 } }{{Main}}
             """,
             "SILK2144 4:12: 'F' cannot be used until property 'P' is assigned",
             "SILK2144 4:17: 'Q' cannot be used until property 'P' is assigned",
             "SILK2144 4:26: 'F' cannot be used until property 'P' is assigned",
-            "SILK2144 4:37: 'Q' cannot be used until property 'P' is assigned");
+            "SILK2144 4:37: 'Q' cannot be used until property 'P' is assigned",
+            "SILK2144 7:52: 'Q' cannot be used until property 'R' is assigned");
 }

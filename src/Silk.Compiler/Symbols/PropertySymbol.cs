@@ -371,6 +371,9 @@ internal sealed class AccessorSymbol(
     public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter || implemented.HasSetter);
 
     /// <inheritdoc/>
+    public override bool IsAbstract => Property.IsAbstract;
+
+    /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough => Property.DeclaringType is not InterfaceSymbol ? [] :
     [
         .. Property.Implemented

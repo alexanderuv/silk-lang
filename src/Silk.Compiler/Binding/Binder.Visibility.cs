@@ -52,6 +52,8 @@ internal sealed partial class Binder
 
     private static bool IsVisible(FunctionSymbol method, UseSite site) => IsVisible(method.Visibility, method.EnclosingType, site);
 
+    private static bool IsVisible(PropertySymbol property, UseSite site) => IsVisible(property.Visibility, property.DeclaringType, site);
+
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
     /// subclass can call a <c>protected</c> one only for the base part of its objects (rule 4.5.6).
@@ -105,6 +107,20 @@ internal sealed partial class Binder
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Finds the interfaces that a class lists although they are less visible than itself, and the types around them.
+    /// Its subclasses list them again in .NET, and calls of its methods use their default values (see
+    /// <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
+    /// </summary>
+    private void FindTypesNeededInAssembly()
+    {
+        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        {
+            foreach (var around in type.AllInterfaces.SelectMany(TypesAround))
+                around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
+        }
     }
 
     /// <summary>

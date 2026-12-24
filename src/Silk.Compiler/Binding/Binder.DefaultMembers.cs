@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Text;
@@ -27,13 +28,33 @@ internal sealed partial class Binder
     /// another interface among them overrides, whatever path they come through (rule 4.11). The overrides that an interface
     /// declares itself take the place of what they override too.
     /// </summary>
-    private static IEnumerable<ValueSymbol> EffectiveMembersOf(DeclaredTypeSymbol type, string name)
+    /// <param name="type">The type.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isSuper">Whether they are used on <c>super</c>, which names the member that runs (see <see cref="IsNamedOnSuper"/>).</param>
+    /// <param name="site">The use. An override that the code there cannot use runs, but only what it overrides can be named.</param>
+    private static List<ValueSymbol> EffectiveMembersOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        var inherited = InterfaceMembersOf(type, name);
-        return WithoutOverridden(type is InterfaceSymbol self
-            ? PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(inherited)
-            : inherited);
+        var members = InterfaceMembersOf(type, name);
+        if (type is InterfaceSymbol self)
+            members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
+        return isSuper
+            ? WithoutOverridden(members).FindAll(member => IsNamedOnSuper(member, site))
+            : WithoutOverridden(members.Where(member => IsVisible(member, site)));
     }
+
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> can use <paramref name="member"/>, one of an interface, on
+    /// <c>super</c>: it can use the member itself, or one that it overrides.
+    /// </summary>
+    private static bool IsNamedOnSuper(ValueSymbol member, UseSite site)
+        => IsVisible(member, site) || ImplementedBy(member).Any(overridden => IsVisible(overridden, site));
+
+    private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
+    {
+        MethodSymbol method => IsVisible(method, site),
+        PropertySymbol property => IsVisible(property, site),
+        _ => throw new UnreachableException($"'{member.Name}' is a member of an interface."),
+    };
 
     /// <summary>
     /// Gets those of <paramref name="members"/>, which are members of interfaces, that no other one of them overrides.
@@ -62,7 +83,7 @@ internal sealed partial class Binder
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<MethodSymbol> found = [];
-        foreach (var method in EffectiveMembersOf(type, name).OfType<MethodSymbol>().Where(method => IsVisible(method, site)))
+        foreach (var method in EffectiveMembersOf(type, name, isSuper, site).OfType<MethodSymbol>())
         {
             // It takes the place of all those that it says more than.
             var same = found.FindAll(other => HaveSameSignature(other, method) && !AreDistinct(other, method));
@@ -88,12 +109,34 @@ internal sealed partial class Binder
         bool SaysMoreThan(MethodSymbol method, MethodSymbol other)
             => isSuper ? !method.IsAbstract && other.IsAbstract : HasMoreSpecificType(method, other);
 
-        // An inherited method of a class does not have the default values of the interface method that it implements, so a
-        // call that omits an argument names that one.
         bool IsImplementedByClass(MethodSymbol method)
             => isSuper
                 ? InheritedMethodsOf(type, name).Any(inherited => HasParametersOf(inherited, method, type))
-                : FindMemberLike(type, method) is { } member && !(method.HasDefaults && member is FunctionSymbol { HasDefaults: false });
+                : FindMemberLike(type, method) is not null;
+    }
+
+    /// <summary>
+    /// Finds the methods <paramref name="name"/> that <paramref name="type"/>, a class, inherits from its base classes
+    /// without default values, and that implement an interface method with some in it, each with that method (rule 4.9.3).
+    /// </summary>
+    /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
+    private Dictionary<FunctionSymbol, MethodSymbol>? FindInheritedDefaults(NamedType type, string name)
+    {
+        if (InheritingTypeOf(type) is not ClassSymbol @class)
+            return null;
+
+        Dictionary<FunctionSymbol, MethodSymbol>? found = null;
+        foreach (var declared in InterfaceMembersOf(@class, name).OfType<MethodSymbol>().SelectMany(static method => method.DefaultsDeclarations))
+        {
+            // On 'super', the class's own method does not count.
+            var member = type.PlainSuperOf is null
+                ? FindMemberLike(@class, declared) as FunctionSymbol
+                : InheritedMethodsOf(@class, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
+            if (member is { HasDefaults: false })
+                (found ??= []).TryAdd(member, declared);
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -117,12 +160,12 @@ internal sealed partial class Binder
     /// <paramref name="type"/>, if it is a default property and the type inherits another one (rule 5.5.9).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
-    private bool ReportAmbiguousSuperProperty(NamedType type, PropertySymbol property, TextSpan span)
+    private bool ReportAmbiguousSuperProperty(NamedType type, PropertySymbol property, TextSpan span, UseSite site)
     {
         if (property is not { DeclaringType: InterfaceSymbol, IsAbstract: false } || InheritingTypeOf(type) is not { } inheriting)
             return false;
 
-        ValueSymbol[] defaults = [.. EffectiveMembersOf(inheriting, property.Name).Where(static member => member is PropertySymbol { IsAbstract: false })];
+        ValueSymbol[] defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site).Where(static member => member is PropertySymbol { IsAbstract: false })];
         if (defaults.Length < 2)
             return false;
 

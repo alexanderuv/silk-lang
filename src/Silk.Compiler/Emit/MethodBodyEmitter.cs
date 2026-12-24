@@ -1036,7 +1036,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 return;
             }
 
-            if (call is { Function: MethodSymbol { DefaultsDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
+            if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is { CanBeOverridden: true } declaration && call.Receiver is { } receiver)
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
                 // the 'this' of the method, not a copy of it.
@@ -1051,7 +1051,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 }
 
                 EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadReceiver);
-                EmitCallOnObject(call, _context.Functions[FindCalled(call)]);
+                EmitCallOnObject(call, FindTarget(call));
                 EmitCastOfResult(call);
                 return;
             }
@@ -1066,12 +1066,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
-        var method = call.Function is MetadataMethod metadataMethod
-            ? _context.References.GetMethodReference(metadataMethod)
-            : _context.Functions.TryGetValue(FindCalled(call), out var target)
-                ? target
-                : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
-
+        var method = FindTarget(call);
         EmitReceiver(call);
         for (var i = 0; i < call.Arguments.Count; i++)
         {
@@ -1104,6 +1099,14 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 throw new UnreachableException($"Unexpected receiver passing '{call.ReceiverPassing}'.");
         }
     }
+
+    /// <summary>
+    /// Gets the .NET method that the instruction for <paramref name="call"/> names.
+    /// </summary>
+    private CallTarget FindTarget(BoundCallExpression call)
+        => call.Function is MetadataMethod method ? _context.References.GetMethodReference(method)
+            : _context.Functions.TryGetValue(FindCalled(call), out var target) ? target
+            : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
     /// <summary>
     /// Gets the function that <paramref name="call"/> names: its own, or for an override in an interface one that it
@@ -1316,7 +1319,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// locals, lets the <see cref="DefaultStub"/> store the defaults of the others in theirs, and reads all of them.
     /// </summary>
     /// <param name="function">The function that is called.</param>
-    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override.</param>
+    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override or implement.</param>
     /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
     /// <param name="loadReceiver">Pushes the object that a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
     private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadReceiver = null)
@@ -1341,7 +1344,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         loadReceiver?.Invoke();
         for (var i = 0; i < arguments.Length; i++)
         {
-            if (parameters[i].HasDefault)
+            if (declaration.Parameters[i].HasDefault)
                 _il.LoadLocalAddress(firstSlot + i);
             else
                 _il.LoadLocal(firstSlot + i);

@@ -83,10 +83,10 @@ internal static class GeneratedMethods
                 $"{member.EnclosingType?.FullName}.{member.Name}",
                 [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
                 member.ReturnType,
-                visibility: Visibility.Private)
+                visibility: Visibility.Private,
+                isAbstract: isInterface && implementation.IsAbstract)
             {
                 ExplicitlyImplemented = member,
-                IsAbstract = isInterface && implementation is MethodSymbol { IsAbstract: true } or AccessorSymbol { Property.IsAbstract: true },
             };
             var defaults = new BoundExpression?[method.Parameters.Count];
             if (method.IsAbstract)

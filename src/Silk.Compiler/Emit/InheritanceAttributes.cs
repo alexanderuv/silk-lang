@@ -20,7 +20,7 @@ internal static class InheritanceAttributes
     /// </summary>
     /// <returns>The method, or <see langword="null"/> for an abstract one, which has no body.</returns>
     public static EmittedMethod? DefineOverrideInInterface(FunctionSymbol function)
-        => function is MethodSymbol { IsAbstract: true } or AccessorSymbol { Property.IsAbstract: true }
+        => function.IsAbstract
             ? null
             : new EmittedMethod(
                 function.Name + OverrideInInterfaceSuffix,

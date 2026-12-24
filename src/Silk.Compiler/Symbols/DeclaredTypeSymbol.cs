@@ -106,6 +106,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public bool IsOrImplements(InterfaceSymbol other) => this == other || AllInterfaces.Contains(other);
 
     /// <summary>
+    /// Gets whether .NET code outside of the places where Silk code can use this nested type needs it: it is an interface that a
+    /// more visible class lists, or a type around one (runtime semantics 10.13).
+    /// </summary>
+    public bool IsNeededInAssembly { get; set; }
+
+    /// <summary>
     /// Gets the interface members that .NET would not match with the member of the type that implements or overrides them,
     /// each with that one (runtime semantics 10.13). The type gets a generated method for each. The binder sets them once
     /// the type of every member is known.

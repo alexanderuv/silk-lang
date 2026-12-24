@@ -521,7 +521,7 @@ internal sealed partial class Binder
         if (property.DeclaringType is not null)
         {
             owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
-            return owner is { Type: DeclaredTypeSymbol type } && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span);
+            return owner is { Type: DeclaredTypeSymbol type } && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span, new UseSite(context.Scope, type));
         }
 
         // Nothing more is reported about a property whose own error says that its type or value is not known.

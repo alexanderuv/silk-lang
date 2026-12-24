@@ -166,18 +166,17 @@ internal sealed partial class Binder
         Candidates candidates,
         BindingContext context)
     {
-        var (levels, unusable) = candidates;
         if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument, ExpressionUse.Value, context))];
-            return (boundFirst, ResolveOverload(levels, unusable, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
+            return (boundFirst, ResolveOverload(candidates, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function.
-        var resolution = levels is [[var only]] && unusable.IsEmpty && candidates is { UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
+        var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
             ? new OverloadResolution(only, [only])
-            : ResolveOverloadByTrials(arguments, levels, unusable, context);
+            : ResolveOverloadByTrials(arguments, candidates, context);
 
         // What a type that is not known creates may take a flexible argument of any type, and so may another function.
         var mayTakeAnyType = candidates.UnresolvedType is { } type && RefersToAType(resolution, type)
@@ -201,8 +200,7 @@ internal sealed partial class Binder
     /// </summary>
     private OverloadResolution ResolveOverloadByTrials(
         SeparatedList<Argument> arguments,
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataFunction> unusable,
+        Candidates candidates,
         BindingContext context)
     {
         List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument, ExpressionUse.Value, context))];
@@ -221,7 +219,7 @@ internal sealed partial class Binder
             return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
-        return ResolveOverload(levels, unusable, arguments, boundWithOwnTypes, ArgumentConvertsTo,
+        return ResolveOverload(candidates, arguments, boundWithOwnTypes, ArgumentConvertsTo,
             argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
 
@@ -351,8 +349,7 @@ internal sealed partial class Binder
     /// an unusable method when one would accept the arguments, or when only unusable
     /// methods fit it by arity and names.
     /// </remarks>
-    /// <param name="levels">The lookup levels of the candidates, innermost first.</param>
-    /// <param name="unusable">The .NET methods of the name that no program can use, which are not candidates.</param>
+    /// <param name="candidates">The candidates, and the .NET methods of the name that no program can use.</param>
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
@@ -361,8 +358,7 @@ internal sealed partial class Binder
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </param>
     private OverloadResolution ResolveOverload(
-        ImmutableArray<ImmutableArray<FunctionSymbol>> levels,
-        ImmutableArray<MetadataFunction> unusable,
+        Candidates candidates,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
         Func<int, TypeSymbol, bool> argumentConvertsTo,
@@ -383,8 +379,9 @@ internal sealed partial class Binder
 
         bool AcceptsAll(Fit fit) => Enumerable.Range(0, arguments.Count).All(argument => Accepts(fit, argument));
 
+        var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
-        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names))];
+        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names, candidates.InheritedDefaults))];
 
         // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
         // have the same parameter types, so the arguments are tried against those of the hidden
@@ -466,7 +463,7 @@ internal sealed partial class Binder
             return false;
 
         var names = ArgumentNames(list.Arguments);
-        List<List<Fit>> fittingByLevel = [.. candidates.Levels.Select(level => FittingByArityAndNames(level, names))];
+        List<List<Fit>> fittingByLevel = [.. candidates.Levels.Select(level => FittingByArityAndNames(level, names, candidates.InheritedDefaults))];
         if (fittingByLevel.Sum(static fits => fits.Count) == 1)
             return false;
 
@@ -492,12 +489,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
-    /// arity and names alone.
+    /// arity and names alone. Some have the default values of <paramref name="inheritedDefaults"/> (see
+    /// <see cref="Candidates.InheritedDefaults"/>).
     /// </summary>
-    private static List<Fit> FittingByArityAndNames<TFunction>(ImmutableArray<TFunction> functions, string?[] names)
+    private static List<Fit> FittingByArityAndNames<TFunction>(
+        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? inheritedDefaults = null)
         where TFunction : FunctionSymbol
         => [.. functions
-            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names)))
+            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, inheritedDefaults?.GetValueOrDefault(function)?.Parameters)))
             .Where(static fit => fit.Mapping.Succeeded)];
 
     /// <summary>
@@ -808,6 +807,12 @@ internal sealed partial class Binder
 
         /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
         public bool IsSuper { get; init; }
+
+        /// <summary>
+        /// Gets those that have the default values of an interface method, which they implement only in the class that the call
+        /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
+        /// </summary>
+        public IReadOnlyDictionary<FunctionSymbol, MethodSymbol>? InheritedDefaults { get; init; }
     }
 
     /// <summary>

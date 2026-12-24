@@ -75,6 +75,13 @@ internal sealed class BoundCallExpression(
     public MetadataProperty? Property { get; init; }
 
     /// <summary>
+    /// Gets the interface method that declares the default values of <see cref="Function"/>, if that is a member of a base
+    /// class which implements the method only in the class that the call is made on (rule 4.9.3). It is
+    /// <see langword="null"/> for a function that has its own default values.
+    /// </summary>
+    public MethodSymbol? InheritedDefaults { get; init; }
+
+    /// <summary>
     /// Gets how <see cref="Receiver"/> is passed.
     /// </summary>
     public ReceiverPassing ReceiverPassing { get; } = PassingOf(receiver, function);
@@ -103,6 +110,15 @@ internal sealed class BoundCallExpression(
     /// </summary>
     public IReadOnlyList<int>? ParameterForArgument { get; } =
         FillsLeadingParameters(parameterForArgument) ? null : parameterForArgument;
+
+    /// <summary>
+    /// Returns the same call with other arguments and another receiver.
+    /// </summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="parameterForArgument">The parameter that each fills, as in <see cref="ParameterForArgument"/>.</param>
+    /// <param name="receiver">The receiver.</param>
+    public BoundCallExpression With(IReadOnlyList<BoundExpression> arguments, IReadOnlyList<int>? parameterForArgument, BoundExpression? receiver)
+        => new(Syntax, Function, arguments, parameterForArgument, receiver) { Property = Property, InheritedDefaults = InheritedDefaults };
 
     /// <summary>
     /// Gets the parameter that the argument at <paramref name="index"/> fills.

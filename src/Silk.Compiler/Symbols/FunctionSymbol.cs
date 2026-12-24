@@ -57,6 +57,11 @@ internal class FunctionSymbol(
     public virtual FunctionSymbol? Overridden => null;
 
     /// <summary>
+    /// Gets whether this is an <c>abstract</c> member, which has no body.
+    /// </summary>
+    public virtual bool IsAbstract => false;
+
+    /// <summary>
     /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
     /// this one extends which it overrides and which override nothing themselves. In .NET, an override in an interface only
     /// gives them another body, so a call of it names one of them (runtime semantics 10.13). It is empty for every other function.

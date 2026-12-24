@@ -15,13 +15,15 @@ namespace Silk.Compiler.Symbols;
 /// <param name="returnType">The return type.</param>
 /// <param name="declaration">The declaration, or <see langword="null"/> for a generated method.</param>
 /// <param name="visibility">The visibility of a generated method.</param>
+/// <param name="isAbstract">Whether a generated method has no body.</param>
 internal sealed class MethodSymbol(
     DeclaredTypeSymbol declaringType,
     string name,
     IReadOnlyList<ParameterSymbol> parameters,
     TypeSymbol returnType,
     FunctionDeclaration? declaration = null,
-    Visibility visibility = Visibility.Public)
+    Visibility visibility = Visibility.Public,
+    bool isAbstract = false)
     : FunctionSymbol(name, parameters, returnType, intrinsic: null, declaration)
 {
     /// <summary>Gets the type that has the method.</summary>
@@ -53,12 +55,14 @@ internal sealed class MethodSymbol(
     /// </summary>
     public bool IsOpen { get; } = declaringType is ClassSymbol && HasModifier(declaration, ModifierKind.Open);
 
-    /// <summary>
-    /// Gets whether the method is <c>abstract</c>, so that it has no body and the subclasses that can be created
-    /// must override it (rule 4.24). One of an interface is when it has no body (rule 4.8.1).
-    /// </summary>
-    public bool IsAbstract { get; init; } = declaringType switch
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The subclasses that can be created must override it (rule 4.24). A method of an interface is one when it has no body
+    /// (rule 4.8.1).
+    /// </remarks>
+    public override bool IsAbstract { get; } = declaringType switch
     {
+        _ when isAbstract => true,
         ClassSymbol => HasModifier(declaration, ModifierKind.Abstract),
         InterfaceSymbol => declaration is { Body: null },
         _ => false,
@@ -141,12 +145,15 @@ internal sealed class MethodSymbol(
     {
         get
         {
-            MethodSymbol[] inherited = Overridden is MethodSymbol overridden ? [overridden, .. Implemented] : [.. Implemented];
-            return inherited.Length > 0 ? inherited.SelectMany(static method => method.DefaultsDeclarations).Distinct()
-                : HasDefaults ? [this]
-                : [];
+            if (Overridden is MethodSymbol overridden)
+                return overridden.DefaultsDeclarations.Union(_defaultsOfImplemented);
+
+            return !Implemented.IsEmpty ? _defaultsOfImplemented : HasDefaults ? [this] : [];
         }
     }
+
+    // Those of the implemented methods, which are found once: each of them has those that it overrides itself in its list.
+    private ImmutableArray<MethodSymbol> _defaultsOfImplemented = [];
 
     private bool _isMeantToOverridePrivate;
 
@@ -179,6 +186,7 @@ internal sealed class MethodSymbol(
     public void Implement(ImmutableArray<MethodSymbol> implemented)
     {
         Implemented = implemented;
+        _defaultsOfImplemented = [.. implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct()];
         foreach (var method in implemented)
             InheritDefaults(method);
     }

@@ -216,7 +216,7 @@ internal abstract class BoundTreeRewriter : BoundTreeVisitor<BoundNode>
         var arguments = RewriteList(node.Arguments);
         return receiver == node.Receiver && arguments == node.Arguments
             ? node
-            : new BoundCallExpression(node.Syntax, node.Function, arguments, node.ParameterForArgument, receiver) { Property = node.Property };
+            : node.With(arguments, node.ParameterForArgument, receiver);
     }
 
     /// <inheritdoc/>

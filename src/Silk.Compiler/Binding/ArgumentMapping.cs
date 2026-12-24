@@ -64,7 +64,11 @@ internal sealed class ArgumentMapping
     /// For each argument in source order, its name, or <see langword="null"/> for a
     /// positional argument.
     /// </param>
-    public static ArgumentMapping Map(IReadOnlyList<ParameterSymbol> parameters, ReadOnlySpan<string?> argumentNames)
+    /// <param name="withDefaults">
+    /// The parameters that say which arguments can be left out, or <see langword="null"/> if <paramref name="parameters"/> do.
+    /// </param>
+    public static ArgumentMapping Map(
+        IReadOnlyList<ParameterSymbol> parameters, ReadOnlySpan<string?> argumentNames, IReadOnlyList<ParameterSymbol>? withDefaults = null)
     {
         var parameterForArgument = new int[argumentNames.Length];
         var argumentForParameter = new int[parameters.Count];
@@ -119,7 +123,7 @@ internal sealed class ArgumentMapping
 
         for (var p = 0; p < argumentForParameter.Length; p++)
         {
-            if (argumentForParameter[p] < 0 && parameters[p] is { HasDefault: false, IsVararg: false })
+            if (argumentForParameter[p] < 0 && (withDefaults ?? parameters)[p] is { HasDefault: false, IsVararg: false })
                 errors.Add(new(ArgumentMappingErrorKind.MissingArgument, -1, p));
         }
 

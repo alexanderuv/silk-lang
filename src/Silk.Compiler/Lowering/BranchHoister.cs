@@ -115,10 +115,7 @@ internal sealed class BranchHoister : BoundTreeRewriter
                 : StoreValue(syntax, arguments[i], call.ParameterOf(i).Type, statements);
         }
 
-        return new BoundBlockExpression(syntax, statements, new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, receiver)
-        {
-            Property = call.Property,
-        });
+        return new BoundBlockExpression(syntax, statements, call.With(arguments, call.ParameterForArgument, receiver));
 
         bool PassesAddress(int index) => call.ParameterOf(index).ReferenceKind != ReferenceKind.None;
     }

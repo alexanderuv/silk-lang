@@ -530,7 +530,7 @@ class Cat : Animal {
 > 4. run the class's own property initializers and `init` blocks in source order
 > 5. run the body of the `init(...)` constructor, when that is the one being run
 >
-> Initializers and blocks can read the properties inherited from a base class. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. An inherited `let` property cannot be assigned.
+> Initializers and blocks can read the properties that a base class declares. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. Reading a default property of an interface is such a use, because its getter can use the whole object. An inherited `let` property cannot be assigned.
 
 > **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Reading or assigning such a property counts as a call, except for the first assignment of Rule 4.22.4. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
 

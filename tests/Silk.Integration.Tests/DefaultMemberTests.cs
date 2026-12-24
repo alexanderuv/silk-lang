@@ -526,6 +526,108 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
+    /// The same holds for an interface that is hidden by a type around it, and for a <c>protected</c> one. A subclass
+    /// elsewhere can override the member that it cannot see the interface of.
+    /// </summary>
+    [Theory]
+    [InlineData("private interface Hidden", "Hidden")]
+    [InlineData("protected interface Hidden", "Hidden")]
+    [InlineData("private class Inner { interface Hidden", "Inner.Hidden")]
+    [InlineData("protected class Inner { interface Hidden", "Inner.Hidden")]
+    public Task HiddenInterface_IsUsedByCodeThatDoesNotSeeIt(string declaration, string name)
+        => AssertRunsAsync(
+            $$"""
+            open class Outer {
+                {{declaration}} { func Take(n: Int = 4): Int; func One(): Int = 1 }{{(name.Contains('.', StringComparison.Ordinal) ? " }" : "")}}
+                open class Shown : {{name}} {
+                    override func Take(n: Int): Int = n
+                    func Calls(): Int = One() + Take()
+                }
+            }
+            class Sub : Outer.Shown() {
+                override func Take(n: Int): Int = super.Take(n) * 10
+                override func One(): Int = 2
+            }
+            func Main() { Print("${Outer.Shown().Take()} ${Outer.Shown().Calls()} ${Sub().Take()} ${Sub().Calls()}") }
+            """,
+            "4 5 40 42\n");
+
+    /// <summary>
+    /// An override in an interface that some code cannot see runs, but that code names what it overrides (rules 4.5.1 and 4.10.4).
+    /// </summary>
+    [Fact]
+    public Task HiddenInterface_OverridesAVisibleDefault()
+        => AssertRunsAsync(
+            """
+            interface Top { func F(n: Int = 3): Int = n; var P: Int get() = 1 }
+            class Outer {
+                private interface Hidden : Top {
+                    override func F(n: Int): Int = n * 2
+                    override var P: Int get() = 2
+                }
+                open class Both : Top, Hidden
+                open class One : Hidden
+            }
+            class Sub : Outer.Both() {
+                override func F(n: Int): Int = super.F() + super.F(n)
+                override var P: Int get() = super.P * 10
+                func Calls(): String = "${F(1)} ${self.P}"
+            }
+            func Main() {
+                let top: Top = Outer.One()
+                Print("${top.F()} ${top.P} ${Outer.Both().F()} ${Outer.Both().P} ${Outer.One().F(1)} ${Outer.One().P}")
+                Print(Sub().Calls())
+            }
+            """,
+            """
+            6 2 6 2 2 2
+            8 20
+
+            """);
+
+    /// <summary>
+    /// A member of a base class that implements an interface method has its default values, and keeps its own type and the
+    /// names of its parameters (rules 4.9.3 and 4.17.6). A call on the base class has none.
+    /// </summary>
+    [Fact]
+    public Task InheritedMember_HasTheDefaultValuesOfTheInterface()
+        => AssertRunsAsync(
+            """
+            open class Animal
+            class Dog : Animal() { func Bark(): String = "woof" }
+            interface Makes { func Make(count: Int = 1): Animal; func Pair(x: Int = 1, y: Int = x + 1): Int }
+            open class Maker {
+                open func Make(n: Int): Dog { Print("make $n"); return Dog() }
+                open func Pair(a: Int, b: Int): Int = a * 10 + b
+            }
+            open class C : Maker(), Makes {
+                func Calls(): String = Make().Bark() + self.Make().Bark() + super.Make(n: 5).Bark()
+                func OnSuper(): Int = super.Pair() + super.Pair(b: 1)
+            }
+            class D : C() { override func Pair(a: Int, b: Int): Int = super.Pair(b: 7) + 100 }
+            func Main() {
+                let c = C()
+                Print(c.Make().Bark())
+                Print(c.Calls())
+                Print("${c.Pair()} ${c.Pair(a: 5)} ${c.Pair(b: 5)} ${c.Pair(b: c.Pair(), a: c.Pair(b: 3))} ${c.OnSuper()}")
+                let makes: Makes = D()
+                let base: Maker = D()
+                Print("${D().Pair()} ${makes.Pair(x: 3)} ${base.Pair(1, 1)}")
+            }
+            """,
+            """
+            make 1
+            woof
+            make 1
+            make 1
+            make 5
+            woofwoofwoof
+            12 56 15 142 23
+            117 117 117
+
+            """);
+
+    /// <summary>
     /// The defaults of a nested interface run on an object of a class at the top level and the reverse. The members of
     /// <c>Any</c> are used on an interface as well (rule 4.10.1).
     /// </summary>

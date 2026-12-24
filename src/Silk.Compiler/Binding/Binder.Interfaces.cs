@@ -104,8 +104,11 @@ internal sealed partial class Binder
     private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         InterfaceSymbol? closest = null;
-        HashSet<ValueSymbol> overridden = [.. InterfaceMembersOf(type, name).OfType<PropertySymbol>().SelectMany(ImplementedBy)];
-        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, site)))
+        HashSet<ValueSymbol> overridden =
+        [
+            .. InterfaceMembersOf(type, name).OfType<PropertySymbol>().Where(property => isSuper || IsVisible(property, site)).SelectMany(ImplementedBy),
+        ];
+        foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
         {
             if (inherited.FindProperty(name) is { } property && overridden.Contains(property))
                 continue;
@@ -118,6 +121,9 @@ internal sealed partial class Binder
         }
 
         return closest;
+
+        bool CanHaveIt(InterfaceSymbol inherited)
+            => DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site);
 
         bool SaysMoreThan(PropertySymbol property, PropertySymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
@@ -152,11 +158,11 @@ internal sealed partial class Binder
     /// two have been, as members that <paramref name="type"/> cannot inherit together.
     /// </summary>
     /// <returns>Whether the use can mean each of several properties.</returns>
-    private bool ReportAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, TextSpan span)
+    private bool ReportAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, TextSpan span, UseSite site)
     {
         if (IsInConflict(type, property))
             return true;
-        if (FindAmbiguousProperty(type, property) is not { } other)
+        if (FindAmbiguousProperty(type, property, site) is not { } other)
             return false;
 
         ReportAmbiguousMember(property, other, span);
@@ -167,9 +173,9 @@ internal sealed partial class Binder
     /// Finds the property that a use of <paramref name="property"/> in <paramref name="type"/> can mean as well (see
     /// <see cref="ReportAmbiguousProperty"/>), or returns <see langword="null"/> if there is none.
     /// </summary>
-    private ValueSymbol? FindAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property)
+    private ValueSymbol? FindAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, UseSite site)
         => property.DeclaringType is InterfaceSymbol
-            ? EffectiveMembersOf(type, property.Name).FirstOrDefault(other => other is PropertySymbol && IsAmbiguous(type, property, other))
+            ? EffectiveMembersOf(type, property.Name, isSuper: false, site).FirstOrDefault(other => other is PropertySymbol && IsAmbiguous(type, property, other))
             : null;
 
     /// <summary>

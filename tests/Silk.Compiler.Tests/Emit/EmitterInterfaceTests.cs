@@ -168,10 +168,6 @@ public sealed class EmitterInterfaceTests
             override func Quiet() = 3
             func Calls(left: Left) { left.F(); super.F(1, 2) }
         }
-        class Outer {
-            private interface Hidden { func F(n: Int = 1) }
-            private interface Plain { func F(n: Int) }
-        }
         func Main() { }
         """;
 
@@ -204,7 +200,7 @@ public sealed class EmitterInterfaceTests
 
     /// <summary>
     /// The method that fills in omitted arguments is beside the declaration that has the default values (runtime semantics
-    /// 10.10). A <c>private</c> interface that has one is visible in the assembly.
+    /// 10.10).
     /// </summary>
     [Fact]
     public void DefaultValues_AreFilledInByAStaticMethodOfTheInterface() => WithTypes(Defaults, static type =>
@@ -216,10 +212,28 @@ public sealed class EmitterInterfaceTests
         Assert.Equal([type("Top"), typeof(int).MakeByRefType(), typeof(int).MakeByRefType(), typeof(int)], fills.GetParameters().Select(static parameter => parameter.ParameterType));
         Assert.Empty(type("Left").GetMethods(Static));
         Assert.Equal([(true, 2), (false, DBNull.Value)], type("Top").GetMethod("F")!.GetParameters().Select(static parameter => (parameter.IsOptional, parameter.RawDefaultValue)));
-
-        Assert.Equal(TypeAttributes.NestedAssembly, type("Hidden").Attributes & TypeAttributes.VisibilityMask);
-        Assert.Equal(TypeAttributes.NestedPrivate, type("Plain").Attributes & TypeAttributes.VisibilityMask);
     });
+
+    /// <summary>
+    /// An interface that a more visible class lists, and the types around it that hide it, are visible in the whole assembly.
+    /// </summary>
+    [Theory]
+    [InlineData("private interface I { func F(n: Int = 1) = n }; private class C : I", TypeAttributes.NestedPrivate)]
+    [InlineData("private interface I; class C : I", TypeAttributes.NestedAssembly)]
+    [InlineData("private interface I; private interface J : I; class C : J", TypeAttributes.NestedAssembly)]
+    [InlineData("protected interface I; protected class C : I", TypeAttributes.NestedFamily)]
+    [InlineData("protected interface I; class C : I", TypeAttributes.NestedFamORAssem)]
+    [InlineData("internal interface I; class C : I", TypeAttributes.NestedAssembly)]
+    [InlineData("interface I; class C : I", TypeAttributes.NestedPublic)]
+    [InlineData("private class In { interface I }; class C : In.I", TypeAttributes.NestedPublic, TypeAttributes.NestedAssembly)]
+    [InlineData("private class In { interface I; class C : I }", TypeAttributes.NestedPublic, TypeAttributes.NestedPrivate)]
+    public void InterfaceOfAMoreVisibleClass_IsVisibleInTheAssembly(string members, TypeAttributes ofInterface, TypeAttributes? around = null)
+        => WithTypes($"open class Outer {{ {members} }}\nfunc Main() {{ }}", type =>
+        {
+            Assert.Equal(ofInterface, type("I").Attributes & TypeAttributes.VisibilityMask);
+            if (around is { } ofClass)
+                Assert.Equal(ofClass, type("In").Attributes & TypeAttributes.VisibilityMask);
+        });
 
     /// <summary>
     /// A call of an override in an interface names the member that has the slot, and one on <c>super</c> the body itself.
