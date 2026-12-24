@@ -104,8 +104,7 @@ internal sealed partial class Binder
             return BindType(syntax, scope);
 
         var types = FindNamedTypes(syntax, names, scope, isCast: @operator == "as");
-        if (types is [.., var type]
-            && (type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass }))
+        if (types is [.., var type] && IsWithoutValues(type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.TestedTypeHasNoValues, syntax.Span, type.Name, @operator);
             return TypeSymbol.Error;
@@ -113,6 +112,12 @@ internal sealed partial class Binder
 
         return UseNamedType(syntax, names, types);
     }
+
+    /// <summary>
+    /// Gets whether nothing is a value of <paramref name="type"/> that a test could look for.
+    /// </summary>
+    private static bool IsWithoutValues(NamedType type)
+        => type.Type == TypeSymbol.Unit || type.Type == TypeSymbol.Nothing || type.Definition is { Kind: MetadataTypeKind.StaticClass };
 
     /// <summary>
     /// Checks that a value of type <paramref name="from"/> can be one of <paramref name="to"/>, or reports at

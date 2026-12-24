@@ -50,6 +50,7 @@ public sealed class ParserPrecedenceTests
         MemberAccessExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?." : ".")}{e.Name})",
         IndexExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?[" : "[")}{GroupAll(e.Arguments)}])",
         CallExpression e => $"({Group(e.Callee)}({GroupAll(e.Arguments)}))",
+        ParenthesizedExpression e => $"[{Group(e.Expression)}]",
         IdentifierExpression or LiteralExpression => Print(expression),
         _ => throw new ArgumentException($"No grouping for {expression.GetType().Name}.", nameof(expression)),
     };
@@ -321,16 +322,12 @@ public sealed class ParserPrecedenceTests
     }
 
     [Theory]
-    [InlineData("(a is T) in r")]
-    [InlineData("(a is T) ?? b")]
-    [InlineData("(a !is T) + b")]
-    [InlineData("(a is T).B")]
-    public void TighterOperator_AfterATypeCheckInParentheses_TakesItsResult(string source)
-    {
-        ParseExpression(source, out var diagnostics);
-
-        Assert.Empty(diagnostics);
-    }
+    [InlineData("(a is T) in r", "([(a is T)] in r)")]
+    [InlineData("(a is T) ?? b", "([(a is T)] ?? b)")]
+    [InlineData("(a !is T) + b", "([(a !is T)] + b)")]
+    [InlineData("(a is T).B", "([(a is T)].B)")]
+    public void TighterOperator_AfterATypeCheckInParentheses_TakesItsResult(string source, string expected)
+        => Assert.Equal(expected, Group(source));
 
     /// <summary>A line that starts with a sign or a parenthesis is a statement of its own, not an operator after the type.</summary>
     [Theory]

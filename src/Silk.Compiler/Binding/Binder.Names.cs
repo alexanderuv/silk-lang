@@ -216,6 +216,25 @@ internal sealed partial class Binder
                 && (FindInterfaceWith(declared, name, site) is not null || declared.FindMethods(name).Any(method => IsVisible(method, site)));
 
     /// <summary>
+    /// Gets whether an object of <paramref name="type"/> has a property, field or method <paramref name="name"/> that the
+    /// code in <paramref name="scope"/> can use through it, and not only a static one.
+    /// </summary>
+    private bool HasMemberOfObject(NamedType type, string name, Scope scope)
+    {
+        var site = UseSite.Of(type, isStatic: false, scope);
+        var owner = FindOwner(type, name, site);
+        if (owner.Type is DeclaredTypeSymbol)
+            return HasVisibleMember(type, name, site);
+
+        return FindMember(owner, name, site) switch
+        {
+            { IsUsable: true, Member: null } => MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method))),
+            { IsUsable: true, Member.Kind: MetadataMemberKind.PropertyOrField, Declaring: var declaring } => declaring.FindValueMember(name) is { IsStatic: false },
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
     /// is that one, and <c>System.Void</c> is <c>Unit</c>.
     /// </summary>
@@ -699,7 +718,7 @@ internal sealed partial class Binder
                 return [];
             }
 
-            if (isCast && types is [.., var target] && HasVisibleMember(target, parts[next], new UseSite(scope, target.Type)))
+            if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
                 return [];

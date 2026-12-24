@@ -44,7 +44,6 @@ public sealed class BinderTypeTestTests
     [InlineData("x is System.DayOfWeek")]
     [InlineData("x is Outer.Inner")]
     [InlineData("animal is Dog")]
-    [InlineData("animal is Dog.Tag == false", "Error SILK2275 3:8: A value of type 'Animal' can never be a 'Tag'")]
     [InlineData("shape is Tin")]
     [InlineData("shape is Loud")]
     // A subclass may implement the interface.
@@ -54,12 +53,13 @@ public sealed class BinderTypeTestTests
     [InlineData("shape is System.IO.Stream")]
     [InlineData("dog is System.IDisposable")]
     [InlineData("stream is System.IO.MemoryStream")]
-    public void Test_ThatMaySucceedOrFail_ReportsNothingElse(string test, params string[] expected)
-        => Assert.Equal(expected, Diagnose(test));
+    public void Test_ThatMaySucceedOrFail_ReportsNothingElse(string test)
+        => Assert.Empty(Diagnose(test));
 
     [Theory]
     // Two classes of which neither extends the other
     [InlineData("dog is Cat", "3:5", "Dog", "Cat")]
+    [InlineData("animal is Dog.Tag == false", "3:8", "Animal", "Tag")]
     [InlineData("dog !is Cat", "3:5", "Dog", "Cat")]
     [InlineData("dog as Cat", "3:5", "Dog", "Cat")]
     [InlineData("stream is System.Version", "3:8", "Stream", "Version")]
@@ -179,6 +179,10 @@ public sealed class BinderTypeTestTests
     [InlineData("animal as Dog.Hi()", "3:15", "Dog", "Hi")]
     [InlineData("x as String.Length", "3:13", "String", "Length")]
     [InlineData("x as System.IO.Stream.Length", "3:23", "System.IO.Stream", "Length")]
+    [InlineData("x as Int.ToLong()", "3:10", "Int", "ToLong")]
+    [InlineData("animal as Dog.ToString()", "3:15", "Dog", "ToString")]
+    // One overload is static, another is not.
+    [InlineData("x as String.Equals", "3:13", "String", "Equals")]
     public void MemberAfterTheTypeOfACast_SuggestsParentheses(string cast, string position, string type, string member)
         => Assert.Equal(
             [$"Error SILK2279 {position}: '{type}' has no nested type '{member}'; use '(... as {type}).{member}' to read the member"],
@@ -186,6 +190,15 @@ public sealed class BinderTypeTestTests
 
     [Theory]
     [InlineData("animal as Dog.Nope", "Error SILK2014 3:11: The type 'Dog.Nope' could not be found")]
+    // A static member is none of the result.
+    [InlineData("x as String.Empty", "Error SILK2014 3:6: The type 'String.Empty' could not be found")]
+    [InlineData("x as Int.MaxValue", "Error SILK2014 3:6: The type 'Int.MaxValue' could not be found")]
+    [InlineData("x as String.Join", "Error SILK2014 3:6: The type 'String.Join' could not be found")]
+    [InlineData("x as System.DayOfWeek.Friday", "Error SILK2014 3:6: The type 'System.DayOfWeek.Friday' could not be found")]
+    [InlineData("x as System.Math.PI", "Error SILK2014 3:6: The type 'System.Math.PI' could not be found")]
+    [InlineData("x as System.Math.ToString", "Error SILK2014 3:6: The type 'System.Math.ToString' could not be found")]
+    [InlineData("x as Unit.ToString", "Error SILK2014 3:6: The type 'Unit.ToString' could not be found")]
+    [InlineData("x as System.MemoryExtensions.SpanSplitEnumerator", "Error SILK2015 3:6: A generic type is not yet supported by the compiler")]
     [InlineData("animal is Dog.Name", "Error SILK2014 3:11: The type 'Dog.Name' could not be found")]
     [InlineData("animal as Animal.Secret", "Error SILK2066 3:18: 'Secret' is private and cannot be used here")]
     [InlineData("x as Nope", "Error SILK2014 3:6: The type 'Nope' could not be found")]
