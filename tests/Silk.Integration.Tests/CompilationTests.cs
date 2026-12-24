@@ -242,6 +242,50 @@ public sealed class CompilationTests
         { "person.silk", "0\nHi, I'm Alice\ntrue\n" },
         { "print-bool.silk", "true\nfalse\ntrue\n" },
         {
+            "super-init.silk",
+            """
+            Main: argument
+            Third: default
+            Third: base argument
+            Second: base argument
+            First: default
+            First: property
+            First: block 8
+            Second: property
+            Second: block 1 8
+            Third: property
+            Third: block 8
+            Third: body 8
+            --
+            Second: delegation
+            Second: default
+            Second: base argument
+            First: default
+            First: property
+            First: block 15
+            Second: property
+            Second: block 3 15
+            Second: body abc
+            Third: property
+            Third: block 15
+            Third: body abc
+            --
+            Third: delegation
+            Third: base argument
+            Second: base argument
+            First: default
+            First: property
+            First: block 4
+            Second: property
+            Second: block 1 4
+            Third: property
+            Third: block 4
+            Third: body 4
+            Third: body true
+
+            """
+        },
+        {
             "super.silk",
             """
             Rex makes a sound: woof
@@ -423,7 +467,7 @@ public sealed class CompilationTests
             [
                 $"{Binder.BaseConstructorNotCalled.Id} 9:21: Base class 'Base' must be called with parentheses: 'Base(...)'",
                 $"{Binder.BaseConstructorNotCalled.Id} 10:51: Base class 'Base' must be called with parentheses: 'Base(...)'",
-                $"{Binder.UnsupportedConstruct.Id} 11:26: A base class of a class that has only 'init(...)' constructors is not yet supported by the compiler",
+                $"{Binder.BaseCallMissing.Id} 11:33: The constructor must call 'super.init(...)' because 'Base' has no accessible constructor without arguments",
                 $"{Binder.InaccessibleMember.Id} 12:21: 'Hidden' is private and cannot be used here",
                 $"{Binder.ArgumentTypeMismatch.Id} 13:33: Argument for parameter 'text' of 'HasPrivate': cannot convert type 'Int' to 'String'",
                 $"{Binder.ArgumentTypeMismatch.Id} 14:24: Argument for parameter 'Size' of 'Base': cannot convert type 'String' to 'Int'",
@@ -1324,6 +1368,28 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 17:25: Cannot convert type 'String' to 'Int'",
                 $"{Binder.ArgumentTypeMismatch.Id} 21:25: Argument for parameter 'Size' of 'Window': cannot convert type 'String' to 'Int'",
                 $"{Binder.UnsupportedConstruct.Id} 28:5: A struct declared in a function is not yet supported by the compiler",
+            ]
+        },
+        {
+            "errors/super-init.silk",
+            [
+                $"{Binder.BaseConstructorCalledInHeader.Id} 3:27: 'ArgumentsInHeader' calls its base constructor with 'super.init(...)'; list 'Base' without parentheses",
+                $"{Binder.BaseCallIsNotFirst.Id} 4:53: 'super.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.BaseCallIsNotFirst.Id} 5:44: 'super.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.BaseCallIsNotFirst.Id} 6:39: 'super.init(...)' must be the first statement of an 'init(...)' constructor",
+                $"{Binder.BaseCallWithPrimaryConstructor.Id} 7:54: A class with a primary constructor calls its base constructor in its header, not with 'super.init(...)'",
+                $"{Binder.BaseCallWithoutBaseClass.Id} 8:36: 'WithoutBase' has no base class whose constructor 'super.init(...)' could call",
+                $"{Binder.BaseCallWithoutBaseClass.Id} 9:36: 'NeverABase' has no base class whose constructor 'super.init(...)' could call",
+                $"{Binder.BaseCallMissing.Id} 10:24: The constructor must call 'super.init(...)' because 'Base' has no accessible constructor without arguments",
+                $"{Binder.ArgumentTypeMismatch.Id} 11:46: Argument for parameter 'N' of 'Base': cannot convert type 'String' to 'Int'",
+                $"{Binder.MissingArgument.Id} 12:47: No argument for parameter 'N' of 'Base'",
+                $"{Binder.TooManyArguments.Id} 13:47: Too many arguments for 'Base': it takes 1",
+                $"{Binder.SelfInBaseArguments.Id} 14:45: 'self' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.SelfInBaseArguments.Id} 15:62: 'Own' cannot be used in the arguments of the base constructor, which run before the object exists",
+                $"{Binder.ReturnNotAllowed.Id} 16:54: 'return' is not allowed in the arguments of a base constructor",
+                $"{Binder.CannotAssignToLet.Id} 17:57: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes",
+                $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 18:39: This constructor must assign property 'P' on every path",
+                $"{Binder.OverridableMemberInConstruction.Id} 19:34: Using 'Draw' during construction runs a subclass's override before the subclass's own properties are assigned",
             ]
         },
         {

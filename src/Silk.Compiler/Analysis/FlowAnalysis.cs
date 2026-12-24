@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lowering;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -20,6 +21,7 @@ namespace Silk.Compiler.Analysis;
 /// <item>assigning a <c>let</c>, or passing it to an <c>out</c> parameter, where it may already have been assigned (rule 6.2);</item>
 /// <item>reading a property of an object that is being created, or using the object in any other way,
 /// before the property, or every one, is assigned, and constructors that leave one unassigned (rule 4.6.3);</item>
+/// <item>using a member of such an object that a subclass can override, as a warning (rule 4.7.4);</item>
 /// <item>unreachable statements, as a warning (rule 6.28);</item>
 /// <item>a function that returns a value whose end is reachable.</item>
 /// </list>
@@ -62,12 +64,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // source order. There are none in code that creates no object.
     private readonly ImmutableArray<PropertySymbol> _properties;
 
-    // Where an object that is not assigned yet has been reported as used. A compound assignment
+    // Where an object, or a property of it, that is not assigned yet has been reported as used. A compound assignment
     // calls the getter and the setter of a property that it names once.
     private readonly HashSet<TextSpan> _reportedUses = [];
 
     // The calls of setters that FlowAnalysisResult.FirstAssignments has.
     private readonly HashSet<BoundCallExpression> _firstAssignments = [];
+
+    // Whether the code creates an object that may be one of a subclass, whose overrides then run too early.
+    private readonly bool _mayRunOverrides;
+
+    // Where a member that a subclass can override has been reported as used. A compound assignment uses it twice.
+    private readonly HashSet<TextSpan> _reportedOverridable = [];
 
     // The constructor whose body is walked, or null anywhere else.
     private ConstructorSymbol? _constructor;
@@ -91,6 +99,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         _properties = properties;
         _tracked = [.. properties];
     }
+
+    /// <summary>
+    /// Creates the analysis of code that creates the objects of <paramref name="type"/>.
+    /// </summary>
+    private FlowAnalysis(DiagnosticBag diagnostics, BoundDeclaredType type)
+        : this(diagnostics, type.PropertiesToAssign)
+        => _mayRunOverrides = type.Symbol is ClassSymbol { CanBeExtended: true };
 
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
@@ -152,14 +167,14 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Analyzes the code that creates the objects of <paramref name="type"/>. The initializers run in
-    /// every constructor that does not delegate, so they are walked once, and the body of each of these
-    /// constructors goes on from where they end. In one that delegates, the other constructor has
-    /// assigned every property.
+    /// every constructor that does not delegate, after its call of the base constructor, so they are walked
+    /// once, and the body of each of these constructors goes on from where they end. In one that delegates,
+    /// the other constructor has assigned every property.
     /// </summary>
     /// <returns>Those of <see cref="FlowAnalysisResult.FirstAssignments"/> that the code has.</returns>
     private static HashSet<BoundCallExpression> AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
     {
-        var analysis = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
+        var analysis = new FlowAnalysis(diagnostics, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
         {
             if (property is not null)
@@ -167,36 +182,55 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         }
 
         // The base class has no properties of the type, so its constructor assigns none.
-        if (type.BaseCall is { } baseCall)
-            analysis.Visit(baseCall);
+        var start = analysis._state;
+        Dictionary<BoundConstructor, State> baseCalls = [];
+        foreach (var constructor in type.Constructors)
+        {
+            if (constructor.Delegates)
+                continue;
+
+            analysis._state = start.Clone();
+            analysis.VisitOptional(constructor.BaseCall);
+            baseCalls.Add(constructor, analysis._state);
+        }
+
+        // Where every constructor delegates, which is an error, the initializers are walked all the same.
+        analysis._state = baseCalls.Count == 0 ? start : baseCalls.Values.Aggregate(State.Join);
         analysis.Visit(type.Initializers);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
         {
-            if (constructor.Delegates)
+            if (!baseCalls.TryGetValue(constructor, out var called))
             {
                 // Every property counts as assigned from the start, so a 'self.init(...)' that is missing,
                 // misplaced or failed causes no further errors. A 'let' counts as already assigned only
                 // once the call has run.
-                var delegating = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
+                var delegating = new FlowAnalysis(diagnostics, type);
                 delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
                 delegating.Visit(constructor.Body);
                 continue;
             }
 
+            // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
-            analysis._state = initialized.Clone();
+            analysis._state = called.IsReachable ? initialized.Clone() : called;
 
-            // The walk only reports unreachable code in a block that can be entered, so a body that the
-            // initializers never get to is reported here (rule 6.28).
-            if (initialized is { IsReachable: false, IsUnknown: false } && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(IsCode) is { } first)
+            // The walk only reports unreachable code in a block that can be entered, so a body that is never
+            // got to is reported here (rule 6.28).
+            if (analysis._state is { IsReachable: false, IsUnknown: false }
+                && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(static statement => IsCode(statement) && !IsBaseCall(statement)) is { } first)
+            {
                 analysis.Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
+            }
 
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
 
         return analysis._firstAssignments;
+
+        // That of a constructor is its first statement, and has run.
+        static bool IsBaseCall(Statement statement) => statement is ExpressionStatement { Expression: var call } && Binder.IsBaseCall(call);
     }
 
     // ---- Statements ----
@@ -488,9 +522,67 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (node.IsDelegation)
             AssignEveryProperty();
-        else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver && !ReadsInheritedProperty(node, self.Type))
-            CallMemberOfObject(node);
+        else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver)
+        {
+            var isFirstAssignment = !ReadsInheritedProperty(node, self.Type) && CallMemberOfObject(node);
+            if (!isFirstAssignment)
+                WarnIfOverridable(node);
+        }
     }
+
+    /// <summary>
+    /// Reports <paramref name="call"/>, on the object that the code creates, if it runs the override of a subclass,
+    /// whose own properties are not assigned yet (rule 4.7.4). A use that is an error is not reported again.
+    /// </summary>
+    private void WarnIfOverridable(BoundCallExpression call)
+    {
+        if (!_mayRunOverrides || !_reporting || !_state.IsReachable || call.IsSuperCall)
+            return;
+
+        var name = call.Function switch
+        {
+            MethodSymbol { CanBeOverridden: true } method => method.Name,
+            // Whether a property that is not tracked is assigned, although it is one of the class with a backing
+            // field, is not known because of an error that has been reported.
+            AccessorSymbol { Property: { CanBeOverridden: true } property } when !IsUnknown(property) => property.Name,
+            MetadataMethod { IsVirtual: true, IsFinal: false } method => IsAccessorOfIndexer(method) ? MetadataIndexer.SilkName
+                // The name of any other accessor is that of the property after 'get_' or 'set_'.
+                : method.IsSpecialName ? method.Name[4..]
+                : method.Name,
+            _ => null,
+        };
+
+        // A call that the program does not write, such as that of the setter that stores a changed copy of a struct
+        // back, or of 'ToString' in a string template, names something else.
+        if (name is null || FindMemberOfSelf(call.Syntax) is not ({ } used, var span) || used != name)
+            return;
+        if (!_reportedUses.Contains(span) && !_reportedUses.Contains(NameOf(call.Syntax).Span) && _reportedOverridable.Add(span))
+            Report(DiagnosticDescriptors.Binder.OverridableMemberInConstruction, span, name);
+
+        bool IsUnknown(PropertySymbol property)
+            => property.HasBackingField && property.DeclaringType == call.Receiver?.Type && !_tracked.Contains(property);
+
+        // The accessors of an indexer also take its arguments, and a setter takes the value.
+        static bool IsAccessorOfIndexer(MetadataMethod method)
+            => method.IsSpecialName && method.Parameters.Count > (method.ReturnType == TypeSymbol.Unit ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Finds the member of <c>self</c> that <paramref name="syntax"/> calls, reads or assigns, and where it is named:
+    /// <c>Item</c> in <c>self.Item = item</c>. A subscript has no name, and is found at its <c>[</c>. There is none in
+    /// <c>self.Item.Count = 1</c>, which assigns a member of another value.
+    /// </summary>
+    private static (string? Name, TextSpan Span) FindMemberOfSelf(SyntaxNode syntax) => syntax switch
+    {
+        AssignmentStatement assignment => FindMemberOfSelf(assignment.Target),
+        UnaryExpression increment => FindMemberOfSelf(increment.Operand),
+        CallExpression call => FindMemberOfSelf(call.Callee),
+        ParenthesizedExpression parenthesized => FindMemberOfSelf(parenthesized.Expression),
+        MemberAccessExpression member when IsSelf(member.Target) => (member.Name, member.MemberName.Span),
+        IndexExpression subscript when IsSelf(subscript.Target) => (MetadataIndexer.SilkName, subscript.OpenBracket.Span),
+        IdentifierExpression identifier => (identifier.Name, identifier.Identifier.Span),
+        _ => (null, syntax.Span),
+    };
 
     /// <summary>
     /// Gets whether <paramref name="call"/>, on <c>self</c> of <paramref name="type"/>, reads a property of a
@@ -506,7 +598,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// A generated setter only assigns its property, and a getter only reads it unless the program
     /// writes one of the accessors. Any other member may use the whole object (rule 4.6.3).
     /// </summary>
-    private void CallMemberOfObject(BoundCallExpression call)
+    /// <returns>Whether the call is one of <see cref="FlowAnalysisResult.FirstAssignments"/>.</returns>
+    private bool CallMemberOfObject(BoundCallExpression call)
     {
         var (function, syntax) = (call.Function, call.Syntax);
         if (function is AccessorSymbol { IsGenerated: true, Property: var property }
@@ -515,18 +608,23 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             if (function != property.Setter)
             {
                 Read(property, NameOf(syntax).Span);
-                return;
+                return false;
             }
 
+            // One that only counts as assigned after an error, such as a read that came too early, has no value yet either.
+            var isFirstAssignment = property.CanBeOverridden
+                && _tracked.Contains(property)
+                && !(_state.Assigned.Contains(property) && _state.MaybeAssigned.Contains(property));
+
             // A loop is walked again to report once the state at its head is known.
-            if (_reporting && property.CanBeOverridden && _tracked.Contains(property) && !_state.Assigned.Contains(property))
+            if (_reporting && isFirstAssignment)
                 _firstAssignments.Add(call);
             Assign(property, NameOf(syntax).Span);
+            return isFirstAssignment;
         }
-        else
-        {
-            UseObject(syntax);
-        }
+
+        UseObject(syntax);
+        return false;
     }
 
     /// <inheritdoc/>
@@ -631,10 +729,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         foreach (var child in syntax.Children)
             AssumeArgumentsAssigned(child);
-
-        static bool IsSelf(Expression expression)
-            => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
     }
+
+    private static bool IsSelf(Expression expression)
+        => expression is SelfExpression || expression is ParenthesizedExpression parenthesized && IsSelf(parenthesized.Expression);
 
     /// <inheritdoc/>
     protected internal override void VisitBinaryExpression(BoundBinaryExpression binary)
@@ -691,6 +789,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             value is PropertySymbol ? DiagnosticDescriptors.Binder.PropertyUsedBeforeAssigned : DiagnosticDescriptors.Binder.UnassignedVariable,
             span,
             value.Name);
+        if (_reporting)
+            _reportedUses.Add(span);
 
         // Report each one once per path.
         _state.Assigned.Add(value);

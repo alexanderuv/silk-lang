@@ -241,6 +241,13 @@ internal sealed partial class Binder
         if (syntax == context.Delegation)
             return BindDelegation(syntax, callee, context);
 
+        // A struct has no base class, whatever it lists: its 'super' is for the defaults of interfaces.
+        if (IsBaseCall(syntax) && context.EnclosingType is StructSymbol { HasUnknownSupertypes: false } @struct)
+        {
+            ReportMisplacedBaseCall(callee, @struct);
+            return new BoundErrorExpression(syntax);
+        }
+
         switch (ResolveTarget(callee, context))
         {
             case NamespaceMeaning @namespace:
@@ -297,7 +304,7 @@ internal sealed partial class Binder
 
         if (type.IsSuper && callee.MemberName.Kind == TokenKind.InitKeyword)
         {
-            ReportUnsupported(callee.Span, "'super.init(...)'");
+            ReportMisplacedBaseCall(callee, (DeclaredTypeSymbol)receiver!.Type);
             return new BoundErrorExpression(syntax);
         }
 
