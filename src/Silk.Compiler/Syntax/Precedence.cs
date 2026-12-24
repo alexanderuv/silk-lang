@@ -26,7 +26,7 @@ internal enum Precedence
     Comparison = 60,
     /// <summary>Type check (<c>is</c>, <c>!is</c>); left-associative.</summary>
     TypeCheck = 70,
-    /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative.</summary>
+    /// <summary>Containment (<c>in</c>, <c>!in</c>); left-associative. The grammar also has user-defined infix functions here.</summary>
     Containment = 80,
     /// <summary>
     /// Null coalescing (<c>??</c>); right-associative. Binds tighter than comparison, as in
@@ -46,8 +46,12 @@ internal enum Precedence
     TypeCast = 120,
     /// <summary>Prefix unary (<c>+</c>, <c>-</c>, <c>!</c>, <c>++</c>, <c>--</c>); right-associative.</summary>
     Prefix = 130,
-    /// <summary>Postfix unary (<c>++</c>, <c>--</c>, <c>!!</c>); left-associative.</summary>
+    /// <summary>
+    /// Postfix unary (<c>++</c>, <c>--</c>, <c>!!</c>); left-associative. The grammar has one
+    /// level for these and the <see cref="Call"/> forms. Two values parse the same way: a
+    /// postfix form has no right operand, so <c>x++.Y</c> and <c>x.Y++</c> both chain left to right.
+    /// </summary>
     Postfix = 140,
-    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
+    /// <summary>Call, index, and member access (<c>()</c>, <c>[]</c>, <c>?[]</c>, <c>.</c>, <c>?.</c>); left-associative.</summary>
     Call = 150,
 }

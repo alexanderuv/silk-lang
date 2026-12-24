@@ -296,10 +296,11 @@ a ?? b ?? c       // a ?? (b ?? c)
 |----------|------|-------------|
 | `a in b` | Containment | `b.Contains(a)` |
 | `a !in b` | Non-containment | `!b.Contains(a)` |
+| `a f b` | Infix function call | Calls the user-defined `infix` function `f` |
 | `a is T` | Type check | True if a is of type T |
 | `a !is T` | Negated type check | True if a is not of type T |
 
-`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`.
+`in`, `!in` and user-defined infix functions have precedence 8, and `is` and `!is` have 7, so `x in list is Bool` is `(x in list) is Bool`. Both levels are left-associative.
 
 ```silk
 5 in 1...10     // true

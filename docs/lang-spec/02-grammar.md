@@ -628,7 +628,7 @@ stackallocExpression = "stackalloc" "[" expression "]" type
 | 11 | `+` `-` | Left |
 | 10 | `...` `..<` | Left |
 | 9 | `??` | Right |
-| 8 | `in` `!in` | Left |
+| 8 | `in` `!in`, names of user-defined infix functions | Left |
 | 7 | `is` `!is` | Left |
 | 6 | `<` `>` `<=` `>=` | Left |
 | 5 | `==` `!=` `===` `!==` | Left |

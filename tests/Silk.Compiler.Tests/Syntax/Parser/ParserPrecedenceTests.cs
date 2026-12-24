@@ -5,13 +5,14 @@ using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Statements;
 using Silk.Compiler.Text;
 using static Silk.Compiler.Tests.Helpers.ParserTestHelper;
+using static Silk.Compiler.Tests.Helpers.PrettyPrinter;
 using Xunit;
 
 namespace Silk.Compiler.Tests.Syntax.Parser;
 
 /// <summary>
-/// Tests for operator precedence in expression parsing.
-/// Verifies 15 precedence levels are correctly implemented.
+/// Tests for operator precedence and associativity in expression parsing, against the
+/// levels in the Operator Precedence Summary of <c>grammar/silk.ebnf</c>.
 /// </summary>
 public sealed class ParserPrecedenceTests
 {
@@ -25,23 +26,176 @@ public sealed class ParserPrecedenceTests
     private static AssignmentStatement ParseAssignment(string source)
         => Assert.IsType<AssignmentStatement>(ParseStatement(source));
 
+    /// <summary>
+    /// Parses <paramref name="source"/>, asserting it has no errors, and writes it back with
+    /// parentheses around every operator form.
+    /// </summary>
+    private static string Group(string source)
+    {
+        var expression = ParseExpression(source, out var diagnostics);
+        Assert.Empty(diagnostics);
+        return Group(expression);
+    }
+
+    private static string Group(Expression expression) => expression switch
+    {
+        BinaryExpression e => $"({Group(e.Left)} {BinaryOperatorTable.ByKind[e.Operator.Kind].Spelling} {Group(e.Right)})",
+        UnaryExpression { IsPrefix: true } e => $"({UnaryOperatorTable.ByKind[e.Kind].Spelling}{Group(e.Operand)})",
+        UnaryExpression e => $"({Group(e.Operand)}{UnaryOperatorTable.ByKind[e.Kind].Spelling})",
+        TernaryExpression e => $"({Group(e.Condition)} ? {Group(e.WhenTrue)} : {Group(e.WhenFalse)})",
+        RangeExpression e => $"({Group(e.Start)}{(e.IsExclusive ? "..<" : "...")}{Group(e.End)})",
+        InExpression e => $"({Group(e.Element)} {(e.IsNegated ? "!in" : "in")} {Group(e.Container)})",
+        IsExpression e => $"({Group(e.Expression)} {(e.IsNegated ? "!is" : "is")} {Print(e.Type)})",
+        AsExpression e => $"({Group(e.Expression)} {(e.IsSafe ? "as?" : "as")} {Print(e.Type)})",
+        MemberAccessExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?." : ".")}{e.Name})",
+        IndexExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?[" : "[")}{GroupAll(e.Arguments)}])",
+        CallExpression e => $"({Group(e.Callee)}({GroupAll(e.Arguments)}))",
+        IdentifierExpression or LiteralExpression => Print(expression),
+        _ => throw new ArgumentException($"No grouping for {expression.GetType().Name}.", nameof(expression)),
+    };
+
+    private static string GroupAll(IEnumerable<Argument> arguments)
+        => string.Join(", ", arguments.Select(argument => Group(argument.Expression)));
+
+    #region Neighbouring Levels
+
+    /// <summary>
+    /// Every pair of neighbouring levels in the grammar's table down to the ternary, with the
+    /// tighter operator on each side of the looser one where the looser one has an operand
+    /// on that side.
+    /// </summary>
+    [Theory]
+    // 16 postfix, 14 prefix
+    [InlineData("-x!!", "(-(x!!))")]
+    [InlineData("-x++", "(-(x++))")]
+    [InlineData("-x--", "(-(x--))")]
+    [InlineData("-a.b", "(-(a.b))")]
+    [InlineData("!a?.b", "(!(a?.b))")]
+    [InlineData("-f()", "(-(f()))")]
+    [InlineData("-a[0]", "(-(a[0]))")]
+    [InlineData("-a?[0]", "(-(a?[0]))")]
+    [InlineData("++a.b", "(++(a.b))")]
+    [InlineData("--a.b", "(--(a.b))")]
+    // 14 prefix, 13 type cast
+    [InlineData("-a as T", "((-a) as T)")]
+    [InlineData("!a as? T", "((!a) as? T)")]
+    // 13 type cast, 12 multiplicative
+    [InlineData("a as T * b", "((a as T) * b)")]
+    [InlineData("a * b as T", "(a * (b as T))")]
+    [InlineData("a / b as? T", "(a / (b as? T))")]
+    // 12 multiplicative, 11 additive
+    [InlineData("a * b + c", "((a * b) + c)")]
+    [InlineData("a + b * c", "(a + (b * c))")]
+    [InlineData("a - b / c", "(a - (b / c))")]
+    [InlineData("a - b % c", "(a - (b % c))")]
+    // 11 additive, 10 range
+    [InlineData("a + b...c", "((a + b)...c)")]
+    [InlineData("a..<b - c", "(a..<(b - c))")]
+    // 10 range, 9 null coalescing
+    [InlineData("a...b ?? c", "((a...b) ?? c)")]
+    [InlineData("a ?? b...c", "(a ?? (b...c))")]
+    [InlineData("a ?? b..<c", "(a ?? (b..<c))")]
+    // 9 null coalescing, 8 containment
+    [InlineData("a ?? b in r", "((a ?? b) in r)")]
+    [InlineData("a ?? b !in r", "((a ?? b) !in r)")]
+    [InlineData("a !in r ?? s", "(a !in (r ?? s))")]
+    // 8 containment, 7 type check
+    [InlineData("x in list is Bool", "((x in list) is Bool)")]
+    [InlineData("x !in list !is Bool", "((x !in list) !is Bool)")]
+    // 7 type check, 6 comparison
+    [InlineData("a is T > b", "((a is T) > b)")]
+    [InlineData("a < b is T", "(a < (b is T))")]
+    [InlineData("a >= b !is T", "(a >= (b !is T))")]
+    // 6 comparison, 5 equality
+    [InlineData("a < b == c", "((a < b) == c)")]
+    [InlineData("a != b <= c", "(a != (b <= c))")]
+    [InlineData("a === b > c", "(a === (b > c))")]
+    [InlineData("a !== b >= c", "(a !== (b >= c))")]
+    // 5 equality, 4 conjunction
+    [InlineData("a == b && c", "((a == b) && c)")]
+    [InlineData("a && b !== c", "(a && (b !== c))")]
+    // 4 conjunction, 3 disjunction
+    [InlineData("a && b || c", "((a && b) || c)")]
+    [InlineData("a || b && c", "(a || (b && c))")]
+    // 3 disjunction, 2 ternary
+    [InlineData("a || b ? c : d", "((a || b) ? c : d)")]
+    [InlineData("a ? b : c || d", "(a ? b : (c || d))")]
+    public void NeighbouringLevels_HigherBindsTighter(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
+
+    /// <summary>The lowest neighbours, 2 ternary and 1 assignment, which is a statement.</summary>
+    [Theory]
+    [InlineData("a = b ? c : d")]
+    [InlineData("a += b ? c : d")]
+    public void Ternary_BindsTighter_Than_Assignment(string source)
+    {
+        var assignment = ParseAssignment(source);
+
+        Assert.Equal("a", Group(assignment.Target));
+        Assert.Equal("(b ? c : d)", Group(assignment.Value));
+    }
+
+    #endregion
+
+    #region Associativity
+
+    [Theory]
+    [InlineData("a as T as? U", "((a as T) as? U)")]
+    [InlineData("a / b * c % d", "(((a / b) * c) % d)")]
+    [InlineData("a - b + c", "((a - b) + c)")]
+    [InlineData("a...b..<c", "((a...b)..<c)")]
+    [InlineData("a in r !in s", "((a in r) !in s)")]
+    [InlineData("a is T !is U", "((a is T) !is U)")]
+    [InlineData("a < b >= c", "((a < b) >= c)")]
+    [InlineData("a == b !== c", "((a == b) !== c)")]
+    [InlineData("a && b && c", "((a && b) && c)")]
+    [InlineData("a || b || c", "((a || b) || c)")]
+    public void Level_IsLeftAssociative(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
+
+    [Theory]
+    [InlineData("!-a", "(!(-a))")]
+    [InlineData("a ?? b ?? c", "(a ?? (b ?? c))")]
+    [InlineData("a ? b : c ? d : e", "(a ? b : (c ? d : e))")]
+    public void Level_IsRightAssociative(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
+
+    /// <summary>An assignment is a statement, so it has no associativity and cannot be the value of another.</summary>
+    [Fact]
+    public void Assignment_IsNotAssociative()
+    {
+        ParseBlock("a = b = c", out var diagnostics);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("Consecutive statements on a line must be separated by ';' or a newline", error.Message);
+        Assert.Equal(BodyStart + 6, error.Span.Start);
+    }
+
+    /// <summary>All postfix forms share one level, so they chain in the order they are written.</summary>
+    [Theory]
+    [InlineData("x++.Y", "((x++).Y)")]
+    [InlineData("x--.Y", "((x--).Y)")]
+    [InlineData("x!!.Y", "((x!!).Y)")]
+    [InlineData("x.Y++", "((x.Y)++)")]
+    [InlineData("x?.Y!!", "((x?.Y)!!)")]
+    [InlineData("x!![0]", "((x!!)[0])")]
+    [InlineData("x[0]!!", "((x[0])!!)")]
+    [InlineData("f!!()", "((f!!)())")]
+    [InlineData("f()!!.Y", "(((f())!!).Y)")]
+    public void PostfixForms_ChainLeftToRight(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
+
+    #endregion
+
     #region Basic Precedence
 
-    [Fact]
-    public void Multiplicative_BindsTighter_Than_Additive()
-    {
-        // 1 + 2 * 3 should parse as 1 + (2 * 3), not (1 + 2) * 3
-        var expr = Parse("1 + 2 * 3");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Add, binary.Operator.Kind);
-
-        var left = Assert.IsType<LiteralExpression>(binary.Left);
-        Assert.Equal(1, left.Value);
-
-        var right = Assert.IsType<BinaryExpression>(binary.Right);
-        Assert.Equal(BinaryOperatorKind.Multiply, right.Operator.Kind);
-    }
+    [Theory]
+    [InlineData("a in r == b", "((a in r) == b)")]
+    [InlineData("a < b in r", "(a < (b in r))")]
+    [InlineData("a is T == b", "((a is T) == b)")]
+    [InlineData("a is T && b", "((a is T) && b)")]
+    public void ContainmentAndTypeCheck_BindTighter_Than_LooserLevels(string source, string grouped)
+        => Assert.Equal(grouped, Group(source));
 
     [Fact]
     public void Additive_BindsTighter_Than_Comparison()
@@ -54,45 +208,6 @@ public sealed class ParserPrecedenceTests
 
         var left = Assert.IsType<BinaryExpression>(binary.Left);
         Assert.Equal(BinaryOperatorKind.Add, left.Operator.Kind);
-    }
-
-    [Fact]
-    public void Comparison_BindsTighter_Than_Equality()
-    {
-        // a < b == c should parse as (a < b) == c
-        var expr = Parse("a < b == c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Equals, binary.Operator.Kind);
-
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.LessThan, left.Operator.Kind);
-    }
-
-    [Fact]
-    public void Equality_BindsTighter_Than_Conjunction()
-    {
-        // a == b && c should parse as (a == b) && c
-        var expr = Parse("a == b && c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.And, binary.Operator.Kind);
-
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.Equals, left.Operator.Kind);
-    }
-
-    [Fact]
-    public void Conjunction_BindsTighter_Than_Disjunction()
-    {
-        // a && b || c should parse as (a && b) || c
-        var expr = Parse("a && b || c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Or, binary.Operator.Kind);
-
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.And, left.Operator.Kind);
     }
 
     [Theory]
@@ -123,18 +238,6 @@ public sealed class ParserPrecedenceTests
         Assert.Equal(looser, binary.Operator.Kind);
         Assert.Equal("a", Assert.IsType<IdentifierExpression>(binary.Left).Name);
         AssertNullCoalescing(binary.Right, "b", "c");
-    }
-
-    [Theory]
-    [InlineData("a ?? b in r", false)]
-    [InlineData("a ?? b !in r", true)]
-    public void NullCoalescing_BindsTighter_Than_Containment(string source, bool isNegated)
-    {
-        // a ?? b in r parses as (a ?? b) in r
-        var containment = Assert.IsType<InExpression>(Parse(source));
-
-        Assert.Equal(isNegated, containment.IsNegated);
-        AssertNullCoalescing(containment.Element, "a", "b");
     }
 
     [Fact]
@@ -181,70 +284,7 @@ public sealed class ParserPrecedenceTests
 
     #endregion
 
-    #region Associativity
-
-    [Fact]
-    public void Addition_IsLeftAssociative()
-    {
-        // a - b - c should parse as (a - b) - c
-        var expr = Parse("a - b - c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Subtract, binary.Operator.Kind);
-
-        var right = Assert.IsType<IdentifierExpression>(binary.Right);
-        Assert.Equal("c", right.Name);
-
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.Subtract, left.Operator.Kind);
-    }
-
-    [Fact]
-    public void Multiplication_IsLeftAssociative()
-    {
-        // a / b / c should parse as (a / b) / c
-        var expr = Parse("a / b / c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.Divide, binary.Operator.Kind);
-
-        var right = Assert.IsType<IdentifierExpression>(binary.Right);
-        Assert.Equal("c", right.Name);
-
-        var left = Assert.IsType<BinaryExpression>(binary.Left);
-        Assert.Equal(BinaryOperatorKind.Divide, left.Operator.Kind);
-    }
-
-    [Fact]
-    public void NullCoalescing_IsRightAssociative()
-    {
-        // a ?? b ?? c should parse as a ?? (b ?? c)
-        var expr = Parse("a ?? b ?? c");
-
-        var binary = Assert.IsType<BinaryExpression>(expr);
-        Assert.Equal(BinaryOperatorKind.NullCoalescing, binary.Operator.Kind);
-
-        var left = Assert.IsType<IdentifierExpression>(binary.Left);
-        Assert.Equal("a", left.Name);
-
-        var right = Assert.IsType<BinaryExpression>(binary.Right);
-        Assert.Equal(BinaryOperatorKind.NullCoalescing, right.Operator.Kind);
-    }
-
-    #endregion
-
     #region Type Operators
-
-    [Fact]
-    public void TypeCheck_BindsTighter_Than_Containment()
-    {
-        // a is Int in list should parse as (a is Int) in list
-        var expr = Parse("a is Int in list");
-
-        var inExpr = Assert.IsType<InExpression>(expr);
-
-        var isExpr = Assert.IsType<IsExpression>(inExpr.Element);
-    }
 
     [Fact]
     public void TypeCast_BindsTighter_Than_Additive()
@@ -296,30 +336,12 @@ public sealed class ParserPrecedenceTests
     }
 
     [Fact]
-    public void Range_IsLeftAssociative()
-    {
-        // a...b...c parses as (a...b)...c
-        var outer = Assert.IsType<RangeExpression>(Parse("a...b...c"));
-        Assert.IsType<RangeExpression>(outer.Start);
-        Assert.IsType<IdentifierExpression>(outer.End);
-    }
-
-    [Fact]
     public void Range_BindsTighter_Than_Comparison()
     {
         // a < b...c parses as a < (b...c)
         var comparison = Assert.IsType<BinaryExpression>(Parse("a < b...c"));
         Assert.Equal(BinaryOperatorKind.LessThan, comparison.Operator.Kind);
         Assert.IsType<RangeExpression>(comparison.Right);
-    }
-
-    [Fact]
-    public void Range_BindsTighter_Than_NullCoalescing()
-    {
-        // a ?? b...c parses as a ?? (b...c)
-        var coalescing = Assert.IsType<BinaryExpression>(Parse("a ?? b...c"));
-        Assert.Equal(BinaryOperatorKind.NullCoalescing, coalescing.Operator.Kind);
-        Assert.IsType<RangeExpression>(coalescing.Right);
     }
 
     [Theory]
@@ -340,58 +362,6 @@ public sealed class ParserPrecedenceTests
         var inExpr = Assert.IsType<InExpression>(Parse("x in a...b+1"));
         var range = Assert.IsType<RangeExpression>(inExpr.Container);
         Assert.IsType<BinaryExpression>(range.End);
-    }
-
-    [Fact]
-    public void Containment_BindsTighter_Than_TypeCheck()
-    {
-        // Actually: in and is have same precedence in Silk
-        // But containment and type check bind left-to-right
-        var expr = Parse("x in range");
-
-        var inExpr = Assert.IsType<InExpression>(expr);
-        var elem = Assert.IsType<IdentifierExpression>(inExpr.Element);
-        Assert.Equal("x", elem.Name);
-    }
-
-    #endregion
-
-    #region Call and Member Access (Highest Precedence)
-
-    [Fact]
-    public void Call_BindsTightest()
-    {
-        // -foo() should parse as -(foo()), not (-foo)()
-        var expr = Parse("-foo()");
-
-        var unary = Assert.IsType<UnaryExpression>(expr);
-        Assert.Equal(UnaryOperatorKind.Minus, unary.Kind);
-
-        var call = Assert.IsType<CallExpression>(unary.Operand);
-    }
-
-    [Fact]
-    public void MemberAccess_BindsTightest()
-    {
-        // -a.b should parse as -(a.b), not (-a).b
-        var expr = Parse("-a.b");
-
-        var unary = Assert.IsType<UnaryExpression>(expr);
-        Assert.Equal(UnaryOperatorKind.Minus, unary.Kind);
-
-        var memberAccess = Assert.IsType<MemberAccessExpression>(unary.Operand);
-    }
-
-    [Fact]
-    public void Index_BindsTightest()
-    {
-        // -a[0] should parse as -(a[0]), not (-a)[0]
-        var expr = Parse("-a[0]");
-
-        var unary = Assert.IsType<UnaryExpression>(expr);
-        Assert.Equal(UnaryOperatorKind.Minus, unary.Kind);
-
-        var index = Assert.IsType<IndexExpression>(unary.Operand);
     }
 
     #endregion
