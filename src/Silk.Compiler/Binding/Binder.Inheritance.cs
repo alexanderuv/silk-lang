@@ -16,6 +16,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // What each type lists although no type of its kind can, which has been reported.
+    private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
     private const string ProtectedMemberOfBaseClass = "Using a 'protected' member of a base class";
 
     // The classes whose headers are being bound, each because a name in the one before may mean a type that it inherits.
@@ -119,7 +121,7 @@ internal sealed partial class Binder
             {
                 listsUnknownTypes = true;
             }
-            else if (IsInterface(listed))
+            else if (listed.IsInterface)
             {
                 listsUnknownTypes |= !TryListInterface(listed, specifier, type, interfaces);
             }
@@ -167,16 +169,18 @@ internal sealed partial class Binder
             return null;
 
         var named = types[^1];
-        if (type is not ClassSymbol && !IsInterface(named.Type))
+        if (type is not ClassSymbol && !named.Type.IsInterface)
         {
             var (listing, listed) = TypeNames.Of(type, named.Type);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ListsOnlyInterfaces, syntax.Span, listing, listed);
+            AddRejectedSupertype(type, named.Type);
             return null;
         }
 
         if (FindReasonNotToExtend(named) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, named.Name, reason);
+            AddRejectedSupertype(type, named.Type);
             return null;
         }
 
@@ -199,6 +203,13 @@ internal sealed partial class Binder
         // What a type itself tells a program that uses it is reported with the call of its constructor.
         ReportUsageNotices(types, names, types.Length - 1);
         return (NamedTypeSymbol)named.Type;
+    }
+
+    private void AddRejectedSupertype(DeclaredTypeSymbol type, TypeSymbol rejected)
+    {
+        if (!_rejectedSupertypes.TryGetValue(type, out var supertypes))
+            _rejectedSupertypes.Add(type, supertypes = []);
+        supertypes.Add(rejected);
     }
 
     /// <summary>

@@ -72,7 +72,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets every interface that the values of the type also have: those that it lists and those that it inherits from
-    /// them and from its base classes, each once. An interface comes before those that it extends.
+    /// them and from its base classes, each once. They are in the order of the headers, each followed by those that it extends and
+    /// that have not come yet.
     /// </summary>
     public IEnumerable<InterfaceSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 

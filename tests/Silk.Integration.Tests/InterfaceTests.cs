@@ -313,4 +313,22 @@ public sealed class InterfaceTests
             }
             """,
             "a x2\nb x3\nc x4\n");
+
+    /// <summary>
+    /// The branches of a conditional can be objects of different classes when the interface that both have is expected.
+    /// </summary>
+    [Fact]
+    public Task ConditionalOfAnInterfaceType_HasBranchesOfDifferentClasses()
+        => AssertRunsAsync(
+            """
+            interface Named { let Name: String }
+            class Cat(override let Name: String) : Named
+            class Dog(override let Name: String) : Named
+            func Choose(isCat: Bool): Named = isCat ? Cat("cat") : Dog("dog")
+            func ChooseAgain(isCat: Bool): Named = if isCat { Cat("cat 2") } else { Dog("dog 2") }
+            func Main() {
+                Print("${Choose(true).Name} ${Choose(false).Name} ${ChooseAgain(true).Name} ${ChooseAgain(false).Name}")
+            }
+            """,
+            "cat dog cat 2 dog 2\n");
 }

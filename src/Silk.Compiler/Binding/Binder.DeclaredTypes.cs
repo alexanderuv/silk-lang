@@ -295,7 +295,7 @@ internal sealed partial class Binder
 
         // Those of a generic type belong to what has been reported.
         foreach (var constraint in declaration.TypeParameters is null ? declaration.Constraints : [])
-            ReportUnsupported(constraint.Span, $"A constraint on a {type.KindName}");
+            ReportUnsupported(constraint.Span, $"A constraint on {DescribeKind(type)}");
 
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
@@ -798,6 +798,8 @@ internal sealed partial class Binder
         _ => throw new UnreachableException($"The body of a {type.KindName} has no {member.Description}."),
     };
 
+    private static string DescribeKind(DeclaredTypeSymbol type) => type is InterfaceSymbol ? "an interface" : $"a {type.KindName}";
+
     /// <summary>
     /// Describes <paramref name="declaration"/>, in the body of a class: an enum, an object or an extension
     /// block, which is not supported yet.
@@ -879,7 +881,7 @@ internal sealed partial class Binder
                 default:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.ModifierDoesNotApply, modifier.Span, text, target switch
                     {
-                        ModifierTarget.Type => isInInterface ? "an interface" : $"a {type?.KindName}",
+                        ModifierTarget.Type when type is not null => DescribeKind(type),
                         _ when isInInterface => InterfaceMember,
                         ModifierTarget.Method => "a method",
                         // 'const' and 'abstract' apply to other properties, and 'mutating' to a setter, which only a

@@ -174,10 +174,9 @@ internal static class OperatorTable
         }
 
         return FindWiderType(left, right, core) is not null
-            || (IsInterface(left) && IsExtensible(right))
-            || (IsInterface(right) && IsExtensible(left));
+            || (left.IsInterface && IsExtensible(right))
+            || (right.IsInterface && IsExtensible(left));
 
-        static bool IsInterface(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
         static bool IsExtensible(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { IsSealed: false } or ClassSymbol { CanBeExtended: true };
     }
 

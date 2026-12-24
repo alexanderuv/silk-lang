@@ -6,7 +6,8 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// The bodies of the generated methods that Silk code could express: the text form and <c>Copy</c> of a struct,
-/// and the methods of a class that implement interface members by calling the ones that .NET would not find. They are lowered and emitted like the methods that the program declares.
+/// and the methods of a class that implement interface members by calling the ones that .NET would not find. They
+/// are lowered and emitted like the methods that the program declares.
 /// </summary>
 internal static class GeneratedMethods
 {

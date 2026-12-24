@@ -344,11 +344,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks the type of <paramref name="member"/> against that of <paramref name="overridden"/> as
-    /// <see cref="CheckOverrideType"/> does, now if both are written, and otherwise as soon as both are known.
+    /// <see cref="CheckOverrideType"/> does, now if both are written, and otherwise as soon as both are known. Nothing is
+    /// checked where the class inherits members that no type fits, which has been reported.
     /// </summary>
     /// <returns>Whether nothing is reported now.</returns>
     private bool CheckOverrideTypeOnceKnown(ValueSymbol member, ValueSymbol overridden)
     {
+        // No type fits the member and those of the interfaces, so the one that is chosen cannot be right.
+        if (DeclaringTypeOfMember(member) is { } type && ImplementedBy(member).Any(implemented => IsInConflict(type, implemented)))
+            return true;
+
         var isInferred = IsTypeInferred(member);
         if (isInferred)
             _overrides.Add(member, overridden);

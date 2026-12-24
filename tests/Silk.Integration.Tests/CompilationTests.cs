@@ -188,7 +188,6 @@ public sealed class CompilationTests
             """
         },
         { "imports.silk", "5\na1!\nfr-FR   a\n2024\n" },
-        // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
         {
             "interfaces.silk",
             """
@@ -206,6 +205,7 @@ public sealed class CompilationTests
 
             """
         },
+        // A line starting with '.' continues the expression, and 'else ->' starts a 'when' entry.
         { "line-continuation.silk", "42\n7\nstatement\n4\n5\n6\nONE\ntwo\nother\n" },
         // More locals than the ldloc.0 to ldloc.3 opcodes reach.
         { "many-locals.silk", "e\n6\na\n" },

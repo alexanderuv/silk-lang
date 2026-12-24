@@ -84,11 +84,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> is an interface, of the program or of .NET.
-    /// </summary>
-    private static bool IsInterface(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
-
-    /// <summary>
     /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface
     /// that it has.
     /// </summary>
@@ -462,19 +457,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a value of the type of <paramref name="specific"/> converts to that of <paramref name="general"/> only by
-    /// boxing, so that rule 4.10.5 would allow one member for both.
+    /// Gets whether <paramref name="specific"/> and <paramref name="general"/> are members of interfaces, and a value of the
+    /// type of the first converts to that of the second only by boxing, so that rule 4.10.5 would allow one member for both.
     /// </summary>
     private bool DifferByBoxing(ValueSymbol specific, ValueSymbol general)
-        => !HasSetter(general) && TypeOf(specific) is { IsValueType: true } type && type != TypeOf(general) && _core.IsSubtype(type, TypeOf(general));
+        => OwnerOf(specific) is InterfaceSymbol
+            && OwnerOf(general) is InterfaceSymbol
+            && !HasSetter(general)
+            && TypeOf(specific) is { IsValueType: true } type
+            && type != TypeOf(general)
+            && _core.IsSubtype(type, TypeOf(general));
 
     /// <summary>
     /// Finds the abstract members of the interfaces that <paramref name="type"/>, a class that can be created, has and
     /// leaves out (rule 4.10). One that an inherited member could implement but for its type is reported here, if no
-    /// member could. The interfaces of a base class that can be created itself have been checked there.
+    /// member could.
     /// </summary>
     private List<ValueSymbol> FindMissingInterfaceMembers(ClassSymbol type)
     {
+        // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
+        // reported for those that it lacks, so its subclasses are not reported for them again.
         var checkedBase = type.BaseType as ClassSymbol;
         while (checkedBase is { IsAbstract: true })
             checkedBase = checkedBase.BaseType as ClassSymbol;

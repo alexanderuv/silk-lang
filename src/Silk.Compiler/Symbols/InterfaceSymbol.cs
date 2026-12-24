@@ -22,6 +22,9 @@ internal sealed class InterfaceSymbol(
     public override string KindName => "interface";
 
     /// <inheritdoc/>
+    public override bool IsInterface => true;
+
+    /// <inheritdoc/>
     public override bool HasUnknownSupertypes => _listsUnknownTypes || AllInterfaces.Any(static inherited => inherited._listsUnknownTypes);
 
     /// <summary>
