@@ -10,8 +10,9 @@ namespace Silk.Compiler.Syntax;
 /// </summary>
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
-/// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or <c>&lt;</c> follows its name, and
-/// as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
+/// <c>public Count: Int = 5</c> or <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or
+/// <c>&lt;</c> follows its name, and as a <c>var</c> otherwise. Of several keywords it is the last, but
+/// <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Names">
 /// The name where the declared one is due, or none when there is none. A variable or function has several when
@@ -127,10 +128,10 @@ internal readonly record struct AbandonedDeclaration(
     }
 
     /// <summary>
-    /// Gets whether <paramref name="tokens"/> start with a <c>get</c> or <c>set</c>, after nothing but annotations,
-    /// stray tokens, modifiers, keywords and names, as in <c>static get()</c>, <c>[A] set(v)</c> or
-    /// <c>public func get()</c>. It is a name when a <c>:</c> follows it, and an accessor of another property after
-    /// a <c>let</c> or <c>var</c> with one name, as in <c>let Y get()</c>.
+    /// Gets whether <paramref name="tokens"/> start with a <c>get</c> or <c>set</c>, after nothing but text before a
+    /// declaration (<see cref="PastText"/>), modifiers, keywords and names on its line, as in <c>static get()</c>,
+    /// <c>[A] set(v)</c> or <c>public func get()</c>. It is a name when a <c>:</c> follows it, and an accessor of
+    /// another property after a <c>let</c> or <c>var</c> with one name, as in <c>let Y get()</c>.
     /// </summary>
     public static bool StartsAccessor(ImmutableArray<Token> tokens)
     {
@@ -139,13 +140,12 @@ internal readonly record struct AbandonedDeclaration(
         var names = 0;
         for (var i = PastText(span); i < span.Length;)
         {
-            var kind = span[i].Kind;
-            var isAccessor = kind is TokenKind.GetKeyword or TokenKind.SetKeyword;
-
-            // A line that ends in a name may be a whole declaration, but not one with a single name before a 'get'.
-            if (names > (isAccessor ? 1 : 0) && span[i - 1].IsLastOnLineBefore(span[i]))
+            // A line that ends in a name may be a whole declaration, as 'private Y' before a 'get' of its own.
+            if (names > 0 && span[i - 1].IsLastOnLineBefore(span[i]))
                 return false;
-            if (isAccessor)
+
+            var kind = span[i].Kind;
+            if (kind is TokenKind.GetKeyword or TokenKind.SetKeyword)
                 return !(i + 1 < span.Length && span[i + 1].Kind == TokenKind.Colon) && !(isInVariable && names == 1);
 
             if (Parser.IsModifier(kind) || Parser.IsDeclarationKeyword(kind) || kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
@@ -168,10 +168,10 @@ internal readonly record struct AbandonedDeclaration(
     }
 
     /// <summary>
-    /// Gets whether <paramref name="tokens"/> start with a declaration that has a name, after nothing but
-    /// annotations and stray tokens, or with an <c>init</c> or <c>subscript</c> if they are
-    /// <paramref name="inType"/>. A name with a <c>:</c> after it is declared, and so is one after a modifier, as
-    /// in <c>private Y = 1</c>, unless other text follows it, as in <c>public Get() = 1</c>.
+    /// Gets whether <paramref name="tokens"/> start with a declaration that has a name, after nothing but text
+    /// before it (<see cref="PastText"/>), or with an <c>init</c> or <c>subscript</c> if they are
+    /// <paramref name="inType"/>. A name also counts without a modifier when a <c>:</c> follows it, as in
+    /// <c>Y: Int</c>, and after a modifier at the end of its line, as in <c>private Y</c>.
     /// </summary>
     public static bool DeclaresName(ImmutableArray<Token> tokens, bool inType)
     {
@@ -193,51 +193,77 @@ internal readonly record struct AbandonedDeclaration(
         var last = Row(span, name)[^1];
         return last + 1 == span.Length || span[last].IsLastOnLineBefore(span[last + 1])
             ? name > 0
-            : span[last + 1].Kind == TokenKind.Colon || (name > 0 && span[last + 1].Kind == TokenKind.Equals);
+            : span[last + 1].Kind == TokenKind.Colon;
     }
 
     /// <summary>
-    /// Gets the index of the first token that may start a declaration, after annotations, as in <c>[A]</c> or
-    /// <c>@A(1)</c>, and any <c>;</c>, <c>,</c> or closing bracket.
+    /// Gets whether <paramref name="tokens"/> are nothing but annotations, as in <c>[A]</c> or <c>@A(1)</c>.
+    /// </summary>
+    public static bool AreAnnotations(ImmutableArray<Token> tokens)
+    {
+        var i = 0;
+        while (i < tokens.Length && PastAnnotation(tokens.AsSpan(), i) is { } next)
+            i = next;
+        return i == tokens.Length;
+    }
+
+    /// <summary>
+    /// Gets the index of the first token that may start a declaration, after annotations and stray tokens. Those
+    /// that end a line, unlike annotations, belong to nothing after it, so nothing starts one then, and the index
+    /// is the end of <paramref name="tokens"/>.
     /// </summary>
     private static int PastText(ReadOnlySpan<Token> tokens)
     {
         var i = 0;
         while (i < tokens.Length)
         {
-            switch (tokens[i].Kind)
+            if (PastAnnotation(tokens, i) is { } next)
             {
-                case TokenKind.Semicolon or TokenKind.Comma or TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace:
-                    i++;
-                    break;
-                case TokenKind.OpenBracket:
-                    i = PastBrackets(tokens, i);
-                    break;
-                case TokenKind.At when i + 1 < tokens.Length && Parser.IsIdentifier(tokens[i + 1].Kind):
-                    i = PastType(tokens, i + 1) ?? tokens.Length;
-                    if (i < tokens.Length && tokens[i].Kind == TokenKind.OpenParen && !tokens[i - 1].IsLastOnLineBefore(tokens[i]))
-                        i = PastBrackets(tokens, i);
-                    break;
-                default:
-                    return i;
+                i = next;
+                continue;
             }
+
+            var kind = tokens[i].Kind;
+            if (Parser.IsIdentifier(kind) || Parser.IsHardKeyword(kind))
+                return i;
+
+            i = kind is TokenKind.OpenParen or TokenKind.OpenBrace ? PastBrackets(tokens, i) : i + 1;
+            if (i < tokens.Length && tokens[i - 1].IsLastOnLineBefore(tokens[i]))
+                return tokens.Length;
         }
 
         return i;
     }
 
     /// <summary>
-    /// Gets the index after the bracket that closes the <c>(</c> or <c>[</c> at <paramref name="start"/>, or the
-    /// end of <paramref name="tokens"/> when there is none.
+    /// Gets the index after the annotation at <paramref name="start"/>, or <see langword="null"/> when there is
+    /// none.
+    /// </summary>
+    private static int? PastAnnotation(ReadOnlySpan<Token> tokens, int start)
+    {
+        if (tokens[start].Kind == TokenKind.OpenBracket)
+            return PastBrackets(tokens, start);
+        if (tokens[start].Kind != TokenKind.At || start + 1 == tokens.Length || !Parser.IsIdentifier(tokens[start + 1].Kind))
+            return null;
+
+        var end = PastType(tokens, start + 1) ?? start + 2;
+        return end < tokens.Length && tokens[end].Kind == TokenKind.OpenParen && !tokens[end - 1].IsLastOnLineBefore(tokens[end])
+            ? PastBrackets(tokens, end)
+            : end;
+    }
+
+    /// <summary>
+    /// Gets the index after the bracket that closes the <c>(</c>, <c>[</c> or <c>{</c> at <paramref name="start"/>,
+    /// or the end of <paramref name="tokens"/> when there is none.
     /// </summary>
     private static int PastBrackets(ReadOnlySpan<Token> tokens, int start)
     {
         var depth = 0;
         for (var i = start; i < tokens.Length; i++)
         {
-            if (tokens[i].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket)
+            if (tokens[i].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket or TokenKind.OpenBrace)
                 depth++;
-            else if (tokens[i].Kind is TokenKind.CloseParen or TokenKind.CloseBracket && --depth == 0)
+            else if (tokens[i].Kind is TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace && --depth == 0)
                 return i + 1;
         }
 
@@ -251,16 +277,27 @@ internal readonly record struct AbandonedDeclaration(
     public static bool StartsWithoutKeyword(ReadOnlySpan<Token> tokens, int start) => RowWithoutKeyword(tokens, start) is not null;
 
     /// <summary>
-    /// Gets the names of the declaration without a keyword that starts at <paramref name="start"/>: two or more
-    /// in a row (<see cref="Row"/>), the last of which is declared, as in <c>public Int Count</c> or
-    /// <c>public static Int Count</c>. It has a modifier before one of them, but not always before the first, as in
-    /// <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in an expression, as in
-    /// <c>infix And b</c>, the last name must be that of a function.
+    /// Gets the names of the declaration without a keyword that starts at <paramref name="start"/>. It has either
+    /// of these forms:
+    /// <list type="bullet">
+    /// <item>A modifier and one name, with a <c>:</c>, <c>(</c>, <c>&lt;</c>, <c>=</c> or <c>{</c> after it on its
+    /// line, as in <c>public Count: Int</c>. The modifier may be an <c>infix</c>, although
+    /// <c>infix And (b)</c> may be a call in an expression too.</item>
+    /// <item>Two or more names in a row (<see cref="Row"/>), the last of which is declared, as in
+    /// <c>public Int Count</c> or <c>public static Int Count</c>. It has a modifier before one of them, but not
+    /// always before the first, as in <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in
+    /// an expression, as in <c>infix And b</c>, the last name must be that of a function.</item>
+    /// </list>
     /// </summary>
     /// <returns>The indexes of the names, or <see langword="null"/> when there is no such declaration.</returns>
     private static List<int>? RowWithoutKeyword(ReadOnlySpan<Token> tokens, int start)
     {
         var first = PastModifiers(tokens, start);
+
+        // The last modifier may be the name, as in 'private infix: Int'.
+        if (first > start && Parser.IsIdentifier(tokens[first - 1].Kind)
+            && !(first < tokens.Length && Parser.IsIdentifier(tokens[first].Kind)))
+            first--;
         if (first >= tokens.Length || !Parser.IsIdentifier(tokens[first].Kind))
             return null;
 
@@ -271,11 +308,20 @@ internal readonly record struct AbandonedDeclaration(
         foreach (var token in tokens[first..row[^1]])
             hasModifier |= Parser.IsModifier(token.Kind) && !Parser.IsIdentifier(token.Kind);
 
-        return row.Count > 1 && hasModifier
-            && (first == start || tokens[first - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, row[^1]))
-                ? row
-                : null;
+        var isDeclaration = row.Count == 1
+            ? HasDeclarationAfterName(tokens, first)
+            : first == start || tokens[first - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, row[^1]);
+        return hasModifier && isDeclaration ? row : null;
     }
+
+    /// <summary>
+    /// Gets whether the token after the name at <paramref name="index"/>, on its line, shows that the name is that
+    /// of a declaration.
+    /// </summary>
+    private static bool HasDeclarationAfterName(ReadOnlySpan<Token> tokens, int index)
+        => index + 1 < tokens.Length
+            && !tokens[index].IsLastOnLineBefore(tokens[index + 1])
+            && tokens[index + 1].Kind is TokenKind.Colon or TokenKind.OpenParen or TokenKind.LessThan or TokenKind.Equals or TokenKind.OpenBrace;
 
     /// <summary>
     /// Gets the indexes of the names in a row that start with the one at <paramref name="start"/>: those that

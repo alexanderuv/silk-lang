@@ -1249,6 +1249,24 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 20:7: Too many arguments for 'H': it takes 0",
             ]
         },
+        // So does a declaration without its keyword. One written like a function with the name of its type may be a constructor.
+        {
+            "errors/modifier-without-keyword.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:12: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 11:12: Expected member declaration",
+                $"{Binder.PropertyNotInitialized.Id} 14:9: Property 'N' must be assigned by an initializer or an 'init' block",
+                $"{Parser.ExpectedMemberDeclaration.Id} 15:12: Expected member declaration",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 17:9: Expected declaration after modifiers",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 18:8: Expected declaration after modifiers",
+                $"{Parser.UnexpectedToken.Id} 22:5: Unexpected 'private'",
+                $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
+            ]
+        },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
         {
             "errors/word-that-is-no-modifier.silk",

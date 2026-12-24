@@ -1106,7 +1106,7 @@ A statement can start with a name, so there the parser looks at what follows:
    | 11         | + -                                | Left          |
    | 10         | ... ..<                            | Left          |
    | 9          | ??                                 | Right         |
-   | 8          | in !in                             | Left          |
+   | 8          | in !in, infix function names       | Left          |
    | 7          | is !is                             | Left          |
    | 6          | < > <= >=                          | Left          |
    | 5          | == != === !==                      | Left          |

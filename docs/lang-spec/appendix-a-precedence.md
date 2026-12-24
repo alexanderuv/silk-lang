@@ -19,6 +19,7 @@ This appendix provides the complete operator precedence table for Silk, from hig
 | 10 | Range | `...` `..<` | Left | Inclusive, exclusive range |
 | 9 | Null coalescing | `??` | Right | Left side, or the right side when the left is null |
 | 8 | Infix | `in` `!in` | Left | Containment check |
+| 8 | Infix | names of user-defined infix functions | Left | Infix function call |
 | 7 | Type check | `is` `!is` | Left | Type checking |
 | 6 | Comparison | `<` `>` `<=` `>=` | Left | Relational operators |
 | 5 | Equality | `==` `!=` `===` `!==` | Left | Structural, referential |
@@ -83,12 +84,13 @@ a ?? b          // b only evaluated if a is null
 x ?? return     // Early return if null
 ```
 
-### Level 8: Containment (in)
+### Level 8: Infix
 
 ```silk
 x in list       // Containment check
 x !in list      // Negated containment
 x in 1...10     // Range containment
+a f b           // Call of a user-defined infix function f
 ```
 
 ### Level 7: Type Check (is)
@@ -169,6 +171,9 @@ a || b && c         // a || (b && c)
 
 // Range before null coalescing
 a ?? b...c          // a ?? (b...c)
+
+// Containment before type check
+x in list is Bool   // (x in list) is Bool
 
 // Null coalescing before containment, comparison, equality and logic
 a ?? b in r         // (a ?? b) in r

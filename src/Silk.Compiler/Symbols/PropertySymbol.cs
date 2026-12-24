@@ -148,13 +148,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public bool HasCustomAccessor => Declaration?.Accessors is { Getter.Body: not null } or { Setter.Body: not null };
 
     /// <summary>
-    /// Gets whether a broken line after the property may be an accessor of it. Nothing that depends on which
+    /// Gets whether broken text after the property may be an accessor of it. Nothing that depends on which
     /// ones it has is reported then.
     /// </summary>
     public bool HasUnknownAccessors => Declaration is { HasUnknownAccessors: true };
 
     /// <summary>
-    /// Gets whether the setter, if there is one, may be on a broken line (<see cref="HasUnknownAccessors"/>).
+    /// Gets whether the setter, if there is one, may be in broken text (<see cref="HasUnknownAccessors"/>).
     /// </summary>
     public bool IsSetterUnknown => HasUnknownAccessors && Declaration?.Accessors?.Setter is null;
 

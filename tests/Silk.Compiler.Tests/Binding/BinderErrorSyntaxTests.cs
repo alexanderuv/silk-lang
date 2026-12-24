@@ -325,8 +325,159 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G() + H()) }}");
     }
 
+    // ---- A declaration with a modifier but without its keyword ----
+
+    [Theory]
+    [InlineData("private X: Int = 1")]
+    [InlineData("public X: Int")]
+    [InlineData("public X = 1")]
+    [InlineData("public X { get; set; }")]
+    [InlineData("private final X: List<Int> = [1]")]
+    [InlineData("private X: Int get() = 1")]
+    [InlineData("private X: Int\nget() = 1\nprivate set(v) { Print(v) }")]
+    [InlineData("private X: Int get() { return 1 } private set(v) { Print(v) }")]
+    public void UseOfAVariableWithAModifierButWithoutItsKeyword_AddsNoDiagnostic(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertSyntaxErrors(1, $"{keyword} A {{\n{declaration}\nfunc F(): Int {{ X = 2; return X + self.X }}\n}}\nfunc Main() {{ Print(A().X) }}");
+        }
+
+        AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ X = 2; Print(X + 1) }}");
+    }
+
+    [Theory]
+    [InlineData("public F(): Int = 1")]
+    [InlineData("public F() { }")]
+    [InlineData("private F(a: Int): Int { return a }")]
+    [InlineData("private F(\nprivate a: Int,\nb: Int\n): Int { return a }")]
+    [InlineData("public F<T>(a: T): T = a")]
+    [InlineData("private infix F(a: Int): Int = a")]
+    [InlineData("infix F(a: Int): Int = a")]
+    [InlineData("override F(): Int = 1")]
+    public void UseOfAFunctionWithAModifierButWithoutItsKeyword_AddsNoDiagnostic(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertSyntaxErrors(1, $"{keyword} A {{\n{declaration}\nfunc G() {{ F(); self.F() }}\n}}\nfunc Main() {{ Print(A().F()) }}");
+        }
+
+        AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ Print(F()) }}");
+    }
+
+    [Theory]
+    [InlineData("public B(n: Int) { N = n }")]
+    [InlineData("private B(Int n) { N = n }")]
+    [InlineData("public B(n: Int) : this() { }")]
+    [InlineData("func B(Int n) { N = n }")]
+    // An 'init' on the line of its error belongs to it.
+    [InlineData("public B(n: Int): Foo, init() { }")]
+    [InlineData("public B(n: Int) -> init() { }")]
+    [InlineData("public B(n: Int) => init()")]
+    [InlineData("public B(n: Int) init() { }")]
+    [InlineData("private readonly B(n: Int) => init()")]
+    [InlineData("public B<T>(n: T) => init()")]
+    [InlineData("func B(n Int) => init()")]
+    // So does one after the ':' that follows its parameters, wherever the error is.
+    [InlineData("public B(n: Int): private init() { }")]
+    [InlineData("public B(\nn: Int\n): private init() { }")]
+    [InlineData("public B(n: Int): init() { }")]
+    [InlineData("private readonly B(n: Int): init() { }")]
+    [InlineData("func B(n Int): init() { }")]
+    [InlineData("public B(\nn: Int\n): init() { }")]
+    [InlineData("func init(\nn: Int\n): init() { }")]
+    [InlineData("public B<T>(n: T) { }")]
+    [InlineData("private final B(n: Int) { N = n }")]
+    [InlineData("private readonly B(n: Int) { N = n }")]
+    public void MemberWithoutItsKeywordNamedLikeItsType_IsABrokenConstructor(string declaration)
+    {
+        foreach (var keyword in new[] { "class", "struct" })
+        {
+            AssertSyntaxErrors(1, $"{keyword} B {{\nlet N: Int\n{declaration}\n}}\nfunc Main() {{ B(1); B(1, 2); Print(B().N) }}");
+            AssertSyntaxErrors(1, $"{keyword} B(let N: Int) {{\nlet M: Int\n{declaration}\n}}\nfunc Main() {{ B(1); B(1, 2); Print(B().M) }}");
+        }
+
+        AssertSyntaxErrors(1, $"class A {{\nclass B {{\nlet N: Int\n{declaration}\n}}\n}}\nfunc Main() {{ A.B(1) }}");
+    }
+
+    [Theory]
+    [InlineData("private X: Int = 1\nprivate Y(): Int = 1")]
+    [InlineData("private X: Int = 1; private Y(): Int = 1")]
+    [InlineData("private X { get; set; }\nprivate Y() { }")]
+    [InlineData("private X(\nprivate a: Int\n): Int = a\nprivate Y: Int = 1")]
+    [InlineData("let X: Int =\nprivate Y: Int = 1")]
+    [InlineData("func X() Int { return 1 }\nprivate Y: Int = 1")]
+    public void NeighboursWithoutTheirKeywords_EachGiveTheirOwnError(string declarations)
+    {
+        AssertSyntaxErrors(2, $"class A {{\n{declarations}\nfunc F() {{ Print(X); Print(Y) }}\n}}\nfunc Main() {{ Print(A().X); Print(A().Y) }}");
+        AssertSyntaxErrors(2, $"{declarations}\nfunc Main() {{ Print(X); Print(Y) }}");
+    }
+
+    [Theory]
+    [InlineData("private X: Int = 1", "Print(X); X = 2")]
+    [InlineData("private X(): Int = 1", "Print(X())")]
+    [InlineData("let y =\nprivate X: Int = 1", "Print(X)")]
+    [InlineData("let y =\nprivate Int X = 1", "Print(X)")]
+    public void UseOfALocalWithoutItsKeyword_AddsNoDiagnostic(string declaration, string uses)
+        => AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\n{uses}\n}}");
+
+    [Theory]
+    [InlineData("class A private F(): Int = 1", "F()")]
+    [InlineData("class A private F<T>(a: T): T = a", "F(1)")]
+    [InlineData("class A(let X: Int) private F(n: Int) { }", "F(1); Print(A(1).X)")]
+    [InlineData("class A private X: Int = 1", "X")]
+    public void DeclarationWithoutItsKeywordAfterATypeHeader_IsDeclared(string declaration, string use)
+        => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ {use} }}");
+
+    [Theory]
+    [InlineData("class A func constructor(Int n) { }")]
+    [InlineData("class A private func constructor(Int n) { }")]
+    public void FunctionNamedConstructorAfterATypeHeader_IsDeclared(string declaration)
+        => AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ constructor(1) }}");
+
+    [Fact]
+    public void ConstructorAfterTheHeaderOfALocalType_AbandonsTheType()
+        => AssertSyntaxErrors(1, "func Main() {\nclass L private constructor(let X: Int)\nlet l = L(1)\nPrint(l.X)\n}");
+
+    [Theory]
+    [InlineData("private X")]
+    [InlineData("private X\n: Int = 1")]
+    [InlineData("X: Int = 1")]
+    [InlineData("static X: Int = 1")]
+    [InlineData("private Size.X(): Int = 1")]
+    public void NameThatNothingShowsToBeDeclared_DeclaresNothing(string text)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
+    [InlineData("private infix: Int = 1", "infix")]
+    [InlineData("private vararg: Int = 1", "vararg")]
+    [InlineData("private field: Int = 1", "field")]
+    [InlineData("private infix(a: Int): Int = a", "infix(1)")]
+    public void SoftKeywordAfterAModifier_IsDeclared(string declaration, string use)
+        => AssertSyntaxErrors(1, $"class A {{\n{declaration}\n}}\nfunc Main() {{ Print(A().{use}) }}");
+
+    [Theory]
+    [InlineData("public B Create(Int n) { return B(n) }")]
+    [InlineData("public B: Int = 1")]
+    [InlineData("public Create(n: Int): B { return B(n) }")]
+    [InlineData("B(n: Int, m: Int) { }")]
+    public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration)
+    {
+        // Right after 'N', text without a name of its own might be an accessor of it.
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class B {{\nlet N: Int\nfunc F() {{ }}\n{declaration}\n}}\nfunc Main() {{ B(1) }}");
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.TooManyArguments, DiagnosticDescriptors.Binder.PropertyNotInitialized],
+            diagnostics.Select(static diagnostic => diagnostic.Descriptor).OrderBy(static descriptor => descriptor.Id, StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("func Unit Main() { }")]
+    [InlineData("public Main() { }")]
     [InlineData("public static void Main() { }")]
     [InlineData("static public void Main() { }")]
     [InlineData("func void Main() { }")]
@@ -965,7 +1116,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("@Inline set(v) { }")]
     [InlineData("@Inline(1) set(v) { }")]
     [InlineData("@Inline\nget() = 1")]
-    [InlineData("public static\nget() = 1")]
+    [InlineData("@Inline\npublic func get() = 1")]
+    [InlineData("5\nprivate Y: Int")]
     [InlineData("[A] public func get() = 1")]
     [InlineData("static func get() = 1")]
     [InlineData("func get() = 1 let Q: Int = 1")]
@@ -973,13 +1125,10 @@ public sealed class BinderErrorSyntaxTests
     [InlineData(") get() = 1")]
     [InlineData("getter() = 1")]
     [InlineData("Get() = 1")]
-    [InlineData("public Get() = 1")]
     [InlineData("{ 1 }")]
     [InlineData("foo")]
     [InlineData("let = 5")]
     [InlineData("func () = 1")]
-    [InlineData("get() = 1\n@Inline set(v) { }")]
-    [InlineData("get() = 1\npublic func set(v) { }")]
     public void BrokenLineAfterAProperty_LeavesItsAccessorsUnknown(string line)
     {
         foreach (var property in new[] { "var X: Int", "let X: Int", "var X: Int = 1" })
@@ -1018,6 +1167,13 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("static Y: Int = 5")]
     [InlineData("private Y = 5")]
     [InlineData("private Y")]
+    [InlineData("private Y\nget() = 1")]
+    [InlineData("public Y() = 1")]
+    [InlineData("@Inline\nlet Y: Int = 1")]
+    [InlineData("[A]\n@Inline(1)\nprivate Y: Int")]
+    [InlineData("- private Y: Int")]
+    [InlineData("5 private Y: Int")]
+    [InlineData("{ } private Y: Int")]
     [InlineData("public static Int Count")]
     [InlineData("public static Int Count\nget() = 1")]
     [InlineData("public Int F() = 1")]
@@ -1062,8 +1218,11 @@ public sealed class BinderErrorSyntaxTests
 
     [Theory]
     [InlineData("class A {\nvar X: Int\nset(v) { field = v }\nstatic get() = 1\n}\nfunc Main() { A().X = 1 }")]
-    [InlineData("class A {\nlet X\nstatic get() = 1\n}\nfunc Main() { Print(A().X) }")]
-    [InlineData("let X\nstatic get() = 1\nfunc Main() { Print(X) }")]
+    [InlineData("class A {\nvar X: Int\nget() = 1\n@Inline set(v) { }\n}\nfunc Main() { A().X = 1 }")]
+    [InlineData("var X: Int = 1\nget() = 1\npublic func set(v) { }\nfunc Main() { X = 1 }")]
+    [InlineData("class A {\nvar X: Int\n[A]\n}\nfunc Main() { }")]
+    [InlineData("class A {\nvar X: Int func get() = 1\n}\nfunc Main() { }")]
+    [InlineData("var X: Int func get() = 1\nfunc Main() { }")]
     [InlineData("class A {\nlet X: Int\nstatic get() = 1\nfunc set_X(v: Int) { }\n}\nfunc Main() { }")]
     [InlineData("class A {\nvar X: Int\nstatic get() = 1\nfunc set_X(v: Int) { }\n}\nfunc Main() { }")]
     [InlineData("class A {\nvar X: Int\nstatic get() = 1\ninit() { Print(X) }\n}\nfunc Main() { }")]
@@ -1073,6 +1232,17 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("struct A {\nvar X: A\nstatic get() = A()\n}\nfunc Main() { }")]
     [InlineData("let A: Int = X\nlet X: Int\nstatic get() = 1\nfunc Main() { }")]
     public void PropertyWithUnknownAccessors_ReportsNothingThatDependsOnThem(string source) => AssertOnlySyntaxErrors(source);
+
+    [Theory]
+    [InlineData("let X\nstatic get() = 1", "SILK2130")]
+    [InlineData("var X\nfoo", "SILK2130")]
+    [InlineData("let X: Int\nget() = 1\nstatic set(v) { }", "SILK2134")]
+    [InlineData("let X: Int\nget() = 1\nfoo", "SILK2134")]
+    public void PropertyWithUnknownAccessors_ReportsWhatIsWrongWhateverTheyAre(string property, string error)
+    {
+        foreach (var source in new[] { $"class A {{\n{property}\n}}\nfunc Main() {{ A().X = 1 }}", $"{property}\nfunc Main() {{ X = 1 }}" })
+            Assert.Equal(error, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor.Id);
+    }
 
     [Fact]
     public void FunctionNamedLikeABrokenAccessor_IsDeclared()

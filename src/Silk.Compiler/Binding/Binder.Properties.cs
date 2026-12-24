@@ -56,7 +56,9 @@ internal sealed partial class Binder
         var isStored = isGetterGenerated || fieldInGetter.IsUsed || fieldInSetter.IsUsed || setter is { Body: null };
         var mayBeStored = !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
-        var isMutable = CheckKeyword(syntax, isStored || mayBeStored);
+        // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
+        var mayBeLet = isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
         var property = CreateProperty(syntax, type, shape);
@@ -64,7 +66,7 @@ internal sealed partial class Binder
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
         // such code or code that the parser abandoned may store needs a value. One with unknown accessors may
-        // have a setter that needs an initializer, or its initializer on the broken line.
+        // have a setter that uses 'field'.
         if (fieldInGetter.IsDeclared || fieldInSetter.IsDeclared || mayBeStored || hasUnknownAccessors || !CheckInitializer(syntax, property))
             _propertiesWithUnknownValues.Add(property);
 
@@ -109,8 +111,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the symbol of the property <paramref name="syntax"/>, whose type is written or inferred
-    /// from its initializer, or reports that there is neither (rule 4.22.9), unless the initializer may be on a
-    /// broken line.
+    /// from its initializer, or reports that there is neither (rule 4.22.9).
     /// </summary>
     private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape)
     {
@@ -121,8 +122,7 @@ internal sealed partial class Binder
         var propertyType = BindType(syntax.Type, BodyScopeOf(type));
         if (syntax.Type is null)
         {
-            if (!syntax.HasUnknownAccessors)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingPropertyType, syntax.Name.Span, name);
         }
         else if (propertyType == TypeSymbol.Unit)
         {
@@ -138,7 +138,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that a property may be a <c>let</c> if it is one: it has no <c>set</c> and it has a
-    /// backing field (rules 4.22.1 and 4.22.3). A <c>let</c> whose <c>set</c> may be on a broken line may have to
+    /// backing field (rules 4.22.1 and 4.22.3). A <c>let</c> whose <c>set</c> may be in broken text may have to
     /// be a <c>var</c>.
     /// </summary>
     /// <returns>Whether it is a <c>var</c>, or must be one, which is reported if it is known.</returns>

@@ -39,7 +39,7 @@ internal sealed class PropertyDeclaration(
     public int NestingDepth { get; init; }
 
     /// <summary>
-    /// Gets whether a broken line after the property may be an accessor of it, so that it is not known which
+    /// Gets whether broken text after the property may be an accessor of it, so that it is not known which
     /// ones it has besides <see cref="Accessors"/>.
     /// </summary>
     public bool HasUnknownAccessors { get; private init; }
