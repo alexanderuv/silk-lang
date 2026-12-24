@@ -386,4 +386,35 @@ public sealed class SuperTests
             "SILK2234 3:37: Cannot call 'Device.Volts' with 'super' because it is abstract",
             "SILK2234 3:52: Cannot call 'Device.Volts' with 'super' because it is abstract",
             "SILK2234 3:75: Cannot call 'Device.Volts' with 'super' because it is abstract");
+
+    /// <summary>
+    /// The override in <c>B</c> is the one that runs, although the class around the code sees only what it overrides.
+    /// </summary>
+    [Fact]
+    public Task ProtectedOverrideThatTheClassAroundCannotUse_IsNotSkipped()
+        => AssertRunsAsync(
+            """
+            open class A {
+                protected open func F(): String = "A.F"
+                protected open var P: String = "A.P"
+                open var Q: String = "A.Q"
+                    protected set
+                class D : B() {
+                    override func F(): String = "D.F"
+                    func G(): String {
+                        super.Q = "D sets"
+                        return "${super.F()} ${super.P} ${super.Q}"
+                    }
+                }
+                func Use(b: B): String = "${b.F()} ${b.P}"
+            }
+            open class B : A() {
+                override func F(): String = "B.F"
+                override var P: String = "B.P"
+                override var Q: String = "B.Q"
+                    set(value) { field = "B: $value" }
+            }
+            func Main() { Print(A.D().G()); Print(A().Use(A.D())) }
+            """,
+            "B.F B.P B: D sets\nD.F B.P\n");
 }

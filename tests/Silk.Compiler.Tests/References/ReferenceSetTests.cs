@@ -429,7 +429,9 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.Same(declaring, property.DeclaringType);
         Assert.Equal((type, isStatic, null), (property.Type.Name, property.IsStatic, property.Obstacle));
         Assert.Equal((getter, setter), (property.Getter?.Visibility, property.Setter?.Visibility));
-        Assert.Equal((getter == "public", setter == "public"), (property.Getter?.Method is not null, property.Setter?.Method is not null));
+        Assert.Equal((IsForPrograms(getter), IsForPrograms(setter)), (property.Getter?.Method is not null, property.Setter?.Method is not null));
+
+        static bool IsForPrograms(string? visibility) => visibility is "public" or "protected";
     }
 
     [Fact]

@@ -145,7 +145,7 @@ internal sealed partial class Binder
     /// (rule 4.5.2). Another class ignores it, and may have a member of the same name (rule 4.9.4).
     /// </summary>
     private bool IsInherited(Visibility visibility, DeclaredTypeSymbol declaring, DeclaredTypeSymbol type)
-        => visibility != Visibility.Private || IsVisible(visibility, declaring, _memberScopes[type]);
+        => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _memberScopes[type]);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class. A <c>private</c> one

@@ -92,33 +92,6 @@ public sealed class BinderSuperTests
         => AssertErrors($"{declaration}\nfunc Main() {{ }}", error);
 
     /// <summary>
-    /// The override in 'B' is the one that would run. Code in 'A' sees only what it overrides, which must not run instead.
-    /// </summary>
-    [Fact]
-    public void ProtectedOverrideThatOnlyTheBaseClassShows_IsNotSkipped()
-        => AssertErrors(
-            """
-            open class A {
-                protected open func F(): Int = 1
-                protected open var P: Int = 1
-                open var Q: Int = 1
-                    protected set
-                class D : B() {
-                    func G() { super.F(); super.P; super.Q = 1 }
-                }
-            }
-            open class B : A() {
-                override func F(): Int = 2
-                override var P: Int = 2
-                override var Q: Int = 2
-            }
-            func Main() { }
-            """,
-            "SILK2015 7:26: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 7:37: Using a 'protected' member of a base class is not yet supported by the compiler",
-            "SILK2015 7:46: Using a 'protected' member of a base class is not yet supported by the compiler");
-
-    /// <summary>
     /// The type of a member can be inferred from the one that it overrides.
     /// </summary>
     [Fact]

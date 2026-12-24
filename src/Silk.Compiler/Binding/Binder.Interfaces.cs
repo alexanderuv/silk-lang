@@ -100,10 +100,10 @@ internal sealed partial class Binder
     /// most specific type. Where one has a method and another a property, it is the property, because a call finds the
     /// method itself (see <see cref="InterfaceMethodsOf"/>).
     /// </summary>
-    private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, Scope scope)
+    private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, UseSite site)
     {
         InterfaceSymbol? closest = null;
-        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, scope)))
+        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, site)))
         {
             if (closest is null
                 || inherited.FindProperty(name) is { } other && (closest.FindProperty(name) is not { } known || SaysMoreThan(other, known)))
