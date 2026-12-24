@@ -189,7 +189,10 @@ public sealed class BinderTypeTestTests
         Assert.Equal(expected, Format(atTopLevel.Diagnostics, topLevelText));
     }
 
-    /// <summary>A Silk assembly has no annotations yet, but its values are not null.</summary>
+    /// <summary>
+    /// A Silk assembly has no annotations yet, so its values count as not null, also one whose type was inferred from a
+    /// platform value.
+    /// </summary>
     [Fact]
     public void Test_OfAValueFromASilkAssembly_IsAWarning()
     {
