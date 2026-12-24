@@ -211,8 +211,8 @@ public sealed class CompilationTests
         // An interpolation in a raw string may span lines.
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
-        // Each soft keyword names something outside its own context.
         { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
+        // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
         // The done-when program of V5.

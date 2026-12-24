@@ -19,7 +19,7 @@ public sealed class ParserSeparatorTests
 
     /// <summary>
     /// Parses <paramref name="source"/>, asserts that it reports exactly <paramref name="expected"/>, each
-    /// written <c>id column text: message</c> with the offset and the text it is reported at, and that every
+    /// written <c>id offset text: message</c> with the offset and the text it is reported at, and that every
     /// token has exactly one owner.
     /// </summary>
     private static CompilationUnit Parse(string source, params string[] expected)
@@ -173,33 +173,88 @@ public sealed class ParserSeparatorTests
         => Parse(source, $"SILK1014 {offset} {text}: {ExpectedMember}");
 
     [Theory]
-    [InlineData("class C { func F(a); func G() { } }", 18, ")", 0)]
-    [InlineData("class C { enum E { A, 1 }; func G() { } }", 22, "1", 1)]
-    [InlineData("class C { enum E { A, 1 } func G() { } }", 22, "1", 0)]
-    public void MemberAfterABrokenOne_ReportsNothingMore(string source, int offset, string text, int semicolons)
+    [InlineData("class C { func F(a); func G() { } }", "SILK1012 18 ): Expected ':' after parameter name", 0)]
+    [InlineData("class C { enum E { A, 1 }; func G() { } }", "SILK1007 22 1: Expected enum member name", 1)]
+    [InlineData("class C { enum E { A, 1 } func G() { } }", "SILK1007 22 1: Expected enum member name", 0)]
+    public void MemberAfterABrokenOne_ReportsNothingMore(string source, string error, int semicolons)
     {
-        var message = text == ")" ? "SILK1012 18 ): Expected ':' after parameter name" : $"SILK1007 {offset} {text}: Expected enum member name";
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source, message).Declarations));
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(Parse(source, error).Declarations));
 
         Assert.Equal(semicolons, type.Semicolons.Length);
         Assert.IsType<FunctionDeclaration>(type.Members[^1]);
     }
 
     /// <summary>
-    /// The body after a <c>;</c> was meant for the function before it, so the function is not left without one.
+    /// The error is that the body cannot have the member, with or without a separator before it.
     /// </summary>
     [Theory]
-    [InlineData("class C { func F(): Int; { return 1 }\nfunc G() { } }")]
-    [InlineData("class C { func F(): Int;\n{ return 1 }\nfunc G() { } }")]
-    public void BodyAfterASemicolon_AbandonsTheFunction(string source)
-    {
-        var body = source.IndexOf("{ return", StringComparison.Ordinal);
-        var type = Assert.IsType<ClassDeclaration>(Assert.Single(
-            Parse(source, $"SILK1014 {body} {{ return 1 }}: {ExpectedMember}").Declarations));
+    [InlineData("struct S { func F() { } extension Int { } }", "extension")]
+    [InlineData("interface I { func F() object O { } }", "object")]
+    [InlineData("extension Int { func F() { } private object O { } }", "object")]
+    public void MemberThatTheBodyCannotHave_ReportsNoMissingSeparator(string source, string at)
+        => Parse(source, $"SILK1014 {source.LastIndexOf(at, StringComparison.Ordinal)} {at}: {ExpectedMember}");
 
-        Assert.Equal("F", Assert.IsType<ErrorNode>(type.Members[0]).Declaration?.Name?.Value);
-        Assert.IsType<FunctionDeclaration>(type.Members[1]);
-        Assert.Empty(type.Semicolons);
+    [Fact]
+    public void MemberThatTheBodyCannotHave_AfterATypeHeader_IsUnexpected()
+        => Parse("interface I { class A object O { } }", "SILK1002 22 object: Unexpected 'object'");
+
+    /// <summary>
+    /// Text after a <c>;</c> that can only be the rest of the declaration before it abandons that one, so that
+    /// nothing is reported about what it lacks.
+    /// </summary>
+    [Theory]
+    [InlineData("func X(): Int;", "{ return 1 }")]
+    [InlineData("func X(): Int;\n", "{ return 1 }")]
+    [InlineData("func X(): Int;", "= 5")]
+    [InlineData("func X();", ": Int { return 1 }")]
+    [InlineData("func X();", ": Int = 1")]
+    [InlineData("func X();", "-> Int { return 1 }")]
+    [InlineData("func X<T>();", "where T : Any { }")]
+    [InlineData("func X();", "; { }")]
+    [InlineData("let X;", ": Int = 1")]
+    [InlineData("var X;", "= 1")]
+    public void RestOfADeclarationAfterASemicolon_AbandonsIt(string declaration, string rest)
+    {
+        var abandoned = $"{declaration} {rest}";
+        var offset = declaration.Length + 1;
+        var unexpected = rest.StartsWith("where", StringComparison.Ordinal) ? "where" : rest[..1];
+
+        var topLevel = Parse($"{abandoned}\nfunc G() {{ }}", $"SILK1002 {offset} {rest}: Unexpected '{unexpected}'");
+        var member = Parse($"class C {{\n{abandoned}\nfunc G() {{ }} }}", $"SILK1014 {offset + 10} {rest}: {ExpectedMember}");
+
+        var type = Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations));
+        foreach (var (nodes, semicolons) in new[] { (topLevel.Declarations, topLevel.Semicolons), (type.Members, type.Semicolons) })
+        {
+            Assert.Equal(2, nodes.Length);
+            Assert.Equal("X", Assert.IsType<ErrorNode>(nodes[0]).Declaration?.Name?.Value);
+            Assert.IsType<FunctionDeclaration>(nodes[1]);
+            Assert.Empty(semicolons);
+        }
+    }
+
+    [Theory]
+    [InlineData("func X() = 1;", "{ }")]
+    [InlineData("func X();", "- 1")]
+    [InlineData("class X;", "{ }")]
+    public void OtherTextAfterASemicolon_LeavesTheDeclarationBeforeIt(string declaration, string text)
+    {
+        var unit = Parse($"{declaration} {text}", $"SILK1002 {declaration.Length + 1} {text}: Unexpected '{text[0]}'");
+
+        Assert.IsNotType<ErrorNode>(unit.Declarations[0]);
+        Assert.Single(unit.Semicolons);
+    }
+
+    /// <summary>
+    /// The <c>;</c> after a type hides none of what the lines show: that its <c>}</c> is not the member's.
+    /// </summary>
+    [Theory]
+    [InlineData("class A { func F(): Int foo };\nfunc G(): Int = 1\nclass B { func F() { } } }")]
+    [InlineData("class A { func F(): Int foo }\n;\nfunc G(): Int = 1\nclass B { func F() { } } }")]
+    public void SemicolonAfterATypeWithABrokenMember_LeavesTheTypeClosed(string source)
+    {
+        var unit = Parse(source, $"SILK1014 24 foo: {ExpectedMember}", $"SILK1002 {source.Length - 1} }}: Unexpected '}}'");
+
+        Assert.Equal("G", Assert.IsType<FunctionDeclaration>(unit.Declarations[1]).Name.Value);
     }
 
     [Fact]

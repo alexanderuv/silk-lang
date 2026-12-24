@@ -99,22 +99,30 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Takes the <c>;</c> that ends <paramref name="node"/>, a declaration or member that was just parsed. Without
-    /// one, another declaration on its line is reported (rule 4.3.7) and left to be parsed. After a broken
-    /// declaration nothing is reported, because the separator may be part of what is broken.
+    /// one, another declaration on its line is reported (rule 4.3.7) and left to be parsed. Nothing is reported
+    /// after a broken declaration, because the separator may be part of what is broken, or before one that the
+    /// body of <paramref name="owner"/> cannot have, because that is an error of its own.
     /// </summary>
-    private void EndDeclaration(ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope)
+    private void EndDeclaration(ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope, TokenKind? owner = null)
     {
         if (Check(TokenKind.Semicolon))
             semicolons.Add(Advance());
-        else if (node is not ErrorNode && !IsAtStartOfLine() && IsKeywordIn(scope, PeekPastModifiers()))
+        else if (node is not ErrorNode && !IsAtStartOfLine() && IsKeywordIn(scope, PeekPastModifiers(), owner))
             Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope));
     }
 
     /// <summary>
-    /// Whether <paramref name="kind"/> is a keyword that a declaration in <paramref name="scope"/> starts with.
+    /// Whether <paramref name="kind"/> is a keyword that a declaration in <paramref name="scope"/> starts with. For
+    /// a member, <paramref name="owner"/> is the keyword of the type whose body it is in: only a class or object
+    /// can have an extension block, and an interface or extension block cannot have an <c>object</c>.
     /// </summary>
-    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind)
-        => scope == RecoveryScope.TypeMember ? IsMemberKeyword(kind) : IsDeclarationKeyword(kind);
+    private static bool IsKeywordIn(RecoveryScope scope, TokenKind kind, TokenKind? owner = null) => kind switch
+    {
+        _ when scope != RecoveryScope.TypeMember => IsDeclarationKeyword(kind),
+        TokenKind.ObjectKeyword => owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword),
+        TokenKind.ExtensionKeyword => owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword,
+        _ => IsMemberKeyword(kind),
+    };
 
     /// <summary>
     /// What a missing separator is reported between in <paramref name="scope"/>.

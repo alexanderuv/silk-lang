@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -501,12 +502,12 @@ internal sealed partial class Parser
         {
             var start = _position;
             var member = IsModifier(Current.Kind) || IsMemberKeyword(Current.Kind)
-                ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember)
+                ? ParseDeclarationOrRecover(() => ParseTypeMember(keyword.Kind), RecoveryScope.TypeMember, keyword.Kind)
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
             if (member is ErrorNode broken)
                 member = TakeCloseBraces(broken, start, indentation);
             AddDeclaration(members, semicolons, member, RecoveryScope.TypeMember);
-            EndDeclaration(semicolons, member, RecoveryScope.TypeMember);
+            EndDeclaration(semicolons, member, RecoveryScope.TypeMember, keyword.Kind);
         }
 
         _constructedTypeName = outerName;
@@ -523,6 +524,7 @@ internal sealed partial class Parser
 
         SyntaxNode member = Current.Kind switch
         {
+            var kind when !IsKeywordIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
             TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
             TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
@@ -530,10 +532,10 @@ internal sealed partial class Parser
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),
             TokenKind.StructKeyword => ParseStructDeclaration(modifiers),
             TokenKind.InterfaceKeyword => ParseInterfaceDeclaration(modifiers),
-            TokenKind.ObjectKeyword when owner is not (TokenKind.InterfaceKeyword or TokenKind.ExtensionKeyword) => ParseObjectDeclaration(modifiers),
-            TokenKind.ExtensionKeyword when owner is TokenKind.ClassKeyword or TokenKind.ObjectKeyword => ParseExtensionDeclaration(modifiers),
+            TokenKind.ObjectKeyword => ParseObjectDeclaration(modifiers),
+            TokenKind.ExtensionKeyword => ParseExtensionDeclaration(modifiers),
             TokenKind.EnumKeyword => ParseEnumDeclaration(modifiers),
-            _ => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
+            _ => throw new UnreachableException("Every keyword of a member has its own case."),
         };
         LeaveNested(outer);
         return member;

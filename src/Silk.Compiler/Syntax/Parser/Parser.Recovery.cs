@@ -162,7 +162,7 @@ internal sealed partial class Parser
     /// declares its name. So does one after the header of a type, on its line, which abandons the type
     /// (<see cref="IsAtDeclarationAfterHeader"/>).
     /// </summary>
-    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope)
+    private SyntaxNode ParseDeclarationOrRecover(Func<SyntaxNode> parse, RecoveryScope scope, TokenKind? owner = null)
     {
         var (start, nesting) = (_position, _nesting);
         string message;
@@ -186,9 +186,9 @@ internal sealed partial class Parser
             if (!IsAtDeclarationAfterHeader(declaration))
                 return declaration;
 
-            message = ReportDeclarationAfterHeader(scope);
+            message = ReportDeclarationAfterHeader(scope, owner);
             var keyword = OffsetPastModifiers();
-            isDeclarationNext = !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
+            isDeclarationNext = IsOnLineUpTo(keyword)
                 && (IsKeywordAsDeclaredName(keyword + 1)
                     || AbandonedDeclaration.StartsWithoutKeyword(CollectionsMarshal.AsSpan(_tokens), _position));
         }
@@ -218,14 +218,14 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Reports the current token, which abandons the type before it (<see cref="IsAtDeclarationAfterHeader"/>):
-    /// the separator is missing when a declaration has its keyword on that line, and the token is unexpected
-    /// otherwise, as in <c>class A private Int X</c>.
+    /// the separator is missing when a declaration that may be there has its keyword on that line
+    /// (<see cref="IsKeywordIn"/>), and the token is unexpected otherwise, as in <c>class A private Int X</c>.
     /// </summary>
     /// <returns>The formatted message.</returns>
-    private string ReportDeclarationAfterHeader(RecoveryScope scope)
+    private string ReportDeclarationAfterHeader(RecoveryScope scope, TokenKind? owner = null)
     {
         var keyword = OffsetPastModifiers();
-        return IsKeywordIn(scope, Peek(keyword).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine)
+        return IsKeywordIn(scope, Peek(keyword).Kind, owner) && IsOnLineUpTo(keyword)
             ? Report(DiagnosticDescriptors.Parser.MissingSeparator, Current.Span, NounOf(scope))
             : Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
     }
@@ -609,13 +609,20 @@ internal sealed partial class Parser
     /// Whether the lines show that the <c>}</c> at the current token closes the type indented by
     /// <paramref name="typeIndentation"/> (<see cref="IndentationOfType"/>) and not the broken member before
     /// it, so that the extra <c>}</c> of the file is a later one. They do when the <c>}</c> starts a line
-    /// that is indented no deeper than the type, or when the next token starts one. A <c>}</c> there must be
-    /// less deep than the type, because at the same depth it may be the one that closes the type.
+    /// that is indented no deeper than the type, or when the next token, after the type's <c>;</c> if there is
+    /// one, starts one. A <c>}</c> there must be less deep than the type, because at the same depth it may be the
+    /// one that closes the type.
     /// </summary>
     private bool IsLinedUpWithType(int? typeIndentation)
-        => (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
-            || (IsAtStartOfLine(1) && IndentationOf(Peek(1)) is var next
-                && (Peek(1).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation));
+    {
+        if (IsAtStartOfLine() && IndentationOf(Current) <= typeIndentation)
+            return true;
+
+        var offset = Peek(1).Kind == TokenKind.Semicolon && !IsAtStartOfLine(1) ? 2 : 1;
+        return IsAtStartOfLine(offset)
+            && IndentationOf(Peek(offset)) is var next
+            && (Peek(offset).Kind == TokenKind.CloseBrace ? next < typeIndentation : next <= typeIndentation);
+    }
 
     /// <summary>
     /// The indentation of the type that has <paramref name="keyword"/> and whose first member is at the
@@ -641,8 +648,8 @@ internal sealed partial class Parser
     /// An error node that starts no declaration, on the line that the declaration before it ends on,
     /// abandons that declaration when it may be the rest of it (<see cref="MayContinue"/>). Any other one after
     /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
-    /// Braces after the <c>;</c> of a function without a body, as in <c>func F(); { }</c>, were meant as its
-    /// body and abandon it too, with that <c>;</c>, the last of <paramref name="semicolons"/>.
+    /// The rest of a function or property after its <c>;</c>, as in <c>func F(); { }</c>, abandons it too
+    /// (<see cref="IsRestAfterSemicolon"/>), with that <c>;</c>, the last of <paramref name="semicolons"/>.
     /// </summary>
     private void AddDeclaration(
         ImmutableArray<SyntaxNode>.Builder declarations, ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope)
@@ -680,17 +687,13 @@ internal sealed partial class Parser
     /// <summary>
     /// Whether <paramref name="skipped"/>, the tokens of an error that ends before the current token, may be the
     /// rest of <paramref name="previous"/>, the declaration before it: text on the line that it ends on, or
-    /// braces after the <c>;</c> of a function without a body.
+    /// after its <c>;</c> (<see cref="IsRestAfterSemicolon"/>).
     /// </summary>
     private bool IsRestOf(SyntaxNode previous, ImmutableArray<Token> skipped, RecoveryScope scope)
     {
         var last = Peek(-skipped.Length - 1);
         if (last.Kind == TokenKind.Semicolon)
-        {
-            return skipped[0].Kind == TokenKind.OpenBrace
-                && previous is FunctionDeclaration { Body: null }
-                && Peek(-skipped.Length - 2).Span.End == previous.Span.End;
-        }
+            return Peek(-skipped.Length - 2).Span.End == previous.Span.End && IsRestAfterSemicolon(previous, skipped);
 
         return StartsNoDeclaration(skipped, scope)
             && MayContinue(previous, skipped[0].Kind)
@@ -699,14 +702,36 @@ internal sealed partial class Parser
     }
 
     /// <summary>
+    /// Whether <paramref name="skipped"/>, unexpected text after the <c>;</c> of <paramref name="declaration"/>, can
+    /// only be the rest of it, also after more <c>;</c>: a return type, constraints or the body of a function that
+    /// has no body, or the type or initializer of a property that has neither.
+    /// </summary>
+    private static bool IsRestAfterSemicolon(SyntaxNode declaration, ImmutableArray<Token> skipped)
+    {
+        var text = skipped.AsSpan();
+        while (text is [{ Kind: TokenKind.Semicolon }, ..])
+            text = text[1..];
+
+        return declaration switch
+        {
+            FunctionDeclaration { Body: null } => text is [{ Kind: TokenKind.OpenBrace or TokenKind.Equals or TokenKind.Colon or TokenKind.WhereKeyword }, ..]
+                or [{ Kind: TokenKind.Minus }, { Kind: TokenKind.GreaterThan }, ..],
+            PropertyDeclaration { Type: null, Initializer: null } => text is [{ Kind: TokenKind.Colon or TokenKind.Equals }, ..],
+            _ => false,
+        };
+    }
+
+    /// <summary>
     /// Whether <paramref name="broken"/>, which ends before the current token, may be an accessor of the property
     /// before it: it has a <c>get</c> or <c>set</c> where a name is due, or declares no name. Text without
-    /// either belongs to the declaration after it on its line, if there is one, as in <c>[A] let X: Int</c>, and
-    /// annotations also to one on a later line.
+    /// either belongs to the declaration after it on its line, if there is one and no <c>;</c> before it, as in
+    /// <c>[A] let X: Int</c>, and annotations also to one on a later line. A <c>;</c> alone is no accessor.
     /// </summary>
     private bool MayBeAccessor(ErrorNode broken, RecoveryScope scope)
         => AbandonedDeclaration.StartsAccessor(broken.SkippedTokens)
-            || ((IsAtEnd || Check(TokenKind.CloseBrace) || (IsAtStartOfLine() && !AbandonedDeclaration.AreAnnotations(broken.SkippedTokens)))
+            || ((IsAtEnd || Check(TokenKind.CloseBrace) || broken.SkippedTokens[^1].Kind == TokenKind.Semicolon
+                    || (IsAtStartOfLine() && !AbandonedDeclaration.AreAnnotations(broken.SkippedTokens)))
+                && broken.SkippedTokens.Any(static token => token.Kind != TokenKind.Semicolon)
                 && !AbandonedDeclaration.DeclaresName(broken.SkippedTokens, scope == RecoveryScope.TypeMember));
 
     /// <summary>
@@ -1118,7 +1143,7 @@ internal sealed partial class Parser
             return false;
 
         var belongsToMember = Peek(-1).Kind == TokenKind.Colon && Peek(-2).Kind == TokenKind.CloseParen
-            ? !Enumerable.Range(1, init).Any(IsAtStartOfLine)
+            ? IsOnLineUpTo(init)
             : Peek(-1).Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
                 && LineOf(Peek(init).Span.Start) == LineOf(_lastErrorStart)
                 && IsMeantAsConstructor(start);
@@ -1167,7 +1192,7 @@ internal sealed partial class Parser
     private bool IsInBrokenDeclaration()
     {
         var keyword = OffsetOfLastKeyword();
-        if (IsIdentifier(Peek(keyword + 1).Kind) && !Enumerable.Range(1, keyword).Any(IsAtStartOfLine))
+        if (IsIdentifier(Peek(keyword + 1).Kind) && IsOnLineUpTo(keyword))
             return false;
 
         for (var offset = 0; !IsAtStartOfLine(offset); offset--)
