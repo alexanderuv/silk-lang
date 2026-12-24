@@ -1170,9 +1170,9 @@ public sealed class CompilationTests
             "errors/broken-local-function.silk",
             [
                 $"{Binder.TooManyArguments.Id} 5:22: Too many arguments for 'A.Size': it takes 0",
-                $"{Parser.ExpectedToken.Id} 6:21: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 6:21: Expected ':' after parameter name",
                 $"{Binder.TooManyArguments.Id} 13:10: Too many arguments for 'G': it takes 1",
-                $"{Parser.ExpectedToken.Id} 14:14: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 14:14: Expected ':' after parameter name",
                 $"{Parser.ExpectedToken.Id} 17:18: Expected '(', got 'H'",
                 $"{Binder.TooManyArguments.Id} 20:7: Too many arguments for 'H': it takes 0",
             ]
