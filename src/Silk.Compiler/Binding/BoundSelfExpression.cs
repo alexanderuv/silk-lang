@@ -55,10 +55,16 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     /// Gets the accessor that runs where <c>super</c> names <paramref name="accessor"/>: that one, or the override of it that
     /// <see cref="InheritingType"/> has in an interface. The code names the overridden one if it cannot see that interface.
     /// </summary>
-    public AccessorSymbol FindRunning(AccessorSymbol accessor)
+    public AccessorSymbol FindRunning(AccessorSymbol accessor) => InheritingType is { } type ? FindRunning(accessor, type) : accessor;
+
+    /// <summary>
+    /// Gets the accessor that runs for <paramref name="accessor"/> among those that <paramref name="type"/> has from its
+    /// interfaces: that one, or the override of it in one of them.
+    /// </summary>
+    public static AccessorSymbol FindRunning(AccessorSymbol accessor, DeclaredTypeSymbol type)
     {
         var property = accessor.Property;
-        if (property.DeclaringType is not InterfaceSymbol || InheritingType is not { } type)
+        if (property.DeclaringType is not InterfaceSymbol)
             return accessor;
 
         List<PropertySymbol> overrides = [.. type.AllInterfaces.SelectMany(static inherited => inherited.Properties).Where(other => other.Implemented.Contains(property))];

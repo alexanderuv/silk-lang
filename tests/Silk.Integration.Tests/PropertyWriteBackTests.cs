@@ -513,6 +513,124 @@ public sealed class PropertyWriteBackTests
         }
         """, "1 2 0 0\n1 0 0 0\n0 2 0 0\n", WithLibrary);
 
+    /// <summary>
+    /// The interface property has a default that another interface overrides, or a class.
+    /// </summary>
+    [Theory]
+    [InlineData("a: I, b: J", "C()")]
+    [InlineData("a: J, b: I", "C()")]
+    [InlineData("a: C, b: I", "C()")]
+    [InlineData("a: J, b: C", "C()")]
+    [InlineData("a: I, b: J", "D()")]
+    [InlineData("a: D, b: I", "D()")]
+    [InlineData("a: K, b: J", "D()")]
+    public Task FieldsOfADefaultPropertyAndOfItsOverride_KeepBothChanges(string parameters, string value) => AssertRunsAsync($$"""
+        class Store { var Area: Area = Area() }
+        interface I {
+            let S: Store
+            var P: Area
+                get() = S.Area
+                set(v) { S.Area = v }
+        }
+        interface J : I {
+            let T: Store
+            override var P: Area
+                get() = T.Area
+                set(v) { T.Area = v }
+        }
+        interface K { var P: Area }
+        class C : J {
+            override let S: Store = Store()
+            override let T: Store = Store()
+        }
+        class D : J, K {
+            override let S: Store = Store()
+            override let T: Store = Store()
+            override var P: Area = Area()
+        }
+        func Fill({{parameters}}) { ByReference.GetBoth(&a.P.X, &b.P.Y) }
+        func Main() {
+            let a = {{value}}
+            Fill(a, a)
+            Print("${a.P} | ${a.S.Area}")
+        }
+        """, "1 2 0 0 | 0 0 0 0\n", WithLibrary);
+
+    /// <summary>
+    /// The default of an interface on <c>super</c> is the property of the object only if neither another interface nor a
+    /// base class has a member that runs instead of it.
+    /// </summary>
+    [Theory]
+    [InlineData("I", "&super.P.X, &other.P.Y", "1 2 0 0 | 1 2 0 0")]
+    [InlineData("I", "&P.X, &super<I>.P.Y", "1 2 0 0 | 1 2 0 0")]
+    [InlineData("I", "&super.P.X, &super<I>.P.Y", "1 2 0 0 | 1 2 0 0")]
+    [InlineData("J, I", "&super.P.X, &other.P.Y", "0 0 0 0 | 1 2 0 0")]
+    [InlineData("J, I", "&super<J>.P.X, &other.P.Y", "0 0 0 0 | 1 2 0 0")]
+    [InlineData("J, I", "&super<I>.P.X, &other.P.Y", "1 0 0 0 | 0 2 0 0")]
+    [InlineData("J, I", "&super<I>.P.X, &super.P.Y", "1 0 0 0 | 0 2 0 0")]
+    [InlineData("J, I", "&P.X, &super<I>.P.Y", "0 2 0 0 | 1 0 0 0")]
+    [InlineData("Base(), I", "&super.P.X, &other.P.Y", "0 0 0 0 | 1 2 0 0")]
+    [InlineData("Base(), I", "&super<I>.P.X, &other.P.Y", "1 0 0 0 | 0 2 0 0")]
+    [InlineData("Base(), I", "&super<I>.P.X, &super.P.Y", "1 0 0 0 | 0 2 0 0")]
+    [InlineData("Base(), I", "&P.X, &super<I>.P.Y", "0 2 0 0 | 1 0 0 0")]
+    // The class cannot see the interface whose default runs.
+    [InlineData("Outer(), I", "&super.P.X, &other.P.Y", "0 0 0 0 | 1 2 0 0")]
+    [InlineData("Outer(), I", "&super<I>.P.X, &super.P.Y", "1 0 0 0 | 0 2 0 0")]
+    [InlineData("Outer(), I", "&super<I>.P.X, &P.Y", "1 0 0 0 | 0 2 0 0")]
+    public Task FieldsOfADefaultOnSuperAndOfThePropertyOfTheObject_KeepBothChanges(string supertypes, string arguments, string expected) => AssertRunsAsync($$"""
+        class Store { var Area: Area = Area() }
+        var Other: Store = Store()
+        interface I {
+            let S: Store
+            var P: Area
+                get() = S.Area
+                set(v) { S.Area = v }
+        }
+        interface J : I {
+            override var P: Area
+                get() = Other.Area
+                set(v) { Other.Area = v }
+        }
+        open class Base { var P: Area = Area() }
+        open class Outer : Outer.Hidden {
+            private interface Hidden : I {
+                override var P: Area
+                    get() = Other.Area
+                    set(v) { Other.Area = v }
+            }
+            override let S: Store = Store()
+        }
+        class C : {{supertypes}} {
+            {{(supertypes.StartsWith("Outer", StringComparison.Ordinal) ? "" : "override let S: Store = Store()")}}
+            func Test(other: C) { ByReference.GetBoth({{arguments}}) }
+        }
+        func Main() {
+            let c = C()
+            c.Test(c)
+            Print("${c.S.Area} | ${c.P}")
+        }
+        """, $"{expected}\n", WithLibrary);
+
+    [Fact]
+    public Task FieldsOfADefaultOnSuperAndOfADotNetPropertyThatRunsInsteadOfIt_StayApart() => AssertRunsAsync("""
+        class Store { var Area: Area = Area() }
+        interface Named {
+            let S: Store
+            var Area: Area
+                get() = S.Area
+                set(v) { S.Area = v }
+        }
+        class Own : Pane("w"), Named {
+            override let S: Store = Store()
+            func Test(other: Named) { ByReference.GetBoth(&super<Named>.Area.X, &other.Area.Y) }
+        }
+        func Main() {
+            let w = Own()
+            w.Test(w)
+            Print("$w | ${w.S.Area}")
+        }
+        """, "get w.Area\nset w.Area 0 2 0 0\n0 2 0 0 | 1 0 0 0\n", WithLibrary);
+
     [Theory]
     [InlineData("pane: Pane, other: IFramed", "Pane(\"w\")", "get w.Area, set w.Area 1 2 0 0")]
     [InlineData("pane: IFramed, other: SubPane", "SubPane(\"w\")", "get w.Area, set w.Area 1 2 0 0")]

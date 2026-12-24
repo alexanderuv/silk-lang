@@ -437,13 +437,19 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // C# names a property that implements another explicitly after the interface.
         return listing.FindOtherMember($"{@interface.FullName}.{member.Name}") is null
-            && listing.LookupLevels.Types
-                .SelectMany(static level => level)
-                .Select(type => type.FindValueMember(member.Name))
-                .OfType<MetadataProperty>()
-                .FirstOrDefault(static other => other is { IsStatic: false, Getter.Method.IsProtected: false })
-                ?.Origin == property.Origin;
+            && listing.FindPublicProperty(member.Name)?.Origin == property.Origin;
     }
+
+    /// <summary>
+    /// Finds the instance property <paramref name="name"/> with a public getter that this type has: its own or the closest one
+    /// that it inherits.
+    /// </summary>
+    public MetadataProperty? FindPublicProperty(string name)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Select(type => type.FindValueMember(name))
+            .OfType<MetadataProperty>()
+            .FirstOrDefault(static property => property is { IsStatic: false, Getter.Method.IsProtected: false });
 
     /// <summary>
     /// Gets the method <paramref name="name"/> with exactly these parameter types, which the

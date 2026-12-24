@@ -278,16 +278,20 @@ internal sealed class PropertyCopies
     /// Gets whether two reads are of one property if they are of one object. An override is the same one as what it
     /// overrides, and a property is the same one as the interface property that it implements,
     /// because a call of either accessor runs that of the object. Only a call on <c>super</c> does not, so it reads
-    /// another property if the class that it is in overrides the one that it names. Where only a subclass may do so, the
-    /// binder has rejected the call (see <see cref="FindUndecidedRead"/>).
+    /// another property if the class that it is in has an override of the one that it names. Where only a subclass may do so,
+    /// the binder has rejected the call (see <see cref="FindUndecidedRead"/>).
     /// </summary>
-    private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right)
-        => HaveSameOrigin(left, right) && (left.IsSuperCall == right.IsSuperCall || !IsOverriddenBeside(left.IsSuperCall ? left : right));
+    private static bool IsSameProperty(BoundCallExpression left, BoundCallExpression right) => (left.IsSuperCall, right.IsSuperCall) switch
+    {
+        (false, false) => HaveSameOrigin(left, right),
+        (true, true) => left.Property is { } property ? property == right.Property : RunningGetter(left) == RunningGetter(right),
+        var (isLeftOnSuper, _) => HaveSameOrigin(left, right) && !IsOverridden(isLeftOnSuper ? left : right),
+    };
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
         => OriginOf(left.Function) == OriginOf(right.Function)
             || left.Property is { } a && right.Property is { } b && a.Origin == b.Origin
-            || !(left.IsSuperCall && right.IsSuperCall) && NameOf(left) == NameOf(right) && left.Type == right.Type && HaveOneImplementation(left, right);
+            || NameOf(left) == NameOf(right) && left.Type == right.Type && HaveOneImplementation(left, right);
 
     /// <summary>
     /// Gets whether one property of an object implements, or is, both of those that two reads name, which have the same name
@@ -310,9 +314,6 @@ internal sealed class PropertyCopies
 
         static bool IsPublic(BoundCallExpression read) => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
 
-        static bool IsOfInterface(BoundCallExpression read)
-            => read is { Function.EnclosingType.IsInterface: true } or { Property.DeclaringType.IsInterface: true };
-
         // A class of the program implements no interface of .NET itself.
         static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface) => (read.Property, ofInterface.Property) switch
         {
@@ -323,11 +324,37 @@ internal sealed class PropertyCopies
         };
     }
 
+    private static bool IsOfInterface(BoundCallExpression read)
+        => read is { Function.EnclosingType.IsInterface: true } or { Property.DeclaringType.IsInterface: true };
+
     /// <summary>
-    /// Gets whether the class that <paramref name="read"/>, a read on <c>super</c>, is in overrides the property.
+    /// Gets whether an object of the class that <paramref name="read"/>, a read on <c>super</c>, is in has another property
+    /// than the one that runs there: the class overrides it, or it is a default of an interface that a member of a base class
+    /// or another interface comes before.
     /// </summary>
-    private static bool IsOverriddenBeside(BoundCallExpression read)
-        => read.Receiver is { Type: ClassSymbol type } && type.FindProperty(NameOf(read)) is not null;
+    private static bool IsOverridden(BoundCallExpression read)
+    {
+        if (read.Receiver is not { Type: ClassSymbol type })
+            return false;
+
+        var name = NameOf(read);
+        return type.FindProperty(name) is not null
+            || IsOfInterface(read) && read.Function is AccessorSymbol getter
+                && (HasPublicProperty(type.BaseType) || RunningGetter(read) != BoundSelfExpression.FindRunning(getter, type));
+
+        bool HasPublicProperty(TypeSymbol? baseType) => baseType switch
+        {
+            ClassSymbol declared => declared.FindProperty(name) is { Visibility: Visibility.Public } || HasPublicProperty(declared.BaseType),
+            MetadataTypeSymbol dotNet => dotNet.FindPublicProperty(name) is not null,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Gets the getter that <paramref name="read"/>, a read on <c>super</c>, runs.
+    /// </summary>
+    private static FunctionSymbol RunningGetter(BoundCallExpression read)
+        => read is { Receiver: BoundSelfExpression super, Function: AccessorSymbol getter } ? super.FindRunning(getter) : read.Function;
 
     /// <summary>
     /// Finds a read of a property that <paramref name="call"/> changes a struct in and that it also changes one in on
@@ -348,7 +375,7 @@ internal sealed class PropertyCopies
                 && HaveSameOrigin(left, right)
                 && (left.IsSuperCall ? left : right) is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: var getter } read
                 && getter is AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false }
-                && !IsOverriddenBeside(read);
+                && !IsOverridden(read);
     }
 
     /// <summary>
