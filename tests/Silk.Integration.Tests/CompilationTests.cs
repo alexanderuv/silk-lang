@@ -644,6 +644,14 @@ public sealed class CompilationTests
             ]
         },
         {
+            "errors/hidden-duplicates.silk",
+            [
+                $"{Binder.DuplicateOverload.Id} 4:5: Function 'A(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.DuplicateOverload.Id} 7:10: Function 'A.F(Int)' is already declared; overloads must differ in parameter types",
+                $"{Binder.NoMatchingOverload.Id} 14:5: No overload of 'A' accepts these arguments",
+            ]
+        },
+        {
             "errors/hidden-members.silk",
             [
                 $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",
@@ -795,6 +803,18 @@ public sealed class CompilationTests
                 $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
                 $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must call another one with ': self(...)' because 'Kept' has a primary constructor",
                 $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
+            ]
+        },
+        // The branches of a conditional are followed although it has no value.
+        {
+            "errors/conditional-without-value.silk",
+            [
+                $"{Binder.ExpressionHasNoValue.Id} 7:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 9:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 15:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 17:14: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 19:9: An expression of type 'Unit' does not produce a value",
+                $"{Binder.UnassignedVariable.Id} 22:11: Variable 'z' must be assigned before it is used",
             ]
         },
         {

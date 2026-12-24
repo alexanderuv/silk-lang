@@ -1,0 +1,15 @@
+// The calls in Main mean the second declarations, which are reported.
+class A {
+    private init(x: Int) { }
+    init(x: Int) { }
+    init(s: String) { }
+    private func F(x: Int) { }
+    func F(x: Int) { }
+    func F(s: String) { }
+}
+
+func Main() {
+    A(1).F(1)
+    A("").F("")
+    A(true)
+}

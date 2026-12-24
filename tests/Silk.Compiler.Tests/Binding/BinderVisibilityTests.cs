@@ -281,6 +281,49 @@ public sealed class BinderVisibilityTests
     public void CallThatOnlyAHiddenCandidateFits_IsAnError(string members, string call, string expected)
         => AssertErrors($"class C {{\n{members}\n}}\nfunc Main() {{ {call} }}", expected);
 
+    /// <summary>
+    /// A call that means the second of two functions with the same parameters, which has been reported, is not an error itself,
+    /// although the first one cannot be used there.
+    /// </summary>
+    [Theory]
+    [InlineData("private func F(x: Int) { }\nfunc F(x: Int) { }\nfunc F(s: String) { }", "C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
+    [InlineData("private func F(x: Int) { }\nfunc F(x: Int) { }", "C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
+    [InlineData("private init(x: Int) { }\ninit(x: Int) { }\ninit(s: String) { }", "C(1)", "SILK2054 3:1: Function 'C(Int)'", "2:9: Constructor 'C(x: Int)'")]
+    [InlineData("private init(x: Int) { }\ninit(x: Int) { }", "C(1)", "SILK2054 3:1: Function 'C(Int)'", "2:9: Constructor 'C(x: Int)'")]
+    // What the second one returns is not known.
+    [InlineData("private func F(x: Int): String = \"\"\nfunc F(x: Int): Int = 1\nfunc F(s: String) { }\ninit() { }", "let n: Int = C().F(1)", "SILK2054 3:6: Function 'C.F(Int)'", "2:14: Previous declaration of 'C.F(x: Int)'")]
+    public void CallOfADuplicateWhoseFirstDeclarationIsHidden_IsNotReported(string members, string call, string error, string note)
+        => AssertErrors(
+            $"class C {{\n{members}\n}}\nfunc Main() {{ {call} }}",
+            $"{error} is already declared; overloads must differ in parameter types\n{note}");
+
+    [Fact]
+    public void ProtectedDuplicateOfAHiddenMember_IsMeantOnlyInSubclasses()
+    {
+        var (_, diagnostics, text) = Analyze("""
+            open class C {
+                private init(x: Int) { }
+                private init(y: Int) { }
+                protected init(z: Int) { }
+                init(s: String) { }
+                private func F(x: Int) { }
+                protected func F(y: Int) { }
+                func F(s: String) { }
+            }
+            class D : C {
+                init() : super(1) { F(1); self.F(1); super.F(1) }
+            }
+            func Main() {
+                C(1)
+                C("").F(1)
+            }
+            """);
+
+        Assert.Equal(
+            [("SILK2054", 3), ("SILK2054", 4), ("SILK2054", 7), ("SILK2007", 14), ("SILK2007", 15)],
+            diagnostics.OrderBy(static diagnostic => diagnostic.Span.Start).Select(diagnostic => (diagnostic.Descriptor.Id, text.GetLineAndColumn(diagnostic.Span.Start).Line)));
+    }
+
     [Fact]
     public void HiddenConstructor_LeavesTheFunctionOfTheName()
         => AssertErrors(

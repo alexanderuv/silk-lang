@@ -41,7 +41,8 @@ namespace Silk.Compiler.Lowering;
 /// no syntax, since it takes the place of no code that the program has. The
 /// binder makes a template or <c>String + value</c> with a part that has no text an
 /// error expression; the lowerer passes an error argument of <c>Print</c> on
-/// unconverted.
+/// unconverted. An error for rejected code gets the conditionals in that code, lowered, since
+/// what their branches do still counts.
 /// </para>
 /// </remarks>
 internal sealed class Lowerer : BoundTreeRewriter
@@ -52,10 +53,14 @@ internal sealed class Lowerer : BoundTreeRewriter
     // Console.WriteLine(String), once a call of Print needs it
     private MetadataMethod? _writeLine;
 
-    private Lowerer(CoreTypes core)
+    // The conditionals that may be in rejected code: those not found in the tree so far
+    private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals;
+
+    private Lowerer(BoundProgram program)
     {
-        _core = core;
-        _text = new TextConversion(core);
+        _core = program.Core;
+        _text = new TextConversion(_core);
+        _conditionals = new(program.Conditionals);
     }
 
     /// <summary>
@@ -66,7 +71,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     public static LoweredProgram Lower(BoundProgram program)
     {
-        var lowerer = new Lowerer(program.Core);
+        var lowerer = new Lowerer(program);
         var functions = new List<BoundFunction>(program.Functions.Count);
         BoundFunction? main = null;
         foreach (var function in program.Functions)
@@ -118,6 +123,7 @@ internal sealed class Lowerer : BoundTreeRewriter
     /// </summary>
     protected internal override BoundNode VisitWhenExpression(BoundWhenExpression node)
     {
+        _conditionals.Remove(node.Syntax);
         var subject = RewriteOptional(node.Subject);
         var entries = RewriteList(node.Entries);
         var @else = RewriteOptional(node.Else);
@@ -139,6 +145,39 @@ internal sealed class Lowerer : BoundTreeRewriter
             ?? throw new UnreachableException("A 'when' with a subject has a subject variable.");
         var declaration = new BoundVariableDeclaration(subject.Syntax ?? node.Syntax, variable, subject);
         return new BoundBlockExpression(node.Syntax, [declaration], chain);
+    }
+
+    /// <inheritdoc/>
+    protected internal override BoundNode VisitIfExpression(BoundIfExpression node)
+    {
+        _conditionals.Remove(node.Syntax);
+        return base.VisitIfExpression(node);
+    }
+
+    /// <summary>
+    /// Adds the conditionals in rejected code to the error that stands for it, except those that the tree
+    /// has already, such as one in the target of a compound assignment.
+    /// </summary>
+    protected internal override BoundNode VisitErrorExpression(BoundErrorExpression node)
+    {
+        if (node is not { Kind: BoundErrorKind.Rejected, Syntax: { } syntax })
+            return node;
+
+        List<BoundExpression> conditionals = [];
+        AddConditionals(syntax);
+        return conditionals.Count == 0 ? node : new BoundErrorExpression(syntax, node.Kind, conditionals);
+
+        void AddConditionals(SyntaxNode code)
+        {
+            if (_conditionals.TryGetValue(code, out var conditional))
+            {
+                conditionals.Add(RewriteExpression(conditional));
+                return;
+            }
+
+            foreach (var child in code.Children)
+                AddConditionals(child);
+        }
     }
 
     /// <summary>

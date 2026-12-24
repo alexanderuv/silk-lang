@@ -45,8 +45,9 @@ namespace Silk.Compiler.Analysis;
 /// A statement the parser abandoned ends its path with an unknown outcome: no path goes
 /// on from it, so after it nothing reads as unassigned and the function's end is not
 /// reached through it; unlike after a jump, the code after it, or after a loop it may
-/// have broken out of, is not reported unreachable. So does the path where a <c>when</c> over a
-/// value of an unknown type matches no entry, which may not exist, except that it leaves no loop.
+/// have broken out of, is not reported unreachable. So does the branch that a
+/// conditional lacks, except that it leaves no loop: the <c>else</c> that its value needs, or the path where a
+/// <c>when</c> over a value of an unknown type matches no entry, which may not exist.
 /// </para>
 /// </remarks>
 internal sealed class FlowAnalysis : LoweredTreeVisitor
@@ -693,19 +694,23 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// Ends the path at a statement the parser abandoned, with an unknown outcome. The
     /// outcome may be a <c>break</c> out of any enclosing loop, so each loop's exit gets
     /// the unknown outcome too. Two other paths end the same way, but cannot leave a loop: the one at
-    /// an unknown condition, and the one where a <c>when</c> over a value of an unknown type matches
-    /// no entry. Any other error leaves the path as it is.
+    /// an unknown condition, and the branch that a conditional lacks (see
+    /// <see cref="BoundErrorKind.MissingBranch"/>). Any other error leaves the path as it is, except for what
+    /// the conditionals in the rejected code do.
     /// </summary>
     protected internal override void VisitErrorExpression(BoundErrorExpression node)
     {
-        if (!_state.IsReachable)
-            return;
-
         if (node.Kind == BoundErrorKind.Rejected)
         {
-            AssumeArgumentsAssigned(node.Syntax);
+            if (_state.IsReachable)
+                AssumeArgumentsAssigned(node.Syntax);
+            foreach (var conditional in node.Conditionals)
+                Visit(conditional);
             return;
         }
+
+        if (!_state.IsReachable)
+            return;
 
         if (node.Kind == BoundErrorKind.AbandonedStatement)
         {

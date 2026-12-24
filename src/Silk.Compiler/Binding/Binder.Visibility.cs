@@ -55,16 +55,32 @@ internal sealed partial class Binder
         => IsVisibleWithoutInheritance(visibility, declaringType, site.Scope)
             || visibility == Visibility.Protected && declaringType is not null && IsUsableInSubclass(declaringType, site);
 
-    private static bool IsVisible(FunctionSymbol method, UseSite site) => IsVisible(method.Visibility, method.EnclosingType, site);
+    /// <summary>
+    /// Gets whether the code at <paramref name="site"/> can use <paramref name="method"/>, or a
+    /// <see cref="FunctionSymbol.Duplicate"/> of it.
+    /// </summary>
+    private static bool IsVisible(FunctionSymbol method, UseSite site)
+        => IsVisible(method.Visibility, method.EnclosingType, site) || method.Duplicate is { } duplicate && IsVisible(duplicate, site);
 
     private static bool IsVisible(PropertySymbol property, UseSite site) => IsVisible(property.Visibility, property.DeclaringType, site);
 
     /// <summary>
-    /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>. A
-    /// subclass can call a <c>protected</c> one only for the base part of its objects (rule 4.5.6).
+    /// Gets whether the code in <paramref name="scope"/> can create an object with <paramref name="constructor"/>, or
+    /// a <see cref="FunctionSymbol.Duplicate"/> of it. A subclass can call a <c>protected</c> one only for the base
+    /// part of its objects (rule 4.5.6).
     /// </summary>
     private static bool IsConstructorVisible(FunctionSymbol constructor, Scope scope)
-        => IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope);
+        => IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope)
+            || constructor.Duplicate is { } duplicate && IsConstructorVisible(duplicate, scope);
+
+    /// <summary>
+    /// Gets whether a constructor of a subclass, whose code is in <paramref name="scope"/>, can call
+    /// <paramref name="constructor"/>, or a <see cref="FunctionSymbol.Duplicate"/> of it, on its object (rule 4.5.6).
+    /// </summary>
+    private static bool IsConstructorVisibleToSubclass(FunctionSymbol constructor, Scope scope)
+        => constructor.Visibility == Visibility.Protected
+            || IsVisibleWithoutInheritance(constructor.Visibility, constructor.EnclosingType, scope)
+            || constructor.Duplicate is { } duplicate && IsConstructorVisibleToSubclass(duplicate, scope);
 
     /// <summary>
     /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, if it can use

@@ -15,10 +15,11 @@ internal enum BoundErrorKind
     AbandonedStatement,
 
     /// <summary>
-    /// What a <c>when</c> over a value of an unknown type does when no entry matches. Whether that can
-    /// happen is unknown, but it is no jump.
+    /// The branch that a conditional has no code for: the <c>else</c> that is missing where the value is used, or what a
+    /// <c>when</c> over a value of an unknown type does when no entry matches. What it does, or whether it can be
+    /// taken, is unknown, but it is no jump.
     /// </summary>
-    UnmatchedWhen,
+    MissingBranch,
 
     /// <summary>
     /// A condition, or what a loop iterates over, that the parser could not tell from the text after it. Which path

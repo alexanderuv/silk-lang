@@ -31,6 +31,7 @@ internal sealed partial class Binder
         if (FindDuplicate(constructor) is { } earlier)
         {
             ReportDuplicateOverload(constructor, earlier);
+            earlier.AddDuplicate(constructor);
             return;
         }
 

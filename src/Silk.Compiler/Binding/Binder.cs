@@ -32,6 +32,8 @@ internal sealed partial class Binder
     // the same wherever it is bound from, so nested calls do not repeat their trials for
     // every trial of the calls around them.
     private readonly Dictionary<(Argument Argument, ExpressionUse Use), ArgumentTrial> _argumentTrials = [];
+    // Every conditional bound outside a trial (see BoundProgram.Conditionals).
+    private readonly Dictionary<SyntaxNode, BoundExpression> _conditionals = [];
     private readonly GlobalScope _globalScope;
     private readonly TopLevelScope _topLevelScope;
 
@@ -197,6 +199,7 @@ internal sealed partial class Binder
             properties: properties,
             functions: boundFunctions,
             mainFunction: mainFunction,
+            conditionals: _conditionals,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,
@@ -1471,8 +1474,12 @@ internal sealed partial class Binder
         if (BindArguments(list, candidates, context) is not { } call)
             return new BoundErrorExpression(syntax);
         // Another member of the name in the same type, which has been reported, may be the one that is meant.
-        if (call.Function is MethodSymbol { DeclaringType: var declaring } && HasFailedMember(declaring, call.Function.Name))
+        if (call.Function is MethodSymbol { DeclaringType: var declaring } method
+            && (HasFailedMember(declaring, method.Name)
+                || method.Duplicate is not null && !IsVisible(method.Visibility, declaring, UseSite.Of(receiver, context.Scope))))
+        {
             return new BoundErrorExpression(syntax);
+        }
         if (typeOrValue is not null)
         {
             if (IsStatic(call.Function))

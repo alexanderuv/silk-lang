@@ -36,6 +36,7 @@ internal sealed partial class Binder
             if (DeclarationSpan(overload).Start < declaration.Name.Span.Start)
             {
                 ReportDuplicateOverload(function, overload);
+                overload.AddDuplicate(function);
                 return false;
             }
 
