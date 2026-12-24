@@ -26,6 +26,8 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, dot, right);
         }
 
+        RejectDotAtEndOfLine();
+
         // Handle nullable types (T?): the '?' is written against the type.
         if (Check(TokenKind.Question) && IsAttachedToPrevious())
         {
@@ -46,6 +48,19 @@ internal sealed partial class Parser
         var isIdentifier = IsAtIdentifier();
         _position--;
         return isIdentifier;
+    }
+
+    /// <summary>
+    /// Reports a <c>.</c> that ends the line of a type and has no name after it on a later one. On its own line,
+    /// what follows the dot may belong to something else, as the member in <c>x as T.class</c>.
+    /// </summary>
+    private void RejectDotAtEndOfLine()
+    {
+        if (!Check(TokenKind.Dot) || !(IsAtStartOfLine(1) || Peek(1).Kind == TokenKind.EndOfFile))
+            return;
+
+        Advance(); // .
+        throw Error(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
     }
 
     private TypeSyntax ParsePrimaryTypeSyntax()
@@ -182,6 +197,7 @@ internal sealed partial class Parser
             type = new QualifiedTypeSyntax(type, Advance(), ParseSimpleTypeName());
         }
 
+        RejectDotAtEndOfLine();
         LeaveNested(outer);
         return type;
     }

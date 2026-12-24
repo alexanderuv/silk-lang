@@ -1,4 +1,6 @@
-// A line that starts with a dot continues the expression before it.
+// A line that starts with a dot continues the expression before it, and so does the line after one that ends in it.
+class Token(let `class`: Int)
+
 func Largest(a: Int, b: Int) = Math
     .Max(a, b)
 
@@ -20,6 +22,14 @@ func Main() {
     Print(Largest(3, 7))
     Console
         .WriteLine("statement")
+
+    // After a dot at the end of a line, a keyword is a name only in backticks.
+    Print("four".
+        Length)
+    Print(Token(5).
+        `class`)
+    Print(Token(6)
+        .class)
 
     Describe(1, true)
     Describe(1, false)

@@ -13,7 +13,7 @@ sourceElement = whitespace | comment | token ;
 
 ## 1.2 Whitespace
 
-Whitespace separates tokens and is otherwise insignificant, with few exceptions: a newline can end a statement ([rule 6.27](06-statements.md#67-statement-termination)), and the `?` of a nullable type ([rule 5.9.7](05-expressions.md#ternary-expression)) and the `<` of type arguments in an expression ([rule 5.5.12](05-expressions.md#function-call-precedence-16)) must follow without a space. Whitespace characters are:
+Whitespace separates tokens and is otherwise insignificant, with few exceptions: a newline can end a statement ([rule 6.27](06-statements.md#67-statement-termination)) and keeps a hard keyword after it from being a member name ([rule 5.5.8](05-expressions.md#member-access-precedence-16)), and the `?` of a nullable type ([rule 5.9.7](05-expressions.md#ternary-expression)) and the `<` of type arguments in an expression ([rule 5.5.12](05-expressions.md#function-call-precedence-16)) must follow without a space. Whitespace characters are:
 
 | Character | Name | Unicode |
 |-----------|------|---------|
@@ -78,7 +78,7 @@ unicodeLetter = (* Unicode categories Lu, Ll, Lt, Lm, Lo, Nl *) ;
 1. Identifiers must begin with a letter (including Unicode letters) or an underscore
 2. Subsequent characters may be letters, digits, or underscores
 3. Identifiers are case-sensitive
-4. Hard keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.`
+4. Hard keywords cannot be used as identifiers (see [1.5](#15-keywords)), except as a member name after `.` or `?.` on the same line
 
 **Examples:**
 ```silk
@@ -102,7 +102,7 @@ The text between the backticks follows the rules for identifiers and keywords: s
 
 In a string, `$name` takes neither backticks nor a hard keyword, so an escaped keyword needs [braces](#string-interpolation): ``"${`class`}"``.
 
-A member name after `.` or `?.` needs no backticks, because only a name can appear there:
+A member name after `.` or `?.` on the same line needs no backticks, because only a name can appear there ([rule 5.5.8](05-expressions.md#member-access-precedence-16)):
 
 ```silk
 token.class
@@ -116,7 +116,7 @@ Keywords are words with special meaning. Hard keywords have it everywhere, soft 
 
 ### Hard Keywords
 
-Hard keywords are always reserved. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.`:
+Hard keywords are always reserved. They cannot be used as identifiers without [escaping](#escaped-identifiers), except as member names after `.` or `?.` on the same line:
 
 ```
 abstract   as         break      catch      class      const

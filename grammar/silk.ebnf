@@ -737,8 +737,11 @@ indexingSuffix
     ;
 
 (* A member name after "." or "?." may be any keyword, without backticks:
-   token.class, range.in. Type.init is a constructor reference and Type.self
-   is metatype access. *)
+   token.class, range.in. A hard keyword must be on the line of the operator
+   (rule 5.5.8): on a later line it is no member name, and starts a statement or
+   declaration of its own. An IDENTIFIER may be on a later line. The same goes for
+   keyPathExpression. Type.init is a constructor reference and Type.self is metatype
+   access. *)
 navigationSuffix
     = memberAccessOperator memberName [ typeArguments ]
     ;

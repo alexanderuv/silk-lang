@@ -998,6 +998,30 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    /// <summary>
+    /// On the line after a <c>.</c>, a keyword is no member name, so it starts a statement or an accessor there
+    /// too, and the braces after or before it are no body of the member.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = a.\n    self.Each { }", "SILK1007", "Expected member name", "self")]
+    [InlineData("func F(): Int = a?.\n    return Each { }", "SILK1007", "Expected member name", "return")]
+    [InlineData("func F(): A.\n    super.Each { }", "SILK1011", "Expected identifier after '.'", "super")]
+    [InlineData("let X: Int = ) { } a.\n    get() = 1", "SILK1002", "Unexpected ')'", ")")]
+    [InlineData("var X: Int = ) { } a?.\n    set(v) = 1", "SILK1002", "Unexpected ')'", ")")]
+    public void MemberWithALineThatEndsInADot_TakesItsCloseBrace(string text, string id, string message, string at)
+    {
+        var member = $"{text}\n    }}";
+
+        var unit = ParseWithOneError(
+            $"class C {{\n    {member}\n    func G() {{ }}\n}}\nfunc H() {{ }}", id, message, at,
+            "class C {\n    ".Length + (at == ")" ? text.IndexOf(") {", StringComparison.Ordinal) : text.IndexOf(at, StringComparison.Ordinal)));
+
+        Assert.Equal(2, unit.Declarations.Length);
+        Assert.Collection(MembersOf(unit.Declarations[0]),
+            abandoned => Assert.Equal(member.Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
     [Theory]
     [InlineData("class C {\n    func F() Print(1) }\n}")] // The last member.
     [InlineData("class C { func F() Print(1) } func G() { } }")]
@@ -1855,6 +1879,82 @@ public sealed class ParserErrorRecoveryTests
             error => Assert.IsType<ErrorNode>(error),
             next => Assert.IsType<FunctionDeclaration>(next));
     }
+
+    // The keyword on the line after the '.' starts a declaration, statement or accessor, whatever the unfinished
+    // line would name with it (rule 5.5.8).
+    [Theory]
+    [InlineData("let X: Int = s.", "SILK1007", "Expected member name")]
+    [InlineData("let X: Int = s?.", "SILK1007", "Expected member name")]
+    [InlineData("var X = 1 + s. // comment", "SILK1007", "Expected member name")]
+    [InlineData("func X(): Int = s.", "SILK1007", "Expected member name")]
+    [InlineData("var X: Int get() = s.", "SILK1007", "Expected member name")]
+    [InlineData("func X(a: Int = s.", "SILK1007", "Expected member name")]
+    [InlineData("let X = s as A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let X = \\A.", "SILK1009", "Expected member name after '.' in key path")]
+    [InlineData("let X: A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let X: A.B. // comment", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let X: List<A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let X: (Int) -> A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("func X(): A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("class X : A.", "SILK1011", "Expected identifier after '.'")]
+    public void DeclarationAfterALineThatEndsInADot_IsWhole(string unfinished, string id, string message)
+    {
+        foreach (var next in new[] { "func G() { }", "private func G() { }", "class G { }", "infix func G(a: Int) { }", "extension G { }" })
+        {
+            var topLevel = ParseWithOneError($"{unfinished}\n{next}", id, message, next.Split(' ')[0], unfinished.Length + 1);
+            AssertNextIsWhole(topLevel.Declarations);
+
+            var member = ParseWithOneError($"class C {{\n{unfinished}\n{next}\n}}", id, message, next.Split(' ')[0], unfinished.Length + 11);
+            AssertNextIsWhole(Assert.IsType<ClassDeclaration>(Assert.Single(member.Declarations)).Members);
+
+            void AssertNextIsWhole(ImmutableArray<SyntaxNode> nodes) => Assert.Collection(nodes,
+                error => Assert.Equal("X", Assert.IsType<ErrorNode>(error).Declaration?.Name?.Value),
+                whole => Assert.Equal(next.Length, whole.Span.Length));
+        }
+    }
+
+    [Theory]
+    [InlineData("let x = s.", "SILK1007", "Expected member name")]
+    [InlineData("s?.", "SILK1007", "Expected member name")]
+    [InlineData("return s.", "SILK1007", "Expected member name")]
+    [InlineData("if s.", "SILK1007", "Expected member name")]
+    [InlineData("let x = s is A.", "SILK1011", "Expected identifier after '.'")]
+    [InlineData("let x = \\A.", "SILK1009", "Expected member name after '.' in key path")]
+    [InlineData("let x: A.", "SILK1011", "Expected identifier after '.'")]
+    public void StatementAfterALineThatEndsInADot_IsWhole(string unfinished, string id, string message)
+    {
+        foreach (var next in new[] { "let y = 1", "if a { }", "while a { }", "return 1", "self.F()", "func G() { }", "true", "extension G { }" })
+        {
+            var unit = ParseWithOneError(
+                $"func F() {{\n{unfinished}\n{next}\n}}", id, message, next.Split(' ', '.')[0], unfinished.Length + 12);
+
+            Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
+                error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
+                whole => Assert.Equal(next.Length, whole.Span.Length));
+        }
+    }
+
+    [Theory]
+    [InlineData("s.", "SILK1007", "Expected member name")]
+    [InlineData("s as A.", "SILK1011", "Expected identifier after '.'")]
+    public void WhenEntryAfterALineThatEndsInADot_AbandonsTheStatement(string value, string id, string message)
+    {
+        var source = $"func F() {{\nwhen x {{\n1 -> {value}\nelse -> 2\n}}\nlet y = 1\n}}";
+
+        var unit = ParseWithOneError(source, id, message, "else");
+
+        Assert.Collection(BodyOf(Assert.Single(unit.Declarations)).Statements,
+            error => Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(error).Expression),
+            next => Assert.IsType<LocalDeclarationStatement>(next));
+    }
+
+    [Theory]
+    [InlineData("let x: A.\n", "")]
+    [InlineData("let x: A.", "")]
+    [InlineData("func F() {\nlet x: A.\n}", "}")]
+    [InlineData("class C : A.\n{ let x: Int }", "{")]
+    public void TypeThatEndsInADot_LacksAnIdentifier(string source, string at)
+        => ParseWithOneError(source, "SILK1011", "Expected identifier after '.'", at, at.Length == 0 ? null : source.LastIndexOf(at[0]));
 
     // ========== T191: Namespace/Import Directive Tests ==========
 
