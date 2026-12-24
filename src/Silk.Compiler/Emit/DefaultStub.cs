@@ -17,9 +17,6 @@ internal static class DefaultStub
     /// </summary>
     public const string Suffix = "$default";
 
-    private const MethodAttributes InheritanceAttributes
-        = MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Abstract | MethodAttributes.Final | MethodAttributes.CheckAccessOnOverride;
-
     /// <summary>
     /// The number of parameters each mask covers.
     /// </summary>
@@ -34,7 +31,7 @@ internal static class DefaultStub
     public static EmittedMethod Define(EmittedMethod method)
         => new(
             method.Name + Suffix,
-            method.Attributes & ~InheritanceAttributes,
+            method.Attributes & ~InheritanceAttributes.Mask,
             [.. method.Parameters.Select(static parameter => parameter with { Constant = null }), .. DefineMasks(method.Parameters.Length)],
             method.ReturnType)
         {

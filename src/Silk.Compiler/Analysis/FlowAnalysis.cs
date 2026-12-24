@@ -66,6 +66,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // calls the getter and the setter of a property that it names once.
     private readonly HashSet<TextSpan> _reportedUses = [];
 
+    // The calls of setters that FlowAnalysisResult.FirstAssignments has.
+    private readonly HashSet<BoundCallExpression> _firstAssignments = [];
+
     // The constructor whose body is walked, or null anywhere else.
     private ConstructorSymbol? _constructor;
 
@@ -91,13 +94,13 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
     /// <summary>
     /// Analyzes the parameter defaults and the body of every constructor and function of
-    /// <paramref name="program"/>, and the initializers of its types and of its top-level properties, and
-    /// returns what it reports.
+    /// <paramref name="program"/>, and the initializers of its types and of its top-level properties.
     /// The program may have bound with errors: its flow diagnostics are reported with the binder's.
     /// </summary>
-    public static DiagnosticBag Analyze(LoweredProgram program)
+    public static FlowAnalysisResult Analyze(LoweredProgram program)
     {
         var diagnostics = new DiagnosticBag();
+        HashSet<BoundCallExpression> firstAssignments = [];
         var constructors = program.Types.SelectMany(static type => type.Constructors);
         foreach (var value in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
         {
@@ -109,7 +112,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         new FlowAnalysis(diagnostics, properties: []).Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
-            AnalyzeConstruction(type, diagnostics);
+            firstAssignments.UnionWith(AnalyzeConstruction(type, diagnostics));
 
         foreach (var function in program.Functions)
         {
@@ -130,7 +133,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
         }
 
-        return diagnostics;
+        return new FlowAnalysisResult(diagnostics, firstAssignments);
     }
 
     /// <summary>
@@ -153,7 +156,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// constructors goes on from where they end. In one that delegates, the other constructor has
     /// assigned every property.
     /// </summary>
-    private static void AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
+    /// <returns>Those of <see cref="FlowAnalysisResult.FirstAssignments"/> that the code has.</returns>
+    private static HashSet<BoundCallExpression> AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
     {
         var analysis = new FlowAnalysis(diagnostics, type.PropertiesToAssign);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
@@ -191,6 +195,8 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             analysis.Visit(constructor.Body);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
+
+        return analysis._firstAssignments;
     }
 
     // ---- Statements ----
@@ -483,7 +489,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         if (node.IsDelegation)
             AssignEveryProperty();
         else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver && !ReadsInheritedProperty(node, self.Type))
-            CallMemberOfObject(node.Function, node.Syntax);
+            CallMemberOfObject(node);
     }
 
     /// <summary>
@@ -496,19 +502,26 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type;
 
     /// <summary>
-    /// Follows a call of <paramref name="function"/> on <c>self</c>, written as <paramref name="syntax"/>.
+    /// Follows <paramref name="call"/>, a call on <c>self</c>.
     /// A generated setter only assigns its property, and a getter only reads it unless the program
     /// writes one of the accessors. Any other member may use the whole object (rule 4.6.3).
     /// </summary>
-    private void CallMemberOfObject(FunctionSymbol function, SyntaxNode syntax)
+    private void CallMemberOfObject(BoundCallExpression call)
     {
+        var (function, syntax) = (call.Function, call.Syntax);
         if (function is AccessorSymbol { IsGenerated: true, Property: var property }
             && (function == property.Setter || !property.HasCustomAccessor))
         {
-            if (function == property.Setter)
-                Assign(property, NameOf(syntax).Span);
-            else
+            if (function != property.Setter)
+            {
                 Read(property, NameOf(syntax).Span);
+                return;
+            }
+
+            // A loop is walked again to report once the state at its head is known.
+            if (_reporting && property.CanBeOverridden && _tracked.Contains(property) && !_state.Assigned.Contains(property))
+                _firstAssignments.Add(call);
+            Assign(property, NameOf(syntax).Span);
         }
         else
         {

@@ -30,7 +30,7 @@ public sealed class FlowAnalysisTests
         var program = NodeReplacer.Lower(bound, forIf: static conditional => new BoundCoalesceExpression(
             conditional.Syntax, conditional.Then, conditional.Else ?? throw new InvalidOperationException("The conditional has two branches.")));
 
-        var diagnostics = FlowAnalysis.Analyze(program).ToList();
+        var diagnostics = FlowAnalysis.Analyze(program).Diagnostics.ToList();
 
         // y is read in the operand, and what the operand assigns to x is not certain after it.
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnassignedVariable.Id, diagnostic.Descriptor.Id));
