@@ -966,6 +966,9 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("class C : A(1), { func F() { } }", "{", 16)]
     [InlineData("object O : { }", "{", 11)]
     [InlineData("object O : A, { }", "{", 14)]
+    [InlineData("interface I : { }", "{", 14)]
+    [InlineData("interface I : { func F() }", "{", 14)]
+    [InlineData("interface I : A, { }", "{", 17)]
     public void MissingBaseType_IsOneError(string declaration, string at, int atOffset)
     {
         var unit = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1003", $"Expected type, got '{at}'", at, atOffset);
@@ -978,8 +981,17 @@ public sealed class ParserErrorRecoveryTests
     [Theory]
     [InlineData("struct S :")]
     [InlineData("struct S : A,")]
+    [InlineData("interface I :")]
+    [InlineData("interface I : A,")]
     public void MissingBaseType_AtTheEndOfTheFile_IsOneError(string source)
         => ParseWithOneError(source, "SILK1003", "Expected type, got end of file", "");
+
+    /// <summary>
+    /// An interface cannot delegate to another object, so <c>by</c> is a syntax error there.
+    /// </summary>
+    [Fact]
+    public void DelegationOfAnInterface_IsASyntaxError()
+        => ParseWithOneError("interface I : A by b { }\nfunc G() { }", "SILK1002", "Unexpected 'by'", "by b { }", 16);
 
     [Theory]
     [InlineData("struct A(let X: Int, let Y Int, let Z: Int)", "SILK1012", "Expected ':' after parameter name", "Int", 27)]
@@ -2011,8 +2023,7 @@ public sealed class ParserErrorRecoveryTests
 
     private static ImmutableArray<SyntaxNode> MembersOf(SyntaxNode declaration) => declaration switch
     {
-        ClassOrStructDeclaration type => type.Members,
-        InterfaceDeclaration type => type.Members,
+        TypeDeclaration type => type.Members,
         ObjectDeclaration type => type.Members,
         ExtensionDeclaration type => type.Members,
         _ => throw new ArgumentException($"A {declaration.GetType().Name} has no members.", nameof(declaration)),
@@ -2666,7 +2677,7 @@ public sealed class ParserErrorRecoveryTests
     {
         var unit = Parse($"{type} {{\n{members}\n}}");
 
-        var body = Assert.IsAssignableFrom<ClassOrStructDeclaration>(Assert.Single(unit.Declarations)).Members;
+        var body = Assert.IsAssignableFrom<TypeDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal(constructors, body.OfType<ConstructorDeclaration>().Count());
         Assert.Single(body.OfType<ErrorNode>());
     }

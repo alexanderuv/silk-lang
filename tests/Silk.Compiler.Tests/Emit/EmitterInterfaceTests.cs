@@ -1,0 +1,157 @@
+using System.Reflection;
+using Silk.Testing;
+
+namespace Silk.Compiler.Tests.Emit;
+
+/// <summary>
+/// The .NET interfaces that those of the program become, and the methods of the classes that implement them (runtime
+/// semantics 10.13).
+/// </summary>
+public sealed class EmitterInterfaceTests
+{
+    private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+    private const MethodAttributes Inheritance
+        = MethodAttributes.Virtual | MethodAttributes.NewSlot | MethodAttributes.Abstract | MethodAttributes.Final | MethodAttributes.CheckAccessOnOverride;
+    private const MethodAttributes NewVirtual = MethodAttributes.Virtual | MethodAttributes.NewSlot;
+
+    private const string Shapes = """
+        public interface Named { let Name: String }
+        interface Shape : Named, Marker { func Area(): Double; var Scale: Int }
+        interface Marker
+        class Outer { private interface Inner }
+        class Square(override let Name: String) : Shape {
+            override func Area(): Double = 4.0
+            override var Scale: Int = 1
+        }
+        open class Base : Named {
+            override var Name: String = ""
+            final override func ToString(): String = Name
+        }
+        open class Closed : Named { final override let Name: String = "" }
+        abstract class Later : Shape { func Own(): Double = Area() }
+        class Sub : Base() { override var Name: String = "" }
+        class Quiet : Base()
+        class Again : Base(), Named
+        func Main() { }
+        """;
+
+    [Fact]
+    public void Interface_IsAbstract_AndHasNoBaseType() => WithTypes(Shapes, static type =>
+    {
+        const TypeAttributes Interface = TypeAttributes.Interface | TypeAttributes.Abstract;
+        Assert.Equal(
+            [Interface | TypeAttributes.Public, Interface, Interface, Interface | TypeAttributes.NestedPrivate],
+            [type("Named").Attributes, type("Shape").Attributes, type("Marker").Attributes, type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!.Attributes]);
+        Assert.Null(type("Shape").BaseType);
+        Assert.Empty(type("Shape").GetConstructors(Declared));
+        Assert.Empty(type("Shape").GetFields(Declared));
+        Assert.Equal(["Scale"], type("Shape").GetProperties(Declared).Select(static property => property.Name));
+        Assert.Equal(
+            [("Area", NewVirtual | MethodAttributes.Abstract), ("get_Scale", NewVirtual | MethodAttributes.Abstract), ("set_Scale", NewVirtual | MethodAttributes.Abstract)],
+            InheritanceOf(type("Shape")));
+        Assert.All(type("Shape").GetMethods(Declared), static method => Assert.True(method.IsPublic));
+    });
+
+    [Fact]
+    public void ClassWithInterfaces_ListsDirectAndInheritedOnes() => WithTypes(Shapes, static type =>
+    {
+        Assert.Equal(["Marker", "Named", "Shape"], InterfacesOf(type("Square")));
+        Assert.Equal(["Marker", "Named"], InterfacesOf(type("Shape")));
+        Assert.Equal(["Marker", "Named", "Shape"], InterfacesOf(type("Later")));
+        Assert.Equal(["Named"], InterfacesOf(type("Quiet")));
+        Assert.Equal(
+            (TypeAttributes.Sealed, default, TypeAttributes.Abstract),
+            (ExtensibilityOf(type("Square")), ExtensibilityOf(type("Base")), ExtensibilityOf(type("Later"))));
+
+        static string[] InterfacesOf(Type type) => [.. type.GetInterfaces().Select(static @interface => @interface.Name).Order()];
+        static TypeAttributes ExtensibilityOf(Type type) => type.Attributes & (TypeAttributes.Sealed | TypeAttributes.Abstract);
+    });
+
+    /// <summary>
+    /// A method that only implements interface members is <c>final</c> unless a subclass can override it. The setter that
+    /// <c>Base</c> adds to a <c>let</c> is like that of an <c>open</c> property.
+    /// </summary>
+    [Fact]
+    public void MethodThatOnlyImplements_HasASlotOfItsOwn() => WithTypes(Shapes, static type =>
+    {
+        const MethodAttributes Final = NewVirtual | MethodAttributes.Final;
+        Assert.Equal([("Area", Final), ("get_Name", Final), ("get_Scale", Final), ("set_Scale", Final)], InheritanceOf(type("Square")));
+        Assert.Equal(
+            [("ToString", MethodAttributes.Virtual | MethodAttributes.Final), ("get_Name", NewVirtual), ("set_Name", NewVirtual)],
+            InheritanceOf(type("Base")));
+        Assert.Equal([("get_Name", Final)], InheritanceOf(type("Closed")));
+        Assert.Equal([("get_Name", MethodAttributes.Virtual), ("set_Name", MethodAttributes.Virtual)], InheritanceOf(type("Sub")));
+        Assert.Equal([("Own", default)], InheritanceOf(type("Later")));
+    });
+
+    /// <summary>
+    /// A class has its own row for an interface that it lists or declares an implementation for, also when its base class
+    /// has one, and none for one that it only inherits.
+    /// </summary>
+    [Fact]
+    public void ClassThatImplementsAMember_ListsTheInterfaceAgain() => MetadataTestHelper.Inspect(Shapes, static reader =>
+    {
+        Assert.Equal(1, CountOf("Base"));
+        Assert.Equal(1, CountOf("Sub"));
+        Assert.Equal(1, CountOf("Again"));
+        Assert.Equal(0, CountOf("Quiet"));
+        Assert.Equal(3, CountOf("Square"));
+        Assert.Equal(2, CountOf("Shape"));
+
+        int CountOf(string name) => MetadataTestHelper.FindType(reader, name).GetInterfaceImplementations().Count;
+    });
+
+    private const string Bridged = """
+        interface Source { func Read(): Any; let Last: Any; var Count: Int }
+        open class Reader { func Read(): Any = 1; let Last: Any = 2; var Count: Int = 3 }
+        class Inherits : Reader(), Source
+        class Narrows : Source {
+            override func Read(): String = "a"
+            override let Last: String = "b"
+            override var Count: Int = 4
+        }
+        class Fits : Source {
+            override func Read(): Any = "a"
+            override let Last: Any = "b"
+            override var Count: Int = 4
+        }
+        open class Opens { open func Read(): Any = 1; open let Last: Any = 2; open var Count: Int = 3 }
+        class InheritsVirtual : Opens(), Source
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// The runtime matches only a virtual method with exactly the signature of the interface. For any other, the class gets
+    /// a generated method that implements the interface member explicitly.
+    /// </summary>
+    [Fact]
+    public void MethodThatTheRuntimeWouldNotMatch_HasABridge() => WithTypes(Bridged, static type =>
+    {
+        Assert.Equal(["Source.Read", "Source.get_Count", "Source.get_Last", "Source.set_Count"], BridgesOf(type("Inherits")));
+        Assert.Equal(["Source.Read", "Source.get_Last"], BridgesOf(type("Narrows")));
+        Assert.Empty(BridgesOf(type("Fits")));
+        Assert.Empty(BridgesOf(type("InheritsVirtual")));
+
+        var bridge = type("Narrows").GetMethod("Source.Read", Declared)!;
+        Assert.True(bridge.IsPrivate);
+        Assert.Equal(NewVirtual | MethodAttributes.Final, bridge.Attributes & Inheritance);
+        Assert.Equal(typeof(object), bridge.ReturnType);
+        Assert.Equal(["CompilerGeneratedAttribute"], bridge.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
+
+        var map = type("Narrows").GetInterfaceMap(type("Source"));
+        Assert.Equal(
+            [("Read", "Source.Read"), ("get_Count", "get_Count"), ("get_Last", "Source.get_Last"), ("set_Count", "set_Count")],
+            map.InterfaceMethods.Zip(map.TargetMethods, static (member, target) => (member.Name, target.Name)).OrderBy(static pair => pair.Item1, StringComparer.Ordinal));
+
+        static string[] BridgesOf(Type type) => [.. type.GetMethods(Declared)
+            .Select(static method => method.Name)
+            .Where(static name => name.Contains('.', StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+    });
+
+    private static (string Name, MethodAttributes Attributes)[] InheritanceOf(Type type)
+        => [.. type.GetMethods(Declared).Select(static method => (method.Name, method.Attributes & Inheritance)).OrderBy(static method => method.Name, StringComparer.Ordinal)];
+
+    private static void WithTypes(string source, Action<Func<string, Type>> inspect)
+        => ProgramRunner.WithLoadedProgram(source, program => inspect(name => program.Assembly.GetTypes().Single(type => type.Name == name)));
+}

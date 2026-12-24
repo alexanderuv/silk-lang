@@ -158,7 +158,7 @@ public sealed class BinderStructOverrideTests
     [InlineData("class S {\noverride", "SILK2196 2:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET")]
     [InlineData("struct S : I {\noverride", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
     public void OverrideThatHidesAMethodOfAny_IsNotReportedAtItsUses_AfterAnotherError(string start, string error) => AssertErrors(
-        $"{start} func ReferenceEquals(a: Any, b: Any): Int = 1 }}\nfunc Main() {{ let n: Int = S.ReferenceEquals(1, 1)\nlet m: Int = S().ReferenceEquals(1, 1) }}",
+        $"{start} func ReferenceEquals(a: Any, b: Any): Int = 1 }}\nfunc Main() {{ let n: Int = S.ReferenceEquals(1, 1)\nlet m: Int = S().ReferenceEquals(1, 1) }}\ninterface I",
         error);
 
     [Theory]

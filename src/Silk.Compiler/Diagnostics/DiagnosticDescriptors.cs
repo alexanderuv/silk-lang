@@ -1606,6 +1606,74 @@ internal static class DiagnosticDescriptors
             messageFormat: "The setter of '{0}' must be '{1}' like that of '{2}.{0}'",
             severity: DiagnosticSeverity.Error);
 
+        /// <summary>An interface that a header lists again (rule 4.7.1). Argument: the interface.</summary>
+        public static readonly DiagnosticDescriptor InterfaceListedTwice = new(
+            id: "SILK2220",
+            title: "Interface listed twice",
+            messageFormat: "Interface '{0}' is listed more than once",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A type other than an interface in the header of a struct or an interface (rule 4.7.1). Arguments: the struct or
+        /// interface, and the type that it lists.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ListsOnlyInterfaces = new(
+            id: "SILK2221",
+            title: "Base type is not an interface",
+            messageFormat: "'{0}' can list only interfaces, and '{1}' is not an interface",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Constructor arguments after an interface in a header (rule 4.7.1). Argument: the interface.</summary>
+        public static readonly DiagnosticDescriptor InterfaceWithParentheses = new(
+            id: "SILK2222",
+            title: "Interface has no constructor",
+            messageFormat: "Interface '{0}' has no constructor; remove the parentheses",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member that implements one of an interface without saying so (rule 4.9). Arguments: the member's name and the
+        /// interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MissingOverrideOfInterfaceMember = new(
+            id: "SILK2223",
+            title: "Missing 'override'",
+            messageFormat: "'{0}' must be marked 'override' because it implements '{1}.{0}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>Something in an interface that only other types have (rule 4.10.2). Argument: what it is.</summary>
+        public static readonly DiagnosticDescriptor InterfaceCannotHave = new(
+            id: "SILK2224",
+            title: "Not allowed in an interface",
+            messageFormat: "An interface cannot have {0}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// Two inherited members with the same name and parameters that no one member can implement (rule 4.9.1). Arguments:
+        /// the type that inherits them, and the members with their types.
+        /// </summary>
+        public static readonly DiagnosticDescriptor NoCommonReturnType = new(
+            id: "SILK2225",
+            title: "Inherited members do not fit together",
+            messageFormat: "'{0}' cannot inherit both '{1}' and '{2}' because no return type fits both",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>An interface member that no program can implement yet. Arguments: the type, the member with its interface, and the reason.</summary>
+        public static readonly DiagnosticDescriptor CannotImplement = new(
+            id: "SILK2226",
+            title: "Interface member cannot be implemented",
+            messageFormat: "'{0}' cannot implement '{1}' because {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of a member that a type inherits from several interfaces, where none fits better (rule 4.9.1). Arguments:
+        /// the member's name and the first two interfaces.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AmbiguousInterfaceMember = new(
+            id: "SILK2227",
+            title: "Ambiguous interface member",
+            messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; convert the value to one of these interfaces first",
+            severity: DiagnosticSeverity.Error);
+
         /// <summary>A <c>super</c> that is used as a value (rule 5.5.9).</summary>
         public static readonly DiagnosticDescriptor SuperWithoutMember = new(
             id: "SILK2230",

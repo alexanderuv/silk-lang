@@ -9,7 +9,7 @@ namespace Silk.Compiler.Emit;
 
 /// <summary>
 /// The references of an emitted module to assemblies, types and members of the reference set, and
-/// to the classes and structs it defines itself, whose handles <see cref="AddDefinition"/> gives.
+/// to the types it defines itself, whose handles <see cref="AddDefinition"/> gives.
 /// Each AssemblyRef, TypeRef, TypeSpec, MemberRef and MethodSpec row is added once, on first use, and the
 /// same handle is returned after that, so each <c>Get</c> method may add rows and the module
 /// references only the assemblies whose types it uses.
@@ -60,7 +60,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
 
     /// <summary>
     /// The .NET type of the values of <paramref name="type"/>, a primitive type, a .NET one, a
-    /// class or struct of the module or an array, as the operand of an instruction.
+    /// type of the module or an array, as the operand of an instruction.
     /// </summary>
     public EntityHandle GetType(TypeSymbol type)
     {

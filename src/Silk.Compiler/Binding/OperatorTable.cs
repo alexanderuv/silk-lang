@@ -165,7 +165,7 @@ internal static class OperatorTable
     /// other, or one is an interface and a class derived from the other may implement it. .NET
     /// lets an array of a class be one of its base class or interface too.
     /// </summary>
-    private static bool CanBeOneObject(TypeSymbol left, TypeSymbol right, CoreTypes core)
+    public static bool CanBeOneObject(TypeSymbol left, TypeSymbol right, CoreTypes core)
     {
         if (left is ArrayTypeSymbol { ElementType: var leftElement } && right is ArrayTypeSymbol { ElementType: var rightElement })
         {
@@ -174,11 +174,10 @@ internal static class OperatorTable
         }
 
         return FindWiderType(left, right, core) is not null
-            || (IsInterface(left) && IsExtensible(right))
-            || (IsInterface(right) && IsExtensible(left));
+            || (left.IsInterface && IsExtensible(right))
+            || (right.IsInterface && IsExtensible(left));
 
-        static bool IsInterface(TypeSymbol type) => type is MetadataTypeSymbol { Kind: MetadataTypeKind.Interface };
-        static bool IsExtensible(TypeSymbol type) => type is MetadataTypeSymbol { IsSealed: false } or ClassSymbol { CanBeExtended: true };
+        static bool IsExtensible(TypeSymbol type) => type is InterfaceSymbol or MetadataTypeSymbol { IsSealed: false } or ClassSymbol { CanBeExtended: true };
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// How the objects of a class or struct of the program are created: its constructors, and what each
+/// How the objects of a type of the program are created: its constructors, and what each
 /// of them runs that does not leave this to another one (rule 4.6.2).
 /// </summary>
 /// <param name="symbol">The type.</param>

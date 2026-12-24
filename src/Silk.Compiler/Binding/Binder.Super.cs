@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -19,7 +20,10 @@ internal sealed partial class Binder
     /// <param name="syntax">The <c>super</c>, with the base type and the label that it may have.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="isMemberUsed">Whether it is before the <c>.</c> of a member. Nothing else can be done with it.</param>
-    /// <returns>The object that the code runs on, whose members are those of the base class (see <see cref="TypeOfMembers"/>).</returns>
+    /// <returns>
+    /// The object that the code runs on, whose members are those of the base class or the interface (see
+    /// <see cref="TypeOfMembers"/>).
+    /// </returns>
     private BoundExpression BindSuperExpression(SuperExpression syntax, BindingContext context, bool isMemberUsed)
     {
         var error = new BoundErrorExpression(syntax);
@@ -49,8 +53,9 @@ internal sealed partial class Binder
 
         if (type is not ClassSymbol @class)
         {
-            // It reaches only the defaults of interfaces. One that the struct lists has been reported.
-            if (!type.HasUnknownSupertypes)
+            // It reaches only the defaults of interfaces. One that the struct lists has been reported, and so has every
+            // part of an interface that has code.
+            if (type is not InterfaceSymbol && !type.HasUnknownSupertypes)
                 ReportUnsupported(syntax.Span, $"'super' in a {type.KindName}");
             return error;
         }
@@ -62,8 +67,12 @@ internal sealed partial class Binder
             if (named == TypeSymbol.Error)
                 return error;
 
+            if (named is InterfaceSymbol @interface && @class.Interfaces.Contains(@interface))
+            {
+                baseType = named;
+            }
             // A class that lists no base class extends 'Any', which it cannot list.
-            if (named != baseType || @class.BaseSpecifier is null)
+            else if (named != baseType || @class.BaseSpecifier is null)
             {
                 if (!@class.HasUnknownSupertypes)
                 {
@@ -102,12 +111,51 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the type whose members are used on <paramref name="receiver"/>: its own type, or the base class for <c>super</c>.
+    /// Gets the type whose members are used on <paramref name="receiver"/>: its own type, or for <c>super</c> the base class
+    /// or the interface between its angle brackets.
     /// </summary>
     private NamedType TypeOfMembers(ValueMeaning receiver)
         => receiver.Value is BoundSelfExpression { SuperType: { } baseType }
-            ? NamedTypeOf(baseType) with { IsSuper = true }
+            ? NamedTypeOf(baseType) with { IsSuper = true, IsPlainSuper = receiver.Value.Syntax is SuperExpression { BaseType: null } }
             : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden };
+
+    /// <summary>
+    /// Gets the type whose member <paramref name="name"/> is used, if <paramref name="type"/> is the base class that a
+    /// <c>super</c> without a type means (see <see cref="NamedType.IsPlainSuper"/>): an interface that the class lists if it
+    /// has the member and the base class has none (rule 5.5.9). One where the name is a property comes first, because a call
+    /// considers the methods of all of them (see <see cref="MethodsOfListedInterfaces"/>). Any other type is returned as it is.
+    /// </summary>
+    private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
+    {
+        if (!type.IsPlainSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
+            return type;
+
+        var listed = user.Interfaces.Select(NamedTypeOf)
+            .Where(listed => HasVisibleMember(listed, name, context.Scope))
+            .OrderBy(listed => HasMethod(FindOwner(listed, name, context.Scope), name, context.Scope))
+            .FirstOrDefault();
+        return listed is null ? type : listed with { IsSuper = true, IsPlainSuper = true };
+    }
+
+    /// <summary>
+    /// Gets the methods <paramref name="name"/> of the interfaces that the type around <paramref name="context"/> lists, which
+    /// a call on <c>super</c> can mean if the base class has none. Of several with the same parameters it is the first,
+    /// because none of them has an implementation yet, so the call is an error whichever is meant.
+    /// </summary>
+    private ImmutableArray<FunctionSymbol> MethodsOfListedInterfaces(string name, BindingContext context)
+    {
+        List<FunctionSymbol> found = [];
+        foreach (var listed in context.EnclosingType!.Interfaces)
+        {
+            foreach (var method in MethodsOf(NamedTypeOf(listed), name, isStatic: false, context.Scope).SelectMany(static level => level))
+            {
+                if (!found.Exists(other => HaveSameSignature(other, method)))
+                    found.Add(method);
+            }
+        }
+
+        return [.. found];
+    }
 
     /// <summary>
     /// Checks that <paramref name="function"/>, which a call at <paramref name="name"/> chose, has an implementation to
@@ -115,11 +163,15 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckMethodOfSuper(FunctionSymbol function, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver is not BoundSelfExpression { SuperType: not null })
+        if (receiver is not BoundSelfExpression { SuperType: { } superType })
             return true;
 
         switch (function)
         {
+            // A value of an interface has these members, but the interface has no implementation of them.
+            case not MethodSymbol when superType is InterfaceSymbol:
+                ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");
+                return false;
             case MethodSymbol { IsAbstract: true } method:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, method.DeclaringType.Name, method.Name);
                 return false;

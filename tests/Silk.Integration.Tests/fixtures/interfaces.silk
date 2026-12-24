@@ -1,0 +1,89 @@
+// Interfaces: shapes that are drawn and priced through what they can do, whatever class they are.
+interface Named {
+    let Name: String
+}
+
+interface Shape : Named {
+    func Area(): Double
+    func Scaled(factor: Double): Shape
+}
+
+interface Priced {
+    var Price: Int
+    func Discount(percent: Int): Priced
+}
+
+// An abstract class can leave members to its subclasses and still call them.
+abstract class Figure(override let Name: String) : Shape {
+    func Describe(): String = "$Name of ${Area()}"
+}
+
+class Circle(let Radius: Double) : Figure("circle") {
+    override func Area(): Double = Radius * Radius * 3.0
+    override func Scaled(factor: Double): Circle = Circle(Radius * factor)
+}
+
+// The base class and the interfaces are listed in any order.
+class Tile(let Side: Double, override var Price: Int) : Priced, Figure("tile") {
+    override func Area(): Double = Side * Side
+    override func Scaled(factor: Double): Tile = Tile(Side * factor, Price)
+
+    // The more specific type fits the interface too.
+    override func Discount(percent: Int): Tile {
+        Price -= Price * percent / 100
+        return self
+    }
+
+    override func ToString(): String = "$Name for $Price"
+}
+
+// An inherited member implements one of an interface, although it is not open.
+open class Labelled {
+    let Name: String = "label"
+}
+
+class Sticker : Labelled(), Named
+
+// Nested interfaces are members of their class.
+class Shop {
+    interface Counter { var Sold: Int }
+
+    class Register : Counter {
+        override var Sold: Int = 0
+            set(value) {
+                Print("sold $value")
+                field = value
+            }
+    }
+
+    func Sell(item: Priced, counter: Counter): Int {
+        counter.Sold += 1
+        return item.Discount(percent: 10).Price
+    }
+}
+
+func Print(shape: Shape) {
+    Print("${shape.Name}: ${shape.Area()}, doubled ${shape.Scaled(2.0).Area()}")
+}
+
+func Main() {
+    let tile = Tile(2.0, 50)
+    Print(Circle(1.0))
+    Print(tile)
+    Print(tile.Describe())
+
+    let shop = Shop()
+    let counter: Shop.Counter = Shop.Register()
+    Print(shop.Sell(tile, counter))
+    Print(shop.Sell(tile.Scaled(3.0), counter))
+    Print(counter.Sold)
+
+    let named: Named = tile
+    let priced: Priced = tile
+    Print("${named === tile}, $priced, ${Sticker().Name}")
+
+    var current: Named = Sticker()
+    Print(current.Name)
+    current = tile.Discount(percent: 50)
+    Print(current)
+}

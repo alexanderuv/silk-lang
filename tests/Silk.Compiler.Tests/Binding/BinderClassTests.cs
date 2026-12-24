@@ -108,7 +108,6 @@ public sealed class BinderClassTests
             "SILK2009 3:17: Cannot convert type 'String' to 'Int'");
 
     [Theory]
-    [InlineData("interface Inner { }", "A nested interface")]
     [InlineData("enum Inner { A }", "A nested enum")]
     [InlineData("object Inner { }", "A nested object")]
     public void TypeInAClass_IsReportedOnce_AndNotAtItsUses(string type, string description)

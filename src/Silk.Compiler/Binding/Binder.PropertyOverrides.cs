@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -7,7 +8,7 @@ using Silk.Compiler.Syntax.Nodes.Other;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The properties that those of a class override (rules 4.8 to 4.9.5), and what an <c>abstract</c> one cannot have.
+/// The properties that those of a class override or implement (rules 4.8 to 4.10.1), and what an <c>abstract</c> one cannot have.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -23,15 +24,17 @@ internal sealed partial class Binder
             return;
 
         CheckWrittenType(property);
-        if (!CheckSetterVisibility(property) || overridden is null)
+        if (!CheckSetterVisibility(property))
             return;
 
-        if (overridden is { HasSetter: true, IsSetterPrivate: false })
+        var known = property.Implemented.Where(implemented => !_failedOverrides.Contains(implemented));
+        PropertySymbol[] inherited = overridden is null ? [.. known] : [overridden, .. known];
+        if (inherited.FirstOrDefault(static other => other is { HasSetter: true, IsSetterPrivate: false }) is { } withSetter)
         {
-            if (!CheckVisibilityOfOverridingSetter(property, overridden, type))
+            if (!CheckVisibilityOfOverridingSetter(property, withSetter, type))
                 _failedOverrides.Add(property);
         }
-        else if (!overridden.HasSetter && property.CanBeOverridden && type.CanBeExtended)
+        else if (inherited.Length > 0 && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type.CanBeExtended)
         {
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
         }
@@ -39,7 +42,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="property"/>, one of the class <paramref name="type"/>, is marked <c>override</c>
-    /// exactly when a base class has a property that it overrides, and that it can and fits, or reports why not.
+    /// exactly when a base class or an interface has a property that it overrides or implements, and that it can and fits,
+    /// or reports why not.
     /// </summary>
     /// <param name="property">The property.</param>
     /// <param name="type">Its class.</param>
@@ -59,6 +63,27 @@ internal sealed partial class Binder
 
         var span = property.DeclaredAt;
         var (closest, inherited) = FindOverridden(InheritedPropertiesOf(type, property.Name));
+
+        // One that inherits another visibility from its base class implements nothing (rule 4.9.2), and one that inherits
+        // another only for its setter implements none that has a setter (rule 4.9.5).
+        if (inherited is not PropertySymbol { Visibility: not Visibility.Public })
+        {
+            var canBeAssigned = inherited is not PropertySymbol { HasSetter: true, SetterVisibility: not Visibility.Public };
+            property.Implement([.. InterfaceMembersLike(property, type).Cast<PropertySymbol>().Where(implemented => canBeAssigned || !implemented.HasSetter)]);
+        }
+
+        if (inherited is null && property.Implemented is [var implemented, ..])
+        {
+            if (!property.IsOverride)
+            {
+                ReportMissingOverride(property, implemented, span, type);
+                return false;
+            }
+
+            // What the closest one hides has been reported there. It gives this one nothing, so the two are not linked.
+            return (closest is not null || !ReportHidingMember(type, property, span)) && CheckImplementation(property, property.Modifiers, type);
+        }
+
         if (!property.IsOverride)
         {
             if (inherited is null || !CanBeOverridden(inherited))
@@ -120,7 +145,7 @@ internal sealed partial class Binder
             isValid = false;
         }
 
-        return CheckOverrideTypeOnceKnown(property, overridden) && isValid;
+        return CheckOverrideTypeOnceKnown(property, overridden) && CheckTypeAgainst(property.Implemented, property) && isValid;
     }
 
     /// <summary>

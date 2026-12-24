@@ -249,7 +249,7 @@ public sealed class BinderNestedTypeTests
     [Theory]
     [InlineData("class X\nfunc X<T>(a: T) { }", "3:7: A generic method")]
     [InlineData("func X<T>(a: T) { }\nclass X", "2:7: A generic method")]
-    [InlineData("class X\ninterface X", "3:1: A nested interface")]
+    [InlineData("class X\nenum X { A }", "3:1: A nested enum")]
     public void NameOfANestedTypeAndAMemberThatIsNotYetSupported_ReportsNothingMore(string members, string error)
         => AssertErrors(
             $"class C {{\n{members}\nfunc F(x: X) {{ X(1, 2) }} }}\nfunc Main() {{ C().X(1); C.X(1).Y }}",
@@ -369,12 +369,12 @@ public sealed class BinderNestedTypeTests
             import N.Outer.Missing
             import N.Outer.Failed
             class Outer { class Inner { class Deep }
-            interface Failed }
+            enum Failed { A } }
             func F(i: Inner, d: D, f: Failed): Outer.Inner = Inner()
             func Main() { F(Inner(), D(), 1); let i: D = Inner() }
             """,
             "SILK2079 4:16: Cannot import 'N.Outer.Missing': 'N.Outer.Missing' does not exist",
-            "SILK2015 7:1: A nested interface is not yet supported by the compiler",
+            "SILK2015 7:1: A nested enum is not yet supported by the compiler",
             "SILK2009 9:46: Cannot convert type 'Inner' to 'Deep'");
 
     [Theory]
@@ -404,7 +404,7 @@ public sealed class BinderNestedTypeTests
     [Fact]
     public void ImportOfAnUnknownTypeOfAStructWithAnInterface_IsAnError_BecauseItInheritsNoTypes()
         => AssertErrors(
-            "namespace N\nimport N.S.Node\nstruct S : I\nfunc Main() { }",
+            "namespace N\nimport N.S.Node\nstruct S : I\ninterface I\nfunc Main() { }",
             "SILK2079 2:12: Cannot import 'N.S.Node': 'N.S.Node' does not exist",
             "SILK2015 3:12: An interface on a struct is not yet supported by the compiler");
 
@@ -448,7 +448,6 @@ public sealed class BinderNestedTypeTests
     [InlineData("class P<T>(let X: Int)", "A generic class")]
     [InlineData("enum P { A, B }", "A nested enum")]
     [InlineData("object P { }", "A nested object")]
-    [InlineData("interface P { }", "A nested interface")]
     public void CallOfAnUnsupportedType_IsNotOneOfAFunctionFurtherOut(string type, string subject)
     {
         const string Unsupported = "is not yet supported by the compiler";

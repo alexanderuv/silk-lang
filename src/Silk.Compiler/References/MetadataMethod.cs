@@ -91,7 +91,7 @@ internal sealed class MetadataMethod : MetadataFunction
             .Select(handle => reader.GetString(reader.GetGenericParameter(handle).Name))));
 
     /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
-    public bool IsVirtual { get; }
+    public override bool IsVirtual { get; }
 
     /// <summary>Gets whether the method has no body, so that only a call of an override can run.</summary>
     public bool IsAbstract { get; }

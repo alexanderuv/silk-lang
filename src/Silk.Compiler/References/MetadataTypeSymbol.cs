@@ -71,6 +71,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     public override bool IsValueType => Kind is MetadataTypeKind.Struct or MetadataTypeKind.Enum;
 
+    /// <inheritdoc/>
+    public override bool IsInterface => Kind == MetadataTypeKind.Interface;
+
     /// <summary>
     /// Gets what the type is declared as.
     /// </summary>

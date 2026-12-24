@@ -100,11 +100,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
     /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
-    /// classes that a class of the program extends, also without methods, and those of <c>Any</c> are the
-    /// last. The conversion members that the compiler supplies come before those of .NET. The <c>protected</c>
-    /// methods of a base class that the code can use take part too, and a call that chooses one is reported
-    /// (see <see cref="IsProtectedInBaseClass"/>). An override takes the place of the method that it overrides, at the
-    /// level that first declared it.
+    /// classes that a class of the program extends, also without methods, one for all the interfaces that a type of the
+    /// program has (rule 4.10.3), and those of <c>Any</c> are the last. The conversion members that the compiler supplies
+    /// come before those of .NET. The <c>protected</c> methods of a base class that the code can use take part too, and
+    /// a call that chooses one is reported (see <see cref="IsProtectedInBaseClass"/>). An override takes the place of the
+    /// method that it overrides, at the level that first declared it.
     /// </summary>
     /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
     /// <param name="name">The name.</param>
@@ -151,6 +151,9 @@ internal sealed partial class Binder
             ofAny = [];
         }
 
+        // The last level of a .NET base class is that of `Any`.
+        if (type.Type is DeclaredTypeSymbol implementing)
+            levels.Insert(implementing is ClassSymbol { DotNetBaseClass: not null } ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(implementing, name, type.IsSuper));
         levels.Add(ofAny);
         return levels;
 
@@ -188,7 +191,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, Scope scope)
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, scope))
-            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, scope));
+            || type.Type is DeclaredTypeSymbol declared
+                && (FindInterfaceWith(declared, name, scope) is not null || declared.FindMethods(name).Any(method => IsVisible(method, scope)));
 
     /// <summary>
     /// Gets <paramref name="type"/> as a named type. A .NET type that represents a primitive one
@@ -276,7 +280,11 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
-        if (valueType is not null && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
+        // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
+        // has. Reading it reports the ambiguity, unless the class has been reported for it.
+        var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user
+            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited) is not null);
+        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
 
         var isTypeCloser = value is PropertySymbol { DeclaringType: null } && lookup is { Level.Level: < LookupLevel.Program };
@@ -884,6 +892,12 @@ internal sealed partial class Binder
         /// code is in.
         /// </summary>
         public bool IsSuper { get; init; }
+
+        /// <summary>
+        /// Gets whether <see cref="IsSuper"/> is for a <c>super</c> without a type in angle brackets, whose member can also
+        /// be one of another type that the class lists (rule 5.5.9).
+        /// </summary>
+        public bool IsPlainSuper { get; init; }
 
         /// <summary>
         /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or

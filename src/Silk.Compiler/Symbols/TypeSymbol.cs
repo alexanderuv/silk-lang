@@ -183,6 +183,11 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public virtual bool IsValueType => false;
 
     /// <summary>
+    /// Gets whether this is an interface, of the program or of .NET.
+    /// </summary>
+    public virtual bool IsInterface => false;
+
+    /// <summary>
     /// Gets whether this is a numeric type.
     /// </summary>
     public bool IsNumeric => NumericKind is not NumericKind.None;

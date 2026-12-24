@@ -145,4 +145,27 @@ public sealed class BinderSharedNameTests
             """,
             "SILK2250 4:38: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type",
             "SILK2191 5:20: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
+
+    /// <summary>
+    /// A property that an abstract class inherits from an interface is a value like any other.
+    /// </summary>
+    [Theory]
+    [InlineData("DayOfWeek.Monday; DayOfWeek.ToString(); DayOfWeek == DayOfWeek.Friday")]
+    [InlineData("DayOfWeek = DayOfWeek.Monday; self.DayOfWeek = DayOfWeek.Friday")]
+    [InlineData("Random.ToString(); System.Random.Shared; let r: Random = Random()")]
+    [InlineData("DayOfWeek.Missing", "SILK2065 3:11: The type 'DayOfWeek' has no member named 'Missing'")]
+    [InlineData("Random.Shared", "SILK2250 3:8: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type")]
+    public void PropertyOfAnInterface_IsAValueWithTheNameOfAType(string statements, params string[] errors)
+        => AssertErrors($"interface I {{ var DayOfWeek: System.DayOfWeek; let Random: Int }}\nabstract class C : I {{ func F() {{\n{statements} }} }}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// The name can mean two properties, so whether it is also that of a type does not depend on which is listed first.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J", "I", "J", 3, 4)]
+    [InlineData("J, I", "J", "I", 4, 3)]
+    public void AmbiguousPropertyWithTheNameOfItsType_IsAnErrorInAnyOrder(string interfaces, string first, string second, int firstLine, int secondLine)
+        => AssertErrors(
+            $"interface N\nopen class A {{ class Kind }}\ninterface I {{ let A: A }}\ninterface J {{ let A: N }}\nabstract class C : {interfaces} {{ func F() {{\nA.Kind() }} }}\nfunc Main() {{ }}",
+            $"SILK2227 6:1: 'A' is ambiguous between '{first}.A' and '{second}.A'; convert the value to one of these interfaces first\n{firstLine}:19: '{first}.A' is declared here\n{secondLine}:19: '{second}.A' is declared here");
 }

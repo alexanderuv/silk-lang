@@ -68,6 +68,7 @@ internal static class VisibilityExtensions
         public static Modifier? FindModifier(IEnumerable<Modifier> modifiers, DeclaredTypeSymbol? declaringType)
             => modifiers.Where(static modifier => modifier.Kind.Visibility is not null).DistinctBy(static modifier => modifier.Kind).ToList() is [var only]
                 && (only.Kind != ModifierKind.Protected || declaringType is ClassSymbol)
+                && (only.Kind != ModifierKind.Internal || declaringType is not InterfaceSymbol)
                 ? only
                 : null;
 
