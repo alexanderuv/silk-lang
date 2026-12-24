@@ -215,4 +215,40 @@ public sealed class BinderSuperTests
             "SILK2234 9:15: Cannot call 'J.Q' with 'super' because it is abstract",
             "SILK2234 10:15: Cannot call 'I.Q' with 'super' because it is abstract",
             "SILK2055 11:15: No overload of 'I.F' accepts these arguments\n1:20: Candidate: I.F(n: Int)\n2:20: Candidate: J.F(s: String)");
+
+    /// <summary>
+    /// <c>super&lt;T&gt;</c> has only the members of <c>T</c>, and not those of another type that the class lists.
+    /// </summary>
+    [Fact]
+    public void SuperOfAType_HasNoMembersOfAnotherListedInterface()
+        => AssertErrors(
+            """
+            interface I { func F() }
+            interface J { func X(); let Y: Int }
+            open class A
+            abstract class C : A(), I, J {
+                func G() {
+                    super<I>.X()
+                    super<I>.Y
+                    super<A>.X()
+                    super<A>.Y
+                }
+            }
+            func Main() { }
+            """,
+            "SILK2065 6:18: The type 'I' has no member named 'X'",
+            "SILK2065 7:18: The type 'I' has no member named 'Y'",
+            "SILK2065 8:18: The type 'A' has no member named 'X'",
+            "SILK2065 9:18: The type 'A' has no member named 'Y'");
+
+    /// <summary>
+    /// Which of two members is meant makes no difference on <c>super</c>, because neither has an implementation.
+    /// </summary>
+    [Theory]
+    [InlineData("super<Both>.F()", 13)]
+    [InlineData("super.F()", 7)]
+    public void SuperOfTwoMembersThatNoUseTellsApart_IsAbstract(string use, int column)
+        => AssertErrors(
+            $"interface I {{ func F(): IFormattable }}\ninterface J {{ func F(): IComparable }}\ninterface Both : I, J\nabstract class C : Both {{ func G() {{\n{use} }} }}\nfunc Main() {{ }}",
+            $"SILK2234 5:{column}: Cannot call 'I.F' with 'super' because it is abstract");
 }

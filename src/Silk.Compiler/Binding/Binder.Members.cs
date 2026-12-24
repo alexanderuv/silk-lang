@@ -159,7 +159,7 @@ internal sealed partial class Binder
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
-        type = WithMemberOfSuper(type, syntax.Name, context);
+        type = WithMemberOfSuper(type, receiver, syntax.Name, context);
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
         if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
@@ -303,7 +303,7 @@ internal sealed partial class Binder
         }
 
         var baseType = type.Type;
-        type = WithMemberOfSuper(type, callee.Name, context);
+        type = WithMemberOfSuper(type, receiver, callee.Name, context);
         var isOfListedInterface = type.Type != baseType;
 
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed

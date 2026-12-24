@@ -559,9 +559,9 @@ class Cat : Animal {
 > - Where a .NET member has a platform type, `T` and `T?` both match.
 > - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member.
 >
-> One member may override or implement several members if it fits each of them. When none can, a class or struct cannot inherit them together, except as Rule 4.10.5 allows.
+> One member may override or implement several members if it fits each of them. When their types allow no such member, it is an error for a class or struct to inherit them together, except as Rule 4.10.5 allows. When one is a method and another a property of the same name, a class may inherit both, and Rule 4.10 says when it must implement them.
 >
-> An interface may extend interfaces with such members, also when one has a method and another a property of the same name. A call through it takes the methods that fit, and any other use the property. When several members fit and the type of none of them fits all, the use is an error. Converting the value to one of the extended interfaces says which member is meant.
+> An interface may extend interfaces with any of these members. A call through it takes the methods that fit, and any other use the property. Of several methods with the same parameters, or of several properties, it takes the one whose type fits all the others. When none does, the use is an error, and converting the value to one of the extended interfaces says which member is meant. A property with a setter fits only properties of the same type, so an assignment does not choose the property that has the setter when the types differ.
 
 ```silk
 open class Animal { open func Clone(): Animal = Animal() }

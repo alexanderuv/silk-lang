@@ -1010,7 +1010,7 @@ internal sealed partial class Binder
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
-            if (!isSuper && ReportAmbiguousProperty(type, property, span))
+            if (!isSuper && !isStatic && ReportAmbiguousProperty(type, property, span))
                 return null;
 
             var usable = isSuper ? property : WithVisibleSetter(property, scope);

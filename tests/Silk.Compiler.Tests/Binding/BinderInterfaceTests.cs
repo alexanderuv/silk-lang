@@ -893,7 +893,8 @@ public sealed class BinderInterfaceTests
             """);
 
     /// <summary>
-    /// A use that fits both members is an error, and a conversion to one of the interfaces says which one is meant.
+    /// A use that fits both members is an error, and a conversion to one of the interfaces says which one is meant. An
+    /// assignment does not choose the property that has a setter.
     /// </summary>
     [Theory]
     [InlineData("func F(): String", "func F(): Int", "F()")]
@@ -975,8 +976,41 @@ public sealed class BinderInterfaceTests
     [InlineData("interface I { func F(): Int }\ninterface J : I { func F(): String }", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("interface I { func F() = 1 }\ninterface J { func F(): String }", "SILK2015 1:20: An interface member with a body is not yet supported by the compiler")]
     [InlineData("interface X : Missing; interface I { func F(): X }\ninterface J { func F(): IFormattable }", "SILK2014 1:15: The type 'Missing' could not be found")]
+    [InlineData("interface I { func F(): Missing }\ninterface J { func F(): String }", "SILK2014 1:25: The type 'Missing' could not be found")]
+    [InlineData("interface I { func F(): String? }\ninterface J { func F(): String }", "SILK2015 1:25: A nullable type is not yet supported by the compiler")]
     public void MemberWithAnError_IsNotAmbiguous(string interfaces, string error)
-        => AssertErrors($"{interfaces}\ninterface Both : I, J\nfunc Use(b: Both) {{ b.F() }}{Main}", error);
+    {
+        AssertErrors($"{interfaces}\ninterface Both : I, J\nfunc Use(b: Both) {{ b.F() }}{Main}", error);
+        AssertErrors($"{interfaces}\ninterface Both : J, I\nfunc Use(b: Both) {{ b.F() }}{Main}", error);
+    }
+
+    /// <inheritdoc cref="MemberWithAnError_IsNotAmbiguous"/>
+    [Theory]
+    [InlineData("let")]
+    [InlineData("var")]
+    public void PropertyWithAnUnknownType_IsNotAmbiguous(string keyword)
+        => AssertErrors(
+            $"interface I {{ func F(): Missing; {keyword} P: Missing }}\ninterface J {{ func F(): String; {keyword} P: String }}\ninterface Both : I, J\nabstract class C : I, J {{ func G() {{ F(); P; self.P }} }}\nfunc Use(b: Both) {{ b.F(); b.P }}{Main}",
+            "SILK2014 1:25: The type 'Missing' could not be found",
+            "SILK2014 1:41: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// A property used through the type needs a value first, and the one of the base class comes before those of interfaces.
+    /// </summary>
+    [Theory]
+    [InlineData("interface Both : I, J; func Use() { Both.P }", "SILK2067 3:42: 'Both.P' is not static; use it through a value of type 'Both'")]
+    [InlineData("open class A { let P: Int = 1 }; abstract class C : A(), J { func G() { P; self.P } }")]
+    public void PropertyThatIsNotAmbiguous_IsNotReportedAsSuch(string declarations, params string[] errors)
+        => AssertErrors($"interface I {{ let P: Int }}\ninterface J {{ let P: String }}\n{declarations}{Main}", errors);
+
+    /// <summary>
+    /// The message tells two interfaces of the same name apart.
+    /// </summary>
+    [Fact]
+    public void AmbiguousMemberOfInterfacesWithTheSameName_NamesTheTypesAroundThem()
+        => AssertErrors(
+            $"class A {{ interface I {{ func F(): Int }} }}\nclass B {{ interface I {{ func F(): String }} }}\ninterface Both : A.I, B.I\nfunc Use(b: Both) {{ b.F() }}{Main}",
+            "SILK2227 4:23: 'F' is ambiguous between 'A.I.F' and 'B.I.F'; convert the value to one of these interfaces first\n1:30: 'A.I.F' is declared here\n2:30: 'B.I.F' is declared here");
 
     /// <summary>
     /// Overloads of two interfaces are ambiguous as those of one type are.

@@ -118,14 +118,14 @@ internal sealed partial class Binder
         => receiver is BoundSelfExpression { SuperType: { } baseType } ? NamedTypeOf(baseType) with { IsSuper = true } : NamedTypeOf(receiver.Type);
 
     /// <summary>
-    /// Gets the type whose member <paramref name="name"/> is used on <c>super</c>, if <paramref name="type"/> is that of one:
-    /// an interface that the class lists if it has the member and <paramref name="type"/>, the base class, has none
-    /// (rule 5.5.9). One where the name is a property comes first, because a call considers the methods of all of them (see
-    /// <see cref="MethodsOfListedInterfaces"/>). Any other type is returned as it is.
+    /// Gets the type whose member <paramref name="name"/> is used on <paramref name="receiver"/>, if that is a <c>super</c>
+    /// that names no type: an interface that the class lists if it has the member and <paramref name="type"/>, the base
+    /// class, has none (rule 5.5.9). One where the name is a property comes first, because a call considers the methods of
+    /// all of them (see <see cref="MethodsOfListedInterfaces"/>). For any other receiver it is <paramref name="type"/>.
     /// </summary>
-    private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
+    private NamedType WithMemberOfSuper(NamedType type, BoundExpression? receiver, string name, BindingContext context)
     {
-        if (!type.IsSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
+        if (receiver?.Syntax is not SuperExpression { BaseType: null } || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
             return type;
 
         var listed = user.Interfaces.Select(NamedTypeOf)
@@ -145,7 +145,7 @@ internal sealed partial class Binder
         List<FunctionSymbol> found = [];
         foreach (var listed in context.EnclosingType!.Interfaces)
         {
-            foreach (var method in MethodsOf(NamedTypeOf(listed) with { IsSuper = true }, name, isStatic: false, context.Scope).SelectMany(static level => level))
+            foreach (var method in MethodsOf(NamedTypeOf(listed), name, isStatic: false, context.Scope).SelectMany(static level => level))
             {
                 if (!found.Exists(other => HaveSameSignature(other, method)))
                     found.Add(method);

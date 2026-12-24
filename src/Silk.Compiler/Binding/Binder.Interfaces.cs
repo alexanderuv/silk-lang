@@ -145,7 +145,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a use in <paramref name="type"/> can mean each of <paramref name="first"/> and <paramref name="second"/>,
     /// two inherited interface members with the same name and parameters, because the type of neither fits both
-    /// (rule 4.9.1). Those that have been reported are not ambiguous.
+    /// (rule 4.9.1). Those that have been reported, or whose types have, are not ambiguous.
     /// </summary>
     private bool IsAmbiguous(DeclaredTypeSymbol type, ValueSymbol first, ValueSymbol second)
     {
@@ -153,6 +153,9 @@ internal sealed partial class Binder
             return false;
 
         var (one, other) = (TypeOf(first), TypeOf(second));
+        if (one == TypeSymbol.Error || other == TypeSymbol.Error)
+            return false;
+
         return !CanHaveOneImplementation(first, second) && !DifferByBoxing(first, second) && !DifferByBoxing(second, first)
             || one != other && !_core.IsSubtype(one, other) && !_core.IsSubtype(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
     }
