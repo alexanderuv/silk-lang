@@ -586,6 +586,99 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
+    /// On <c>super</c>, code that cannot see an override in an interface has the type and the setter of the member that it
+    /// overrides, but the override runs (rule 5.5.9). Code that can see it has its type.
+    /// </summary>
+    [Theory]
+    [InlineData("private")]
+    [InlineData("protected")]
+    public Task HiddenInterface_OverridesWithAHiddenType(string visibility)
+        => AssertRunsAsync(
+            $$"""
+            open class Animal { open func Name(): String = "animal" }
+            interface Top { func Make(): Animal = Animal(); var Pet: Animal get() = Animal() }
+            open class Outer {
+                {{visibility}} open class Dog : Animal() { override func Name(): String = "dog"; func Bark(): String = "woof" }
+                {{visibility}} interface Hidden : Top {
+                    override func Make() = Dog()
+                    override var Pet: Dog get() = Dog()
+                }
+                open class Shown : Hidden { func Inside(): String = super.Make().Bark() + super.Pet.Bark() }
+            }
+            class Sub : Outer.Shown() {
+                func Calls(): String = super.Make().Name() + super.Pet.Name() + super<Outer.Shown>.Make().Name() + Inside()
+            }
+            func Main() { Print(Sub().Calls()) }
+            """,
+            "dogdogdogwoofwoof\n");
+
+    /// <summary>
+    /// A property that a hidden interface overrides is assigned on <c>super</c> as it is read.
+    /// </summary>
+    [Theory]
+    [InlineData("private")]
+    [InlineData("protected")]
+    public Task HiddenInterface_OverridesASetter(string visibility)
+        => AssertRunsAsync(
+            $$"""
+            struct Point(var X: Int)
+            interface Top {
+                var P: Int get() = 1 set(value) { Print("Top $value") }
+                var At: Point
+            }
+            open class Outer {
+                {{visibility}} interface Hidden : Top {
+                    override var P: Int get() = 2 set(value) { Print("Hidden $value") }
+                    override var At: Point get() = Point(7) set(value) { Print("Hidden ${value.X}") }
+                }
+                open class Shown : Hidden
+            }
+            class Sub : Outer.Shown() {
+                override var P: Int
+                    get() = super.P
+                    set(value) {
+                        super.P = value
+                        super.P += 10
+                        super.P++
+                        super.At.X += 4
+                    }
+            }
+            func Main() { Sub().P = 9 }
+            """,
+            """
+            Hidden 9
+            Hidden 12
+            Hidden 3
+            Hidden 11
+
+            """);
+
+    /// <summary>
+    /// A hidden interface can override members of two others: one has the more specific type, and the other the default values.
+    /// </summary>
+    [Fact]
+    public Task HiddenInterface_OverridesMembersOfTwo()
+        => AssertRunsAsync(
+            """
+            open class Animal
+            class Dog : Animal() { func Bark(): String = "woof" }
+            interface First { func Make(a: Int): Dog }
+            interface Second { func Make(b: Int = 3): Animal }
+            class Outer {
+                private interface Hidden : First, Second { override func Make(c: Int): Dog { Print(c); return Dog() } }
+                open class Shown : Hidden
+            }
+            class Sub : Outer.Shown() { func Calls(): String = super.Make().Bark() + super.Make(a: 4).Bark() }
+            func Main() { Print(Sub().Calls()) }
+            """,
+            """
+            3
+            4
+            woofwoof
+
+            """);
+
+    /// <summary>
     /// A member of a base class that implements an interface method has its default values, and keeps its own type and the
     /// names of its parameters (rules 4.9.3 and 4.17.6). A call on the base class has none.
     /// </summary>

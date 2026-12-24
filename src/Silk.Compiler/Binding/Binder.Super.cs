@@ -147,17 +147,17 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckMethodOfSuper(FunctionSymbol function, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver is not BoundSelfExpression { SuperType: { } superType })
+        if (receiver is not BoundSelfExpression { SuperType: { } superType } super)
             return true;
 
-        switch (function)
+        switch (super.FindRunning(function))
         {
             // A value of an interface has these members, but the interface has no implementation of them.
             case not MethodSymbol when superType is InterfaceSymbol:
                 ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");
                 return false;
-            case MethodSymbol { IsAbstract: true } method:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, method.DeclaringType.Name, method.Name);
+            case MethodSymbol { IsAbstract: true }:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, function.EnclosingType!.Name, function.Name);
                 return false;
             // A virtual call would run the override that no program can name, but this one would skip it.
             case MetadataMethod { NamedBy: { Obstacle: { } obstacle } implementation }:
@@ -177,8 +177,12 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckPropertyOfSuper(ValueMemberSymbol member, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver is not BoundSelfExpression { SuperType: not null } || member is not PropertySymbol { IsAbstract: true, DeclaringType: { } type })
+        if (receiver is not BoundSelfExpression { SuperType: not null } super
+            || member is not PropertySymbol { DeclaringType: { } type } property
+            || !super.FindRunning(property.Getter).IsAbstract)
+        {
             return true;
+        }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, type.Name, member.Name);
         return false;

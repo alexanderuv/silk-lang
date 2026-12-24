@@ -107,7 +107,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether .NET code outside of the places where Silk code can use this nested type needs it: it is an interface that a
-    /// more visible class lists, or a type around one (runtime semantics 10.13).
+    /// more visible class lists, a type that an override in one shows, or a type around these (runtime semantics 10.13).
     /// </summary>
     public bool IsNeededInAssembly { get; set; }
 

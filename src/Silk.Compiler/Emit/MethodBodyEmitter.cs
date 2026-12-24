@@ -1109,23 +1109,24 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
     /// <summary>
-    /// Gets the function that <paramref name="call"/> names: its own, or for an override in an interface one that it
-    /// overrides, if possible with the same return type, unless the call is one on <c>super</c>.
+    /// Gets the function that the instruction for <paramref name="call"/> names: its own, or for an override in an interface
+    /// one that it overrides, if possible with the same return type. For a call on <c>super</c> it is the one that runs.
     /// </summary>
     private static FunctionSymbol FindCalled(BoundCallExpression call)
     {
         var function = call.Function;
-        return call.IsSuperCall ? function
+        return call.IsSuperCall ? ((BoundSelfExpression)call.Receiver!).FindRunning(function)
             : function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
     }
 
     /// <summary>
     /// Casts the result of <paramref name="call"/> if it names a function with a less specific return type (see
-    /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type.
+    /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type. The one that runs on
+    /// <c>super</c> has the same type or a more specific one.
     /// </summary>
     private void EmitCastOfResult(BoundCallExpression call)
     {
-        if (FindCalled(call).ReturnType == call.Function.ReturnType)
+        if (call.IsSuperCall || FindCalled(call).ReturnType == call.Function.ReturnType)
             return;
 
         _il.OpCode(ILOpCode.Castclass);

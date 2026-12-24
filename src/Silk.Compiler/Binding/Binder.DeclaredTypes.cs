@@ -1010,7 +1010,7 @@ internal sealed partial class Binder
     /// </summary>
     private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site)
     {
-        if (owner.FindProperty(name) is { } property && (type.IsSuper && owner is InterfaceSymbol ? IsNamedOnSuper(property, site) : IsVisible(property, site)))
+        if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
             if (type.IsSuper ? ReportAmbiguousSuperProperty(type, property, span, site) : !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span, site))
                 return null;

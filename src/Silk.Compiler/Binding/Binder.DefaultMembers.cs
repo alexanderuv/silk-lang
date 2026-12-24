@@ -30,8 +30,8 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="name">The name.</param>
-    /// <param name="isSuper">Whether they are used on <c>super</c>, which names the member that runs (see <see cref="IsNamedOnSuper"/>).</param>
-    /// <param name="site">The use. An override that the code there cannot use runs, but only what it overrides can be named.</param>
+    /// <param name="isSuper">Whether they are used on <c>super</c>. They are then those that can run (see <see cref="NamedOnSuper"/>).</param>
+    /// <param name="site">The use. An override that the code there cannot use does not hide what it overrides.</param>
     private static List<ValueSymbol> EffectiveMembersOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var members = InterfaceMembersOf(type, name);
@@ -48,6 +48,23 @@ internal sealed partial class Binder
     /// </summary>
     private static bool IsNamedOnSuper(ValueSymbol member, UseSite site)
         => IsVisible(member, site) || ImplementedBy(member).Any(overridden => IsVisible(overridden, site));
+
+    /// <summary>
+    /// Gets the member that the code at <paramref name="site"/> names on <c>super</c> to run <paramref name="member"/>, for
+    /// which <see cref="IsNamedOnSuper"/> holds: the member itself if the code can use it, and otherwise the one it overrides
+    /// that says the most, whose type the code can use (rule 4.5.1).
+    /// </summary>
+    private ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
+    {
+        return IsVisible(member, site)
+            ? member
+            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => SaysMoreThan(other, most) ? other : most);
+
+        bool SaysMoreThan(ValueSymbol first, ValueSymbol second)
+            => first is PropertySymbol { HasSetter: var hasSetter } && second is PropertySymbol other && hasSetter != other.HasSetter
+                ? hasSetter
+                : HasMoreSpecificType(first, second);
+    }
 
     private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
     {
@@ -99,7 +116,7 @@ internal sealed partial class Binder
         found.AddRange(type.AllInterfaces
             .SelectMany(static inherited => inherited.Methods)
             .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));
-        return [.. found];
+        return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(MethodSymbol first, MethodSymbol second)
             => isSuper
@@ -118,9 +135,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the methods <paramref name="name"/> that <paramref name="type"/>, a class, inherits from its base classes
     /// without default values, and that implement an interface method with some in it, each with that method (rule 4.9.3).
+    /// One that names a hidden override on <c>super</c> (see <see cref="NamedOnSuper"/>) has the values of that too.
     /// </summary>
     /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
-    private Dictionary<FunctionSymbol, MethodSymbol>? FindInheritedDefaults(NamedType type, string name)
+    private Dictionary<FunctionSymbol, MethodSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
     {
         if (InheritingTypeOf(type) is not ClassSymbol @class)
             return null;
@@ -132,6 +150,8 @@ internal sealed partial class Binder
             var member = type.PlainSuperOf is null
                 ? FindMemberLike(@class, declared) as FunctionSymbol
                 : InheritedMethodsOf(@class, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
+            if (type.IsSuper)
+                member ??= InterfaceMethodsOf(@class, name, isSuper: true, site).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
             if (member is { HasDefaults: false })
                 (found ??= []).TryAdd(member, declared);
         }
@@ -162,10 +182,13 @@ internal sealed partial class Binder
     /// <returns>Whether there is another one.</returns>
     private bool ReportAmbiguousSuperProperty(NamedType type, PropertySymbol property, TextSpan span, UseSite site)
     {
-        if (property is not { DeclaringType: InterfaceSymbol, IsAbstract: false } || InheritingTypeOf(type) is not { } inheriting)
+        if (property.DeclaringType is not InterfaceSymbol || InheritingTypeOf(type) is not { } inheriting)
             return false;
 
-        ValueSymbol[] defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site).Where(static member => member is PropertySymbol { IsAbstract: false })];
+        ValueSymbol[] defaults = [.. EffectiveMembersOf(inheriting, property.Name, isSuper: true, site)
+            .Where(static member => member is PropertySymbol { IsAbstract: false })
+            .Select(member => NamedOnSuper(member, site))
+            .Distinct()];
         if (defaults.Length < 2)
             return false;
 

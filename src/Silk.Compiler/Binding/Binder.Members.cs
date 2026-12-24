@@ -345,7 +345,7 @@ internal sealed partial class Binder
             {
                 MayMissInherited = mayMissInherited,
                 IsSuper = type.IsSuper,
-                InheritedDefaults = FindInheritedDefaults(type, callee.Name),
+                InheritedDefaults = FindInheritedDefaults(type, callee.Name, site),
             }, receiver, context, typeOrValue);
 
         if (!candidates.Unusable.IsEmpty)

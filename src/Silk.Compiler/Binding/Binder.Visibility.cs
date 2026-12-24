@@ -110,17 +110,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the interfaces that a class lists although they are less visible than itself, and the types around them.
-    /// Its subclasses list them again in .NET, and calls of its methods use their default values (see
-    /// <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
+    /// Finds the interfaces that a class lists although they are less visible than itself, the types that their overrides
+    /// show, and the types around them. Its subclasses list the interfaces again in .NET, calls of its methods use their
+    /// default values, and calls on <c>super</c> run their overrides (see <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/>).
     /// </summary>
     private void FindTypesNeededInAssembly()
     {
         foreach (var type in _typesInOrder.OfType<ClassSymbol>())
         {
-            foreach (var around in type.AllInterfaces.SelectMany(TypesAround))
+            foreach (var around in type.AllInterfaces.SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited)).SelectMany(TypesAround))
                 around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
         }
+
+        // The parameters have the types of those of the overridden member.
+        static IEnumerable<DeclaredTypeSymbol> ShownByOverrides(InterfaceSymbol type)
+            => type.Methods.Where(IsOverrideInInterface).Select(static method => method.ReturnType)
+                .Concat(type.Properties.Where(static property => !property.Implemented.IsEmpty).Select(static property => property.Type))
+                .Select(WithoutArrays)
+                .OfType<DeclaredTypeSymbol>();
     }
 
     /// <summary>
@@ -282,9 +289,7 @@ internal sealed partial class Binder
     private static void CheckShownType(
         DiagnosticBag diagnostics, string name, Visibility? visibility, DeclaredTypeSymbol? declaringType, TypeSymbol shown, TextSpan span)
     {
-        while (shown is ArrayTypeSymbol array)
-            shown = array.ElementType;
-        if (shown is not NamedTypeSymbol type
+        if (WithoutArrays(shown) is not NamedTypeSymbol type
             || type is DeclaredTypeSymbol { IsVisibilityKnown: false }
             || declaringType is { IsVisibilityKnown: false }
             || visibility is not { } known)
@@ -294,6 +299,17 @@ internal sealed partial class Binder
 
         if (FindLessVisible(type, known, declaringType) is var (limit, less))
             diagnostics.Report(DiagnosticDescriptors.Binder.ShowsLessVisibleType, span, name, known.Keyword, limit.Name, less.Keyword);
+    }
+
+    /// <summary>
+    /// Gets the type of the elements of <paramref name="type"/> if that is an array, also one of arrays, and otherwise the
+    /// type itself.
+    /// </summary>
+    private static TypeSymbol WithoutArrays(TypeSymbol type)
+    {
+        while (type is ArrayTypeSymbol array)
+            type = array.ElementType;
+        return type;
     }
 
     /// <summary>

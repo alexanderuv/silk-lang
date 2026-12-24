@@ -547,7 +547,7 @@ The compiler reads types only from the target framework's reference assemblies a
 
 **Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend.
 
-**Hidden interfaces.** A class can list a nested interface that is less visible than itself. Code that does not see the interface still extends the class, which lists the interface again, and calls its methods, whose default values are beside those of the interface ([10.10](#1010-default-arguments)). The interface, and every type around it that is less visible than the class, is then `nested assembly` instead of `nested private`, and `nested famorassem` instead of `nested family`.
+**Hidden interfaces.** A class can list a nested interface that is less visible than itself. Code that does not see the interface can still extend the class, and the subclass then lists the interface again. It can also call the methods of the class, whose default values are beside those of the interface ([10.10](#1010-default-arguments)), and on `super` the overrides in the interface, whose signature can show another hidden type. The interface, the types of its overrides, and the types around all these are then `nested assembly` instead of `nested private`, and `nested famorassem` instead of `nested family`, as far as they are less visible than the class.
 
 **Method flags.** They apply to accessors as well.
 
@@ -571,7 +571,7 @@ A virtual method that is `internal` and not `final` is also `strict`, as in C#, 
 
 **Overrides in an interface.** They have no slot of their own, because the CLR finds the most specific implementation of the slot that they override. `override func F()` in `Left` is emitted as:
 
-- `F$super`, a `public` instance method that is not virtual and has the body. `super<Left>.F()` calls it with `call`, and nothing else does. Without a body there is none.
+- `F$super`, a `public` instance method that is not virtual and has the body. A call on `super` that runs this override calls it with `call`, and nothing else does. Without a body there is none.
 - a `private virtual final` method `<Interface>.F`, marked `[CompilerGenerated]`, for each member that it overrides and that overrides nothing itself, with the signature of that member and a `MethodImpl` for it. It calls `F$super`, or is `abstract` without a body.
 
 C# code sees only the overridden member, so none of these repeats its optional parameters (10.10).

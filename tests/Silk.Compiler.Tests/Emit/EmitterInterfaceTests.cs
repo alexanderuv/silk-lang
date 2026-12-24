@@ -215,7 +215,8 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
-    /// An interface that a more visible class lists, and the types around it that hide it, are visible in the whole assembly.
+    /// An interface that a more visible class lists, the types that its overrides show, and the types around them that hide
+    /// them, are visible in the whole assembly.
     /// </summary>
     [Theory]
     [InlineData("private interface I { func F(n: Int = 1) = n }; private class C : I", TypeAttributes.NestedPrivate)]
@@ -227,8 +228,11 @@ public sealed class EmitterInterfaceTests
     [InlineData("interface I; class C : I", TypeAttributes.NestedPublic)]
     [InlineData("private class In { interface I }; class C : In.I", TypeAttributes.NestedPublic, TypeAttributes.NestedAssembly)]
     [InlineData("private class In { interface I; class C : I }", TypeAttributes.NestedPublic, TypeAttributes.NestedPrivate)]
+    [InlineData("private open class In; private interface I : Top { override func F(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
+    [InlineData("private open class In; private interface I : Top { override var P: In get() = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
+    [InlineData("private open class In; private interface I { private func G(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedPrivate)]
     public void InterfaceOfAMoreVisibleClass_IsVisibleInTheAssembly(string members, TypeAttributes ofInterface, TypeAttributes? around = null)
-        => WithTypes($"open class Outer {{ {members} }}\nfunc Main() {{ }}", type =>
+        => WithTypes($"interface Top {{ func F(): Any = 1; var P: Any get() = 1 }}\nopen class Outer {{ {members} }}\nfunc Main() {{ }}", type =>
         {
             Assert.Equal(ofInterface, type("I").Attributes & TypeAttributes.VisibilityMask);
             if (around is { } ofClass)

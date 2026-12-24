@@ -1385,7 +1385,7 @@ internal sealed partial class Binder
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(name, context);
-            var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name) : null;
+            var defaults = context.EnclosingType is { } type ? FindInheritedDefaults(NamedTypeOf(type), name, new UseSite(context.Scope, type)) : null;
             return BindCallOfCandidates(
                 syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited, InheritedDefaults = defaults }, receiver: null, context);
         }

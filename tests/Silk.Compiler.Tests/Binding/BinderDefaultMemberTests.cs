@@ -222,6 +222,31 @@ public sealed class BinderDefaultMemberTests
             "SILK2050 4:57: No argument for parameter 'a' of 'P.F'");
 
     /// <summary>
+    /// On <c>super</c>, code that cannot see an override in an interface has only what the overridden member says, and
+    /// errors name that one (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public void HiddenOverrideOnSuper_IsNamedByWhatItOverrides()
+        => AssertErrors(
+            $$"""
+            open class Animal
+            interface Top { func F(): Animal = Animal(); var P: Int get() = 1; func A(); let B: Int; var C: Int get() = 1 }
+            interface Other : Top { override var C: Int get() = 3 }
+            class Outer {
+                private class Dog : Animal() { func Bark() { } }
+                private interface Hidden : Top { override func F(): Dog = Dog(); override var P: Int get() = 2 set(v) { }; override func A(); override let B: Int; override var C: Int get() = 2 }
+                abstract class Shown : Hidden
+            }
+            abstract class Sub : Outer.Shown() { func G() { super.F().Bark(); super.P = 2; super.A(); Print(super.B) } }
+            abstract class Both : Outer.Shown(), Other { override var C: Int get() = super.C }{{Main}}
+            """,
+            "SILK2065 9:59: The type 'Animal' has no member named 'Bark'",
+            "SILK2085 9:73: Cannot assign to 'Top.P' because it has no setter",
+            "SILK2234 9:86: Cannot call 'Top.A' with 'super' because it is abstract",
+            "SILK2234 9:103: Cannot call 'Top.B' with 'super' because it is abstract",
+            "SILK2269 10:80: 'super.C' could mean 'Other.C' or 'Top.C'; name one with 'super<T>'\n3:38: 'Other.C' is declared here\n2:94: 'Top.C' is declared here");
+
+    /// <summary>
     /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
     /// </summary>
     [Fact]

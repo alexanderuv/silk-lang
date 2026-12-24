@@ -99,7 +99,7 @@ internal sealed partial class Binder
     /// of the name, it is the one that says the most about the member that implements them all: it has a setter, or the
     /// most specific type. Where one has a method and another a property, it is the property, because a call finds the
     /// method itself (see <see cref="InterfaceMethodsOf"/>). A property that another interface overrides does not count, and
-    /// on <c>super</c>, as <paramref name="isSuper"/> says, one with a body comes before one without.
+    /// on <c>super</c>, as <paramref name="isSuper"/> says, one with a body comes before one without; the interface is then that of the member that the code names (see <see cref="NamedOnSuper"/>).
     /// </summary>
     private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
@@ -120,7 +120,9 @@ internal sealed partial class Binder
             }
         }
 
-        return closest;
+        return isSuper && closest?.FindProperty(name) is { } running && IsNamedOnSuper(running, site)
+            ? DeclaringTypeOfMember(NamedOnSuper(running, site)) as InterfaceSymbol
+            : closest;
 
         bool CanHaveIt(InterfaceSymbol inherited)
             => DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site);
