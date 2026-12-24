@@ -45,6 +45,9 @@ internal sealed partial class Binder
     {
         foreach (var declaring in HierarchyOf(outer))
         {
+            // A protected one hides those further out, although it is not supported yet.
+            if (FindProtectedNestedType(declaring, name, scope) is not null)
+                return null;
             if (FindOwnNestedType(declaring, name, scope) is { } nested)
                 return nested;
             if (DeclaresMember(declaring, name, scope))
@@ -290,7 +293,7 @@ internal sealed partial class Binder
 
             ReportUnsupported(syntax.Identifier.Span, "A generic function");
         }
-        else if (!lookup.IsErroneous)
+        else if (GetOnlyType(lookup with { Types = lookup.Types[..1] }, syntax.Identifier.Span) is not null)
         {
             ReportUnsupported(syntax.Identifier.Span, DescribeType(MemberObstacle.GenericTypes));
         }
@@ -378,7 +381,10 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportHiddenMember(type, name, span, isStatic: false, context.Scope) || ReportUnusableInheritedMember(type, name, span) || ReportInaccessibleMemberOfAny(name, span)))
+            && (ReportHiddenMember(type, name, span, isStatic: false, context.Scope)
+                || ReportHiddenInheritedType(name, span, context.Scope)
+                || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span))
+                || ReportInaccessibleMemberOfAny(name, span)))
         {
             return;
         }
@@ -394,10 +400,13 @@ internal sealed partial class Binder
     /// and that is neither a value nor a method: an event or a generic type, which no program can use yet.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span)
+    private bool ReportUnusableInheritedMember(ClassSymbol type, string name, TextSpan span)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNet } || FindMember(NamedTypeOf(dotNet), name) is not (var declaring, { IsPublic: true } member))
+        if (type.DotNetBaseClass is not { } dotNet
+            || FindMember(NamedTypeOf(dotNet), name) is not (var declaring, { IsPublic: true, Kind: MetadataMemberKind.Event or MetadataMemberKind.GenericNestedType } member))
+        {
             return false;
+        }
 
         ReportObstacle(span, declaring, name, member.Kind == MetadataMemberKind.Event ? MemberObstacle.Events : MemberObstacle.GenericTypes);
         return true;
@@ -539,9 +548,13 @@ internal sealed partial class Binder
         var lookup = LookUpType(parts[0], scope);
         var (types, next) = FindTypeByName(parts, lookup, scope);
 
-        // A declaration that failed has been reported.
+        // A declaration that failed has been reported, but not a protected type of a base class.
         if (types is [.., { Type: var closest }] && closest == TypeSymbol.Error)
+        {
+            if (lookup is { IsProtected: true } type)
+                _ = GetOnlyType(type, names[0].Span);
             return [];
+        }
 
         if (names.Any(static name => name.TypeArguments is not null))
         {

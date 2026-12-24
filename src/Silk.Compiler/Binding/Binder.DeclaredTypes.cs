@@ -687,13 +687,16 @@ internal sealed partial class Binder
         // A name that a type may inherit does not mean a member of a class further out.
         for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
         {
-            // Those of a .NET class can be static, and are then only used through the class.
             DeclaredTypeSymbol[] declaring = [.. HierarchyOf(NamedTypeOf(outer)).Select(static declaring => declaring.Type).OfType<DeclaredTypeSymbol>()];
             if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
 
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
+            {
+                if (outer is ClassSymbol { DotNetBaseClass: { } dotNet } && ReportNameOfDotNetMember(outer, dotNet, name, span, context))
+                    return true;
                 continue;
+            }
 
             // An object of the class would not help with a private member of a base class.
             if (declaring.All(declared => FindHiddenVisibility(NamedTypeOf(declared), name, context.Scope) != Visibility.Protected.Keyword
@@ -708,6 +711,30 @@ internal sealed partial class Binder
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="name"/> alone, in a type nested in <paramref name="outer"/>, does not mean the
+    /// member that <paramref name="outer"/> inherits from <paramref name="dotNet"/>: an instance member needs an
+    /// object, and a static one is used through the class.
+    /// </summary>
+    /// <returns>Whether there is such a member, a method or a value; otherwise nothing is reported.</returns>
+    private bool ReportNameOfDotNetMember(DeclaredTypeSymbol outer, MetadataTypeSymbol dotNet, string name, TextSpan span, BindingContext context)
+    {
+        if (FindMember(NamedTypeOf(dotNet), name) is not (var declaring, null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField }) found)
+            return false;
+
+        if (found.Member is { IsPublic: false } hidden && hidden.Visibility != Visibility.Protected.Keyword)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, hidden.Visibility);
+            return true;
+        }
+
+        var isStatic = found.Member is { Kind: MetadataMemberKind.PropertyOrField }
+            ? declaring.FindValueMember(name) is { IsStatic: true }
+            : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => IsNamed(method, name)).All(static method => method.IsStatic);
+        ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: !isStatic, context);
+        return true;
     }
 
     /// <summary>

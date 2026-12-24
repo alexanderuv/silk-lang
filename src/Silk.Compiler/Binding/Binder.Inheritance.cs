@@ -429,11 +429,45 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the <c>protected</c> type <paramref name="name"/> nested in <paramref name="declaring"/> or in a .NET
+    /// class that it extends, if the code in <paramref name="scope"/> can use it as a subclass (rule 4.5.6) and
+    /// <paramref name="declaring"/> has no member of the name that comes before it.
+    /// </summary>
+    /// <returns>How many levels further out than <paramref name="declaring"/> the type is, or <see langword="null"/> if there is none.</returns>
+    private int? FindProtectedNestedType(NamedType declaring, string name, Scope scope)
+    {
+        if (declaring.Type is DeclaredTypeSymbol declared)
+        {
+            return _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested
+                && nested.Visibility == Visibility.Protected
+                && !IsVisible(nested, scope)
+                && IsInSubclass(declared, declaring, isStatic: true, scope)
+                ? 0
+                : null;
+        }
+
+        foreach (var (level, owner) in declaring.Levels.Index().SelectMany(static level => level.Item.Select(owner => (level.Index, owner))))
+        {
+            var member = owner.FindOtherMember(name);
+            if (member is { IsPublic: true } || owner.Methods.Any(method => IsNamed(method, name)))
+                return null;
+            if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
+                && member.Visibility == Visibility.Protected.Keyword
+                && IsInSubclass(owner, declaring, isStatic: true, scope))
+            {
+                return level;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Reports that the name <paramref name="name"/> alone means a <c>protected</c> member of a base class
     /// at <paramref name="context"/>, as the other overload does for a member after a dot.
     /// </summary>
-    private bool ReportProtectedMember(string name, TextSpan span, BindingContext context, bool isCalled = false)
-        => context.EnclosingType is ClassSymbol type && ReportProtectedMember(NamedTypeOf(type), name, span, isStatic: false, context.Scope, isCalled);
+    private bool ReportProtectedMember(string name, TextSpan span, BindingContext context)
+        => context.EnclosingType is ClassSymbol type && ReportProtectedMember(NamedTypeOf(type), name, span, isStatic: false, context.Scope);
 
     /// <summary>
     /// Gets whether <paramref name="function"/>, which a call in <paramref name="scope"/> chose, is a

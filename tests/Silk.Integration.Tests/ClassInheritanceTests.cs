@@ -544,6 +544,166 @@ public sealed class ClassInheritanceTests
             "SILK2015 3:28: Using a 'protected' member of a base class is not yet supported by the compiler");
 
     /// <summary>
+    /// A <c>protected</c> nested type of a base class hides the types of its name further out (rule 4.17.7), so none of
+    /// those is used instead.
+    /// </summary>
+    [Fact]
+    public void ProtectedNestedTypeOfABaseClass_IsNotSkippedForOneFurtherOut()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B { protected open class T(let A: Int = 1) }
+            open class T(let Z: String = "top")
+            func Tf() { }
+            class C : B() {
+              func F(t: T): String { let u: T = t; T; T.X; T<Int>(); T(); let w: Array<T> = 1; return u.Z }
+              class In { func G(): String { T; T.X; return T().Z } }
+              class Sub : T()
+            }
+            func Main() { Print(C().F(T())); Print(C.In().G()); Print(C.Sub().Z) }
+            """,
+            "SILK2015 5:13: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:40: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:58: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:70: A generic type is not yet supported by the compiler",
+            "SILK2015 6:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:36: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 6:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 7:15: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    [Fact]
+    public void ProtectedNestedTypeOfABaseClass_HidesThePublicOneThatItsBaseClassHas()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B0 { open class T(let Q: Int = 1) }
+            open class B : B0() { protected class T(let A: Int = 1) }
+            class C : B() { func F(t: T, u: C.T, v: B.T, w: B0.T) { T(); C.T(); B0.T(); C.T; B0.T().Q } }
+            func Main() { Print(C.T().Q); Print(B.T().Q) }
+            """,
+            "SILK2015 3:27: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:35: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:43: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:57: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:64: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:79: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    [Fact]
+    public void ProtectedNestedTypeOfADotNetBaseClass_IsNotSkippedForOneFurtherOut()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Engine(let Z: Int = 1)
+            class V : Vehicle() { func F(e: Engine): Int = Engine().Z
+             class S : Engine() }
+            func Main() { }
+            """,
+            "SILK2015 2:33: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 3:12: Using a 'protected' member of a base class is not yet supported by the compiler");
+
+    /// <summary>
+    /// A nested class can name the types that the class around it inherits, so one that it cannot use is reported as such
+    /// in expressions and in type annotations.
+    /// </summary>
+    [Fact]
+    public void InheritedNestedTypeThatANestedClassCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            open class B { protected class T(let A: Int = 1)
+             private class Pr }
+            class Pr2
+            class C : B() {
+             class In { func G() { T(); T; let x: T = 1; Pr(); Pr; Pr.X; let y: Pr = 1 } }
+            }
+            func Main() { C.T(); let c: C.T = 1 }
+            """,
+            "SILK2015 5:24: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:29: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 5:39: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 5:46: 'Pr' is private and cannot be used here",
+            "SILK2066 5:52: 'Pr' is private and cannot be used here",
+            "SILK2066 5:56: 'Pr' is private and cannot be used here",
+            "SILK2066 5:69: 'Pr' is private and cannot be used here",
+            "SILK2066 7:17: 'T' is protected and cannot be used here",
+            "SILK2066 7:31: 'T' is protected and cannot be used here");
+
+    [Fact]
+    public void InheritedDotNetTypeThatANestedClassCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Vehicle() { class Engine2 
+              class In { func G(e: Engine, w: Wheel) { Engine(); Engine; Engine.X; Wheel() } } }
+            class A : Awkward(1) { class In { func G() { Generic(); Generic; let g: Generic = 1; Changed; Maybe } } }
+            class Wheel
+            func Main() { }
+            """,
+            "SILK2015 2:24: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:44: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:54: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 2:62: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2068 3:46: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 3:57: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2015 3:73: A generic type is not yet supported by the compiler",
+            "SILK2068 3:86: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2067 3:95: 'A.Maybe' is not static; use it through a value of type 'A'");
+
+    /// <summary>
+    /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
+    /// or, when they are static, through the class.
+    /// </summary>
+    [Fact]
+    public void InheritedDotNetMemberOfTheClassAround_NeedsAValueOrTheClass()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class V : Vehicle() {
+              class In { func G() { Speed; Wheels; Describe(); Kind(); Created; Hidden; Secret(); Print(MaxWheels); Speed = 1; ToString(); Speed.Foo; Kind; Missing(); MemberwiseClone() } }
+            }
+            class A : Awkward(1) { class In { func G() { Maybe; Changed } } }
+            func Main() { }
+            """,
+            "SILK2067 2:25: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2067 2:32: 'V.Wheels' is not static; use it through a value of type 'V'",
+            "SILK2067 2:40: 'V.Describe' is not static; use it through a value of type 'V'",
+            "SILK2072 2:52: 'V.Kind' is static; use it through the type 'V'",
+            "SILK2072 2:60: 'V.Created' is static; use it through the type 'V'",
+            "SILK2067 2:69: 'V.Hidden' is not static; use it through a value of type 'V'",
+            "SILK2067 2:77: 'V.Secret' is not static; use it through a value of type 'V'",
+            "SILK2072 2:93: 'V.MaxWheels' is static; use it through the type 'V'",
+            "SILK2067 2:105: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2067 2:128: 'V.Speed' is not static; use it through a value of type 'V'",
+            "SILK2072 2:139: 'V.Kind' is static; use it through the type 'V'",
+            "SILK2002 2:145: The function 'Missing' does not exist",
+            "SILK2067 2:156: 'V.MemberwiseClone' is not static; use it through a value of type 'V'",
+            "SILK2067 4:46: 'A.Maybe' is not static; use it through a value of type 'A'",
+            "SILK2068 4:53: 'Awkward.Changed' needs events, which is not yet supported by the compiler");
+
+    /// <summary>
+    /// A <c>private</c> nested type of a base class hides nothing, and neither does a type hide an inherited method
+    /// that a call fits.
+    /// </summary>
+    [Fact]
+    public Task PrivateNestedTypeOfABaseClass_IsSkipped()
+        => AssertRunsAsync(
+            """
+            open class B { private class T }
+            class T(let Z: Int = 5)
+            class C : B() { func F(t: T): Int = T().Z + t.Z
+              class In { func G(): Int = T().Z } }
+            open class M { func T(n: Int): Int = n }
+            class N : M() { class In { func F(): Int = T().Z } 
+             func K(): Int = T(4) + T().Z }
+            func Main() { Print(C().F(T())); Print(C.In().G() + N().K() + N.In().F()) }
+            """,
+            "10\n19\n");
+
+    /// <summary>
     /// An inherited .NET member that is used by its name alone gets the errors and warnings of one after a dot.
     /// </summary>
     [Fact]

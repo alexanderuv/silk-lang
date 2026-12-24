@@ -234,18 +234,27 @@ internal sealed partial class Binder
             if (current.LookupLocalType(name) is { } type)
                 return new TypeLookup(name, level, [NamedTypeOf(type)]);
             if (current is TypeBodyScope { Type: ClassSymbol { BaseType: var baseType } around } && baseType != TypeSymbol.Any && FindInheritedType(around) is var (depth, inherited))
-                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited]);
+            {
+                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited ?? NamedTypeOf(TypeSymbol.Error)])
+                {
+                    IsProtected = inherited is null,
+                };
+            }
+
             if (current is TypeScope)
                 level = new(LookupLevel.EnclosingType);
         }
 
         return null;
 
-        // The depth is that of the level where MethodsOf has the methods of the same type.
-        (int Depth, NamedType Type)? FindInheritedType(ClassSymbol type)
+        // The depth is that of the level where MethodsOf has the methods of the same type. There is no
+        // type for a protected one, which is not supported yet but hides those further out.
+        (int Depth, NamedType? Type)? FindInheritedType(ClassSymbol type)
         {
             foreach (var (depth, declaring) in HierarchyOf(NamedTypeOf(type)).Index().Skip(1))
             {
+                if (FindProtectedNestedType(declaring, name, scope) is { } levelOfProtected)
+                    return (depth + levelOfProtected, null);
                 if (FindOwnNestedType(declaring, name, scope) is not { } nested)
                     continue;
 
@@ -281,7 +290,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the one type that <paramref name="lookup"/> found, or
     /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
-    /// The result of an import that failed is <see langword="null"/> too.
+    /// The result of an import that failed is <see langword="null"/> too, and so is a type that is not
+    /// supported because it is a <c>protected</c> one of a base class, which is reported.
     /// </summary>
     private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span)
     {
@@ -292,6 +302,8 @@ internal sealed partial class Binder
             return null;
         }
 
+        if (lookup.IsProtected)
+            ReportUnsupported(span, ProtectedMemberOfBaseClass);
         return lookup.IsErroneous ? null : lookup.Types[0];
     }
 
@@ -362,6 +374,12 @@ internal sealed partial class Binder
     {
         /// <summary>Gets whether the name can mean more than one type.</summary>
         public bool IsAmbiguous => Types.Length > 1;
+
+        /// <summary>
+        /// Gets whether the name is that of a <c>protected</c> type of a base class, which the code could use if that
+        /// were supported (rule 4.5.6). It is erroneous too, but a use of it is still to be reported.
+        /// </summary>
+        public bool IsProtected { get; init; }
 
         /// <summary>Gets whether the name is that of an import or a declaration that failed and has been reported.</summary>
         public bool IsErroneous => Types[0].Type == TypeSymbol.Error;

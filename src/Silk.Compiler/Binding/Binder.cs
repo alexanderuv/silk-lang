@@ -1266,8 +1266,9 @@ internal sealed partial class Binder
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
-            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level }
+            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
                 && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
+                _ = GetOnlyType(erroneous, nameSpan);
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
@@ -1276,6 +1277,9 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
+                return new BoundErrorExpression(syntax);
+            case null when LookUpType(name, context.Scope) is { IsProtected: true } type:
+                _ = GetOnlyType(type, nameSpan);
                 return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, syntax);
@@ -1306,9 +1310,6 @@ internal sealed partial class Binder
         }
 
         if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanAbandonedFunction(name))
-            return new BoundErrorExpression(syntax);
-
-        if (ReportProtectedMember(name, nameSpan, context, isCalled: true))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
