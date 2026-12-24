@@ -153,7 +153,7 @@ public sealed class SpecStructExampleTests
             var t = Ticket(0)
             t.Show()
         }
-        """, "SILK2290 12:7: The default value of 'n' would change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it");
+        """, "SILK2290 12:7: The default value of 'n' may change a copy of 'Ticket', because 'Ticket.Next' is 'mutating'; pass an argument for it");
 
     [Fact]
     public Task StructInsideAProperty() => AssertRunsAsync($$"""

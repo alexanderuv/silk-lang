@@ -240,7 +240,7 @@ internal sealed partial class Binder
     /// <returns>The method or property, or <see langword="null"/> if there is none.</returns>
     private ValueSymbol? FindChangeFrom(StructSymbol type, InterfaceSymbol start)
     {
-        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type).OrderBy(static member => DeclaredAtOf(member)?.Start)];
+        List<ValueSymbol> changing = [.. ChangingImplementationsOf(type)];
         if (changing.Count == 0)
             return null;
 

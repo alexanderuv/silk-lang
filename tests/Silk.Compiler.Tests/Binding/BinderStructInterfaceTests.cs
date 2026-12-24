@@ -292,7 +292,7 @@ public sealed class BinderStructInterfaceTests
     // ---- Default values ----
 
     private static string LostByDefaultValue(string position, string parameter, string mutating, string note)
-        => $"SILK2290 {position}: The default value of '{parameter}' would change a copy of 'S', because 'S.{mutating}' is 'mutating'; pass an argument for it\n{note}: 'S.{mutating}' is declared here";
+        => $"SILK2290 {position}: The default value of '{parameter}' may change a copy of 'S', because 'S.{mutating}' is 'mutating'; pass an argument for it\n{note}: 'S.{mutating}' is declared here";
 
     /// <summary>
     /// The default values of an interface method are computed on a copy of the struct, so one that calls a <c>mutating</c>
@@ -301,36 +301,21 @@ public sealed class BinderStructInterfaceTests
     [Theory]
     [InlineData("Next()", "Next")]
     [InlineData("self.Next() + 1", "Next")]
-    [InlineData("(self as I).Next()", "Next")]
     [InlineData("if (Size > 0) { let x = Next(); x } else { 1 }", "Next")]
     [InlineData("Twice()", "Next")]
     [InlineData("Computed", "Next")]
     [InlineData("Hidden()", "Next")]
     [InlineData("With()", "Next")]
     [InlineData("With(k: Size)")]
-    [InlineData("Use(self)", "Next")]
     [InlineData("Use(I2())")]
     [InlineData("1")]
     [InlineData("Size")]
     [InlineData("Own()")]
     [InlineData("Other")]
-    [InlineData("\"$self ${self} ${ToString()}\".Length")]
-    [InlineData("Id(Next())", "Next")]
-    [InlineData("if (Size > 0) { let x = self; x.Next() } else { 1 }", "Next")]
-    [InlineData("if (Size > 0) { let x = self; Use(x) } else { 1 }", "Next")]
-    [InlineData("if (Size > 0) { let x = self; x.Size } else { 1 }")]
-    [InlineData("if (Size > 0) { let x = self as S; x.Size } else { 1 }")]
-    [InlineData("\"a\".Length + (\"a\" + self).Length")]
-    [InlineData("if (Equals(self)) { 1 } else { 2 }")]
-    [InlineData("if (Same(self)) { 1 } else { 2 }")]
-    [InlineData("when (self) { is I2 -> 1; else -> 2 }")]
-    [InlineData("when (self) { is I2 -> Next(); else -> 2 }", "Next")]
-    [InlineData("when (self as I) { self -> 1; else -> Use(self) }", "Next")]
-    [InlineData("if (Size > 0) { Print(self); 1 } else { 1 }")]
-    [InlineData("if (Size > 0) { Print(Next()); 1 } else { 1 }", "Next")]
-    [InlineData("(self as S).Size")]
-    [InlineData("OfStruct(self as S)")]
-    [InlineData("if (self is I2 || self == self) { 1 } else { 2 }")]
+    [InlineData("With(Next())", "Next")]
+    [InlineData("With(k: 1) + Id(Next())", "Next")]
+    [InlineData("(self).Size")]
+    [InlineData("\"${ToString()} ${self.GetHashCode()}\".Length")]
     [InlineData("GetHashCode()")]
     public void DefaultValueThatMayChangeACopy_IsAnErrorWhereItIsUsed(string value, string? mutating = null)
         => AssertErrors(
@@ -343,7 +328,7 @@ public sealed class BinderStructInterfaceTests
             struct S(override let Size: Int) : I {
             override mutating func Next(): Int { Other += 1; return Other }; override var Other: Int = 1
             override func Own() = 1; override func With(k: Int) = 1; override func F(m: Int, n: Int) { } }
-            func Use(i: I): Int = i.Next(); func Id(n: Int) = n; func Same(a: Any) = true; func OfStruct(s: S) = s.Size
+            func Use(i: I): Int = i.Next(); func Id(n: Int) = n
             func Main() { var s = S(1); s.F(1, 2); s.F(n: 1, m: 2); (s as I).F(1); I2().F(1)
             s.F(1) }
             """,
@@ -358,8 +343,6 @@ public sealed class BinderStructInterfaceTests
     [InlineData("interface A { func G(): Int; func F(n: Int = G()): Int }; interface B : A { func Step(); override func G() = 1 }", "override func G() = 2", false)]
     [InlineData("interface A { private func G() = 1; func F(n: Int = G()): Int; func Step() }; interface B : A", "func G() = 2")]
     [InlineData("interface A { func F(n: Int = F()): Int }; interface B : A { func Step() }", "", false)]
-    [InlineData("interface A { func F(n: Int = if (self is B) { (self as B).G() } else { 1 }): Int }; interface B : A { func Step(); func G() = 1 }", "")]
-    [InlineData("interface A { func F(n: Int = if (self is C) { (self as C).G() } else { 1 }): Int }; interface B : A { func Step() }; interface C : B { func G() = 1 }", "", false)]
     public void DefaultValue_IsCheckedAgainstWhatRunsForTheStruct(string interfaces, string member, bool isError = true)
         => AssertErrors(
             $$"""
@@ -373,38 +356,44 @@ public sealed class BinderStructInterfaceTests
             isError ? [LostByDefaultValue("6:20", "n", "Step", "3:24")] : []);
 
     /// <summary>
-    /// Code that gets <c>self</c> as another interface can call the members of that one.
+    /// What happens to <c>self</c> where it is not the receiver of a member is not followed, so any <c>mutating</c>
+    /// implementation of the struct counts, whichever interface it is for and whether the default value reaches it or not.
     /// </summary>
     [Theory]
-    [InlineData("OfJ(self as J)", "Step")]
-    [InlineData("OfI(self)")]
-    [InlineData("OfBase(self as J)", "Step")]
-    [InlineData("OfK(self as K)")]
-    [InlineData("OfK((self as J) as K)")]
-    [InlineData("OfOther(self as Other)")]
-    [InlineData("(self as J).Step()", "Step")]
-    [InlineData("(self as K).Size")]
-    [InlineData("(self as Base).Size")]
-    [InlineData("((self as J) as Any as J).Step()", "Step")]
-    [InlineData("if (true) { let j = self as J; j.Step() } else { 1 }", "Step")]
-    [InlineData("if (true) { let j = self as J; j.Size } else { 1 }")]
-    [InlineData("if (true) { (self as J).Q = 1; 1 } else { 1 }", "Q")]
-    [InlineData("if (true) { (self as J).Q += 1; 1 } else { 1 }", "Q")]
-    [InlineData("if (true) { (self as J).Q++; 1 } else { 1 }", "Q")]
-    [InlineData("(self as J).Q")]
-    public void SelfInADefaultValue_IsJudgedByTheTypeThatItIsUsedAs(string value, string? mutating = null)
-        => AssertErrors(
-            $$"""
-            interface I { func F(n: Int = {{value}}) }
-            interface K { let Size: Int }; interface Base { func Step(): Int; let Size: Int }
-            interface J : Base { var Q: Int }; interface Other { func Step(): Int }
-            struct S(override let Size: Int) : I, J, K { override func F(n: Int) { }
-            override mutating func Step(): Int { Q += 1; return Q }
+    [InlineData("(self as J).Step()")]
+    [InlineData("(self as J).Size")]
+    [InlineData("(self as S).Size")]
+    [InlineData("Use(self)")]
+    [InlineData("\"${self}\".Length")]
+    [InlineData("(\"a\" + self).Length")]
+    [InlineData("if (self is J) { 1 } else { 2 }")]
+    [InlineData("if (self == self) { 1 } else { 2 }")]
+    [InlineData("if (Equals(self)) { 1 } else { 2 }")]
+    [InlineData("when (self) { is J -> 1; else -> 2 }")]
+    [InlineData("((if (Size > 0) { self } else { self }) as J).Step()")]
+    [InlineData("((when (Size) { 5 -> self; else -> self }) as J).Step()")]
+    [InlineData("if (true) { let x = self; x.Size } else { 1 }")]
+    [InlineData("if (true) { var x: Any = 1; x = self; (x as J).Step() } else { 1 }")]
+    [InlineData("if (true) { (self as J).Q += 1; 1 } else { 1 }")]
+    [InlineData("if (true) { Print(self); 1 } else { 1 }")]
+    [InlineData("With(k: Use(self))")]
+    [InlineData("With()")]
+    public void SelfAsAValueInADefaultValue_IsAnErrorIfTheStructHasAMutatingImplementation(string value)
+    {
+        AssertErrors(Program("override mutating func Step(): Int { Q += 1; return Q }"), LostByDefaultValue("7:20", "n", "Step", "4:24"));
+        AssertNoDiagnostics(Program("override func Step(): Int = 1; mutating func Own() { Q = 1 }", "let"));
+
+        string Program(string step, string property = "var")
+            => $$"""
+            interface I { func F(n: Int = {{(property == "let" ? value.Replace("(self as J).Q += 1; ", "", StringComparison.Ordinal) : value)}}); let Size: Int; func With(k: Int = Use(self)): Int }
+            interface J { func Step(): Int; {{property}} Q: Int; let Size: Int }
+            struct S(override let Size: Int) : I, J { override func F(n: Int) { }; override func With(k: Int) = 1
+            {{step}}
             override var Q: Int = 1 }
-            func OfI(i: I) = 1; func OfJ(j: J) = j.Step(); func OfBase(b: Base) = b.Step(); func OfK(k: K) = k.Size; func OfOther(o: Other) = o.Step()
+            func Use(value: Any) = 1
             func Main() { S(1).F() }
-            """,
-            mutating is null ? [] : [LostByDefaultValue("8:20", "n", mutating, mutating == "Q" ? "6:14" : "5:24")]);
+            """;
+    }
 
     /// <summary>
     /// A property that implements a <c>let</c> of the interface is not one that its default can assign, whatever other

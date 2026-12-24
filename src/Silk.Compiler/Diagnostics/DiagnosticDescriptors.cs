@@ -1923,14 +1923,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A default value of an interface method that a call on a struct uses, and that changes, or may change, only the copy
-        /// of the struct that it is computed on (rule 4.4.1.2). Arguments: the parameter, the struct, and its <c>mutating</c>
+        /// A default value of an interface method that a call on a struct uses, and that may change the copy of the struct that
+        /// it is computed on, which loses the change (rule 4.4.1.2). Arguments: the parameter, the struct, and its <c>mutating</c>
         /// member.
         /// </summary>
         public static readonly DiagnosticDescriptor DefaultValueChangesCopy = new(
             id: "SILK2290",
-            title: "Default value would change a copy of a struct",
-            messageFormat: "The default value of '{0}' would change a copy of '{1}', because '{1}.{2}' is 'mutating'; pass an argument for it",
+            title: "Default value may change a copy of a struct",
+            messageFormat: "The default value of '{0}' may change a copy of '{1}', because '{1}.{2}' is 'mutating'; pass an argument for it",
             severity: DiagnosticSeverity.Error);
     }
 
