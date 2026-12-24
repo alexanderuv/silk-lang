@@ -556,6 +556,25 @@ public sealed class PropertyWriteBackTests
         """, "1 2 3 0 | 1 2 0 0\n", WithLibrary);
 
     /// <summary>
+    /// An explicit property for one interface can be the one for another as well, because a third interface joins the two. The
+    /// types do not tell, so the call is rejected.
+    /// </summary>
+    [Fact]
+    public void FieldsOfAPropertyAndOfAnExplicitOneForAJoinedInterface_AreNotSupportedYet() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I { var P: Area }
+        interface K { var P: Area }
+        interface J : I, K { override var P: Area }
+        open class Base : K { override var K.P: Area = Area() }
+        open class Middle : Base(), J
+        class A : Middle() { var P: Area = Area() }
+        func Fill(a: A, i: I) { ByReference.GetBoth(&a.P.X, &i.P.Y) }
+        func Main() { let a = A(); Fill(a, a) }
+        """,
+        "SILK2015 7:54: Changing property 'P' through both 'A' and 'I' in one call is not yet supported by the compiler");
+
+    /// <summary>
     /// The plain property is the one of the interface if the class lists the interface again and implements it with that.
     /// </summary>
     [Fact]

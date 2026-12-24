@@ -323,7 +323,7 @@ internal sealed class PropertyCopies
         for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
         {
             if (current.AllProperties.FirstOrDefault(own => own.Implemented.Any(implemented => OriginsOf(implemented.Getter).Intersect(OriginsOf(property.Getter)).Any())) is { } found)
-                return found.ExplicitName is null && OriginsOf(found.Getter).Intersect(OriginsOf(read.Function)).Any();
+                return found.ExplicitName is null;
             mayBeExplicit |= HasExplicitOfTheName(current);
         }
 

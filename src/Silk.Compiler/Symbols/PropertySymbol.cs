@@ -18,6 +18,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 {
     private readonly TypeSymbol? _type;
     private readonly InferredType? _inferredType;
+    // The interface property that has the type, if this one implements it explicitly and does not say another.
+    private PropertySymbol? _typeSource;
     private readonly BackingFieldSymbol? _backingField;
     // What the modifiers of the property and of its setter say, or null for a setter without any.
     private readonly Visibility _declaredVisibility;
@@ -126,13 +128,23 @@ internal sealed class PropertySymbol : ValueMemberSymbol
 
     /// <inheritdoc/>
     /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
-    public override TypeSymbol Type => _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
+    public override TypeSymbol Type => _typeSource?.Type ?? _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
 
     /// <summary>Gets whether the type is inferred from the initializer, because the program does not write it.</summary>
-    public bool IsTypeInferred => _inferredType is not null;
+    public bool IsTypeInferred => _typeSource is null && _inferredType is not null;
 
     /// <summary>Gets whether a read of <see cref="Type"/> infers nothing.</summary>
-    public bool IsTypeKnown => _inferredType is null or { IsKnown: true };
+    public bool IsTypeKnown => _typeSource?.IsTypeKnown ?? _inferredType?.IsKnown ?? true;
+
+    /// <summary>
+    /// Gives this property, which implements <paramref name="implemented"/> explicitly, the type of that one if its own would
+    /// be inferred (rule 4.10.6). The initializer is then checked against it.
+    /// </summary>
+    public void TakeTypeOf(PropertySymbol implemented)
+    {
+        if (IsTypeInferred)
+            _typeSource = implemented;
+    }
 
     /// <inheritdoc/>
     /// <remarks>Only a property at the top level is static.</remarks>

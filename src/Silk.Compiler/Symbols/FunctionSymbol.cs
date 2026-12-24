@@ -98,24 +98,36 @@ internal class FunctionSymbol(
 
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;
+    // The interface method that has the return type, if this one implements it explicitly and does not say another.
+    private FunctionSymbol? _returnTypeSource;
 
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
     /// the body (see <see cref="InferredType"/>).
     /// </summary>
-    public TypeSymbol ReturnType => _inferredReturnType?.Type ?? returnType;
+    public TypeSymbol ReturnType => _returnTypeSource?.ReturnType ?? _inferredReturnType?.Type ?? returnType;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
     /// declaration has no return type annotation (spec 3.6).
     /// </summary>
-    public bool IsReturnTypeInferred => _inferredReturnType is not null;
+    public bool IsReturnTypeInferred => _returnTypeSource is null && _inferredReturnType is not null;
 
     /// <summary>
     /// Gets whether <see cref="ReturnType"/> can be read without inferring it: it is written, or has been inferred.
     /// </summary>
-    public bool IsReturnTypeKnown => _inferredReturnType?.IsKnown ?? true;
+    public bool IsReturnTypeKnown => _returnTypeSource?.IsReturnTypeKnown ?? _inferredReturnType?.IsKnown ?? true;
+
+    /// <summary>
+    /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
+    /// would be inferred (rule 4.10.6). The body is then checked against it.
+    /// </summary>
+    public void TakeReturnTypeOf(FunctionSymbol implemented)
+    {
+        if (IsReturnTypeInferred)
+            _returnTypeSource = implemented;
+    }
 
     /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the

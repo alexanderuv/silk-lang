@@ -404,6 +404,11 @@ public sealed class EmitterInterfaceTests
             open class OfC : C() { override func G() { }; open func F(): String = "" }
             open class OfD : D() { override func G() { }; open func F(): String = "" }
             open class Other : C() { override func G() { }; open func F(): Any = "" }
+            abstract class Whole : A { override func A.F(): String = ""; override func A.G() { } }
+            open class OfWhole : Whole() { open func F(): String = "" }
+            interface W : A { override func A.F(): String = ""; override func A.G() { } }
+            abstract class OfW : W
+            open class OfOfW : OfW() { open func F(): String = "" }
             func Main() { }
             """,
             static reader =>
@@ -412,6 +417,12 @@ public sealed class EmitterInterfaceTests
                 Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfC"));
                 Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfD"));
                 Assert.Empty(ImplementationsOf(reader, "Other"));
+
+                // It lists the interface, as C# requires, exactly if it implements a member of it.
+                Assert.Empty(ImplementationsOf(reader, "OfWhole"));
+                Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
+                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfOfW"));
+                Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "C"));
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "I"));
             });

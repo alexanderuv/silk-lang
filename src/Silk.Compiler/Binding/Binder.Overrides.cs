@@ -75,9 +75,9 @@ internal sealed partial class Binder
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         if (compared is null or { Visibility: Visibility.Public } and not MetadataMethod { IsProtected: true })
-            method.Implement([.. FindMembersToImplement(method, type, hasOverridden: closest is not null).Cast<MethodSymbol>()]);
+            method.Implement([.. FindMembersToImplement(method, type, closest).Cast<MethodSymbol>()]);
 
-        var isValid = isNameFree && (closest is null && WaitsForImplementation(method) || CheckOverride(method, type, closest, compared));
+        var isValid = isNameFree && CheckOverride(method, type, closest, compared);
         if (!isValid)
             _failedOverrides.Add(method);
         CheckDefaultValues(method);
@@ -100,9 +100,9 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
-        method.Implement([.. FindMembersToImplement(method, type, hasOverridden: false).Cast<MethodSymbol>()]);
+        method.Implement([.. FindMembersToImplement(method, type).Cast<MethodSymbol>()]);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
-        var isValid = isNameFree && (replaced is null && WaitsForImplementation(method) || CheckOverrideInStruct(method, DeclarationOf(method), replaced));
+        var isValid = isNameFree && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         if (!isValid)
             _failedOverrides.Add(method);
         CheckDefaultValues(method);
@@ -148,7 +148,7 @@ internal sealed partial class Binder
 
             if (overridden is null && method.Implemented is [var implemented, ..])
             {
-                ReportMissingOverride(method, implemented, span, type);
+                ReportMissingOverride(method, implemented, type);
                 if (closest is not null)
                     method.Override(closest);
                 return false;
@@ -219,15 +219,6 @@ internal sealed partial class Binder
             && hasRightVisibility
             && !hasDefaults;
     }
-
-    /// <summary>
-    /// Checks <paramref name="method"/>, one of the class or struct <paramref name="type"/> that overrides nothing of a base
-    /// class, as <see cref="CheckOverride"/> and <see cref="CheckOverrideInStruct"/> do.
-    /// </summary>
-    private bool CheckOverrideOfInterface(MethodSymbol method, DeclaredTypeSymbol type)
-        => type is ClassSymbol @class
-            ? CheckOverride(method, @class, closest: null, overridden: null)
-            : CheckOverrideInStruct(method, DeclarationOf(method), replaced: null);
 
     /// <summary>
     /// Checks <paramref name="method"/>, an <c>override</c> of the class or struct <paramref name="type"/> that only
@@ -496,7 +487,6 @@ internal sealed partial class Binder
     /// </summary>
     private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
     {
-        SettleImplementation(member, type);
         return (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
                 || CheckOverrideType(member, type, overridden, _programDiagnostics))
@@ -623,6 +613,7 @@ internal sealed partial class Binder
         foreach (var member in _overridesOfInferred.Keys)
             TryCheckOverridesUpTo(member);
         CheckImplementationsOfInferred();
+        CheckMembersBesideExplicit();
     }
 
     /// <summary>

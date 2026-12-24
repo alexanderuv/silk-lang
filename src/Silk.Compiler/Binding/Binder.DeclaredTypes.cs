@@ -487,7 +487,7 @@ internal sealed partial class Binder
             if (HidesMethodOfAny(method))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
             else if (method.Implemented is [var implemented, ..])
-                ReportMissingOverride(method, implemented, span, type);
+                ReportMissingOverride(method, implemented, type);
             else if (replaced is null)
                 return !ReportHidingMember(type, method, span);
             else

@@ -144,7 +144,8 @@ public sealed class BinderExplicitMemberTests
     [Theory]
     [InlineData("override func A.F(n: Int = 2) { }", "SILK2199 3:28: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults" + FIsHere)]
     [InlineData("override func A.F(n: Int): Int = 1", "SILK2126 3:28: 'F' returns 'Int', but 'A.F' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it" + FIsHere)]
-    [InlineData("override let A.P = \"\"", "SILK2126 3:16: 'P' returns 'String', but 'A.P' returns 'Int'; an override returns the same type or a reference type that is a subtype of it" + PIsHere)]
+    [InlineData("override let A.P = \"\"", "SILK2009 3:20: Cannot convert type 'String' to 'Int'")]
+    [InlineData("override func A.F(n: Int) = 1", "SILK2009 3:29: Cannot convert type 'Int' to 'Unit'")]
     [InlineData("override var A.P: Int = 1", "SILK2316 3:16: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
     [InlineData("override var A.P: Int get() = 1 set(v) { }", "SILK2316 3:33: 'A.P' cannot have a setter, because the interface property has none" + PIsHere)]
     [InlineData("override let A.Q: Int = 1", "SILK2211 3:16: Property 'Q' must have a setter because 'A.Q' has one" + QIsHere)]
@@ -467,13 +468,15 @@ public sealed class BinderExplicitMemberTests
             "SILK2315 5:19: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'\n3:36: 'C.A.F' is declared here");
 
     /// <summary>
-    /// <c>override</c> is missing only if the inferred type fits. The default values come only with a member that is implemented.
+    /// <c>override</c> is missing only if the type fits, which is known once it is inferred. An <c>override</c> without a
+    /// written type implements what may fit, and its type is checked then. The default values come only with a member that is
+    /// implemented.
     /// </summary>
     [Fact]
     public void InferredTypeOfAMemberThatMayImplementOneAgain_DecidesWhatIsReported()
         => AssertErrors(
             """
-            interface A { func F(n: Int = 1) = "A"; let P: String }
+            interface A { func F(n: Int = 1): String; let P: String }
             interface B { func F(n: Int): Int }
             open class C : A { override func A.F(n: Int) = "C"; override let A.P = "C" }
             class Fits : C(), A { func F(n: Int) = "x"; let P = "x" }
@@ -485,16 +488,74 @@ public sealed class BinderExplicitMemberTests
             interface K : I { override func F(n: Int) = 5 }
             interface L { func F(n: Int = 3): Int }
             class Both : C(), A, L { override func F(n: Int) = 5; func G() = F() }
+            interface M { func G() = "M" }
+            interface N : M { override func M.G() = "N" }
+            interface O { func G() = 5 }
+            struct P : N, O { override func G() = 5 }
+            struct Q : N, O { override func G(): Int = 5 }
+            class R : N, O { func G(): Int = 5 }
+            class S : N { func G(): Int = 5 }
             func Main() { Other().F() }
             """,
             "SILK2223 4:28: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 4:49: 'P' must be marked 'override' because it implements 'A.P'\n1:45: 'A.P' is declared here",
+            "SILK2223 4:49: 'P' must be marked 'override' because it implements 'A.P'\n1:47: 'A.P' is declared here",
             "SILK2050 6:68: No argument for parameter 'n' of 'ForB.F'",
             "SILK2126 7:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
-            "SILK2126 7:66: 'P' returns 'Int', but 'A.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:45: 'A.P' is declared here",
+            "SILK2126 7:66: 'P' returns 'Int', but 'A.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:47: 'A.P' is declared here",
             "SILK2122 9:24: 'F' must be marked 'override' because it overrides 'A.F'\n1:20: 'A.F' is declared here",
             "SILK2126 10:33: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
-            "SILK2050 13:25: No argument for parameter 'n' of 'Other.F'");
+            "SILK2126 16:33: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
+            "SILK2126 17:38: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
+            "SILK2223 18:23: 'G' must be marked 'override' because it implements 'O.G'\n15:20: 'O.G' is declared here",
+            "SILK2050 20:25: No argument for parameter 'n' of 'Other.F'");
+
+    /// <summary>
+    /// The default of an interface can use a member of a class that would implement it, before it is known whether that does.
+    /// </summary>
+    [Fact]
+    public void DefaultWhoseTypeComesFromAnImplementation_IsCompared()
+        => AssertErrors(
+            """
+            interface A { func F() = Z().F(); var P: Any get() = Z().P }
+            interface B : A { override func A.F() = "b"; override var A.P: Any get() = "b" }
+            class Z : B { func F() = "z"; let P = Z().F() }
+            open class C : D { override func D.F() = "c" }
+            interface D { func F() = Y().F() }
+            class Y : C(), D { func F() = "y" }
+            interface E { func F() = X().F() }
+            interface G : E { override func E.F() = "g" }
+            class X : G { override func F() = "x" }
+            interface H { func F() = W().F() }
+            interface I : H { override func H.F() = 5 }
+            class W : I { func F() = "w" }
+            func Main() { }
+            """,
+            "SILK2223 3:20: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2223 3:35: 'P' must be marked 'override' because it implements 'A.P'\n1:39: 'A.P' is declared here",
+            "SILK2223 6:25: 'F' must be marked 'override' because it implements 'D.F'\n5:20: 'D.F' is declared here",
+            "SILK2009 11:41: Cannot convert type 'Int' to 'String'",
+            "SILK2223 12:20: 'F' must be marked 'override' because it implements 'H.F'\n10:20: 'H.F' is declared here");
+
+    /// <summary>
+    /// A member that joins two others, one of them explicit, does so whether its type is written or not, so both kinds are
+    /// reported alike further down.
+    /// </summary>
+    [Theory]
+    [InlineData(": String")]
+    [InlineData("")]
+    public void OverrideThatJoinsAnExplicitMember_IsKnownFurtherDown(string type)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface A2 : A { override func A.F(): String = "A2" }
+            interface B { func F(): String }
+            interface J : A2, B { override func F(){{type}} = "J" }
+            class C : J { override func A.F(): String = "1"; override func B.F(): String = "2" }
+            class D : J { override func A.F(): String = "x"; func F(): String = "plain" }
+            class E : J
+            func Main() { }
+            """,
+            "SILK2320 5:66: 'C' already implements 'A.F' explicitly\n5:31: 'C.A.F' is declared here");
 
     /// <summary>
     /// What has been reported about a type, an interface or an accessor is not reported again for the explicit member.
@@ -564,7 +625,7 @@ public sealed class BinderExplicitMemberTests
             "SILK2315 11:28: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here");
 
     [Fact]
-    public void InferredType_IsCheckedAgainstTheInterface()
+    public void MemberWithoutAType_HasTheOneOfTheInterface()
         => AssertErrors(
             """
             interface A { func F(): Int; func G(): Any; let P: Int }
@@ -577,5 +638,5 @@ public sealed class BinderExplicitMemberTests
             func Q() = "text"
             func Main() { }
             """,
-            "SILK2126 6:20: 'P' returns 'String', but 'A.P' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:49: 'A.P' is declared here");
+            "SILK2009 6:24: Cannot convert type 'String' to 'Int'");
 }

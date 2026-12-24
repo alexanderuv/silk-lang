@@ -332,7 +332,7 @@ internal sealed partial class Binder
 
         if (!isOverride)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(overridden[0], type), member.Name, OwnerNameOf(overridden[0], type));
+            ReportMissingOverride(member, overridden[0], type);
             return false;
         }
 
@@ -349,8 +349,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckDefaultValues(MethodSymbol method)
     {
-        if (_undecidedImplementations.ContainsKey(method)
-            || method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
+        if (method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
             || method.Overridden is MethodSymbol overridden && overridden.DefaultsDeclarations.Skip(1).Any()
             || method.Implemented.Any(static implemented => implemented.DefaultsDeclarations.Skip(1).Any())
             || BaseClassOf(method.DeclaringType) is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1)
@@ -427,7 +426,8 @@ internal sealed partial class Binder
         CheckInheritedExplicitMembers(type);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
 
-        // One that a base class or an interface implements explicitly already conflicts with no other, even if the type implements it again.
+        // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
+        // only the type of that member is wrong.
         var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
             .OrderByDescending(ofBaseClass.Contains);
         foreach (var named in inherited.GroupBy(static member => member.Name))
@@ -518,12 +518,12 @@ internal sealed partial class Binder
         => (member is MethodSymbol method
                 ? type.Methods.Any(own => own.Name == method.Name && HaveSameSignature(own, method))
                 : type.FindProperty(member.Name) is not null)
-            || type is not InterfaceSymbol && InheritsMemberLike(type, member);
+            || InheritsMemberLike(type, member);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="member"/>, one of an
-    /// interface, that it does not declare itself, whether it fits or not: it inherits one from its base classes, or the
-    /// compiler generates one.
+    /// Gets whether <paramref name="type"/> has a member like <paramref name="member"/>, one of an interface, that it does not
+    /// declare itself, whether it fits or not: it inherits one from its base classes, or the compiler generates one. An
+    /// interface never does.
     /// </summary>
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is MethodSymbol method
@@ -547,7 +547,7 @@ internal sealed partial class Binder
         foreach (var member in _implementationsOfInferred.Where(member => !_failedOverrides.Contains(member)))
         {
             _ = ImplementedBy(member)
-                .Where(implemented => IsTypeInferred(implemented) && MustFit(member, implemented))
+                .Where(implemented => MustFit(member, implemented))
                 .All(implemented => CheckOverrideType(member, TypeOf(member), implemented, _programDiagnostics));
         }
     }

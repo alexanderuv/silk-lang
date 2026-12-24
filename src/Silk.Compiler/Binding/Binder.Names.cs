@@ -150,8 +150,6 @@ internal sealed partial class Binder
                 var level = ImmutableArray.CreateBuilder<FunctionSymbol>();
                 foreach (var method in declared.FindMethods(name).Where(method => !declared.IsMethodOfAny(method)))
                 {
-                    SettleImplementation(method);
-
                     // The code in a base class may not be able to use the override itself, only what it overrides. A call
                     // on 'super' names the method that runs.
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;

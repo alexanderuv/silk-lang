@@ -262,30 +262,34 @@ public sealed class ExplicitImplementationTests
 
     /// <summary>
     /// A class that lists the interface again cannot implement the member with an override whose type does not fit. The one of
-    /// the base class still runs, also when the types are inferred, or when only the setter is missing.
+    /// the base class still runs, also when the type is inferred but the overridden member shows that it cannot fit, or when
+    /// only the setter is missing or is less visible.
     /// </summary>
     [Fact]
     public Task OverrideThatDoesNotFitTheInterfaceListedAgain_LeavesTheExplicitMember() => AssertRunsAsync(
         """
-        interface A { func F(): Int; func G(): Int; var P: Int }
+        interface A { func F(): Int; func G(): Int; var P: Int; var Q: Int }
         interface More : A
         open class C : A {
             override func A.F(): Int = 1
             open func F(): String = "C"
             override func A.G(): Int = 2
-            open func G() = "C.G"
+            open func G(): String = "C.G"
             override var A.P: Int = 3
             open let P: Int = 4
+            override var A.Q: Int = 6
+            open var Q: Int = 7
+                protected set
         }
-        class D : C(), More { override func F(): String = "D"; override func G() = "D.G"; override let P: Int = 5 }
+        class D : C(), More { override func F(): String = "D"; override func G() = "D.G"; override let P: Int = 5; override var Q: Int = 8 }
         func Main() {
             let d = D()
             let a: A = d
             a.P += 10
-            Print("${a.F()} ${a.G()} ${a.P} ${d.F()} ${d.G()} ${d.P}")
+            Print("${a.F()} ${a.G()} ${a.P} ${a.Q} ${d.F()} ${d.G()} ${d.P} ${d.Q}")
         }
         """,
-        "1 2 13 D D.G 5\n");
+        "1 2 13 6 D D.G 5 8\n");
 
     /// <summary>
     /// The interface members that override one another have one implementation in .NET, whichever of them is named.
@@ -435,7 +439,7 @@ public sealed class ExplicitImplementationTests
         interface D { func F(): Z }
         interface All : A, B, D { override func F(): K; override let P: String }
         open class C : All { override func A.F(): K = K(); override let A.P: String = "p" }
-        class OfB : All { override func B.F() = K(); override let B.P = "b" }
+        class OfB : All { override func B.F(): K = K(); override let B.P = "b" }
         interface Default : All { override func All.F(): K = K(); override var All.P: String get() = "q" }
         class OfDefault : Default
         class Hides : C(), D { func F(): X = K() }
@@ -453,13 +457,14 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
-    /// Which interface members a plain member implements again does not depend on whether its type is written.
+    /// A plain member without a written type implements again what the other members that it overrides or implements allow. One
+    /// without <c>override</c> implements nothing again.
     /// </summary>
     [Fact]
     public Task MemberWithAnInferredType_ImplementsWhatItFits() => AssertRunsAsync(
         """
         interface A { func F(): Int; let P: Int }
-        interface B { func F() = "B"; let P: String }
+        interface B { func F(): String = "B"; let P: String }
         interface V { func F(): Any }
         interface I : A { override func A.F(): Int = 7; override var A.P: Int get() = 8 }
         interface N { func Next(n: Int = 5): String }
@@ -490,6 +495,75 @@ public sealed class ExplicitImplementationTests
         7 8
         ForB p ForV ForNone none again 5 s
         J J again 5again 1
+
+        """);
+
+    /// <summary>
+    /// An override without a written type joins the members that it overrides from the start, so that an explicit
+    /// implementation further down is for all of them.
+    /// </summary>
+    [Fact]
+    public Task OverrideWithAnInferredType_JoinsMembersAtOnce() => AssertRunsAsync(
+        """
+        interface A { func F(): String }
+        interface A2 : A { override func A.F(): String = "A2" }
+        interface B { func F(): String }
+        interface J : A2, B { override func F() = "J" }
+        interface J2 : J { override func A.F(): String = "J2" }
+        struct OfJ2 : J2
+        abstract class Base : J { abstract override func F(): String }
+        class OfBase : Base(), J { override func A.F(): String = "explicit"; override func F(): String = "plain" }
+        interface R { func F(): Any }
+        interface R1 : R { override func R.F() = 1 }
+        interface R2 : R { override func F(): String }
+        interface R3 : R1, R2 { override func F() = "R3" }
+        class OfR3 : R3
+        class Again : R3 { override func R.F(): String = "Again" }
+        func Show(j: J) { Print("${(j as A).F()} ${(j as B).F()} ${j.F()}") }
+        func Show(r: R3) { Print("${(r as R).F()} ${(r as R2).F()} ${r.F()}") }
+        func Main() { Show(OfJ2()); Show(OfBase()); Show(OfR3()); Show(Again()) }
+        """,
+        """
+        J2 J2 J2
+        explicit explicit explicit
+        R3 R3 R3
+        Again Again Again
+
+        """);
+
+    /// <summary>
+    /// An explicit implementation without a written type has the type of the interface member, also where that is inferred, and
+    /// its value is converted to it.
+    /// </summary>
+    [Fact]
+    public Task ExplicitMemberWithoutAType_HasTheOneOfTheInterface() => AssertRunsAsync(
+        """
+        interface A { func F(): Any; func G() = 5; func H(): Long; func U(); let P: Any; let Q: Double }
+        class C : A {
+            override func A.F() = 1
+            override func A.G() = 6
+            override func A.H() = 7
+            override func A.U() = Print("C")
+            override let A.P = "p"
+            override let A.Q = 1.5
+        }
+        struct S(let N: Int) : A {
+            override func A.F() = self
+            override func A.G() = N
+            override func A.H() = G()
+            override func A.U() { Print("S") }
+            override let A.P = 2
+            override let A.Q = 2.5
+            func G() = 8
+        }
+        func Show(a: A) { a.U(); Print("${a.F()} ${a.G()} ${a.H()} ${a.P} ${a.Q}") }
+        func Main() { Show(C()); Show(S(3)) }
+        """,
+        """
+        C
+        1 6 7 p 1.5
+        S
+        S(N=3, A.P=2, A.Q=2.5) 3 8 2 2.5
 
         """);
 

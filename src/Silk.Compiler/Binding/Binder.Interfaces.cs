@@ -161,8 +161,7 @@ internal sealed partial class Binder
 
         bool CanHaveIt(InterfaceSymbol inherited)
             => (DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
-                && (HasFailedMember(inherited, name)
-                    || !PublicMembersOf(inherited).Any(member => member.Name == name)
+                && (!PublicMembersOf(inherited).Any(member => member.Name == name)
                     || InterfaceMembersOf(type, name, includesOwn).Any(member => OwnerOf(member) == inherited));
 
         bool SaysMoreThan(PropertySymbol property, PropertySymbol other)
@@ -476,14 +475,13 @@ internal sealed partial class Binder
     {
         var span = DeclaredAtOf(member)!.Value;
         var isOverride = IsMarkedOverride(member);
-        var overridden = FindMembersToImplement(member, type, hasOverridden: false);
+        var overridden = FindMembersToImplement(member, type);
         if (!overridden.IsEmpty)
         {
             if (BindOverrideInInterface(member, overridden, type))
                 return;
         }
-        else if (WaitsForImplementation(member)
-            || isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+        else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
             || !isOverride && !ReportHidingMember(type, member, span))
             return;
         else if (isOverride && member is MethodSymbol method)
@@ -711,13 +709,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="member"/>, one of the class or struct <paramref name="type"/> named at
-    /// <paramref name="span"/>, is not marked <c>override</c> though it implements <paramref name="implemented"/> (rule
-    /// 4.9).
+    /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
+    /// implements <paramref name="implemented"/>, or overrides it if the type is an interface (rule 4.9).
     /// </summary>
-    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, TextSpan span, DeclaredTypeSymbol type)
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, DeclaredTypeSymbol type)
         => _diagnostics.Report(
-            DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, NotesAt(implemented, type), member.Name, OwnerNameOf(implemented, type));
+            type is InterfaceSymbol ? DiagnosticDescriptors.Binder.MissingOverride : DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember,
+            DeclaredAtOf(member)!.Value,
+            NotesAt(implemented, type),
+            member.Name,
+            OwnerNameOf(implemented, type));
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
