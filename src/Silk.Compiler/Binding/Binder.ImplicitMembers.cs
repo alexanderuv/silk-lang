@@ -29,7 +29,10 @@ internal sealed partial class Binder
         // A place that takes no value, such as that of a 'return' in a function without a type, says nothing either.
         if (expected is null || expected == TypeSymbol.Unit || expected == TypeSymbol.Nothing)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
+            if (!use.IsValueUsed && IsDelegationWithoutSelf(call) && context is { Function: ConstructorSymbol, DefaultOf: null, PlaceWithoutReturn: null })
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationWithoutSelf, syntax.Span);
+            else
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
             return error;
         }
 

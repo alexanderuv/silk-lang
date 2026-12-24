@@ -35,9 +35,9 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        // A 'self.init(...)' that is not the first statement is reported itself, and code that the parser
-        // abandoned may have been the call.
-        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsDelegation(node)))
+        // A 'self.init(...)' that is not the first statement or has no 'self' is reported itself, and code that
+        // the parser abandoned may have been the call.
+        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node)))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -107,7 +107,7 @@ internal sealed partial class Binder
             defaults,
             ConstantsOf(defaults),
             body,
-            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsDelegation));
+            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsMeantAsDelegation));
     }
 
     /// <summary>
@@ -125,6 +125,18 @@ internal sealed partial class Binder
     private static bool IsDelegation(SyntaxNode syntax)
         => syntax is CallExpression { Callee: MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } }
             && WithoutParentheses(target) is SelfExpression;
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is <c>.init(...)</c>, where the <c>self</c> is missing.
+    /// </summary>
+    private static bool IsDelegationWithoutSelf(SyntaxNode? syntax)
+        => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement that lacks only its <c>self</c>.
+    /// </summary>
+    private static bool IsMeantAsDelegation(SyntaxNode syntax)
+        => IsDelegation(syntax) || syntax is ExpressionStatement { Expression: var expression } && IsDelegationWithoutSelf(expression);
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> or a node in it is one that <paramref name="isMatch"/> accepts.

@@ -1426,7 +1426,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>A member with a leading dot where no type is expected (rule 5.5.13). Argument: its name.</summary>
         public static readonly DiagnosticDescriptor MemberOfUnknownType = new(
-            id: "SILK2180",
+            id: "SILK2183",
             title: "Type of a member is not known",
             messageFormat: "Nothing here says which type '.{0}' is a member of; write the type before the '.'",
             severity: DiagnosticSeverity.Error);
@@ -1436,9 +1436,16 @@ internal static class DiagnosticDescriptors
         /// expected type, the member and the type of the member.
         /// </summary>
         public static readonly DiagnosticDescriptor MemberOfOtherType = new(
-            id: "SILK2181",
+            id: "SILK2184",
             title: "Member is not of the expected type",
             messageFormat: "'{0}.{1}' has type '{2}', and only a member of type '{0}' can be used here without its type; write the type before the '.'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A <c>.init(...)</c> in a constructor that is meant to call another one (rule 4.6).</summary>
+        public static readonly DiagnosticDescriptor DelegationWithoutSelf = new(
+            id: "SILK2185",
+            title: "Call of another constructor without 'self'",
+            messageFormat: "A constructor calls another one with 'self.init(...)'; write 'self' before the '.'",
             severity: DiagnosticSeverity.Error);
     }
 

@@ -335,8 +335,8 @@ block
    them. A line starting with '...', '..<' or an assignment operator continues nothing.
    Two lines start a when entry instead, after the body of the entry before it: an
    'else' followed by '->', and a '.' and a name whose line leads to a '->' outside any
-   brackets and type arguments, over a ',' at its end too (rule 5.10.4). NEWLINEs inside '(' or '[' are suppressed so multi-line
-   argument lists / array literals work.
+   brackets and type arguments, over a ',' at its end too (rule 5.10.4). NEWLINEs
+   inside '(' or '[' are suppressed so multi-line argument lists / array literals work.
    The header of a declaration continues over NEWLINEs until its body opens or the
    declaration is complete: ':', ',', 'where', 'by', '=' and the '{' of the body may each
    start a line or end one (rule 4.3.7).

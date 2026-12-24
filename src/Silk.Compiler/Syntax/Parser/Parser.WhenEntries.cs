@@ -23,17 +23,38 @@ internal sealed partial class Parser
     /// </summary>
     private int BracketDepth => (_bracketDepths ??= CountOpenBrackets())[Math.Min(_position, _tokens.Count - 1)];
 
+    /// <summary>
+    /// Counts <see cref="_bracketDepths"/>. In broken code, a closer also closes the unclosed openers inside
+    /// its own, and one without an opener closes nothing. Braces, strings and interpolations hold their
+    /// parentheses and brackets: one that is not closed in them ends with them, and none closes one outside.
+    /// </summary>
     private int[] CountOpenBrackets()
     {
         var depths = new int[_tokens.Count];
-        var depth = 0;
+        var holders = new AwaitedClosers();
+        var brackets = new Stack<AwaitedClosers>([new AwaitedClosers()]);
+        var outerBrackets = 0;
         foreach (var (i, token) in _tokens.Index())
         {
-            depths[i] = depth;
-            if (CloserOf(token.Kind) is not null)
-                depth++;
-            else if (IsCloser(token.Kind))
-                depth--;
+            depths[i] = holders.Count + outerBrackets + brackets.Peek().Count;
+            if ((CloserOf(token.Kind) ?? token.Kind) is TokenKind.CloseParen or TokenKind.CloseBracket)
+            {
+                brackets.Peek().Track(token.Kind);
+                continue;
+            }
+
+            holders.Track(token.Kind);
+            if (holders.Count == brackets.Count)
+            {
+                outerBrackets += brackets.Peek().Count;
+                brackets.Push(new AwaitedClosers());
+            }
+
+            while (holders.Count < brackets.Count - 1)
+            {
+                brackets.Pop();
+                outerBrackets -= brackets.Peek().Count;
+            }
         }
 
         return depths;
@@ -87,7 +108,7 @@ internal sealed partial class Parser
                 open.Push(closer);
             else if (open.TryPeek(out var awaited) && awaited == kind)
                 open.Pop();
-            else if (kind == TokenKind.EndOfFile || (IsCloser(kind) && kind != TokenKind.StringEnd))
+            else if (kind == TokenKind.EndOfFile || IsCloser(kind))
                 return false;
         }
     }

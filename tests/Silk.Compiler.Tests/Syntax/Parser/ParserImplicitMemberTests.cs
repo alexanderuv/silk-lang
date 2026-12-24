@@ -147,6 +147,27 @@ public sealed class ParserImplicitMemberTests
     }
 
     [Theory]
+    [InlineData("if c { F(1 }")]
+    [InlineData("if c { a[1 }")]
+    [InlineData("if c { F(1)) }")]
+    [InlineData("if c { a[1]] }")]
+    [InlineData("while c { F((1) }")]
+    [InlineData("F({ G(1)) })")]
+    [InlineData("F({ G(1 })")]
+    public void UnbalancedBracketInTheBracesOfABody_HidesNoEntry(string body)
+    {
+        // The error in the next entry shows that it was parsed as one.
+        Assert.Contains("Expected ')', got '2'", ErrorsWith(".B"));
+        Assert.Equal(ErrorsWith("T.B"), ErrorsWith(".B"));
+
+        IEnumerable<string> ErrorsWith(string condition)
+        {
+            ParseBlock($"when d {{\n    .A -> {body}\n    {condition} -> F(2 2)\n    else -> 3\n}}", out var diagnostics);
+            return diagnostics.Select(static diagnostic => diagnostic.Message);
+        }
+    }
+
+    [Theory]
     [InlineData(".B, .C -> 2", 2)]
     [InlineData(".B,\n    .C -> 2", 2)]
     [InlineData(".B, in 1...2, is Foo -> 2", 3)]

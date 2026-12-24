@@ -101,7 +101,7 @@ public sealed class BinderImplicitMemberTests
     [InlineData(".Monday++", "8:1", "Monday")]
     [InlineData("return .Monday", "8:8", "Monday")]
     public void WithoutAKnownType_ItIsAnError(string statement, string position, string name)
-        => AssertStatementErrors(statement, $"SILK2180 {position}: Nothing here says which type '.{name}' is a member of; write the type before the '.'");
+        => AssertStatementErrors(statement, $"SILK2183 {position}: Nothing here says which type '.{name}' is a member of; write the type before the '.'");
 
     [Theory]
     [InlineData("let x: DayOfWeek = .Mondy", "SILK2065 8:21: The type 'DayOfWeek' has no member named 'Mondy'")]
@@ -121,7 +121,7 @@ public sealed class BinderImplicitMemberTests
     [InlineData("let x: Double = .Sign(c ? 1.5 : 2.5)", "Double.Sign", "Int", "8:18")]
     public void MemberOfATypeThatConverts_AsksForTheType(string statement, string member, string type, string position)
         => AssertStatementErrors(statement,
-            $"SILK2181 {position}: '{member}' has type '{type}', and only a member of type '{member[..member.IndexOf('.', StringComparison.Ordinal)]}' can be used here without its type; write the type before the '.'");
+            $"SILK2184 {position}: '{member}' has type '{type}', and only a member of type '{member[..member.IndexOf('.', StringComparison.Ordinal)]}' can be used here without its type; write the type before the '.'");
 
     [Theory]
     [InlineData("let x: DateTime = .DaysInMonth(2024, 2)", "Int", "DateTime", "8:20")]
