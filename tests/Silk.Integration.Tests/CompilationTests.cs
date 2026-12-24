@@ -693,6 +693,19 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 21:21: Cannot convert type 'String' to 'Int'",
             ]
         },
+        // The braces of the statements in a member without a body are not its body, whatever its first error is.
+        {
+            "errors/member-without-body-braces.silk",
+            [
+                $"{Parser.ExpectedToken.Id} 3:9: Expected '(', got 'if'",
+                $"{Binder.TypeMismatch.Id} 5:21: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedToken.Id} 8:17: Expected ')', got 'if'",
+                $"{Parser.ExpectedType.Id} 15:12: Expected type, got '='",
+                $"{Parser.ExpectedTokenAfter.Id} 20:14: Expected ':' after parameter name",
+                $"{Parser.ExpectedTokenAfter.Id} 24:20: Expected ':' after parameter name",
+                $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         { "errors/missing-main.silk", [$"{Binder.MissingMainFunction.Id} 1:1: Program does not contain a 'Main' function suitable for an entry point"] },
         { "errors/missing-return.silk", [$"{Binder.MissingReturnValue.Id} 1:6: Function 'F' must return a value of type 'Int'"] },
         // An interpolation in a regular string cannot span lines: the string ends at the

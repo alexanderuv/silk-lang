@@ -186,14 +186,14 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started
-    /// at token <paramref name="start"/>, while it does not close the type around the member. It may be the
-    /// member's own when the member opened no body, the rest of the file closes more braces than are open
-    /// here, and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are
-    /// no body in a member that an error found without its <c>{</c>, or in text that starts no member: there
-    /// they belong to statements. Text after the <c>}</c> on its line that starts no member belongs to the same
-    /// broken member, with what follows it up to the next member. So does an accessor after that of a
-    /// property, which may lack its <c>{</c> too.
+    /// Takes each <c>}</c> at the current token into <paramref name="member"/>, a broken member that started at
+    /// token <paramref name="start"/>, while it does not close the type around the member. It may be the
+    /// member's own when the member opened no body, the rest of the file closes more braces than are open here,
+    /// and the lines do not show that it closes the type (<see cref="IsLinedUpWithType"/>). Braces are no body
+    /// in a member that an error found without its <c>{</c>, or in text that starts no member: there they
+    /// belong to statements. In any other member, <see cref="HasOwnBody"/> tells. Text after the <c>}</c> on
+    /// its line that starts no member belongs to the same broken member, with what follows it up to the next
+    /// member. So does an accessor after that of a property, which may lack its <c>{</c> too.
     /// </summary>
     private ErrorNode TakeCloseBraces(ErrorNode member, int start, int? typeIndentation)
     {
@@ -201,8 +201,8 @@ internal sealed partial class Parser
             return member;
 
         var declaration = member.Declaration;
-        if (declaration is not null && _missingOpenBrace < start
-            && member.SkippedTokens.Any(static token => token.Kind == TokenKind.OpenBrace))
+        var isProperty = declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword };
+        if (declaration is not null && _missingOpenBrace < start && HasOwnBody(start, isProperty))
             return member;
 
         var end = _position;
@@ -214,11 +214,207 @@ internal sealed partial class Parser
             _memberCloseBraces.Add(_position);
             Advance();
             if ((!IsAtStartOfLine() && !IsAtMemberStart())
-                || (declaration is { Keyword: TokenKind.LetKeyword or TokenKind.VarKeyword } && IsAtAccessor()))
+                || (isProperty && IsAtAccessor()))
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
 
         return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start));
+    }
+
+    /// <summary>
+    /// What a <c>{</c> at some token of a broken member belongs to, unless something right before it tells more.
+    /// </summary>
+    private enum BraceOwner
+    {
+        /// <summary>The member: the <c>{</c> opens its body.</summary>
+        Member,
+
+        /// <summary>The keyword before it, such as an <c>if</c> or a <c>for</c>, whose braces are due.</summary>
+        Keyword,
+
+        /// <summary>A statement, or a default value that started with a keyword.</summary>
+        Statement,
+    }
+
+    /// <summary>
+    /// Whether the broken member from token <paramref name="start"/> to the current one opened a body: it has a
+    /// <c>{</c> that belongs to no statement and to no default value, and is in no string and in no brackets
+    /// that close. Braces that closed before the last error, which abandoned the member, were parsed as part of
+    /// its header, or as the body of an accessor. In a property, only the last accessor counts, because each has
+    /// a body of its own. One that is the last token has none, and then the one before it counts.
+    /// </summary>
+    private bool HasOwnBody(int start, bool isProperty)
+    {
+        var (hasBody, owner, isAccessorHeader) = (false, BraceOwner.Member, false);
+        Stack<(TokenKind Closer, bool HasBody, BraceOwner Owner)> brackets = [];
+        for (var i = start + 1; i < _position; i++)
+        {
+            var offset = i - _position;
+            var (previous, kind) = (Peek(offset - 1).Kind, _tokens[i].Kind);
+            if (HasBracesAfter(offset))
+                owner = BraceOwner.Keyword;
+            else if (owner == BraceOwner.Member && IsFromLastError(i) && StartsStatementLine(offset, brackets.Count > 0))
+                owner = BraceOwner.Statement;
+
+            switch (kind)
+            {
+                case TokenKind.StringStart:
+                    i = EndOfString(i);
+                    break;
+                case TokenKind.OpenBrace:
+                    i = EndOfBraces(i);
+                    var next = i + 1 < _position ? _tokens[i + 1].Kind : TokenKind.EndOfFile;
+                    var isDefaultValue = brackets.Count > 0 && (previous == TokenKind.Equals || next == TokenKind.Comma);
+                    if (!IsFromLastError(i))
+                    {
+                        hasBody |= isAccessorHeader && brackets.Count == 0;
+                        owner = BraceOwner.Member;
+                        break;
+                    }
+
+                    // Only a body can come right after other braces.
+                    hasBody |= owner == BraceOwner.Member && !isDefaultValue;
+                    owner = owner == BraceOwner.Member || next == TokenKind.OpenBrace ? BraceOwner.Member : BraceOwner.Statement;
+                    break;
+                case TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket:
+                    brackets.Push((CloserOf(kind)!.Value, hasBody, owner));
+                    break;
+                case TokenKind.CloseParen or TokenKind.CloseBracket:
+                    if (brackets.TryPeek(out var bracket) && bracket.Closer == kind)
+                        (_, hasBody, owner) = brackets.Pop();
+                    else if (kind == TokenKind.CloseParen && brackets.Count == 0 && owner == BraceOwner.Statement)
+                        owner = BraceOwner.Member; // It closes a list whose '(' is missing.
+                    break;
+                case TokenKind.Equals when brackets.Count == 0:
+                    isAccessorHeader = false;
+                    break;
+
+                // The next parameter, or the type after a list without its ')'.
+                case TokenKind.Comma or TokenKind.Colon when brackets.Count > 0 && owner == BraceOwner.Statement:
+                    owner = BraceOwner.Member;
+                    break;
+                case TokenKind.GetKeyword or TokenKind.SetKeyword when isProperty && i + 1 < _position
+                    && previous is not (TokenKind.Dot or TokenKind.QuestionDot)
+                    && (owner == BraceOwner.Member || IsModifier(previous) || IsAtStartOfLine(offset) || MayEndHeaderPart(offset - 1)):
+                    (hasBody, owner, isAccessorHeader) = (false, BraceOwner.Member, true);
+                    brackets.Clear();
+                    break;
+            }
+        }
+
+        return hasBody;
+
+        bool IsFromLastError(int index) => index >= _position || _tokens[index].Span.Start >= _lastErrorStart;
+
+        int EndOfString(int open)
+        {
+            var depth = 0;
+            for (var i = open; i < _position; i++)
+            {
+                if (_tokens[i].Kind == TokenKind.StringStart)
+                    depth++;
+                else if (_tokens[i].Kind == TokenKind.StringEnd && --depth == 0)
+                    return i;
+            }
+
+            return _position;
+        }
+
+        int EndOfBraces(int open)
+        {
+            var depth = 0;
+            for (var i = open; i < _position; i++)
+            {
+                if (_tokens[i].Kind == TokenKind.StringStart)
+                    i = EndOfString(i);
+                else if (_tokens[i].Kind == TokenKind.OpenBrace)
+                    depth++;
+                else if (_tokens[i].Kind == TokenKind.CloseBrace && --depth == 0)
+                    return i;
+            }
+
+            return _position;
+        }
+    }
+
+    /// <summary>
+    /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, is a
+    /// keyword of a statement or an expression that has braces after it, and not a keyword used as a name. It is
+    /// a name when it is written against a <c>.</c>, where a declaration's name is due (<see cref="IsNameInHeader"/>),
+    /// and before a token that cannot follow the keyword, as in <c>Foo&lt;if></c>. An <c>object</c> counts only
+    /// as a value, because it can be a parameter's name too.
+    /// </summary>
+    private bool HasBracesAfter(int offset)
+    {
+        var (previous, kind, next) = (Peek(offset - 1).Kind, Peek(offset).Kind, Peek(offset + 1).Kind);
+        if (kind == TokenKind.ObjectKeyword)
+            return previous == TokenKind.Equals;
+
+        return (kind is TokenKind.IfKeyword or TokenKind.ElseKeyword or TokenKind.WhenKeyword or TokenKind.TryKeyword
+                or TokenKind.CatchKeyword or TokenKind.FinallyKeyword || IsLoopKeyword(kind))
+            && (IsIdentifier(next) || IsExpressionStart(next) || next is TokenKind.LetKeyword or TokenKind.VarKeyword)
+            && !(previous is (TokenKind.Dot or TokenKind.QuestionDot) && IsAttachedToPrevious(offset))
+            && !(IsDeclarationKeyword(previous) && !IsAtStartOfLine(offset) && IsNameInHeader(previous, offset));
+    }
+
+    /// <summary>
+    /// Whether the token <paramref name="offset"/> places after the current one, in a broken member, starts a
+    /// line that is more likely a statement than more of the header: it starts an expression, after a token
+    /// that a header can end with. These continue the header: a <c>(</c>, a <c>by</c>, a <c>+</c> or <c>-</c>,
+    /// also that of a <c>-></c>, a name with a <c>{</c>, <c>?</c>, <c>,</c> or <c>></c> after it, which may be a
+    /// type, and a parameter, which is a name with a <c>:</c> after it or, <paramref name="inBrackets"/>, with
+    /// another name.
+    /// </summary>
+    private bool StartsStatementLine(int offset, bool inBrackets)
+    {
+        var (kind, next) = (Peek(offset).Kind, Peek(offset + 1).Kind);
+        return IsAtStartOfLine(offset)
+            && MayEndHeaderPart(offset - 1)
+            && (IsIdentifier(kind)
+                ? kind != TokenKind.ByKeyword
+                    && next is not (TokenKind.Colon or TokenKind.OpenBrace or TokenKind.Question or TokenKind.Comma or TokenKind.GreaterThan)
+                    && !(inBrackets && IsIdentifier(next))
+                : IsExpressionStart(kind)
+                    && kind is not (TokenKind.OpenParen or TokenKind.OpenBrace or TokenKind.Plus or TokenKind.Minus));
+    }
+
+    /// <summary>
+    /// Whether a part of a header, or an expression, may end with the token <paramref name="offset"/> places
+    /// after the current one, so that what follows it is not the name or the type that is due after it.
+    /// </summary>
+    private bool MayEndHeaderPart(int offset) => Peek(offset).Kind switch
+    {
+        TokenKind.ByKeyword or TokenKind.ExtensionKeyword => false,
+        TokenKind.GreaterThan => Peek(offset - 1).Kind != TokenKind.Minus, // Not the '->' of a function type.
+        TokenKind.CloseParen or TokenKind.CloseBracket or TokenKind.CloseBrace or TokenKind.Question
+            or TokenKind.InitKeyword or TokenKind.SubscriptKeyword or TokenKind.GetKeyword or TokenKind.SetKeyword
+            or TokenKind.TrueKeyword or TokenKind.FalseKeyword or TokenKind.NullKeyword or TokenKind.SelfKeyword
+            or TokenKind.StringEnd or (>= TokenKind.IntegerLiteral and <= TokenKind.RawStringLiteral) => true,
+        var kind => IsIdentifier(kind),
+    };
+
+    /// <summary>
+    /// Whether the keyword <paramref name="offset"/> places after the current token, right after the
+    /// <paramref name="declaration"/> keyword, is used as the declared name, as in <c>func if(x: Int)</c>:
+    /// a parameter list or the body of a type follows it. The body of a type is empty or
+    /// starts with a member, which in an enum is a name with a <c>,</c>, a <c>=</c> or the <c>}</c> after it.
+    /// </summary>
+    private bool IsNameInHeader(TokenKind declaration, int offset)
+    {
+        var (first, second) = (Peek(offset + 2).Kind, Peek(offset + 3).Kind);
+        return Peek(offset + 1).Kind switch
+        {
+            TokenKind.OpenParen => second == TokenKind.Colon || (IsIdentifier(first) && IsIdentifier(second)) || IsModifier(first)
+                || first is TokenKind.CloseParen or TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.VarargKeyword,
+            TokenKind.OpenBrace => declaration switch
+            {
+                TokenKind.FuncKeyword or TokenKind.LetKeyword or TokenKind.VarKeyword => false,
+                _ when first == TokenKind.CloseBrace => true,
+                TokenKind.EnumKeyword => IsIdentifier(first) && second is (TokenKind.Comma or TokenKind.Equals or TokenKind.CloseBrace),
+                _ => IsModifier(first) || IsMemberKeyword(first),
+            },
+            _ => false,
+        };
     }
 
     /// <summary>
