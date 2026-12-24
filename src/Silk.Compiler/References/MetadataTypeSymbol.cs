@@ -497,18 +497,83 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <param name="method">A method or accessor of this class or of one that it extends.</param>
     /// <returns>The method, or <see langword="null"/> if a program can use none of them.</returns>
-    public MetadataMethod? FindUsableMethod(MetadataMethod method)
-    {
-        var current = method;
-        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
-        {
-            if (current.Obstacle is null || !current.IsOverride)
-                break;
+    public MetadataMethod? FindUsableMethod(MetadataMethod method) => WithOverridden(method).FirstOrDefault(static declared => declared.Obstacle is null);
 
-            current = declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) ?? current;
+    /// <summary>
+    /// Finds the method that the runtime runs for <paramref name="method"/>, a method or accessor of an interface that this
+    /// class does not have, on an object of a class that extends this one and has it: a public virtual one of exactly the same
+    /// signature. If a closer class hides it with a public member that is not virtual, or with a property without the accessor,
+    /// the hidden one does not count, though the runtime would take it (rule 4.10.3).
+    /// </summary>
+    /// <returns>The method, or <see langword="null"/> if there is none.</returns>
+    public MetadataMethod? FindMatchFor(MetadataMethod method)
+    {
+        var property = method.DeclaringType.FindPropertyWith(method);
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
+            var matching = declaring.Methods.Where(own => own.HasSignatureOf(method, typeArguments)).ToList();
+            if (matching.Count > 0)
+                return matching.Find(static own => own.IsVirtual);
+            if (property is not null && declaring.HidesOthersLike(property, typeArguments))
+                return null;
         }
 
-        return current.Obstacle is null ? current : null;
+        return null;
+    }
+
+    /// <summary>
+    /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of
+    /// those that it extends, run the same method on an object of this class: one overrides the other, or both a third.
+    /// </summary>
+    public bool RunTheSame(MetadataMethod first, MetadataMethod second)
+    {
+        var (one, other) = (WithOverridden(first).Last(), WithOverridden(second).Last());
+        return one.DeclaringType == other.DeclaringType && one.Handle == other.Handle;
+    }
+
+    /// <summary>
+    /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
+    /// overrides, the closest first.
+    /// </summary>
+    private IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
+    {
+        var current = method;
+        yield return current;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
+        {
+            if (!current.IsOverride)
+                yield break;
+
+            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) is { } overridden)
+                yield return current = overridden;
+        }
+    }
+
+    /// <summary>
+    /// Finds the public property or indexer of this type that <paramref name="method"/> is an accessor of.
+    /// </summary>
+    private MetadataProperty? FindPropertyWith(MetadataMethod method)
+        => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
+
+    /// <summary>
+    /// Gets whether this class declares a property or indexer that hides those further out which could implement
+    /// <paramref name="property"/>, one of an interface: it is public, has the same type and parameters, and overrides none. If
+    /// only subclasses can use the accessors that the interface needs, it hides nothing.
+    /// </summary>
+    /// <param name="property">The property or indexer of the interface.</param>
+    /// <param name="typeArguments">The type arguments of this class, or none.</param>
+    private bool HidesOthersLike(MetadataProperty property, ImmutableArray<string> typeArguments)
+    {
+        IEnumerable<MetadataProperty> declared = property.IsIndexer ? Indexers.Select(static indexer => indexer.Property)
+            : FindValueMember(property.Name) is MetadataProperty named ? [named]
+            : [];
+        return declared.Any(own => own is { Overridden: null, Visibility: Visibility.Public }
+            && own.IsStatic == property.IsStatic
+            && (IsNeeded(property.GetMethod, own.GetMethod) || IsNeeded(property.SetMethod, own.SetMethod))
+            && own.IdentifySignature(typeArguments).SequenceEqual(property.IdentifySignature([])));
+
+        static bool IsNeeded(FunctionSymbol? accessor, FunctionSymbol? own) => accessor is not null && own is not { Visibility: Visibility.Protected };
     }
 
     /// <summary>

@@ -263,14 +263,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
-    /// that no program can name, or for any other interface with a public virtual method of exactly the same signature.
+    /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
+    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
         => type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
                 ? baseClass.Implements(method)
-                : baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Methods.Any(inherited
-                    => inherited.IsVirtual && inherited.HasSignatureOf(method, baseClass.LookupLevels.TypeArgumentsOf(declaring)))));
+                : baseClass.FindMatchFor(method) is not null);
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
@@ -289,10 +289,21 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: not null } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
             return false;
 
-        return MethodsOf(member).All(method => method is MetadataMethod dotNet ? IsImplementedByDotNet(type, dotNet)
+        return MethodsOf(member).All(method => method is MetadataMethod dotNet ? IsImplementedByDotNet(type, dotNet) && !IsMatchHidden(type, member, dotNet)
             : method.CalledThrough is { IsEmpty: false } overridden
                 && overridden.All(other => other is MetadataMethod dotNet && other.ReturnType == method.ReturnType && IsImplementedByDotNet(type, dotNet)));
     }
+
+    /// <summary>
+    /// Gets whether the method that .NET runs for <paramref name="method"/> is hidden by one with a more specific return type,
+    /// which implements the member instead with a bridge. The method belongs to <paramref name="member"/>, one of an interface.
+    /// </summary>
+    private bool IsMatchHidden(DeclaredTypeSymbol type, ValueSymbol member, MetadataMethod method)
+        => !HasDotNetInterface(type, method.DeclaringType)
+            && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+            && baseClass.FindMatchFor(method) is { } match
+            && FindFittingMember(type, member) is { } found
+            && MethodsToMatch(member, found).Any(pair => pair.Member == method && pair.Implementation is MetadataMethod own && !baseClass.RunTheSame(own, match));
 
     /// <summary>
     /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface

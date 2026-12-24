@@ -106,6 +106,15 @@ internal sealed class MetadataProperty : MetadataValueMember
     }
 
     /// <summary>
+    /// Gets the types of the parameters, if this is an indexer, and then that of the property, as
+    /// <see cref="MetadataFunction.IdentifyParameters"/> writes them.
+    /// </summary>
+    /// <param name="typeArguments">The type arguments of <see cref="MetadataValueMember.DeclaringType"/>, or none.</param>
+    public ImmutableArray<string> IdentifySignature(ImmutableArray<string> typeArguments)
+        => Getter?.Method is { } getter ? [.. getter.IdentifyParameters(typeArguments), getter.IdentifySignature(typeArguments).ReturnType]
+            : Setter?.Method?.IdentifyParameters(typeArguments) ?? [];
+
+    /// <summary>
     /// Reads the property <paramref name="handle"/> of <paramref name="declaringType"/>.
     /// </summary>
     /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>

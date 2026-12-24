@@ -354,6 +354,7 @@ internal sealed class MetadataMethod : MetadataFunction
         => Name == other.Name
             && Arity == other.Arity
             && IsStatic == other.IsStatic
+            && IsInitOnly == other.IsInitOnly
             && IdentifySignature(typeArguments).ReturnType == other.IdentifySignature([]).ReturnType
             && IdentifyParameters(typeArguments).SequenceEqual(other.IdentifyParameters([]));
 
