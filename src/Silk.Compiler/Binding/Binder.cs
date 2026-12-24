@@ -127,8 +127,8 @@ internal sealed partial class Binder
         foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
         {
             DeclareAbandoned(_topLevelScope, abandoned.Declaration);
-            if (abandoned.Declaration is { Keyword: TokenKind.FuncKeyword, NameText: { } name })
-                _abandonedFunctions.Add(name);
+            if (abandoned.Declaration is { Keyword: TokenKind.FuncKeyword } function)
+                _abandonedFunctions.UnionWith(NamesOfAbandoned(function, _topLevelScope));
         }
 
         // Both infer the types of properties, which may use any declaration.
@@ -893,7 +893,8 @@ internal sealed partial class Binder
     /// <c>Error</c>, so that its uses report nothing, except an assignment to a <c>let</c> with a value. Nothing
     /// else of the construct takes part in binding. A name already declared in the scope
     /// keeps its declaration, and the abandoned one declares nothing. The name of a type is declared
-    /// earlier, with those of the other types.
+    /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
+    /// both names are declared when it is not known which one is the type (<see cref="NamesOfAbandoned"/>).
     /// </summary>
     /// <param name="scope">The scope.</param>
     /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
@@ -901,16 +902,30 @@ internal sealed partial class Binder
     /// The function that the construct is in, or <see langword="null"/> at the top level. In an accessor,
     /// <c>field</c> cannot be declared, so an assignment to it is not one to a <c>let</c>.
     /// </param>
-    /// <returns>The declared symbol, or <see langword="null"/> when nothing was declared.</returns>
-    private static VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned, FunctionSymbol? function = null)
+    /// <returns>The first declared symbol, or <see langword="null"/> when nothing was declared.</returns>
+    private VariableSymbol? DeclareAbandoned(Scope scope, AbandonedDeclaration? abandoned, FunctionSymbol? function = null)
     {
-        if (abandoned is not { IsType: false, NameText: { } name } declaration)
+        if (abandoned is not { IsType: false } declaration)
             return null;
 
-        var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
-        var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
-        return scope.TryDeclareValue(variable) ? variable : null;
+        VariableSymbol? first = null;
+        foreach (var name in NamesOfAbandoned(declaration, scope))
+        {
+            var isFieldInAccessor = function is AccessorSymbol && name is FieldName;
+            var variable = new VariableSymbol(name, TypeSymbol.Error, isMutable: declaration.IsAssignable || isFieldInAccessor);
+            if (scope.TryDeclareValue(variable))
+                first ??= variable;
+        }
+
+        return first;
     }
+
+    /// <summary>
+    /// Gets the names that <paramref name="abandoned"/> may declare in <paramref name="scope"/>, without one
+    /// that is only its type.
+    /// </summary>
+    private IEnumerable<string> NamesOfAbandoned(AbandonedDeclaration abandoned, Scope scope)
+        => abandoned.NamesUnless(name => LookUpType(name, scope) is not null);
 
     /// <summary>
     /// Binds an expression whose value is used and takes its own type.

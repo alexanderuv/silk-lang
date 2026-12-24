@@ -135,9 +135,10 @@ internal sealed partial class Parser
         if (start == _misplacedKeyword)
         {
             var message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
+            var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
             _position += OffsetPastModifiers() + 1;
             SkipAbandoned(start, scope);
-            return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
         }
 
         try
@@ -411,7 +412,8 @@ internal sealed partial class Parser
     /// <paramref name="start"/> opened before its error, so that a <c>let</c>, <c>var</c>
     /// or modifier on a parameter, or a keyword as its name, starts no member. Skips nothing when the error is in braces or a
     /// string, or when the closers are missing: the body or file ends first, or another member or
-    /// declaration starts, outside any braces and strings opened since.
+    /// declaration starts, outside any braces and strings opened since. One without a keyword, as in
+    /// <c>private Int x</c>, may be a parameter.
     /// </summary>
     private void SkipOpenBrackets(int start, RecoveryScope scope)
     {
@@ -432,7 +434,7 @@ internal sealed partial class Parser
             // A ')' or ']' that closes a bracket from before the braces it is in is a stray there.
             if (IsAtEnd
                 || (isOutside && (kind is TokenKind.CloseBrace or TokenKind.InterpolationEnd
-                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart())))
+                    || (IsAtRecoveryPoint(start, scope) && !IsAtParameterStart() && !IsAtDeclarationWithoutKeyword())))
                 || (inBraces && kind != TokenKind.CloseBrace && !awaited.Contains(TokenKind.CloseBrace)))
             {
                 _position = error;
@@ -486,13 +488,14 @@ internal sealed partial class Parser
     /// Whether the declaration that the current token starts shows that the <c>)</c> of the primary
     /// constructor before it is missing. It does when it has a name, starts a line and is in no
     /// braces or string opened in the constructor. A <c>let</c> or <c>var</c> does not, because it
-    /// may be a parameter. A keyword with no name after it stands where a parameter's name is due,
-    /// or starts an <c>object</c> expression.
+    /// may be a parameter, and neither does one without a keyword, as in <c>private Int x</c>. A keyword with
+    /// no name after it stands where a parameter's name is due, or starts an <c>object</c> expression.
     /// </summary>
     private bool IsConstructorUnclosed(AwaitedClosers awaited)
     {
         var keyword = OffsetPastModifiers();
         return IsAtStartOfLine()
+            && !IsAtDeclarationWithoutKeyword()
             && Peek(keyword).Kind is not (TokenKind.LetKeyword or TokenKind.VarKeyword)
             && IsIdentifier(Peek(keyword + 1).Kind)
             && !awaited.Contains(TokenKind.CloseBrace)

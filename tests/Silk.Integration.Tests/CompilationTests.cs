@@ -1145,6 +1145,26 @@ public sealed class CompilationTests
                 $"{Binder.CannotAssignToLet.Id} 18:5: Cannot assign to 'field' because it is declared with 'let'; declare it with 'var' to allow changes",
             ]
         },
+        // The type before the name, as in C#, gives only the syntax errors. Other errors are still reported.
+        {
+            "errors/type-before-name.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:13: Expected member declaration",
+                $"{Parser.ExpectedToken.Id} 5:14: Expected '(', got 'Sum'",
+                $"{Binder.TypeMismatch.Id} 6:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 9:12: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:14: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 14:9: Unexpected 'Limit'",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 15:8: Expected declaration after modifiers",
+                $"{Parser.ExpectedToken.Id} 16:16: Expected '(', got 'Numbers'",
+                $"{Parser.ExpectedName.Id} 17:5: Expected property name",
+                $"{Parser.MissingSeparator.Id} 19:13: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.UnexpectedToken.Id} 20:5: Unexpected 'const'",
+                $"{Binder.TooManyArguments.Id} 26:13: Too many arguments for 'A': it takes 0",
+            ]
+        },
         // After the body of a type, a 'let' or 'var' is no parameter of its unfinished list. It is declared and bound.
         {
             "errors/type-header-without-close-paren.silk",

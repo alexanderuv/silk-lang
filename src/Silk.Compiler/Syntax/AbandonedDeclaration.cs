@@ -8,13 +8,24 @@ namespace Silk.Compiler.Syntax;
 /// keyword after any modifiers, misplaced parameter modifiers included, and the name it
 /// declares if the parser got that far.
 /// </summary>
-/// <param name="Keyword">The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>.</param>
-/// <param name="Name">The declared name, or <see langword="null"/> when there is none where it is due.</param>
+/// <param name="Keyword">
+/// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
+/// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> follows its name, and as a <c>var</c> otherwise.
+/// </param>
+/// <param name="Name">
+/// The name where the declared one is due, or <see langword="null"/> when there is none. With a
+/// <paramref name="NameAfterType"/>, it is probably the type.
+/// </param>
+/// <param name="NameAfterType">
+/// The name after that one on its line, as in <c>let Int Count</c> or <c>func List&lt;Int&gt; F()</c>, in a
+/// variable or function. It is probably the declared one, but in <c>let Count Int</c> it is the type.
+/// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
-/// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>.
+/// (<see cref="HasValue"/>). A <c>func</c> may have been meant as a <c>var</c>, and with both <c>let</c> and
+/// <c>var</c>, which one is right is not known.
 /// </param>
-internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, bool IsAssignable)
+internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? Name, Token? NameAfterType, bool IsAssignable)
 {
     /// <summary>
     /// Reads the declaration that <paramref name="tokens"/> start, or returns
@@ -32,9 +43,16 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (i == tokens.Length)
             return null;
         if (tokens[i].Kind is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
-            return new AbandonedDeclaration(tokens[i].Kind, null, IsAssignable: true);
+            return new AbandonedDeclaration(tokens[i].Kind, null, null, IsAssignable: true);
         if (!Parser.IsDeclarationKeyword(tokens[i].Kind))
-            return null;
+        {
+            if (!StartsWithoutKeyword(tokens.AsSpan(), i, out var afterType))
+                return null;
+
+            var isFunction = afterType + 1 < tokens.Length && tokens[afterType + 1].Kind is TokenKind.OpenParen or TokenKind.LessThan;
+            return new AbandonedDeclaration(
+                isFunction ? TokenKind.FuncKeyword : TokenKind.VarKeyword, tokens[i], tokens[afterType], IsAssignable: true);
+        }
 
         // Its name may come after other keywords, as in 'let var X'. Without one, a keyword where the
         // name is due, as in 'let class: Int', is the name: a member can be used by it.
@@ -54,8 +72,114 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         // An extension declares no name: the identifier after it is the type it extends.
         var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
-        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword || !HasValue(tokens, name);
-        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, isAssignable);
+        var nameAfterType = tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
+            && TryFindNameAfterType(tokens.AsSpan(), name, out var second)
+                ? tokens[second]
+                : (Token?)null;
+        var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
+            || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
+            || !HasValue(tokens, name);
+        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, nameAfterType, isAssignable);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="tokens"/> have a declaration without a keyword at <paramref name="type"/>,
+    /// after its modifiers: a type and a name (<see cref="TryFindNameAfterType"/>), as in
+    /// <c>public Int Count</c>. An <c>infix</c> there may be a name, as in the call <c>infix And b</c>.
+    /// </summary>
+    public static bool StartsWithoutKeyword(ReadOnlySpan<Token> tokens, int type, out int name)
+    {
+        name = 0;
+        return type > 0
+            && tokens[type - 1].Kind is var modifier and not TokenKind.InfixKeyword
+            && Parser.IsModifier(modifier)
+            && TryFindNameAfterType(tokens, type, out name);
+    }
+
+    /// <summary>
+    /// Finds the name that follows the type at <paramref name="type"/> on its line. A <c>by</c> is none,
+    /// because it starts a delegation.
+    /// </summary>
+    private static bool TryFindNameAfterType(ReadOnlySpan<Token> tokens, int type, out int name)
+    {
+        name = 0;
+        if (type >= tokens.Length || !Parser.IsIdentifier(tokens[type].Kind) || PastType(tokens, type) is not { } end
+            || end >= tokens.Length || tokens[end].Kind == TokenKind.ByKeyword || !Parser.IsIdentifier(tokens[end].Kind))
+            return false;
+
+        for (var i = type; i < end; i++)
+        {
+            if (tokens[i].IsLastOnLineBefore(tokens[i + 1]))
+                return false;
+        }
+
+        name = end;
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the index after the type whose name is at <paramref name="start"/>, with the <c>?</c>,
+    /// <c>[]</c>, type arguments and nested names after it, or <see langword="null"/> when its type
+    /// arguments do not end.
+    /// </summary>
+    private static int? PastType(ReadOnlySpan<Token> tokens, int start)
+    {
+        var i = start + 1;
+        while (i < tokens.Length)
+        {
+            var next = i + 1 < tokens.Length ? tokens[i + 1].Kind : TokenKind.EndOfFile;
+            switch (tokens[i].Kind)
+            {
+                case TokenKind.Question:
+                    i++;
+                    break;
+                case TokenKind.OpenBracket or TokenKind.QuestionOpenBracket when next == TokenKind.CloseBracket:
+                case TokenKind.Dot when Parser.IsIdentifier(next):
+                    i += 2;
+                    break;
+                case TokenKind.LessThan:
+                    if (PastTypeArguments(tokens, i) is not { } end)
+                        return null;
+                    i = end;
+                    break;
+                default:
+                    return i;
+            }
+        }
+
+        return i;
+    }
+
+    /// <summary>
+    /// Gets the index after the <c>&gt;</c> that closes the <c>&lt;</c> at <paramref name="start"/>, or
+    /// <see langword="null"/> when something that is in no type comes first. The <c>&gt;</c> of a function
+    /// type's <c>-&gt;</c> closes nothing.
+    /// </summary>
+    private static int? PastTypeArguments(ReadOnlySpan<Token> tokens, int start)
+    {
+        var depth = 0;
+        for (var i = start; i < tokens.Length; i++)
+        {
+            switch (tokens[i].Kind)
+            {
+                case TokenKind.LessThan:
+                    depth++;
+                    break;
+                case TokenKind.GreaterThan when tokens[i - 1].Kind != TokenKind.Minus:
+                    if (--depth == 0)
+                        return i + 1;
+                    break;
+                case TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma or TokenKind.Dot
+                    or TokenKind.Question or TokenKind.QuestionDot or TokenKind.QuestionOpenBracket
+                    or TokenKind.OpenBracket or TokenKind.CloseBracket or TokenKind.OpenParen or TokenKind.CloseParen:
+                case var kind when Parser.IsIdentifier(kind):
+                    break;
+                default:
+                    return null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -98,7 +222,31 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         or TokenKind.ObjectKeyword or TokenKind.EnumKeyword;
 
     /// <summary>
-    /// Gets the declared name's text, or <see langword="null"/> when there is none.
+    /// Gets the text of <see cref="Name"/>, or <see langword="null"/> when there is none.
     /// </summary>
     public string? NameText => Name?.Value as string;
+
+    /// <summary>
+    /// Gets the names that the declaration may declare: <see cref="Name"/> and <see cref="NameAfterType"/>,
+    /// but not one that is a type, as <paramref name="isType"/> says, when the other is none.
+    /// </summary>
+    public IEnumerable<string> NamesUnless(Func<string, bool> isType)
+    {
+        if (NameText is not { } first)
+            return [];
+        if (NameAfterType?.Value is not string second || first == second)
+            return [first];
+
+        return (isType(first), isType(second)) switch
+        {
+            (true, false) => [second],
+            (false, true) => [first],
+            _ => [first, second],
+        };
+    }
+
+    /// <summary>
+    /// Gets whether the declaration may declare <paramref name="name"/>.
+    /// </summary>
+    public bool MayDeclare(string name) => name.Equals(Name?.Value) || name.Equals(NameAfterType?.Value);
 }
