@@ -66,24 +66,24 @@ internal sealed partial class Binder
         if (!CheckAccessorOfSuper(name, member, receiver, static property => property.Getter))
             return false;
 
-        if (member is MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
-        {
-            ReportObstacle(name, getter.DeclaringType, member.MemberName, obstacle);
-            return false;
-        }
-
+        var site = UseSite.Of(receiver, context.Scope);
         var reason = member switch
         {
             MetadataProperty { Getter: null } => "it has no getter",
-            MetadataProperty { Getter: { Method: null, Visibility: var visibility } } => $"its getter is {visibility}",
+            MetadataProperty { Getter: { } hidden } property when !IsVisible(hidden, site)
+                => $"its getter is {DescribeVisibility(property, static declared => declared.Getter, site)}",
             _ => null,
         };
-        if (reason is null)
-            return true;
-        if (member is MetadataProperty { Getter: { Method: null } getterInBase } && ReportProtectedAccessor(getterInBase.Visibility, member.DeclaringType, receiver, name, context))
+        if (reason is not null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
             return false;
+        }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.CannotReadMember, name, member.DeclaringType.SilkName, member.MemberName, reason);
+        if (member is not MetadataProperty { Getter.Method: { Obstacle: { } obstacle } getter })
+            return true;
+
+        ReportObstacle(name, getter.DeclaringType, member.MemberName, obstacle);
         return false;
     }
 
@@ -161,14 +161,15 @@ internal sealed partial class Binder
     {
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
-        if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
+        if (isStatic && ReportTypeKeyword(syntax))
             return null;
 
-        var owner = FindOwner(type, syntax.Name, context.Scope);
+        var site = UseSite.Of(type, isStatic, context.Scope);
+        var owner = FindOwner(type, syntax.Name, site);
         if (owner.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
             return null;
 
-        if (HasMethod(owner, syntax.Name, context.Scope))
+        if (HasMethod(owner, syntax.Name, site))
         {
             var method = MethodsOf(type, syntax.Name, isStatic, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
@@ -314,6 +315,8 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
+        var site = UseSite.Of(type, isStatic, context.Scope);
+
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
         var mayMissInherited = InheritingTypeOf(type) is { } inheriting and not StructSymbol
@@ -324,14 +327,14 @@ internal sealed partial class Binder
             && declared is not null
             && !isFailedMember
             && !mayMissInherited
-            && !HasVisibleMember(type, callee.Name, context.Scope)
-            && FindHiddenVisibility(type, callee.Name, context.Scope) is null)
+            && !HasVisibleMember(type, callee.Name, site)
+            && FindHiddenMember(type, callee.Name, site) is null)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
         }
 
-        if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
+        if (isFailedMember)
             return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
@@ -346,8 +349,7 @@ internal sealed partial class Binder
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
-        else if (!ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope)
-            && FindValueMember(type, FindOwner(type, callee.Name, context.Scope), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
+        else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
@@ -405,7 +407,7 @@ internal sealed partial class Binder
     /// Gets the <see cref="ConstructorsOf"/> <paramref name="type"/> that are visible in <paramref name="scope"/>.
     /// </summary>
     private static IEnumerable<FunctionSymbol> VisibleConstructorsOf(NamedType type, Scope scope)
-        => ConstructorsOf(type).Where(constructor => IsVisible(constructor, scope));
+        => ConstructorsOf(type).Where(constructor => IsConstructorVisible(constructor, scope));
 
     /// <summary>
     /// Gets the constructors of <paramref name="type"/>, visible or not. Those of a .NET type are its
@@ -524,10 +526,12 @@ internal sealed partial class Binder
     private ValueMemberSymbol? FindValueMember(
         NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
     {
+        var site = UseSite.Of(type, isStatic, context.Scope);
+
         // The class may also inherit it from another type that its header lists, which has been reported.
         if (type.PlainSuperOf is { } user
             && MayInheritUnknownMember(user, memberName, isStatic)
-            && !HasVisibleMember(type, memberName, context.Scope))
+            && !HasVisibleMember(type, memberName, site))
         {
             return null;
         }
@@ -535,7 +539,7 @@ internal sealed partial class Binder
         if (owner.Type is DeclaredTypeSymbol declaringType)
         {
             if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
-                return FindProperty(type, declaringType, memberName, name, isStatic, context.Scope);
+                return FindProperty(type, declaringType, memberName, name, isStatic, site);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)
@@ -543,12 +547,12 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (FindMember(owner, memberName) is (var declaring, { } found))
+        if (FindMember(owner, memberName, site) is { Declaring: var declaring, Member: { } found } usage)
         {
             switch (found)
             {
-                case { IsPublic: false }:
-                    _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, name, found.Name, found.Visibility);
+                case var _ when !usage.IsUsable:
+                    ReportInaccessible(name, found.Name, usage.AsHidden(), site);
                     return null;
                 case { Kind: MetadataMemberKind.Event }:
                     ReportObstacle(name, declaring, found.Name, MemberObstacle.Events);
@@ -573,7 +577,7 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else if (type.PlainSuperOf is not { } inheriting || !ReportHiddenMember(inheriting, memberName, name, isStatic, context.Scope))
+        else if (type.PlainSuperOf is not { } inheriting || !ReportHiddenMember(inheriting, memberName, name, site))
             ReportUnknownMember(type, memberName, name);
         return null;
     }

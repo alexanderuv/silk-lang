@@ -562,7 +562,7 @@ internal sealed partial class Binder
         => _core.MethodsOfAny.Any(method => method.Name == name) || IsProtectedMethodOfAny(name);
 
     private bool IsProtectedMethodOfAny(string name)
-        => FindMember(NamedTypeOf(_core.Object), name) is (_, { Kind: MetadataMemberKind.Method, Visibility: "protected" });
+        => FindMember(NamedTypeOf(_core.Object), name)?.Member is { Kind: MetadataMemberKind.Method, Visibility: "protected" };
 
     /// <summary>
     /// Gets whether <paramref name="method"/> has the .NET name and parameters of the generated
@@ -709,6 +709,7 @@ internal sealed partial class Binder
         // A name that a type may inherit does not mean a member of a class further out.
         for (var inner = type; inner.DeclaringType is { } outer && !MayInheritUnknownMember(inner, name, isStatic: false); inner = outer)
         {
+            var site = new UseSite(context.Scope, outer);
             DeclaredTypeSymbol[] declaring = [.. SelfAndSupertypesOf(outer)];
             if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
@@ -721,9 +722,7 @@ internal sealed partial class Binder
             }
 
             // An object of the class would not help with a private member of a base class.
-            if (declaring.All(declared => FindHiddenVisibility(NamedTypeOf(declared), name, context.Scope) != Visibility.Protected.Keyword
-                    && !DeclaresMember(NamedTypeOf(declared), name, context.Scope))
-                && ReportHiddenMember(outer, name, span, isStatic: false, context.Scope))
+            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)) && ReportHiddenMember(outer, name, span, site))
             {
                 return true;
             }
@@ -743,16 +742,17 @@ internal sealed partial class Binder
     /// <returns>Whether there is such a member, a method or a value; otherwise nothing is reported.</returns>
     private bool ReportNameOfDotNetMember(DeclaredTypeSymbol outer, MetadataTypeSymbol dotNet, string name, TextSpan span, BindingContext context)
     {
-        if (FindMember(NamedTypeOf(dotNet), name) is not (var declaring, null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField }) found)
+        var site = new UseSite(context.Scope, outer);
+        if (FindMember(NamedTypeOf(dotNet), name, site) is not { Declaring: var declaring, Member: null or { Kind: MetadataMemberKind.Method or MetadataMemberKind.PropertyOrField } } found)
             return false;
 
-        if (found.Member is { IsPublic: false } hidden && hidden.Visibility != Visibility.Protected.Keyword)
+        if (!found.IsUsable)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, hidden.Visibility);
+            ReportInaccessible(span, name, found.AsHidden(), site);
             return true;
         }
 
-        var isStatic = found.Member is { Kind: MetadataMemberKind.PropertyOrField }
+        var isStatic = found.Member is not null
             ? declaring.FindValueMember(name) is { IsStatic: true }
             : declaring.Methods.Concat(declaring.ProtectedMethods).Where(method => IsNamed(method, name)).All(static method => method.IsStatic);
         ReportWrongKind(name, span, NamedTypeOf(outer), isStatic: !isStatic, context);
@@ -1005,38 +1005,38 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
     /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
-    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
     /// On <c>super</c>, its own accessors run.
     /// </summary>
-    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope)
+    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site)
     {
-        if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
+        if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, site))
         {
             if (type.IsSuper ? ReportAmbiguousSuperProperty(type, property, span) : !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span))
                 return null;
 
-            var usable = type.IsSuper ? property : WithVisibleSetter(property, scope);
+            var usable = type.IsSuper ? property : WithVisibleSetter(property, site);
             _ = TypeOf(usable, span);
             return usable;
         }
 
         var declared = InheritingTypeOf(type) ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
     }
 
     /// <summary>
-    /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code in
-    /// <paramref name="scope"/> can use, or the property itself if there is none. The code in a base class can use the
+    /// Gets the declaration of <paramref name="property"/>, or of what it overrides, whose setter the code at
+    /// <paramref name="site"/> can use, or the property itself if there is none. The code in a base class can use the
     /// <c>protected</c> setter that it declares, but not the one that overrides it. Properties with a setter have the
     /// same type as what they override (rule 4.9.1).
     /// </summary>
-    private static PropertySymbol WithVisibleSetter(PropertySymbol property, Scope scope)
+    private static PropertySymbol WithVisibleSetter(PropertySymbol property, UseSite site)
     {
         for (var declared = property; declared is { HasSetter: true }; declared = declared.Overridden)
         {
-            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, scope))
+            if (IsVisible(declared.SetterVisibility, declared.DeclaringType, site))
                 return declared;
         }
 

@@ -16,8 +16,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    private const string ProtectedMemberOfBaseClass = "Using a 'protected' member of a base class";
-
     // The classes whose headers are being bound, each because a name in the one before may mean a type that it inherits.
     private readonly List<ClassSymbol> _baseTypesInProgress = [];
     // Those of them that were asked for their base class meanwhile, which was not known yet.
@@ -259,7 +257,7 @@ internal sealed partial class Binder
         if (type.BaseSpecifier is not { Type.Span: var span } || type.BaseType is not { } baseType || type.HasUnknownSupertypes)
             return;
 
-        if (baseType is ClassSymbol baseClass)
+        if (baseType is NamedTypeSymbol baseClass)
             CheckExtendedTypeIsVisible(type, baseClass, span);
 
         if (!type.IsAbstract && type.DotNetBaseClass is { AbstractMembers.IsEmpty: false } dotNet)
@@ -270,9 +268,9 @@ internal sealed partial class Binder
     /// Checks that <paramref name="type"/> is not more visible than <paramref name="extended"/>, its base class or an
     /// interface that it extends and lists at <paramref name="span"/> (rule 4.5.3).
     /// </summary>
-    private void CheckExtendedTypeIsVisible(DeclaredTypeSymbol type, DeclaredTypeSymbol extended, TextSpan span)
+    private void CheckExtendedTypeIsVisible(DeclaredTypeSymbol type, NamedTypeSymbol extended, TextSpan span)
     {
-        if (!extended.IsVisibilityKnown || !type.IsVisibilityKnown || FindLessVisible(extended, type.Visibility, type.DeclaringType) is null)
+        if (extended is DeclaredTypeSymbol { IsVisibilityKnown: false } || !type.IsVisibilityKnown || FindLessVisible(extended, type.Visibility, type.DeclaringType) is null)
             return;
 
         var (name, extendedName) = TypeNames.Of(type, extended);
@@ -307,25 +305,25 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds which of <paramref name="type"/>, the classes that it extends and the interfaces that it has the member
-    /// <paramref name="name"/> is one of: the innermost that has one that the code in
-    /// <paramref name="scope"/> can use, or one that failed.
+    /// <paramref name="name"/> is one of: the innermost that has one that the code at
+    /// <paramref name="site"/> can use, or one that failed.
     /// </summary>
     /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
-    private NamedType FindOwner(NamedType type, string name, Scope scope)
-        => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, scope))
-            ?? (InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, scope) is { } inherited ? NamedTypeOf(inherited) : type);
+    private NamedType FindOwner(NamedType type, string name, UseSite site)
+        => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site))
+            ?? (InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is { } inherited ? NamedTypeOf(inherited) : type);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that the code
-    /// in <paramref name="scope"/> can use, or one that failed. A .NET type also has those that it inherits.
+    /// at <paramref name="site"/> can use, or one that failed. A .NET type also has those that it inherits.
     /// </summary>
-    private bool DeclaresMember(NamedType type, string name, Scope scope)
+    private bool DeclaresMember(NamedType type, string name, UseSite site)
         => type.Type is DeclaredTypeSymbol declared
             ? HasFailedMember(declared, name)
-                || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, scope)
-                || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, scope))
-                || FindOwnNestedType(type, name, scope) is not null
-            : FindMember(type, name) is var (_, member) && member is null or { IsPublic: true };
+                || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
+                || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
+                || FindOwnNestedType(type, name, site.Scope) is not null
+            : FindMember(type, name, site) is { IsUsable: true };
 
     /// <summary>
     /// Finds the member of <paramref name="type"/> that the name <paramref name="name"/> alone means in
@@ -333,10 +331,11 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol? LookUpMember(DeclaredTypeSymbol type, string name, Scope scope)
     {
+        var site = new UseSite(scope, type);
         var own = _memberScopes[type].LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
-            ?? (FindInterfaceWith(type, name, isSuper: false, scope) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
+            ?? (FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
             ?? own.FirstOrDefault();
 
         ValueSymbol? FindValue(NamedType declaring)
@@ -345,16 +344,17 @@ internal sealed partial class Binder
             {
                 return _memberScopes[declared].LookupLocalValueCandidates(name).FirstOrDefault(member => member switch
                 {
-                    FunctionSymbol method => !declared.IsMethodOfAny(method) && IsVisible(method, scope),
-                    PropertySymbol property => IsVisible(property.Visibility, declared, scope),
+                    FunctionSymbol method => !declared.IsMethodOfAny(method) && IsVisible(method, site),
+                    PropertySymbol property => IsVisible(property.Visibility, declared, site),
                     _ => true,
                 });
             }
 
-            return FindMember(declaring, name) switch
+            return FindMember(declaring, name, site) switch
             {
-                (_, null) => MethodsOf(declaring, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
-                (var dotNet, { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }) => FindUsableMember(dotNet, name),
+                // They are used on 'self', which is an object of the class, as 'super' is.
+                { Member: null } => MethodsOf(declaring with { IsSuper = true }, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
+                { IsUsable: true, Declaring: var dotNet, Member.Kind: MetadataMemberKind.PropertyOrField } => FindUsableMember(dotNet, name),
                 _ => null,
             };
         }
@@ -403,172 +403,4 @@ internal sealed partial class Binder
     /// inherits and that is not known, because its base class has been reported.
     /// </summary>
     private static bool MayInheritUnknownTypes(Scope scope) => ClassesAround(scope).Any(static type => type.HasUnknownSupertypes);
-
-    /// <summary>
-    /// Reports that the innermost member <paramref name="name"/> of <paramref name="type"/> that the code in
-    /// <paramref name="scope"/> can use is a <c>protected</c> one of a class that the class around the code
-    /// extends (rule 4.5.6), which is not supported yet.
-    /// </summary>
-    /// <param name="type">The type of the value, or the type itself, that the member is used through.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="span">Where the program names it.</param>
-    /// <param name="isStatic">Whether it is used through the type itself.</param>
-    /// <param name="scope">The scope of the use.</param>
-    /// <param name="isCalled">
-    /// Whether it is called. Then only a type is reported here, whose constructors no lookup finds. The arguments
-    /// decide which method is called (see <see cref="IsProtectedInBaseClass"/>), and a property hides none (rule 4.17.5).
-    /// </param>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportProtectedMember(NamedType type, string name, TextSpan span, bool isStatic, Scope scope, bool isCalled = false)
-    {
-        if (FindOwnerOfProtectedMember(type, name, isStatic, scope, isCalled) is null)
-            return false;
-
-        ReportUnsupported(span, ProtectedMemberOfBaseClass);
-        return true;
-    }
-
-    /// <summary>
-    /// Finds the class that declares the member that <see cref="ReportProtectedMember(NamedType, string, TextSpan, bool, Scope, bool)"/>
-    /// reports, or returns <see langword="null"/> if there is none.
-    /// </summary>
-    private NamedType? FindOwnerOfProtectedMember(NamedType type, string name, bool isStatic, Scope scope, bool isCalled = false)
-    {
-        foreach (var declaring in HierarchyOf(type))
-        {
-            if (declaring.Type is DeclaredTypeSymbol declared)
-            {
-                if (DeclaresMember(declaring, name, scope))
-                    return null;
-                if ((!isCalled || _bodyScopes[declared].LookupLocalType(name) is not null)
-                    && FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword
-                    && IsInSubclass(declared, type, isStatic, scope))
-                {
-                    return declaring;
-                }
-
-                continue;
-            }
-
-            foreach (var owner in declaring.Levels.SelectMany(static level => level))
-            {
-                if (owner.Methods.Any(method => IsNamed(method, name)))
-                    return null;
-                if (owner.FindOtherMember(name) is not { } member)
-                    continue;
-                if (member.IsPublic)
-                    return null;
-                if ((!isCalled || member.Kind is MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType)
-                    && member.Visibility == Visibility.Protected.Keyword
-                    && IsInSubclass(owner, type, isStatic, scope))
-                {
-                    return NamedTypeOf(owner);
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Finds the <c>protected</c> property or field of a base class that the name <paramref name="name"/> alone means
-    /// at <paramref name="context"/>, which is not supported yet.
-    /// </summary>
-    private ValueMemberSymbol? FindProtectedValue(string name, BindingContext context)
-        => context.EnclosingType is ClassSymbol type
-            && FindOwnerOfProtectedMember(NamedTypeOf(type), name, isStatic: false, context.Scope) is { } owner
-            ? owner.Type is DeclaredTypeSymbol declared ? declared.FindProperty(name) : owner.Definition?.FindValueMember(name)
-            : null;
-
-    /// <summary>
-    /// Finds the <c>protected</c> type <paramref name="name"/> nested in <paramref name="declaring"/> or in a .NET
-    /// class that it extends, if the code in <paramref name="scope"/> can use it as a subclass (rule 4.5.6) and
-    /// <paramref name="declaring"/> has no member of the name that comes before it.
-    /// </summary>
-    /// <returns>How many levels further out than <paramref name="declaring"/> the type is, or <see langword="null"/> if there is none.</returns>
-    private int? FindProtectedNestedType(NamedType declaring, string name, Scope scope)
-    {
-        if (declaring.Type is DeclaredTypeSymbol declared)
-        {
-            return _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested
-                && nested.Visibility == Visibility.Protected
-                && !IsVisible(nested, scope)
-                && IsInSubclass(declared, declaring, isStatic: true, scope)
-                ? 0
-                : null;
-        }
-
-        foreach (var (level, owner) in declaring.Levels.Index().SelectMany(static level => level.Item.Select(owner => (level.Index, owner))))
-        {
-            var member = owner.FindOtherMember(name);
-            if (member is { IsPublic: true } || owner.Methods.Any(method => IsNamed(method, name)))
-                return null;
-            if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
-                && member.Visibility == Visibility.Protected.Keyword
-                && IsInSubclass(owner, declaring, isStatic: true, scope))
-            {
-                return level;
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// Reports that the name <paramref name="name"/> alone means a <c>protected</c> member of a base class
-    /// at <paramref name="context"/>, as the other overload does for a member after a dot.
-    /// </summary>
-    private bool ReportProtectedMember(string name, TextSpan span, BindingContext context)
-        => context.EnclosingType is ClassSymbol type && ReportProtectedMember(NamedTypeOf(type), name, span, isStatic: false, context.Scope);
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/>, which a call in <paramref name="scope"/> chose, is a
-    /// <c>protected</c> method of a base class. <see cref="MethodsOf"/> has no other methods that are not visible.
-    /// </summary>
-    private static bool IsProtectedInBaseClass(FunctionSymbol function, Scope scope)
-        => function is MetadataMethod { IsProtected: true } || !IsVisible(function, scope);
-
-    /// <summary>
-    /// Reports that an accessor that the code at <paramref name="context"/> cannot use yet is a <c>protected</c>
-    /// one of a base class, which rule 4.5.6 allows it to use.
-    /// </summary>
-    /// <param name="visibility">The visibility of the accessor.</param>
-    /// <param name="declaringType">The type that declares its property, or <see langword="null"/> at the top level.</param>
-    /// <param name="receiver">The value whose property it is, or <see langword="null"/> for a static one.</param>
-    /// <param name="span">Where the program names the property.</param>
-    /// <param name="context">The context of the use.</param>
-    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportProtectedAccessor(string visibility, TypeSymbol? declaringType, BoundExpression? receiver, TextSpan span, BindingContext context)
-    {
-        if (visibility != Visibility.Protected.Keyword
-            || declaringType is null
-            || !IsInSubclass(declaringType, NamedTypeOf(receiver?.Type ?? declaringType), isStatic: receiver is null, context.Scope))
-        {
-            return false;
-        }
-
-        ReportUnsupported(span, ProtectedMemberOfBaseClass);
-        return true;
-    }
-
-    /// <summary>
-    /// Gets whether a class around <paramref name="scope"/> extends <paramref name="declaring"/>, so that the
-    /// code there can use its <c>protected</c> members through <paramref name="type"/> (rule 4.5.6). A value must
-    /// be one of that class, as <c>super</c> is; a member that is used through a type, which <paramref name="isStatic"/> says, has none.
-    /// </summary>
-    private bool IsInSubclass(TypeSymbol declaring, NamedType type, bool isStatic, Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeScope { Type: ClassSymbol around }
-                && around != declaring
-                && _core.IsSubtype(around, declaring)
-                && (isStatic || type.IsSuper || _core.IsSubtype(type.Type, around)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

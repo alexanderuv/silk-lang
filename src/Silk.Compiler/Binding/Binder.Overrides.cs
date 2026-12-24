@@ -381,8 +381,8 @@ internal sealed partial class Binder
 
         var name = member.Name;
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.Select(NamedTypeOf))
-            .Select(declaring => FindHiddenVisibility(declaring, name, _memberScopes[type]))
-            .FirstOrDefault(static hidden => hidden is not null) is { } visibility)
+            .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
+            .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }

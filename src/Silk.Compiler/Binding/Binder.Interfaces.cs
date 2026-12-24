@@ -101,11 +101,11 @@ internal sealed partial class Binder
     /// method itself (see <see cref="InterfaceMethodsOf"/>). A property that another interface overrides does not count, and
     /// on <c>super</c>, as <paramref name="isSuper"/> says, one with a body comes before one without.
     /// </summary>
-    private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, Scope scope)
+    private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         InterfaceSymbol? closest = null;
         HashSet<ValueSymbol> overridden = [.. InterfaceMembersOf(type, name).OfType<PropertySymbol>().SelectMany(ImplementedBy)];
-        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, scope)))
+        foreach (var inherited in type.AllInterfaces.Where(inherited => DeclaresMember(NamedTypeOf(inherited), name, site)))
         {
             if (inherited.FindProperty(name) is { } property && overridden.Contains(property))
                 continue;

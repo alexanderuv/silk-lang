@@ -1,0 +1,80 @@
+// The members that an account shows only to its subclasses and to the types nested in them.
+open class Account {
+    protected class Entry(let Text: String, let Amount: Int = 0) {
+        func Show(): String = "$Text $Amount"
+    }
+
+    let Owner: String
+    var Balance: Int = 0
+        protected set
+    protected var Last: Entry = Entry("opened")
+    protected open var Limit: Int
+        get() = 0
+
+    init(owner: String) : self(owner, 0) { }
+    protected init(owner: String, balance: Int) {
+        Owner = owner
+        Balance = balance
+    }
+
+    protected func Note(text: String, amount: Int): Entry {
+        Last = Entry(text, amount)
+        return Last
+    }
+    protected open func Allows(amount: Int): Bool = Balance - amount >= Limit
+
+    func Pay(amount: Int): Bool {
+        if !Allows(amount) { return false }
+        Balance -= amount
+        Note("paid", amount)
+        return true
+    }
+    // The class itself uses them on every account.
+    func Compare(other: Account): String = "${other.Last.Show()}, limit ${other.Limit}, ${other.Allows(1)}"
+}
+
+open class Savings(owner: String, balance: Int) : Account(owner, balance) {
+    func Earn(percent: Int): String {
+        let interest = Balance * percent / 100
+        Balance += interest
+        return Note("interest", interest).Show()
+    }
+}
+
+class Credit : Savings {
+    protected override var Limit: Int
+        get() = super.Limit - 100
+
+    init(owner: String) : super(owner, 50) { }
+
+    override func Allows(amount: Int): Bool = amount < 1000 && super.Allows(amount)
+
+    // Two levels below the class that declares the members: on `self`, on `super` and on another object of the class.
+    func Move(to: Credit, amount: Int): String {
+        self.Balance -= amount
+        to.Balance += amount
+        super.Last = Entry("moved out", amount)
+        to.Last = Account.Entry("moved in", amount)
+        return "${Last.Show()}, ${to.Last.Show()}, ${super.Note("done", 1).Text}, ${to.Allows(5000)}"
+    }
+
+    class Auditor {
+        private let Seen: Credit.Entry = Entry("seen")
+        func Audit(credit: Credit): String {
+            credit.Balance++
+            credit.Last = Seen
+            return "${credit.Last.Show()}, limit ${credit.Limit}, ${credit.Note("audited", credit.Balance).Show()}"
+        }
+    }
+}
+
+func Main() {
+    let ann = Credit("Ann")
+    let bob = Credit("Bob")
+    Print(ann.Earn(10))
+    Print("${ann.Pay(120)} ${ann.Balance} ${ann.Pay(120)} ${ann.Balance}")
+    Print("${ann.Move(bob, 5)}: ${ann.Balance} ${bob.Balance}")
+    Print(Credit.Auditor().Audit(bob))
+    Print(Account("Eve").Compare(bob))
+    Print(bob.Compare(Savings("Joe", 0)))
+}

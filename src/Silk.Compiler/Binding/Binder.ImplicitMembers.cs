@@ -109,8 +109,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> has the member that <paramref name="syntax"/> names, with
     /// that type: a method if it is called, and a property or field if not. A type that is not known, or
-    /// that may have members that are not, counts as having it. So does a base class with a <c>protected</c>
-    /// member that the code can use, so that the error says why it cannot be used yet.
+    /// that may have members that are not, counts as having it.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="syntax">The member.</param>
@@ -135,21 +134,9 @@ internal sealed partial class Binder
                 && MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => IsStatic(method) && method.ReturnType == type));
         }
 
-        foreach (var declaring in named.Levels.SelectMany(static level => level))
-        {
-            if (declaring.Methods.Any(method => IsNamed(method, syntax.Name)))
-                return false;
-
-            if (declaring.FindOtherMember(syntax.Name) is { } member
-                && (member.IsPublic || member.Visibility == Visibility.Protected.Keyword && IsInSubclass(declaring, named, isStatic: true, scope)))
-            {
-                return member.Kind == MetadataMemberKind.PropertyOrField
-                    && declaring.FindValueMember(member.Name) is { IsStatic: true } value
-                    && value.Type == type;
-            }
-        }
-
-        return false;
+        return FindMember(named, syntax.Name, new UseSite(scope, Receiver: null)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
+            && declaring.FindValueMember(syntax.Name) is { IsStatic: true } value
+            && value.Type == type;
     }
 
     /// <summary>

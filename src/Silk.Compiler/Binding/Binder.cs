@@ -1293,11 +1293,7 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
-        var value = LookUpValue(syntax, context);
-        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
-            return new BoundErrorExpression(syntax);
-
-        switch (value)
+        switch (LookUpValue(syntax, context))
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
@@ -1332,9 +1328,6 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
-                return new BoundErrorExpression(syntax);
-            case null when LookUpType(name, context.Scope) is { IsProtected: true } type:
-                _ = GetOnlyType(type, nameSpan);
                 return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, syntax);
@@ -1400,9 +1393,6 @@ internal sealed partial class Binder
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
-
-        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
-            return new BoundErrorExpression(syntax);
 
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.
@@ -1490,12 +1480,6 @@ internal sealed partial class Binder
 
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
-
-        if (IsProtectedInBaseClass(call.Function, context.Scope))
-        {
-            ReportUnsupported(name, ProtectedMemberOfBaseClass);
-            return new BoundErrorExpression(syntax);
-        }
 
         if (!CheckMethodOfSuper(call.Function, receiver, name))
             return new BoundErrorExpression(syntax);

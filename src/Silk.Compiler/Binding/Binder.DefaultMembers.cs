@@ -58,11 +58,11 @@ internal sealed partial class Binder
     /// Whether they are used on <c>super</c>. Of several with the same parameters it is then all those with a body, or one
     /// without if none has any, and the methods that <paramref name="type"/> declares itself do not count.
     /// </param>
-    /// <param name="scope">The scope of the use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
-    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, Scope scope)
+    /// <param name="site">The use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
+    private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<MethodSymbol> found = [];
-        foreach (var method in EffectiveMembersOf(type, name).OfType<MethodSymbol>().Where(method => IsVisible(method, scope)))
+        foreach (var method in EffectiveMembersOf(type, name).OfType<MethodSymbol>().Where(method => IsVisible(method, site)))
         {
             // It takes the place of all those that it says more than.
             var same = found.FindAll(other => HaveSameSignature(other, method) && !AreDistinct(other, method));
@@ -77,7 +77,7 @@ internal sealed partial class Binder
             found.RemoveAll(IsImplementedByClass);
         found.AddRange(type.AllInterfaces
             .SelectMany(static inherited => inherited.Methods)
-            .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, scope)));
+            .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));
         return [.. found];
 
         bool AreDistinct(MethodSymbol first, MethodSymbol second)
