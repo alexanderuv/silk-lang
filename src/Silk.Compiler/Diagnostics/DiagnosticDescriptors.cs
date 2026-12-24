@@ -1932,6 +1932,115 @@ internal static class DiagnosticDescriptors
             title: "Default value may change a copy of a struct",
             messageFormat: "The default value of '{0}' may change a copy of '{1}', because '{1}.{2}' is 'mutating'; pass an argument for it",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member with a listed interface before its name that is not marked <c>override</c> (rule 4.10.6). Argument:
+        /// the member with the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitMemberMissingOverride = new(
+            id: "SILK2310",
+            title: "Explicit implementation without 'override'",
+            messageFormat: "'{0}' must be marked 'override' because it implements an interface member",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An explicit implementation of an interface that the type neither lists nor has through one that it lists (rule
+        /// 4.10.6). Arguments: the type, the interface, and the member with the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitInterfaceNotListed = new(
+            id: "SILK2311",
+            title: "Explicit implementation of an interface that is not listed",
+            messageFormat: "'{0}' does not list '{1}', so it cannot implement '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> with another type than an interface before its name (rule 4.10.6). Argument: the type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitInterfaceExpected = new(
+            id: "SILK2312",
+            title: "No interface before the name of a member",
+            messageFormat: "Only an interface can stand before the name of a member, and '{0}' is not one",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An explicit implementation of a member that the interface does not declare itself (rule 4.10.6). Arguments:
+        /// the interface, and the member with the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitMemberImplementsNothing = new(
+            id: "SILK2313",
+            title: "Explicit implementation of no member",
+            messageFormat: "'{0}' has no member that '{1}' could implement",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A modifier that says where an explicit implementation can be used or overridden (rule 4.10.6). Arguments: the
+        /// member with the interface, the modifier and the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ModifierOfExplicitMember = new(
+            id: "SILK2314",
+            title: "Modifier of an explicit implementation",
+            messageFormat: "'{0}' cannot be '{1}', because it can be used only through '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A use of an interface member on a type that implements it explicitly (rule 4.10.6). Arguments: the type that
+        /// implements it, the member with the interface, and the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitMemberUsedOnType = new(
+            id: "SILK2315",
+            title: "Use of an explicit implementation without its interface",
+            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '(... as {2})'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An explicit implementation with a setter that no code could call (rule 4.10.6). Argument: the property with
+        /// the interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitPropertyWithSetter = new(
+            id: "SILK2316",
+            title: "Setter of an explicit implementation",
+            messageFormat: "'{0}' cannot have a setter, because the interface property has none",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A property with an interface before its name in a primary constructor (rule 4.10.6). Arguments: the property
+        /// with the interface, and the type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitPropertyInConstructor = new(
+            id: "SILK2317",
+            title: "Explicit implementation in a primary constructor",
+            messageFormat: "'{0}' cannot be declared in a primary constructor; declare it in the body of '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A stored explicit implementation without an initializer (rule 4.10.6). Argument: the property with the
+        /// interface.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ExplicitPropertyWithoutValue = new(
+            id: "SILK2318",
+            title: "Explicit implementation without a value",
+            messageFormat: "'{0}' must have an initializer or an accessor with a body, because no other code can give it a value",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// An <c>override</c> of an interface member that the type implements or inherits explicitly (rule 4.10.6).
+        /// Arguments: the member, the type that implements it, and the explicit implementation.
+        /// </summary>
+        public static readonly DiagnosticDescriptor OverridesExplicitImplementation = new(
+            id: "SILK2319",
+            title: "Override of an explicit implementation",
+            messageFormat: "'{0}' overrides nothing; '{1}' implements '{2}' explicitly",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A second explicit implementation of one interface member in a type (rule 4.10.6). Arguments: the type, and the
+        /// first implementation.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ImplementedExplicitlyTwice = new(
+            id: "SILK2320",
+            title: "Second explicit implementation of a member",
+            messageFormat: "'{0}' already implements '{1}' explicitly",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

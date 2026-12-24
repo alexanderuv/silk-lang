@@ -291,7 +291,7 @@ internal sealed class PropertyCopies
 
         return !(left.IsSuperCall && IsOverridden(left))
             && !(right.IsSuperCall && IsOverridden(right))
-            && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left));
+            && (HaveSameOrigin(left, right) || Implements(left, right) is true || Implements(right, left) is true);
     }
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right)
@@ -300,18 +300,33 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
     /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
-    /// the only public one of the name (rule 4.9.4).
+    /// the only public one of the name (rule 4.9.4), unless the interface property is implemented explicitly (rule 4.10.6).
     /// </summary>
-    /// <remarks>
-    /// A C# class that extends an <c>open</c> one can implement the interface again with another property, which is not
-    /// considered here.
-    /// </remarks>
-    private static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface)
-        => read.Receiver?.Type is ClassSymbol type
-            && ofInterface.Function.EnclosingType is InterfaceSymbol @interface
-            && type.IsOrImplements(@interface)
-            && HaveSameNameAndType(read, ofInterface)
-            && IsPublic(read);
+    /// <returns>
+    /// <see langword="null"/> if the types do not tell. A subclass of a class that can be extended may implement the interface
+    /// again with another property, whichever one this class has.
+    /// </returns>
+    private static bool? Implements(BoundCallExpression read, BoundCallExpression ofInterface)
+    {
+        if (read.Receiver?.Type is not ClassSymbol { CanBeExtended: false } type
+            || ofInterface.Function is not AccessorSymbol { EnclosingType: InterfaceSymbol @interface, Property: var property }
+            || !type.IsOrImplements(@interface)
+            || !HaveSameNameAndType(read, ofInterface)
+            || !IsPublic(read))
+        {
+            return null;
+        }
+
+        for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
+        {
+            if (current.AllProperties.FirstOrDefault(own => own.Implemented.Contains(property)) is { } found)
+                return found.ExplicitName is null && OriginsOf(found.Getter).Intersect(OriginsOf(read.Function)).Any();
+        }
+
+        // The class inherits the one that it has from a base class without the interface, or an explicit one from an interface,
+        // which only a member that comes before it replaces.
+        return type.AllInterfaces.Any(inherited => inherited.AllProperties.Any(own => own.ExplicitName is not null && own.Implemented.Contains(property))) ? null : true;
+    }
 
     private static bool IsPublic(BoundCallExpression read)
         => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
@@ -356,7 +371,7 @@ internal sealed class PropertyCopies
     /// <list type="bullet">
     /// <item>One is on <c>super</c>, and a subclass of the class that the call is in may override the property.</item>
     /// <item>One is of an interface property, and the types do not show which property the object has for it. It can have
-    /// another one of the name, which it hides or which is for another interface.</item>
+    /// another one of the name, which it hides, which is for another interface, or which it implements explicitly.</item>
     /// </list>
     /// </summary>
     /// <returns>The first read that is undecided with one before it, after that one, or <see langword="null"/> if there is none.</returns>
@@ -385,7 +400,7 @@ internal sealed class PropertyCopies
 
             return IsSameProperty(left, right)
                 ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false } }
-                : CanBeSameProperty(left, right);
+                : Implements(left, right) is not false && Implements(right, left) is not false && CanBeSameProperty(left, right);
         }
 
         // One member of an object has the name and type of every interface property that it implements, and is public.

@@ -561,6 +561,7 @@ The compiler reads types only from the target framework's reference assemblies a
 | `override` of a base-class member | `virtual`, and `final` when marked so |
 | `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |
 | `override` in an interface | `private virtual final` with a `MethodImpl` for the overridden member; also `abstract` without a body |
+| Explicit implementation (`override func A.F()`) | `private newslot virtual final` with a `MethodImpl` for `A.F`; without `newslot` in an interface |
 
 A setter that an override adds overrides nothing, so it has the flags of an `open` one. It is not virtual when the property is `final` or the setter `private`, because no subclass can override it then.
 
@@ -578,6 +579,11 @@ A virtual method that is `internal` and not `final` is also `strict`, as in C#, 
 C# code sees only the overridden member, so none of these repeats its optional parameters (10.10).
 
 An accessor is emitted the same way, and the property has no row in `Left`. A call of `F` on a `Left` calls the overridden member with `callvirt`, followed by `castclass` when the override has a more specific return type. A setter that the override adds overrides nothing, so it has a slot of its own.
+
+**Explicit implementations.** `override func A.F()` (spec rule 4.10.6) is one method, as in C#. Its name is the full name of the interface and the name of the member, `Shapes.A.F`, and it is `hidebysig`. It has the signature of the interface member that its `MethodImpl` names, so a more specific return type shows only in the body. An accessor is `Shapes.A.get_P`, its property `Shapes.A.P`, and the backing field `<Shapes.A.P>k__BackingField`. In a struct the method has `[IsReadOnly]` as any other has, and `ToString()` writes the property as the program does: `A.P=1`. The parameters repeat no defaults, because C# sees only the member of the interface.
+
+- **Several members.** The CLR has one implementation for a member and those that override it, in every type. The `MethodImpl` names the first of them that overrides nothing, and a bridge fills the slot of every other one. The slot of a setter that an override in an interface adds is a separate one, too.
+- **Subclasses.** They get nothing. The CLR keeps the implementation of the base class, also when the subclass lists the interface again. But it takes a `public virtual` method with the name and signature of the member, in the class that has the `InterfaceImpl` row, or in one between it and the implementation, for the new implementation. When Silk does not mean it, because the class lists the interface for another member, the class gets a bridge. That bridge cannot call a `private` method of another type, so the type of the explicit implementation gets a second method for it, `A.F$super`: a method that is not virtual, is `internal`, marked `[CompilerGenerated]`, and calls the first.
 
 **More specific return types.** An override of a base-class method, or of a getter, with a more specific return type is `newslot virtual`, with a `MethodImpl` for the base method and `[PreserveBaseOverrides]`, as in C#. It needs .NET 5 (section 9).
 
@@ -768,14 +774,14 @@ if (n != 0) b.Item = tmp[n]; a.Item = tmp[0]
 Elements of arrays are compared by the array and the index. Two reads on one object are of one property in these cases:
 
 - They name the same property, or an override and what it overrides.
-- One is on a class of the program and the other on an interface that the class has. The public property that the class has under that name implements the one of the interface. **Known limit:** a C# class that extends an `open` class can implement the interface again with another property. The two still count as one on such an object, so both changes are stored through the first argument.
+- One is on a class of the program that cannot be extended, and the other on an interface that the class has. The public property that the class has under that name implements the one of the interface, unless the class implements that one explicitly, itself, in a base class or in an interface (spec rule 4.10.6). Then they are two properties.
 
 A property used on `super` is another one than on the object if the class that the code is in overrides it, or if it is a default of an interface and the class has a member of a base class or of another interface instead.
 
 Sometimes just the running program knows whether two reads are of one property, and then one call that changes both is not supported (SILK2015). A copy in a local variable says which change is made first:
 
 - One read is on `super`, and a subclass can override the property.
-- One read is on an interface, and the other on an interface or class that does not show how the object implements the first, with a property of the same name and type. A subclass may add the interface, and an object can have different properties for two interfaces. A .NET class shows nothing even for an interface that it has: it may implement the property explicitly or hide it, and so may a subclass.
+- One read is on an interface, and the other on an interface or class that does not show how the object implements the first, with a property of the same name and type. A subclass may add the interface, or list it again and implement its property explicitly, and an object can have different properties for two interfaces. So this includes an `open` or `abstract` class that has the interface. A .NET class shows nothing even for an interface that it has: it may implement the property explicitly or hide it, and so may a subclass.
 
 There is no error if the types show that no object has both. Properties with different names count as different ones. The compiler cannot see that two of them store the same value, or two values of a `readonly struct` that refer to one object, and then the copy stored back last wins.
 

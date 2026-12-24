@@ -48,6 +48,7 @@ internal sealed partial class Binder
 
             foreach (var current in pending)
             {
+                BindExplicitMembers(current);
                 CheckInheritedInterfaceMembers(current);
                 foreach (var property in current.Properties)
                     BindPropertyOverride(property, current);
@@ -74,7 +75,7 @@ internal sealed partial class Binder
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         if (compared is null or { Visibility: Visibility.Public } and not MetadataMethod { IsProtected: true })
-            method.Implement([.. InterfaceMembersLike(method, type).Cast<MethodSymbol>()]);
+            method.Implement([.. FindMembersToImplement(method, type, hasOverridden: closest is not null).Cast<MethodSymbol>()]);
 
         var isValid = isNameFree && CheckOverride(method, type, closest, compared);
         if (!isValid)
@@ -99,7 +100,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
-        method.Implement([.. InterfaceMembersLike(method, type).Cast<MethodSymbol>()]);
+        method.Implement([.. FindMembersToImplement(method, type, hasOverridden: false).Cast<MethodSymbol>()]);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         var isValid = isNameFree && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         if (!isValid)
@@ -432,7 +433,7 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }
-        else
+        else if (!ReportOverrideOfExplicit(member, type, span))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);
         }

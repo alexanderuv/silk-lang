@@ -18,6 +18,8 @@ namespace Silk.Compiler.Symbols;
 internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
 {
     private readonly List<MethodSymbol> _methods = [];
+    private readonly List<MethodSymbol> _explicitMethods = [];
+    private readonly List<PropertySymbol> _explicitProperties = [];
     private readonly List<ConstructorSymbol> _constructors = [];
 
     /// <summary>
@@ -217,6 +219,40 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
         if (replaced is not null)
             CommonMethods = CommonMethods.Remove(replaced);
     }
+
+    /// <summary>
+    /// Gets the methods and properties that implement those of an interface explicitly (rule 4.10.6), the methods first. They
+    /// are no members of the type: only a call through the interface runs them.
+    /// </summary>
+    public IEnumerable<ValueSymbol> ExplicitMembers => _explicitMethods.Concat<ValueSymbol>(_explicitProperties);
+
+    /// <summary>
+    /// Gets the <see cref="ExplicitMembers"/> that are methods, in source order.
+    /// </summary>
+    public IReadOnlyList<MethodSymbol> ExplicitMethods => _explicitMethods;
+
+    /// <summary>
+    /// Gets the <see cref="Properties"/> and those of <see cref="ExplicitMembers"/>, in source order.
+    /// </summary>
+    public IEnumerable<PropertySymbol> AllProperties
+        => _explicitProperties.Count == 0 ? Properties : Properties.Concat(_explicitProperties).OrderBy(static property => property.DeclaredAt.Start);
+
+    /// <summary>
+    /// Adds <paramref name="member"/>, a method or property, to the <see cref="ExplicitMembers"/>.
+    /// </summary>
+    public void AddExplicitMember(ValueSymbol member)
+    {
+        if (member is MethodSymbol method)
+            _explicitMethods.Add(method);
+        else
+            _explicitProperties.Add((PropertySymbol)member);
+    }
+
+    /// <summary>
+    /// Gets the methods that let a subtype run one of the <see cref="ExplicitMembers"/>, which is <c>private</c>, each with the
+    /// member or the accessor of it that it calls (runtime semantics 10.13).
+    /// </summary>
+    public ImmutableArray<(MethodSymbol Method, FunctionSymbol Implementation)> Forwarders { get; set; } = [];
 
     /// <summary>
     /// Finds the property <paramref name="name"/>.

@@ -116,8 +116,8 @@ internal sealed class ClassSymbol(
     /// </remarks>
     public override IEnumerable<InterfaceSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
-            .Concat(Methods.SelectMany(static method => method.Implemented).Select(static member => member.DeclaringType)
-                .Concat(Properties.SelectMany(static property => property.Implemented).Select(static member => member.DeclaringType))
+            .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented).Select(static member => member.DeclaringType)
+                .Concat(AllProperties.SelectMany(static property => property.Implemented).Select(static member => member.DeclaringType))
                 .OfType<InterfaceSymbol>())
             .Distinct();
 

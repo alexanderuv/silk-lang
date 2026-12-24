@@ -12,7 +12,7 @@ internal static class InheritanceAttributes
     /// The suffix of the name of an override in an interface. A program calls it only on <c>super</c>. Any other call names
     /// what it overrides.
     /// </summary>
-    public const string OverrideInInterfaceSuffix = "$super";
+    public const string OverrideInInterfaceSuffix = MethodSymbol.ForwarderSuffix;
 
     /// <summary>
     /// Defines the method that has the body of <paramref name="function"/>, an override in an interface (see
@@ -30,15 +30,15 @@ internal static class InheritanceAttributes
 
     /// <summary>
     /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members
-    /// when its type cannot be extended, or a generated one that implements a member explicitly. In an interface, such a
+    /// when its type cannot be extended, or one that implements a member explicitly. In an interface, such a
     /// one only gives the member another body, or none, and has no slot of its own.
     /// </summary>
     public static MethodAttributes Of(MethodSymbol method)
     {
         if (!method.IsVirtual)
             return default;
-        if (method.ExplicitlyImplemented is not null)
-            return Create(method, isOverride: method.DeclaringType is InterfaceSymbol, method.IsAbstract, isFinal: true);
+        if (!method.ExplicitlyImplemented.IsEmpty)
+            return OfExplicit(method);
 
         var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
         return Create(method, method.IsOverride && !onlyImplements, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
@@ -52,6 +52,8 @@ internal static class InheritanceAttributes
     {
         if (!accessor.IsVirtual)
             return default;
+        if (!accessor.ExplicitlyImplemented.IsEmpty)
+            return OfExplicit(accessor);
 
         var property = accessor.Property;
         var isOverride = accessor.Overridden is not null;
@@ -61,6 +63,9 @@ internal static class InheritanceAttributes
             property.IsAbstract,
             property.IsFinal || !isOverride && accessor.ImplementsAnother && !CanBeExtended(property.DeclaringType));
     }
+
+    private static MethodAttributes OfExplicit(FunctionSymbol function)
+        => Create(function, isOverride: function.EnclosingType is InterfaceSymbol, function.IsAbstract, isFinal: true);
 
     private static bool CanBeExtended(DeclaredTypeSymbol? type) => type is ClassSymbol { CanBeExtended: true };
 

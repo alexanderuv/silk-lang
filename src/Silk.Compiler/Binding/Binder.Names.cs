@@ -512,7 +512,8 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
+            && (ReportExplicitMember(type, name, isSuper: false, span, new UseSite(context.Scope, type))
+                || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
                 || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))

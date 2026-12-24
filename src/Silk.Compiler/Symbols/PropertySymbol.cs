@@ -44,8 +44,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="declaration">The declaration.</param>
     /// <param name="shape">Which parts it has.</param>
     /// <param name="type">The type of its value.</param>
-    public PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type)
-        : this(declaringType, declaration, shape)
+    /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
+    public PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, TypeSymbol type, ExplicitName? explicitName = null)
+        : this(declaringType, declaration, shape, explicitName)
         => _type = type;
 
     /// <summary>
@@ -57,17 +58,19 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <param name="shape">Which parts it has.</param>
     /// <param name="inferType">Binds the property's initializer and returns its type; called once.</param>
     /// <param name="recordCycle">Records a cycle: a read of the type while it is being inferred.</param>
+    /// <param name="explicitName">The name of a property that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public PropertySymbol(
         DeclaredTypeSymbol? declaringType,
         PropertyDeclaration declaration,
         PropertyShape shape,
         Func<PropertySymbol, TypeSymbol> inferType,
-        Action<PropertySymbol> recordCycle)
-        : this(declaringType, declaration, shape)
+        Action<PropertySymbol> recordCycle,
+        ExplicitName? explicitName = null)
+        : this(declaringType, declaration, shape, explicitName)
         => _inferredType = new InferredType(() => inferType(this), () => recordCycle(this));
 
-    private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape)
-        : this(declaringType, declaration.Name, declaration.Modifiers, shape)
+    private PropertySymbol(DeclaredTypeSymbol? declaringType, PropertyDeclaration declaration, PropertyShape shape, ExplicitName? explicitName)
+        : this(declaringType, declaration.Name, declaration.Modifiers, shape, explicitName)
     {
         Declaration = declaration;
         TypeSyntax = declaration.Type;
@@ -77,10 +80,11 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             _declaredSetterVisibility = Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility;
     }
 
-    private PropertySymbol(DeclaredTypeSymbol? declaringType, Token name, IReadOnlyList<Modifier> modifiers, PropertyShape shape)
+    private PropertySymbol(DeclaredTypeSymbol? declaringType, Token name, IReadOnlyList<Modifier> modifiers, PropertyShape shape, ExplicitName? explicitName = null)
     {
         DeclaringType = declaringType;
-        Name = name.Value as string ?? "";
+        ExplicitName = explicitName;
+        Name = explicitName?.Name ?? name.Value as string ?? "";
         DeclaredAt = name.Span;
         IsMutable = shape.IsMutable;
         HasSetter = shape.HasSetter;
@@ -111,6 +115,15 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <inheritdoc/>
     public override string Name { get; }
 
+    /// <summary>
+    /// Gets the name of a property that implements one of an interface explicitly (rule 4.10.6), or <see langword="null"/>
+    /// for any other.
+    /// </summary>
+    public ExplicitName? ExplicitName { get; }
+
+    /// <summary>Gets the name of the property in .NET.</summary>
+    public string MetadataName => MetadataNameOf("");
+
     /// <inheritdoc/>
     /// <remarks>The first read of a type that is not written infers it (see <see cref="InferredType"/>).</remarks>
     public override TypeSymbol Type => _inferredType?.Type ?? _type ?? throw new UnreachableException($"Property '{Name}' has no type.");
@@ -140,9 +153,9 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// <summary>Gets where the property can be used, and read.</summary>
     /// <remarks>
     /// An override has the visibility of the property that it overrides or implements, and any other modifier is an error
-    /// (rule 4.9.2). Only a <c>public</c> one implements another.
+    /// (rule 4.9.2). Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
     /// </remarks>
-    public Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
+    public Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <summary>
     /// Gets where the property can be assigned if it has a setter, which may be less visible than the
@@ -153,7 +166,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// an error there. One of an interface is <c>public</c>.
     /// </remarks>
     public Visibility SetterVisibility
-        => Implemented.Any(static implemented => implemented.HasSetter) ? Visibility.Public
+        => ExplicitName is not null ? Visibility.Private
+            : Implemented.Any(static implemented => implemented.HasSetter) ? Visibility.Public
             : Overridden is { HasSetter: true, IsSetterPrivate: false } overridden ? overridden.SetterVisibility
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
@@ -173,7 +187,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
     /// be created must override it (rule 4.24). One of an interface is when it has no body (rule 4.10.1).
     /// </summary>
-    public bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && !HasCustomAccessor;
+    public bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
 
     /// <summary>
     /// Gets whether the property is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
@@ -246,7 +260,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets the method that reads the property. It returns the property's type, which is known
     /// before the method is asked for.
     /// </summary>
-    public AccessorSymbol Getter => field ??= new AccessorSymbol(this, $"get_{Name}", [], KnownType, Declaration?.Accessors?.Getter);
+    public AccessorSymbol Getter => field ??= new AccessorSymbol(this, "get_", [], KnownType, Declaration?.Accessors?.Getter);
 
     /// <summary>
     /// Gets the method that assigns the property, or <see langword="null"/> if it has none. The
@@ -268,7 +282,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public BackingFieldSymbol BackingField => _backingField ?? throw new UnreachableException($"Property '{Name}' has no backing field.");
 
     // The modifiers that say what a subclass can override apply only in a class (rule 4.8.1).
-    private bool HasModifier(ModifierKind kind) => DeclaringType is ClassSymbol && Modifiers.Any(modifier => modifier.Kind == kind);
+    private bool HasModifier(ModifierKind kind) => DeclaringType is ClassSymbol && ExplicitName is null && Modifiers.Any(modifier => modifier.Kind == kind);
+
+    /// <summary>
+    /// Gets the name in .NET of the property, or of the accessor whose name starts with <paramref name="prefix"/>.
+    /// </summary>
+    public string MetadataNameOf(string prefix) => ExplicitName is { } known ? known.InMetadata(prefix + known.Member) : prefix + Name;
 
     private TypeSymbol KnownType
     {
@@ -283,7 +302,7 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     {
         var syntax = Declaration?.Accessors?.Setter;
         var parameter = new ParameterSymbol(syntax?.Parameter?.Name.Value as string ?? AccessorSymbol.ValueParameterName, KnownType);
-        return new AccessorSymbol(this, $"set_{Name}", [parameter], TypeSymbol.Unit, syntax);
+        return new AccessorSymbol(this, "set_", [parameter], TypeSymbol.Unit, syntax);
     }
 }
 
@@ -308,7 +327,7 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
     public PropertySymbol Property { get; } = property;
 
     /// <summary>Gets the name of the field in .NET.</summary>
-    public override string Name => $"<{Property.Name}>k__BackingField";
+    public override string Name => $"<{Property.MetadataName}>k__BackingField";
 
     /// <inheritdoc cref="ValueMemberSymbol.Type"/>
     public override TypeSymbol Type => Property.Type;
@@ -335,19 +354,22 @@ internal sealed class BackingFieldSymbol(PropertySymbol property) : ValueMemberS
 /// property at the top level.
 /// </summary>
 /// <param name="property">The property.</param>
-/// <param name="name">The name of the method in .NET.</param>
+/// <param name="prefix">What the name of the method starts with, before that of the property.</param>
 /// <param name="parameters">The parameters: none, or the value that a setter is given.</param>
 /// <param name="returnType">The type of the value that a getter returns, or <c>Unit</c>.</param>
 /// <param name="syntax">How the program writes the accessor, or <see langword="null"/> if it does not.</param>
 internal sealed class AccessorSymbol(
-    PropertySymbol property, string name, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, PropertyAccessor? syntax)
-    : FunctionSymbol(name, parameters, returnType)
+    PropertySymbol property, string prefix, IReadOnlyList<ParameterSymbol> parameters, TypeSymbol returnType, PropertyAccessor? syntax)
+    : FunctionSymbol(prefix + property.Name, parameters, returnType)
 {
     /// <summary>The name in .NET of the parameter of every setter.</summary>
     public const string ValueParameterName = "value";
 
     /// <summary>Gets the property that the method reads or assigns.</summary>
     public PropertySymbol Property { get; } = property;
+
+    /// <inheritdoc/>
+    public override string MetadataName { get; } = property.MetadataNameOf(prefix);
 
     /// <summary>
     /// Gets the accessor as the program writes it, with a body, or <see langword="null"/> for a
@@ -374,7 +396,14 @@ internal sealed class AccessorSymbol(
     public override bool IsAbstract => Property.IsAbstract;
 
     /// <inheritdoc/>
-    public override ImmutableArray<FunctionSymbol> CalledThrough => Property.DeclaringType is not InterfaceSymbol ? [] :
+    public override ImmutableArray<FunctionSymbol> CalledThrough => Property is { DeclaringType: InterfaceSymbol, ExplicitName: null } ? FindImplementedSlots() : [];
+
+    /// <inheritdoc/>
+    public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
+        => Property.ExplicitName is null ? [] : [.. FindImplementedSlots().OrderByDescending(accessor => accessor.ReturnType == ReturnType)];
+
+    // Those of them that override nothing themselves.
+    private ImmutableArray<FunctionSymbol> FindImplementedSlots() =>
     [
         .. Property.Implemented
             .Select(implemented => this == Property.Getter ? implemented.Getter : implemented.Setter)
@@ -388,7 +417,7 @@ internal sealed class AccessorSymbol(
     /// <c>private</c>, so it is not virtual then.
     /// </remarks>
     public override bool IsVirtual
-        => (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
+        => Property.ExplicitName is not null || (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
 
     /// <inheritdoc/>

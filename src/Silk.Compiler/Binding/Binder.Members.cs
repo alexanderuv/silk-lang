@@ -586,7 +586,7 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else if (type.PlainSuperOf is not { } inheriting || !ReportHiddenMember(inheriting, memberName, name, site))
+        else if (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, name, site) && !ReportHiddenMember(inheriting, memberName, name, site))
             ReportUnknownMember(type, memberName, name);
         return null;
     }

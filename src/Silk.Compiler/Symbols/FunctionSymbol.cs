@@ -26,6 +26,11 @@ internal class FunctionSymbol(
     public virtual string DisplayName => Name;
 
     /// <summary>
+    /// Gets the name of the method in .NET.
+    /// </summary>
+    public virtual string MetadataName => Name;
+
+    /// <summary>
     /// Gets the parameters of this function.
     /// </summary>
     public IReadOnlyList<ParameterSymbol> Parameters { get; } = parameters;
@@ -69,6 +74,18 @@ internal class FunctionSymbol(
     public virtual ImmutableArray<FunctionSymbol> CalledThrough => [];
 
     /// <summary>
+    /// Gets the interface members that this function implements whatever its own name is, of which .NET matches the first with
+    /// it by a <c>MethodImpl</c> (runtime semantics 10.13). It is empty for a function that .NET finds by its name.
+    /// </summary>
+    public virtual ImmutableArray<FunctionSymbol> ExplicitlyImplemented => [];
+
+    /// <summary>
+    /// Gets the return type of the method in .NET. One that implements an interface member explicitly has that of the member,
+    /// also where its own is more specific, because no code can call it for its own.
+    /// </summary>
+    public TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
+
+    /// <summary>
     /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or
     /// implements another.
     /// </summary>
@@ -110,17 +127,19 @@ internal class FunctionSymbol(
     /// <param name="inferReturnType">Binds the function's body and returns its type; called once.</param>
     /// <param name="recordCycle">Records a cycle: a read of the return type while it is being inferred.</param>
     /// <param name="declaringType">The type whose method it is, or <see langword="null"/> for a top-level function.</param>
+    /// <param name="explicitName">The name of a method that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public static FunctionSymbol WithInferredReturnType(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
         FunctionDeclaration declaration,
         Func<FunctionSymbol, TypeSymbol> inferReturnType,
         Action<FunctionSymbol> recordCycle,
-        DeclaredTypeSymbol? declaringType = null)
+        DeclaredTypeSymbol? declaringType = null,
+        ExplicitName? explicitName = null)
     {
         var function = declaringType is null
             ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
-            : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration);
+            : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration, explicitName: explicitName);
         function._inferredReturnType = new InferredType(() => inferReturnType(function), () => recordCycle(function));
         return function;
     }

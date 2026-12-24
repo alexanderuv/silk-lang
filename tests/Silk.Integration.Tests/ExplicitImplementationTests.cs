@@ -1,0 +1,391 @@
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Members that implement one of an interface explicitly: which one a call on the type and one through each interface runs
+/// (rule 4.10.6).
+/// </summary>
+public sealed class ExplicitImplementationTests
+{
+    /// <summary>
+    /// The explicit member runs only through its interface, also from a default member of it, and the plain one on the type.
+    /// </summary>
+    [Fact]
+    public Task Class_RunsTheExplicitMemberThroughItsInterface() => AssertRunsAsync(
+        """
+        interface A { func F(): String; let P: Int; var Q: Int; func Twice(): String = F() + F() }
+        interface B { func F(): Int; let P: String }
+        class Outer { interface A { func F(n: Int = 5): Int } }
+        class C : A, B, Outer.A {
+            override func A.F(): String = "a$Size"
+            override func B.F() = 2
+            override func Outer.A.F(n: Int): Int = n * 10
+            func F(): String = "plain " + (self as A).F()
+            override let A.P: Int = 1
+            override let B.P = "b"
+            let P: Bool = true
+            let Size: Int = 7
+            override var A.Q: Int = 3
+                get() = field * 2
+                set(v) { field = v + 1 }
+        }
+        func Main() {
+            let c = C()
+            Print("${c.F()} ${(c as A).F()} ${(c as B).F()} ${(c as Outer.A).F()} ${(c as Outer.A).F(2)} ${(c as A).Twice()}")
+            Print("${c.P} ${(c as A).P} ${(c as B).P}")
+            let a: A = c
+            a.Q = 5
+            a.Q++
+            Print(a.Q)
+        }
+        """,
+        """
+        plain a7 a7 2 50 20 a7a7
+        true 1 b
+        28
+
+        """);
+
+    /// <summary>
+    /// In a struct, the member can be <c>mutating</c> and changes the object that the struct was copied into. An explicit
+    /// property with a backing field is part of the value of the struct, in the order of the source.
+    /// </summary>
+    [Fact]
+    public Task Struct_ChangesTheObject_AndHasAnExplicitPropertyInItsValue() => AssertRunsAsync(
+        """
+        interface A { func Step(): Int; let P: Int; var Q: Int; var R: Int; func Twice(): Int { Step(); return Step() } }
+        struct S(var N: Int) : A {
+            override mutating func A.Step(): Int { N += 1; return N }
+            override let A.P: Int = 4
+            override var A.Q: Int
+                get() = N
+                mutating set(v) { N = v }
+            override var A.R: Int = 6
+            let Last: Int = 9
+        }
+        func Main() {
+            var s = S(1)
+            let a: A = s
+            a.Step()
+            a.Q += 5
+            Print("$s $a ${a.P} ${a.Twice()} ${a.R}")
+            let same = a as S == S(9)
+            a.R = 7
+            Print("$same ${a as S == S(9)} ${(a as S).GetHashCode() == S(9).GetHashCode()}")
+            Print("${(a as S).Copy(3)}")
+        }
+        """,
+        """
+        S(N=1, A.P=4, A.R=6, Last=9) S(N=7, A.P=4, A.R=6, Last=9) 4 9 6
+        true false false
+        S(N=3, A.P=4, A.R=7, Last=9)
+
+        """);
+
+    /// <summary>
+    /// An explicit default of an interface takes the place of the member in the types that list the interface, which can still
+    /// implement it themselves. A member that a class inherits from its base class comes before every default (rule 4.11).
+    /// </summary>
+    [Fact]
+    public Task Interface_GivesAMemberOfAnotherOneADefault() => AssertRunsAsync(
+        """
+        interface A { func F(): String; func G(): String = "A.G"; var P: Int }
+        interface I : A {
+            override func A.F(): String = "I.F"
+            override func A.G(): String = "I" + super.G()
+            override var A.P: Int
+                get() = 5
+                set(v) { Print("I.P $v") }
+        }
+        interface J : I { override func F(): String = "J.F" }
+        class Keeps : I
+        class Plain : I { override func F(): String = "Plain"; override var P: Int = 6 }
+        class Again : I { override func A.F(): String = "Again" }
+        class OfJ : J
+        open class Base { open func F(): String = "Base" }
+        class Inherits : Base(), I
+        struct S : I { func Both(): String = (self as A).F() + (self as A).G() }
+        func Show(a: A): String { a.P = 7; return "${a.F()} ${a.G()} ${a.P}" }
+        func Main() {
+            Print(Show(Keeps()))
+            Print(Show(Plain()))
+            Print(Show(Again()))
+            Print("${Show(OfJ())} ${OfJ().F()}")
+            Print("${Show(Inherits())} ${Inherits().F()}")
+            Print("${Show(S())} ${S().Both()}")
+        }
+        """,
+        """
+        I.P 7
+        I.F IA.G 5
+        Plain IA.G 7
+        I.P 7
+        Again IA.G 5
+        I.P 7
+        J.F IA.G 5 J.F
+        I.P 7
+        Base IA.G 5 Base
+        I.P 7
+        I.F IA.G 5 I.FIA.G
+
+        """);
+
+    /// <summary>
+    /// A subclass inherits the explicit member, whatever members of its own it has, unless it lists the interface again and
+    /// implements the member there.
+    /// </summary>
+    [Fact]
+    public Task Subclass_InheritsTheMember_UntilItListsTheInterfaceAgain() => AssertRunsAsync(
+        """
+        interface A { func F(): String; func G(): String }
+        open class C : A { override func A.F(): String = "C explicit"; override func G(): String = "C.G" }
+        open class D : C() { override func G(): String = "D.G"; open func F(): String = "D plain" }
+        class Lists : D(), A
+        class Implements : D(), A { override func F(): String = "again" }
+        class Explicit : C(), A { override func A.F(): String = "explicit again"; func F(): String = "plain" }
+        class Overrides : D() { override func F(): String = "plain override" }
+        func Show(d: C) { Print("${(d as A).F()}, ${(d as A).G()}") }
+        func Main() {
+            Show(C())
+            Show(D())
+            Show(Lists())
+            Show(Implements())
+            Show(Explicit())
+            Show(Overrides())
+            Print("${D().F()}, ${Lists().F()}, ${Implements().F()}, ${Explicit().F()}, ${(Overrides() as D).F()}")
+        }
+        """,
+        """
+        C explicit, C.G
+        C explicit, D.G
+        C explicit, D.G
+        again, D.G
+        explicit again, C.G
+        C explicit, D.G
+        D plain, D plain, again, plain, plain override
+
+        """);
+
+    /// <summary>
+    /// A class that implements another member of the interface has a row for it in .NET, which would then take a public method
+    /// of the class for the one that a base class or an interface implements explicitly.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class Base : A { override func A.F(n: Int): String = \"explicit $n\"; override var A.P: Int = 4 }")]
+    [InlineData("""
+        interface I : A { override func A.F(n: Int): String = "explicit $n"
+            override var A.P: Int
+                get() = 5
+                set(v) { } }
+        abstract class Base : I
+        """)]
+    public Task PublicMemberLikeAnExplicitOne_DoesNotReplaceIt(string declarations) => AssertRunsAsync(
+        $$"""
+        interface A { func F(n: Int): String; func G(): Any; var P: Int }
+        {{declarations}}
+        open class Sub : Base() {
+            override func G(): Any = "G"
+            open func F(n: Int): String = "plain"
+            open var P: Int = 10
+        }
+        class SubSub : Sub() { override func G(): String = "SubSub"; override func F(n: Int): String = "override"; override var P: Int = 11 }
+        func Show(s: Sub) {
+            let a: A = s
+            a.P += 1
+            Print("${a.F(1)} ${a.G()} ${a.P == 5} ${s.F(1)} ${s.P}")
+        }
+        func Main() {
+            Show(Sub())
+            Show(SubSub())
+        }
+        """,
+        """
+        explicit 1 G true plain 10
+        explicit 1 SubSub true override 11
+
+        """);
+
+    /// <summary>
+    /// It settles what no one member can implement: other return types, types that differ by boxing, a method and a property of
+    /// one name, and two defaults. The other one can be implemented by a plain member, an inherited one too.
+    /// </summary>
+    [Fact]
+    public Task ConflictOfTwoInterfaces_IsSettled() => AssertRunsAsync(
+        """
+        interface A { func F(): Int; func X(): Int; func D(): String = "A.D" }
+        interface B { func F(): String; var X: Int; func D(): String = "B.D" }
+        interface V { func F(): Any }
+        class Declares : A, B {
+            override func A.F(): Int = 1
+            override func F(): String = "s"
+            override func A.X(): Int = 2
+            override var X: Int = 3
+            override func A.D(): String = super<A>.D() + "!"
+        }
+        open class Has { func F(): String = "inherited"; var X: Int = 4; func D(): String = "Has.D" }
+        class Inherits : Has(), A, B { override func A.F(): Int = 5; override func A.X(): Int = 6 }
+        open class All : A, B, V {
+            override func A.F(): Int = 1
+            override func B.F(): String = "x"
+            override func V.F(): Any = 5
+            override func A.X(): Int = 2
+            override var B.X: Int = 3
+            override func A.D(): String = "a"
+            override func B.D(): String = "b"
+        }
+        class Sub : All(), B, A { override func F(): String = "Sub"; override var X: Int = 11; override func D(): String = "Sub.D" }
+        func Show(a: A, b: B) { Print("${a.F()} ${b.F()} ${a.X()} ${b.X} ${a.D()} ${b.D()}") }
+        func Main() {
+            let one = Declares()
+            Show(one, one)
+            Print("${one.F()} ${one.X} ${one.D()}")
+            let two = Inherits()
+            Show(two, two)
+            let three = All()
+            Show(three, three)
+            let four = Sub()
+            Show(four, four)
+            Print("${(three as V).F()} ${(four as V).F()} ${four.F()} ${four.X}")
+        }
+        """,
+        """
+        1 s 2 3 A.D! B.D
+        s 3 B.D
+        5 inherited 6 4 Has.D Has.D
+        1 x 2 3 a b
+        1 Sub 2 11 Sub.D Sub.D
+        5 5 Sub 11
+
+        """);
+
+    /// <summary>
+    /// A class that lists the interface again cannot implement the member with an override whose type does not fit. The one of
+    /// the base class still runs, also when the types are inferred, or when only the setter is missing.
+    /// </summary>
+    [Fact]
+    public Task OverrideThatDoesNotFitTheInterfaceListedAgain_LeavesTheExplicitMember() => AssertRunsAsync(
+        """
+        interface A { func F(): Int; func G(): Int; var P: Int }
+        interface More : A
+        open class C : A {
+            override func A.F(): Int = 1
+            open func F(): String = "C"
+            override func A.G(): Int = 2
+            open func G() = "C.G"
+            override var A.P: Int = 3
+            open let P: Int = 4
+        }
+        class D : C(), More { override func F(): String = "D"; override func G() = "D.G"; override let P: Int = 5 }
+        func Main() {
+            let d = D()
+            let a: A = d
+            a.P += 10
+            Print("${a.F()} ${a.G()} ${a.P} ${d.F()} ${d.G()} ${d.P}")
+        }
+        """,
+        "1 2 13 D D.G 5\n");
+
+    /// <summary>
+    /// The interface members that override one another have one implementation in .NET, whichever of them is named.
+    /// </summary>
+    [Fact]
+    public Task MembersThatOverrideOneAnother_AreImplementedTogether() => AssertRunsAsync(
+        """
+        interface Z { func F(): Any; let P: Any }
+        interface Y { func F(): Any; let P: Any }
+        interface A : Z { override func F(): String; override let P: String }
+        interface B : Z { override func F(): String = "B"; override let P: String }
+        interface W : Z, Y { override func F(): String; override let P: String }
+        interface V : W { override func W.F(): String = "V"; override var Y.P: String
+            get() = "V.P" }
+        class C : A, B { override func A.F() = "C"; override let A.P = "C.P" }
+        class D : A { override func Z.F(): String = "D"; override let Z.P: String = "D.P" }
+        class E : W { override func Y.F(): String = "E"; override let Y.P: String = "E.P" }
+        class H : V
+        func Show(z: Z) { Print("${z.F()} ${z.P}") }
+        func Main() {
+            let c = C(); let d = D(); let e = E(); let h = H()
+            Show(c); Show(d); Show(e); Show(h)
+            Print("${(c as A).F()} ${(c as B).F()} ${(c as B).P.Length} ${(d as A).F()} ${(d as A).P}")
+            Print("${(e as W).F()} ${(e as Y).F()} ${(e as Y).P} ${(h as W).F()} ${(h as Y).F()} ${(h as W).P}")
+        }
+        """,
+        """
+        C C.P
+        D D.P
+        E E.P
+        V V.P
+        C C 3 D D.P
+        E E E.P V V V.P
+
+        """);
+
+    /// <summary>
+    /// Two objects with explicit members of the same interface keep them apart, and an explicit member can use everything that
+    /// the type has, a <c>private</c> member too.
+    /// </summary>
+    [Fact]
+    public Task ExplicitMember_IsCodeOfTheType() => AssertRunsAsync(
+        """
+        interface Comparer { func Compare(other: Comparer): Int; let Rank: Int }
+        class Card(private let Value: Int) : Comparer {
+            private var Uses: Int = 0
+            override var Comparer.Rank: Int
+                get() { Uses++; return Value * 10 + Uses }
+            override func Comparer.Compare(other: Comparer): Int = (self as Comparer).Rank - other.Rank
+        }
+        func Main() {
+            let one: Comparer = Card(5)
+            let two: Comparer = Card(3)
+            Print("${one.Compare(two)} ${one.Rank} ${two.Rank}")
+        }
+        """,
+        "20 52 32\n");
+
+    // The example of rule 4.10.6 in the language specification.
+    private const string Example = """
+        interface Reader {
+            func Next(): String
+            func Both(): String = Next() + Next()
+        }
+
+        interface Counter {
+            func Next(): Int
+            let Next2: Int
+        }
+
+        open class Lines : Reader, Counter {
+            var Count: Int = 0
+
+            override func Reader.Next(): String = "line ${(self as Counter).Next()}"
+            override func Counter.Next(): Int { Count++; return Count }
+            override let Counter.Next2: Int = 2
+        }
+
+        class Loud : Lines(), Reader {
+            override func Next(): String = "LINE"
+        }
+
+        """;
+
+    [Fact]
+    public Task ExampleOfTheSpecification() => AssertRunsAsync(
+        $$"""
+        {{Example}}
+        func Main() {
+            let lines = Lines()
+            Print((lines as Reader).Both())
+            Print((lines as Counter).Next2)
+            Print((Loud() as Reader).Next())
+            Print((Loud() as Counter).Next())
+        }
+        """,
+        "line 1line 2\n2\nLINE\n1\n");
+
+    [Fact]
+    public void ExampleOfTheSpecification_IsAnErrorOnTheClass() => AssertDiagnostics(
+        $"{Example}\nfunc Main() {{ Lines().Next() }}",
+        "SILK2315 23:23: 'Lines' implements 'Reader.Next' only for 'Reader'; use it on '(... as Reader)'");
+}

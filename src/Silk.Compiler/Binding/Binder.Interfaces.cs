@@ -137,10 +137,11 @@ internal sealed partial class Binder
     /// </summary>
     private InterfaceSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
+        var includesOwn = !(isSuper && IsIn(type, site.Scope));
         InterfaceSymbol? closest = null;
         HashSet<ValueSymbol> overridden =
         [
-            .. InterfaceMembersOf(type, name).OfType<PropertySymbol>().Where(property => isSuper || IsVisible(property, site)).SelectMany(ImplementedBy),
+            .. InterfaceMembersOf(type, name, includesOwn).OfType<PropertySymbol>().Where(property => isSuper || IsVisible(property, site)).SelectMany(ImplementedBy),
         ];
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
         {
@@ -159,7 +160,10 @@ internal sealed partial class Binder
             : closest;
 
         bool CanHaveIt(InterfaceSymbol inherited)
-            => DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site);
+            => (DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && inherited.FindProperty(name) is { } property && IsNamedOnSuper(property, site))
+                && (HasFailedMember(inherited, name)
+                    || !PublicMembersOf(inherited).Any(member => member.Name == name)
+                    || InterfaceMembersOf(type, name, includesOwn).Any(member => OwnerOf(member) == inherited));
 
         bool SaysMoreThan(PropertySymbol property, PropertySymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
@@ -238,11 +242,18 @@ internal sealed partial class Binder
         => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other) && _core.IsSubtype(TypeOf(member), TypeOf(other));
 
     /// <summary>
-    /// Gets the methods and properties <paramref name="name"/> of the interfaces that <paramref name="type"/> has, without
-    /// the <c>private</c> ones.
+    /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
+    /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>).
     /// </summary>
-    private static IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name);
+    private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type)
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null);
+
+    /// <summary>
+    /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
+    /// does not count unless <paramref name="includesOwn"/>.
+    /// </summary>
+    private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name, bool includesOwn = true)
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null);
 
     private static IEnumerable<ValueSymbol> PublicMembersOf(InterfaceSymbol type)
         => type.Methods.Where(static method => method.Visibility != Visibility.Private)
@@ -341,10 +352,15 @@ internal sealed partial class Binder
     {
         foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
         {
-            var accessors = type.Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-            type.Bridges = [.. type.Methods.Concat<FunctionSymbol>(accessors).SelectMany(static own => own.CalledThrough.Select(overridden => (overridden, own)))];
+            var accessors = type.AllProperties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
+            type.Bridges =
+            [
+                .. type.Methods.Concat(type.ExplicitMethods).Concat<FunctionSymbol>(accessors)
+                    .SelectMany(static own => own.CalledThrough.Concat(own.ExplicitlyImplemented.Skip(1)).Select(overridden => (overridden, own))),
+            ];
         }
 
+        Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             // An override in an interface is called through what it overrides, which is matched itself.
@@ -352,11 +368,13 @@ internal sealed partial class Binder
             [
                 .. type.ReimplementedInterfaces
                     .SelectMany(PublicMembersOf)
-                    .SelectMany(member => FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation) : [])
-                    .Where(static pair => pair.Member.CalledThrough.IsEmpty)
-                    .Where(pair => !pair.Implementation.IsVirtual
-                        || pair.Implementation.ReturnType != pair.Member.ReturnType
-                        || HasOtherMethodLike(type, pair.Implementation)),
+                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
+                        : FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation)
+                            .Where(pair => !pair.Implementation.IsVirtual
+                                || pair.Implementation.ReturnType != pair.Member.ReturnType
+                                || HasOtherMethodLike(type, pair.Implementation))
+                        : [])
+                    .Where(static pair => pair.Member.CalledThrough.IsEmpty),
             ];
         }
 
@@ -412,8 +430,15 @@ internal sealed partial class Binder
             ReportNotInInterface(span, "a backing field");
         else if (property is { HasCustomAccessor: true, HasUnknownAccessors: false } && (property.Getter.IsGenerated || property.Setter is { IsGenerated: true }))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultPropertyWithoutBody, property.DeclaredAt, property.Name);
-        if (!property.HasUnknownAccessors)
-            CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
+        if (property.ExplicitName is null)
+        {
+            if (!property.HasUnknownAccessors)
+                CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
+        }
+        else if (property is { HasCustomAccessor: false, HasUnknownAccessors: false } && syntax.Initializer is null)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.DeclaredAt, property.Name);
+        }
     }
 
     /// <summary>
@@ -450,6 +475,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInterfaceMembers(InterfaceSymbol type)
     {
+        BindExplicitMembers(type);
         foreach (var method in type.Methods)
             Check(method, DeclarationOf(method).Name.Span, method.IsOverride);
         foreach (var property in type.Properties.Where(property => !IsNameOfMethodOfAny(property.Name)))
@@ -457,7 +483,7 @@ internal sealed partial class Binder
 
         void Check(ValueSymbol member, TextSpan span, bool isOverride)
         {
-            ImmutableArray<ValueSymbol> overridden = [.. InterfaceMembersLike(member, type)];
+            var overridden = FindMembersToImplement(member, type, hasOverridden: false);
             if (!overridden.IsEmpty)
             {
                 if (BindOverrideInInterface(member, overridden, type))
@@ -483,11 +509,13 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
-        List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        // Those that are implemented explicitly need no other member.
+        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type)];
+        List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf).Where(known.Contains) ?? []];
         List<(ValueSymbol First, ValueSymbol Second, InterfaceSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
-            ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
+            ValueSymbol[] members = [.. listed.AllInterfaces.Prepend(listed).SelectMany(PublicMembersOf).Where(known.Contains).Except(inherited)];
             foreach (var member in members)
             {
                 if (!IsNotComparable(member))
@@ -641,7 +669,7 @@ internal sealed partial class Binder
         ];
         var members = type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? [])
             .SelectMany(KnownMembersOf)
-            .Where(member => !overridden.Contains(member) && (IsAbstract(member) || InheritsMemberLike(type, member)));
+            .Where(member => !overridden.Contains(member) && (IsAbstract(member) || InheritsMemberLike(type, member)) && FindExplicitImplementation(type, member) is null);
         foreach (var member in members)
         {
             // One whose own parameter types have an error may be meant to implement it.
@@ -714,7 +742,7 @@ internal sealed partial class Binder
             && implemented.OfType<PropertySymbol>().FirstOrDefault(other => other is { HasSetter: true, IsSetterUnknown: false } && !_failedOverrides.Contains(other) && !IsCheckedInBaseClass(property, other)) is { } withSetter)
         {
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), property.Name, OwnerNameOf(withSetter, type));
+                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), withSetter.Name, OwnerNameOf(withSetter, type));
             return false;
         }
 
@@ -734,7 +762,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => ImplementedBy(member)
-            .Where(implemented => !IsTypeInferred(implemented) && MustFit(member, implemented))
+            .Where(implemented => !IsTypeInferred(implemented) && !IsLeftToExplicitImplementation(member, type, implemented) && MustFit(member, implemented))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
 
     /// <summary>

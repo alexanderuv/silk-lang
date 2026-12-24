@@ -17,6 +17,7 @@ namespace Silk.Compiler.Symbols;
 /// <param name="visibility">The visibility of a generated method.</param>
 /// <param name="isAbstract">Whether a generated method has no body.</param>
 /// <param name="isMutating">Whether a generated method of a struct changes it.</param>
+/// <param name="explicitName">The name of a method that implements one of an interface explicitly, or <see langword="null"/>.</param>
 internal sealed class MethodSymbol(
     DeclaredTypeSymbol declaringType,
     string name,
@@ -25,23 +26,38 @@ internal sealed class MethodSymbol(
     FunctionDeclaration? declaration = null,
     Visibility visibility = Visibility.Public,
     bool isAbstract = false,
-    bool isMutating = false)
-    : FunctionSymbol(name, parameters, returnType, intrinsic: null, declaration)
+    bool isMutating = false,
+    ExplicitName? explicitName = null)
+    : FunctionSymbol(explicitName?.Name ?? name, parameters, returnType, intrinsic: null, declaration)
 {
+    /// <summary>
+    /// The suffix of the name of a method with the body of an interface member, which code runs without dispatching.
+    /// </summary>
+    public const string ForwarderSuffix = "$super";
+
     /// <summary>Gets the type that has the method.</summary>
     public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
 
     /// <inheritdoc/>
     public override DeclaredTypeSymbol EnclosingType => DeclaringType;
 
+    /// <summary>
+    /// Gets the name of a method that the program declares to implement one of an interface explicitly (rule 4.10.6), or
+    /// <see langword="null"/> for any other.
+    /// </summary>
+    public ExplicitName? ExplicitName { get; } = explicitName;
+
+    /// <inheritdoc/>
+    public override string MetadataName => ExplicitName is { } known ? known.InMetadata(known.Member) : Name;
+
     private readonly Visibility _declaredVisibility = declaration is null ? visibility : Visibility.Of(declaration.Modifiers, declaringType);
 
     /// <inheritdoc/>
     /// <remarks>
     /// An override has the visibility of the method that it overrides or implements, and any other modifier is an error
-    /// (rule 4.9.2). Only a <c>public</c> one implements another.
+    /// (rule 4.9.2). Only a <c>public</c> one implements another, unless it does so explicitly: no code can name that one.
     /// </remarks>
-    public override Visibility Visibility => Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
+    public override Visibility Visibility => ExplicitName is not null ? Visibility.Private : Implemented.IsEmpty ? Overridden?.Visibility ?? _declaredVisibility : Visibility.Public;
 
     /// <inheritdoc/>
     public override bool IsMutating { get; } = isMutating || declaringType is StructSymbol && HasModifier(declaration, ModifierKind.Mutating);
@@ -55,7 +71,7 @@ internal sealed class MethodSymbol(
     /// <summary>
     /// Gets whether the method is <c>open</c>, so that a subclass can override it (rule 4.8).
     /// </summary>
-    public bool IsOpen { get; } = declaringType is ClassSymbol && HasModifier(declaration, ModifierKind.Open);
+    public bool IsOpen { get; } = declaringType is ClassSymbol && explicitName is null && HasModifier(declaration, ModifierKind.Open);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -65,6 +81,7 @@ internal sealed class MethodSymbol(
     public override bool IsAbstract { get; } = declaringType switch
     {
         _ when isAbstract => true,
+        _ when explicitName is not null => false,
         ClassSymbol => HasModifier(declaration, ModifierKind.Abstract),
         InterfaceSymbol => declaration is { Body: null },
         _ => false,
@@ -92,7 +109,8 @@ internal sealed class MethodSymbol(
 
     /// <inheritdoc/>
     public override bool IsVirtual
-        => ExplicitlyImplemented is not null
+        => ExplicitName is not null
+            || _implementedByBridge is not null
             || IsOpen
             || IsAbstract
             || IsOverride
@@ -118,13 +136,54 @@ internal sealed class MethodSymbol(
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough
-        => DeclaringType is InterfaceSymbol ? [.. Implemented.Where(static method => method.Implemented.IsEmpty)] : [];
+        => DeclaringType is InterfaceSymbol && ExplicitName is null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty)] : [];
+
+    private readonly FunctionSymbol? _implementedByBridge;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// One of the <see cref="DeclaredTypeSymbol.Bridges"/> has the member that it is for. One that the program declares
+    /// has all those that override nothing themselves (see <see cref="CalledThrough"/>), first one with its own return type.
+    /// </remarks>
+    public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
+        => _implementedByBridge is not null ? [_implementedByBridge]
+            : ExplicitName is not null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty).OrderByDescending(method => method.ReturnType == ReturnType)]
+            : [];
 
     /// <summary>
-    /// Gets the interface member that this method, one of the <see cref="DeclaredTypeSymbol.Bridges"/>, implements whatever its
-    /// own name is, or <see langword="null"/> for any other method.
+    /// Creates one of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="declaringType"/>, which implements
+    /// <paramref name="member"/> whatever its own name is.
     /// </summary>
-    public FunctionSymbol? ExplicitlyImplemented { get; init; }
+    /// <param name="declaringType">The type.</param>
+    /// <param name="member">The member of an interface.</param>
+    /// <param name="isAbstract">Whether it takes the body away from the member.</param>
+    /// <param name="isMutating">Whether it changes the struct that it is in.</param>
+    public static MethodSymbol CreateBridge(DeclaredTypeSymbol declaringType, FunctionSymbol member, bool isAbstract, bool isMutating)
+        // The full name of the interface tells apart those of two that have the same name.
+        => new(declaringType, $"{member.EnclosingType?.FullName}.{member.Name}", member, isAbstract, isMutating);
+
+    /// <summary>
+    /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
+    /// explicit implementation, and can be called in other types.
+    /// </summary>
+    public static MethodSymbol CreateForwarder(FunctionSymbol implementation)
+        => new(
+            implementation.EnclosingType!,
+            implementation.MetadataName + ForwarderSuffix,
+            [.. implementation.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
+            implementation.MetadataReturnType,
+            visibility: Visibility.Internal);
+
+    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating)
+        : this(
+            declaringType,
+            name,
+            [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
+            member.ReturnType,
+            visibility: Visibility.Private,
+            isAbstract: isAbstract,
+            isMutating: isMutating)
+        => _implementedByBridge = member;
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.
@@ -188,6 +247,10 @@ internal sealed class MethodSymbol(
     public void Implement(ImmutableArray<MethodSymbol> implemented)
     {
         Implemented = implemented;
+        // A call names the interface member, and has its default values.
+        if (ExplicitName is not null)
+            return;
+
         _defaultsOfImplemented = [.. implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct()];
         foreach (var method in implemented)
             InheritDefaults(method);

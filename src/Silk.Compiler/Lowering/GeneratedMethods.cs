@@ -69,43 +69,42 @@ internal static class GeneratedMethods
     /// <summary>
     /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
     /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
-    /// itself, and has no body if that has none.
+    /// itself, and has no body if that has none. The <see cref="DeclaredTypeSymbol.Forwarders"/> come first.
     /// </summary>
     public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
-        var syntax = type.Declaration;
         var isInterface = type is InterfaceSymbol;
+        foreach (var (method, implementation) in type.Forwarders)
+            yield return CreateCall(method, implementation, isInterface ? type : null);
         foreach (var (member, implementation) in type.Bridges)
         {
-            // The full name of the interface tells apart those of two that have the same name.
-            var method = new MethodSymbol(
-                type,
-                $"{member.EnclosingType?.FullName}.{member.Name}",
-                [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
-                member.ReturnType,
-                visibility: Visibility.Private,
-                isAbstract: isInterface && implementation.IsAbstract,
-                isMutating: implementation.IsMutating)
-            {
-                ExplicitlyImplemented = member,
-            };
-            var defaults = new BoundExpression?[method.Parameters.Count];
+            var method = MethodSymbol.CreateBridge(type, member, isAbstract: isInterface && implementation.IsAbstract, implementation.IsMutating);
             if (method.IsAbstract)
-            {
-                yield return new BoundFunction(method, method.Parameters, body: null, defaults, new ConstantValue?[defaults.Length]);
-                continue;
-            }
-
-            BoundExpression call = new BoundCallExpression(
-                syntax,
-                implementation,
-                [.. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))],
-                receiver: new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = isInterface ? type : null });
-            if (call.Type != method.ReturnType)
-                call = new BoundConversionExpression(call, method.ReturnType);
-            yield return Create(method, syntax, call, defaults);
+                yield return new BoundFunction(method, method.Parameters, body: null, NoDefaults(method), new ConstantValue?[method.Parameters.Count]);
+            else
+                yield return CreateCall(method, implementation, isInterface ? type : null);
         }
     }
+
+    /// <summary>
+    /// Creates <paramref name="method"/> with a call of <paramref name="implementation"/>, which has the same parameters. It
+    /// is one on <c>super</c> if there is a <paramref name="super"/>.
+    /// </summary>
+    private static BoundFunction CreateCall(MethodSymbol method, FunctionSymbol implementation, TypeSymbol? super)
+    {
+        var type = method.DeclaringType;
+        var syntax = type.Declaration;
+        BoundExpression call = new BoundCallExpression(
+            syntax,
+            implementation,
+            [.. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))],
+            receiver: new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = super });
+        if (call.Type != method.ReturnType)
+            call = new BoundConversionExpression(call, method.ReturnType);
+        return Create(method, syntax, call, NoDefaults(method));
+    }
+
+    private static BoundExpression?[] NoDefaults(MethodSymbol method) => new BoundExpression?[method.Parameters.Count];
 
     private static BoundFunction Create(MethodSymbol method, SyntaxNode syntax, BoundExpression result, IReadOnlyList<BoundExpression?> defaults)
         => new(

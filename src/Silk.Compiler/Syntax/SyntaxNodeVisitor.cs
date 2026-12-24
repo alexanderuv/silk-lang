@@ -73,6 +73,7 @@ internal abstract class SyntaxNodeVisitor<T>
 
     // Declarations
     public virtual T? VisitFunctionDeclaration(FunctionDeclaration node) => DefaultVisit(node);
+    public virtual T? VisitExplicitInterface(ExplicitInterface node) => DefaultVisit(node);
     public virtual T? VisitBlockFunctionBody(BlockFunctionBody node) => DefaultVisit(node);
     public virtual T? VisitExpressionFunctionBody(ExpressionFunctionBody node) => DefaultVisit(node);
     public virtual T? VisitPropertyDeclaration(PropertyDeclaration node) => DefaultVisit(node);

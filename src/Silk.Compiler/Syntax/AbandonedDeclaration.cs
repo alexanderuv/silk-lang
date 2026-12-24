@@ -32,6 +32,13 @@ internal readonly partial record struct AbandonedDeclaration(
     TokenKind Keyword, ImmutableArray<AbandonedDeclaration.RowName> Names, bool IsAssignable)
 {
     /// <summary>
+    /// Gets the last name of a <c>func</c>, <c>let</c> or <c>var</c> with a dot before it, as the <c>F</c> in
+    /// <c>func A.F(</c>, or <see langword="null"/> if there is none. In the body of a type, the declaration then implements
+    /// that member of the interface <c>A</c> explicitly and has none of the <see cref="Names"/>.
+    /// </summary>
+    public Token? NameAfterDot { get; private init; }
+
+    /// <summary>
     /// A name in the row of names where the declared one is due.
     /// </summary>
     /// <param name="Token">The name.</param>
@@ -86,10 +93,12 @@ internal readonly partial record struct AbandonedDeclaration(
         }
 
         var mayHaveTypeParameters = false;
+        Token? nameAfterDot = null;
         switch (tokens[keyword].Kind)
         {
             case TokenKind.LetKeyword or TokenKind.VarKeyword:
-                return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword));
+                return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword))
+                    with { NameAfterDot = row.Count == 1 ? FindNameAfterDot(tokens.AsSpan(), first.Name) : null };
 
             case TokenKind.FuncKeyword:
                 // An extension function declares no name: the one before the dot is the type it extends, also
@@ -105,7 +114,10 @@ internal readonly partial record struct AbandonedDeclaration(
                 {
                     row.RemoveAt(row.Count - 1);
                     if (HasParameters(tokens.AsSpan(), member))
+                    {
                         row.Clear();
+                        nameAfterDot = FindNameAfterDot(tokens.AsSpan(), first.Name);
+                    }
                 }
 
                 break;
@@ -120,8 +132,11 @@ internal readonly partial record struct AbandonedDeclaration(
                 break;
         }
 
-        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true);
+        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true) { NameAfterDot = nameAfterDot };
     }
+
+    private static Token? FindNameAfterDot(ReadOnlySpan<Token> tokens, int first)
+        => LastOfDottedName(tokens, first) is var last && last != first ? NameToken(tokens[last]) : null;
 
     /// <summary>
     /// Reads the declaration that the <paramref name="tokens"/> of an error node start (<see cref="From"/>), also when

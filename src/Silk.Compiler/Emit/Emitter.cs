@@ -156,7 +156,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                     continue;
 
                 var definition = layout.GetHandle(defined);
-                if (method is MethodSymbol { ExplicitlyImplemented: { } implemented })
+                if (method.ExplicitlyImplemented is [var implemented, ..])
                     metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, layout.GetHandle(methods[implemented]));
                 if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
@@ -249,14 +249,14 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     /// </summary>
     private static EmittedMethod DefineMethod(BoundFunction function, BoundFunction declaration)
         => new(
-            function.Symbol.Name,
+            function.Symbol.MetadataName,
             VisibilityAttributes.Of(function.Symbol) | function.Symbol switch
             {
                 MethodSymbol method => FunctionAttributes | InheritanceAttributes.Of(method),
                 _ => FunctionAttributes | MethodAttributes.Static,
             },
             EmittedParameter.Of(function, declaration),
-            function.Symbol.ReturnType)
+            function.Symbol.MetadataReturnType)
         {
             IsReadOnly = function.Symbol is MethodSymbol { DeclaringType: StructSymbol, IsMutating: false },
         };

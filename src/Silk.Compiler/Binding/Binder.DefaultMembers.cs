@@ -33,10 +33,11 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="isSuper">Whether they are used on <c>super</c>. They are then those that can run (see <see cref="NamedOnSuper"/>).</param>
     /// <param name="site">The use. An override that the code there cannot use does not hide what it overrides.</param>
-    private static List<ValueSymbol> EffectiveMembersOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
+    private List<ValueSymbol> EffectiveMembersOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        var members = InterfaceMembersOf(type, name);
-        if (type is InterfaceSymbol self && !(isSuper && IsIn(self, site.Scope)))
+        var includesOwn = !(isSuper && IsIn(type, site.Scope));
+        var members = InterfaceMembersOf(type, name, includesOwn);
+        if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper
             ? WithoutOverridden(members).FindAll(member => IsNamedOnSuper(member, site))
@@ -170,7 +171,7 @@ internal sealed partial class Binder
     /// Gets the interface methods <paramref name="name"/> that <paramref name="type"/> has and that can run on <c>super</c>.
     /// One without a body does not count beside one that has a body and the same parameters.
     /// </summary>
-    private static List<MethodSymbol> RunningOnSuper(DeclaredTypeSymbol type, string name, UseSite site)
+    private List<MethodSymbol> RunningOnSuper(DeclaredTypeSymbol type, string name, UseSite site)
     {
         List<MethodSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<MethodSymbol>()];
         return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && HaveSameSignature(method, other)));
@@ -228,9 +229,18 @@ internal sealed partial class Binder
     /// cannot see.
     /// </summary>
     /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
-    private static ValueSymbol? FindRunningDefault(StructSymbol type, ValueSymbol member)
+    private ValueSymbol? FindRunningDefault(StructSymbol type, ValueSymbol member)
         => WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
             .Find(static candidate => !IsAbstract(candidate));
+
+    /// <summary>
+    /// Finds what a call of <paramref name="member"/>, one of an interface, runs on an object that holds the struct
+    /// <paramref name="type"/>: the implementation that the struct declares, or a default, either of which can be explicit.
+    /// </summary>
+    /// <returns>The method or property, or <see langword="null"/> if it is not one that the program declares.</returns>
+    private ValueSymbol? FindImplementation(StructSymbol type, ValueSymbol member)
+        => FindExplicitImplementation(type, member)
+            ?? (HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedBy(own).Contains(member)) : FindRunningDefault(type, member));
 
     /// <summary>
     /// Finds the first member of <paramref name="type"/> that changes the struct and that a default in
@@ -255,8 +265,8 @@ internal sealed partial class Binder
                 pending.Push(extended);
             foreach (var member in PublicMembersOf(next))
             {
-                if (FindRunningDefault(type, member) is { } running && running != member && !HasMemberLike(type, member))
-                    pending.Push((InterfaceSymbol)OwnerOf(running));
+                if (FindImplementation(type, member) is { } running && OwnerOf(running) is InterfaceSymbol declaring)
+                    pending.Push(declaring);
             }
         }
 
@@ -413,8 +423,9 @@ internal sealed partial class Binder
     private void CheckInheritedDefaults(DeclaredTypeSymbol type)
     {
         var baseClass = BaseClassOf(type);
+        CheckInheritedExplicitMembers(type);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
-        var inherited = WithoutOverridden(type.AllInterfaces.SelectMany(PublicMembersOf)).OrderByDescending(ofBaseClass.Contains);
+        var inherited = WithoutOverridden(InterfaceMembersOf(type)).OrderByDescending(ofBaseClass.Contains);
         foreach (var named in inherited.GroupBy(static member => member.Name))
         {
             List<ValueSymbol> remaining = [.. named];
@@ -466,25 +477,31 @@ internal sealed partial class Binder
             return;
 
         var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);
-        AddConflict(() =>
-        {
-            var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
-            var (one, another) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.SeveralDefaults,
-                SpanOfListed(type, second),
-                [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), another, second.Name)],
-                names.Of(type),
-                first.Name,
-                one,
-                another);
-        });
+        AddConflict(() => ReportSeveralImplementations(type, first.Name, first, second));
 
         void AddConflict(Action report)
         {
             DeclareConflict(type, members[0]);
             report();
         }
+    }
+
+    /// <summary>
+    /// Reports that <paramref name="type"/> inherits the member <paramref name="name"/> with both <paramref name="first"/> and
+    /// <paramref name="second"/>, which two of its interfaces declare, and must override it (rule 4.11).
+    /// </summary>
+    private void ReportSeveralImplementations(DeclaredTypeSymbol type, string name, ValueSymbol first, ValueSymbol second)
+    {
+        var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
+        var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.SeveralDefaults,
+            SpanOfListed(type, second),
+            [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
+            names.Of(type),
+            name,
+            one,
+            other);
     }
 
     private static bool IsAbstract(ValueSymbol member) => member is MethodSymbol { IsAbstract: true } or PropertySymbol { IsAbstract: true };
