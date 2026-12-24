@@ -521,7 +521,11 @@ primaryExpression = parenthesizedExpression
                   | objectLiteral
                   | keyPathExpression
                   | stackallocExpression
+                  | implicitMember
                   | simpleIdentifier ;
+
+(* A static member of the expected type (rule 5.5.13): .Monday, .Parse("1.2") *)
+implicitMember = "." memberName [ typeArguments ] ;
 
 parenthesizedExpression = "(" expression ")" ;
 

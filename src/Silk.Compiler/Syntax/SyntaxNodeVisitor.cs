@@ -37,6 +37,7 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitCallExpression(CallExpression node) => DefaultVisit(node);
     public virtual T? VisitArgument(Argument node) => DefaultVisit(node);
     public virtual T? VisitMemberAccessExpression(MemberAccessExpression node) => DefaultVisit(node);
+    public virtual T? VisitImplicitMemberExpression(ImplicitMemberExpression node) => DefaultVisit(node);
     public virtual T? VisitIndexExpression(IndexExpression node) => DefaultVisit(node);
     public virtual T? VisitAsExpression(AsExpression node) => DefaultVisit(node);
     public virtual T? VisitIsExpression(IsExpression node) => DefaultVisit(node);

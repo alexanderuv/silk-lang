@@ -25,7 +25,7 @@ internal sealed partial class Binder
         if (target is null)
         {
             // The value is bound only for its own errors.
-            BindExpression(syntax.Value, context);
+            BindExpression(syntax.Value, context, ExpressionUse.Misplaced);
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 
@@ -148,6 +148,9 @@ internal sealed partial class Binder
 
             case SelfExpression self:
                 return BindSelfTarget(self, @operator, context, isRead);
+            case ImplicitMemberExpression member:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, member.Span, member.Name);
+                return null;
         }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, target.Span);

@@ -138,7 +138,7 @@ internal sealed partial class Binder
         switch (condition)
         {
             case ExpressionWhenCondition e:
-                var value = BindExpression(e.Expression, context);
+                var value = BindExpression(e.Expression, context, ExpressionUse.ComparedWith(subject.Type));
                 if (subject.Type == TypeSymbol.Bool && value is BoundLiteralExpression { Value.Type: SpecialType.Bool } literal
                     && !coveredBools.Add(literal.Value.BooleanValue))
                 {
@@ -171,8 +171,9 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindRangeTest(InWhenCondition condition, BoundExpression subject, RangeExpression range, BindingContext context)
     {
-        var lower = BindFlexible(range.Start, context, ExpressionUse.Value);
-        var upper = BindFlexible(range.End, context, ExpressionUse.Value);
+        var use = ExpressionUse.ComparedWith(subject.Type);
+        var lower = BindFlexible(range.Start, context, use);
+        var upper = BindFlexible(range.End, context, use);
         if (subject.Type == TypeSymbol.Error)
             return new BoundErrorExpression(condition);
 

@@ -30,6 +30,13 @@ internal readonly record struct ExpressionUse(
     bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false, bool AllowsMixedBranches = false)
 {
     /// <summary>
+    /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of (rule 5.5.13), or
+    /// <see langword="null"/> when nothing says which. It is the <see cref="ExpectedType"/> unless the
+    /// value is only compared with one of that type, and takes its own type.
+    /// </summary>
+    public TypeSymbol? MemberType { get => field ?? ExpectedType; init; }
+
+    /// <summary>
     /// Gets the use of an expression statement, whose value is discarded.
     /// </summary>
     public static ExpressionUse Discarded => new(IsValueUsed: false, ExpectedType: null, IsDiscardedInTheEnd: true);
@@ -50,4 +57,17 @@ internal readonly record struct ExpressionUse(
     /// </summary>
     /// <param name="type">The type the value is converted to.</param>
     public static ExpressionUse Expecting(TypeSymbol type) => new(IsValueUsed: true, type);
+
+    /// <summary>
+    /// Gets the use of a value that takes its own type and is compared with one of
+    /// <paramref name="type"/>, such as an operand of <c>==</c>.
+    /// </summary>
+    /// <param name="type">The type of the other value.</param>
+    public static ExpressionUse ComparedWith(TypeSymbol type) => Value with { MemberType = type };
+
+    /// <summary>
+    /// Gets the use of a value in a place that has been reported, such as one assigned to a name that
+    /// does not exist. It takes its own type, and is bound only for its own errors.
+    /// </summary>
+    public static ExpressionUse Misplaced => Value with { MemberType = TypeSymbol.Error };
 }
