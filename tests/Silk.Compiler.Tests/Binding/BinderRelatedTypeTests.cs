@@ -10,7 +10,7 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderRelatedTypeTests
 {
-    // Main is the second line, and what it declares after the parameters of Test starts on the third.
+    // Main and the header of Test are on the second line, so the body of Test starts on the third.
     private const string Types = """
         interface Named { }; interface Shape { }; interface Solid : Shape { }; open class Animal : Named { }; class Dog : Animal() { }; class Cat : Animal() { }; class Rect : Shape, Named { }; class Ball : Solid { }; abstract class Base { }; struct Point(let X: Int)
         func Main() { }; func Test(c: Bool, any: Any, named: Named, shape: Shape, solid: Solid, animal: Animal, dog: Dog, cat: Cat, rect: Rect, ball: Ball, base: Base, point: Point) {
@@ -239,9 +239,9 @@ public sealed class BinderRelatedTypeTests
     [InlineData("dog", "shape", "Dog", "Shape")] // Dog is final
     [InlineData("dog", "cat", "Dog", "Cat")]
     [InlineData("animal", "rect", "Animal", "Rect")]
-    [InlineData("point", "named", "Point", "Named")]
-    [InlineData("any", "dog", "Any", "Dog")]
-    public void ReferenceEquality_OfTypesThatNoObjectHas_IsAnError(string first, string second, string firstType, string secondType)
+    [InlineData("point", "named", "Point", "Named")] // A struct is not an object
+    [InlineData("any", "dog", "Any", "Dog")] // Not every value of type Any is an object
+    public void ReferenceEquality_OfOtherTypes_IsAnError(string first, string second, string firstType, string secondType)
     {
         foreach (var op in (string[])["===", "!=="])
         {
@@ -274,4 +274,60 @@ public sealed class BinderRelatedTypeTests
         func F(x: Shape) { }
         """,
         "SILK2014 12:14: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// Which overload a conditional is for is not known when the class of one of its branches has a base type that is not
+    /// known, whatever the type of the conditional: neither an ambiguity nor the type of the call is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("F(c ? lost : rect)")]
+    [InlineData("F(c ? rect : lost)")]
+    [InlineData("F(if c { rect } else { lost })")]
+    [InlineData("F(when { c -> rect; !c -> { let x = 1; lost }; else -> rect })")]
+    [InlineData("F(c ? rect : c ? rect : lost)")]
+    [InlineData("F(c ? rect : cycle)")]
+    [InlineData("Calls().F(c ? lost : rect)")]
+    [InlineData("Calls(c ? lost : rect)")]
+    [InlineData("Two(c ? lost : rect, c ? 1 : 2)")]
+    [InlineData("let s: String = G(c ? lost : rect)")] // G(Named), which gives an Int, is chosen if Lost is Named
+    [InlineData("let s: String = G(c ? lost : animal)")]
+    public void ConditionalWithABranchOfAnUnknownBaseType_IsForNoKnownOverload(string statement) => AssertErrors(
+        $$"""
+        {{InTest($"let lost = Lost(); let cycle = any as Cycle; {statement}")}}
+        class Lost : Missing { }
+        interface Cycle : Cycle { }
+        func F(x: Named) { }
+        func F(x: Shape) { }
+        func G(x: Named): Int = 1
+        func G(x: Any): String = "any"
+        func Two(x: Named, n: Int) { }
+        func Two(x: Shape, n: Int) { }
+        class Calls {
+            init() { }
+            init(x: Named) { }
+            init(x: Shape) { }
+            func F(x: Named) { }
+            func F(x: Shape) { }
+        }
+        """,
+        "SILK2014 5:14: The type 'Missing' could not be found",
+        "SILK2189 6:19: The base types of 'Cycle' lead back to 'Cycle'");
+
+    /// <summary>
+    /// The unknown base type cannot change the call when the chosen overload takes the class itself, or when there is
+    /// only one.
+    /// </summary>
+    [Theory]
+    [InlineData("F(c ? lost : lost)")]
+    [InlineData("G(c ? lost : rect)")]
+    public void ConditionalWithABranchOfAnUnknownBaseType_IsForTheOverloadThatNoBaseTypeCanChange(string call) => AssertErrors(
+        $$"""
+        {{InTest($"let lost = Lost(); let s: String = {call}")}}
+        class Lost : Missing { }
+        func F(x: Named): Int = 1
+        func F(x: Lost): Int = 2
+        func G(x: Named): Int = 3
+        """,
+        "SILK2014 5:14: The type 'Missing' could not be found",
+        "SILK2009 3:36: Cannot convert type 'Int' to 'String'");
 }

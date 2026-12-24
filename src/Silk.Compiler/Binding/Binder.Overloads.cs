@@ -454,12 +454,16 @@ internal sealed partial class Binder
     /// Gets whether which overload <paramref name="list"/> is for depends on the supertypes of a
     /// class or struct that have been reported and are not known: up to the level of the one
     /// that was chosen, a candidate takes the value as one of them, and the chosen one does not take
-    /// its own type. When only one candidate fits by arity and names, there is no choice.
+    /// its own type. Each branch of a conditional is such a value. When only one candidate fits by arity and
+    /// names, there is no choice.
     /// </summary>
     private bool DependsOnUnknownTypes(
         ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
     {
-        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && type.HasUnknownSupertypes))
+        // A conditional has been converted to the type of a parameter by now, but not the values it ends in.
+        List<(int Argument, BoundExpression Value)> values =
+            [.. boundArguments.Index().SelectMany(static argument => ValuesOf(argument.Item).Select(value => (argument.Index, value)))];
+        if (!values.Exists(static value => value.Value.Type is DeclaredTypeSymbol { HasUnknownSupertypes: true }))
             return false;
 
         var names = ArgumentNames(list.Arguments);
@@ -470,14 +474,12 @@ internal sealed partial class Binder
         foreach (var fits in fittingByLevel)
         {
             Fit? chosen = resolution.IsApplicable ? fits.Where(fit => fit.Function == resolution.Function).Cast<Fit?>().SingleOrDefault() : null;
-            foreach (var (i, argument) in boundArguments.Index())
+            if (fits.Exists(fit =>
+                values.Exists(value => chosen?.ParameterTypeFor(value.Argument) != value.Value.Type
+                    && MayDeriveFrom(value.Value.Type, fit.ParameterTypeFor(value.Argument)))
+                && values.TrueForAll(value => CanConvert(value.Value, fit.ParameterTypeFor(value.Argument)))))
             {
-                if (chosen?.ParameterTypeFor(i) != argument.Type
-                    && fits.Exists(fit => MayDeriveFrom(argument.Type, fit.ParameterTypeFor(i))
-                        && boundArguments.Index().All(other => CanConvert(other.Item, fit.ParameterTypeFor(other.Index)))))
-                {
-                    return true;
-                }
+                return true;
             }
 
             if (chosen is not null)
@@ -486,6 +488,20 @@ internal sealed partial class Binder
 
         return false;
     }
+
+    /// <summary>
+    /// Gets the values that <paramref name="expression"/> ends in, without the implicit conversions around them: those
+    /// of the branches of a conditional, or otherwise the expression itself.
+    /// </summary>
+    private static IEnumerable<BoundExpression> ValuesOf(BoundExpression expression) => expression switch
+    {
+        BoundConversionExpression conversion => ValuesOf(conversion.Operand),
+        BoundBlockExpression { Value: { } value } => ValuesOf(value),
+        BoundIfExpression { Else: { } @else } conditional => [.. ValuesOf(conditional.Then), .. ValuesOf(@else)],
+        BoundWhenExpression { Else: var @else } conditional
+            => [.. conditional.Entries.SelectMany(static entry => ValuesOf(entry.Body)), .. @else is null ? [] : ValuesOf(@else)],
+        _ => [expression],
+    };
 
     /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
