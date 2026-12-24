@@ -371,7 +371,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                 throw new UnreachableException($"Unexpected intrinsic '{node.Function.Intrinsic}'.");
         }
 
-        if (ChangesCopyOfReceiver(node) || node.Arguments.Where((_, i) => PassesFieldOfCopy(node, i)).Any())
+        if (Places.ChangesCopyOfReceiver(node) || node.Arguments.Where((_, i) => Places.PassesFieldOfCopy(node, i)).Any())
             return Visit(CallOnCopies(node));
 
         var call = (BoundCallExpression)base.VisitCallExpression(node);
@@ -387,19 +387,6 @@ internal sealed class Lowerer : BoundTreeRewriter
     }
 
     /// <summary>
-    /// Gets whether <paramref name="call"/> is one of a <c>mutating</c> method on a struct read from a property.
-    /// </summary>
-    private static bool ChangesCopyOfReceiver(BoundCallExpression call)
-        => call is { Function.IsMutating: true, Receiver: { } receiver } && Places.IsCopyOfProperty(receiver);
-
-    /// <summary>
-    /// Gets whether the argument at <paramref name="index"/> of <paramref name="call"/> passes a
-    /// field of a struct read from a property by reference.
-    /// </summary>
-    private static bool PassesFieldOfCopy(BoundCallExpression call, int index)
-        => call.ParameterOf(index).TakesVariable && Places.IsFieldOfCopy(call.Arguments[index]);
-
-    /// <summary>
     /// Returns a block that calls the function of <paramref name="node"/>, not lowered yet, with
     /// copies of the structs that it changes and that one property or more hold, and stores
     /// the copies back: <c>p.A.F(x())</c> becomes
@@ -412,7 +399,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         var syntax = node.Syntax;
         List<BoundStatement> statements = [];
         var receiver = node.Receiver is not { } owner ? null
-            : ChangesCopyOfReceiver(node) ? Places.StoreOwner(syntax, owner, statements)
+            : Places.ChangesCopyOfReceiver(node) ? Places.StoreOwner(syntax, owner, statements)
             : Places.StoreReceiver(syntax, owner, statements);
 
         // A variable stays in place if no argument that could change it runs after it.
@@ -425,7 +412,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         {
             var argument = node.Arguments[i];
             var parameter = node.ParameterOf(i);
-            if (PassesFieldOfCopy(node, i))
+            if (Places.PassesFieldOfCopy(node, i))
             {
                 changed.Add(i);
                 argument = Places.StoreOwner(syntax, argument, statements);
@@ -443,11 +430,11 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         List<BoundExpression> paths = [.. changed.Select(i => arguments[i].Value)];
-        if (ChangesCopyOfReceiver(node) && receiver is not null)
+        if (Places.ChangesCopyOfReceiver(node) && receiver is not null)
             paths.Insert(0, receiver);
         var copies = new PropertyCopies(syntax, paths);
         statements.AddRange(copies.Reads);
-        if (ChangesCopyOfReceiver(node))
+        if (Places.ChangesCopyOfReceiver(node))
             receiver = copies.Targets[0];
         for (var i = 0; i < changed.Count; i++)
             arguments[changed[i]].Value = copies.Targets[^(changed.Count - i)];

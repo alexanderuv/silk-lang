@@ -1014,17 +1014,11 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
-        SuperExpression when context.IsInBaseCall => ReportSuperInBaseArguments(syntax),
+        SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
         ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
-
-    private BoundErrorExpression ReportSuperInBaseArguments(Expression syntax)
-    {
-        _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInBaseArguments, syntax.Span, "super");
-        return new BoundErrorExpression(syntax);
-    }
 
     private BoundExpression BindUnsupportedExpression(Expression syntax)
     {
@@ -1453,6 +1447,9 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        if (!CheckMethodOfSuper(call.Function, receiver, name))
+            return new BoundErrorExpression(syntax);
+
         if (IsInstanceMethod(call.Function))
         {
             // A method called by its name alone runs on the object or struct that the code around it is in.
@@ -1465,8 +1462,15 @@ internal sealed partial class Binder
             }
         }
 
+        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+        if (PropertyCopies.FindUndecidedRead(bound) is { } read)
+        {
+            ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");
+            return new BoundErrorExpression(syntax);
+        }
+
         ReportUsageNotices(call.Function, name);
-        return new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver);
+        return bound;
     }
 
     /// <summary>

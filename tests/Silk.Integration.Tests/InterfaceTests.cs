@@ -331,4 +331,49 @@ public sealed class InterfaceTests
             }
             """,
             "cat dog cat 2 dog 2\n");
+
+    /// <summary>
+    /// A call on <c>super</c> runs the member of the base class, whether the class or its base class implements the
+    /// interface, while one through the interface runs that of the object's class.
+    /// </summary>
+    [Fact]
+    public Task SuperInAnImplementation_RunsTheMemberOfTheBaseClass()
+        => AssertRunsAsync(
+            """
+            interface Shape { func Area(): Int; var Scale: Int; let Name: String }
+            interface Named { let Name: String }
+            open class Plain {
+                func Area(): Int = 7
+                var Scale: Int = 1
+                let Name: String = "plain"
+            }
+            class Wrapped : Plain(), Shape, Named {
+                func Twice(): Int = super.Area() * 2 + super<Plain>.Scale
+            }
+            open class Square(let Side: Int) : Shape {
+                override func Area(): Int = Side * Side
+                override var Scale: Int = 1
+                override let Name: String = "square"
+            }
+            class Tall : Shape, Square(3), Named {
+                override func Area(): Int = super.Area() * 10 + super<Square>.Area()
+                override var Scale: Int
+                    get() = super.Scale + 100
+                    set(value) { super.Scale = value * 2 }
+                override var Name: String get() = "tall " + super.Name
+                func Both(shape: Shape): String = "${shape.Area()} ${super.Area()}"
+            }
+            func Main() {
+                let wrapped = Wrapped()
+                let shape: Shape = wrapped
+                shape.Scale = 5
+                Print("${wrapped.Twice()} ${shape.Area()} ${shape.Name}")
+                let tall = Tall()
+                let tallShape: Shape = tall
+                let named: Named = tall
+                tallShape.Scale = 4
+                Print("${tallShape.Area()} ${tallShape.Scale} ${named.Name} ${tall.Both(tall)}")
+            }
+            """,
+            "19 7 plain\n99 108 tall square 99 9\n");
 }

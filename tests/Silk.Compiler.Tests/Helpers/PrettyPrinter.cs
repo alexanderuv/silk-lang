@@ -564,6 +564,18 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     public override object? VisitSuperExpression(SuperExpression node)
     {
         Append("super");
+        if (node.BaseType is { } baseType)
+        {
+            Append("<");
+            baseType.Accept(this);
+            Append(">");
+        }
+
+        if (node.Label.HasValue)
+        {
+            Append("@");
+            Append(node.Label.Value.Value?.ToString() ?? "");
+        }
 
         return null;
     }

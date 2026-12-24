@@ -186,17 +186,6 @@ public sealed class BinderStructFormTests
             "SILK2015 1:10: A constraint on a struct is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("self@S")]
-    [InlineData("self@S.X")]
-    [InlineData("self@S.F()")]
-    [InlineData("self@S = S(1)")]
-    [InlineData("self@S.X = 1")]
-    public void LabeledSelf_IsReportedOnce(string statement)
-        => AssertErrors(
-            $"struct S(var X: Int) {{ func F() {{\n{statement} }} }}\nfunc Main() {{ }}",
-            "SILK2015 2:1: A labeled 'self' is not yet supported by the compiler");
-
-    [Theory]
     [InlineData("struct P(let X: Int)")]
     [InlineData("local struct P(let X: Int)")]
     public void StructInAFunction_IsReportedOnce_AndNotAtItsUsesInTheBlock(string declaration)

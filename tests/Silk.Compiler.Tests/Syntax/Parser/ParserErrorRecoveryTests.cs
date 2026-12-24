@@ -3167,6 +3167,36 @@ public sealed class ParserErrorRecoveryTests
         Assert.IsType<CallExpression>(expr);
     }
 
+    [Theory]
+    [InlineData("super.F()", null, null)]
+    [InlineData("super<Base>.F()", "Base", null)]
+    [InlineData("super@Outer.F()", null, "Outer")]
+    [InlineData("super<Base>@Outer.F()", "Base", "Outer")]
+    [InlineData("super<N.Base>.F()", "N.Base", null)]
+    [InlineData("super<List<Pair<Int, List<Int>>>>@Outer.F()", "List<Pair<Int, List<Int>>>", "Outer")]
+    [InlineData("super <Base> .F()", "Base", null)]
+    public void Parse_SuperWithABaseTypeAndALabel(string source, string? baseType, string? label)
+    {
+        var call = Assert.IsType<CallExpression>(ParseExpression(source));
+        var access = Assert.IsType<MemberAccessExpression>(call.Callee);
+        var super = Assert.IsType<SuperExpression>(access.Target);
+
+        Assert.Equal(baseType, super.BaseType is { Span: var span } ? source.Substring(span.Start, span.Length) : null);
+        Assert.Equal(label, super.Label?.Value);
+        Assert.Equal(source[..source.LastIndexOf('.')].TrimEnd().Length, super.Span.Length);
+        Assert.Equal(baseType is null ? 0 : 1, super.Children.Count());
+    }
+
+    /// <summary>
+    /// The binder reports that a member must follow <c>super</c>.
+    /// </summary>
+    [Fact]
+    public void Parse_SuperBeforeALessThanThatStartsNoType_IsAnOperand()
+    {
+        var comparison = Assert.IsType<BinaryExpression>(ParseExpression("super < 3"));
+        Assert.IsType<SuperExpression>(comparison.Left);
+    }
+
     // ========== T195: Object Literal Tests ==========
 
     [Fact]

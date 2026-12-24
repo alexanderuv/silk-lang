@@ -287,19 +287,35 @@ internal sealed partial class Parser
     private SelfExpression ParseSelfExpression()
     {
         var selfKeyword = Advance(); // self
-        if (!Check(TokenKind.At))
-            return new SelfExpression(selfKeyword, null, null);
-
-        var atToken = Advance();
-        var label = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName);
+        var (atToken, label) = ParseTypeLabel();
         return new SelfExpression(selfKeyword, atToken, label);
     }
 
     private SuperExpression ParseSuperExpression()
     {
         var superKeyword = Advance(); // super
-        return new SuperExpression(superKeyword);
+        Token? lessThan = null;
+        TypeSyntax? baseType = null;
+        Token? greaterThan = null;
+
+        // 'super' is no value, so a '<' after it is no comparison. One that is meant as such is left for the binder,
+        // which reports that a member must follow 'super'.
+        if (Check(TokenKind.LessThan) && (IsAttachedToPrevious() || PeekPastTypeArguments() is not null))
+        {
+            lessThan = Advance();
+            baseType = WithEntryBodyAt(null, ParseFullTypeSyntax);
+            greaterThan = Expect(TokenKind.GreaterThan);
+        }
+
+        var (atToken, label) = ParseTypeLabel();
+        return new SuperExpression(superKeyword, lessThan, baseType, greaterThan, atToken, label);
     }
+
+    /// <summary>
+    /// Parses the <c>@T</c> after <c>self</c> or <c>super</c>, if there is one (rule 5.5.10).
+    /// </summary>
+    private (Token? AtToken, Token? Label) ParseTypeLabel()
+        => Check(TokenKind.At) ? (Advance(), ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedLabelName)) : (null, null);
 
     private ObjectLiteralExpression ParseObjectLiteralExpression()
     {

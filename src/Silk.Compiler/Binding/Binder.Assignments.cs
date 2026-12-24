@@ -148,6 +148,9 @@ internal sealed partial class Binder
 
             case SelfExpression self:
                 return BindSelfTarget(self, @operator, context, isRead);
+            case SuperExpression super:
+                _ = BindSuperExpression(super, context, isMemberUsed: false);
+                return null;
             case ImplicitMemberExpression member:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, member.Span, member.Name);
                 return null;
@@ -323,6 +326,9 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
             return false;
         }
+
+        if (!CheckAccessorOfSuper(name, member, receiver, static property => property.Setter))
+            return false;
 
         if (member is MetadataProperty { Setter.Method: { Obstacle: { } obstacle } blocked })
         {

@@ -1,0 +1,31 @@
+abstract class Shape(let Id: Int) {
+    abstract func Area(): Double
+    abstract var Sides: Int
+    open func Name(): String = "shape"
+}
+
+abstract class Square() : Shape(1) {
+    override func Area(): Double = super.Area()
+    override var Sides: Int
+        get() = super.Sides
+        set(value) { super.Sides = value }
+    func Value() { let a = super }
+    func Statement() { super }
+    func Safe() { super?.Name() }
+    func Missing() { super.Missing() }
+    func Default(name: String = super.Name()) { }
+    func OtherType() { super<String>.Name() }
+    func Itself() { super<Square>.Name() }
+    func Unknown() { super<Circle>.Name() }
+    func Labels() { self@Circle.Name(); super@Shape.Name() }
+    class Corner {
+        func Outer() { self@Square.Name(); super@Square.Name(); super.ToString() }
+    }
+}
+
+func Main() {
+    super.Name()
+    self@Square.Name()
+}
+
+let Top: String = super.Name()

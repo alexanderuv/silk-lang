@@ -62,6 +62,12 @@ internal sealed class BoundCallExpression(
     public bool IsDelegation => InitializesReceiver && (Function as ConstructorSymbol)?.DeclaringType == Receiver?.Type;
 
     /// <summary>
+    /// Gets whether the call is one on <c>super</c>, which runs <see cref="Function"/> itself, also where the class of
+    /// the object overrides it (rule 5.5.9).
+    /// </summary>
+    public bool IsSuperCall => Receiver is BoundSelfExpression { SuperType: not null };
+
+    /// <summary>
     /// Gets the property that the call reads, or <see langword="null"/> if it is not a call of a
     /// getter. Assigning a member of the struct it returns depends on whether the property can be
     /// assigned (rule 4.4.2).

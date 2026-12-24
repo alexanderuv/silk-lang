@@ -1038,13 +1038,20 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
             if (call is { Function: MethodSymbol { FirstDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
             {
-                // The object is needed twice: to compute the defaults, and for the call, which runs the override.
-                EmitReceiver(call);
-                var slot = _locals.Count;
-                _locals.Add((receiver.Type, IsReference: false));
-                _il.StoreLocal(slot);
-                EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), slot);
-                _il.CallVirtual(_context.Functions[call.Function]);
+                // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
+                // the 'this' of the method, not a copy of it.
+                Action loadReceiver = LoadSelf;
+                if (!call.IsSuperCall)
+                {
+                    EmitReceiver(call);
+                    var slot = _locals.Count;
+                    _locals.Add((receiver.Type, IsReference: false));
+                    _il.StoreLocal(slot);
+                    loadReceiver = () => _il.LoadLocal(slot);
+                }
+
+                EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadReceiver);
+                EmitCallOnObject(call, _context.Functions[call.Function]);
                 return;
             }
 
@@ -1089,11 +1096,23 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 break;
             // Also for a method that is not virtual, so that a call on null throws at the call.
             case ReceiverPassing.Reference or ReceiverPassing.Boxed:
-                _il.CallVirtual(method);
+                EmitCallOnObject(call, method);
                 break;
             default:
                 throw new UnreachableException($"Unexpected receiver passing '{call.ReceiverPassing}'.");
         }
+    }
+
+    /// <summary>
+    /// Emits the instruction that calls <paramref name="target"/> on an object: the override of the object's class
+    /// runs, unless <paramref name="call"/> is one on <c>super</c>.
+    /// </summary>
+    private void EmitCallOnObject(BoundCallExpression call, CallTarget target)
+    {
+        if (call.IsSuperCall)
+            _il.Call(target);
+        else
+            _il.CallVirtual(target);
     }
 
     /// <summary>
@@ -1260,7 +1279,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         EmitMasks(arguments);
         if (call.ReceiverPassing == ReceiverPassing.Reference)
-            _il.CallVirtual(stub);
+            EmitCallOnObject(call, stub);
         else
             _il.Call(stub);
     }
@@ -1273,8 +1292,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <param name="function">The function that is called.</param>
     /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override.</param>
     /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
-    /// <param name="receiver">The local that holds the object that a method is called on, which is pushed before the arguments, or <see langword="null"/> for a constructor.</param>
-    private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, int? receiver = null)
+    /// <param name="loadReceiver">Pushes the object that a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
+    private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadReceiver = null)
     {
         if (!_context.DefaultStubs.TryGetValue(declaration, out var stub))
             throw new UnreachableException($"No '{DefaultStub.Suffix}' stub for '{function.DisplayName}'.");
@@ -1293,7 +1312,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             _il.StoreLocal(firstSlot + i);
         }
 
-        LoadReceiver();
+        loadReceiver?.Invoke();
         for (var i = 0; i < arguments.Length; i++)
         {
             if (parameters[i].HasDefault)
@@ -1304,15 +1323,9 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
 
         EmitMasks(arguments);
         _il.Call(stub);
-        LoadReceiver();
+        loadReceiver?.Invoke();
         for (var i = 0; i < arguments.Length; i++)
             _il.LoadLocal(firstSlot + i);
-
-        void LoadReceiver()
-        {
-            if (receiver is { } slot)
-                _il.LoadLocal(slot);
-        }
     }
 
     /// <summary>

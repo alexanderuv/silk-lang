@@ -123,8 +123,9 @@ internal sealed partial class Binder
                 var level = ImmutableArray.CreateBuilder<FunctionSymbol>();
                 foreach (var method in declared.FindMethods(name).Where(method => !declared.IsMethodOfAny(method)))
                 {
-                    // The code in a base class may not be able to use the override itself, only what it overrides.
-                    var named = overrides.GetValueOrDefault(method) is { } overriding && (IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
+                    // The code in a base class may not be able to use the override itself, only what it overrides. A call
+                    // on 'super' names the method that runs.
+                    var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
                         overrides.Add(overridden, named);
                     else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
@@ -218,6 +219,9 @@ internal sealed partial class Binder
                 _nestingDepth--;
                 return meaning is null or NamedType or NamespaceMeaning ? meaning
                     : AsMeaning(CheckNotNull(BindMemberRead(member, member.MemberName.Span, meaning, context), ExpressionUse.Value));
+
+            case SuperExpression super when !syntax.IsSafeNavigation:
+                return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));
 
             default:
                 return AsMeaning(BindExpression(syntax.Target, context));
@@ -351,7 +355,7 @@ internal sealed partial class Binder
                 BindUnsupportedExpression(syntax);
                 return null;
             case ValueMeaning { Value: var value }:
-                return CheckHasValue(value) ? ResolveMemberOfType(syntax, NamedTypeOf(value.Type), value, context) : null;
+                return CheckHasValue(value) ? ResolveMemberOfType(syntax, TypeOfMembers(value), value, context) : null;
             default:
                 throw new UnreachableException("The target of a member is a value once it has been read.");
         }
@@ -800,6 +804,12 @@ internal sealed partial class Binder
 
         /// <summary>Gets the name with the namespace and the types around it.</summary>
         public string FullName => (Definition ?? Type as NamedTypeSymbol)?.FullName ?? Name;
+
+        /// <summary>
+        /// Gets whether the members of the type are used on <c>super</c>: the type is the base class of the one that the
+        /// code is in.
+        /// </summary>
+        public bool IsSuper { get; init; }
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];

@@ -46,6 +46,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
         IsProtected = (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public;
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
+        IsAbstract = attributes.HasFlag(MethodAttributes.Abstract);
         IsFinal = attributes.HasFlag(MethodAttributes.Final);
         IsOverride = isOverride;
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
@@ -62,6 +63,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsStatic = method.IsStatic;
         IsProtected = method.IsProtected;
         IsVirtual = method.IsVirtual;
+        IsAbstract = method.IsAbstract;
         IsFinal = method.IsFinal;
         IsOverride = method.IsOverride;
         IsSpecialName = method.IsSpecialName;
@@ -90,6 +92,9 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>Gets whether a derived type can override the method, or could if it were not final.</summary>
     public override bool IsVirtual { get; }
+
+    /// <summary>Gets whether the method has no body, so that only a call of an override can run.</summary>
+    public bool IsAbstract { get; }
 
     /// <summary>
     /// Gets whether no derived type can override the method though it <see cref="IsVirtual"/>: an override that is
