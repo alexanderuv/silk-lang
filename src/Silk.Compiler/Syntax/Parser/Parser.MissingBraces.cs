@@ -54,8 +54,8 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// The innermost body around the current token. An abandoned construct leaves no trace:
-    /// <see cref="ParseStatementOf"/> and <see cref="ParseDeclarationOrRecover"/> restore it.
+    /// The innermost body around the current token. An abandoned construct leaves no trace: the recovery
+    /// points restore it.
     /// </summary>
     private EnclosingBody _body;
 

@@ -148,7 +148,7 @@ internal sealed partial class Parser
     /// </summary>
     private Statement ParseStatementOrRecover()
     {
-        var (start, nesting) = (_position, _nesting);
+        var (start, nesting, body) = (_position, _nesting, _body);
         try
         {
             var statement = ParseStatement();
@@ -162,7 +162,7 @@ internal sealed partial class Parser
         }
         catch (AbandonedSyntaxException abandoned) when (RecoversFrom(abandoned, RecoveryScope.Statement))
         {
-            _nesting = nesting;
+            (_nesting, _body) = (nesting, body);
             SkipAbandoned(start, RecoveryScope.Statement);
             return new ExpressionStatement(
                 new ErrorExpression(SpanFrom(start), abandoned.Message, TokensFrom(start)), null);
