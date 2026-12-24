@@ -495,6 +495,8 @@ public sealed class BinderExplicitMemberTests
             struct Q : N, O { override func G(): Int = 5 }
             class R : N, O { func G(): Int = 5 }
             class S : N { func G(): Int = 5 }
+            interface T { func F(n: Int): String }
+            class U : C(), A, T { func F(n: Int): String = "x" }
             func Main() { Other().F() }
             """,
             "SILK2223 4:28: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
@@ -507,7 +509,27 @@ public sealed class BinderExplicitMemberTests
             "SILK2126 16:33: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
             "SILK2126 17:38: 'G' returns 'Int', but 'M.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n13:20: 'M.G' is declared here",
             "SILK2223 18:23: 'G' must be marked 'override' because it implements 'O.G'\n15:20: 'O.G' is declared here",
-            "SILK2050 20:25: No argument for parameter 'n' of 'Other.F'");
+            "SILK2223 21:28: 'F' must be marked 'override' because it implements 'T.F'\n20:20: 'T.F' is declared here",
+            "SILK2050 22:25: No argument for parameter 'n' of 'Other.F'");
+
+    /// <summary>
+    /// Without a written type, the member has the type of the one that it names, also where another interface narrows that.
+    /// </summary>
+    [Fact]
+    public void MemberWithoutAType_MustFitTheOnesThatNarrowTheOneItNames()
+        => AssertErrors(
+            """
+            open class X { }
+            class Y : X()
+            interface A { func F(): X; func G() = X(); let P: X }
+            interface B : A { override func F(): Y; override func G(): Y; override let P: Y }
+            class C : B { override func A.F() = Y(); override func A.G() = Y(); override let A.P = Y() }
+            class D : B { override func B.F() = Y(); override func A.G(): Y = Y(); override let B.P = Y() }
+            func Main() { }
+            """,
+            "SILK2126 5:31: 'F' returns 'X', but 'B.F' returns 'Y'; an override returns the same type or a reference type that is a subtype of it\n4:33: 'B.F' is declared here",
+            "SILK2126 5:58: 'G' returns 'X', but 'B.G' returns 'Y'; an override returns the same type or a reference type that is a subtype of it\n4:55: 'B.G' is declared here",
+            "SILK2126 5:84: 'P' returns 'X', but 'B.P' returns 'Y'; an override returns the same type or a reference type that is a subtype of it\n4:76: 'B.P' is declared here");
 
     /// <summary>
     /// The default of an interface can use a member of a class that would implement it, before it is known whether that does.

@@ -516,7 +516,7 @@ internal sealed partial class Binder
 
     private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
 
-    private static bool IsTypeKnown(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeKnown: true } or PropertySymbol { IsTypeKnown: true };
+    private static bool IsTypeKnown(ValueSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
 
     private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
     {

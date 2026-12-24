@@ -519,15 +519,19 @@ public sealed class ExplicitImplementationTests
         interface R3 : R1, R2 { override func F() = "R3" }
         class OfR3 : R3
         class Again : R3 { override func R.F(): String = "Again" }
+        open class Open : A { override func A.F(): String = "Open"; open func F() = Later() }
+        class OfOpen : Open(), A { override func F() = "of ${super.F()}" }
+        func Later() = "later"
         func Show(j: J) { Print("${(j as A).F()} ${(j as B).F()} ${j.F()}") }
         func Show(r: R3) { Print("${(r as R).F()} ${(r as R2).F()} ${r.F()}") }
-        func Main() { Show(OfJ2()); Show(OfBase()); Show(OfR3()); Show(Again()) }
+        func Main() { Show(OfJ2()); Show(OfBase()); Show(OfR3()); Show(Again()); Print("${(Open() as A).F()} ${(OfOpen() as A).F()}") }
         """,
         """
         J2 J2 J2
         explicit explicit explicit
         R3 R3 R3
         Again Again Again
+        Open of later
 
         """);
 
