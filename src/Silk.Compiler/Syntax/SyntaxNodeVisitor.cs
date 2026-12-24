@@ -111,6 +111,7 @@ internal abstract class SyntaxNodeVisitor<T>
     public virtual T? VisitModifier(Modifier node) => DefaultVisit(node);
     public virtual T? VisitPrimaryConstructor(PrimaryConstructor node) => DefaultVisit(node);
     public virtual T? VisitPrimaryConstructorParameter(PrimaryConstructorParameter node) => DefaultVisit(node);
+    public virtual T? VisitConstructorCall(ConstructorCall node) => DefaultVisit(node);
     public virtual T? VisitConstructorDelegation(ConstructorDelegation node) => DefaultVisit(node);
     public virtual T? VisitInterfaceDelegation(InterfaceDelegation node) => DefaultVisit(node);
     public virtual T? VisitErrorNode(ErrorNode node) => DefaultVisit(node);

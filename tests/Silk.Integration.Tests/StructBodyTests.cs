@@ -219,10 +219,8 @@ public sealed class StructBodyTests
                 if to < from { return }
                 Made += " in order"
             }
-            init(to: Int = 5) { self.init(0, to: to); Made = "short"; Print(Size()) }
-            init(text: String, up: Bool, by: Int = up ? 1 : -1) {
-                self.init(from: Int.Parse(text), to: Int.Parse(text) + by)
-            }
+            init(to: Int = 5) : self(0, to: to) { Made = "short"; Print(Size()) }
+            init(text: String, up: Bool, by: Int = up ? 1 : -1) : self(from: Int.Parse(text), to: Int.Parse(text) + by) { }
             func Size(): Int = To - From
         }
         func Trace(s: String): String { Print(s); return "made" }
@@ -259,8 +257,8 @@ public sealed class StructBodyTests
     public Task DelegatedArguments_MayBranch() => AssertRunsAsync("""
         struct S(let A: Int, let B: Int = 9, let C: String = "c") {
             var D: Int = A + B
-            init(flag: Bool) { self.init(flag ? 1 : 2, C: if flag { "yes" } else { "no" }) }
-            init(n: String) { self.init(when n { "one" -> 1; else -> 0 }, n == "two" || n == "one" ? 3 : 4); D++ }
+            init(flag: Bool) : self(flag ? 1 : 2, C: if flag { "yes" } else { "no" }) { }
+            init(n: String) : self(when n { "one" -> 1; else -> 0 }, n == "two" || n == "one" ? 3 : 4) { D++ }
         }
         func Main() { Print("${S(true)} ${S(false)} ${S("one")} ${S("x")}") }
         """, "S(A=1, B=9, C=yes, D=10) S(A=2, B=9, C=no, D=11) S(A=1, B=3, C=c, D=5) S(A=0, B=4, C=c, D=5)\n");

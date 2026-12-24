@@ -64,8 +64,8 @@ internal static class LoweredTree
         {
             foreach (var constructor in type.Constructors)
             {
-                if (constructor.BaseCall is { } baseCall)
-                    walker.Visit(baseCall);
+                if (constructor.Call is { } call)
+                    walker.Visit(call);
                 VisitCallable(constructor, constructor.Body);
             }
 

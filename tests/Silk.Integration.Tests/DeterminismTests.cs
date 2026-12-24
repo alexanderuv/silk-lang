@@ -87,7 +87,7 @@ public sealed class DeterminismTests
                 set(value) { floors = value / 10 }
             private var floors: Int = floor
             init { if floors < 0 { floors = 0 } }
-            init(text: String, by: Int = Tag(text).Length, more: Int = by) { self.init(Name: text, floor: by + more) }
+            init(text: String, by: Int = Tag(text).Length, more: Int = by) : self(Name: text, floor: by + more) { }
             func Close(text: String = Label) { Sign = Tag(text); Sign.Count += 1; Sign.Longer = 2 }
             struct Tag(let Text: String) {
                 var Count: Int = 0
@@ -101,7 +101,7 @@ public sealed class DeterminismTests
                 let Coins: Int
                 protected class Drawer(let Till: Till)
                 init(coins: Int = 1) { Coins = coins }
-                init(text: String) { self.init(text.Length) }
+                init(text: String) : self(text.Length) { }
             }
         }
         func Main() {

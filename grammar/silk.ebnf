@@ -197,11 +197,17 @@ initializerBlock
     = "init" block
     ;
 
-(* An additional constructor. It delegates with `self.init(...)` or
-   `super.init(...)`, which must be its first statement.
+(* An additional constructor.
    Type metadata: use `Type.self` to get the metatype value. *)
 constructorDeclaration
-    = modifiers "init" "(" [ parameters ] ")" block
+    = modifiers "init" "(" [ parameters ] ")" [ ":" constructorCall ] block
+    ;
+
+(* Calls another constructor of the type with `self` (rule 4.6), or one of the base class
+   with `super` (rule 4.7.2), before the body runs. A "{" after it opens the body and is
+   not a trailing lambda. *)
+constructorCall
+    = ( "self" | "super" ) "(" [ arguments ] ")"
     ;
 
 

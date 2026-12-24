@@ -289,7 +289,7 @@ public sealed class BinderVisibilityTests
 
     [Fact]
     public void SelfInit_SeesThePrivateConstructors()
-        => AssertNoDiagnostics("class C { private init(n: Int) { }\ninit() { self.init(1) } }\nfunc Main() { C() }");
+        => AssertNoDiagnostics("class C { private init(n: Int) { }\ninit() : self(1) { } }\nfunc Main() { C() }");
 
     /// <summary>
     /// What a class inherits from a type that is reported, and a constructor that the parser abandoned,

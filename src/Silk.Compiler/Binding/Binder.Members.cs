@@ -243,16 +243,6 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
-        if (syntax == context.Delegation)
-            return BindDelegation(syntax, callee, context);
-
-        // A struct has no base class, whatever it lists: its 'super' is for the defaults of interfaces.
-        if (IsBaseCall(syntax) && context.EnclosingType is StructSymbol { HasUnknownSupertypes: false } @struct)
-        {
-            ReportMisplacedBaseCall(callee, @struct);
-            return new BoundErrorExpression(syntax);
-        }
-
         var target = ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {
@@ -321,31 +311,24 @@ internal sealed partial class Binder
         if (isStatic && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
-        if (type.IsSuper && callee.MemberName.Kind == TokenKind.InitKeyword)
-        {
-            ReportMisplacedBaseCall(callee, (DeclaredTypeSymbol)receiver!.Type, type.Type);
-            return new BoundErrorExpression(syntax);
-        }
-
         var baseType = type.Type;
         type = WithMemberOfSuper(type, callee.Name, context);
         var isOfListedInterface = type.Type != baseType;
 
-        // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
+        // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
         var mayMissInherited = (type.IsPlainSuper ? context.EnclosingType : type.Type) is DeclaredTypeSymbol inheriting and not StructSymbol
             && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
-        if (IsDelegation(syntax)
-            || callee.MemberName.Kind == TokenKind.InitKeyword
+        if (callee.MemberName.Kind == TokenKind.InitKeyword
             && declared is not null
             && !isFailedMember
             && !mayMissInherited
             && !HasVisibleMember(type, callee.Name, context.Scope)
             && FindHiddenVisibility(type, callee.Name, context.Scope) is null)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationIsNotFirst, callee.MemberName.Span);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
         }
 

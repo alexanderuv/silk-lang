@@ -572,8 +572,8 @@ public sealed class EmitterStructTests
         struct S(let A: Int) {
             var B: Int = 2
             init { B += A }
-            init(a: Int, b: Int) { self.init(a); B = b }
-            init(flag: Bool) { self.init(1, flag ? 2 : 3) }
+            init(a: Int, b: Int) : self(a) { B = b }
+            init(flag: Bool) : self(1, flag ? 2 : 3) { }
         }
         func Main() { }
         """;

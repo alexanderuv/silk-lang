@@ -592,7 +592,7 @@ public sealed class BinderNestedTypeTests
             }
             class Q(x: Int) {
                 init(x String) { }
-                init(b: Bool, s: String) { self.init(if b { s } else { "b" }) }
+                init(b: Bool, s: String) : self(if b { s } else { "b" }) { }
             }
             func Main() { P(if true { "a" } else { "b" }) }
             """);

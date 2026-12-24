@@ -335,8 +335,7 @@ public sealed class ClassInitializationTests
             let Age: Int
             let Id: Int = Trace(7)
 
-            init(name: String) {
-                self.init(name: name, age: 0)
+            init(name: String) : self(name: name, age: 0) {
                 Print("body of $Name")
             }
 
@@ -358,13 +357,12 @@ public sealed class ClassInitializationTests
         class Money(let Cents: Long, unit: String = "cents") {
             let Text: String = "$Cents $unit"
             init { Print("created $Text") }
-            init(euros: Long, cents: Long) { self.init(euros * 100 + cents); Print("from euros") }
-            init(euros: Int) {
-                self.init(euros, cents: 0)
+            init(euros: Long, cents: Long) : self(euros * 100 + cents) { Print("from euros") }
+            init(euros: Int) : self(euros, cents: 0) {
                 if euros == 0 { return }
                 Print("${Same(self)} ${Next()}")
             }
-            init() { self.init(unit: "units", Cents: 5) }
+            init() : self(unit: "units", Cents: 5) { }
             func Next(): Long = Cents + 1
             func Same(m: Money): Bool = m === self
         }
@@ -385,9 +383,9 @@ public sealed class ClassInitializationTests
             var Text: String
             init { Print("initializer") }
             init(a: Int, b: Int = Trace("b", a + 1), c: Int = Trace("c", b + 1)) { Text = "$a $b $c" }
-            init(s: String) { self.init(c: Trace("given c", 9), a: Trace("given a", s.Length)); Text += "!" }
-            init(x: Bool) { self.init(1) }
-            init(x: Char) { self.init(1, 2, 3) }
+            init(s: String) : self(c: Trace("given c", 9), a: Trace("given a", s.Length)) { Text += "!" }
+            init(x: Bool) : self(1) { }
+            init(x: Char) : self(1, 2, 3) { }
         }
         func Trace(name: String, n: Int): Int { Print(name); return n }
         func Main() {
@@ -400,12 +398,9 @@ public sealed class ClassInitializationTests
     [Fact]
     public Task ArgumentsOfAConstructor_MayBranch_AlsoInADelegation() => AssertRunsAsync("""
         class Person(let Name: String, let Age: Int, let Rank: Int = Age > 9 ? 2 : 1) {
-            init(age: Int) { self.init(age > 17 ? "adult" : "child", age) }
-            init(name: String) {
-                self.init(Rank: if name == "" { 0 } else { let n = name.Length; n * 2 }, Name: name, Age: when name.Length { 1 -> 1; in 2...5 -> 5; else -> 9 })
-            }
-            init(limit: Long) {
-                self.init("loop", if limit > 0 {
+            init(age: Int) : self(age > 17 ? "adult" : "child", age) { }
+            init(name: String) : self(Rank: if name == "" { 0 } else { let n = name.Length; n * 2 }, Name: name, Age: when name.Length { 1 -> 1; in 2...5 -> 5; else -> 9 }) { }
+            init(limit: Long) : self("loop", if limit > 0 {
                     var sum = 0
                     var i = 0
                     while true {
@@ -416,8 +411,7 @@ public sealed class ClassInitializationTests
                     }
                     for k in 1...2 { sum += k }
                     sum
-                } else { 0 })
-            }
+                } else { 0 }) { }
             func Show() { Print("$Name $Age $Rank") }
         }
         func Make(c: Bool) {
@@ -441,10 +435,10 @@ public sealed class ClassInitializationTests
         class P {
             let Sum: Int
             init(a: Int, b: Int = 1) { Sum = a + b }
-            init(a: Int, b: Int, c: Int) { self.init(a + b, c * 100) }
+            init(a: Int, b: Int, c: Int) : self(a + b, c * 100) { }
         }
-        class Q(let A: Int = 5) { init() { self.init(6) } }
-        class R(let A: Int = 7) { init(s: String) { self.init() } }
+        class Q(let A: Int = 5) { init() : self(6) { } }
+        class R(let A: Int = 7) { init(s: String) : self() { } }
         func Main() {
             Print("${P(1).Sum} ${P(1, 2).Sum} ${P(1, 2, 3).Sum}")
             Print("${Q().A} ${Q(1).A} ${R().A} ${R("").A}")
@@ -477,21 +471,21 @@ public sealed class ClassInitializationTests
     });
 
     /// <summary>
-    /// An <c>init</c> cannot have the parameter types of the primary constructor, and only the first
-    /// statement of an <c>init</c> can delegate (section 4.3).
+    /// An <c>init</c> cannot have the parameter types of the primary constructor, and only the
+    /// header of an <c>init</c> can call another constructor (section 4.3).
     /// </summary>
     [Fact]
     public void ConstructorLikeThePrimaryOne_AndDelegationInABranchOrAMethod_AreErrors() => AssertDiagnostics("""
         class C(let A: Int) {
-            init(b: Int) { self.init(b) }
+            init(b: Int) : self(b) { }
             init(s: String) { if s == "" { self.init(1) } }
             func F() { self.init(1) }
         }
         func Main() { }
         """,
         "SILK2054 2:5: Function 'C(Int)' is already declared; overloads must differ in parameter types",
-        "SILK2150 3:41: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
-        "SILK2150 4:21: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+        "SILK2150 3:41: A constructor is called in the header of another one: 'init(...) : self(...)'",
+        "SILK2150 4:21: A constructor is called in the header of another one: 'init(...) : self(...)'");
 
     [Fact]
     public void CustomSetter_CannotRunBeforeEveryPropertyIsAssigned() => AssertDiagnostics("""

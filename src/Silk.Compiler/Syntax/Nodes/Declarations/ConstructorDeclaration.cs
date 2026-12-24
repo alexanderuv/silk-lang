@@ -7,7 +7,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Syntax.Nodes.Declarations;
 
 /// <summary>
-/// Represents an additional constructor, <c>init(...) { ... }</c>, in the body of a type (rule 4.6.1).
+/// Represents an additional constructor, <c>init(...) { ... }</c>, in the body of a type (rule 4.6.1), which may
+/// call another constructor in its header, as in <c>init(...) : self(...) { ... }</c>.
 /// </summary>
 internal sealed class ConstructorDeclaration(
     ImmutableArray<Modifier> modifiers,
@@ -15,6 +16,8 @@ internal sealed class ConstructorDeclaration(
     Token openParen,
     SeparatedList<Parameter> parameters,
     Token closeParen,
+    Token? colon,
+    ConstructorCall? call,
     Block body) : Declaration
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
@@ -22,6 +25,8 @@ internal sealed class ConstructorDeclaration(
     public Token OpenParen { get; } = openParen;
     public SeparatedList<Parameter> Parameters { get; } = parameters;
     public Token CloseParen { get; } = closeParen;
+    public Token? Colon { get; } = colon;
+    public ConstructorCall? Call { get; } = call;
     public Block Body { get; } = body;
 
     public override TextSpan Span

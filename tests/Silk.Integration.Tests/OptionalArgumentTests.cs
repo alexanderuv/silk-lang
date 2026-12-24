@@ -115,8 +115,8 @@ public sealed class OptionalArgumentTests
             let Inferred = CallerInfo.Where()
             let Nested: String = CallerInfo.Where(CallerInfo.Where())
             init { Print(CallerInfo.Where()) }
-            init(n: Int) {
-                self.init(CallerInfo.Where())
+            init(n: Int)
+                : self(CallerInfo.Where()) {
                 Print(CallerInfo.Where())
             }
         }

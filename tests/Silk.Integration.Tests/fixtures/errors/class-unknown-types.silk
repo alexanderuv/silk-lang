@@ -8,7 +8,7 @@ class Order(var Item: Product, let Count: Int = 1) {
         set(value) { Item = value }
 
     init { Item = First }
-    init(item: Product, text: String) { self.init(item) }
+    init(item: Product, text: String) : self(item) { }
 
     func Swap(other: Product): Product {
         let old = Item

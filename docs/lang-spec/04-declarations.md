@@ -110,9 +110,7 @@ struct Money(let Cents: Long) {
         Require(Cents >= 0) { "Cents cannot be negative" }
     }
 
-    init(euros: Long, cents: Long) {
-        self.init(euros * 100 + cents)
-    }
+    init(euros: Long, cents: Long) : self(euros * 100 + cents) { }
 
     var Euros: Long
         get() = Cents / 100
@@ -397,16 +395,14 @@ class Person(let Name: String) {
 }
 ```
 
-`init(...)` declares an additional constructor:
+`init(...)` declares an additional constructor. Its header can call another constructor of the type with `: self(...)`:
 
 ```silk
 class Person {
     let Name: String
     let Age: Int
 
-    init(name: String) {
-        self.init(name: name, age: 0)
-    }
+    init(name: String) : self(name: name, age: 0) { }
 
     init(name: String, age: Int) {
         self.Name = name
@@ -415,9 +411,11 @@ class Person {
 }
 ```
 
-> **Rule 4.6:** In a type with a primary constructor, every other constructor must delegate to another constructor of the type with `self.init(...)`, so that the primary constructor always runs. In a type without one, a constructor either delegates with `self.init(...)` or initializes the object itself, and a class with a base class calls its constructor as Rule 4.7.2 says.
+> **Rule 4.6:** In a type with a primary constructor, every other constructor must delegate to another constructor of the type with `: self(...)` in its header, so that the primary constructor always runs. In a type without one, a constructor either delegates in the same way or initializes the object itself, and a class with a base class calls its constructor as Rule 4.7.2 says.
 >
-> The call must be the first statement of the constructor and cannot appear anywhere else. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle. `self.init(...)` always means a constructor; a method named `init` is called on `self` with backticks: `` self.`init`(...) ``.
+> The call runs before the body of the constructor, which is required even when it is empty. Its arguments cannot use `self` or its members, and constructors cannot delegate to each other in a cycle.
+>
+> Only the header of a constructor can call another constructor for the same object. `self.init(...)` and `super.init(...)` are errors everywhere, because they always mean a constructor; a method named `init` is called on `self` with backticks: `` self.`init`(...) ``.
 
 > **Rule 4.6.1:** `init { ... }` is an initializer block: code that runs as part of constructing the object. `init(...) { ... }`, also with empty parentheses, declares an additional constructor. A type may have any number of both.
 
@@ -433,7 +431,7 @@ class Person {
 
 Rule 4.7.3 adds where the constructor of a base class runs.
 
-> **Rule 4.6.3:** Every property with a backing field must be assigned on every path by the end of construction, `var` as well as `let`. A `let` property is assigned exactly once, only by the construction code of its own object, and never after `self.init(...)`, which leaves every property assigned.
+> **Rule 4.6.3:** Every property with a backing field must be assigned on every path by the end of construction, `var` as well as `let`. A `let` property is assigned exactly once, only by the construction code of its own object, and never in the body of a constructor with `: self(...)`, which leaves every property assigned.
 >
 > Until every property is assigned, construction code may only assign properties, and read properties without custom accessors that are already assigned. Changing an assigned `var` property, as in `Count += 1` or `Item.Count = 1`, counts as reading and assigning it. Any other use of `self`, such as calling a method, running a custom accessor, passing it or storing it, is an error. The rules for locals (6.3.1 and 6.7.1) decide what is assigned on a path.
 
@@ -451,7 +449,7 @@ class Page(let Title: String) {
 }
 ```
 
-> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of `self.init(...)`, of `super.init(...)` or of a base constructor in a class header. A constructor may `return` without a value, where every property is assigned.
+> **Rule 4.6.4:** An initializer block and a property initializer, also at the top level, cannot `return`, and neither can the arguments of a constructor call in a header: `self(...)` or `super(...)` in that of a constructor, or the base constructor in that of a class. A constructor may `return` without a value, where every property is assigned.
 
 > **Rule 4.6.5:** The primary constructor is `public`. To hide construction, declare `private init(...)` in the body of a class without a primary constructor.
 
@@ -510,16 +508,15 @@ class Dog(name: String) : Animal(name) {
 
 > **Rule 4.7.2:** A class with a primary constructor, or without any constructor, calls the constructor of its base class in its header: `class Dog(name: String) : Animal(name)`. The parentheses are required. The arguments may use the parameters of the primary constructor and top-level declarations, but not `self` or an instance member.
 >
-> In a class that has only `init(...)` constructors, the base class is listed without parentheses, and each constructor that does not start with `self.init(...)` starts with `super.init(...)`. That call may be left out when the base class has an accessible constructor that needs no arguments.
+> In a class that has only `init(...)` constructors, the base class is listed without parentheses, and each constructor calls the base constructor in its own header with `: super(...)`, unless it has `: self(...)`. The `: super(...)` may be left out when the base class has an accessible constructor that needs no arguments.
 >
-> The rules for overloads, named arguments and default values apply to both forms. `super.init(...)` anywhere else, or in a class that lists no base class, is an error.
+> The rules for overloads, named arguments and default values apply to both forms. `: super(...)` in a class with a primary constructor, or in a type that lists no base class, is an error. A struct never has a base class, so its constructors take `: self(...)` only.
 
 ```silk
 class Cat : Animal {
     let Lives: Int
 
-    init(name: String, lives: Int) {
-        super.init(name)
+    init(name: String, lives: Int) : super(name) {
         Lives = lives
     }
 }
@@ -531,7 +528,7 @@ class Cat : Animal {
 > 2. assign the properties declared in its primary constructor
 > 3. evaluate the arguments of the base constructor and run it by the same steps
 > 4. run the class's own property initializers and `init` blocks in source order
-> 5. run the rest of the body of the `init(...)` constructor, when that is the one being run
+> 5. run the body of the `init(...)` constructor, when that is the one being run
 >
 > Initializers and blocks can read inherited properties. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. An inherited `let` property cannot be assigned.
 

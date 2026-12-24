@@ -12,7 +12,7 @@ public class Account {
         Balance = bonus
     }
 
-    init(first: String, last: String) { self.init("$first $last") }
+    init(first: String, last: String) : self("$first $last") { }
 
     func Pay(amount: Int, to: Account): Bool {
         if amount > Balance { return false }

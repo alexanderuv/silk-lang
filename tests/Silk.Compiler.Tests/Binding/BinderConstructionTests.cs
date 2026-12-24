@@ -10,6 +10,9 @@ namespace Silk.Compiler.Tests.Binding;
 /// </summary>
 public sealed class BinderConstructionTests
 {
+    private const string NoCall = "A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor";
+    private const string OutsideHeader = "A constructor is called in the header of another one: 'init(...) : self(...)'";
+
     private static BoundDeclaredType BindClass(string source) => Assert.Single(AssertNoDiagnostics($"{source}\nfunc Main() {{ }}").Types);
 
     [Theory]
@@ -135,22 +138,23 @@ public sealed class BinderConstructionTests
     public void ModifierThatCannotBeUsed_IsAnError(string member, string error)
         => AssertErrors($"class C {{\n{member}\n}}\nfunc Main() {{ C() }}", error);
 
-    // ---- self.init(...) ----
+    // ---- self(...) in the header of a constructor ----
 
     [Theory]
-    [InlineData("self.init(1)", 0)]
-    [InlineData("self.init(n: 1)", 0)]
-    [InlineData("(self).init(1)", 0)]
-    [InlineData("self.init(c ? 1 : 2)", 0)]
-    [InlineData("self.init()", 1)]
-    [InlineData("self.init(b: \"x\")", 1)]
-    [InlineData("self.init(if c { 1 } else { 2 }, \"\")", 1)]
+    [InlineData(": self(1)", 0)]
+    [InlineData("\n: self(n: 1)\n", 0)]
+    [InlineData(":\nself\n(\n1\n)\n", 0)]
+    [InlineData(": self(c ? 1 : 2)", 0)]
+    [InlineData(": self()", 1)]
+    [InlineData(": self(b: \"x\")", 1)]
+    [InlineData(": self(if c { 1 } else { 2 }, \"\")", 1)]
     public void Delegation_ChoosesAmongTheConstructorsOfTheType(string call, int expected)
     {
         var type = BindClass(
-            $"class C(n: Int) {{\ninit(a: Int = 1, b: String = \"\") {{ self.init(a) }}\ninit(c: Bool) {{ {call} }}\nfunc `init`(s: String) {{ }} }}\nfunc C(n: Int, b: Int): Int = n");
+            $"class C(n: Int) {{\ninit(a: Int = 1, b: String = \"\") : self(a) {{ }}\ninit(c: Bool) {call} {{ }}\nfunc `init`(s: String) {{ }} }}\nfunc C(n: Int, b: Int): Int = n");
 
-        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(type.Constructors[2].Body.Statements));
+        Assert.Empty(type.Constructors[2].Body.Statements);
+        var statement = Assert.IsType<BoundExpressionStatement>(Assert.Single(type.Constructors[2].Call!.Statements));
         var delegation = Assert.IsType<BoundCallExpression>(statement.Expression);
         Assert.Same(type.Constructors[expected].Symbol, delegation.Function);
         Assert.IsType<BoundSelfExpression>(delegation.Receiver);
@@ -159,13 +163,11 @@ public sealed class BinderConstructionTests
     }
 
     [Theory]
-    [InlineData("self.init(true)", "SILK2055 3:15: No overload of 'C' accepts these arguments\n1:7: Candidate: C(N: Int)\n2:1: Candidate: C(s: String)\n3:1: Candidate: C()")]
-    [InlineData("self.init(Missing)", "SILK2001 3:20: The name 'Missing' does not exist in the current context")]
-    [InlineData("self.init<Int>(1)", "SILK2096 3:15: 'init' is a constructor and cannot have type arguments")]
-    [InlineData("self@C.init(Missing)", "SILK2001 3:22: The name 'Missing' does not exist in the current context")]
-    [InlineData("self@D.init(1)", "SILK2235 3:15: There is no enclosing type named 'D'")]
+    [InlineData("self(true)", "SILK2055 3:10: No overload of 'C' accepts these arguments\n1:7: Candidate: C(N: Int)\n2:1: Candidate: C(s: String)\n3:1: Candidate: C()")]
+    [InlineData("self(Missing)", "SILK2001 3:15: The name 'Missing' does not exist in the current context")]
+    [InlineData("self(later)", "SILK2001 3:15: The name 'later' does not exist in the current context")] // The body comes later.
     public void DelegationThatFails_IsReportedOnce(string call, string error)
-        => AssertErrors($"class C(let N: Int) {{\ninit(s: String) {{ self.init(1) }}\ninit() {{ {call}; Print(N) }} }}\nfunc Main() {{ C() }}", error);
+        => AssertErrors($"class C(let N: Int) {{\ninit(s: String) : self(1) {{ }}\ninit() : {call} {{ let later = N; Print(later) }} }}\nfunc Main() {{ C() }}", error);
 
     [Theory]
     [InlineData("s: String", "")]
@@ -177,47 +179,61 @@ public sealed class BinderConstructionTests
     public void ConstructorBesideAPrimaryOne_MustDelegate(string parameters, string body, string hint = "", string id = "SILK2148")
         => AssertErrors(
             $"class C(let A: Int) {{\ninit({parameters}) {{ {body} }}\nvar B: Int = 1\nfunc `init`(n: Int) {{ }} }}\nfunc Main() {{ }}",
-            $"{id} 2:1: A constructor of 'C' must start with 'self.init(...)' because 'C' has a primary constructor{hint}");
+            $"{id} 2:1: A constructor of 'C' must call another one with ': self(...)' because 'C' has a primary constructor{hint}");
 
     /// <summary>
-    /// Only the call is reported: not that the constructor does not start with it, and not that a
-    /// property is left unassigned.
+    /// Only the call is reported: not that the header has none, and not that a property is left unassigned (rule 4.6).
     /// </summary>
     [Theory]
+    [InlineData("init(s: String) { self.init(1) }", 24)]
+    [InlineData("init(s: String) { self.init(1); Print(A) }", 24)]
+    [InlineData("init(s: String) { self.init(A, Missing) }", 24)]
     [InlineData("init(s: String) { Print(s); self.init(1) }", 34)]
     [InlineData("init(s: String) { if s == \"\" { self.init(1) } else { self.init(2) } }", 37, 59)]
     [InlineData("init(s: String) { if s == \"\" { self.init(1) } }", 37)]
     [InlineData("init(s: String) { F(s); self.init(1) }\nfunc F(s: String) { }", 30)]
-    [InlineData("init(s: String) { self.init(1); self.init(2) }", 38)]
-    [InlineData("init(s: String) { self.init(1); self.init(2) }\nfunc `init`(n: Int) { }", 38)]
+    [InlineData("init(s: String) { self.init(1); self.init(2) }", 24, 38)]
+    [InlineData("init(s: String) { self.init(1) }\nfunc `init`(n: Int) { }", 24)]
     [InlineData("init(s: String) { (self.init(1)) }", 25)]
+    [InlineData("init(s: String) { (self).init(1) }", 26)]
+    [InlineData("init(s: String) { (self.init)(1) }", 25)]
+    [InlineData("init(s: String) { self?.init(1) }", 25)]
+    [InlineData("init(s: String) { self@C.init(1) }", 26)]
+    [InlineData("init(s: String) { self.init<Int>(1) }", 24)]
+    [InlineData("init(s: String) { self.init(1) { 2 } }", 24)]
     [InlineData("init(s: String) { let n = self.init(1) }", 32)]
-    [InlineData("init(s: String) { self.init(1); let c = C(1); c.init(1) }", 49)]
+    [InlineData("init(s: String) : self(1) { self.init(1) }", 34)]
+    [InlineData("init(s: String) : self(1) { let c = C(1); c.init(1) }", 45)]
+    [InlineData("init(s: String) : self(self.init(1)) { }", 29)]
+    [InlineData("init(s: String, n: Int = self.init(1)) : self(1) { }", 31)]
+    [InlineData("init(s: String) { .init(1) }", 20)]
+    [InlineData("init(s: String) { Print(s); .init(1) }", 30)]
+    [InlineData("init(s: String) { if s == \"\" { .init(1) } else { .init(2) } }", 33, 51)]
+    [InlineData("init(s: String) { when s { \"a\" -> .init(1); else -> .init(2) } }", 36, 54)]
     [InlineData("init { self.init(1) }", 13)]
     [InlineData("func F() { self.init(1) }", 17)]
     [InlineData("func F(c: C) { c.init() }", 18)]
     [InlineData("var P: Int get() { self.init(1); return 1 }", 25)]
-    public void DelegationThatIsNotTheFirstStatement_IsAnError(string member, params int[] columns)
+    public void ConstructorCalledOutsideAHeader_IsReportedOnce(string member, params int[] columns)
     {
-        string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: 'self.init(...)' must be the first statement of an 'init(...)' constructor")];
+        string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: {OutsideHeader}")];
         AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
+        AssertErrors($"struct C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
         AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
     }
 
     /// <summary>
-    /// Only the call is reported, as for one that is not the first statement.
+    /// Without a call, <c>self.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
     /// </summary>
     [Theory]
-    [InlineData("init(s: String) { .init(1) }", 19)]
-    [InlineData("init(s: String) { Print(s); .init(1) }", 29)]
-    [InlineData("init(s: String) { if s == \"\" { .init(1) } else { .init(2) } }", 32, 50)]
-    [InlineData("init(s: String) { when s { \"a\" -> .init(1); else -> .init(2) } }", 35, 53)]
-    public void DelegationWithoutSelf_IsAnError(string member, params int[] columns)
-    {
-        string[] errors = [.. columns.Select(static column => $"SILK2185 2:{column}: A constructor calls another one with 'self.init(...)'; write 'self' before the '.'")];
-        AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
-        AssertErrors($"class C {{\n{member}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
-    }
+    [InlineData("class C(let A: Int) {\nvar `init`: Int = 7\ninit(s: String) { Print(self.init) } }", $"SILK2148 3:1: {NoCall}")]
+    [InlineData("class C(let A: Int) {\nvar `init`: Int = 7\ninit(s: String) { self.init = 1 } }", $"SILK2148 3:1: {NoCall}")]
+    [InlineData("class C(let A: Int) {\ninit(s: String) { let n = self.init } }", $"SILK2148 2:1: {NoCall}", "SILK2065 2:32: The type 'C' has no member named 'init'")]
+    [InlineData("class C {\nvar `init`: Int = 7\nlet A: Int\ninit(s: String) { Print(self.init) } }", "SILK2146 4:1: This constructor must assign property 'A' on every path")]
+    [InlineData("class C {\nvar `init`: Int\ninit(s: String) { Print(self.init); self.init = 1 } }", "SILK2143 3:30: Property 'init' must be assigned before it is used")]
+    [InlineData("class C {\nvar `init`: Int\ninit(s: String) { self.init = 1; Print((self).init) } }")]
+    public void PropertyNamedInit_IsNoCallOfAConstructor(string declaration, params string[] errors)
+        => AssertErrors(declaration + "\nfunc Main() { }", errors);
 
     [Theory]
     [InlineData("init { .init(1) }", 8)]
@@ -228,22 +244,22 @@ public sealed class BinderConstructionTests
             $"SILK2183 2:{column}: Nothing here says which type '.init' is a member of; write the type before the '.'");
 
     [Fact]
-    public void DelegationThatIsNotTheFirstStatement_IsAnErrorAlsoBesideAMethodInitThatFailed()
+    public void ConstructorCalledOutsideAHeader_IsAnErrorAlsoBesideAMethodInitThatFailed()
         => AssertErrors(
             "class C(let A: Int) {\nfunc `init`<T>(n: Int) { }\nfunc F(c: C) { c.init(1); self.init(1) }\ninit(s: String) { Print(s); self.init(1) } }\nfunc Main() { }",
             "SILK2015 2:12: A generic method is not yet supported by the compiler",
-            "SILK2150 3:32: 'self.init(...)' must be the first statement of an 'init(...)' constructor",
-            "SILK2150 4:34: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+            $"SILK2150 3:32: {OutsideHeader}",
+            $"SILK2150 4:34: {OutsideHeader}");
 
     /// <summary>
     /// Another value may inherit a method <c>init</c> from the base type, which has been reported.
     /// </summary>
     [Fact]
-    public void DelegationThatIsNotTheFirstStatement_IsAnErrorOnlyOnSelf_InAClassWithABaseType()
+    public void ConstructorCalledOutsideAHeader_IsAnErrorOnlyOnSelf_InAClassWithABaseType()
         => AssertErrors(
             "class B { func `init`(n: Int) { } }\nclass D : B {\nfunc F(d: D) { d.init(1); self.`init`(1); self.init(1) } }\nfunc Main() { D().init(2) }",
             "SILK2186 2:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
-            "SILK2150 3:48: 'self.init(...)' must be the first statement of an 'init(...)' constructor");
+            $"SILK2150 3:48: {OutsideHeader}");
 
     /// <summary>
     /// Any keyword can be the name of a member (rule 5.5.8), but <c>self.init(...)</c> means a constructor.
@@ -251,40 +267,39 @@ public sealed class BinderConstructionTests
     [Fact]
     public void MemberNamedInit_IsUsedOnAnyOtherValue_AndInBackticksOnSelf()
     {
-        AssertNoDiagnostics("class C(let A: Int) {\ninit(c: C) { self.init(1); self.`init`(2); c.init(3) }\nfunc `init`(n: Int) { } }\nfunc Main() { C(1).init(2) }");
+        AssertNoDiagnostics("class C(let A: Int) {\ninit(c: C) : self(1) { self.`init`(2); c.init(3) }\nfunc `init`(n: Int) { } }\nfunc Main() { C(1).init(2) }");
         AssertErrors(
             "class C(let `init`: Int)\nfunc Main() { C(1).init(2) }",
             "SILK2058 2:20: 'init' is a property of type 'Int' and cannot be called");
     }
 
     [Theory]
-    [InlineData("self", "self", 29)]
-    [InlineData("self.A", "self", 29)]
-    [InlineData("A", "A", 29)]
-    [InlineData("F()", "F", 29)]
-    [InlineData("self.F()", "self", 29)]
-    [InlineData("\"$A\".Length", "A", 30)]
-    [InlineData("if true { A = 1; 1 } else { 2 }", "A", 39)]
-    [InlineData("if true { B += 1; 1 } else { 2 }", "B", 39)]
-    [InlineData("self.init(1)", "self", 29)]
+    [InlineData("self", "self", 24)]
+    [InlineData("self.A", "self", 24)]
+    [InlineData("A", "A", 24)]
+    [InlineData("F()", "F", 24)]
+    [InlineData("self.F()", "self", 24)]
+    [InlineData("\"$A\".Length", "A", 25)]
+    [InlineData("if true { A = 1; 1 } else { 2 }", "A", 34)]
+    [InlineData("if true { B += 1; 1 } else { 2 }", "B", 34)]
     public void ObjectInTheArgumentsOfADelegation_IsAnError(string argument, string name, int column)
         => AssertErrors(
-            $"class C(let A: Int) {{\ninit(s: String) {{ self.init({argument}); F() }}\nvar B: Int = 1\nfunc F(): Int = A }}\nfunc Main() {{ }}",
-            $"SILK2151 2:{column}: '{name}' cannot be used in the arguments of 'self.init(...)', which run before the object exists");
+            $"class C(let A: Int) {{\ninit(s: String) : self({argument}) {{ F() }}\nvar B: Int = 1\nfunc F(): Int = A }}\nfunc Main() {{ }}",
+            $"SILK2151 2:{column}: '{name}' cannot be used in the arguments of 'self(...)', which run before the object exists");
 
     [Fact]
     public void ReturnInTheArgumentsOfADelegation_IsAnError()
         => AssertErrors(
-            "class C(let A: Int) {\ninit(s: String) { self.init(if s == \"\" { 1 } else { return }); return } }\nfunc Main() { }",
-            "SILK2145 2:53: 'return' is not allowed in the arguments of 'self.init(...)'");
+            "class C(let A: Int) {\ninit(s: String) : self(if s == \"\" { 1 } else { return }) { return } }\nfunc Main() { }",
+            "SILK2145 2:48: 'return' is not allowed in the arguments of 'self(...)'");
 
     [Theory]
-    [InlineData("init(a: Int) { self.init(a) }", "3:21")]
-    [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init(1) }", "3:21", "4:24")]
-    [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(1) }", "3:21", "4:24", "5:22")]
+    [InlineData("init(a: Int) : self(a) { }", "3:16")]
+    [InlineData("init(a: Int) : self(\"\") { }\ninit(b: String) : self(1) { }", "3:16", "4:19")]
+    [InlineData("init(a: Int) : self(\"\") { }\ninit(b: String) : self('c') { }\ninit(c: Char) : self(1) { }", "3:16", "4:19", "5:17")]
     // The first only leads to the cycle, and the last leaves it.
-    [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(\"\") }\ninit(d: Bool) { self.init() }\ninit() { X = 1 }", "4:24", "5:22")]
-    [InlineData("init(a: Int) { self.init(\"\") }\ninit(b: String) { self.init('c') }\ninit(c: Char) { self.init(true) }\ninit(d: Bool) { X = 1 }")]
+    [InlineData("init(a: Int) : self(\"\") { }\ninit(b: String) : self('c') { }\ninit(c: Char) : self(\"\") { }\ninit(d: Bool) : self() { }\ninit() { X = 1 }", "4:19", "5:17")]
+    [InlineData("init(a: Int) : self(\"\") { }\ninit(b: String) : self('c') { }\ninit(c: Char) : self(true) { }\ninit(d: Bool) { X = 1 }")]
     public void ConstructorsThatDelegateInACycle_AreAnErrorAtEachCall(string constructors, params string[] positions)
         => AssertErrors(
             $"class C {{\nvar X: Int\n{constructors} }}\nfunc Main() {{ }}",
@@ -293,8 +308,8 @@ public sealed class BinderConstructionTests
     [Fact]
     public void CycleBesideAPrimaryConstructor_IsAnError()
         => AssertErrors(
-            "class C(let A: Int) {\ninit(s: String = \"\") { self.init() } }\nfunc Main() { C(\"\") }",
-            "SILK2152 2:29: The constructors of 'C' delegate to each other in a cycle");
+            "class C(let A: Int) {\ninit(s: String = \"\") : self() { } }\nfunc Main() { C(\"\") }",
+            "SILK2152 2:24: The constructors of 'C' delegate to each other in a cycle");
 
     /// <summary>
     /// A parameter without <c>let</c> or <c>var</c> exists only while the primary constructor runs (rule 4.4.9).
@@ -302,16 +317,26 @@ public sealed class BinderConstructionTests
     [Theory]
     [InlineData("func F(): Int = x", 17)]
     [InlineData("var P: Int get() = x", 20)]
-    [InlineData("init(s: String) { self.init(1); Print(x) }", 39)]
-    [InlineData("init(s: String) { self.init(x) }", 29)]
-    [InlineData("init(s: String, n: Int = x) { self.init(n) }", 26)]
-    [InlineData("init(s: String) { self.init(1); x = 2 }", 33)]
+    [InlineData("init(s: String) : self(1) { Print(x) }", 35)]
+    [InlineData("init(s: String) : self(x) { }", 24)]
+    [InlineData("init(s: String, n: Int = x) : self(n) { }", 26)]
+    [InlineData("init(s: String) : self(1) { x = 2 }", 29)]
     public void PlainConstructorParameter_IsNotVisibleOutsideInitializers(string member, int column)
         => AssertErrors(
             $"class C(x: Int, y: Int = x) {{\n{member}\nlet A: Int = x\ninit {{ Print(x + y) }} }}\nfunc Main() {{ }}",
             $"SILK2100 2:{column}: 'x' is only a constructor parameter; declare it with 'let' or 'var' to use it in members");
 
     [Theory]
+    [InlineData("init(s: String) : self( { }")]
+    [InlineData("init(s: String) : self(1, { }")]
+    [InlineData("init(s: String) : self(1 2) { }")]
+    [InlineData("init(s: String) : self(1 { }")]
+    [InlineData("init(s: String) : self(1)")]
+    [InlineData("init(s: String) : self { }")]
+    [InlineData("init(s: String) : self<Int>(1) { }")]
+    [InlineData("init(s: String) : self.init(1) { }")]
+    [InlineData("init(s: String) : C(1) { }")]
+    [InlineData("init(s: String) : { }")]
     [InlineData("init(s: String) { self.init( }")]
     [InlineData("init(s: String) { self.init(1, }")]
     [InlineData("init(s: String) { self.init(1 2) }")]

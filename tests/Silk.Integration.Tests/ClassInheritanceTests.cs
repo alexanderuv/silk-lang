@@ -101,12 +101,12 @@ public sealed class ClassInheritanceTests
             open class A(let F: Int, let S: Int = T("default of S", 20)) {
                 let Own: Int = T("A.Own", F)
                 init { Print("A $F $S") }
-                init(text: String, b: Bool) { self.init(T("delegated", 1)); Print("A(...) $text $b") }
+                init(text: String, b: Bool) : self(T("delegated", 1)) { Print("A(...) $text $b") }
             }
             class B(let Q: Int, n: Int = Q + 1) : A(S: T("second", n), F: T("first", Q)) {
                 let Mine: Int = T("B.Mine", F + S)
                 init { Print("B $Q $Own ${self.Own}") }
-                init(text: String) { self.init(T("B(...)", 7)); Print("$text $S") }
+                init(text: String) : self(T("B(...)", 7)) { Print("$text $S") }
             }
             class C(b: Bool) : A(b ? "t${T("inside", 1)}" : "f", b && T("and", 1) == 1)
             class D : A(when T("when", 1) { 1 -> T("one", 1); else -> 2 }, if T("if", 2) > 1 { T("yes", 3) } else { 4 })
@@ -715,7 +715,7 @@ public sealed class ClassInheritanceTests
             class B(day: DayOfWeek) : Depot(if day == .Friday { .Saturday } else { day })
             class C : Depot(.Parse("4"))
             open class Base(let Day: DayOfWeek, let Text: String = .Empty) {
-                init(number: Int) { self.init(.Thursday, "number $number") }
+                init(number: Int) : self(.Thursday, "number $number") { }
             }
             class D : Base(.Wednesday)
             class E : Base(.Parse("7"))
