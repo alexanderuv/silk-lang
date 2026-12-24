@@ -605,11 +605,16 @@ internal sealed partial class Binder
     /// <param name="usedByName">The method or property that is used by its name alone, or <see langword="null"/>.</param>
     private BoundExpression BindSelfExpression(Expression syntax, BindingContext context, ValueSymbol? usedByName = null)
     {
-        if (syntax is SelfExpression { Label: not null })
+        if (context.EnclosingType is not { } type)
         {
-            ReportUnsupported(syntax.Span, "A labeled 'self'");
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
+            return new BoundErrorExpression(syntax);
         }
-        else if (context.ConstructorDefaultOf is { } parameter)
+
+        if (!CheckTypeLabel((syntax as SelfExpression)?.Label, type))
+            return new BoundErrorExpression(syntax);
+
+        if (context.ConstructorDefaultOf is { } parameter)
         {
             ImmutableArray<DiagnosticNote> notes = usedByName switch
             {
@@ -630,10 +635,6 @@ internal sealed partial class Binder
         else if (context.IsInBaseCall)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInBaseArguments, syntax.Span, usedByName?.Name ?? "self");
-        }
-        else if (context.EnclosingType is not { } type)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.SelfOutsideMember, syntax.Span);
         }
         else
         {
@@ -966,13 +967,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
     /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
-    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>,
+    /// and on <c>super</c>, where its own accessors run, if <paramref name="isSuper"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope)
+    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope, bool isSuper)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
-            var usable = WithVisibleSetter(property, scope);
+            var usable = isSuper ? property : WithVisibleSetter(property, scope);
             _ = TypeOf(usable, span);
             return usable;
         }

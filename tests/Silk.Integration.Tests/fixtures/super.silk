@@ -1,0 +1,51 @@
+// 'super' runs the implementation of the nearest base class that has one, and no override of it.
+open class Animal(let Name: String) {
+    open var Energy: Int = 10
+    open func Speak(): String = "$Name makes a sound"
+    open func Eat(meals: Int = 2) { Energy += meals; Print("$Name eats $meals") }
+    override func ToString(): String = "Animal, a ${super.ToString()}"
+}
+
+// Has no 'Speak' and no 'Eat' of its own, so a subclass reaches those of 'Animal'.
+open class Pet(name: String) : Animal(name)
+
+class Dog(name: String) : Pet(name) {
+    override var Energy: Int
+        get() = super.Energy * 100
+        set(value) { Print("energy becomes $value"); super.Energy = value / 100 }
+
+    override func Speak(): String = "${super.Speak()}: woof"
+
+    // The default is that of 'Animal', computed once.
+    override func Eat(meals: Int) {
+        super.Eat()
+        super.Eat(meals)
+    }
+
+    override func ToString(): String = "Dog, an ${super.ToString()}"
+
+    func Rest() {
+        super.Energy = 1
+        super.Energy += 1
+        super.Energy++
+        Print("${super.Energy} ${self.Energy}")
+    }
+
+    // In a member of 'Dog', the label and the name of the base class change nothing.
+    func Compare() {
+        Print(super@Dog.Speak() == super.Speak())
+        Print(super<Pet>.Speak() == super<Pet>@Dog.Speak())
+        Print(self@Dog.Speak() == Speak())
+        Print(self@Dog === self)
+    }
+}
+
+func Main() {
+    let dog = Dog("Rex")
+    let animal: Animal = dog
+    Print(animal.Speak())
+    animal.Eat(5)
+    dog.Rest()
+    dog.Compare()
+    Print(animal)
+}

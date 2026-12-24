@@ -162,7 +162,8 @@ public sealed class BinderConstructionTests
     [InlineData("self.init(true)", "SILK2055 3:15: No overload of 'C' accepts these arguments\n1:7: Candidate: C(N: Int)\n2:1: Candidate: C(s: String)\n3:1: Candidate: C()")]
     [InlineData("self.init(Missing)", "SILK2001 3:20: The name 'Missing' does not exist in the current context")]
     [InlineData("self.init<Int>(1)", "SILK2096 3:15: 'init' is a constructor and cannot have type arguments")]
-    [InlineData("self@C.init(1)", "SILK2015 3:10: A labeled 'self' is not yet supported by the compiler")]
+    [InlineData("self@C.init(Missing)", "SILK2001 3:22: The name 'Missing' does not exist in the current context")]
+    [InlineData("self@D.init(1)", "SILK2235 3:15: There is no enclosing type named 'D'")]
     public void DelegationThatFails_IsReportedOnce(string call, string error)
         => AssertErrors($"class C(let N: Int) {{\ninit(s: String) {{ self.init(1) }}\ninit() {{ {call}; Print(N) }} }}\nfunc Main() {{ C() }}", error);
 
