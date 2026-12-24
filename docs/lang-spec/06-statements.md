@@ -476,7 +476,7 @@ func Example() {
 }
 ```
 
-> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`. A value never hides a type of the same name, and a type never hides a value. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
+> **Rule 6.26.1:** Types and values are named in separate namespaces. A type position, such as an annotation, names a type; an expression names a value: a variable, parameter, property, function or constructor, and before a dot also a type or a namespace (rule 6.26.3). A name can mean a type and a value at once, so a function named `Int` is not a duplicate of the type `Int`, and a variable, parameter or property can have the name of a type, also of its own type. A value hides a type of its name only before a dot (rule 6.26.3), never in a type position. Within the value namespace, a call looks at each level for a candidate it can call, and passes over a variable or parameter that cannot be called ([Levelled Lookup](04-declarations.md#levelled-lookup)).
 
 ```silk
 func Int(tens: Int, ones: Int): Int = tens * 10 + ones   // a function beside the type Int
@@ -485,18 +485,35 @@ func Main() {
     let String = 2                  // a value named String
     let text: String = "two"        // still names the type String
     Print("$text ${Int(4, 2)}")     // Prints two 42
+
+    let Random = 4                  // a value that cannot be called
+    let s: Random = Random()        // the type Random, and a call of its constructor
 }
 ```
 
 > **Rule 6.26.2:** In a call `Name(...)`, the constructors of the type `Name` are candidates together with the functions of that name ([rule 4.17.5](04-declarations.md#levelled-lookup)). The constructors sit at the level where rule 4.3.3 finds the type; the program's top-level functions sit at its level 1 and the built-in functions at its level 3. A type declared in the program is therefore at the level of its top-level functions, so a function with the parameter types of a constructor is a duplicate (rule 4.17.1).
 
-> **Rule 6.26.3:** Before a dot, a name is tried as a variable or parameter, then as a type, and then as the first part of a namespace. The next meaning is tried when the earlier one does not exist or has no member of the given name. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
+> **Rule 6.26.3:** Before a dot, a name can mean a variable, parameter or property, a type, or a namespace. A value and a type are found as in C#: the closest declaration of the name wins. A type or namespace name used anywhere else in an expression is an error, because it is not a value.
+>
+> - **A value that has the name of its own type** means both, and the member after the dot decides. A static member or a nested type is found through the type, and an instance member through the value, which is read only then. A call takes the overloads of both kinds as candidates. The type of a value of type `T?`, where `T` is a reference type, is `T` here. It does not matter by which of its names the type is known: `Int32` is the type of a value of type `Int`.
+> - **A value of any other type** hides a type or namespace of its name. A member that its type does not have is an error, also when the hidden type or namespace has it. The full name still leads to a hidden type that is in a namespace, unless a value hides the first part of that name too.
+> - **A property of the top level** is further out than a type nested in a class around the code, which hides it before a dot. Every other value is closer than every type of its name.
+> - **Where no value is meant**, the name is that of a type, and the first part of a namespace when there is no such type or the type has no member of the given name.
 
 ```silk
-let Console = 3
-Console.WriteLine("hi")    // System.Console: an Int has no member WriteLine
-let c = Console            // 3
-let m = Math               // ERROR: a type is not a value
+class Meeting(var DayOfWeek: System.DayOfWeek) {
+    func IsMonday(): Bool = DayOfWeek == DayOfWeek.Monday    // the property, then the type
+    func Text(): String = DayOfWeek.ToString()               // the property
+    func Move() { DayOfWeek = DayOfWeek.Friday }             // assigns the property a member of the type
+}
+```
+
+```silk
+let Random = 4
+Random.Shared.Next()          // ERROR: Int has no member Shared, and Random is a value here
+System.Random.Shared.Next()   // the type, by its full name
+let r = Random                // 4
+let m = Math                  // ERROR: a type is not a value
 ```
 
 ### Unreachable Code

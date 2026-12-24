@@ -421,17 +421,30 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportProtectedMember(NamedType type, string name, TextSpan span, bool isStatic, Scope scope, bool isCalled = false)
     {
+        if (FindOwnerOfProtectedMember(type, name, isStatic, scope, isCalled) is null)
+            return false;
+
+        ReportUnsupported(span, ProtectedMemberOfBaseClass);
+        return true;
+    }
+
+    /// <summary>
+    /// Finds the class that declares the member that <see cref="ReportProtectedMember(NamedType, string, TextSpan, bool, Scope, bool)"/>
+    /// reports, or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private NamedType? FindOwnerOfProtectedMember(NamedType type, string name, bool isStatic, Scope scope, bool isCalled = false)
+    {
         foreach (var declaring in HierarchyOf(type))
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
                 if (DeclaresMember(declaring, name, scope))
-                    return false;
+                    return null;
                 if ((!isCalled || _bodyScopes[declared].LookupLocalType(name) is not null)
                     && FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword
                     && IsInSubclass(declared, type, isStatic, scope))
                 {
-                    return Report();
+                    return declaring;
                 }
 
                 continue;
@@ -440,28 +453,32 @@ internal sealed partial class Binder
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
                 if (owner.Methods.Any(method => IsNamed(method, name)))
-                    return false;
+                    return null;
                 if (owner.FindOtherMember(name) is not { } member)
                     continue;
                 if (member.IsPublic)
-                    return false;
+                    return null;
                 if ((!isCalled || member.Kind is MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType)
                     && member.Visibility == Visibility.Protected.Keyword
                     && IsInSubclass(owner, type, isStatic, scope))
                 {
-                    return Report();
+                    return NamedTypeOf(owner);
                 }
             }
         }
 
-        return false;
-
-        bool Report()
-        {
-            ReportUnsupported(span, ProtectedMemberOfBaseClass);
-            return true;
-        }
+        return null;
     }
+
+    /// <summary>
+    /// Finds the <c>protected</c> property or field of a base class that the name <paramref name="name"/> alone means
+    /// at <paramref name="context"/>, which is not supported yet.
+    /// </summary>
+    private ValueMemberSymbol? FindProtectedValue(string name, BindingContext context)
+        => context.EnclosingType is ClassSymbol type
+            && FindOwnerOfProtectedMember(NamedTypeOf(type), name, isStatic: false, context.Scope) is { } owner
+            ? owner.Type is DeclaredTypeSymbol declared ? declared.FindProperty(name) : owner.Definition?.FindValueMember(name)
+            : null;
 
     /// <summary>
     /// Finds the <c>protected</c> type <paramref name="name"/> nested in <paramref name="declaring"/> or in a .NET

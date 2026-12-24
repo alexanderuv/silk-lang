@@ -397,14 +397,14 @@ public sealed class ImportTests
         "SILK2083 3:1: The type name 'Item' is ambiguous between 'Lib.Item' and 'Other.Item'; write the full name");
 
     [Fact]
-    public Task Variable_ComesBeforeAnImportedType_IfItHasTheMember() => AssertRunsAsync("""
+    public Task Variable_HidesAnImportedType_ExceptInACallOfItsName() => AssertRunsAsync("""
         import System.Text.Rune
         func Main() {
             let Rune = "abc"
             Print(Rune.ToUpper())
-            Print(Rune.IsDigit(Rune('1')))
+            Print(Rune('1').Value)
         }
-        """, "ABC\ntrue\n");
+        """, "ABC\n49\n");
 
     [Fact]
     public async Task Program_IsEmittedInTheNamespaceOfTheFile_AsWritten()
@@ -511,14 +511,14 @@ public sealed class ImportTests
         """, "3\nhe\n6\n2\n12\ntrue\nLowHigh\n");
 
     [Fact]
-    public Task VariableComesBeforeAnImportedType_UnlessOnlyTheTypeHasTheMember() => AssertRunsWithLibraryAsync("""
+    public void Variable_HidesAnImportedTypeOfItsName() => AssertDiagnostics(WithLibrary, """
         import System.Fields as F
         func Main() {
             let F = "abc"
             Print(F.Length)
             Print(F.Origin.X)
         }
-        """, "3\n3\n");
+        """, "SILK2250 5:13: The type 'String' has no member named 'Origin'; 'F' is a value here, not a type");
 
     [Theory]
     [InlineData("import System.Text.StringBuilder as SB", "Print(SB.Length)", "SILK2067 3:10: 'StringBuilder.Length' is not static; use it through a value of type 'StringBuilder'")]

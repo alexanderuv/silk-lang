@@ -108,9 +108,12 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
     /// <param name="name">The name.</param>
-    /// <param name="isStatic">Whether they are used through the type itself.</param>
+    /// <param name="isStatic">
+    /// Whether they are used through the type itself, or <see langword="null"/> if a static one is and any other is used
+    /// through a value of exactly that type.
+    /// </param>
     /// <param name="scope">The scope of the use.</param>
-    private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, bool isStatic, Scope scope)
+    private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, bool? isStatic, Scope scope)
     {
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
@@ -128,7 +131,7 @@ internal sealed partial class Binder
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, scope) || !IsVisible(method, scope)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
                         overrides.Add(overridden, named);
-                    else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
+                    else if (IsVisible(named, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic ?? false, scope))
                         level.Add(named);
                 }
 
@@ -142,7 +145,8 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Concat(IsInSubclass(owner, type, isStatic, scope) ? owner.ProtectedMethods : []).Where(method => IsNamed(method, name)))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name))
+                    .Concat(owner.ProtectedMethods.Where(method => IsNamed(method, name) && IsInSubclass(owner, type, isStatic ?? method.IsStatic, scope))))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
         }
@@ -202,8 +206,8 @@ internal sealed partial class Binder
     };
 
     /// <summary>
-    /// Finds what is before the dot of <paramref name="syntax"/>. A name that is not a value is
-    /// a type or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
+    /// Finds what is before the dot of <paramref name="syntax"/>. A name can be that of a value, a
+    /// type or a namespace (rule 6.26.3), but <c>?.</c> needs a value (rule 5.5.8).
     /// </summary>
     /// <returns>What it refers to, or <see langword="null"/> after reporting that it refers to nothing.</returns>
     private Meaning? ResolveTarget(MemberAccessExpression syntax, BindingContext context)
@@ -230,14 +234,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what <paramref name="syntax"/>, before the dot of <paramref name="memberName"/>,
-    /// refers to: a variable, parameter or property, a type, or a namespace, in that order (rule 6.26.3).
-    /// The first that has the member, and it is visible, is chosen, or, if none has it, the first
-    /// there is, so that an error is about that one.
+    /// refers to (rule 6.26.3). A variable, parameter or property hides a type or namespace of its name, but its own
+    /// type stays available beside it, and a nested type hides a property of the top level. Between a type and a
+    /// namespace, the first that has the member, and it is visible, is chosen, or, if none has it, the first there is,
+    /// so that an error is about that one.
     /// </summary>
     private Meaning? ResolveIdentifier(IdentifierExpression syntax, string memberName, BindingContext context)
     {
         var name = syntax.Name;
         var value = LookUpValue(syntax, context);
+
+        // It cannot be used yet, which reading it reports, but it hides what is further out.
+        if (value is not (VariableSymbol or ParameterSymbol) && FindProtectedValue(name, context) is { } protectedValue)
+            value = protectedValue;
         if (syntax.TypeArguments is not null)
         {
             if (!ReportTypeArguments(syntax, functions: [], LookUpType(name, context.Scope)) && BindIdentifierExpression(syntax, context).Type != TypeSymbol.Error)
@@ -263,7 +272,7 @@ internal sealed partial class Binder
             ParameterSymbol parameter => parameter.Type,
             PropertySymbol property => TypeOf(property, syntax.Identifier.Span),
             MetadataValueMember { Obstacle: null } member => member.Type,
-            // Reading it reports why it cannot be used.
+            // Its type is not known, and reading it reports why it cannot be used.
             MetadataValueMember => TypeSymbol.Error,
             BackingFieldSymbol { Property: var property } => TypeOf(property, syntax.Identifier.Span),
             _ => null,
@@ -271,33 +280,83 @@ internal sealed partial class Binder
         var lookup = LookUpType(name, context.Scope);
         var isNamespace = HasNamespace(name);
 
-        if (valueType is not null
-            && (valueType == TypeSymbol.Error || lookup is null && !isNamespace || HasVisibleMember(NamedTypeOf(valueType), memberName, context.Scope)))
+        // Where the name can mean several inherited properties, reading it reports that, whatever type the first has.
+        var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user && FindAmbiguousProperty(user, inherited) is not null;
+        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
+            return new ValueOrTypeMeaning(syntax, only);
+
+        var isTypeCloser = value is PropertySymbol { DeclaringType: null } && lookup is { Level.Level: < LookupLevel.Program };
+        if (valueType is not null && !isTypeCloser)
         {
-            return AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
+            if (ReadValue(syntax, context) is not { } read)
+                return null;
+            if (lookup?.Types.Any(type => IsUsedThroughType(type, memberName, context.Scope)) is true)
+                return read with { Hidden = new(name, "type") };
+            return isNamespace && NamespaceHas(name, memberName) ? read with { Hidden = new(name, "namespace") } : read;
         }
 
         if (lookup is { } types
-            && (types.IsErroneous || IsTypeKeyword(memberName) || types.Types.Any(type => HasVisibleMember(type, memberName, context.Scope))))
+            && (types.IsErroneous
+                || IsTypeKeyword(memberName)
+                || !isNamespace
+                || !NamespaceHas(name, memberName)
+                || types.Types.Any(type => HasVisibleMember(type, memberName, context.Scope))))
         {
-            return UseOnlyType(types);
+            return GetOnlyType(types, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
         }
 
-        if (isNamespace && NamespaceHas(name, memberName))
-            return new NamespaceMeaning(name);
-
-        if (valueType is null && lookup is { } withoutMember)
-            return UseOnlyType(withoutMember);
-
-        if (valueType is null && isNamespace)
+        if (isNamespace)
             return new NamespaceMeaning(name);
 
         return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
-            : AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
-
-        NamedType? UseOnlyType(TypeLookup found) => GetOnlyType(found, syntax.Span) is { } type ? UseType(type, syntax.Span) : null;
+            : ReadValue(syntax, context);
     }
+
+    /// <summary>
+    /// Reads the value that <paramref name="syntax"/>, before a dot, names.
+    /// </summary>
+    /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
+    private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
+        => AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
+
+    /// <summary>
+    /// Decides between the value and the type that <paramref name="meaning"/> stands for by the member
+    /// <paramref name="memberName"/> after the dot. The value is read only if it is meant.
+    /// </summary>
+    /// <returns>The value or the type, or <see langword="null"/> after reporting that the value cannot be read.</returns>
+    private Meaning? ChooseByMember(ValueOrTypeMeaning meaning, string memberName, BindingContext context)
+        => IsUsedThroughType(meaning.Type, memberName, context.Scope)
+            ? UseType(meaning.Type, meaning.Syntax.Span)
+            : ReadValue(meaning.Syntax, context);
+
+    /// <summary>
+    /// Gets whether <paramref name="name"/> after <paramref name="type"/> and a dot means something that no value of the
+    /// type has: a nested type, a static member, or <c>Type.self</c> or <c>Type.init</c>. Of a method with several
+    /// overloads, one of them is enough.
+    /// </summary>
+    private bool IsUsedThroughType(NamedType type, string name, Scope scope)
+    {
+        // A protected type is reported as not yet supported, but only when it is used through its type.
+        if (FindNestedType(type, name, scope) is not null || HierarchyOf(type).Any(declaring => FindProtectedNestedType(declaring, name, scope) is not null))
+            return true;
+        if (IsTypeKeyword(name))
+            return !HasVisibleMember(type, name, scope);
+
+        var owner = FindOwner(type, name, scope);
+        if (owner.Type is DeclaredTypeSymbol declared && declared.FindProperty(name) is not null)
+            return false;
+
+        return FindMember(owner, name) is (var declaring, { Kind: MetadataMemberKind.PropertyOrField })
+            ? declaring.FindValueMember(name) is { IsStatic: true }
+            : HasStaticMethod(type, name, scope);
+    }
+
+    /// <summary>
+    /// Gets whether a call of <paramref name="name"/> after <paramref name="type"/> and a dot can mean a static method.
+    /// </summary>
+    private bool HasStaticMethod(NamedType type, string name, Scope scope)
+        => MethodsOf(type, name, isStatic: null, scope).Exists(static level => level.Any(IsStatic));
 
     /// <summary>
     /// Reports that what <paramref name="syntax"/> names, a type or a function with type
@@ -338,7 +397,8 @@ internal sealed partial class Binder
     /// <returns>What it refers to, or <see langword="null"/> after reporting why it refers to nothing.</returns>
     private Meaning? ResolveMember(MemberAccessExpression syntax, string? memberName, BindingContext context)
     {
-        switch (ResolveTarget(syntax, context))
+        var target = ResolveTarget(syntax, context);
+        switch (target is ValueOrTypeMeaning both ? ChooseByMember(both, syntax.Name, context) : target)
         {
             case null:
                 return null;
@@ -354,8 +414,8 @@ internal sealed partial class Binder
             case ValueMeaning when syntax.IsSafeNavigation:
                 BindUnsupportedExpression(syntax);
                 return null;
-            case ValueMeaning { Value: var value }:
-                return CheckHasValue(value) ? ResolveMemberOfType(syntax, TypeOfMembers(value), value, context) : null;
+            case ValueMeaning { Value: var value } meaning:
+                return CheckHasValue(value) ? ResolveMemberOfType(syntax, TypeOfMembers(meaning), value, context) : null;
             default:
                 throw new UnreachableException("The target of a member is a value once it has been read.");
         }
@@ -488,7 +548,7 @@ internal sealed partial class Binder
     private bool NamespaceHas(string @namespace, string name)
         => FindType(@namespace, name) is not null || HasNamespace($"{@namespace}.{name}");
 
-    private static Meaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
+    private static ValueMeaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
     /// <summary>
     /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
@@ -766,7 +826,27 @@ internal sealed partial class Binder
 
     /// <summary>A value.</summary>
     /// <param name="Value">The bound expression, which is not erroneous.</param>
-    private sealed record ValueMeaning(BoundExpression Value) : Meaning;
+    private sealed record ValueMeaning(BoundExpression Value) : Meaning
+    {
+        /// <summary>
+        /// Gets the type or namespace that the name of the value hides and that has the member after the dot, or
+        /// <see langword="null"/> if there is none.
+        /// </summary>
+        public HiddenMeaning? Hidden { get; init; }
+    }
+
+    /// <summary>
+    /// A name that means both a value and the type of that value, between which the member after the dot decides
+    /// (see <see cref="ChooseByMember"/>).
+    /// </summary>
+    /// <param name="Syntax">The name.</param>
+    /// <param name="Type">The type.</param>
+    private sealed record ValueOrTypeMeaning(IdentifierExpression Syntax, NamedType Type) : Meaning;
+
+    /// <summary>What a value hides because it has the same name.</summary>
+    /// <param name="Name">The name.</param>
+    /// <param name="Kind">What is hidden, in words: a type or a namespace.</param>
+    private sealed record HiddenMeaning(string Name, string Kind);
 
     /// <summary>A namespace.</summary>
     /// <param name="Name">Its full name.</param>
@@ -816,6 +896,12 @@ internal sealed partial class Binder
         /// be one of another type that the class lists (rule 5.5.9).
         /// </summary>
         public bool IsPlainSuper { get; init; }
+
+        /// <summary>
+        /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or
+        /// <see langword="null"/> if it hides nothing with the member.
+        /// </summary>
+        public HiddenMeaning? HiddenByValue { get; init; }
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];

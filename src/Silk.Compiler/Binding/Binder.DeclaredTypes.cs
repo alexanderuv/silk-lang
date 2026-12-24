@@ -1003,23 +1003,24 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
     /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
-    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>,
-    /// and on <c>super</c>, where its own accessors run, if <paramref name="isSuper"/>.
+    /// that the code in <paramref name="scope"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
+    /// On <c>super</c>, its own accessors run.
     /// </summary>
-    private PropertySymbol? FindProperty(DeclaredTypeSymbol type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope, bool isSuper)
+    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, Scope scope)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property.Visibility, owner, scope))
         {
-            if (!isSuper && !isStatic && ReportAmbiguousProperty(type, property, span))
+            if (!type.IsSuper && !isStatic && ReportAmbiguousProperty((DeclaredTypeSymbol)type.Type, property, span))
                 return null;
 
-            var usable = isSuper ? property : WithVisibleSetter(property, scope);
+            var usable = type.IsSuper ? property : WithVisibleSetter(property, scope);
             _ = TypeOf(usable, span);
             return usable;
         }
 
-        if (!MayInheritUnknownMember(type, name, isStatic) && !ReportHiddenMember(type, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
+        var declared = (DeclaredTypeSymbol)type.Type;
+        if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
+            ReportUnknownMember(type, name, span);
         return null;
     }
 

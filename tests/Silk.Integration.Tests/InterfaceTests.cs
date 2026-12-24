@@ -474,4 +474,37 @@ public sealed class InterfaceTests
             }
             """,
             "Ann has 3 legs\nRex has 5 legs\ntrue\nTom has 4 legs\n");
+
+    /// <summary>
+    /// A property of an interface can have the name of its own type or of another one (rule 6.26.3).
+    /// </summary>
+    [Fact]
+    public Task PropertyWithTheNameOfAType_IsUsedBesideTheType()
+        => AssertRunsAsync(
+            """
+            interface HasDay { var DayOfWeek: System.DayOfWeek; let Random: Int }
+            interface Event : HasDay { func Name(): String }
+            abstract class Base : Event {
+                func IsMonday(): Bool = DayOfWeek == DayOfWeek.Monday
+                func Move() { DayOfWeek = DayOfWeek.Friday }
+                func Number(): String = Random.ToString()
+            }
+            class Meeting(override var DayOfWeek: System.DayOfWeek, override let Random: Int) : Base() {
+                override func Name(): String {
+                    let random: Random = Random()
+                    return "$DayOfWeek ${random.Next(1)}"
+                }
+            }
+            func Main() {
+                let meeting = Meeting(DayOfWeek.Monday, 4)
+                Print(meeting.IsMonday())
+                meeting.Move()
+                Print(meeting.Name())
+                Print(meeting.Number())
+                let event: Event = meeting
+                event.DayOfWeek = DayOfWeek.Sunday
+                Print(event.DayOfWeek)
+            }
+            """,
+            "true\nFriday 0\n4\nSunday\n");
 }

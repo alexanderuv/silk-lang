@@ -137,7 +137,7 @@ public sealed class CompilationTests
         },
         { "dotnet-flow.silk", "5\n12 -1\n4 -1\nbi\n7 0\n3 1\n" },
         { "dotnet-indexers.silk", "b\n2 JEllo\n3 words, the longest is 'three'\n1 one!-one!-two\n1 1\n" },
-        { "dotnet-names.silk", "5\nbuilt\n3\n2\n10\na full name\ntrue\n3\ntrue\n" },
+        { "dotnet-names.silk", "5\nbuilt\n3\n2\na full name\ntrue\n3\ntrue\n10\n" },
         { "dotnet-nullability.silk", "broken\ntrue\nfalse\n42\nfalse\n3\n" },
         { "dotnet-objects.silk", "a1true!\n0042\naaa\n2024\n2 1\n1 1\n00000000-0000-0000-0000-000000000000\nTrue\nhello, world\n" },
         { "dotnet-overloads.silk", "7 7 2 4\n02:00:00\n200\n5\n7\ntext1\n7\n8\n" },
@@ -360,6 +360,7 @@ public sealed class CompilationTests
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
+        { "shared-names.silk", "true Monday\nfalse Friday\n4\nleaf of tree\n41\n42\ntrue\n4\n7\n" },
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
         { "static-calls.silk", "7\n20\nvoid\nbody\n42\ntrue\n8\n" },
@@ -1144,6 +1145,19 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedTokenAfter.Id} 20:14: Expected ':' after parameter name",
                 $"{Parser.ExpectedTokenAfter.Id} 24:20: Expected ':' after parameter name",
                 $"{Binder.TypeMismatch.Id} 27:21: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        {
+            "errors/shared-names.silk",
+            [
+                $"{Binder.UnknownMemberOfHidingValue.Id} 5:16: The type 'Int' has no member named 'Entry'; 'Config' is a value here, not a type",
+                $"{Binder.UnknownMember.Id} 6:21: The type 'Int' has no member named 'Entry'",
+                $"{Binder.UnknownMemberOfHidingValue.Id} 13:12: The type 'Int' has no member named 'Shared'; 'Random' is a value here, not a type",
+                $"{Binder.MemberIsStatic.Id} 14:12: 'Int.MaxValue' is static; use it through the type 'Int'",
+                $"{Binder.UnknownMember.Id} 15:12: The type 'Int' has no member named 'Missing'",
+                $"{Binder.UnknownMemberOfHidingValue.Id} 19:12: The type 'String' has no member named 'Console'; 'System' is a value here, not a namespace",
+                $"{Binder.UnknownMember.Id} 23:13: The type 'Version' has no member named 'Missing'",
+                $"{Binder.ArgumentTypeMismatch.Id} 24:19: Argument for parameter 'input' of 'Version.Parse': cannot convert type 'Int' to 'String'",
             ]
         },
         // The '}' of a statement without its '{' belongs to the statement, so the rest of the member and those after it are bound.

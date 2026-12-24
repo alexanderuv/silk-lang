@@ -167,15 +167,21 @@ internal sealed partial class Binder
     /// <returns>Whether that is so.</returns>
     private bool ReportAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property, TextSpan span)
     {
-        if (property.DeclaringType is not InterfaceSymbol
-            || InterfaceMembersOf(type, property.Name).FirstOrDefault(other => other is PropertySymbol && IsAmbiguous(type, property, other)) is not { } other)
-        {
+        if (FindAmbiguousProperty(type, property) is not { } other)
             return false;
-        }
 
         ReportAmbiguousMember(property, other, span);
         return true;
     }
+
+    /// <summary>
+    /// Finds the property that a use of <paramref name="property"/> in <paramref name="type"/> can mean as well (see
+    /// <see cref="ReportAmbiguousProperty"/>), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private ValueSymbol? FindAmbiguousProperty(DeclaredTypeSymbol type, PropertySymbol property)
+        => property.DeclaringType is InterfaceSymbol
+            ? InterfaceMembersOf(type, property.Name).FirstOrDefault(other => other is PropertySymbol && IsAmbiguous(type, property, other))
+            : null;
 
     /// <summary>
     /// Reports that the use at <paramref name="span"/> can mean each of <paramref name="first"/> and

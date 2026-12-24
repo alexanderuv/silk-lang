@@ -1,0 +1,25 @@
+class Config { class Entry { } }
+
+class Holder(let Config: Int) {
+    func F() {
+        Config.Entry()
+        self.Config.Entry()
+    }
+}
+
+func Main() {
+    // A value hides a type of its name that is not its own.
+    let Random = 4
+    Random.Shared.Next()
+    Random.MaxValue
+    Random.Missing
+
+    // It hides a namespace too.
+    let System = "a"
+    System.Console.WriteLine("b")
+
+    // Neither the value nor its type has the member.
+    let Version = Version(1, 2)
+    Version.Missing
+    Version.Parse(1)
+}

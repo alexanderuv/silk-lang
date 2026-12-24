@@ -1419,12 +1419,14 @@ internal sealed partial class Binder
     /// <param name="candidates">The candidates, of which at least one can be called, unless the call may be one that is not known.</param>
     /// <param name="receiver">The value the function is called on, or <see langword="null"/> if there is none.</param>
     /// <param name="context">The context at the call.</param>
+    /// <param name="typeOrValue">What is before the dot if the function that is chosen decides whether it is a type or a value.</param>
     private BoundExpression BindCallOfCandidates(
         CallExpression syntax,
         TextSpan name,
         Candidates candidates,
         BoundExpression? receiver,
-        BindingContext context)
+        BindingContext context,
+        ValueOrTypeMeaning? typeOrValue = null)
     {
         if (syntax.TrailingLambda is not null)
         {
@@ -1438,6 +1440,16 @@ internal sealed partial class Binder
         // Another member of the name in the same type, which has been reported, may be the one that is meant.
         if (call.Function is MethodSymbol { DeclaringType: var declaring } && HasFailedMember(declaring, call.Function.Name))
             return new BoundErrorExpression(syntax);
+        if (typeOrValue is not null)
+        {
+            if (IsStatic(call.Function))
+                UseType(typeOrValue.Type, typeOrValue.Syntax.Span);
+            else if (ReadValue(typeOrValue.Syntax, context) is { Value: var value })
+                receiver = value;
+            else
+                return new BoundErrorExpression(syntax);
+        }
+
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
