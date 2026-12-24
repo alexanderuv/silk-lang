@@ -452,9 +452,9 @@ public sealed class BinderNestedTypeTests
     public void CallOfAnUnsupportedType_IsNotOneOfAFunctionFurtherOut(string type, string subject)
     {
         const string Unsupported = "is not yet supported by the compiler";
-        var (_, diagnostics, _) = Analyze($"class O {{ {type}\nfunc F(): String {{ let p = P; P<Int>(1); return P(1).X }} }}\nfunc P(n: Int): Int = n\nfunc P<T>(): Int = 1\nfunc Main() {{ }}");
+        var (_, diagnostics, _) = Analyze($"class O {{ {type}\nfunc F(): String {{ let p = P; P<Int>(1); return P(1).X }} }}\nfunc P(n: Int): Int = n\nfunc Main() {{ }}");
 
-        // The call with type arguments means the type too, not the generic function.
+        // The call with type arguments means the type too, not the function.
         Assert.Equal([$"{subject} {Unsupported}"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 
@@ -531,6 +531,7 @@ public sealed class BinderNestedTypeTests
             func Main() { }
             """);
 
+        // That is the error of its declaration; the call reports nothing more.
         Assert.Equal(["A generic function is not yet supported by the compiler"], diagnostics.Select(static diagnostic => diagnostic.Message));
     }
 

@@ -44,12 +44,11 @@ internal sealed partial class Binder
 
         var span = property.DeclaredAt;
         var inherited = FindInheritedProperty(type, property.Name);
-        var mayBeUnknown = inherited is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false);
         var overridden = inherited as PropertySymbol;
         if (!property.IsOverride)
         {
-            // One that hides a property that cannot be overridden is not an error yet.
-            if (mayBeUnknown || inherited is null or MetadataProperty { Obstacle: not null } || !CanBeOverridden(inherited))
+            // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
+            if (inherited is null || !CanBeOverridden(inherited))
                 return;
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingOverride, span, NotesAt(inherited, type), property.Name, OwnerNameOf(inherited, type));
@@ -58,7 +57,7 @@ internal sealed partial class Binder
             return;
         }
 
-        if (mayBeUnknown)
+        if (inherited is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false))
             return;
 
         if (inherited is null)
@@ -67,7 +66,7 @@ internal sealed partial class Binder
             var isReported = property.IsOpen || HierarchyOf(NamedTypeOf(type)).Skip(1)
                 .Any(declaring => (declaring.Type as ClassSymbol)?.FindProperty(property.Name) is { Visibility: Visibility.Private, CanBeOverridden: true });
             if (!isReported)
-                ReportNothingToOverride(property.Name, type, span);
+                ReportNothingToOverride(property, type, span);
         }
         else if (FindReasonNotToOverride(inherited) is { } reason)
         {
@@ -133,8 +132,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the closest property <paramref name="name"/> that <paramref name="type"/> inherits: a
-    /// <see cref="PropertySymbol"/> or a <see cref="MetadataProperty"/>. A <c>private</c> one, which no subclass sees, is
-    /// passed over, and so is a .NET one that a subclass in another assembly cannot use.
+    /// <see cref="PropertySymbol"/> or a <see cref="MetadataProperty"/>. One that it cannot use (see
+    /// <see cref="IsInherited(PropertySymbol, DeclaredTypeSymbol)"/>) is passed over, and so is a .NET one that a subclass
+    /// in another assembly cannot use.
     /// </summary>
     private ValueMemberSymbol? FindInheritedProperty(ClassSymbol type, string name)
     {
@@ -142,7 +142,7 @@ internal sealed partial class Binder
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                if (declared.FindProperty(name) is { } property && property.Visibility != Visibility.Private)
+                if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                     return property;
             }
             else if (FindMember(declaring, name) is (var owner, { Kind: MetadataMemberKind.PropertyOrField })

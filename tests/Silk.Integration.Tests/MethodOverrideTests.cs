@@ -154,4 +154,346 @@ public sealed class MethodOverrideTests
             }
             """,
             "6 2 B\n");
+
+    /// <summary>
+    /// The defaults are those of the first declaration, whatever the static type is, and the override runs (rule 4.9.3).
+    /// The receiver and the arguments are evaluated once, in source order, before the defaults.
+    /// </summary>
+    [Fact]
+    public Task OmittedArgument_TakesTheDefaultOfTheOverriddenMethod()
+        => AssertRunsAsync(
+            """
+            func T(name: String, n: Int): Int { Print(name); return n }
+            abstract class Shape(let Size: Int) {
+                open func Unit(): Int = 1
+                open func Scale(by: Int = Size * Unit(), times: Int = by + 1, name: String = "shape"): String = "Shape $by $times $name"
+                abstract func Draw(depth: Int = T("default", 7)): String
+                protected open func Hidden(n: Int = 5): Int = n
+                func All(): String = "${Scale()} ${self.Scale(2)} ${Draw()} ${Hidden()}"
+            }
+            open class Rect(size: Int) : Shape(size) {
+                override func Unit(): Int = 10
+                override func Scale(factor: Int, count: Int, label: String): String = "Rect $factor $count $label"
+                override func Draw(d: Int): String = "Rect at $d"
+                override func Hidden(n: Int): Int = n * 100
+                func Own(): String = "${Scale(count: 4)} ${self.Draw()} ${Hidden()}"
+            }
+            class Square : Rect(3) {
+                final override func Scale(a: Int, b: Int, c: String): String = "Square $a $b $c"
+            }
+            func Make(): Square { Print("receiver"); return Square() }
+            func Main() {
+                let square = Square()
+                let rect: Rect = square
+                let shape: Shape = square
+                Print("${square.Scale()}, ${rect.Scale(4)}, ${shape.Scale(name: "named")}")
+                Print(shape.All())
+                Print(square.Own())
+                Print(Rect(2).Scale())
+                Print(Make().Scale(c: "${T("c", 1)}", b: T("b", 2)))
+                Print(Make().Draw())
+                Print(square.Scale(square.Scale().Length, c: true ? "yes" : "no"))
+            }
+            """,
+            """
+            Square 30 31 shape, Square 4 5 shape, Square 30 31 named
+            default
+            Square 30 31 shape Square 2 3 shape Rect at 7 500
+            default
+            Square 30 4 shape Rect at 7 500
+            Rect 20 21 shape
+            receiver
+            c
+            b
+            Square 30 2 1
+            receiver
+            default
+            Rect at 7
+            Square 18 19 yes
+
+            """);
+
+    /// <summary>
+    /// The caller has the object and the arguments in locals, so an override with a more specific return type, a struct
+    /// as an argument, a mask for each 32 parameters and an argument that leaves the function all work.
+    /// </summary>
+    [Fact]
+    public Task OmittedArgumentOfAnOverride_WorksWithEveryKindOfArgument()
+    {
+        var parameters = string.Join(", ", Enumerable.Range(0, 34).Select(static i => $"p{i}: Int = {i}"));
+        var overriding = string.Join(", ", Enumerable.Range(0, 34).Select(static i => $"q{i}: Int"));
+        return AssertRunsAsync(
+            $$"""
+            struct Point(var X: Int, let Y: Int)
+            open class A {
+                open func Move(p: Point = Point(1, 2), q: Point = p): A { Print("A $p $q"); return self }
+                open func Many({{parameters}}): Int = 0
+                open func Text(s: String = "a", c: Char = 'c', d: Double = 1.5, b: Bool = true): String = ""
+            }
+            class B : A() {
+                override func Move(p: Point, q: Point): B { Print("B $p $q"); return self }
+                override func Many({{overriding}}): Int = q0 + q32 * 100 + q33 * 10000
+                override func Text(s: String, c: Char, d: Double, b: Bool): String = "$s $c $d $b"
+                func Leave(stop: Bool): Int {
+                    Many(q1: 5, q33: stop ? 1 : return -1)
+                    return 1
+                }
+            }
+            func Main() {
+                let b = B()
+                b.Move().Move(q: Point(3, 4)).Move(Point(5, 6))
+                let a: A = b
+                a.Move()
+                Print("${b.Many()} ${b.Many(q33: 1)} ${a.Many(p0: 7, p32: 2)}")
+                Print("${a.Text()} ${b.Text(d: 2.5, s: "b")}")
+                Print("${b.Leave(true)} ${b.Leave(false)}")
+            }
+            """,
+            "B Point(X=1, Y=2) Point(X=1, Y=2)\nB Point(X=1, Y=2) Point(X=3, Y=4)\nB Point(X=5, Y=6) Point(X=5, Y=6)\nB Point(X=1, Y=2) Point(X=1, Y=2)\n"
+                + "333200 13200 330207\na c 1.5 true b c 2.5 true\n1 -1\n");
+    }
+
+    /// <summary>
+    /// A member that the subclass does not see is another one, so the code of each class uses its own (rule 4.9.4).
+    /// </summary>
+    [Fact]
+    public Task MemberWithTheNameOfOneThatIsNotAccessible_IsAnotherMember()
+        => AssertRunsAsync(
+            """
+            open class A {
+                private let Name: String = "A.Name"
+                private func F(n: Int = 1): String = "A.F $n"
+                private func G(): String = "A.G"
+                private let H: Int = 5
+                func Show(): String = "$Name ${F()} ${self.F(2)} ${G()} $H"
+                func Show(other: A): String = "${other.Name} ${other.F()}"
+            }
+            open class B : A() {
+                let Name: String = "B.Name"
+                open func F(n: Int): String = "B.F $n"
+                let G: Int = 7
+                func H(): String = "B.H"
+                func Own(): String = "$Name ${F(3)} $G ${H()} ${Show()}"
+            }
+            class C : B() { override func F(m: Int): String = "C.F $m" }
+            open class Safe(let Code: String) : Vault() {
+                let Lock: Int = 9
+                func Key(): Int = 8
+                open func Turn(times: Int): String = "Safe.Turn $times"
+                func Hide() { Print("Safe.Hide") }
+            }
+            func Main() {
+                let c = C()
+                let a: A = c
+                Print(c.Own())
+                Print("${c.Name} ${c.F(4)} ${c.G} ${c.H()}")
+                Print("${a.Show()}, ${a.Show(c)}")
+                let safe = Safe("code")
+                Print("${safe.Code} ${safe.Lock} ${safe.Key()} ${safe.Turn(1)}")
+                safe.Hide()
+                Print(safe.Open())
+            }
+            """,
+            """
+            B.Name C.F 3 7 B.H A.Name A.F 1 A.F 2 A.G 5
+            B.Name C.F 4 7 B.H
+            A.Name A.F 1 A.F 2 A.G 5, A.Name A.F 1
+            code 9 8 Safe.Turn 1
+            Safe.Hide
+            1 Vault.Lock Vault.Key Vault.Turn 2 Vault.Hide
+
+            """,
+            TestReferences.WithLibrary);
+
+    /// <summary>
+    /// <c>Int</c> and <c>Int?</c> are different parameter types (rule 4.17.1).
+    /// </summary>
+    [Fact]
+    public Task MethodBesideOneThatTakesNull_IsAnOverload()
+        => AssertRunsAsync(
+            """
+            class Knob : Dial() {
+                func Turn(steps: Int): String = "Knob.Turn $steps"
+                func Read(unit: Int): String = "Knob.Read $unit"
+            }
+            func Main() { let knob = Knob(); Print("${knob.Turn(1)} ${knob.Read(2)}") }
+            """,
+            "Knob.Turn 1 Knob.Read 2\n",
+            TestReferences.WithLibrary);
+
+    [Fact]
+    public void OverrideThatMatchesNoMethodThatTakesNull_ShowsNoSignatureOfThat()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            """
+            class Knob : Dial() {
+                override func Turn(): String = ""
+                override func Turn(steps: Int): String = ""
+                override func Turn(steps: String): String = ""
+                override func Read(unit: Int): String = ""
+                override func Sum(steps: Int): Int = 1
+            }
+            func Main() { }
+            """,
+            "SILK2201 2:19: 'Turn()' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 3:19: 'Turn(Int)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 4:19: 'Turn(String)' overrides nothing; 'Dial' declares 'Turn' with other parameters",
+            "SILK2201 5:19: 'Read(Int)' overrides nothing; 'Dial' declares 'Read' with other parameters",
+            "SILK2201 6:19: 'Sum(Int)' overrides nothing; 'Dial' declares 'Sum' with other parameters");
+
+    [Theory]
+    [InlineData("func Opened() { }", "2:6: 'Opened' would hide the inherited event 'Vault.Opened'")]
+    [InlineData("class Opened", "2:7: 'Opened' would hide the inherited event 'Vault.Opened'")]
+    [InlineData("let Open: Int = 1", "2:5: 'Open' would hide the inherited method 'Vault.Open'")]
+    public void MemberWithTheNameOfADotNetOneThatIsAccessible_IsReported(string member, string error)
+        => AssertDiagnostics(TestReferences.WithLibrary, $"class C : Vault() {{\n{member} }}\nfunc Main() {{ }}", $"SILK2129 {error}");
+
+    /// <summary>
+    /// The other kinds of member of a .NET class, of which some are only for subclasses.
+    /// </summary>
+    [Theory]
+    [InlineData("Vehicle", "let Wheels: Int = 1", "2:5: 'Wheels' would hide the inherited field 'Vehicle.Wheels'")]
+    [InlineData("Vehicle", "func Created() { }", "2:6: 'Created' would hide the inherited field 'Vehicle.Created'")]
+    [InlineData("Truck", "let MaxWheels: Int = 1", "2:5: 'MaxWheels' would hide the inherited constant 'Vehicle.MaxWheels'")]
+    [InlineData("Truck", "let Hidden: Int = 1", "2:5: 'Hidden' would hide the inherited property 'Vehicle.Hidden'")]
+    [InlineData("Vehicle", "func Wheel() { }", "2:6: 'Wheel' would hide the inherited type 'Vehicle.Wheel'")]
+    [InlineData("Vehicle", "let Engine: Int = 1", "2:5: 'Engine' would hide the inherited type 'Vehicle.Engine'")]
+    [InlineData("Vehicle", "func Kind(): String = \"\"", "2:6: 'Kind' would hide the inherited method 'Vehicle.Kind'")]
+    [InlineData("Vehicle", "func Secret(): String = \"\"", "2:6: 'Secret' would hide the inherited method 'Vehicle.Secret'")]
+    [InlineData("Awkward", "func Changed() { }", "2:6: 'Changed' would hide the inherited event 'Awkward.Changed'")]
+    [InlineData("Awkward", "let Generic: Int = 1", "2:5: 'Generic' would hide the inherited type 'Awkward.Generic'")]
+    public void MemberThatHidesOneOfADotNetClass_IsReportedWithItsKind(string baseClass, string member, string error)
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            $"class C : {baseClass}({(baseClass == "Awkward" ? "1" : "\"\"")}) {{\n{member} }}\nfunc Main() {{ }}",
+            $"SILK2129 {error}");
+
+    /// <summary>
+    /// A call takes the first class from the receiver's out that has a method it fits, and an override counts where the
+    /// method was first declared (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task Call_TriesTheOverloadsOfTheDerivedClassFirst()
+        => AssertRunsAsync(
+            """
+            open class Base {
+                open func F(x: Int): String = "Base Int"
+                func F(s: String): String = "Base String"
+                func F(x: Int, y: Int = 2): String = "Base Int Int"
+            }
+            open class Plain : Base() {
+                func F(x: Int64): String = "Plain Long"
+                func Own(): String = "${F(1)}, ${self.F(1)}, ${F("a")}, ${F(1, 2)}"
+            }
+            class Overriding : Base() {
+                func F(x: Int64): String = "Overriding Long"
+                override func F(x: Int): String = "Overriding Int"
+                func Own(): String = "${F(1)}, ${self.F(1)}, ${F("a")}, ${F(1, 2)}"
+            }
+            class Only : Plain() { override func F(x: Int): String = "Only Int" }
+            func Main() {
+                let plain = Plain()
+                let overriding = Overriding()
+                Print("${plain.F(1)}, ${plain.F("a")}, ${plain.F(1, 2)}, ${plain.Own()}")
+                Print("${overriding.F(1)}, ${overriding.F("a")}, ${overriding.F(1, 2)}, ${overriding.Own()}")
+                let base: Base = overriding
+                Print("${base.F(1)}, ${Only().F(1)}")
+            }
+            """,
+            """
+            Plain Long, Base String, Base Int Int, Plain Long, Plain Long, Base String, Base Int Int
+            Overriding Long, Base String, Base Int Int, Overriding Long, Overriding Long, Base String, Base Int Int
+            Overriding Int, Plain Long
+
+            """);
+
+    [Fact]
+    public Task Call_ChoosesAnOverloadByTheStaticTypeOfAnArgument()
+        => AssertRunsAsync(
+            """
+            open class Animal
+            open class Dog : Animal()
+            class Puppy : Dog()
+            func Show(a: Animal): String = "Animal"
+            func Show(d: Dog): String = "Dog"
+            class Vet {
+                func Treat(a: Animal): String = "treats an animal"
+                func Treat(d: Dog): String = "treats a dog"
+            }
+            func Main() {
+                let a: Animal = Dog()
+                let d = Dog()
+                Print("${Show(a)} ${Show(d)} ${Show(Puppy())} ${Show(true ? d : a)}")
+                Print("${Vet().Treat(a)}, ${Vet().Treat(d)}")
+            }
+            """,
+            "Animal Dog Dog Animal\ntreats an animal, treats a dog\n");
+
+    /// <summary>
+    /// A named argument uses the names of the closest declaration in the static type of the receiver (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public Task NamedArgument_UsesTheNamesOfTheStaticType()
+        => AssertRunsAsync(
+            """
+            open class Base {
+                open func F(x: Int, y: Int = 10): String = "Base $x $y"
+                func Own(): String = F(y: 1, x: 2)
+            }
+            open class Derived : Base() {
+                override func F(y: Int, x: Int): String = "Derived $y $x"
+                func Self(): String = "${F(y: 1, x: 2)} ${self.F(y: 3)}"
+            }
+            class Last : Derived()
+            func Main() {
+                let last = Last()
+                let base: Base = last
+                Print("${last.F(y: 1)}, ${last.F(x: 5, y: 6)}, ${base.F(x: 1)}, ${base.F(y: 5, x: 6)}, ${last.Own()}, ${last.Self()}")
+            }
+            """,
+            "Derived 1 10, Derived 6 5, Derived 1 10, Derived 6 5, Derived 2 1, Derived 1 2 Derived 3 10\n");
+
+    /// <summary>
+    /// A default reads the property of the object's own class, and stays out of the way of a property that is a parameter.
+    /// </summary>
+    [Fact]
+    public Task DefaultOfAnOpenMethod_UsesTheOverrideOfAProperty()
+        => AssertRunsAsync(
+            """
+            open class Shape(open let Size: Int) {
+                open var Scale: Int = 1
+                private let Kind: String = "shape"
+                open func Grow(by: Int = Size * Scale, kind: String = Kind): String = "$kind by $by"
+            }
+            class Square(override let Size: Int, scale: Int) : Shape(100) {
+                override var Scale: Int = scale
+                    set(value) { field = value * 2 }
+                let Kind: String = "square"
+                override func Grow(amount: Int, what: String): String = "$Kind: $what grows by $amount"
+            }
+            func Main() {
+                let square = Square(3, 2)
+                let shape: Shape = square
+                Print("${square.Grow()}, ${shape.Grow()}")
+                shape.Scale = 5
+                Print("${shape.Grow()}, ${shape.Grow(kind: "it")}, ${square.Grow(amount: 1)}")
+                Print(Shape(4).Grow())
+            }
+            """,
+            """
+            square: shape grows by 6, square: shape grows by 6
+            square: shape grows by 30, square: it grows by 30, square: shape grows by 1
+            shape by 4
+
+            """);
+
+    /// <summary>
+    /// The error shows that the .NET method is generic, which the override is not.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAGenericDotNetMethod_ShowsItsTypeParameters()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "class Knob : Dial() { override func Set(steps: Int) { } }\nfunc Main() { }",
+            "SILK2125 1:37: 'Set(Int)' overrides nothing; 'Dial' declares 'Set<TUnit, TScale>(Int)'");
 }

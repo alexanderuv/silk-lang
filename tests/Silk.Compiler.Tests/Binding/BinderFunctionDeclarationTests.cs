@@ -416,6 +416,82 @@ public sealed class BinderFunctionDeclarationTests
         Assert.Equal($"'{modifier}' does not apply to a function", d.Message);
     }
 
+    // ---- Type parameters and constraints ----
+
+    [Theory]
+    [InlineData("func G<T>(n: Int): Int where T : Any { return n }", "1:7")]
+    [InlineData("func G<T>(x: T, xs: List<T>): T where T : Any = x", "1:7")]
+    [InlineData("private func G<T, U>(x: T, y: U): Int { let z: T = x; return z }", "1:15")]
+    public void GenericFunction_IsReportedOnce_AndNotAtItsUses(string declaration, string position)
+        => AssertErrors(
+            $$"""
+            {{declaration}}
+            class C { func F(): Int = G(1) }
+            func Use(): Int = G<Int>(1)
+            func Main() { let a: String = G(1); let b = G; Print(G(1, 2) + C().F() + Use()) }
+            """,
+            $"SILK2015 {position}: A generic function is not yet supported by the compiler");
+
+    [Theory]
+    [InlineData("func G(n: Int): Int = n\nfunc G<T>(n: Int): Int = n", "2:7")]
+    [InlineData("func G<T>(n: Int): Int = n\nfunc G(n: Int): Int = n", "1:7")]
+    [InlineData("func G<T>(n: Int): Int = n\nfunc G<T, U>(n: Int): Int = n", "1:7", "2:7")]
+    [InlineData("let G: Int = 1\nfunc G<T>(n: Int): Int = n", "2:7")]
+    [InlineData("func G<T>(n: Int): Int = n\nlet G: Int = 1", "1:7")]
+    [InlineData("class G(let N: Int)\nfunc G<T>(n: Int): Int = n", "2:7")]
+    public void GenericFunction_DoesNotClashWithAnotherDeclarationOfItsName(string declarations, params string[] positions)
+        => AssertErrors(
+            $"{declarations}\nfunc Main() {{ G(1); G(\"\"); G<Int>(1) }}",
+            [.. positions.Select(static position => $"SILK2015 {position}: A generic function is not yet supported by the compiler")]);
+
+    [Fact]
+    public void ModifiersOfAGenericFunction_AreChecked()
+        => AssertErrors(
+            "sealed func G<T>(x: T) { }\nfunc Main() { }",
+            "SILK2109 1:1: 'sealed' does not apply to a function",
+            "SILK2015 1:14: A generic function is not yet supported by the compiler");
+
+    [Fact]
+    public void TypeOfTheNameOfAGenericFunction_IsStillChecked()
+        => AssertErrors(
+            "class G { class N }\nfunc G<T>(x: T) { }\nfunc Main() { G.N(); G.Missing() }",
+            "SILK2015 2:7: A generic function is not yet supported by the compiler",
+            "SILK2065 3:24: The type 'G' has no member named 'Missing'");
+
+    [Theory]
+    [InlineData("func Main<T>() { }")]
+    [InlineData("func Main<T>() { }\nfunc Main(n: Int) { }")]
+    public void GenericMain_IsNotReportedAsMissing(string program)
+        => AssertErrors(program, "SILK2015 1:10: A generic function is not yet supported by the compiler");
+
+    [Fact]
+    public void MainBesideAGenericOne_IsTheEntryPoint()
+        => AssertErrors(
+            "func Main<T>() { }\nfunc Main(): String = \"\"",
+            "SILK2015 1:10: A generic function is not yet supported by the compiler",
+            "SILK2019 2:14: The entry point 'Main' must return 'Unit' or 'Int', not 'String'");
+
+    [Fact]
+    public void ConstraintOnAFunction_IsReported_AndTheFunctionIsStillDeclared()
+        => AssertErrors(
+            """
+            func F(x: Int): Int where Int : Any = x
+            func G(x: Int): Int where Int : Any where Int : Any = ""
+            func Main() { F(1) + 1; F("") }
+            """,
+            "SILK2015 1:21: A constraint on a function is not yet supported by the compiler",
+            "SILK2015 2:21: A constraint on a function is not yet supported by the compiler",
+            "SILK2015 2:37: A constraint on a function is not yet supported by the compiler",
+            "SILK2009 2:55: Cannot convert type 'String' to 'Int'",
+            "SILK2007 3:27: Argument for parameter 'x' of 'F': cannot convert type 'String' to 'Int'");
+
+    [Fact]
+    public void GenericLocalFunction_IsReportedOnceAsALocalFunction()
+        => AssertErrors(
+            "func Main() {\nfunc G<T>(x: T): T where T : Any { return x }\nfunc H(n: Int): Int where Int : Any = n\n}",
+            "SILK2015 2:1: A local function declaration is not yet supported by the compiler",
+            "SILK2015 3:1: A local function declaration is not yet supported by the compiler");
+
     // ---- Parameter types ----
 
     [Fact]

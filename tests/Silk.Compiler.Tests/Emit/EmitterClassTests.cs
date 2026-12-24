@@ -495,7 +495,7 @@ public sealed class EmitterClassTests
                     ("Plain", Method),
                     ("Final", Method),
                     ("Open", Method | Open),
-                    ("Open$default", Method),
+                    ("Open$default", Method | MethodAttributes.Static),
                     ("Abstract", Method | Open | MethodAttributes.Abstract),
                     ("Inner", Internal | Open | Strict),
                     ("Hidden", MethodAttributes.Family | MethodAttributes.HideBySig | Open),
@@ -645,6 +645,79 @@ public sealed class EmitterClassTests
             return $"{reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)}.{reader.GetString(method.Name)}";
         }
     }
+
+    private const string OverriddenDefaults = """
+        abstract class A {
+            open func F(n: Int, s: String = "a", k: Int = n): Int = n
+            protected abstract func G(n: Int = 1)
+        }
+        open class B : A() { override func F(m: Int, t: String, j: Int): Int = m
+        override func G(m: Int) { } }
+        class C : B() { final override func F(o: Int, u: String, i: Int): Int = o
+        func Call(b: B): Int = b.F(3, i())
+        func i(): String = "i" }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// The defaults of a method that can be overridden are computed by a static method, and an override has none, but
+    /// the same optional parameters in .NET (runtime semantics 10.10).
+    /// </summary>
+    [Fact]
+    public void DefaultsOfAMethodThatCanBeOverridden_AreComputedByAStaticMethodBesideItsFirstDeclaration()
+        => Inspect(OverriddenDefaults, static reader =>
+        {
+            Assert.Equal(["F", "F$default", "G", "G$default"], NamesIn("A"));
+            Assert.Equal(["F", "G"], NamesIn("B"));
+            Assert.Equal(["F", "Call", "i"], NamesIn("C"));
+
+            const MethodAttributes Static = MethodAttributes.Static | MethodAttributes.HideBySig;
+            var stubs = reader.MethodDefinitions.Select(reader.GetMethodDefinition).Where(method => reader.GetString(method.Name).EndsWith("$default", StringComparison.Ordinal)).ToList();
+            Assert.Equal([MethodAttributes.Public | Static, MethodAttributes.Family | Static], stubs.Select(static method => method.Attributes));
+            Assert.All(stubs, method => Assert.Equal("CompilerGeneratedAttribute", AttributesOf(reader, method.GetCustomAttributes())));
+
+            Assert.Equal(["n", "s = a", "k"], ParametersOf("A", "F"));
+            Assert.Equal(["m", "t = a", "j"], ParametersOf("B", "F"));
+            Assert.Equal(["o", "u = a", "i"], ParametersOf("C", "F"));
+            Assert.Equal(["n = 1"], ParametersOf("A", "G"));
+            Assert.Equal(["m = 1"], ParametersOf("B", "G"));
+            Assert.Equal(["$self", "n", "s", "k", "$mask0"], ParametersOf("A", "F$default"));
+
+            IEnumerable<string> NamesIn(string type)
+                => FindType(reader, type).GetMethods().Select(handle => reader.GetString(reader.GetMethodDefinition(handle).Name)).Where(static name => name != ".ctor");
+
+            IEnumerable<string> ParametersOf(string type, string method)
+                => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition).Single(definition => reader.GetString(definition.Name) == method)
+                    .GetParameters().Select(reader.GetParameter).Select(parameter =>
+                    {
+                        var constant = parameter.GetDefaultValue();
+                        Assert.Equal(!constant.IsNil, parameter.Attributes.HasFlag(ParameterAttributes.Optional | ParameterAttributes.HasDefault));
+                        return reader.GetString(parameter.Name) + (constant.IsNil ? "" : $" = {reader.GetBlobReader(reader.GetConstant(constant).Value).ReadConstant(reader.GetConstant(constant).TypeCode)}");
+                    });
+        });
+
+    [Fact]
+    public void StaticDefaultMethod_OnlyStoresTheDefaults()
+        => Assert.Equal(
+            [
+                "ldarg.s 4", "ldc.i4.2", "and", "brfalse label", "ldstr \"a\"", "stloc.0", "ldarg.2", "ldloc.0", "stobj String",
+                "ldarg.s 4", "ldc.i4.4", "and", "brfalse label", "ldarg.1", "stloc.1", "ldarg.3", "ldloc.1", "stobj Int32",
+                "ret",
+            ],
+            InstructionsOf(OverriddenDefaults, "A", "F$default", "$self, n, s, k, $mask0"));
+
+    /// <summary>
+    /// The object and the arguments are in locals, where the defaults are stored too, and the call runs the override.
+    /// </summary>
+    [Fact]
+    public void CallThatOmitsAnArgumentOfAnOverride_ComputesTheDefaults_ThenCallsTheMethod()
+        => Assert.Equal(
+            [
+                "ldarg.1", "stloc.0", "ldc.i4.3", "stloc.1", "ldarg.0", "callvirt i", "stloc.2",
+                "ldloc.0", "ldloc.1", "ldloca.s 2", "ldloca.s 3", "ldc.i4.4", "call F$default",
+                "ldloc.0", "ldloc.1", "ldloc.2", "ldloc.3", "callvirt F", "ret",
+            ],
+            InstructionsOf(OverriddenDefaults, "C", "Call", "b"));
 
     private static IEnumerable<(string, MethodAttributes)> MethodsOf(MetadataReader reader, string type)
         => FindType(reader, type).GetMethods().Select(reader.GetMethodDefinition)
