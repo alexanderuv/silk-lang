@@ -11,17 +11,19 @@ namespace Silk.Compiler.Syntax;
 /// <param name="Keyword">
 /// The keyword, such as <c>func</c>, <c>let</c> or <c>init</c>. A declaration that has only modifiers, as in
 /// <c>public Int Count = 5</c>, counts as a <c>func</c> when a <c>(</c> or <c>&lt;</c> follows its name, and
-/// as a <c>var</c> otherwise.
+/// as a <c>var</c> otherwise. Of several keywords it is the last, but <c>func let F()</c> counts as a <c>func</c>.
 /// </param>
 /// <param name="Name">
 /// The declared name, or <see langword="null"/> when there is none where it is due. After a type that can be
 /// no name, as in <c>let Int? Count</c> or <c>func List&lt;Int&gt; F()</c>, it is the name that follows the type.
-/// With a <paramref name="NameAfterType"/>, it is probably the type.
+/// With a <paramref name="NameAfterType"/>, it is probably the type. An extension function, as in
+/// <c>func String.F()</c>, has none, because its name alone means nothing.
 /// </param>
 /// <param name="NameAfterType">
 /// The name right after <paramref name="Name"/> on its line in a variable or function, as in
 /// <c>let Int Count</c>. It is probably the declared one, but in <c>let Count Int</c> it is the type. In
 /// <c>func F&lt;T&gt; Int</c>, where the <c>&lt;T&gt;</c> may be type parameters, it comes after them.
+/// There is none in <c>func F System.Int32</c>, because a name with a dot after it is the type.
 /// </param>
 /// <param name="IsAssignable">
 /// Whether an assignment to its name may be right: it is anything but a <c>let</c> with a value
@@ -73,7 +75,15 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         if (name == tokens.Length || !Parser.IsIdentifier(tokens[name].Kind))
             (keyword, name) = (i, i + 1);
 
-        Token? nameAfterType = null;
+        if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword
+            && tokens[i..keyword].Any(static token => token.Kind == TokenKind.FuncKeyword)
+            && IsFunctionName(tokens.AsSpan(), TryFindNameAfterType(tokens.AsSpan(), name, out var typed) ? typed : name))
+        {
+            while (tokens[keyword].Kind != TokenKind.FuncKeyword)
+                keyword--;
+        }
+
+        int? nameAfterType = null;
         if (tokens[keyword].Kind is TokenKind.LetKeyword or TokenKind.VarKeyword or TokenKind.FuncKeyword
             && TryFindNameAfterType(tokens.AsSpan(), name, out var second)
             && (tokens[keyword].Kind == TokenKind.FuncKeyword || !StartsDelegation(tokens.AsSpan(), second)))
@@ -83,18 +93,38 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                 && tokens[name + 1].Kind == TokenKind.LessThan
                 && !IsFunctionName(tokens.AsSpan(), second);
             if (second == name + 1 || mayBeTypeParameters)
-                nameAfterType = tokens[second];
+                nameAfterType = second;
             else
                 name = second;
         }
 
-        // An extension declares no name: the identifier after it is the type it extends.
-        var isNamed = name < tokens.Length && tokens[keyword].Kind != TokenKind.ExtensionKeyword
+        // An extension declares no name: the identifier after it is the type it extends, as is the one
+        // before the dot in an extension function, also after a type, as in 'func Int String.F()'.
+        var isExtension = tokens[keyword].Kind == TokenKind.ExtensionKeyword;
+        if (tokens[keyword].Kind == TokenKind.FuncKeyword)
+        {
+            if (LastOfDottedName(tokens.AsSpan(), name) != name)
+            {
+                isExtension = true;
+            }
+            else if (nameAfterType is { } type && LastOfDottedName(tokens.AsSpan(), type) is var last && last != type)
+            {
+                // In 'func F System.Int32 { }', where no parameters follow, it is the return type of F.
+                isExtension = HasParameters(tokens.AsSpan(), last);
+                nameAfterType = null;
+            }
+        }
+
+        var isNamed = name < tokens.Length && !isExtension
             && (Parser.IsIdentifier(tokens[name].Kind) || Parser.IsHardKeyword(tokens[name].Kind));
         var isAssignable = tokens[keyword].Kind != TokenKind.LetKeyword
             || tokens[i..keyword].Any(static token => token.Kind == TokenKind.VarKeyword)
             || !HasValue(tokens, name);
-        return new AbandonedDeclaration(tokens[keyword].Kind, isNamed ? tokens[name] : null, nameAfterType, isAssignable);
+        return new AbandonedDeclaration(
+            tokens[keyword].Kind,
+            isNamed ? tokens[name] : null,
+            nameAfterType is { } after ? tokens[after] : null,
+            isAssignable);
     }
 
     /// <summary>
@@ -127,6 +157,32 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
         => index + 1 < tokens.Length && tokens[index + 1].Kind is TokenKind.OpenParen or TokenKind.LessThan;
 
     /// <summary>
+    /// Gets the index of the last of the names separated by dots that start at <paramref name="start"/>, each
+    /// of which may be a type with type arguments, a <c>?</c> or <c>[]</c>: that of <c>F</c> in
+    /// <c>List&lt;Int&gt;?.F()</c>, or <paramref name="start"/> itself when no dot and name follow.
+    /// </summary>
+    private static int LastOfDottedName(ReadOnlySpan<Token> tokens, int start)
+    {
+        var last = start;
+        while (PastType(tokens, last, includesNested: false) is { } end
+            && end + 1 < tokens.Length
+            && tokens[end].Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Parser.IsIdentifier(tokens[end + 1].Kind))
+        {
+            last = end + 1;
+        }
+
+        return last;
+    }
+
+    /// <summary>
+    /// Gets whether the name at <paramref name="index"/> has parameters after it, or type parameters that are
+    /// no type arguments, as in <c>F&lt;T : Any&gt;</c>.
+    /// </summary>
+    private static bool HasParameters(ReadOnlySpan<Token> tokens, int index)
+        => PastType(tokens, index) is not { } end || end < tokens.Length && tokens[end].Kind == TokenKind.OpenParen;
+
+    /// <summary>
     /// Finds the name that follows the type at <paramref name="type"/> on its line.
     /// </summary>
     private static bool TryFindNameAfterType(ReadOnlySpan<Token> tokens, int type, out int name)
@@ -149,9 +205,9 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
     /// <summary>
     /// Gets the index after the type whose name is at <paramref name="start"/>, with the <c>?</c>,
     /// <c>[]</c>, type arguments and nested names after it, or <see langword="null"/> when its type
-    /// arguments do not end.
+    /// arguments do not end. Without <paramref name="includesNested"/>, it stops at a dot.
     /// </summary>
-    private static int? PastType(ReadOnlySpan<Token> tokens, int start)
+    private static int? PastType(ReadOnlySpan<Token> tokens, int start, bool includesNested = true)
     {
         var i = start + 1;
         while (i < tokens.Length)
@@ -163,7 +219,7 @@ internal readonly record struct AbandonedDeclaration(TokenKind Keyword, Token? N
                     i++;
                     break;
                 case TokenKind.OpenBracket or TokenKind.QuestionOpenBracket when next == TokenKind.CloseBracket:
-                case TokenKind.Dot when Parser.IsIdentifier(next):
+                case TokenKind.Dot when includesNested && Parser.IsIdentifier(next):
                     i += 2;
                     break;
                 case TokenKind.LessThan:
