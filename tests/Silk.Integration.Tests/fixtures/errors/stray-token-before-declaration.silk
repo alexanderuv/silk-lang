@@ -1,0 +1,17 @@
+class A {
+    . private var Y: Int = 1
+    ( var X: Int = 0
+    func Sum(): Int = X + Y
+    [ func Twice(): Int = "a"
+    (let Z: Int = 1)
+    func Third(): Int = Z
+}
+?. func Grow(): Int { return Size }
+. class B { }
+( let Size: Int = 1
+[ func Main() {
+    let a = A()
+    Print(a.X + a.Twice() + a.Z + Grow())
+    Print(B())
+    a.Sum(1)
+}

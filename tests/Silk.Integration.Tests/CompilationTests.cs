@@ -1572,6 +1572,22 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'F': it takes 0",
             ]
         },
+        // One before the whole declaration leaves it bound, also a bracket that does not close.
+        {
+            "errors/stray-token-before-declaration.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 5:27: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
+                $"{Parser.UnexpectedToken.Id} 9:1: Unexpected '?.'",
+                $"{Parser.UnexpectedToken.Id} 10:1: Unexpected '.'",
+                $"{Parser.UnexpectedToken.Id} 11:1: Unexpected '('",
+                $"{Parser.UnexpectedToken.Id} 12:1: Unexpected '['",
+                $"{Binder.TooManyArguments.Id} 16:11: Too many arguments for 'A.Sum': it takes 0",
+            ]
+        },
         // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
         {
             "errors/word-that-is-no-modifier.silk",

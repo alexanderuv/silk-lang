@@ -124,6 +124,18 @@ internal readonly partial record struct AbandonedDeclaration(
     }
 
     /// <summary>
+    /// Reads the declaration that <paramref name="tokens"/>, those of an error node, start (<see cref="From"/>), also
+    /// when it is in brackets, as in <c>(var X: Int = 0)</c>.
+    /// </summary>
+    public static AbandonedDeclaration? FromErrorNode(ImmutableArray<Token> tokens)
+    {
+        var start = 0;
+        while (start < tokens.Length && tokens[start].Kind is TokenKind.OpenParen or TokenKind.OpenBracket or TokenKind.QuestionOpenBracket)
+            start++;
+        return From(tokens[start..]);
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="tokens"/> start with a <c>get</c> or <c>set</c>, after nothing but text before a
     /// declaration (<see cref="PastText"/>), modifiers, keywords and names on its line, as in <c>static get()</c>,
     /// <c>[A] set(v)</c> or <c>public func get()</c>. It is a name when a <c>:</c> follows it, and an accessor of
