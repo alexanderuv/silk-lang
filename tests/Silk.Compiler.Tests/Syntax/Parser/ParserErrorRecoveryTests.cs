@@ -601,6 +601,228 @@ public sealed class ParserErrorRecoveryTests
         }
     }
 
+    /// <summary>
+    /// The parameters of a header without its <c>(</c>, and the body after them, belong to the type.
+    /// </summary>
+    [Theory]
+    [InlineData("class A let N: Int) { }", "let")]
+    [InlineData("struct A let X: Int, let Y: Int) { }", "let")]
+    [InlineData("class A var N: Int) : B(1) { let P: Int = 1 }", "var")]
+    [InlineData("class A let N: Int)\n{\n    func F() { }\n}", "let")]
+    [InlineData("class A let N: Int,\n    private let M: Int\n) { }", "let")]
+    [InlineData("class A private let N: Int, vararg let M: Int) { }", "private")]
+    [InlineData("class A private N: Int) { }", "private")]
+    [InlineData("class A<T> let N: List<T>) { }", "let")]
+    [InlineData("class A(let M: Int) let N: Int) { }", "let", 20)]
+    [InlineData("class A let N: Int = F(1, [2]), let M: Int = 3) { }", "let")]
+    [InlineData("class A let N: (Int) -> Int = { it }, let M: Int) { }", "let")]
+    [InlineData("class A let N: Int, let M: Int { func F() { } }", "let")]
+    [InlineData("class A N: Int, let M: Int) { }", "N")]
+    [InlineData("class A(let M: Int) extends B(1), private C { }", "extends")]
+    [InlineData("interface A let N: Int) { }", "let")]
+    [InlineData("object A let N: Int, let M: Int) { }", "let")]
+    [InlineData("class A let) { }", "let")]
+    [InlineData("class A let object: Int, let init: Int) { }", "let")]
+    [InlineData("class A let N: Int = 1 +\n    2, let M: Int) { }", "let")]
+    [InlineData("class A let N: Int = a.\n    F(1), let M: Int) { }", "let")]
+    [InlineData("class A let N: Map<\n    Int,\n    Int\n>, let M: Int) { }", "let")]
+    [InlineData("class A let N: Any = object { }, let M: Int { let P: Int = 1 }", "let")]
+    [InlineData("class A let N: Map<String, Int>, let M: Int) { }", "let")]
+    [InlineData("class A let N: Bool = a < b, let M: Int { }", "let")]
+    [InlineData("class A let N: Int = Config.get(1), let M: Int) { }", "let")]
+    [InlineData("class A private Int N, private Int M) { }", "private")]
+    [InlineData("class A let N: Int = if a { 1 } else { 2 }, let M: Int) { }", "let")]
+    [InlineData("class A let N: Int, private let M: Int", "let")]
+    public void ParametersAfterATypeHeader_AreOneErrorNodeWithTheHeaderAndTheBody(string declaration, string at, int? atOffset = null)
+    {
+        var offset = atOffset ?? declaration.IndexOf(at, StringComparison.Ordinal);
+        const string Outer = "class Outer {\n";
+
+        var topLevel = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, offset);
+        var nested = ParseWithOneError(
+            $"{Outer}{declaration}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, Outer.Length + offset);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
+        {
+            Assert.Equal(2, nodes.Length);
+            var error = Assert.IsType<ErrorNode>(nodes[0]);
+            Assert.Equal(declaration.Length, error.Span.Length);
+            Assert.Equal("A", error.Declaration?.Name?.Value);
+            Assert.IsType<FunctionDeclaration>(nodes[1]);
+        }
+    }
+
+    [Theory]
+    [InlineData("enum A let N: Int, let M: Int { B }")]
+    [InlineData("enum A: Int let N: Int, let M: Int) { B }")]
+    [InlineData("extension A let N: Int, let M: Int) { func F() { } }")]
+    public void ParametersWhereTheBodyOfATypeIsDue_AreOneErrorNodeWithTheBody(string declaration)
+    {
+        var unit = ParseWithOneError($"{declaration}\nfunc G() {{ }}", "SILK1001", "Expected '{', got 'let'", "let");
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal(new TextSpan(0, declaration.Length), Assert.IsType<ErrorNode>(abandoned).Span),
+            next => Assert.IsType<FunctionDeclaration>(next));
+    }
+
+    /// <summary>
+    /// A declaration on the line of a type's header is broken too, but is no part of the type.
+    /// </summary>
+    [Theory]
+    [InlineData("class A", "let N: Int = 1", "let")]
+    [InlineData("class A(let M: Int)", "private var N: Int", "private")]
+    [InlineData("struct A", "class N(let X: Int) { }", "class")]
+    [InlineData("class A", "public func N(a: Int) { }", "public")]
+    [InlineData("interface A", "func N(a: Int, b: Int) { }", "func")]
+    [InlineData("class A", "let N: Int = if a { 1 } else { 2 }", "let")]
+    [InlineData("class A", "let N: Int get() { return 1 }", "let")]
+    [InlineData("class A", "let N: Int { func F() { } }", "let")]
+    [InlineData("class A", "var N: Int { get() = 5 }", "var")]
+    [InlineData("class A", "let N: Map<String, List<(Int, Int) -> Int>> = Map<String, Int>()", "let")]
+    [InlineData("class A", "let N: Int by lazy(1) { 5 }", "let")]
+    [InlineData("class A", "let N = listOf(1).Map { it + 1 }", "let")]
+    [InlineData("class A", "let N = object : I { let X: Int = 1 }", "let")]
+    [InlineData("class A", "private Int N = 5", "private")]
+    [InlineData("class A", "public Int N(Int a, Int b) { }", "public")]
+    public void DeclarationAfterATypeHeaderOnItsLine_IsAnErrorNodeOfItsOwn(string header, string text, string at)
+    {
+        var declarations = $"{header} {text}";
+        var topLevel = ParseWithOneError($"{declarations}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, header.Length + 1);
+        var nested = ParseWithOneError(
+            $"class Outer {{ {declarations}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, "class Outer { ".Length + header.Length + 1);
+        var block = ParseWithOneError(
+            $"func F() {{ {declarations}\nG() }}", "SILK1002", $"Unexpected '{at}'", at, "func F() { ".Length + header.Length + 1);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
+        {
+            Assert.Equal(3, nodes.Length);
+            Assert.Equal(["A", "N"], nodes.Take(2).Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Names[^1].Token.Value));
+            Assert.IsType<FunctionDeclaration>(nodes[2]);
+        }
+
+        var statements = BodyOf(Assert.Single(block.Declarations)).Statements;
+        Assert.Equal(3, statements.Length);
+        Assert.Equal(["A", "N"], statements.Take(2).Select(static statement =>
+            Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(statement).Expression).Declaration?.Names[^1].Token.Value));
+    }
+
+    [Theory]
+    [InlineData("class A let N: Int)\n{\n    func F() { }\n}")]
+    [InlineData("class A(let N Int)\n{\n    func F() { }\n}")]
+    [InlineData("public class A let N: Int, let M: Int\n{\n    init { }\n}")]
+    [InlineData("class A(let N Int = F({ 1 }))\n{\n    init { }\n}")]
+    [InlineData("class A let N: () -> Int = { 1 })\n{\n    init { }\n}")]
+    [InlineData("class A let N: Int = if a { 1 } else { 2 }, let M: Int)\n{\n    init { }\n}")]
+    public void BodyOnTheLineAfterABrokenTypeHeaderInABlock_BelongsToTheType(string declaration)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"func F() {{\n{declaration}\nG()\n}}")));
+        var statements = BodyOf(Assert.Single(parser.Parse().Declarations)).Statements;
+
+        Assert.Single(parser.Diagnostics);
+        Assert.Equal(2, statements.Length);
+        Assert.Equal(declaration.Length, statements[0].Span.Length);
+    }
+
+    [Fact]
+    public void BlockAfterABrokenTypeWithABodyInABlock_IsAStatementOfItsOwn()
+    {
+        const string type = "class A(let N Int) { } x";
+        var statements = BodyOf(Assert.Single(Parse($"func F() {{\n{type}\n{{ G() }}\n}}").Declarations)).Statements;
+
+        Assert.Equal(2, statements.Length);
+        Assert.Equal(type.Length, statements[0].Span.Length);
+    }
+
+    /// <summary>
+    /// A keyword as the name of what follows a header starts no declaration of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("let class: Int = 1", "class")]
+    [InlineData("let func: Int { }", "func")]
+    [InlineData("private var enum: Int = 1", "enum")]
+    [InlineData("let var = 1", "var")]
+    [InlineData("let object: Int = 1", "object")]
+    [InlineData("let init: Int = 1", "init")]
+    [InlineData("var subscript: Int = 1", "subscript")]
+    [InlineData("func class(a: Int) { }", "class")]
+    [InlineData("func init(a: Int) { }", "init")]
+    [InlineData("let class", "class")]
+    [InlineData("let init", "init")]
+    [InlineData("let init { get }", "init")]
+    [InlineData("let class { get }", "class")]
+    [InlineData("func class<T>(a: T) { }", "class")]
+    [InlineData("class func { }", "func")]
+    [InlineData("enum class { X }", "class")]
+    public void KeywordAsANameAfterATypeHeader_IsOneError(string text, string name)
+    {
+        const string Header = "class A ";
+        const string Outer = "class Outer { ";
+        var at = text.Split(' ')[0];
+        var topLevel = ParseWithOneError($"{Header}{text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{at}'", at, Header.Length);
+        var nested = ParseWithOneError(
+            $"{Outer}{Header}{text}\nfunc G() {{ }} }}", "SILK1002", $"Unexpected '{at}'", at, Outer.Length + Header.Length);
+
+        foreach (var nodes in new[] { topLevel.Declarations, Assert.IsType<ClassDeclaration>(Assert.Single(nested.Declarations)).Members })
+        {
+            Assert.Equal(3, nodes.Length);
+            Assert.Equal("A", Assert.IsType<ErrorNode>(nodes[0]).Declaration?.Name?.Value);
+            var declaration = Assert.IsType<ErrorNode>(nodes[1]);
+            Assert.Equal(text.Length, declaration.Span.Length);
+            Assert.Equal(
+                new TextSpan(declaration.Span.Start + text.IndexOf(name, StringComparison.Ordinal), name.Length),
+                declaration.Declaration?.Name?.Span);
+        }
+    }
+
+    [Theory]
+    [InlineData("class A let N: Int, let M: Int { } let x: Int = 1", "\nfunc G() { }")]
+    [InlineData("class A let N: Int, let M: Int", "\nfunc G(a: Int) { }")]
+    [InlineData("class A let N: Int,", "\npublic func G() { }")]
+    [InlineData("class A let N: Int = F(1,", "\npublic func G() { }")]
+    [InlineData("class A let N: Int,", " func G() { }")]
+    public void ParametersWithoutParentheses_EndAtTheNextDeclaration(string declaration, string next)
+    {
+        var unit = ParseWithOneError($"{declaration}{next}", "SILK1002", "Unexpected 'let'", "let");
+
+        Assert.IsType<ErrorNode>(unit.Declarations[0]);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+    }
+
+    [Fact]
+    public void ParametersAfterATypeHeaderInABlock_AreOneErrorStatementWithTheBody()
+    {
+        const string declaration = "class A let N: Int,\n    let M: Int) { let P: Int = 1 }";
+        var source = $"func F() {{\n{declaration}\nG()\n}}";
+
+        var statements = BodyOf(Assert.Single(ParseWithOneError(source, "SILK1002", "Unexpected 'let'", "let").Declarations)).Statements;
+
+        Assert.Equal(2, statements.Length);
+        AssertAbandoned(statements[0], source, declaration);
+    }
+
+    [Theory]
+    [InlineData("class A\nlet N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A(let M: Int)\nprivate let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    [InlineData("class A { } let N: Int = 1", typeof(ClassDeclaration), typeof(PropertyDeclaration))]
+    public void DeclarationAfterACompleteType_LeavesBoth(string declarations, params Type[] expected)
+    {
+        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From(declarations)));
+        var unit = parser.Parse();
+
+        Assert.Empty(parser.Diagnostics);
+        Assert.Equal(expected, unit.Declarations.Select(static node => node.GetType()));
+    }
+
+    [Fact]
+    public void ModifierAfterATypeHeader_LeavesTheDeclarationOnTheNextLine()
+    {
+        var unit = ParseWithOneError("class A private\nfunc G() { }", "SILK1002", "Unexpected 'private'", "private");
+
+        Assert.Collection(unit.Declarations,
+            abandoned => Assert.Equal("class A private".Length, Assert.IsType<ErrorNode>(abandoned).Span.Length),
+            next => Assert.Empty(Assert.IsType<FunctionDeclaration>(next).Modifiers));
+    }
+
     [Fact]
     public void TypeBodyTokensThatStartNoMember_AreOneErrorOverTheRun()
     {

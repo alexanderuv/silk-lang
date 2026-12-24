@@ -174,7 +174,8 @@ internal readonly record struct AbandonedDeclaration(
         // Nothing past this end is looked at, so that the time stays linear when many rows are read.
         var end = start + 1;
         while (end < tokens.Length && !tokens[end - 1].IsLastOnLineBefore(tokens[end])
-            && tokens[end].Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace))
+            && tokens[end].Kind is not (TokenKind.Semicolon or TokenKind.CloseBrace)
+            && (!Parser.IsDeclarationKeyword(tokens[end].Kind) || Parser.IsIdentifier(tokens[end].Kind)))
             end++;
 
         var line = tokens[..end];
@@ -316,18 +317,22 @@ internal readonly record struct AbandonedDeclaration(
                     if (--depth == 0)
                         return i + 1;
                     break;
-                case TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma or TokenKind.Dot
-                    or TokenKind.Question or TokenKind.QuestionDot or TokenKind.QuestionOpenBracket
-                    or TokenKind.OpenBracket or TokenKind.CloseBracket or TokenKind.OpenParen or TokenKind.CloseParen:
-                case var kind when Parser.IsIdentifier(kind):
-                    break;
-                default:
+                case var kind when !MayBeInTypeArguments(kind):
                     return null;
             }
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Gets whether a token of <paramref name="kind"/> may be in type arguments, or start or end them.
+    /// </summary>
+    public static bool MayBeInTypeArguments(TokenKind kind)
+        => kind is TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.Minus or TokenKind.Comma or TokenKind.Dot
+                or TokenKind.Question or TokenKind.QuestionDot or TokenKind.QuestionOpenBracket
+                or TokenKind.OpenBracket or TokenKind.CloseBracket or TokenKind.OpenParen or TokenKind.CloseParen
+            || Parser.IsIdentifier(kind);
 
     /// <summary>
     /// Gets whether <paramref name="tokens"/>, those of a <c>let</c> whose name is at <paramref name="name"/>,

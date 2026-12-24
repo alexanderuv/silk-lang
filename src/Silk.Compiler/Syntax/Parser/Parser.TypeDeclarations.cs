@@ -44,6 +44,10 @@ internal sealed partial class Parser
             members = ParseTypeMembers(classKeyword);
             closeBrace = ExpectCloseBrace();
         }
+        else
+        {
+            EndTypeHeader();
+        }
 
         return new ClassDeclaration(
             modifiers, classKeyword, name, typeParameters, primaryConstructor,
@@ -82,6 +86,10 @@ internal sealed partial class Parser
             openBrace = Advance();
             members = ParseTypeMembers(structKeyword);
             closeBrace = ExpectCloseBrace();
+        }
+        else
+        {
+            EndTypeHeader();
         }
 
         return new StructDeclaration(
@@ -122,6 +130,10 @@ internal sealed partial class Parser
             members = ParseTypeMembers(interfaceKeyword);
             closeBrace = ExpectCloseBrace();
         }
+        else
+        {
+            EndTypeHeader();
+        }
 
         return new InterfaceDeclaration(
             modifiers, interfaceKeyword, name, typeParameters,
@@ -152,6 +164,10 @@ internal sealed partial class Parser
             members = ParseTypeMembers(objectKeyword);
             closeBrace = ExpectCloseBrace();
         }
+        else
+        {
+            EndTypeHeader();
+        }
 
         return new ObjectDeclaration(
             modifiers, objectKeyword, name, colon, delegationSpecifiers,
@@ -179,7 +195,7 @@ internal sealed partial class Parser
         var constraints = ParseTypeConstraints();
 
         // Body
-        var openBrace = Expect(TokenKind.OpenBrace);
+        var openBrace = ExpectTypeBody();
         var members = ParseTypeMembers(extensionKeyword);
         var closeBrace = ExpectCloseBrace();
 
@@ -203,7 +219,7 @@ internal sealed partial class Parser
         }
 
         // Body
-        var openBrace = Expect(TokenKind.OpenBrace);
+        var openBrace = ExpectTypeBody();
         var members = ParseEnumMembers();
         var closeBrace = ExpectCloseBrace();
 
