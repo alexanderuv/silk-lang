@@ -797,6 +797,18 @@ public sealed class CompilationTests
                 $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
             ]
         },
+        // The branches of a conditional are followed although it has no value.
+        {
+            "errors/conditional-without-value.silk",
+            [
+                $"{Binder.ExpressionHasNoValue.Id} 7:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 9:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 15:18: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 17:14: An expression of type 'Unit' does not produce a value",
+                $"{Binder.ExpressionHasNoValue.Id} 19:9: An expression of type 'Unit' does not produce a value",
+                $"{Binder.UnassignedVariable.Id} 22:11: Variable 'z' must be assigned before it is used",
+            ]
+        },
         {
             "errors/constructor-delegation.silk",
             [

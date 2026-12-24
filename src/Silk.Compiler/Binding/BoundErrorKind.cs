@@ -21,6 +21,12 @@ internal enum BoundErrorKind
     UnmatchedWhen,
 
     /// <summary>
+    /// The <c>else</c> that a conditional needs, because its value is used, and does not have. The path goes on
+    /// after it, and it may have assigned anything.
+    /// </summary>
+    MissingElse,
+
+    /// <summary>
     /// A condition, or what a loop iterates over, that the parser could not tell from the text after it. Which path
     /// is taken is unknown, but it is no jump.
     /// </summary>
