@@ -60,7 +60,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
     /// <summary>
     /// Returns the types, top-level properties, functions and Main of <paramref name="program"/>, with every body,
-    /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its structs and classes. The
+    /// initializer and parameter default lowered, and the <see cref="GeneratedMethods"/> of its types. The
     /// diagnostics and global scope of the program, which flow analysis and emitting do not use, are
     /// not carried over.
     /// </summary>
@@ -78,7 +78,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         }
 
         functions.AddRange(program.Structs.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
-        functions.AddRange(program.Classes.SelectMany(GeneratedMethods.Of).Select(lowerer.LowerFunction));
+        functions.AddRange(program.Types.SelectMany(static type => GeneratedMethods.Bridges(type.Symbol)).Select(lowerer.LowerFunction));
         return new LoweredProgram(
             [.. program.Types.Select(type => type.Rewrite(lowerer.RewriteBlock, lowerer.LowerDefaults))],
             program.Properties with { Initializers = lowerer.RewriteBlock(program.Properties.Initializers) },
@@ -441,9 +441,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // The sort is stable, so the arguments of a vararg parameter keep their order.
         (int Parameter, BoundExpression Value)[] ordered = [.. arguments.OrderBy(static argument => argument.Parameter)];
-        var call = new BoundCallExpression(
-            syntax,
-            node.Function,
+        var call = node.With(
             [.. ordered.Select(static argument => argument.Value)],
             [.. ordered.Select(static argument => argument.Parameter)],
             receiver);
@@ -467,11 +465,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         // The call may change the local, which nothing else reads.
         var variable = new VariableSymbol("<receiver>", receiver.Type, isMutable: true);
         declarations.Add(new BoundVariableDeclaration(call.Syntax, variable, receiver));
-        return new BoundCallExpression(
-            call.Syntax, call.Function, call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable))
-        {
-            Property = call.Property,
-        };
+        return call.With(call.Arguments, call.ParameterForArgument, new BoundVariableExpression(call.Syntax, variable));
     }
 
     /// <summary>
@@ -516,8 +510,7 @@ internal sealed class Lowerer : BoundTreeRewriter
         {
             node = node.ReceiverPassing is ReceiverPassing.Reference or ReceiverPassing.Boxed
                 ? StoreReceiver(node, declarations)
-                : new BoundCallExpression(
-                    node.Syntax, node.Function, arguments, parameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations));
+                : node.With(arguments, parameterForArgument, Places.StoreReceiver(node.Syntax, receiver, declarations));
         }
 
         var syntax = node.Syntax;
@@ -548,9 +541,7 @@ internal sealed class Lowerer : BoundTreeRewriter
 
         // The sort is stable, so the arguments of a vararg parameter keep their order.
         (int Parameter, BoundExpression Argument)[] ordered = [.. passed.OrderBy(static argument => argument.Parameter)];
-        return new BoundCallExpression(
-            syntax,
-            node.Function,
+        return node.With(
             [.. ordered.Select(static argument => argument.Argument)],
             [.. ordered.Select(static argument => argument.Parameter)],
             node.Receiver);
@@ -579,7 +570,7 @@ internal sealed class Lowerer : BoundTreeRewriter
                     syntax, [new BoundVariableDeclaration(syntax, variable, argument)], new BoundVariableExpression(syntax, variable));
             }),
         ];
-        return new BoundCallExpression(syntax, call.Function, arguments, call.ParameterForArgument, call.Receiver) { Property = call.Property };
+        return call.With(arguments, call.ParameterForArgument, call.Receiver);
     }
 
     /// <summary>

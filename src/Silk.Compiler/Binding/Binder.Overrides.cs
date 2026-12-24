@@ -73,6 +73,7 @@ internal sealed partial class Binder
         var isValid = isNameFree && CheckOverride(method, type, closest, compared);
         if (!isValid)
             _failedOverrides.Add(method);
+        CheckDefaultValues(method);
 
         // One whose name is taken still links the methods below it to the first one.
         if (!isNameFree && closest is not null && compared is not null && CanBeOverriddenNow(compared))
@@ -137,7 +138,7 @@ internal sealed partial class Binder
             var hidesMember = closest is null && ReportHidingMember(type, method, span);
             if (closest is not null)
                 method.Override(closest);
-            return CheckImplementation(method, declaration.Modifiers, type) & !HasDefaults(method.Implemented[0]) && !hidesMember;
+            return CheckImplementation(method, declaration.Modifiers, type) & !ReportDefaultValues(declaration, method.Implemented[0], type) && !hidesMember;
         }
 
         if (method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error)
@@ -165,7 +166,8 @@ internal sealed partial class Binder
             return false;
         }
 
-        var hasDefaults = HasDefaults(overridden);
+        // The defaults are those of the overridden method, whatever the static type of the receiver is.
+        var hasDefaults = ReportDefaultValues(declaration, overridden, type);
 
         if (!CanOverrideNow(overridden))
         {
@@ -184,22 +186,26 @@ internal sealed partial class Binder
             && CheckTypeAgainst(method.Implemented, method)
             && hasRightVisibility
             && !hasDefaults;
+    }
 
-        // The defaults are those of the overridden method, whatever the static type of the receiver is.
-        bool HasDefaults(FunctionSymbol inherited)
+    /// <summary>
+    /// Reports the default values that <paramref name="declaration"/>, an override in <paramref name="type"/>, declares
+    /// instead of leaving them to <paramref name="overridden"/>, what it overrides or implements (rule 4.9.3).
+    /// </summary>
+    /// <returns>Whether it declares any.</returns>
+    private bool ReportDefaultValues(FunctionDeclaration declaration, ValueSymbol overridden, DeclaredTypeSymbol type)
+    {
+        var hasDefaults = false;
+        foreach (var parameter in declaration.Parameters)
         {
-            var hasDefaults = false;
-            foreach (var parameter in declaration.Parameters)
-            {
-                if (parameter.DefaultValue is not { } value)
-                    continue;
+            if (parameter.DefaultValue is not { } value)
+                continue;
 
-                hasDefaults = true;
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueInOverride, value.Span, NotesAt(inherited, type), parameter.Name.Value as string ?? "");
-            }
-
-            return hasDefaults;
+            hasDefaults = true;
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultValueInOverride, value.Span, NotesAt(overridden, type), parameter.Name.Value as string ?? "");
         }
+
+        return hasDefaults;
     }
 
     /// <summary>
@@ -374,7 +380,7 @@ internal sealed partial class Binder
             return;
 
         var name = member.Name;
-        if (HierarchyOf(NamedTypeOf(type)).Skip(1)
+        if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.Select(NamedTypeOf))
             .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
             .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
         {
@@ -557,6 +563,7 @@ internal sealed partial class Binder
     {
         foreach (var member in _overridesOfInferred.Keys)
             TryCheckOverridesUpTo(member);
+        CheckImplementationsOfInferred();
     }
 
     /// <summary>
@@ -651,21 +658,18 @@ internal sealed partial class Binder
     /// Gets the abstract members of <paramref name="type"/> that its subtypes can and must supply, in source order. One with
     /// an error in its own types is not among them.
     /// </summary>
-    private static IEnumerable<ValueSymbol> KnownAbstractMembersOf(DeclaredTypeSymbol type)
-    {
-        return type.Methods.Where(IsKnownAbstractMethod)
-            .Concat<ValueSymbol>(type.Properties.Where(IsKnownAbstractProperty))
+    private static IEnumerable<ValueSymbol> KnownAbstractMembersOf(ClassSymbol type)
+        => KnownMembersOf(type).Where(static member => IsAbstract(member) && !IsTypeInferred(member));
+
+    /// <summary>
+    /// Gets the methods and properties of <paramref name="type"/> that its subtypes inherit, in source order, without those
+    /// that have an error in their own types.
+    /// </summary>
+    private static IEnumerable<ValueSymbol> KnownMembersOf(DeclaredTypeSymbol type)
+        => type.Methods.Where(static method => method.Visibility != Visibility.Private && method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error))
+            .Concat<ValueSymbol>(type.Properties.Where(static property => property.Visibility != Visibility.Private))
+            .Where(static member => IsTypeInferred(member) || TypeOf(member) != TypeSymbol.Error)
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
-
-        static bool IsKnownAbstractMethod(MethodSymbol method)
-            => method is { IsAbstract: true, IsReturnTypeInferred: false }
-                && method.Visibility != Visibility.Private
-                && method.ReturnType != TypeSymbol.Error
-                && method.Parameters.All(static parameter => parameter.Type != TypeSymbol.Error);
-
-        static bool IsKnownAbstractProperty(PropertySymbol property)
-            => property is { IsAbstract: true, IsTypeInferred: false } && property.Visibility != Visibility.Private && property.Type != TypeSymbol.Error;
-    }
 
     private static TextSpan? DeclaredAtOf(ValueSymbol member) => member is PropertySymbol property ? property.DeclaredAt : (member as FunctionSymbol)?.DeclaredAt;
 

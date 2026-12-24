@@ -23,15 +23,16 @@ internal static class VisibilityAttributes
     };
 
     /// <summary>
-    /// Gets the visibility of <paramref name="type"/>, which is that of a nested type if it is declared in a class.
+    /// Gets the visibility of <paramref name="type"/>, which is that of a nested type if it is declared in a class. One that
+    /// <see cref="DeclaredTypeSymbol.IsNeededInAssembly"/> is visible in the whole assembly.
     /// </summary>
     public static TypeAttributes Of(DeclaredTypeSymbol type) => type switch
     {
         { DeclaringType: null } => OfTopLevelType(isPublic: type.Visibility == Visibility.Public),
         { Visibility: Visibility.Public } => TypeAttributes.NestedPublic,
         { Visibility: Visibility.Internal } => TypeAttributes.NestedAssembly,
-        { Visibility: Visibility.Protected } => TypeAttributes.NestedFamily,
-        { Visibility: Visibility.Private } => TypeAttributes.NestedPrivate,
+        { Visibility: Visibility.Protected } => type.IsNeededInAssembly ? TypeAttributes.NestedFamORAssem : TypeAttributes.NestedFamily,
+        { Visibility: Visibility.Private } => type.IsNeededInAssembly ? TypeAttributes.NestedAssembly : TypeAttributes.NestedPrivate,
         _ => throw new UnreachableException($"Unexpected visibility '{type.Visibility}'."),
     };
 

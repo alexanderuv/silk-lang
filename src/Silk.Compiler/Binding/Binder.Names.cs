@@ -139,6 +139,7 @@ internal sealed partial class Binder
         var site = UseSite.Of(type, isStatic ?? false, scope);
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
+        var isDotNet = false;
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
@@ -153,6 +154,9 @@ internal sealed partial class Binder
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
                         overrides.Add(overridden, named);
+                    // One of an interface is at the level of those that it extends.
+                    else if (IsOverrideInInterface(method))
+                        continue;
                     else if (IsVisible(named, site))
                         level.Add(named);
                 }
@@ -170,11 +174,12 @@ internal sealed partial class Binder
                 .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name)).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
+            isDotNet = true;
         }
 
-        // The last level of a .NET base class is that of `Any`.
-        if (type.Type is DeclaredTypeSymbol implementing)
-            levels.Insert(implementing is ClassSymbol { DotNetBaseClass: not null } ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(implementing, name, type.IsSuper));
+        // The last level of a .NET class is that of `Any`.
+        if (InheritingTypeOf(type) is { } inheriting)
+            levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(inheriting, name, type.IsSuper, site));
         levels.Add(ofAny);
         return levels;
 
@@ -212,8 +217,8 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasVisibleMember(NamedType type, string name, UseSite site)
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
-            || type.Type is DeclaredTypeSymbol declared
-                && (FindInterfaceWith(declared, name, site) is not null || declared.FindMethods(name).Any(method => IsVisible(method, site)));
+            || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
+            || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
 
     /// <summary>
     /// Gets whether an object of <paramref name="type"/> has a property, field or method <paramref name="name"/> that the
@@ -322,7 +327,7 @@ internal sealed partial class Binder
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
         var isAmbiguous = value is PropertySymbol inherited && context.EnclosingType is { } user
-            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited) is not null);
+            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null);
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
 
@@ -964,10 +969,11 @@ internal sealed partial class Binder
         public bool IsSuper { get; init; }
 
         /// <summary>
-        /// Gets whether <see cref="IsSuper"/> is for a <c>super</c> without a type in angle brackets, whose member can also
-        /// be one of another type that the class lists (rule 5.5.9).
+        /// Gets the class that the code is in, if the type is the base class that a <c>super</c> without a type in angle
+        /// brackets means. The member can then also be one of an interface that the class has (rule 5.5.9). It is
+        /// <see langword="null"/> for any other type.
         /// </summary>
-        public bool IsPlainSuper { get; init; }
+        public DeclaredTypeSymbol? PlainSuperOf { get; init; }
 
         /// <summary>
         /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or

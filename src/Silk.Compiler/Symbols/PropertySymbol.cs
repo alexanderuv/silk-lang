@@ -187,7 +187,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// an error.
     /// </summary>
     public bool CanBeOverridden
-        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || DeclaringType is InterfaceSymbol) && !IsFinal;
+        => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
+
+    // Only the interface itself uses a 'private' one (rule 4.10.2).
+    private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
 
     /// <summary>
     /// Gets the property of the closest base class that this one, a property of a class, overrides, or one further out
@@ -202,13 +205,13 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     public void Override(PropertySymbol overridden) => Overridden = overridden;
 
     /// <summary>
-    /// Gets the interface properties that this one, a property of a class, implements in the interfaces that its class
-    /// has. It may also override one of a base class.
+    /// Gets the interface properties that this one implements in the interfaces that its class has, or overrides in those
+    /// that its interface extends. One of a class may also override one of a base class.
     /// </summary>
     public ImmutableArray<PropertySymbol> Implemented { get; private set; } = [];
 
     /// <summary>
-    /// Makes <paramref name="implemented"/> the interface properties that this one implements.
+    /// Makes <paramref name="implemented"/> the interface properties that this one implements or overrides.
     /// </summary>
     public void Implement(ImmutableArray<PropertySymbol> implemented) => Implemented = implemented;
 
@@ -368,12 +371,24 @@ internal sealed class AccessorSymbol(
     public bool ImplementsAnother => Property.Implemented.Any(implemented => this == Property.Getter || implemented.HasSetter);
 
     /// <inheritdoc/>
+    public override bool IsAbstract => Property.IsAbstract;
+
+    /// <inheritdoc/>
+    public override ImmutableArray<FunctionSymbol> CalledThrough => Property.DeclaringType is not InterfaceSymbol ? [] :
+    [
+        .. Property.Implemented
+            .Select(implemented => this == Property.Getter ? implemented.Getter : implemented.Setter)
+            .OfType<AccessorSymbol>()
+            .Where(static accessor => accessor.CalledThrough.IsEmpty),
+    ];
+
+    /// <inheritdoc/>
     /// <remarks>
     /// No subclass overrides a setter that an override adds when the property is <c>final</c> or the setter
     /// <c>private</c>, so it is not virtual then.
     /// </remarks>
     public override bool IsVirtual
-        => (Property.IsOpen || Property.IsAbstract || Property.IsOverride)
+        => (Property.IsOpen || Property.IsAbstract || Property.IsOverride || Property.DeclaringType is InterfaceSymbol)
             && (Overridden is not null || ImplementsAnother || !Property.IsFinal && Visibility != Visibility.Private);
 
     /// <inheritdoc/>

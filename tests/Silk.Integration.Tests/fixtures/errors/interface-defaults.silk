@@ -1,0 +1,32 @@
+interface A {
+    func F(): String = "A"
+    func G(n: Int = 1): Int = n
+    private func Hidden(): Int = 1
+    private func NoBody(): Int
+    var P: Int
+        get() = 1
+        set
+}
+interface B {
+    func F(): String = "B"
+    func G(n: Int = 2): Int
+}
+
+class Inherits : A, B
+interface Extends : B, A
+class Overrides : A, B {
+    override func F(): String = super.F()
+    override func G(n: Int): Int = Hidden()
+}
+
+interface Abstract : A { override func F(): String }
+class Missing : Abstract { let F: Int = 1 }
+class Wrong : A { override func F(): Int = 1 }
+interface Unmarked : A { func F(): String = "" }
+interface Nested : A { func H(): String = super.F() }
+
+func Main() {
+    let extends: Extends = Overrides()
+    Print(extends.G(1))
+    extends.Hidden()
+}

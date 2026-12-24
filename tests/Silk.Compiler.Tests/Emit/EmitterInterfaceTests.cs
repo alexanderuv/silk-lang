@@ -149,6 +149,103 @@ public sealed class EmitterInterfaceTests
             .Order(StringComparer.Ordinal)];
     });
 
+    private const string Defaults = """
+        interface Top {
+            func F(n: Int = 2, m: Int = n): Any = n
+            func Quiet() = 1
+            var P: Any get() = 1
+            private func Own(n: Int = 1) = n
+        }
+        interface Left : Top {
+            override func F(n: Int, m: Int): String = "left"
+            override func Quiet(): Int
+            override var P: Any
+                get() = 2
+                set(value) { }
+        }
+        interface Lower : Left { override func F(n: Int, m: Int): String = "lower" }
+        class Uses : Lower {
+            override func Quiet() = 3
+            func Calls(left: Left) { left.F(); super.F(1, 2) }
+        }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// A member with a body has a slot of its own, unless it is <c>private</c>. One that overrides an inherited member has
+    /// none: a generated method gives the slot of that member another body, or none, and the property has no row.
+    /// </summary>
+    [Fact]
+    public void MemberWithABody_IsVirtual_AndAnOverrideFillsTheSlotOfAnother() => WithTypes(Defaults, static type =>
+    {
+        const MethodAttributes Fills = MethodAttributes.Virtual | MethodAttributes.Final;
+        Assert.Equal([("F", NewVirtual), ("Own", default), ("Own$default", default), ("Quiet", NewVirtual), ("get_P", NewVirtual)], InheritanceOf(type("Top")));
+        Assert.Equal(
+            [
+                ("F$super", default), ("Top.F", Fills), ("Top.Quiet", Fills | MethodAttributes.Abstract), ("Top.get_P", Fills),
+                ("get_P$super", default), ("set_P", NewVirtual),
+            ],
+            InheritanceOf(type("Left")));
+        Assert.Equal([("F$super", default), ("Top.F", Fills)], InheritanceOf(type("Lower")));
+        Assert.Equal(["P"], type("Top").GetProperties(Declared).Select(static property => property.Name));
+        Assert.Empty(type("Left").GetProperties(Declared));
+
+        Assert.True(type("Top").GetMethod("Own", Declared)!.IsPrivate);
+        Assert.True(type("Left").GetMethod("F$super", Declared)!.IsPublic);
+        var fills = type("Left").GetMethod("Top.F", Declared)!;
+        Assert.True(fills.IsPrivate);
+        Assert.Equal(typeof(object), fills.ReturnType);
+        Assert.Equal(["CompilerGeneratedAttribute"], fills.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
+    });
+
+    /// <summary>
+    /// The method that fills in omitted arguments is beside the declaration that has the default values (runtime semantics
+    /// 10.10).
+    /// </summary>
+    [Fact]
+    public void DefaultValues_AreFilledInByAStaticMethodOfTheInterface() => WithTypes(Defaults, static type =>
+    {
+        const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var fills = Assert.Single(type("Top").GetMethods(Static));
+        Assert.Equal("F$default", fills.Name);
+        Assert.True(fills.IsPublic);
+        Assert.Equal([type("Top"), typeof(int).MakeByRefType(), typeof(int).MakeByRefType(), typeof(int)], fills.GetParameters().Select(static parameter => parameter.ParameterType));
+        Assert.Empty(type("Left").GetMethods(Static));
+        Assert.Equal([(true, 2), (false, DBNull.Value)], type("Top").GetMethod("F")!.GetParameters().Select(static parameter => (parameter.IsOptional, parameter.RawDefaultValue)));
+    });
+
+    /// <summary>
+    /// An interface that a more visible class lists, the types that its overrides show, and the types around them that hide
+    /// them, are visible in the whole assembly.
+    /// </summary>
+    [Theory]
+    [InlineData("private interface I { func F(n: Int = 1) = n }; private class C : I", TypeAttributes.NestedPrivate)]
+    [InlineData("private interface I; class C : I", TypeAttributes.NestedAssembly)]
+    [InlineData("private interface I; private interface J : I; class C : J", TypeAttributes.NestedAssembly)]
+    [InlineData("protected interface I; protected class C : I", TypeAttributes.NestedFamily)]
+    [InlineData("protected interface I; class C : I", TypeAttributes.NestedFamORAssem)]
+    [InlineData("internal interface I; class C : I", TypeAttributes.NestedAssembly)]
+    [InlineData("interface I; class C : I", TypeAttributes.NestedPublic)]
+    [InlineData("private class In { interface I }; class C : In.I", TypeAttributes.NestedPublic, TypeAttributes.NestedAssembly)]
+    [InlineData("private class In { interface I; class C : I }", TypeAttributes.NestedPublic, TypeAttributes.NestedPrivate)]
+    [InlineData("private open class In; private interface I : Top { override func F(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
+    [InlineData("private open class In; private interface I : Top { override var P: In get() = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedAssembly)]
+    [InlineData("private open class In; private interface I { private func G(): In = In() }; class C : I", TypeAttributes.NestedAssembly, TypeAttributes.NestedPrivate)]
+    public void InterfaceOfAMoreVisibleClass_IsVisibleInTheAssembly(string members, TypeAttributes ofInterface, TypeAttributes? around = null)
+        => WithTypes($"interface Top {{ func F(): Any = 1; var P: Any get() = 1 }}\nopen class Outer {{ {members} }}\nfunc Main() {{ }}", type =>
+        {
+            Assert.Equal(ofInterface, type("I").Attributes & TypeAttributes.VisibilityMask);
+            if (around is { } ofClass)
+                Assert.Equal(ofClass, type("In").Attributes & TypeAttributes.VisibilityMask);
+        });
+
+    /// <summary>
+    /// A call of an override in an interface names the member that has the slot, and one on <c>super</c> the body itself.
+    /// </summary>
+    [Fact]
+    public void CallOfAnOverrideInAnInterface_NamesWhatItOverrides()
+        => ILReader.AssertInOrder(ILReader.Instructions(Defaults, "Calls"), "call F$default", "callvirt F", "castclass String", "call F$super");
+
     private static (string Name, MethodAttributes Attributes)[] InheritanceOf(Type type)
         => [.. type.GetMethods(Declared).Select(static method => (method.Name, method.Attributes & Inheritance)).OrderBy(static method => method.Name, StringComparer.Ordinal)];
 

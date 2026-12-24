@@ -6,7 +6,7 @@ namespace Silk.Compiler.Lowering;
 
 /// <summary>
 /// The bodies of the generated methods that Silk code could express: the text form and <c>Copy</c> of a struct,
-/// and the methods of a class that implement interface members by calling the ones that .NET would not find. They
+/// and the methods of a class or interface that implement interface members by calling the ones that .NET would not find. They
 /// are lowered and emitted like the methods that the program declares.
 /// </summary>
 internal static class GeneratedMethods
@@ -67,12 +67,14 @@ internal static class GeneratedMethods
     }
 
     /// <summary>
-    /// Creates a method for each of the <see cref="ClassSymbol.Bridges"/> of <paramref name="type"/>, which calls the
-    /// member that implements the one of the interface (runtime semantics 10.13).
+    /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, a class or an
+    /// interface, which calls the member that implements the one of the interface (runtime semantics 10.13). In an interface
+    /// it runs the override itself, and has no body if that has none.
     /// </summary>
-    public static IEnumerable<BoundFunction> Of(ClassSymbol type)
+    public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
         var syntax = type.Declaration;
+        var isInterface = type is InterfaceSymbol;
         foreach (var (member, implementation) in type.Bridges)
         {
             // The full name of the interface tells apart those of two that have the same name.
@@ -81,18 +83,26 @@ internal static class GeneratedMethods
                 $"{member.EnclosingType?.FullName}.{member.Name}",
                 [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
                 member.ReturnType,
-                visibility: Visibility.Private)
+                visibility: Visibility.Private,
+                isAbstract: isInterface && implementation.IsAbstract)
             {
                 ExplicitlyImplemented = member,
             };
+            var defaults = new BoundExpression?[method.Parameters.Count];
+            if (method.IsAbstract)
+            {
+                yield return new BoundFunction(method, method.Parameters, body: null, defaults, new ConstantValue?[defaults.Length]);
+                continue;
+            }
+
             BoundExpression call = new BoundCallExpression(
                 syntax,
                 implementation,
                 [.. method.Parameters.Select(parameter => new BoundParameterExpression(syntax, parameter))],
-                receiver: new BoundSelfExpression(syntax, type, isMutable: false));
+                receiver: new BoundSelfExpression(syntax, type, isMutable: false) { SuperType = isInterface ? type : null });
             if (call.Type != method.ReturnType)
                 call = new BoundConversionExpression(call, method.ReturnType);
-            yield return Create(method, syntax, call, defaults: new BoundExpression?[method.Parameters.Count]);
+            yield return Create(method, syntax, call, defaults);
         }
     }
 

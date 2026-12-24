@@ -24,8 +24,11 @@ internal sealed class EmittedProperties
     /// <summary>Gets the backing fields, in definition order.</summary>
     public ImmutableArray<EmittedField> Fields => [.. _properties.Select(static property => property.Field).OfType<EmittedField>()];
 
-    /// <summary>Gets the properties, in definition order.</summary>
-    public ImmutableArray<EmittedProperty> Definitions => [.. _properties.Select(static property => property.Definition)];
+    /// <summary>
+    /// Gets the properties, in definition order. One that overrides another in an interface is none: .NET code uses it
+    /// through the one that it overrides (runtime semantics 10.13).
+    /// </summary>
+    public ImmutableArray<EmittedProperty> Definitions => [.. _properties.Select(static property => property.Definition).OfType<EmittedProperty>()];
 
     /// <summary>Gets the accessors of every property, in definition order.</summary>
     public IEnumerable<EmittedMethod> AccessorMethods => GetAccessors().Select(static accessor => accessor.Method);
@@ -69,11 +72,12 @@ internal sealed class EmittedProperties
     /// </summary>
     public IEnumerable<(AccessorSymbol Symbol, EmittedMethod Method)> GetAccessors()
     {
-        foreach (var (symbol, _, definition) in _properties)
+        foreach (var (symbol, _, _, getter, setter) in _properties)
         {
-            yield return (symbol.Getter, definition.Getter);
-            if (symbol.Setter is { } setter && definition.Setter is { } method)
-                yield return (setter, method);
+            if (getter is not null)
+                yield return (symbol.Getter, getter);
+            if (setter is not null && symbol.Setter is { } setterSymbol)
+                yield return (setterSymbol, setter);
         }
     }
 
@@ -91,13 +95,17 @@ internal sealed class EmittedProperties
             field = new EmittedField(property.BackingField.Name, property.Type, attributes);
         }
 
-        var definition = new EmittedProperty(
-            property.Name, property.Type, DefineAccessor(property.Getter), property.Setter is { } setter ? DefineAccessor(setter) : null);
-        return new DefinedProperty(property, field, definition);
+        var getter = DefineAccessor(property.Getter);
+        var setter = property.Setter is { } setterSymbol ? DefineAccessor(setterSymbol) : null;
+        var definition = getter is not null && property.Getter.CalledThrough.IsEmpty ? new EmittedProperty(property.Name, property.Type, getter, setter) : null;
+        return new DefinedProperty(property, field, definition, getter, setter);
     }
 
-    private static EmittedMethod DefineAccessor(AccessorSymbol accessor)
+    private static EmittedMethod? DefineAccessor(AccessorSymbol accessor)
     {
+        if (!accessor.CalledThrough.IsEmpty)
+            return InheritanceAttributes.DefineOverrideInInterface(accessor);
+
         var attributes = VisibilityAttributes.Of(accessor) | InheritanceAttributes.Of(accessor) | AccessorAttributes;
         if (accessor.Property.IsStatic)
             attributes |= MethodAttributes.Static;
@@ -108,7 +116,8 @@ internal sealed class EmittedProperties
     }
 
     /// <summary>
-    /// A property with its definitions, of which a computed one has no field.
+    /// A property with its definitions, of which a computed one has no field, and one that overrides another in an
+    /// interface no definition of its own.
     /// </summary>
-    private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty Definition);
+    private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty? Definition, EmittedMethod? Getter, EmittedMethod? Setter);
 }

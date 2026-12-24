@@ -1074,7 +1074,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 return;
             }
 
-            if (call is { Function: MethodSymbol { FirstDeclaration: { CanBeOverridden: true } declaration }, Receiver: { } receiver })
+            if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is { CanBeOverridden: true } declaration && call.Receiver is { } receiver)
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
                 // the 'this' of the method, not a copy of it.
@@ -1089,7 +1089,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 }
 
                 EmitArgumentsAndDefaults(call.Function, declaration, ArgumentsByParameter(call), loadReceiver);
-                EmitCallOnObject(call, _context.Functions[call.Function]);
+                EmitCallOnObject(call, FindTarget(call));
+                EmitCastOfResult(call);
                 return;
             }
 
@@ -1103,12 +1104,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             return;
         }
 
-        var method = call.Function is MetadataMethod metadataMethod
-            ? _context.References.GetMethodReference(metadataMethod)
-            : _context.Functions.TryGetValue(call.Function, out var target)
-                ? target
-                : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
-
+        var method = FindTarget(call);
         EmitReceiver(call);
         for (var i = 0; i < call.Arguments.Count; i++)
         {
@@ -1135,10 +1131,46 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
             // Also for a method that is not virtual, so that a call on null throws at the call.
             case ReceiverPassing.Reference or ReceiverPassing.Boxed:
                 EmitCallOnObject(call, method);
+                EmitCastOfResult(call);
                 break;
             default:
                 throw new UnreachableException($"Unexpected receiver passing '{call.ReceiverPassing}'.");
         }
+    }
+
+    /// <summary>
+    /// Gets the .NET method that the instruction for <paramref name="call"/> names.
+    /// </summary>
+    private CallTarget FindTarget(BoundCallExpression call)
+        => call.Function is MetadataMethod method ? _context.References.GetMethodReference(method)
+            : _context.Functions.TryGetValue(FindCalled(call), out var target) ? target
+            : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
+
+    /// <summary>
+    /// Gets the function that the instruction for <paramref name="call"/> names: its own, or for an override in an interface
+    /// one that it overrides, if possible with the same return type. For a call on <c>super</c> it is the one that runs.
+    /// </summary>
+    private static FunctionSymbol FindCalled(BoundCallExpression call)
+    {
+        var function = call.Function;
+        if (call.Receiver is BoundSelfExpression { SuperType: not null } super)
+            return call.HiddenOverride ?? (function is AccessorSymbol accessor ? super.FindRunning(accessor) : function);
+
+        return function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
+    }
+
+    /// <summary>
+    /// Casts the result of <paramref name="call"/> if it names a function with a less specific return type (see
+    /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type. The one that runs on
+    /// <c>super</c> has the same type or a more specific one.
+    /// </summary>
+    private void EmitCastOfResult(BoundCallExpression call)
+    {
+        if (call.IsSuperCall || FindCalled(call).ReturnType == call.Function.ReturnType)
+            return;
+
+        _il.OpCode(ILOpCode.Castclass);
+        _il.Token(_context.References.GetType(call.Function.ReturnType));
     }
 
     /// <summary>
@@ -1328,7 +1360,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// locals, lets the <see cref="DefaultStub"/> store the defaults of the others in theirs, and reads all of them.
     /// </summary>
     /// <param name="function">The function that is called.</param>
-    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override.</param>
+    /// <param name="declaration">The one that declares the defaults, which <paramref name="function"/> may override or implement.</param>
     /// <param name="arguments">For each parameter, its argument, or <see langword="null"/> if it is omitted.</param>
     /// <param name="loadReceiver">Pushes the object that a method is called on, which comes before the arguments, or <see langword="null"/> for a constructor.</param>
     private void EmitArgumentsAndDefaults(FunctionSymbol function, FunctionSymbol declaration, BoundExpression?[] arguments, Action? loadReceiver = null)
@@ -1353,7 +1385,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
         loadReceiver?.Invoke();
         for (var i = 0; i < arguments.Length; i++)
         {
-            if (parameters[i].HasDefault)
+            if (declaration.Parameters[i].HasDefault)
                 _il.LoadLocalAddress(firstSlot + i);
             else
                 _il.LoadLocal(firstSlot + i);

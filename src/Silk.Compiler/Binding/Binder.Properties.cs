@@ -63,7 +63,7 @@ internal sealed partial class Binder
         var mayBeStored = !isAbstract && !isStored && (hasUnknownAccessors || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed);
 
         // An unknown setter cannot give a backing field to a 'let' with a getter, because a 'let' has no setter.
-        var mayBeLet = isAbstract || isInInterface || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
+        var mayBeLet = isAbstract || isStored || fieldInGetter.MayBeUsed || fieldInSetter.MayBeUsed || (hasUnknownAccessors && getter is null);
         var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
@@ -521,7 +521,7 @@ internal sealed partial class Binder
         if (property.DeclaringType is not null)
         {
             owner = BindSelfExpression(syntax, context, usedByName: property) as BoundSelfExpression;
-            return owner is { Type: DeclaredTypeSymbol type } && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span);
+            return owner is { Type: DeclaredTypeSymbol type } && !ReportAmbiguousProperty(type, property, syntax.Identifier.Span, new UseSite(context.Scope, type));
         }
 
         // Nothing more is reported about a property whose own error says that its type or value is not known.

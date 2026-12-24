@@ -23,7 +23,7 @@ interface Parts(let N: Int) {
     open func Opened()
     protected func Protected()
     mutating func Mutating()
-    func Default(): Int = 1
+    private func Default(): Int
 }
 final interface Final
 
