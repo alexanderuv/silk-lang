@@ -142,6 +142,6 @@ public sealed class ParserPropertyTests
         Assert.Equal([$"{id} {source.IndexOf(at, "class C {".Length, StringComparison.Ordinal)}: {message}"], errors);
         var members = Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members;
         Assert.Equal([typeof(ErrorNode), typeof(FunctionDeclaration), typeof(PropertyDeclaration)], members.Select(static member => member.GetType()));
-        Assert.Equal("A", Assert.IsType<ErrorNode>(members[0]).Declaration?.NameText);
+        Assert.Equal("A", Assert.IsType<ErrorNode>(members[0]).Declaration?.Name?.Value);
     }
 }

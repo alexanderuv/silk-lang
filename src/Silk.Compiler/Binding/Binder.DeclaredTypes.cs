@@ -918,8 +918,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names that a member in the body of a type declares: none or one, or two when the parser
-    /// abandoned it and <paramref name="isType"/> does not say which one is its type.
+    /// Gets the names that a member in the body of a type declares: none or one, or several when the
+    /// parser abandoned it and <paramref name="isType"/> does not say which one is its name.
     /// </summary>
     private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
     {

@@ -596,7 +596,7 @@ public sealed class ParserErrorRecoveryTests
             Assert.Equal(2, nodes.Length);
             var error = Assert.IsType<ErrorNode>(nodes[0]);
             Assert.Equal(declaration.Length, error.Span.Length);
-            Assert.Equal("A", error.Declaration?.NameText);
+            Assert.Equal("A", error.Declaration?.Name?.Value);
             Assert.IsType<FunctionDeclaration>(nodes[1]);
         }
     }
@@ -1474,7 +1474,7 @@ public sealed class ParserErrorRecoveryTests
             Assert.Equal(2, nodes.Length);
             var error = Assert.IsType<ErrorNode>(nodes[0]);
             Assert.Equal(declaration.Length, error.Span.Length);
-            Assert.Equal("X", error.Declaration?.NameText);
+            Assert.Equal("X", error.Declaration?.Name?.Value);
             Assert.IsType<FunctionDeclaration>(nodes[1]);
         }
     }
@@ -1505,7 +1505,7 @@ public sealed class ParserErrorRecoveryTests
             Assert.Equal(2, nodes.Length);
             var error = Assert.IsType<ErrorNode>(nodes[0]);
             Assert.Equal(abandoned.Length, error.Span.Length);
-            Assert.Equal("X", error.Declaration?.NameText);
+            Assert.Equal("X", error.Declaration?.Name?.Value);
             Assert.IsType<FunctionDeclaration>(nodes[1]);
         }
     }
@@ -1551,7 +1551,7 @@ public sealed class ParserErrorRecoveryTests
             Assert.Equal(2, nodes.Length);
             var error = Assert.IsType<ErrorNode>(nodes[0]);
             Assert.Equal(declaration.Length, error.Span.Length);
-            Assert.Equal(name, error.Declaration?.NameText);
+            Assert.Equal(name, error.Declaration?.Name?.Value);
             Assert.IsType<PropertyDeclaration>(nodes[1]);
         }
     }
@@ -1577,7 +1577,7 @@ public sealed class ParserErrorRecoveryTests
                 {
                     var error = Assert.IsType<ErrorNode>(second);
                     Assert.Equal(declaration.Length, error.Span.Length);
-                    Assert.Equal("X", error.Declaration?.NameText);
+                    Assert.Equal("X", error.Declaration?.Name?.Value);
                 },
                 next => Assert.IsType<PropertyDeclaration>(next));
         }
@@ -1586,9 +1586,9 @@ public sealed class ParserErrorRecoveryTests
     [Fact]
     public void DeclarationWithoutItsKeyword_EndsTheBrokenOneBeforeIt()
     {
-        const string Declarations = "public Int A = 1\npublic List<Int> B() { let x = 1 }\nprivate Int C; private Int D\nfunc F() { }";
-        Assert.Equal(["A", "B", "C", "D"], NamesIn(Declarations, static unit => unit.Declarations, DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers));
-        Assert.Equal(["A", "B", "C", "D"], NamesIn(
+        const string Declarations = "public Int A = 1\npublic List<Int> B() { let x = 1 }\nprivate Int C; private Int D\npublic static override Int E\nfunc F() { }";
+        Assert.Equal(["A", "B", "C", "D", "E"], NamesIn(Declarations, static unit => unit.Declarations, DiagnosticDescriptors.Parser.ExpectedDeclarationAfterModifiers));
+        Assert.Equal(["A", "B", "C", "D", "E"], NamesIn(
             $"class X {{\n{Declarations}\n}}",
             static unit => Assert.IsType<ClassDeclaration>(Assert.Single(unit.Declarations)).Members,
             DiagnosticDescriptors.Parser.ExpectedMemberDeclaration));
@@ -1601,12 +1601,12 @@ public sealed class ParserErrorRecoveryTests
             TokenOwnership.AssertEveryTokenHasOneOwner(text, unit);
             Assert.All(parser.Diagnostics, diagnostic => Assert.Same(expected, diagnostic.Descriptor));
 
-            // Each is reported once, at its type.
-            Assert.Equal(["Int", "List", "Int", "Int"], parser.Diagnostics.Select(diagnostic => text.GetText(diagnostic.Span)));
+            // Each is reported once, after its modifiers.
+            Assert.Equal(["Int", "List", "Int", "Int", "static"], parser.Diagnostics.Select(diagnostic => text.GetText(diagnostic.Span)));
 
             var nodes = nodesOf(unit);
             Assert.IsType<FunctionDeclaration>(nodes[^1]);
-            return nodes[..^1].Select(static node => (Assert.IsType<ErrorNode>(node).Declaration is { } declaration ? declaration.NameAfterType ?? declaration.Name : null)?.Value);
+            return nodes[..^1].Select(static node => Assert.IsType<ErrorNode>(node).Declaration?.Names[^1].Token.Value);
         }
     }
 
@@ -1632,10 +1632,35 @@ public sealed class ParserErrorRecoveryTests
     }
 
     [Theory]
+    [InlineData("static ")]
+    [InlineData("static private ")]
+    [InlineData("static private Int X; ")]
+    [InlineData("static private Int X\n")]
+    [InlineData("a<\n")]
+    [InlineData("infix a<\n")]
+    [InlineData("private a b<\n")]
+    [InlineData("a;")]
+    public void ManyNamesInARow_TakeLinearTime(string names)
+    {
+        // The first line is broken, so that all the others are skipped. If each looked through all those after
+        // it, they would take a minute.
+        var source = "private static Int F )\n" + string.Concat(Enumerable.Repeat(names, 100_000)) + "\nfunc F() { }";
+        var time = System.Diagnostics.Stopwatch.StartNew();
+
+        var unit = Parse(source);
+
+        Assert.All(unit.Declarations.OfType<ErrorNode>(), static node => _ = node.Declaration);
+        Assert.IsType<FunctionDeclaration>(unit.Declarations[^1]);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+    }
+
+    [Theory]
     [InlineData("class C(\nlet X: Int,\nprivate Int Y,\nlet Z: Int\n)", "SILK1012", "Expected ':' after parameter name", "Y")]
     [InlineData("class C(\nlet X: Int\nprivate Int Y,\nlet Z: Int\n)", "SILK1001", "Expected ')', got 'private'", "private")]
     [InlineData("class C {\ninit(\na: Int,\nprivate Int b,\nlet c: Int\n) { }\n}", "SILK1007", "Expected parameter name", "private")]
     [InlineData("class C {\ninit(\na: Int\nprivate Int b,\nlet c: Int\n) { }\n}", "SILK1001", "Expected ')', got 'private'", "private")]
+    [InlineData("class C(\nlet X: Int\nprivate static Int Y,\nlet Z: Int\n)", "SILK1001", "Expected ')', got 'private'", "private")]
+    [InlineData("class C {\ninit(\na: Int\nstatic private Int b,\nlet c: Int\n) { }\n}", "SILK1001", "Expected ')', got 'static'", "static")]
     public void ParameterWithAModifierAndItsTypeBeforeItsName_StartsNoDeclaration(string type, string id, string message, string at)
     {
         var unit = ParseWithOneError($"{type}\nfunc F() {{ }}", id, message, at);
@@ -1654,7 +1679,7 @@ public sealed class ParserErrorRecoveryTests
         var unit = ParseWithOneError($"{declaration} {text}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{name}'", text);
 
         Assert.Collection(unit.Declarations,
-            abandoned => Assert.Equal("A", Assert.IsType<ErrorNode>(abandoned).Declaration?.NameText),
+            abandoned => Assert.Equal("A", Assert.IsType<ErrorNode>(abandoned).Declaration?.Name?.Value),
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 
@@ -1783,7 +1808,7 @@ public sealed class ParserErrorRecoveryTests
             $"{abandoned}\nfunc G() {{ }}", "SILK1002", $"Unexpected '{text[..text.IndexOfAny(['.', '?'])]}'", text);
 
         Assert.Collection(unit.Declarations,
-            error => Assert.Equal("X", Assert.IsType<ErrorNode>(error).Declaration?.NameText),
+            error => Assert.Equal("X", Assert.IsType<ErrorNode>(error).Declaration?.Name?.Value),
             next => Assert.IsType<FunctionDeclaration>(next));
     }
 

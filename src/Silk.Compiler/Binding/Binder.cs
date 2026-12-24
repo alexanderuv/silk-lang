@@ -887,7 +887,7 @@ internal sealed partial class Binder
     /// keeps its declaration, and the abandoned one declares nothing, but a call of the name of an abandoned
     /// function still reports nothing (<see cref="Scope.MayMeanAbandonedFunction"/>). The name of a type is declared
     /// earlier, with those of the other types. In <c>let Int X</c> and <c>let X Int</c> the name is <c>X</c>, and
-    /// both names are declared when it is not known which one is the type (<see cref="NamesOfAbandoned"/>).
+    /// all names that it may have are declared when it is not known which one is right (<see cref="NamesOfAbandoned"/>).
     /// </summary>
     /// <param name="scope">The scope.</param>
     /// <param name="abandoned">What the construct declares, or <see langword="null"/> for nothing.</param>
@@ -917,8 +917,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the names that <paramref name="abandoned"/> may declare in <paramref name="scope"/>, without one
-    /// that is only its type.
+    /// Gets the names that <paramref name="abandoned"/> may declare in <paramref name="scope"/>, without
+    /// those that are only types.
     /// </summary>
     private IEnumerable<string> NamesOfAbandoned(AbandonedDeclaration abandoned, Scope scope)
         => abandoned.NamesUnless(name => LookUpType(name, scope) is not null);

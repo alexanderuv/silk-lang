@@ -1,0 +1,25 @@
+class A {
+    public static Int Count = 5
+    private readonly Int Y = 1
+    public static Int Sum(Int a) { return 1 }
+    public virtual override String Name() { return "a" }
+    static public List<Int> Items = [1]
+    let static Int Total = 5
+    func static Int Twice(Int a) { return a * 2 }
+    func Valid(): Int = "a"
+}
+public static readonly Int Limit = 3
+public static A Shared = A()
+static private Int Add(Int a, Int b) {
+    return a + b
+}
+func Main() {
+    let final volatile Int t = 5
+    const static Int u = 6
+    Print(A().Count)
+    Print(A().Y + A().Total + A().Twice(2))
+    Print(A().Sum(1))
+    Print(A().Name() + A().Items[0])
+    Print(Shared.Count + Limit + Add(1, 2) + t + u)
+    Print(A(1).Nope)
+}

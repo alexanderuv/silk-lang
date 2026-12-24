@@ -263,7 +263,7 @@ public sealed class ParserSoftKeywordTests
 
         Assert.Single(diagnostics);
         var error = Assert.IsType<ErrorExpression>(Assert.IsType<ExpressionStatement>(Assert.Single(block.Statements)).Expression);
-        Assert.Equal(keyword, error.Declaration?.NameText);
+        Assert.Equal(keyword, error.Declaration?.Name?.Value);
     }
 
     [Fact]
