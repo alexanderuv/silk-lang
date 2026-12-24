@@ -169,7 +169,9 @@ internal sealed partial class Binder
         if (!arguments.Any(IsFlexible))
         {
             List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument, ExpressionUse.Value, context))];
-            return (boundFirst, ResolveOverload(candidates, arguments, boundFirst, (i, type) => CanConvert(boundFirst[i], type), static _ => false));
+            return (boundFirst, ResolveOverload(
+                candidates, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
+                (i, type) => CanConvert(boundFirst[i], type), static _ => false));
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
@@ -219,7 +221,9 @@ internal sealed partial class Binder
             return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
-        return ResolveOverload(candidates, arguments, boundWithOwnTypes, ArgumentConvertsTo,
+        return ResolveOverload(
+            candidates, arguments, boundWithOwnTypes, [.. ownTypeTrials.Select(static trial => (IReadOnlyList<TypeSymbol>)[.. ValueTypes(trial.Value)])],
+            ArgumentConvertsTo,
             argument => HasNoTypeOfItsOwn(ownTypeTrials[argument].Value));
     }
 
@@ -352,6 +356,7 @@ internal sealed partial class Binder
     /// <param name="candidates">The candidates, and the .NET methods of the name that no program can use.</param>
     /// <param name="arguments">The call's arguments.</param>
     /// <param name="boundArguments">The arguments bound with their own types.</param>
+    /// <param name="valueTypes">The types of the values that each argument can give (see <see cref="ValueTypes"/>).</param>
     /// <param name="argumentConvertsTo">Gets whether an argument, by index, converts implicitly to a type.</param>
     /// <param name="hasNoTypeOfItsOwn">
     /// Gets whether an argument, by index, has no type of its own though it has no error either (see
@@ -361,6 +366,7 @@ internal sealed partial class Binder
         Candidates candidates,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
+        IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes,
         Func<int, TypeSymbol, bool> argumentConvertsTo,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
@@ -397,28 +403,14 @@ internal sealed partial class Binder
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
-            // The candidates no other is more specific than: the one the call refers to, or
-            // those it is ambiguous between.
-            var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
-            if (best.Count == 1)
-                return new(best[0].Function, [best[0].Function]);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn);
 
-            // A tie an earlier error may cause is left unbroken: fixing that error could make
-            // any of the tied candidates, with or without defaults, the right one.
-            if (IsAmbiguityFromErrors(best, boundArguments, hasNoTypeOfItsOwn))
-                return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
-
-            // On a tie, the candidates that fill no parameter from a default win.
-            if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
-                best = withoutDefaults;
-
-            // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
-            if (best.Count > 1 && !best[0].FillsFromADefault && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
-                return new(one, [one]);
-
-            return best.Count == 1
-                ? new(best[0].Function, [best[0].Function])
-                : new(null, [.. best.Select(static fit => fit.Function)]);
+            // When only one candidate fits by arity and names, there is no choice.
+            return chosen with
+            {
+                DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
+                    && DependsOnUnknownTypes(applicable, chosen.Function, valueTypes),
+            };
         }
 
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
@@ -451,41 +443,62 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether which overload <paramref name="list"/> is for depends on the supertypes of a
-    /// class or struct that have been reported and are not known: up to the level of the one
-    /// that was chosen, a candidate takes the value as one of them, and the chosen one does not take
-    /// its own type. When only one candidate fits by arity and names, there is no choice.
+    /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments (see
+    /// <see cref="ResolveOverload"/>).
     /// </summary>
-    private bool DependsOnUnknownTypes(
-        ArgumentList list, Candidates candidates, IReadOnlyList<BoundExpression> boundArguments, OverloadResolution resolution)
+    private OverloadResolution ChooseMostSpecific(
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn)
     {
-        if (!boundArguments.Any(static argument => argument.Type is DeclaredTypeSymbol type && type.HasUnknownSupertypes))
-            return false;
+        // The candidates no other is more specific than: the one the call refers to, or
+        // those it is ambiguous between.
+        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
+        if (best.Count == 1)
+            return new(best[0].Function, [best[0].Function]);
 
-        var names = ArgumentNames(list.Arguments);
-        List<List<Fit>> fittingByLevel = [.. candidates.Levels.Select(level => FittingByArityAndNames(level, names, candidates.InheritedDefaults))];
-        if (fittingByLevel.Sum(static fits => fits.Count) == 1)
-            return false;
+        // A tie an earlier error may cause is left unbroken: fixing that error could make
+        // any of the tied candidates, with or without defaults, the right one.
+        if (IsAmbiguityFromErrors(best, boundArguments, hasNoTypeOfItsOwn))
+            return new(null, [.. best.Select(static fit => fit.Function)], FollowsFromErrors: true);
 
-        foreach (var fits in fittingByLevel)
-        {
-            Fit? chosen = resolution.IsApplicable ? fits.Where(fit => fit.Function == resolution.Function).Cast<Fit?>().SingleOrDefault() : null;
-            foreach (var (i, argument) in boundArguments.Index())
-            {
-                if (chosen?.ParameterTypeFor(i) != argument.Type
-                    && fits.Exists(fit => MayDeriveFrom(argument.Type, fit.ParameterTypeFor(i))
-                        && boundArguments.Index().All(other => CanConvert(other.Item, fit.ParameterTypeFor(other.Index)))))
-                {
-                    return true;
-                }
-            }
+        // On a tie, the candidates that fill no parameter from a default win.
+        if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
+            best = withoutDefaults;
 
-            if (chosen is not null)
-                return false;
-        }
+        // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
+        if (best.Count > 1 && !best[0].FillsFromADefault && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
+            return new(one, [one]);
 
-        return false;
+        return best.Count == 1
+            ? new(best[0].Function, [best[0].Function])
+            : new(null, [.. best.Select(static fit => fit.Function)]);
     }
+
+    /// <summary>
+    /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes of a class, struct or
+    /// interface that have been reported and are not known: one of them takes a value as such a supertype, and
+    /// <paramref name="chosen"/> does not take the value's own type.
+    /// </summary>
+    /// <param name="applicable">The candidates of one level that accept the arguments.</param>
+    /// <param name="chosen">The one that was chosen, or <see langword="null"/> if the call is ambiguous.</param>
+    /// <param name="valueTypes">The types of the values that each argument can give (see <see cref="ValueTypes"/>).</param>
+    private bool DependsOnUnknownTypes(List<Fit> applicable, FunctionSymbol? chosen, IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes)
+    {
+        var chosenFit = applicable.Where(fit => fit.Function == chosen).Cast<Fit?>().SingleOrDefault();
+        return valueTypes.Index().Any(argument => argument.Item.Any(type =>
+            chosenFit?.ParameterTypeFor(argument.Index) != type
+                && applicable.Exists(fit => MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
+    }
+
+    /// <summary>
+    /// Gets the types of the values that <paramref name="value"/> can give: those of the branches of a conditional,
+    /// or otherwise its own.
+    /// </summary>
+    private static IEnumerable<TypeSymbol> ValueTypes(FlexibleValue value) => value switch
+    {
+        FlexibleBlock { Value: { } blockValue } => ValueTypes(blockValue),
+        FlexibleIf { Else: not null } or FlexibleWhen => Branches(value).SelectMany(ValueTypes),
+        _ => [value.Type],
+    };
 
     /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
@@ -844,13 +857,18 @@ internal sealed partial class Binder
     /// Whether the selected overload, or <paramref name="Unusable"/>, accepts the arguments. An overload that does
     /// not is selected only so that the call reports its argument problems against it.
     /// </param>
+    /// <param name="DependsOnUnknownTypes">
+    /// Whether the choice relies on supertypes that have been reported and are not known. Nothing more is then
+    /// reported about the call.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
         bool FollowsFromErrors = false,
         MetadataFunction? Unusable = null,
         MetadataFunction? Hider = null,
-        bool IsApplicable = true);
+        bool IsApplicable = true,
+        bool DependsOnUnknownTypes = false);
 
     /// <summary>
     /// A trial binding of a call argument, against a type or with its own.
