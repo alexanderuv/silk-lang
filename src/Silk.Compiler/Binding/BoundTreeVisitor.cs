@@ -100,10 +100,10 @@ internal abstract class BoundTreeVisitor<TResult>
     /// <summary>Visits the concatenation of strings the lowerer makes.</summary>
     protected internal abstract TResult VisitConcatenationExpression(BoundConcatenationExpression node);
 
-    /// <summary>Visits a test for null or for the type of an object, which the lowerer makes.</summary>
+    /// <summary>Visits a test for null or for the type of an object.</summary>
     protected internal abstract TResult VisitTypeTestExpression(BoundTypeTestExpression node);
 
-    /// <summary>Visits a cast of an object to a type it is known to have, which the lowerer makes.</summary>
+    /// <summary>Visits a cast of an object, checked or to a type it is known to have.</summary>
     protected internal abstract TResult VisitCastExpression(BoundCastExpression node);
 
     /// <summary>Visits the choice of another string than null, which the lowerer makes.</summary>

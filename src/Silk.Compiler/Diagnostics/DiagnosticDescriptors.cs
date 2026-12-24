@@ -1810,6 +1810,50 @@ internal static class DiagnosticDescriptors
             title: "Protected member of an object that is not of the subclass",
             messageFormat: "'{0}.{1}' is protected; in '{2}' it needs a receiver of type '{2}'",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A type test or cast that no value can pass (rule 3.15.2). Arguments: the type of the value and the type after
+        /// <c>is</c>, <c>!is</c> or <c>as</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TypeTestNeverSucceeds = new(
+            id: "SILK2275",
+            title: "Type test that can never succeed",
+            messageFormat: "A value of type '{0}' can never be a '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type test of a value whose type already answers it (rule 3.15.2). Argument: the result.</summary>
+        public static readonly DiagnosticDescriptor TypeTestAlwaysSame = new(
+            id: "SILK2276",
+            title: "Type test that always has the same result",
+            messageFormat: "The result of this test is always '{0}'",
+            severity: DiagnosticSeverity.Warning);
+
+        /// <summary>
+        /// An <c>as</c> between two numeric types (rule 3.15). Arguments: the function that converts the number, the type
+        /// of the value and the type after <c>as</c>.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CastBetweenNumbers = new(
+            id: "SILK2277",
+            title: "Cast between numeric types",
+            messageFormat: "'as' does not convert numbers; use '{0}()' to convert '{1}' to '{2}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A type test or cast to a type without values (rule 3.15.2). Arguments: the type and the operator.</summary>
+        public static readonly DiagnosticDescriptor TestedTypeHasNoValues = new(
+            id: "SILK2278",
+            title: "Type test for a type without values",
+            messageFormat: "'{0}' cannot follow '{1}' because it has no values to test for",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// The name of a member after the type of an <c>as</c>, where only a nested type can be (rule 3.15.3). Arguments: the
+        /// type, as the program writes it, and the name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor CastTypeHasNoNestedType = new(
+            id: "SILK2279",
+            title: "Member after the type of a cast",
+            messageFormat: "'{0}' has no nested type '{1}'; use '(... as {0}).{1}' to read the member",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

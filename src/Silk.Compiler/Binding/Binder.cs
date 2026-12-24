@@ -1028,6 +1028,8 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
+        IsExpression test => BindIsExpression(test, context),
+        AsExpression cast => BindAsExpression(cast, context),
         SuperExpression super => BindSuperExpression(super, context, isMemberUsed: false),
         // The parser already reported the error.
         ErrorExpression => new BoundErrorExpression(syntax),

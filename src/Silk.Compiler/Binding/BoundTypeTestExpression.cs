@@ -5,8 +5,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// Whether the object <see cref="Operand"/> refers to is one of <see cref="TestedType"/>, boxed if
-/// that is a value type. Null is of no type, so a test for <c>Any</c> is one for null. Only the
-/// lowerer makes it, to find the text form of an object.
+/// that is a value type. Null is of no type, so a test for <c>Any</c> is one for null. It is an <c>is</c>
+/// of the program, or one that the lowerer makes to find the text form of an object.
 /// </summary>
 internal sealed class BoundTypeTestExpression : BoundExpression, ILoweredNode
 {

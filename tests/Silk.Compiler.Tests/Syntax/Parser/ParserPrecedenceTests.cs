@@ -50,6 +50,7 @@ public sealed class ParserPrecedenceTests
         MemberAccessExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?." : ".")}{e.Name})",
         IndexExpression e => $"({Group(e.Target)}{(e.IsSafeNavigation ? "?[" : "[")}{GroupAll(e.Arguments)}])",
         CallExpression e => $"({Group(e.Callee)}({GroupAll(e.Arguments)}))",
+        ParenthesizedExpression e => $"[{Group(e.Expression)}]",
         IdentifierExpression or LiteralExpression => Print(expression),
         _ => throw new ArgumentException($"No grouping for {expression.GetType().Name}.", nameof(expression)),
     };
@@ -194,6 +195,9 @@ public sealed class ParserPrecedenceTests
     [InlineData("a < b in r", "(a < (b in r))")]
     [InlineData("a is T == b", "((a is T) == b)")]
     [InlineData("a is T && b", "((a is T) && b)")]
+    [InlineData("!a is T", "((!a) is T)")]
+    [InlineData("a + b is T", "((a + b) is T)")]
+    [InlineData("a is T ? b : c", "((a is T) ? b : c)")]
     public void ContainmentAndTypeCheck_BindTighter_Than_LooserLevels(string source, string grouped)
         => Assert.Equal(grouped, Group(source));
 
@@ -285,6 +289,57 @@ public sealed class ParserPrecedenceTests
     #endregion
 
     #region Type Operators
+
+    /// <summary>
+    /// The grammar derives no operator that binds tighter after the type of <c>is</c>, so it is an error at that
+    /// operator (rule 3.15.3), wherever the test is.
+    /// </summary>
+    [Theory]
+    [InlineData("a is T in r", 7, "in")]
+    [InlineData("a !is T !in r", 8, "!in")]
+    [InlineData("a is T ?? b", 7, "??")]
+    [InlineData("a is T...b", 6, "...")]
+    [InlineData("a is T..<b", 6, "..<")]
+    [InlineData("a is T + b", 7, "+")]
+    [InlineData("a !is T - b", 8, "-")]
+    [InlineData("a is T * b", 7, "*")]
+    [InlineData("a is T as U", 7, "as")]
+    [InlineData("a is T!!", 6, "!!")]
+    [InlineData("a is T(b)", 6, "(")]
+    [InlineData("a is T[b]", 6, "[")]
+    [InlineData("a is T?.B", 6, "?.")]
+    [InlineData("a is T.class", 6, ".")]
+    [InlineData("a == b is T + c", 12, "+")]
+    [InlineData("a is T is U + b", 12, "+")]
+    [InlineData("(a is T + b)", 8, "+")]
+    public void TighterOperator_AfterATypeCheck_IsAnError(string source, int position, string spelling)
+    {
+        ParseExpression(source, out var diagnostics);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal(("SILK1002", $"Unexpected '{spelling}'"), (error.Descriptor.Id, error.Message));
+        Assert.Equal(position, error.Span.Start);
+    }
+
+    [Theory]
+    [InlineData("(a is T) in r", "([(a is T)] in r)")]
+    [InlineData("(a is T) ?? b", "([(a is T)] ?? b)")]
+    [InlineData("(a !is T) + b", "([(a !is T)] + b)")]
+    [InlineData("(a is T).B", "([(a is T)].B)")]
+    public void TighterOperator_AfterATypeCheckInParentheses_TakesItsResult(string source, string expected)
+        => Assert.Equal(expected, Group(source));
+
+    /// <summary>A line that starts with a sign or a parenthesis is a statement of its own, not an operator after the type.</summary>
+    [Theory]
+    [InlineData("a is T\n-b")]
+    [InlineData("a is T\n(b)")]
+    public void LineAfterATypeCheck_IsAnotherStatement(string source)
+    {
+        var block = ParseBlock(source, out var diagnostics);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(2, block.Statements.Length);
+    }
 
     [Fact]
     public void TypeCast_BindsTighter_Than_Additive()
