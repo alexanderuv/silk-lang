@@ -709,6 +709,9 @@ public sealed class CompilationTests
                 $"{Binder.ModifierDoesNotApply.Id} 27:1: 'sealed' does not apply to a function",
                 $"{Binder.UnsupportedConstruct.Id} 28:16: The modifier 'const' is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 45:5: A class declared in a function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 50:14: A generic function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 51:27: A constraint on a function is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 53:5: A local function declaration is not yet supported by the compiler",
             ]
         },
         {
