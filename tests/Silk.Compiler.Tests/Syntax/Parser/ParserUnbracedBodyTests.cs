@@ -333,8 +333,8 @@ public sealed class ParserUnbracedBodyTests
     [InlineData("if a b +\nF({", "}) x y")]
     public void NestedStatementsWithoutBraces_AreParsedOnce(string header, string end)
     {
-        // Parsing the body of each twice takes 2^30 steps.
-        const int Count = 30;
+        // Parsing the body of each twice takes 2^20 steps, which is far over the limit but still ends.
+        const int Count = 20;
         var lines = Enumerable.Range(0, Count).Select(depth => new string(' ', 4 * depth) + header)
             .Append(new string(' ', 4 * Count) + "F()")
             .Concat(Enumerable.Range(1, Count).Select(depth => new string(' ', 4 * (Count - depth)) + end));
@@ -342,7 +342,7 @@ public sealed class ParserUnbracedBodyTests
 
         Parse(string.Join("\n", lines), out _);
 
-        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(5), $"It took {time.Elapsed}.");
     }
 
     /// <summary>
