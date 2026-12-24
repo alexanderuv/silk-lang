@@ -302,7 +302,9 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
+        var baseType = type.Type;
         type = WithMemberOfSuper(type, callee.Name, context);
+        var isOfListedInterface = type.Type != baseType;
 
         // On another value than 'self', it may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
@@ -325,7 +327,7 @@ internal sealed partial class Binder
         if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
             return new BoundErrorExpression(syntax);
 
-        var methods = MethodsOf(type, callee.Name, isStatic, context.Scope);
+        var methods = isOfListedInterface ? [MethodsOfListedInterfaces(callee.Name, context)] : MethodsOf(type, callee.Name, isStatic, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)

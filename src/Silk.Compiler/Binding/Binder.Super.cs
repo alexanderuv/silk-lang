@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
@@ -19,7 +20,10 @@ internal sealed partial class Binder
     /// <param name="syntax">The <c>super</c>, with the base type and the label that it may have.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="isMemberUsed">Whether it is before the <c>.</c> of a member. Nothing else can be done with it.</param>
-    /// <returns>The object that the code runs on, whose members are those of the base class or the interface (see <see cref="TypeOfMembers"/>).</returns>
+    /// <returns>
+    /// The object that the code runs on, whose members are those of the base class or the interface (see
+    /// <see cref="TypeOfMembers"/>).
+    /// </returns>
     private BoundExpression BindSuperExpression(SuperExpression syntax, BindingContext context, bool isMemberUsed)
     {
         var error = new BoundErrorExpression(syntax);
@@ -116,15 +120,39 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type whose member <paramref name="name"/> is used on <c>super</c>, if <paramref name="type"/> is that of one:
     /// an interface that the class lists if it has the member and <paramref name="type"/>, the base class, has none
-    /// (rule 5.5.9). Any other type is returned as it is.
+    /// (rule 5.5.9). One where the name is a property comes first, because a call considers the methods of all of them (see
+    /// <see cref="MethodsOfListedInterfaces"/>). Any other type is returned as it is.
     /// </summary>
     private NamedType WithMemberOfSuper(NamedType type, string name, BindingContext context)
     {
         if (!type.IsSuper || context.EnclosingType is not { } user || HasVisibleMember(type, name, context.Scope))
             return type;
 
-        var listed = user.Interfaces.FirstOrDefault(listed => HasVisibleMember(NamedTypeOf(listed), name, context.Scope));
-        return listed is null ? type : NamedTypeOf(listed) with { IsSuper = true };
+        var listed = user.Interfaces.Select(NamedTypeOf)
+            .Where(listed => HasVisibleMember(listed, name, context.Scope))
+            .OrderBy(listed => HasMethod(FindOwner(listed, name, context.Scope), name, context.Scope))
+            .FirstOrDefault();
+        return listed is null ? type : listed with { IsSuper = true };
+    }
+
+    /// <summary>
+    /// Gets the methods <paramref name="name"/> of the interfaces that the type around <paramref name="context"/> lists, which
+    /// a call on <c>super</c> can mean if the base class has none. Of several with the same parameters it is the first,
+    /// because none of them has an implementation yet, so the call is an error whichever is meant.
+    /// </summary>
+    private ImmutableArray<FunctionSymbol> MethodsOfListedInterfaces(string name, BindingContext context)
+    {
+        List<FunctionSymbol> found = [];
+        foreach (var listed in context.EnclosingType!.Interfaces)
+        {
+            foreach (var method in MethodsOf(NamedTypeOf(listed) with { IsSuper = true }, name, isStatic: false, context.Scope).SelectMany(static level => level))
+            {
+                if (!found.Exists(other => HaveSameSignature(other, method)))
+                    found.Add(method);
+            }
+        }
+
+        return [.. found];
     }
 
     /// <summary>

@@ -185,4 +185,34 @@ public sealed class BinderSuperTests
             "SILK2015 1:20: An interface member with a body is not yet supported by the compiler",
             "SILK2015 2:24: An interface member with a body is not yet supported by the compiler",
             "SILK2224 2:70: An interface cannot have a property initializer");
+
+    /// <summary>
+    /// A call considers the methods of every interface that the class lists, and any other use takes a property.
+    /// </summary>
+    [Fact]
+    public void SuperInAClassWithSeveralInterfaces_FindsTheMemberThatFits()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int): Int; func P(): Int; let Q: Int }
+            interface J { func F(s: String): Int; let P: Int; func Q(): Int; func F(n: Int): Int }
+            abstract class C : I, J {
+                func G() {
+                    super.F(1)
+                    super.F("")
+                    super.P()
+                    super.P
+                    super.Q()
+                    super.Q
+                    super.F(true)
+                }
+            }
+            func Main() { }
+            """,
+            "SILK2234 5:15: Cannot call 'I.F' with 'super' because it is abstract",
+            "SILK2234 6:15: Cannot call 'J.F' with 'super' because it is abstract",
+            "SILK2234 7:15: Cannot call 'I.P' with 'super' because it is abstract",
+            "SILK2234 8:15: Cannot call 'J.P' with 'super' because it is abstract",
+            "SILK2234 9:15: Cannot call 'J.Q' with 'super' because it is abstract",
+            "SILK2234 10:15: Cannot call 'I.Q' with 'super' because it is abstract",
+            "SILK2055 11:15: No overload of 'I.F' accepts these arguments\n1:20: Candidate: I.F(n: Int)\n2:20: Candidate: J.F(s: String)");
 }
