@@ -679,17 +679,17 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
     /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
-    /// <param name="isSuper">Whether the call is one on <c>super</c>.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, ImmutableArray<FunctionSymbol> candidates, ImmutableArray<FunctionSymbol> best, bool isSuper)
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> best)
     {
         // Overloads share a name, but .NET ones that are inherited have different types.
-        var displayName = candidates[0].DisplayName;
+        ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
+        var displayName = all[0].DisplayName;
         if (best.IsEmpty)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(candidates, name), displayName);
-        else if (best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0]))
-            && (isSuper || best.Any(static method => method is not MetadataMethod)))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
+        else if ((candidates.IsSuper || !candidates.IsOnDotNetType)
+            && best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0])))
         {
-            if (isSuper)
+            if (candidates.IsSuper)
                 ReportAmbiguousSuper(best[0].Name, best, name);
             else
                 ReportAmbiguousMember(best[0], best[1], name);

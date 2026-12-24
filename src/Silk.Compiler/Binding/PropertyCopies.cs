@@ -299,7 +299,8 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
     /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
-    /// the only public one of the name (rule 4.9.4).
+    /// the only public one of the name (rule 4.9.4). A .NET base class that has the interface too can have another one for it,
+    /// which no program can name.
     /// </summary>
     /// <remarks>
     /// A C# class that extends an <c>open</c> one can implement the interface again with another property, which is not
@@ -309,6 +310,7 @@ internal sealed class PropertyCopies
         => read.Receiver?.Type is ClassSymbol type
             && PropertyOf(ofInterface).ContainingType is { IsInterface: true } @interface
             && type.IsOrImplements(@interface)
+            && (PropertyOf(read) is PropertySymbol || type.DotNetBaseClass?.Supertypes.Types.Contains(@interface) is not true)
             && HaveSameNameAndType(read, ofInterface)
             && IsPublic(read);
 

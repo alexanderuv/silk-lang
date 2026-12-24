@@ -8,7 +8,10 @@ namespace Silk.Compiler.References;
 /// </summary>
 /// <param name="DeclaringType">The type that declares it.</param>
 /// <param name="Name">The name of the method, property or event in Silk.</param>
-/// <param name="IsAccessible">Whether a type in another assembly can implement it: every method of it that is abstract is <c>public</c> or <c>protected</c>.</param>
+/// <param name="IsAccessible">
+/// Whether a type in another assembly can implement it: every method of it that is abstract is <c>public</c>, or in a class
+/// <c>protected</c>.
+/// </param>
 /// <param name="Methods">The abstract method, or the abstract accessors, that a type in another assembly can implement.</param>
 /// <param name="Symbol">
 /// The <see cref="MetadataMethod"/> or <see cref="MetadataProperty"/>, or <see langword="null"/> for an event or indexer and

@@ -14,6 +14,9 @@ internal static class UndeclarableMember
     /// <summary>The reason for an indexer.</summary>
     public const string Indexer = "Silk cannot declare indexers yet";
 
+    /// <summary>The reason for a member that no type can override, whatever Silk can declare.</summary>
+    public const string NotVirtual = "it is not virtual in .NET";
+
     /// <summary>The reason for a <c>static abstract</c> or <c>static virtual</c> member.</summary>
     public const string StaticAbstract = "Silk cannot declare static abstract members yet";
 
@@ -26,6 +29,8 @@ internal static class UndeclarableMember
     {
         if (method.IsStatic)
             return StaticAbstract;
+        if (method is { DeclaringType.IsInterface: true, IsVirtual: false })
+            return NotVirtual;
         if (method.Arity > 0)
             return "Silk cannot declare generic methods yet";
         if (method.IsInitOnly)

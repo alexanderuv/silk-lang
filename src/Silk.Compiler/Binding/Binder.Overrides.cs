@@ -74,7 +74,7 @@ internal sealed partial class Binder
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         if (compared is null or { Visibility: Visibility.Public })
-            method.Implement([.. DeclarableMembersLike(method, type).Cast<FunctionSymbol>()]);
+            Implement(method, type, DeclarableMembersLike(method, type), compared);
 
         var isValid = isNameFree
             && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
@@ -101,7 +101,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
-        method.Implement([.. DeclarableMembersLike(method, type).Cast<FunctionSymbol>()]);
+        Implement(method, type, DeclarableMembersLike(method, type), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         var isValid = isNameFree
             && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
@@ -304,10 +304,9 @@ internal sealed partial class Binder
         if (first.Parameters.Count != second.Parameters.Count || first is MetadataMethod one && IsGeneric(one) || second is MetadataMethod other && IsGeneric(other))
             return false;
 
-        // C# does not tell methods apart by 'params'.
+        // The runtime does not tell methods apart by 'vararg' or 'params', so a virtual method would take the place of the other.
         if ((first is not MetadataMethod || second is not MetadataMethod)
-            && !first.Parameters.Zip(second.Parameters).All(static pair
-                => pair.First.IsVararg == pair.Second.IsVararg && pair.First.ReferenceKind == pair.Second.ReferenceKind))
+            && !first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind))
         {
             return false;
         }
@@ -361,7 +360,7 @@ internal sealed partial class Binder
         MetadataMethod { Name: "Equals", IsVirtual: true, IsFinal: false, Parameters: [{ Type: var only }] } when only == TypeSymbol.Any => null,
         MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
         MetadataMethod { IsFinal: true, IsOverride: true } => "it is marked 'final'",
-        _ => "it is not virtual in .NET",
+        _ => UndeclarableMember.NotVirtual,
     };
 
     /// <summary>
@@ -459,7 +458,15 @@ internal sealed partial class Binder
         if (ReportHidingMember(type, member, span))
             return;
 
+        // No type inherits the static members of an interface, and an implementation of one would be static too.
         var name = member.Name;
+        if (type.AllInterfaces.OfType<MetadataTypeSymbol>().FirstOrDefault(
+            inherited => inherited.Methods.Any(method => method is { IsStatic: true, IsVirtual: true } && method.Name == name)) is { } @static)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, TypeNames.Of(type, @static).Second, name, UndeclarableMember.StaticAbstract);
+            return;
+        }
+
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
             .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
             .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })

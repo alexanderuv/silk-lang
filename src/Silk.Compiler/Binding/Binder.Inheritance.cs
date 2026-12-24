@@ -232,12 +232,8 @@ internal sealed partial class Binder
         switch (definition.Kind)
         {
             case MetadataTypeKind.Interface:
-                return definition.Obstacle is null
-                    && definition.ExtendedInterfaces.Prepend(definition)
-                        .SelectMany(static @interface => @interface.AbstractMembers)
-                        .FirstOrDefault(static hidden => !hidden.IsAccessible) is { Name: var inaccessible }
-                    ? $"its abstract member '{inaccessible}' is not accessible"
-                    : null;
+                // Whether a type has the members that it requires is known later (see 'CheckRequiredDotNetMembers').
+                return null;
             case MetadataTypeKind.Struct:
                 return "it is a struct";
             case MetadataTypeKind.Enum:
@@ -252,9 +248,11 @@ internal sealed partial class Binder
         return definition.IsSealed ? "it is a sealed .NET class"
             : definition.Obstacle is not null ? null
             : definition.ConstructorsForSubclasses.IsEmpty ? "it has no accessible constructor"
-            : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? $"its abstract member '{member}' is not accessible"
+            : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? ReasonForInaccessible(member)
             : null;
     }
+
+    private static string ReasonForInaccessible(string member) => $"its abstract member '{member}' is not accessible";
 
     /// <summary>
     /// Checks that <paramref name="type"/> is not more visible than its base class (rules 4.5.3 and 4.7.1).

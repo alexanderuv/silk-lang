@@ -197,18 +197,45 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets the methods and accessors of the interfaces that this one, an interface, extends and that it gives another body,
-    /// or takes the body of. C# declares such a member explicitly, as in <c>string IBase.F() => "";</c>, and no program can
-    /// name it.
+    /// Gets the methods and accessors of interfaces that the type itself declares explicitly, as C# does in
+    /// <c>string IBase.F() => "";</c>, and that no program can name. A class implements them. An interface that extends the
+    /// other gives them another body, or takes their body away.
     /// </summary>
-    public ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> OverriddenInterfaceMethods
+    public ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ExplicitImplementations
     {
         get
         {
             if (field.IsDefault)
-                field = Kind == MetadataTypeKind.Interface ? Assembly.Read(ReadOverriddenInterfaceMethods) : [];
+                field = Assembly.Read(ReadExplicitImplementations);
             return field;
         }
+    }
+
+    /// <summary>
+    /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
+    /// interface, itself. It may also leave one with a body to the interface.
+    /// </summary>
+    public bool Implements(MetadataMethod method)
+    {
+        if (!Supertypes.Types.Contains(method.DeclaringType))
+            return false;
+
+        // A public method implements it only for a class that lists the interface and is, or extends, the declaring one.
+        var isListed = false;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            isListed |= declaring.Assembly.Read(declaring.ResolveInterfaces)
+                .Any(listed => listed.Type == method.DeclaringType || listed.Type?.ExtendedInterfaces.Contains(method.DeclaringType) is true);
+            if (declaring.ExplicitImplementations.Any(own => own.Overridden == method)
+                || isListed && declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
+            {
+                return true;
+            }
+        }
+
+        // It must, unless one of its interfaces has a body.
+        return method.IsAbstract && !Supertypes.Types.Any(type
+            => type.Kind == MetadataTypeKind.Interface && type.ExplicitImplementations.Any(own => own.Overridden == method && !own.IsAbstract));
     }
 
     /// <summary>
@@ -611,7 +638,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 List<MethodDefinitionHandle> remaining = [];
 
                 // One that an interface declares explicitly without a body stands for the member of another interface (see
-                // OverriddenInterfaceMethods), which is the one to implement.
+                // ExplicitImplementations), which is the one to implement.
                 HashSet<EntityHandle> explicitlyDeclared = type.Kind != MetadataTypeKind.Interface ? []
                     : [.. reader.GetTypeDefinition(type._handle).GetMethodImplementations().Select(handle => reader.GetMethodImplementation(handle).MethodBody)];
                 foreach (var handle in reader.GetTypeDefinition(type._handle).GetMethods())
@@ -679,7 +706,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         AbstractMember Describe(EntityHandle member, ImmutableArray<MethodDefinitionHandle> abstractMethods)
         {
-            ImmutableArray<MetadataMethod> accessible = [.. Methods.Concat(ProtectedMethods).Where(method => abstractMethods.Contains(method.Handle))];
+            // Only another interface can use a 'protected' member of an interface.
+            var usable = Kind == MetadataTypeKind.Interface ? Methods : Methods.Concat(ProtectedMethods);
+            ImmutableArray<MetadataMethod> accessible = [.. usable.Where(method => abstractMethods.Contains(method.Handle))];
             var isStatic = reader.GetMethodDefinition(abstractMethods[0]).Attributes.HasFlag(MethodAttributes.Static);
             var (name, symbol, obstacle) = member.Kind switch
             {
@@ -704,7 +733,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
     }
 
-    private ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ReadOverriddenInterfaceMethods(MetadataReader reader)
+    private ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ReadExplicitImplementations(MetadataReader reader)
     {
         var overridden = ImmutableArray.CreateBuilder<(MetadataMethod Overridden, bool IsAbstract)>();
         foreach (var handle in reader.GetTypeDefinition(_handle).GetMethodImplementations())
@@ -738,15 +767,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         var name = reader.GetString(member.Name);
         var signature = member.DecodeMethodSignature(IdentityProvider, []);
-        var candidates = type.Methods.Where(method => method.Name == name
+        return type.Methods.FirstOrDefault(method => method.Name == name
             && method.Arity == signature.GenericParameterCount
-            && method.Parameters.Count == signature.ParameterTypes.Length);
-        return type.Arity > 0
-            ? candidates.FirstOrDefault()
-            : candidates.FirstOrDefault(method => method.IdentifyParameters([]).Select(WithoutIn).SequenceEqual(signature.ParameterTypes));
-
-        // The identity of a parameter also says that it is 'in', which is no part of the signature.
-        static string WithoutIn(string identity) => identity.StartsWith("in ", StringComparison.Ordinal) ? identity[3..] : identity;
+            && method.Parameters.Count == signature.ParameterTypes.Length
+            && (type.Arity > 0 || method.IdentifySignature([]).ParameterTypes.SequenceEqual(signature.ParameterTypes)));
     }
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)

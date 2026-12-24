@@ -1594,7 +1594,7 @@ internal sealed partial class Binder
                     hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
-                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best, candidates.IsSuper);
+                ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 
             return null;
         }

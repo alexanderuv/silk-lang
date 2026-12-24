@@ -236,6 +236,23 @@ public sealed class DotNetOverrideTests
             "SILK2198 5:7: 'Square' does not implement 'Form.Corners: Int'");
 
     /// <summary>
+    /// A C# class can override one accessor of an abstract property and leave the other to its subclasses.
+    /// </summary>
+    [Fact]
+    public Task AbstractAccessorThatAClassBetweenLeavesOut_IsOverridden()
+        => AssertRunsAsync(
+            "import System\nclass A : FixedLamp() { override var Light: Int = 1 }\nfunc Main() { Print(A().Brighten()) }", "2\n", WithLibrary);
+
+    /// <inheritdoc cref="AbstractAccessorThatAClassBetweenLeavesOut_IsOverridden"/>
+    [Fact]
+    public void AbstractAccessorThatIsLeftOut_IsReportedAtTheClass()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\nclass A : FixedLamp()\nclass B : FixedLamp() { override let Light: Int = 1 }\nfunc Main() { }",
+            "SILK2198 2:7: 'A' does not implement 'Lamp.Light: Int'",
+            "SILK2211 3:38: Property 'Light' must have a setter because 'FixedLamp.Light' has one");
+
+    /// <summary>
     /// An override of a .NET member follows the same rules as one of a Silk member.
     /// </summary>
     [Theory]

@@ -336,7 +336,7 @@ internal sealed partial class Binder
         if (member is PropertySymbol overriding)
             overriding.Implement([.. overridden.Cast<ValueMemberSymbol>()]);
         else
-            ((MethodSymbol)member).Implement([.. overridden.Cast<FunctionSymbol>()]);
+            Implement((MethodSymbol)member, type, overridden, compared: null);
 
         if (!isOverride)
         {
@@ -350,6 +350,30 @@ internal sealed partial class Binder
         var hasRightVisibility = CheckOverrideVisibility(modifiers, overridden[0], Visibility.Public, type);
         return CheckTypeAgainst(overridden, member) && hasRightVisibility && !hasDefaults;
     }
+
+    /// <summary>
+    /// Makes <paramref name="method"/>, one of <paramref name="type"/>, an implementation or override of
+    /// <paramref name="implemented"/>, methods of interfaces, and gives it their default values (see
+    /// <see cref="DefaultsOf"/>).
+    /// </summary>
+    /// <param name="method">The method.</param>
+    /// <param name="type">Its type.</param>
+    /// <param name="implemented">What it implements.</param>
+    /// <param name="compared">The method of the base class that it overrides, or <see langword="null"/>.</param>
+    private static void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
+    {
+        ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
+        method.Implement(methods, [.. DefaultsOf(type, methods, compared).Distinct()]);
+    }
+
+    /// <summary>
+    /// Finds the methods whose default values the member of <paramref name="type"/> that implements
+    /// <paramref name="implemented"/> has from them. When <paramref name="ofClass"/>, which that member is or overrides, has
+    /// some itself, those of an interface that the .NET base class implements do not count (rule 4.9.3).
+    /// </summary>
+    private static IEnumerable<FunctionSymbol> DefaultsOf(DeclaredTypeSymbol type, IEnumerable<FunctionSymbol> implemented, FunctionSymbol? ofClass)
+        => implemented.SelectMany(static method => method.DefaultsDeclarations)
+            .Where(declared => ofClass is not { HasDefaults: true } || declared is not MetadataMethod dotNet || !IsImplementedByDotNet(type, dotNet));
 
     /// <summary>
     /// Checks that at most one of the methods that <paramref name="method"/> overrides and implements declares default values,
@@ -376,7 +400,7 @@ internal sealed partial class Binder
     private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, FunctionSymbol method)
         => FindMemberLike(type, method) is FunctionSymbol member
             ? [.. member.DefaultsDeclarations
-                .Concat(InterfaceMembersLike(method, type).OfType<FunctionSymbol>().SelectMany(static implemented => implemented.DefaultsDeclarations))
+                .Concat(DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member))
                 .Distinct()]
             : [];
 
@@ -459,22 +483,24 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the members of .NET interfaces that <paramref name="type"/> must override, because several of its interfaces give
     /// them a body, at least one as a .NET interface does in a member that no program can name (see
-    /// <see cref="OverridesInInterfacesOf"/>). Those that <paramref name="baseClass"/> inherits like this have been reported.
+    /// <see cref="OverridesInInterfacesOf"/>), also where no program can override them. Those that <paramref name="baseClass"/>
+    /// inherits like this have been reported.
     /// </summary>
     private void CheckBodiesOfDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
     {
-        var overridden = type.AllInterfaces.OfType<MetadataTypeSymbol>()
-            .SelectMany(static inherited => inherited.OverriddenInterfaceMethods)
+        ImmutableArray<NamedTypeSymbol> ofBase = [.. InterfacesOfDotNetBase(type), .. baseClass?.AllInterfaces ?? []];
+        var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
+            .SelectMany(static inherited => inherited.ExplicitImplementations)
             .Select(static other => other.Overridden)
             .Distinct();
         foreach (var method in overridden)
         {
             // Those of the base class come first, so the last one is new if any is.
-            var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => baseClass?.AllInterfaces.Contains(other.Interface)).ToList();
+            var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
             if (overrides is not [var (first, _), .., var (second, _)]
                 || overrides.TrueForAll(static other => other.IsAbstract)
                 || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol)
-                || baseClass is not null && overrides.TrueForAll(other => baseClass.AllInterfaces.Contains(other.Interface)))
+                || overrides.TrueForAll(other => ofBase.Contains(other.Interface)))
             {
                 continue;
             }
@@ -483,17 +509,21 @@ internal sealed partial class Binder
             if (HasMemberLike(type, member) || HasFailedMember(type, member.Name) || IsInConflict(type, member))
                 continue;
 
+            DeclareConflict(type, member);
+            if (ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+                continue;
+
             var names = new TypeNames([type, first, second]);
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second));
-            DeclareConflict(type, member);
         }
     }
 
     /// <summary>
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
-    /// name and parameters, if it must override them or cannot inherit them together. An interface may inherit those that no
-    /// one member can override, and the uses of its members say which one is meant (rule 4.9.1).
+    /// name and parameters, if it must override them, also where no program can (rule 10.5.4), or cannot inherit them together.
+    /// An interface may inherit those that no one member can override, and the uses of its members say which one is meant (rule
+    /// 4.9.1).
     /// </summary>
     private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members)
     {
@@ -518,6 +548,9 @@ internal sealed partial class Binder
         var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);
         AddConflict(() =>
         {
+            if (ReportUndeclarableDefault(first, members, SpanOfListed(type, OwnerOf(second)), type))
+                return;
+
             var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
             var (one, another) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
             _diagnostics.Report(
@@ -541,13 +574,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> declares a member like <paramref name="member"/>, one of its interfaces, or has
-    /// one apart from its interfaces, which wins over it (rule 4.11), whether it fits or not.
+    /// one apart from its interfaces, which wins over it (rule 4.11), whether it fits or not. No program can name every one of
+    /// a .NET base class.
     /// </summary>
     private bool HasMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => (member is FunctionSymbol method
                 ? type.Methods.Any(own => own.Name == method.Name && HaveSameParameters(own, method))
                 : type.FindProperty(member.Name) is not null)
-            || type is not InterfaceSymbol && InheritsMemberLike(type, member);
+            || type is not InterfaceSymbol && (InheritsMemberLike(type, member) || IsImplementedByDotNet(type, member));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="member"/>, one of an

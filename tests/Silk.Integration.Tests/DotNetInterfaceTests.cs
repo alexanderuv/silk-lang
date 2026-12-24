@@ -221,13 +221,39 @@ public sealed class DotNetInterfaceTests
             """
             struct S(override var Target: String) : System.IGreeter {
                 override mutating func Greet(times: Int): String { Target = "x"; return Target }
+                func Use(): String = Greeting
             }
             func Main() {
                 var s = S("a")
                 s.Greeting
             }
             """,
-            "SILK2285 6:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'");
+            "SILK2285 3:26: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'",
+            "SILK2285 7:7: Calling the default 'IGreeter.Greeting' would change a copy of 'S', because its 'Greet' is 'mutating'; call it on '(... as IGreeter)'");
+
+    /// <summary>
+    /// The default can call the members of the .NET interface that gives it its body, and a default value can call the default.
+    /// </summary>
+    [Fact]
+    public void DefaultOfAnotherDotNetInterface_CountsForACopyOfAStruct()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            struct Counted(override let Target: String, var N: Int = 0) : ICountedGreeter { override mutating func Count() { N += 1 } }
+            interface ITexts : IGreeter { func Text(value: String = Greeting): String = value }
+            struct Changing(override var Target: String) : ITexts {
+                override func Text(value: String): String = value
+                override mutating func Greet(times: Int): String { Target = "x"; return Target }
+            }
+            func Main() {
+                Counted("a").Greeting
+                Changing("b").Text()
+                Changing("b").Text("c")
+            }
+            """,
+            "SILK2285 9:18: Calling the default 'IGreeter.Greeting' would change a copy of 'Counted', because its 'Count' is 'mutating'; call it on '(... as IGreeter)'",
+            "SILK2290 10:19: The default value of 'value' may change a copy of 'Changing', because 'Changing.Greet' is 'mutating'; pass an argument for it");
 
     /// <summary>
     /// A class that leaves out members of a .NET interface is an error that names them. A member that a .NET class or another
@@ -534,9 +560,355 @@ public sealed class DotNetInterfaceTests
             "SILK2267 7:29: 'B' inherits 'Greeting' from both 'ILoudGreeter' and 'Polite'; override it to choose one",
             "SILK2267 8:27: 'C' inherits 'Greeting' from both 'IQuietGreeter' and 'ILoudGreeter'; override it to choose one",
             "SILK2267 10:16: 'E' inherits 'Greeting' from both 'IQuietGreeter' and 'ILoudGreeter'; override it to choose one",
-            "SILK2015 13:32: Using a member on 'super' that a .NET interface overrides is not yet supported by the compiler",
-            "SILK2015 13:63: Using a member on 'super' that a .NET interface overrides is not yet supported by the compiler",
+            "SILK2015 13:32: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
+            "SILK2015 13:63: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
             "SILK2234 13:80: Cannot call 'IGreeter.Target' with 'super' because it is abstract");
+
+    /// <summary>
+    /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces (rules 4.11 and 10.5.4).
+    /// </summary>
+    [Fact]
+    public void SeveralBodiesThatNoProgramCanOverride_AreReportedWithTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IGreeter, INicknamed { override let Target: String = "a" }
+            class B : IDefaultIn, IFirstIn, ISecondIn
+            func Main() { }
+            """,
+            "SILK2226 2:21: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 3:33: 'B' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet");
+
+    /// <summary>
+    /// A class that lists again an interface which its .NET base class implements keeps that implementation, also one that no
+    /// program can name. A member that a class of the program declares comes before it (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public Task InterfaceOfTheDotNetBaseClass_IsListedAgain()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : Worker(), IWorker
+            class B : OpenWorker(), IWorker
+            class C : OddWorker(), IWorker
+            interface IMine : IWorker
+            class D : Worker(), IMine
+            open class Middle : Worker()
+            class E : Middle(), IWorker
+            class F : HiddenPane(), IFramed
+
+            open class Own : OpenWorker() { override func Work(hours: Int): String = "own $hours" }
+            class G : Own()
+            open class H : Own(), IWorker
+            class I : H() { override func Work(hours: Int): String = "again $hours" }
+
+            func Do(worker: IWorker): String = worker.Work(1)
+            func Main() {
+                Print("${Do(A())} ${A().Work(2)}")
+                Print("${Do(B())} ${B().Work(2)}")
+                Print("${Do(C())} ${C().Work(2)}")
+                Print("${Do(D())} ${Do(E())}")
+                let f = F()
+                f.Area.X = 3
+                let framed: IFramed = f
+                framed.Area.X = 4
+                Print("${f.Area.X} ${framed.Area.X}")
+                Print("${Do(G())}, ${Do(H())}, ${Do(I())}")
+            }
+            """,
+            """
+            explicit 1 public 2
+            explicit 1 virtual 2
+            explicit 1 2
+            explicit 1 explicit 1
+            3 4
+            explicit 1, own 1, again 1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A member of the .NET base class comes before a default, unless the class that declares it does not have the interface
+    /// itself. It implements the interface when the class of the program lists it, as in C#.
+    /// </summary>
+    [Fact]
+    public Task DefaultMember_IsReplacedByTheDotNetBaseClass()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : Grump(), IGreeter
+            class B : Grump(), ILoudGreeter
+            class C : Optimist(), IGreeter
+            class D : Optimist(), ILoudGreeter
+            class E : Shy(), IGreeter
+            class F : Shy(), ILoudGreeter
+            class G : Bold()
+            class H : Bold(), IGreeter
+            class I : Bold(), ILoudGreeter
+            func Say(greeter: IGreeter) { Print(greeter.Greeting) }
+            func Main() { Say(A()); Say(B()); Say(C()); Say(D()); Say(E()); Say(F()); Say(G()); Say(H()); Say(I()) }
+            """,
+            "Grr\nGrr\nYes\nYes\nHello, shy\nHELLO, shy\nHello, shy\nBold\nBold\n",
+            WithLibrary);
+
+    /// <summary>
+    /// The members that the base class implements can have types that Silk does not have, and be of kinds that it cannot
+    /// declare.
+    /// </summary>
+    [Fact]
+    public Task InterfaceOfTheDotNetBaseClass_CanHaveMembersThatSilkCannotDeclare()
+        => AssertRunsAsync(
+            """
+            import System
+            import System.Collections
+            class A : Numbers(), IEnumerable
+            class B : Numbers(), INumbers
+            class C : System.Net.Mail.MailAddressCollection(), IEnumerable, IList
+            class D : Demanding.Eventful(), Demanding.IEvent
+            func Main() {
+                let a: IEnumerable = A()
+                let numbers = a.GetEnumerator()
+                numbers.MoveNext()
+                Print(numbers.Current)
+                let b: INumbers = B()
+                Print("${b.Name()} ${B().Name()}")
+                let c: IList = C()
+                Print(c.IsReadOnly)
+                let d: Any = D()
+                Print(d is Demanding.IEvent)
+            }
+            """,
+            "1\nnumbers numbers\nfalse\ntrue\n",
+            WithLibrary);
+
+    /// <summary>
+    /// An interface of the program that overrides .NET members requires nothing more when the .NET base class implements them,
+    /// unless it adds an accessor.
+    /// </summary>
+    [Fact]
+    public Task OverrideInAnInterface_IsImplementedByTheDotNetBaseClass()
+        => AssertRunsAsync(
+            """
+            import System
+            interface ITargeted : IGreeter { override let Target: String }
+            class A : Hermit(), ITargeted
+            class B : Hermit(), ISilentGreeter { override let Greeting: String = "mine" }
+            func Main() {
+                let a: ITargeted = A()
+                Print("${a.Target} | ${a.Greeting} | ${Clients.Greet(B())}")
+            }
+            """,
+            "hermit | Hello, hermit | mine mine!mine!\n",
+            WithLibrary);
+
+    /// <summary>
+    /// The class has the interfaces of its .NET base class too, with the bodies that these give to a member or take from it.
+    /// </summary>
+    [Fact]
+    public void BodiesInTheInterfacesOfTheDotNetBaseClass_Count()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Polite : IGreeter {
+                override var Greeting: String
+                    get() = "p"
+            }
+            interface Assignable : IGreeter { override var Target: String }
+            class A : Hermit(), ISilentGreeter
+            class B : QuietHermit(), ILoudGreeter
+            class C : QuietHermit(), Polite
+            class D : QuietHermit(), IGreeter { func Use(): String = super.Greeting }
+            class E : QuietHermit(), ILoudGreeter { override let Greeting: String = "e" }
+            class F : Hermit(), Assignable
+            class G : Hermit(), IGreeter { func Use(): String = super.Target }
+            interface Textual : ICloneable { override func Clone(): String }
+            class H : Original(), Textual
+            func Main() { }
+            """,
+            "SILK2198 7:7: 'A' does not implement 'IGreeter.Greeting: String'",
+            "SILK2267 8:26: 'B' inherits 'Greeting' from both 'IQuietGreeter' and 'ILoudGreeter'; override it to choose one",
+            "SILK2267 9:26: 'C' inherits 'Greeting' from both 'IQuietGreeter' and 'Polite'; override it to choose one",
+            "SILK2015 10:64: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
+            "SILK2198 12:7: 'F' does not implement 'Assignable.Target: String'",
+            "SILK2015 13:59: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
+            "SILK2198 15:7: 'H' does not implement 'Textual.Clone(): String'");
+
+    /// <summary>
+    /// Only another interface can implement a <c>protected</c> member of an interface.
+    /// </summary>
+    [Fact]
+    public void InterfaceWithAnInaccessibleAbstractMember_CannotBeImplemented()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IGuarded { override func Guard() { } }
+            struct B : IGuarded
+            interface C : IGuarded
+            class D : Sentry(), IGuarded
+            func Main() { }
+            """,
+            "SILK2187 2:11: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible",
+            "SILK2187 3:12: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible",
+            "SILK2187 4:15: Cannot extend 'IGuarded' because its abstract member 'Guard' is not accessible");
+
+    /// <summary>
+    /// A <c>sealed</c> member of a C# interface has a body that nothing can replace.
+    /// </summary>
+    [Fact]
+    public Task SealedMemberOfAnInterface_IsInherited()
+        => AssertRunsAsync(
+            """
+            import System
+            open class Base { func Shout(): String = "base" }
+            class A : ILabeled { override func Name(): String = "a" }
+            class B : Base(), ILabeled { override func Name(): String = "b" }
+            func Main() {
+                Print("${A().Shout()} ${A().Label}")
+                let b: ILabeled = B()
+                Print("${B().Shout()} ${b.Shout()} ${B().Label}")
+            }
+            """,
+            "a! <a>\nbase b! <b>\n",
+            WithLibrary);
+
+    /// <summary>
+    /// No member can override or hide a member of an interface that is <c>sealed</c>, an event or <c>static virtual</c>.
+    /// </summary>
+    [Fact]
+    public void MembersThatNothingCanOverride_AreReportedWithTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : ILabeled {
+                override func Name(): String = "a"
+                override func Shout(): String = "a"
+            }
+            class B(override let Label: String) : ILabeled { override func Name(): String = "b" }
+            interface C : ILabeled { override func Shout(): String }
+            class D : ISignals { override var Rang: Int = 1 }
+            class E : ISignals { let Rang: Int = 1 }
+            class F : ISignals { override func Zero(): Int = 1 }
+            class G : ISignals { func Zero(): Int = 1 }
+            func Main() { }
+            """,
+            "SILK2226 4:19: 'A' cannot implement 'ILabeled.Shout' because it is not virtual in .NET",
+            "SILK2226 6:22: 'B' cannot implement 'ILabeled.Label' because it is not virtual in .NET",
+            "SILK2226 7:40: 'C' cannot implement 'ILabeled.Shout' because it is not virtual in .NET",
+            "SILK2196 8:35: Cannot override 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2129 9:26: 'Rang' would hide the inherited event 'ISignals.Rang'",
+            "SILK2196 10:36: Cannot override 'ISignals.Zero' because Silk cannot declare static abstract members yet");
+
+    /// <summary>
+    /// A member of the .NET base class implements one of an interface that it does not have only when it is virtual and has the
+    /// same type and accessors. A bridge calls one that differs less.
+    /// </summary>
+    [Fact]
+    public Task InheritedDotNetMembers_ImplementAnInterfaceThatTheirClassDoesNotHave()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : LooseCopier(), ICloneable
+            class B : Mailbox(), ILetter { override var Letter: String = "b" }
+            func Main() {
+                let a: ICloneable = A()
+                let b: ILetter = B()
+                b.Letter += "!"
+                Print("${a.Clone()} ${b.Letter}")
+            }
+            """,
+            "loose b!\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A property that cannot be read, or only by subclasses, does not implement one that can.
+    /// </summary>
+    [Fact]
+    public void InheritedPropertyWithoutAGetter_DoesNotImplementOneThatCanBeRead()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\nclass A : Mailbox(), ILetter\nclass B : Dropbox(), ILetter\nfunc Main() { }",
+            "SILK2198 2:7: 'A' does not implement 'ILetter.Letter: String'",
+            "SILK2198 3:7: 'B' does not implement 'ILetter.Letter: String'");
+
+    /// <summary>
+    /// C# declares a default value in the class and in the interface. A call has that of its receiver's type (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public Task DefaultValuesOfTheDotNetBaseClass_ComeBeforeThoseOfItsInterface()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : Service(), IService
+            class B : Service(), IService { override func Serve(count: Int): String = "b $count" }
+            class C : IService { override func Serve(count: Int): String = "c $count" }
+            func Main() {
+                Print("${A().Serve()}, ${B().Serve()}, ${C().Serve()}")
+                Print("${Service.Use(A())}, ${Service.Use(B())}, ${Service.Use(C())}")
+            }
+            """,
+            "service 9, b 9, c 4\nservice 4, b 4, c 4\n",
+            WithLibrary);
+
+    /// <summary>
+    /// The bodies of C# interfaces run on a struct through <c>super</c>.
+    /// </summary>
+    [Fact]
+    public Task DefaultMembers_RunOnSuperInAStruct()
+        => AssertRunsAsync(
+            """
+            import System
+            struct S(override let Target: String) : IGreeter {
+                override var Greeting: String
+                    get() = "<${super.Greeting}>"
+                func Use(): String = super.Greet(1)
+            }
+            func Main() { Print("${Clients.Greet(S("s"))} ${S("t").Use()}") }
+            """,
+            "<Hello, s> <Hello, s>!<Hello, s>! <Hello, t>!\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A .NET interface can extend a constructed one, which Silk does not have, and implement its members.
+    /// </summary>
+    [Fact]
+    public Task InterfaceThatExtendsAConstructedOne_IsImplemented()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : IWords { override func Count(): Int = 3 }
+            func Main() {
+                let words: IWords = A()
+                Print("${words.Count()} ${Clients.Supply(words)}")
+            }
+            """,
+            "3 word\n",
+            WithLibrary);
+
+    /// <summary>
+    /// Members of two unrelated .NET interfaces are ambiguous on a type of the program that has both, also by simple name.
+    /// </summary>
+    [Fact]
+    public void MembersOfTwoInterfaces_AreAmbiguousOnATypeOfTheProgram()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface I : IClock, ICalendar {
+                func Use() { Print(DayOfWeek) }
+                func Compare(): Bool = DayOfWeek.Monday == self.DayOfWeek
+            }
+            func F(i: I) { i.Tell(); i.DayOfWeek.Missing }
+            func Main() { }
+            """,
+            "SILK2227 3:24: 'DayOfWeek' is ambiguous between 'IClock.DayOfWeek' and 'ICalendar.DayOfWeek'; convert the value to one of these interfaces first",
+            "SILK2227 4:28: 'DayOfWeek' is ambiguous between 'IClock.DayOfWeek' and 'ICalendar.DayOfWeek'; convert the value to one of these interfaces first",
+            "SILK2227 4:53: 'DayOfWeek' is ambiguous between 'IClock.DayOfWeek' and 'ICalendar.DayOfWeek'; convert the value to one of these interfaces first",
+            "SILK2227 6:18: 'Tell' is ambiguous between 'IClock.Tell' and 'ICalendar.Tell'; convert the value to one of these interfaces first",
+            "SILK2227 6:28: 'DayOfWeek' is ambiguous between 'IClock.DayOfWeek' and 'ICalendar.DayOfWeek'; convert the value to one of these interfaces first");
 
     /// <summary>
     /// A member that implements a .NET one follows the same rules as for a Silk interface (rules 4.9.1 to 4.10.5).
@@ -550,6 +922,7 @@ public sealed class DotNetInterfaceTests
     [InlineData("interface C : IDisposable { func Dispose() }", "SILK2122 2:34: 'Dispose' must be marked 'override' because it overrides 'IDisposable.Dispose'")]
     [InlineData("interface C : IA, IGauge; interface IA { func Raise(by: Int = 7, note: String): Int }; func F(c: C) { c.Raise(note: \"\") }", "SILK2227 2:105: 'Raise' is ambiguous between 'IA.Raise' and 'IGauge.Raise'; convert the value to one of these interfaces first")]
     [InlineData("class C(let N: Int) : IGreeter { override let Target: String\ninit { Print(Greeting); Target = \"\" } }", "SILK2144 3:14: 'Greeting' cannot be used until property 'Target' is assigned")]
+    [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2223 2:26: 'Sum' must be marked 'override' because it implements 'ISummer.Sum'", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
     public void WrongImplementation_IsReported(string declaration, params string[] errors)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
 }

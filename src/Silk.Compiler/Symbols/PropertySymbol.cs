@@ -161,9 +161,6 @@ internal sealed class PropertySymbol : ValueMemberSymbol
             : _declaredSetterVisibility is { } ofSetter && ofSetter.IsLessThan(Visibility) ? ofSetter
             : Visibility;
 
-    /// <summary>Gets whether only the class that declares the property can assign it. No property can override it then.</summary>
-    public bool IsSetterPrivate => SetterVisibility == Visibility.Private;
-
     /// <summary>Gets whether the property is declared <c>override</c>.</summary>
     public bool IsOverride => DeclaringType is not null && Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
 

@@ -133,6 +133,12 @@ internal sealed partial class Binder
             }
         }
 
+        if (type.AllInterfaces.OfType<MetadataTypeSymbol>()
+            .FirstOrDefault(inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.Event, IsPublic: true }) is { } withEvent)
+        {
+            return (withEvent, null, EventKindName, null);
+        }
+
         // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
         // marked 'override' to do so.
         var ofInterface = InterfaceMembersOf(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)

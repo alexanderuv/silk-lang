@@ -183,13 +183,14 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Makes <paramref name="implemented"/> the interface methods that this one implements, or overrides if it is one of an
-    /// interface, and gives this one their default values.
+    /// interface, and gives this one the default values of <paramref name="defaults"/>, which declare those that it has from
+    /// them.
     /// </summary>
-    public void Implement(ImmutableArray<FunctionSymbol> implemented)
+    public void Implement(ImmutableArray<FunctionSymbol> implemented, ImmutableArray<FunctionSymbol> defaults)
     {
         Implemented = implemented;
-        _defaultsOfImplemented = [.. implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct()];
-        foreach (var method in implemented)
+        _defaultsOfImplemented = defaults;
+        foreach (var method in defaults)
             InheritDefaults(method);
     }
 

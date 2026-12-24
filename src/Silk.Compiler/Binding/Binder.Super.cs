@@ -179,21 +179,24 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the body of <paramref name="method"/>, one of a .NET interface, is the one that <paramref name="super"/>
-    /// means at <paramref name="name"/>, or reports that another .NET interface replaces it with one that no program can call.
+    /// means at <paramref name="name"/>, or reports that the .NET base class or another .NET interface has one instead that no
+    /// program can call.
     /// </summary>
     private bool CheckRunsOnSuper(MetadataMethod method, BoundSelfExpression super, TextSpan name)
     {
-        IEnumerable<NamedTypeSymbol> interfaces = super switch
+        var isReplaced = super switch
         {
-            { InheritingType: { } inheriting } => inheriting.AllInterfaces,
-            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed),
-            _ => [],
+            { InheritingType: { } inheriting }
+                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(IsReplacedIn) || IsImplementedByDotNet(inheriting, method),
+            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed).Any(IsReplacedIn),
+            _ => false,
         };
-        if (!interfaces.OfType<MetadataTypeSymbol>().Any(@interface => @interface.OverriddenInterfaceMethods.Any(other => other.Overridden == method)))
-            return true;
+        if (isReplaced)
+            ReportUnsupported(name, "Using a member on 'super' that a .NET type implements explicitly");
+        return !isReplaced;
 
-        ReportUnsupported(name, "Using a member on 'super' that a .NET interface overrides");
-        return false;
+        bool IsReplacedIn(NamedTypeSymbol type)
+            => type is MetadataTypeSymbol dotNet && dotNet.ExplicitImplementations.Any(other => other.Overridden == method);
     }
 
     /// <summary>

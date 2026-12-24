@@ -345,11 +345,15 @@ internal sealed class MetadataMethod : MetadataFunction
         => Name == other.Name
             && Arity == other.Arity
             && IsStatic == other.IsStatic
-            && IdentifyReturnType(typeArguments) == other.IdentifyReturnType([])
+            && IdentifySignature(typeArguments).ReturnType == other.IdentifySignature([]).ReturnType
             && IdentifyParameters(typeArguments).SequenceEqual(other.IdentifyParameters([]));
 
-    private string IdentifyReturnType(ImmutableArray<string> typeArguments)
-        => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments).ReturnType);
+    /// <summary>
+    /// Gets the signature as it is in metadata, with the types as <see cref="MetadataFunction.IdentifyParameters"/> writes them.
+    /// </summary>
+    /// <param name="typeArguments">The type arguments of <see cref="MetadataFunction.DeclaringType"/>, or none.</param>
+    public MethodSignature<string> IdentifySignature(ImmutableArray<string> typeArguments)
+        => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments));
 
     /// <inheritdoc/>
     public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataMethod(this, (MetadataMethod)declaration);
