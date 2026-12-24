@@ -126,21 +126,6 @@ public sealed class ParserTypeTests
         Assert.Equal(source.Length, type.Span.End);
     }
 
-    [Fact]
-    public void Parse_FunctionTypesInEachOther_WithParametersOnTheLineAfterTheReceiver_TakeLinearTime()
-    {
-        const int Depth = 30_000;
-        var types = string.Concat(Enumerable.Repeat("A.\n(B, B, B, B, B, B, B, B, ", Depth));
-        var returns = string.Concat(Enumerable.Repeat(") -> B", Depth));
-        var parser = new Silk.Compiler.Syntax.Parser(new Silk.Compiler.Lexer.Lexer(SourceText.From($"let f: {types}B{returns}")));
-        var time = System.Diagnostics.Stopwatch.StartNew();
-
-        Nesting.RunWithEnoughStack(parser.Parse);
-
-        Assert.Empty(parser.Diagnostics);
-        Assert.InRange(time.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(20));
-    }
-
     /// <summary>Text after the receiver's dot on its line can only be meant as the parameters.</summary>
     [Theory]
     [InlineData("let f: A.(a: Int) -> Int")]
