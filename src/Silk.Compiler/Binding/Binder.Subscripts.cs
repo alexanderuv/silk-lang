@@ -89,10 +89,24 @@ internal sealed partial class Binder
         // The indexer may be one of a base type that the references do not have.
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(list, candidates.Unusable);
+        else if (FindHiddenIndexer(type, site) is { } hidden)
+            ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
+
+    /// <summary>
+    /// Finds the indexer of <paramref name="type"/>, which has none that the code at <paramref name="site"/> can use, for an
+    /// error (rule 4.5.7), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private static HiddenMember? FindHiddenIndexer(NamedType type, UseSite site)
+        => ClosestToUsable(
+            type.Levels
+                .SelectMany(static level => level)
+                .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility) : null)
+                .OfType<HiddenMember>(),
+            site);
 }

@@ -26,7 +26,6 @@ public sealed class BinderProtectedMemberTests
     [InlineData("T(); A.T(); B.T(); C.T(); let t: A.T = T()")]
     [InlineData("a.F()", "SILK2255 6:3: 'A.F' is protected; in 'C' it needs a receiver of type 'C'")]
     [InlineData("b.F()", "SILK2255 6:3: 'A.F' is protected; in 'C' it needs a receiver of type 'C'")]
-    [InlineData("(c as A).F()", "SILK2005 6:2: An 'as' cast is not yet supported by the compiler")]
     [InlineData("a.P", "SILK2255 6:3: 'A.P' is protected; in 'C' it needs a receiver of type 'C'")]
     [InlineData("a.P = 1", "SILK2255 6:3: 'A.P' is protected; in 'C' it needs a receiver of type 'C'")]
     [InlineData("a.P()", "SILK2255 6:3: 'A.P' is protected; in 'C' it needs a receiver of type 'C'")]
@@ -76,4 +75,15 @@ public sealed class BinderProtectedMemberTests
     [InlineData("open class N { protected func G(t: T) { } }", "SILK2160 6:36: 'G' is 'protected' but shows the type 'T', which is 'protected'")]
     public void InheritedProtectedType_IsShownOnlyWhereSubclassesAre(string member, params string[] errors)
         => AssertErrors($"{Classes}class C : B() {{\n{member} }}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// The error is about the overload that the code could use on another object, wherever the class declares it.
+    /// </summary>
+    [Theory]
+    [InlineData("private func G() { }; protected func G(x: Int) { }")]
+    [InlineData("protected func G(x: Int) { }; private func G() { }")]
+    public void OverloadThatAnotherReceiverHas_IsReportedBeforeAPrivateOne(string overloads)
+        => AssertErrors(
+            $"open class A {{ {overloads} }}\nclass B : A() {{ func F(a: A) {{\na.G(1) }} }}\nfunc Main() {{ }}",
+            "SILK2255 3:3: 'A.G' is protected; in 'B' it needs a receiver of type 'B'");
 }

@@ -424,8 +424,8 @@ internal sealed partial class Binder
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
-            MetadataProperty { Setter: { } hidden } when !IsVisible(hidden, site)
-                => $"{(isNamed ? $"the setter of {subject}" : "its setter")} is {DescribeVisibility(new HiddenMember(member.DeclaringType, hidden.Visibility), site)}",
+            MetadataProperty { Setter: { } hidden } property when !IsVisible(hidden, site)
+                => $"{(isNamed ? $"the setter of {subject}" : "its setter")} is {DescribeVisibility(property, static declared => declared.Setter, site)}",
             MetadataProperty { Setter.Method.IsInitOnly: true } => $"{subject} can only be set while the object is created",
             MetadataField { IsConstant: true } => $"{subject} is a constant",
             MetadataField { IsReadOnly: true } => $"{subject} is a read-only field",
@@ -469,24 +469,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Says why the code at <paramref name="context"/> cannot use the setter of <paramref name="property"/> on
-    /// <paramref name="receiver"/> (see <see cref="DescribeVisibility"/>), or returns <see langword="null"/> if it can. At
+    /// <paramref name="receiver"/> (see <see cref="DescribeVisibility(IEnumerable{HiddenMember}, UseSite)"/>), or returns <see langword="null"/> if it can. At
     /// the top level there is no receiver.
     /// </summary>
     private static string? DescribeHiddenSetter(PropertySymbol property, BoundExpression? receiver, BindingContext context)
     {
         var site = UseSite.Of(receiver, context.Scope);
-        if (IsVisible(property.SetterVisibility, property.DeclaringType, site))
-            return null;
+        return IsVisible(property.SetterVisibility, property.DeclaringType, site) ? null : DescribeVisibility(FindSetters(), site);
 
-        // The setter that an override in another class overrides may be one that the code could use on another object.
-        for (var declared = property; declared is { DeclaringType: { } type }; declared = declared.Overridden)
+        IEnumerable<HiddenMember> FindSetters()
         {
-            var setter = new HiddenMember(type, declared.SetterVisibility.Keyword);
-            if (FindClassOfReceiver(setter, site) is not null)
-                return DescribeVisibility(setter, site);
+            for (var declared = property; declared is { DeclaringType: { } type }; declared = declared.Overridden)
+                yield return new HiddenMember(type, declared.SetterVisibility.Keyword);
         }
-
-        return property.SetterVisibility.Keyword;
     }
 
     /// <summary>

@@ -463,6 +463,12 @@ public class Workshop
     /// <summary>Gets or sets the level.</summary>
     protected virtual int Level { get; set; } = 1;
 
+    /// <summary>Can be assigned only by subclasses.</summary>
+    public virtual int Rank { get; protected set; }
+
+    /// <summary>Can be read only by subclasses.</summary>
+    public virtual int Fee { protected get; set; }
+
     /// <summary>Can be read and assigned by subclasses.</summary>
     protected virtual int this[int index]
     {
@@ -510,4 +516,20 @@ public class Garage(string name) : Workshop(name)
 
     /// <inheritdoc/>
     protected override int this[int index] { get => base[index] + 200; }
+
+    /// <inheritdoc/>
+    public override int Rank => base.Rank + 1;
+
+    /// <inheritdoc/>
+    public override int Fee { protected get => base.Fee + 1; set => base.Fee = value; }
+}
+
+/// <summary>A class whose indexers only its own assembly can use.</summary>
+public class Locker
+{
+    /// <summary>Can be used only in the class.</summary>
+    private int this[string key] => key.Length;
+
+    /// <summary>Can be used only by subclasses in its own assembly.</summary>
+    private protected int this[int index] => this["a"] + index;
 }

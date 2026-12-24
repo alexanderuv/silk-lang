@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -9,8 +10,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// Visibility: which declarations of the program the code at a place can use, and which types a
-/// declaration may show (rules 4.5.1 to 4.5.7).
+/// Visibility: which declarations of the program and members of .NET types the code at a place can use, and which types
+/// a declaration may show (rules 4.5.1 to 4.5.7).
 /// </summary>
 internal sealed partial class Binder
 {
@@ -96,16 +97,11 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
     {
-        // One that the code could use on another object says more than one that it cannot use at all.
-        var hidden = HierarchyOf(NamedTypeOf(type))
-            .Select(declaring => FindHiddenMember(declaring, name, site))
-            .OfType<HiddenMember>()
-            .OrderByDescending(member => FindClassOfReceiver(member, site) is not null)
-            .FirstOrDefault();
-        if (hidden is null)
+        var hidden = HierarchyOf(NamedTypeOf(type)).Select(declaring => FindHiddenMember(declaring, name, site)).OfType<HiddenMember>();
+        if (ClosestToUsable(hidden, site) is not { } closest)
             return false;
 
-        ReportInaccessible(span, name, hidden, site);
+        ReportInaccessible(span, name, closest, site);
         return true;
     }
 
@@ -119,11 +115,21 @@ internal sealed partial class Binder
         if (type.Type is not DeclaredTypeSymbol declared)
             return FindMember(type, name, site) is { IsUsable: false } found ? found.AsHidden() : null;
 
-        Visibility? visibility = _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope) ? nested.Visibility
-            : declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, site) ? property.Visibility
-            : declared.FindMethods(name).FirstOrDefault(method => !IsVisible(method, site))?.Visibility;
-        return visibility is { } hidden ? new HiddenMember(declared, hidden.Keyword) : null;
+        if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
+            return new HiddenMember(declared, nested.Visibility.Keyword);
+        if (declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, site))
+            return new HiddenMember(declared, property.Visibility.Keyword);
+
+        var methods = declared.FindMethods(name).Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword));
+        return ClosestToUsable(methods, site);
     }
+
+    /// <summary>
+    /// Gets the first of <paramref name="hidden"/>, members that the code at <paramref name="site"/> cannot use, that it
+    /// could use on another object, which says more than one that it cannot use at all. If there is none, it is the first.
+    /// </summary>
+    private static HiddenMember? ClosestToUsable(IEnumerable<HiddenMember> hidden, UseSite site)
+        => hidden.OrderByDescending(member => FindClassOfReceiver(member, site) is not null).FirstOrDefault();
 
     /// <summary>
     /// Finds the class that the receiver must be of for the code at <paramref name="site"/> to use
@@ -136,11 +142,34 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
-    /// Says why the code at <paramref name="site"/> cannot use <paramref name="accessor"/>: its visibility, with the
-    /// receiver that it needs if another one would help.
+    /// Says why the code at <paramref name="site"/> cannot use an accessor: its visibility, with the receiver that it needs
+    /// if another one would help. If the accessor overrides one in another class, that may be so only for the other one.
     /// </summary>
-    private static string DescribeVisibility(HiddenMember accessor, UseSite site)
-        => FindClassOfReceiver(accessor, site) is { Name: var name } ? $"{accessor.Visibility}; in '{name}' it needs a receiver of type '{name}'" : accessor.Visibility;
+    /// <param name="accessor">The accessor, and then those that it overrides, innermost first.</param>
+    /// <param name="site">The use.</param>
+    private static string DescribeVisibility(IEnumerable<HiddenMember> accessor, UseSite site)
+    {
+        var closest = ClosestToUsable(accessor, site) ?? throw new UnreachableException("There is at least the accessor itself.");
+        return FindClassOfReceiver(closest, site) is { Name: var name } ? $"{closest.Visibility}; in '{name}' it needs a receiver of type '{name}'" : closest.Visibility;
+    }
+
+    /// <summary>
+    /// Says why the code at <paramref name="site"/> cannot use the accessor of <paramref name="property"/> that
+    /// <paramref name="accessorOf"/> gets, as the other overload does.
+    /// </summary>
+    private static string DescribeVisibility(MetadataProperty property, Func<MetadataProperty, MetadataAccessor?> accessorOf, UseSite site)
+    {
+        return DescribeVisibility(FindAccessors(), site);
+
+        IEnumerable<HiddenMember> FindAccessors()
+        {
+            for (var declared = property; declared is not null; declared = declared.Overridden)
+            {
+                if (accessorOf(declared) is { } accessor)
+                    yield return new HiddenMember(declared.DeclaringType, accessor.Visibility);
+            }
+        }
+    }
 
     /// <summary>
     /// Reports that the code at <paramref name="site"/> cannot use the member <paramref name="name"/>, named at

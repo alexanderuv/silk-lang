@@ -6,8 +6,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A property of a type declared in a referenced assembly, or a C# indexer, which is a property with parameters. At
-/// least one accessor of those that a program uses is public or <c>protected</c>.
+/// A property of a type declared in a referenced assembly, or a C# indexer, which is a property with parameters. A
+/// property that a program uses has at least one accessor that is public or <c>protected</c>.
 /// </summary>
 /// <remarks>
 /// Its <see cref="MetadataValueMember.Obstacle"/> is about the property and the accessors it

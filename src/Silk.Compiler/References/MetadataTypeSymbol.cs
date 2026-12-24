@@ -198,6 +198,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Finds the visibility of the indexer that this type declares and that is not public, the most visible one if there
+    /// are several.
+    /// </summary>
+    public string? FindHiddenIndexerVisibility() => Assembly.Read(reader =>
+    {
+        var access = FindIndexers(reader).Select(handle => AccessOf(reader, handle)).Where(static access => access != MethodAttributes.Public).ToList();
+        return access.Count == 0 ? null : MetadataMember.VisibilityOf(access.Max());
+    });
+
+    /// <summary>
     /// Gets what a program that names the type is told. An <c>[Experimental]</c> assembly or
     /// module marks the types in it that are not nested.
     /// </summary>
@@ -601,16 +611,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     private ImmutableArray<MetadataIndexer> ReadIndexers(MetadataReader reader, Func<MethodAttributes, bool> isIncluded)
     {
-        var definition = reader.GetTypeDefinition(_handle);
-        if (MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is not { } name)
-            return [];
-
         var provider = new SignatureTypeProvider(_references, Assembly);
-        return [.. definition.GetProperties()
-            .Where(handle => HasParameters(reader, handle)
-                && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name)
-                && isIncluded(AccessOf(reader, handle)))
+        return [.. FindIndexers(reader)
+            .Where(handle => isIncluded(AccessOf(reader, handle)))
             .Select(handle => MetadataIndexer.Create(MetadataProperty.Read(reader, handle, this, provider)))];
+    }
+
+    /// <summary>
+    /// Finds the indexers that the type declares, whatever their visibility is: its properties with parameters that have
+    /// the name in <c>[DefaultMember]</c>.
+    /// </summary>
+    private IEnumerable<PropertyDefinitionHandle> FindIndexers(MetadataReader reader)
+    {
+        var definition = reader.GetTypeDefinition(_handle);
+        return MetadataAttributes.ReadDefaultMember(reader, definition.GetCustomAttributes()) is { } name
+            ? definition.GetProperties().Where(handle => HasParameters(reader, handle) && reader.StringComparer.Equals(reader.GetPropertyDefinition(handle).Name, name))
+            : [];
     }
 
     /// <summary>

@@ -292,8 +292,8 @@ public sealed class ProtectedMemberTests
     /// </summary>
     [Fact]
     public void MemberOverriddenInAnotherSubclass_NeedsAReceiverOfTheSubclass()
-        => AssertDiagnostics(
-            """
+    {
+        const string Shapes = """
             open class Shape {
                 protected open func Sides(): Int = 0
                 open var Scale: Int = 1
@@ -305,6 +305,8 @@ public sealed class ProtectedMemberTests
                 override func Sides(): Int = 4
                 override var Scale: Int = 2
             }
+            """;
+        const string Uses = """
             class Circle : Shape() {
                 func Use(square: Square, text: String = square.Add("a").ToString()) {
                     square.Add("a")
@@ -314,10 +316,60 @@ public sealed class ProtectedMemberTests
             }
             class Around { class Oval : Shape() { func Use(shape: Shape) { shape.Sides() } } }
             func Main() { }
+            """;
+        string[] errors =
+        [
+            "SILK2255 5:16: 'Shape.Sides' is protected; in 'Circle' it needs a receiver of type 'Circle'",
+            "SILK2085 6:16: Cannot assign to 'Square.Scale' because its setter is protected; in 'Circle' it needs a receiver of type 'Circle'",
+            "SILK2255 9:70: 'Shape.Sides' is protected; in 'Oval' it needs a receiver of type 'Oval'",
+        ];
+        using var library = new SilkLibrary("Shapes", $"namespace Shapes\n{Shapes.Replace("open class", "public open class", StringComparison.Ordinal)}\nfunc Main() {{ }}");
+
+        AssertDiagnostics($"\n{Uses}\n{Shapes}", errors);
+        AssertDiagnostics(library.Options, $"import Shapes\n{Uses}", errors);
+    }
+
+    /// <summary>
+    /// An accessor, or an indexer, of a .NET class that another subclass overrides, in part or in whole.
+    /// </summary>
+    [Fact]
+    public void AccessorOrIndexerOfADotNetClass_NeedsAReceiverOfTheSubclass()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Shed() : Workshop("shed") {
+                func Use(shop: Workshop, garage: Garage): Int {
+                    shop.Rank = 1
+                    garage.Rank = 1
+                    shop.Fee
+                    garage.Fee
+                    shop[1]
+                    garage[1] = 2
+                    shop[1]++
+                    Rank = Fee
+                    return self[1]
+                }
+            }
+            class Safe : Locker() { func Use(): Int = self[1] }
+            func Main() {
+                Shed()[1]
+                Garage("a")[1] = 2
+                Garage("a").Rank = 1
+                Locker()[1]
+            }
             """,
-            "SILK2255 15:16: 'Shape.Sides' is protected; in 'Circle' it needs a receiver of type 'Circle'",
-            "SILK2085 16:16: Cannot assign to 'Square.Scale' because its setter is protected; in 'Circle' it needs a receiver of type 'Circle'",
-            "SILK2255 19:70: 'Shape.Sides' is protected; in 'Oval' it needs a receiver of type 'Oval'");
+            "SILK2085 3:14: Cannot assign to 'Workshop.Rank' because its setter is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2085 4:16: Cannot assign to 'Garage.Rank' because its setter is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2086 5:14: Cannot read 'Workshop.Fee' because its getter is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2086 6:16: Cannot read 'Garage.Fee' because its getter is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2255 7:13: 'Workshop.subscript' is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2255 8:15: 'Workshop.subscript' is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2255 9:13: 'Workshop.subscript' is protected; in 'Shed' it needs a receiver of type 'Shed'",
+            "SILK2066 14:47: 'subscript' is private protected and cannot be used here",
+            "SILK2066 16:11: 'subscript' is protected and cannot be used here",
+            "SILK2066 17:16: 'subscript' is protected and cannot be used here",
+            "SILK2085 18:17: Cannot assign to 'Garage.Rank' because its setter is protected",
+            "SILK2066 19:13: 'subscript' is private protected and cannot be used here");
 
     /// <summary>
     /// A class that is nested in the declaring one can use its members on every object, also when it extends that class.
