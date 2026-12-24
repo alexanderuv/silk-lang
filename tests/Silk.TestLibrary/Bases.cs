@@ -132,3 +132,70 @@ public class Unconstructible
     /// <summary>Creates one.</summary>
     public static Unconstructible Create() => new(1);
 }
+
+/// <summary>A class whose members its subclass hides from everyone but its own subclasses.</summary>
+public class Ladder
+{
+    /// <summary>Is hidden by a <c>protected</c> property.</summary>
+    public int Level => 1;
+
+    /// <summary>Is hidden by a <c>protected</c> method.</summary>
+    public int Step() => 1;
+
+    /// <summary>Is a worse match than a <c>protected</c> overload.</summary>
+    public int Pick(object value) => 1;
+
+    /// <summary>Is hidden by a <c>protected</c> static method.</summary>
+    public static int Shared() => 1;
+}
+
+/// <summary>A class that hides <c>public</c> members with <c>protected</c> ones.</summary>
+public class Guarded : Ladder
+{
+    /// <summary>Hides the public property.</summary>
+    protected new int Level => 2;
+
+    /// <summary>Hides the public method.</summary>
+    protected new int Step() => 2;
+
+    /// <summary>Is an overload only for subclasses.</summary>
+    protected int Pick(string value) => 2;
+
+    /// <summary>Hides the public static method.</summary>
+    protected static new int Shared() => 2;
+}
+
+/// <summary>A class with members that a program is warned about, that may be null, or that it cannot use yet.</summary>
+public class Awkward
+{
+    /// <summary>May be null.</summary>
+    public string? Maybe;
+
+    /// <summary>May be null too.</summary>
+    public string? MaybeToo => null;
+
+    /// <summary>Is not usable yet.</summary>
+#pragma warning disable CS0067
+    public event Action? Changed;
+#pragma warning restore CS0067
+
+    /// <summary>Is obsolete to call.</summary>
+    [Obsolete("Pass a number.")]
+    public Awkward()
+    {
+    }
+
+    /// <summary>Takes a number.</summary>
+    public Awkward(int number) => Maybe = $"{number}";
+
+    /// <summary>Is not usable yet.</summary>
+    public class Generic<T>;
+
+    /// <summary>Can be extended, but is obsolete.</summary>
+    [Obsolete("Use another one.")]
+    public class Old
+    {
+        /// <summary>Is not obsolete itself.</summary>
+        public class Inner;
+    }
+}

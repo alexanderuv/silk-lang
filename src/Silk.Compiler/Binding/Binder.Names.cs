@@ -98,9 +98,15 @@ internal sealed partial class Binder
     /// Gets the methods <paramref name="name"/> of <paramref name="type"/> that are visible in
     /// <paramref name="scope"/> by lookup level, innermost first (rule 4.17.6). There is one for each of the
     /// classes that a class of the program extends, also without methods, and those of <c>Any</c> are the
-    /// last. The conversion members that the compiler supplies come before those of .NET.
+    /// last. The conversion members that the compiler supplies come before those of .NET. The <c>protected</c>
+    /// methods of a base class that the code can use take part too, and a call that chooses one is reported
+    /// (see <see cref="IsProtectedInBaseClass"/>).
     /// </summary>
-    private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, Scope scope)
+    /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isStatic">Whether they are used through the type itself.</param>
+    /// <param name="scope">The scope of the use.</param>
+    private List<ImmutableArray<FunctionSymbol>> MethodsOf(NamedType type, string name, bool isStatic, Scope scope)
     {
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
@@ -108,7 +114,9 @@ internal sealed partial class Binder
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                var methods = declared.FindMethods(name).Where(method => IsVisible(method, scope)).ToLookup(declared.IsMethodOfAny);
+                var methods = declared.FindMethods(name)
+                    .Where(method => IsVisible(method, scope) || method.Visibility == Visibility.Protected && IsInSubclass(declared, type, isStatic, scope))
+                    .ToLookup(declared.IsMethodOfAny);
                 levels.Add([.. methods[false]]);
                 ofAny = [.. methods[true]];
                 continue;
@@ -118,7 +126,8 @@ internal sealed partial class Binder
                 levels.Add([conversion]);
 
             // They include those of `Any`.
-            levels.AddRange(declaring.FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name))));
+            levels.AddRange(declaring.FindMembers(owner =>
+                owner.Methods.Concat(IsInSubclass(owner, type, isStatic, scope) ? owner.ProtectedMethods : []).Where(method => IsNamed(method, name))));
             ofAny = [];
         }
 
@@ -369,7 +378,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportHiddenMember(type, name, span, context.Scope) || ReportUnusableInheritedMember(type, name, span) || ReportInaccessibleMemberOfAny(name, span)))
+            && (ReportHiddenMember(type, name, span, isStatic: false, context.Scope) || ReportUnusableInheritedMember(type, name, span) || ReportInaccessibleMemberOfAny(name, span)))
         {
             return;
         }
@@ -557,16 +566,21 @@ internal sealed partial class Binder
                 return [];
             }
 
-            if (types is [.., { Type: DeclaredTypeSymbol declaring }]
-                ? ReportHiddenMember(declaring, parts[next], names[next].Span, scope)
-                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
+            var isUnknownSimpleName = types.IsEmpty && lookup is null && !HasNamespace(parts[0]);
+            if (types is [.., var around]
+                ? around.Type is DeclaredTypeSymbol declaring
+                    ? ReportHiddenMember(declaring, parts[next], names[next].Span, isStatic: true, scope)
+                    : ReportProtectedMember(around, parts[next], names[next].Span, isStatic: true, scope)
+                : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
             {
                 return [];
             }
 
             // The name after those of the types that were found may be there, but not be one a program can use.
-            var member = types is [.., var last] && FindMember(last, parts[next]) is var (_, found) ? found : null;
-            if (member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType, IsPublic: false })
+            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? ClassesAround(scope).Select(NamedTypeOf) : [])
+                .Select(outer => FindMember(HierarchyOf(outer).Last(), parts[next])?.Member)
+                .FirstOrDefault(static member => member is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+            if (member is { IsPublic: false })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, member.Name, member.Visibility);
             else if (member is { Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
@@ -581,19 +595,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the classes whose bodies are around <paramref name="scope"/>, innermost first.
+    /// </summary>
+    private static IEnumerable<ClassSymbol> ClassesAround(Scope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeBodyScope { Type: ClassSymbol type })
+                yield return type;
+        }
+    }
+
+    /// <summary>
     /// Reports that the simple type name <paramref name="name"/>, which means no type in
     /// <paramref name="scope"/>, is that of a type that a class around it inherits and cannot use (rule 4.5.7).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenInheritedType(string name, TextSpan span, Scope scope)
     {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeBodyScope { Type: ClassSymbol type } && HierarchyOf(NamedTypeOf(type)).Skip(1).Any(IsHiddenHere))
-                return ReportHiddenMember(type, name, span, scope);
-        }
-
-        return false;
+        var inheriting = ClassesAround(scope).FirstOrDefault(type => HierarchyOf(NamedTypeOf(type)).Skip(1).Any(IsHiddenHere));
+        return inheriting is not null && ReportHiddenMember(inheriting, name, span, isStatic: true, scope);
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol

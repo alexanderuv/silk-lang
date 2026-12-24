@@ -126,7 +126,7 @@ internal sealed partial class Binder
 
             // The first level is that of the type itself, and the last that of `Any`, whose methods are those
             // that the scope has, unless a .NET class has them already.
-            var inherited = MethodsOf(NamedTypeOf(type), name, context.Scope);
+            var inherited = MethodsOf(NamedTypeOf(type), name, isStatic: false, context.Scope);
             for (var i = 1; i < inherited.Count - 1; i++)
                 levels.Add(new(new(LookupLevel.Inherited, i), inherited[i]));
             if (type is not ClassSymbol { DotNetBaseClass: not null })
@@ -766,8 +766,8 @@ internal sealed partial class Binder
 
         /// <summary>
         /// Gets whether the name may also be that of a method that a class inherits and that is not known,
-        /// because it or the type that has it has been reported. That no candidate fits is then not reported. A struct inherits
-        /// only the default members of interfaces, so its calls are still checked.
+        /// because it or the type that has it has been reported. That no candidate fits is then not
+        /// reported. A struct inherits only the default members of interfaces, so its calls are still checked.
         /// </summary>
         public bool MayMissInherited { get; init; }
 

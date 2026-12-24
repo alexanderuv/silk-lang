@@ -1308,7 +1308,7 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanAbandonedFunction(name))
             return new BoundErrorExpression(syntax);
 
-        if (ReportProtectedMember(name, nameSpan, context))
+        if (ReportProtectedMember(name, nameSpan, context, isCalled: true))
             return new BoundErrorExpression(syntax);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1393,6 +1393,12 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
+
+        if (IsProtectedInBaseClass(call.Function, context.Scope))
+        {
+            ReportUnsupported(name, ProtectedMemberOfBaseClass);
+            return new BoundErrorExpression(syntax);
+        }
 
         if (IsInstanceMethod(call.Function))
         {

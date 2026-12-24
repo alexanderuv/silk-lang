@@ -355,6 +355,52 @@ public sealed class CompilationReferencesTests : IDisposable
             CompileWithErrors($"func Main() {{ {statement} }}", CompilationOptions.Default with { ReferencePaths = [path] }));
     }
 
+    /// <summary>
+    /// What a class would inherit is not known when a base type of its base class is not, so the class cannot be extended.
+    /// </summary>
+    [Fact]
+    public void ClassWhoseBaseTypeIsNotReferenced_CannotBeExtended()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+            Methods = [(".ctor", [0x20, 0x00, 0x01])],
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2070 10: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced"],
+            CompileWithErrors("class C : Thing()\nfunc Main() { C().Unknown }", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    /// <summary>
+    /// The interfaces of a .NET base class are supertypes of the class too, so a missing one may be the target.
+    /// </summary>
+    [Fact]
+    public void ConversionOfASubclass_WhenAnInterfaceOfItsBaseClassIsNotReferenced_NamesTheAssembly()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing"), ("System.Runtime", "System", "Object")],
+            BaseType = MetadataTokens.TypeReferenceHandle(2),
+            Interface = MetadataTokens.TypeReferenceHandle(1),
+            Methods = [(".ctor", [0x20, 0x00, 0x01])],
+        }.Build());
+
+        Assert.Equal(
+            [
+                "SILK2070 53: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced",
+                "SILK2009 84: Cannot convert type 'C' to 'Stream'",
+            ],
+            CompileWithErrors(
+                "class C : Thing()\nfunc Main() { let x: IDisposable = C(); let y: System.IO.Stream = C() }",
+                CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
     [Fact]
     public void MethodWithATypeItsAssemblyDoesNotHave_IsAnErrorAboutTheReferencedVersion()
     {

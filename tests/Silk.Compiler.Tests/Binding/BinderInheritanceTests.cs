@@ -33,6 +33,10 @@ public sealed class BinderInheritanceTests
     /// A cycle is reported once in each type that is part of it, and a class that only leads to one is not (rule 4.7.1).
     /// </summary>
     [Theory]
+    [InlineData("class A : A()", "1:11 A")]
+    [InlineData("class A : B()\nclass B : A()", "1:11 A", "2:11 B")]
+    [InlineData("open class A : B()\nclass B : A()", "1:16 A", "2:11 B")]
+    [InlineData("class A : A.In() { class In }", "1:11 A")]
     [InlineData("open class A : A()", "1:16 A")]
     [InlineData("open class A : B()\nopen class B : A()", "1:16 A", "2:16 B")]
     [InlineData("open class A : B()\nopen class B : C()\nopen class C : A()", "1:16 A", "2:16 B", "3:16 C")]
@@ -43,6 +47,13 @@ public sealed class BinderInheritanceTests
         => AssertErrors(
             $"{types}\nfunc Main() {{ A().Missing }}",
             [.. errors.Select(static error => error.Split(' ')).Select(static error => $"SILK2180 {error[0]}: The base types of '{error[1]}' lead back to '{error[1]}'")]);
+
+    [Fact]
+    public void FinalClassOutsideTheCycle_IsReportedAsFinal()
+        => AssertErrors(
+            "class A : B()\nclass B : B()\nfunc Main() { }",
+            "SILK2177 1:11: Class 'B' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2180 2:11: The base types of 'B' lead back to 'B'");
 
     [Fact]
     public void NestedClass_CanExtendTheOneAroundIt()

@@ -155,7 +155,7 @@ internal sealed partial class Binder
     {
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
-        if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, context.Scope))
+        if (isStatic && ReportTypeKeyword(syntax) || ReportProtectedMember(type, syntax.Name, name, isStatic, context.Scope))
             return null;
 
         var owner = FindOwner(type, syntax.Name, context.Scope);
@@ -164,7 +164,7 @@ internal sealed partial class Binder
 
         if (HasMethod(owner, syntax.Name, context.Scope))
         {
-            var method = MethodsOf(type, syntax.Name, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
+            var method = MethodsOf(type, syntax.Name, isStatic, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
                 return new MethodMeaning(method);
         }
@@ -300,10 +300,10 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, context.Scope))
+        if (isFailedMember || ReportProtectedMember(type, callee.Name, callee.MemberName.Span, isStatic, context.Scope, isCalled: true))
             return new BoundErrorExpression(syntax);
 
-        var methods = MethodsOf(type, callee.Name, context.Scope);
+        var methods = MethodsOf(type, callee.Name, isStatic, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => IsStatic(method) == isStatic));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)

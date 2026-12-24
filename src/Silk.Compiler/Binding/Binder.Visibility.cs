@@ -47,13 +47,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="name"/>, of which <paramref name="type"/> has no member that the code
     /// in <paramref name="scope"/> can use, is that of a member, its own or an inherited one, that is not
-    /// visible there (rule 4.5.7).
+    /// visible there (rule 4.5.7). It is used through the type itself if <paramref name="isStatic"/>.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
+    private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, bool isStatic, Scope scope)
     {
         var named = NamedTypeOf(type);
-        if (ReportProtectedMember(named, name, span, scope))
+        if (ReportProtectedMember(named, name, span, isStatic, scope))
             return true;
 
         if (HierarchyOf(named).Select(declaring => FindHiddenVisibility(declaring, name, scope)).FirstOrDefault(static hidden => hidden is not null) is not { } visibility)

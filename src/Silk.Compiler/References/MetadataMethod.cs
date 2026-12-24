@@ -6,9 +6,8 @@ using Silk.Compiler.Symbols;
 namespace Silk.Compiler.References;
 
 /// <summary>
-/// A public method, or a constructor that is public or that a subclass can call, of a type declared in a
-/// referenced assembly. There is one
-/// instance per method, so methods are told apart by identity, apart from those that
+/// A public or <c>protected</c> method or constructor of a type declared in a referenced assembly.
+/// There is one instance per method, so methods are told apart by identity, apart from those that
 /// <see cref="WithParametersOf"/> makes, which have the <see cref="Handle"/> of the method.
 /// </summary>
 /// <remarks>
@@ -45,6 +44,7 @@ internal sealed class MetadataMethod : MetadataFunction
         Handle = handle;
         Arity = arity;
         IsStatic = attributes.HasFlag(MethodAttributes.Static);
+        IsProtected = (attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public;
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
         IsOverride = isOverride;
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
@@ -59,6 +59,7 @@ internal sealed class MetadataMethod : MetadataFunction
         Handle = method.Handle;
         Arity = method.Arity;
         IsStatic = method.IsStatic;
+        IsProtected = method.IsProtected;
         IsVirtual = method.IsVirtual;
         IsOverride = method.IsOverride;
         IsSpecialName = method.IsSpecialName;
@@ -70,6 +71,9 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
+
+    /// <summary>Gets whether only subclasses can call the method, because it is not public.</summary>
+    public bool IsProtected { get; }
 
     /// <summary>Gets whether the method is called without an instance.</summary>
     public bool IsStatic { get; }

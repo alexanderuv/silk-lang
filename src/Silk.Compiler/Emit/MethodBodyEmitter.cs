@@ -171,9 +171,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
     /// argument. That of a class then calls the constructor of its base class, with the arguments in its
-    /// header (rule 4.7.3). The
-    /// initializers of the type run next, and then the constructor's own code. One that delegates only
-    /// has its own code, which starts with the call of the constructor that does the rest.
+    /// header (rule 4.7.3). The initializers of the type run next, and then the constructor's own code. One
+    /// that delegates only has its own code, which starts with the call of the constructor that does the rest.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="constructor">The constructor.</param>

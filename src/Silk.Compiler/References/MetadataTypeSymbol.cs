@@ -123,26 +123,28 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets the constructors that the constructor of a subclass in another assembly can call, in
-    /// metadata order: the <c>public</c> and <c>protected</c> ones (rule 4.5.6).
+    /// Gets the methods and constructors of the type that only the subclasses in another assembly can call:
+    /// the <c>protected</c> ones, in metadata order (rule 4.5.6).
     /// </summary>
-    public ImmutableArray<MetadataMethod> ConstructorsForSubclasses
+    public ImmutableArray<MetadataMethod> ProtectedMethods
     {
         get
         {
             if (field.IsDefault)
-            {
-                field = Methods.Where(static method => method.IsConstructor)
-                    .Concat(Assembly.Read(reader => ReadMethods(reader, static method => IsProtected(method.Attributes) && IsConstructor(method.Attributes))))
-                    .OrderBy(static constructor => MetadataTokens.GetRowNumber(constructor.Handle))
-                    .ToImmutableArray();
-            }
-
+                field = Assembly.Read(reader => ReadMethods(reader, static method => IsProtected(method.Attributes)));
             return field;
-
-            static bool IsConstructor(MethodAttributes attributes) => attributes.HasFlag(MethodAttributes.RTSpecialName) && !attributes.HasFlag(MethodAttributes.Static);
         }
     }
+
+    /// <summary>
+    /// Gets the constructors that the constructor of a subclass in another assembly can call, in metadata order.
+    /// </summary>
+    public ImmutableArray<MetadataMethod> ConstructorsForSubclasses =>
+    [
+        .. Methods.Concat(ProtectedMethods)
+            .Where(static method => method.IsConstructor)
+            .OrderBy(static constructor => MetadataTokens.GetRowNumber(constructor.Handle)),
+    ];
 
     /// <summary>
     /// Gets the abstract members that a class which extends this one must implement: those that the class,

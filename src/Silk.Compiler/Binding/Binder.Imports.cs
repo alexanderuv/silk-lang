@@ -174,7 +174,7 @@ internal sealed partial class Binder
                 // The class may inherit the type from one that is reported.
                 return;
             }
-            else if (ReportHiddenMember(declared, name, parts[known].Span, _topLevelScope))
+            else if (ReportHiddenMember(declared, name, parts[known].Span, isStatic: true, _topLevelScope))
             {
                 return;
             }

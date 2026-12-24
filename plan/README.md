@@ -104,7 +104,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Classes and structs can be nested in a class: `Outer.Inner`. An unqualified call tries locals first, then members, nested types of the classes around it, top-level declarations and built-ins.
   - `public`, `internal`, `protected` and `private` are enforced and mapped to .NET, also on a setter: `private set`. A top-level declaration is `internal` unless it says otherwise, and no declaration can show a type that is less visible than itself.
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
-  - A class is a sealed .NET class with .NET properties. Constructor defaults that are literals are optional to C#.
+  - A class is a .NET class with .NET properties, and it is sealed unless it is `open` or `abstract`. Constructor defaults that are literals are optional to C#.
   - A modifier that does not apply is an error everywhere, on functions and locals too. Interfaces, generic classes, operators, subscripts, and classes in functions are reported once as not yet supported.
 - **V7 (inheritance and interfaces)** is in progress.
   - `class Dog(name: String) : Animal(name)` extends an `open` or `abstract` class, or a .NET class that is not sealed, and calls its constructor in the header. The object has the members of all its base classes and converts to each of them. Every other type is an error with the reason, and so is a class that extends itself.
@@ -112,7 +112,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - A name in a class means a local, then a member of the class, then an inherited one, from the closest base class out, and then a top-level function or a built-in.
   - `open`, `abstract` and `override` members, `super`, `protected` members of a base class, base classes of a class that has only `init(...)` constructors, and interfaces are reported once as not yet supported.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V7 (inheritance and interfaces). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** the rest of V7. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

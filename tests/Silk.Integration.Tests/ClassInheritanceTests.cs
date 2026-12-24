@@ -398,6 +398,101 @@ public sealed class ClassInheritanceTests
             "SILK2066 6:30: 'Hidden' is protected and cannot be used here");
 
     /// <summary>
+    /// A <c>protected</c> member that hides a <c>public</c> one, or that fits a call better, is the one that a subclass
+    /// means (rule 4.17.6), so the <c>public</c> one is not used instead. Other code uses the <c>public</c> one.
+    /// </summary>
+    [Fact]
+    public async Task ProtectedMemberThatComesBeforeAPublicOne_IsNotSkipped()
+    {
+        string[] uses = ["Level", "self.Level", "Step()", "self.Step()", "Pick(\"a\")", "Shared()", "A.Shared()", "Guarded.Shared()"];
+        AssertDiagnostics(
+            WithLibrary,
+            $"class A : Guarded() {{ func F() {{\n{string.Join('\n', uses)}\n}} }}\nfunc Main() {{ }}",
+            [.. uses.Select(static (use, i) => $"SILK2015 {i + 2}:{use.IndexOf('.', StringComparison.Ordinal) + 2}: Using a 'protected' member of a base class is not yet supported by the compiler")]);
+
+        await AssertRunsAsync(
+            """
+            class A : Guarded() { func F(): Int = Pick(5) }
+            func Main() { let a = A(); Print("${a.Level} ${a.Step()} ${a.Pick("a")} ${A.Shared()} ${a.F()}") }
+            """,
+            "1 1 1 1 1\n",
+            WithLibrary);
+    }
+
+    [Fact]
+    public void ProtectedMemberOfAClassOfTheProgram_IsNotYetSupported_InSubclassesOnly()
+        => AssertDiagnostics(
+            """
+            open class Base {
+                protected class Nested(let N: Int)
+                protected func Two(s: String): Int = 1
+                func Two(a: Any): Int = 2
+                private let Private: Int = 1
+            }
+            class D : Base() {
+                func F(a: Base.Nested) { Base.Nested(1); D.Nested(1); Two("a"); self.Two("a"); Two(1); Base().Two("a") }
+                class In { func G(d: D) { Private; d.Private } }
+            }
+            func Main() { D().Two("a"); Base.Nested(1) }
+            """,
+            "SILK2015 8:20: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:35: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:48: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:59: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2015 8:74: Using a 'protected' member of a base class is not yet supported by the compiler",
+            "SILK2066 9:31: 'Private' is private and cannot be used here",
+            "SILK2066 9:42: 'Private' is private and cannot be used here",
+            "SILK2066 11:34: 'Nested' is protected and cannot be used here");
+
+    /// <summary>
+    /// An inherited .NET member that is used by its name alone gets the errors and warnings of one after a dot.
+    /// </summary>
+    [Fact]
+    public void InheritedDotNetMember_ThatIsNotYetSupported_IsReportedAtItsName()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class A : Awkward(1) {
+                func F(g: Generic, h: A.Generic) {
+                    Print(Maybe)
+                    Maybe.Length
+                    Print(MaybeToo)
+                    Maybe += "x"
+                    Maybe = "x"
+                    Changed
+                    Generic()
+                }
+            }
+            class V : Vehicle() { func F() { Int.TryParse("1", &Speed); Int.TryParse("1", &Wheels) } }
+            open class Open
+            class Final : Open()
+            func G(d: IDisposable, o: Open, f: Final) { o === d; d !== o; f === d }
+            func Main() { }
+            """,
+            "SILK2015 2:15: A generic type is not yet supported by the compiler",
+            "SILK2015 2:27: A generic type is not yet supported by the compiler",
+            "SILK2089 3:15: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 4:9: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 5:15: 'Awkward.MaybeToo' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2089 6:9: 'Awkward.Maybe' may return null, and nullable values are not yet supported by the compiler",
+            "SILK2068 8:9: 'Awkward.Changed' needs events, which is not yet supported by the compiler",
+            "SILK2068 9:9: 'Awkward.Generic' needs generic types, which is not yet supported by the compiler",
+            "SILK2093 12:53: '&' needs a variable, and a property is not one",
+            "SILK2020 15:65: Operator '===' cannot be applied to operands of type 'Final' and 'IDisposable'");
+
+    /// <summary>
+    /// The base class and its constructor are used in the header, and an obsolete one is reported there.
+    /// </summary>
+    [Fact]
+    public void ObsoleteBaseClassOrConstructor_IsAWarning()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class A : Awkward()\nclass B : Awkward.Old.Inner()\nfunc Main() { Missing() }",
+            "SILK2076 1:11: 'Awkward' is obsolete: Pass a number.",
+            "SILK2076 2:19: 'Old' is obsolete: Use another one.",
+            "SILK2002 3:15: The function 'Missing' does not exist");
+
+    /// <summary>
     /// What a class inherits from a .NET class is checked like its own members.
     /// </summary>
     [Fact]

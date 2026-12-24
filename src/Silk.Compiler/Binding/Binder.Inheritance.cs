@@ -16,6 +16,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    private const string ProtectedMemberOfBaseClass = "Using a 'protected' member of a base class";
+
     // The classes whose headers are being bound, each because a name in the one before may mean a type that it inherits.
     private readonly List<ClassSymbol> _baseTypesInProgress = [];
     // Those of them that were asked for their base class meanwhile, which was not known yet.
@@ -36,11 +38,16 @@ internal sealed partial class Binder
         // A class also depends on the one around it, whose base class can have the types that it names.
         var components = StronglyConnectedComponents<ClassSymbol>.Find(
             classes, type => new[] { _listedBaseClasses.GetValueOrDefault(type), type.DeclaringType }.OfType<ClassSymbol>());
-        foreach (var (type, listed) in _listedBaseClasses.Where(listed => components[listed.Key] == components[listed.Value]))
+        foreach (var (type, listed) in _listedBaseClasses)
         {
             if (type.BaseSpecifier is not { } specifier)
                 throw new UnreachableException($"'{type.Name}' lists a base class.");
-            ReportBaseTypeCycle(type, specifier);
+
+            // To make a final class of a cycle 'open' would not help.
+            if (components[type] == components[listed])
+                ReportBaseTypeCycle(type, specifier);
+            else if (!listed.CanBeExtended)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name);
         }
 
         foreach (var type in classes)
@@ -80,8 +87,14 @@ internal sealed partial class Binder
         _baseTypesInProgress.RemoveAt(_baseTypesInProgress.Count - 1);
 
         // A name in the header leads to a type only if the class inherits it from that type itself.
-        if (_classesAskedInProgress.Remove(type) && type.BaseType == TypeSymbol.Error && _diagnostics.Count == reported)
+        if (_classesAskedInProgress.Remove(type)
+            && type.BaseType == TypeSymbol.Error
+            && _diagnostics.Count == reported
+            && !_listedBaseClasses.ContainsKey(type))
+        {
             ReportBaseTypeCycle(type, type.Declaration.DelegationSpecifiers[0]);
+        }
+
         return type.BaseType ?? throw new UnreachableException($"The header of '{type.Name}' is bound.");
     }
 
@@ -121,12 +134,12 @@ internal sealed partial class Binder
             }
         }
 
-        // One that leads back to the class is reported once every base class is known (see BindBaseTypes).
+        // One that leads back to the class, or that is final, is reported once every base class is known (see BindBaseTypes).
         if (baseType is ClassSymbol listedClass)
         {
             _listedBaseClasses.Add(type, listedClass);
-            if (listedClass.IsOrExtends(type))
-                baseType = TypeSymbol.Error;
+            if (!listedClass.CanBeExtended || listedClass.IsOrExtends(type))
+                (baseType, listsUnknownTypes) = (TypeSymbol.Error, true);
         }
 
         type.DefineBaseType(baseType ?? (listsUnknownTypes ? TypeSymbol.Error : TypeSymbol.Any), baseSpecifier, listsUnknownTypes);
@@ -135,7 +148,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds <paramref name="syntax"/>, a type that the header of <paramref name="type"/> lists.
     /// </summary>
-    /// <returns>An interface or a class that can be extended, or <see langword="null"/> after reporting that it is neither.</returns>
+    /// <returns>An interface, a class of the program or a .NET class that can be extended, or <see langword="null"/> after reporting that it is none of them.</returns>
     private NamedTypeSymbol? BindListedType(TypeSyntax syntax, ClassSymbol type)
     {
         var scope = _memberScopes[type];
@@ -150,12 +163,6 @@ internal sealed partial class Binder
             return null;
 
         var named = types[^1];
-        if (named.Type is ClassSymbol { CanBeExtended: false })
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, syntax.Span, named.Name);
-            return null;
-        }
-
         if (FindReasonNotToExtend(named) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotExtendType, syntax.Span, named.Name, reason);
@@ -312,7 +319,7 @@ internal sealed partial class Binder
 
             return FindMember(declaring, name) switch
             {
-                (_, null) => MethodsOf(declaring, name, scope).SelectMany(static level => level).FirstOrDefault(),
+                (_, null) => MethodsOf(declaring, name, isStatic: false, scope).SelectMany(static level => level).FirstOrDefault(),
                 (var dotNet, { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }) => FindUsableMember(dotNet, name),
                 _ => null,
             };
@@ -360,60 +367,88 @@ internal sealed partial class Binder
     /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class around it
     /// inherits and that is not known, because its base class has been reported.
     /// </summary>
-    private static bool MayInheritUnknownTypes(Scope scope)
-    {
-        for (var current = scope; current is not null; current = current.Parent)
-        {
-            if (current is TypeBodyScope { Type: ClassSymbol { HasUnknownSupertypes: true } })
-                return true;
-        }
-
-        return false;
-    }
+    private static bool MayInheritUnknownTypes(Scope scope) => ClassesAround(scope).Any(static type => type.HasUnknownSupertypes);
 
     /// <summary>
     /// Reports that the innermost member <paramref name="name"/> of <paramref name="type"/> that the code in
     /// <paramref name="scope"/> can use is a <c>protected</c> one of a class that the class around the code
     /// extends (rule 4.5.6), which is not supported yet.
     /// </summary>
+    /// <param name="type">The type of the value, or the type itself, that the member is used through.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="span">Where the program names it.</param>
+    /// <param name="isStatic">Whether it is used through the type itself.</param>
+    /// <param name="scope">The scope of the use.</param>
+    /// <param name="isCalled">
+    /// Whether it is called. A method is then not reported here, because the arguments decide which one is
+    /// called (see <see cref="IsProtectedInBaseClass"/>).
+    /// </param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportProtectedMember(NamedType type, string name, TextSpan span, Scope scope)
+    private bool ReportProtectedMember(NamedType type, string name, TextSpan span, bool isStatic, Scope scope, bool isCalled = false)
     {
         foreach (var declaring in HierarchyOf(type))
         {
-            if (DeclaresMember(declaring, name, scope))
-                return false;
-
-            if (FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword && IsInSubclass(declaring, type, scope))
+            if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                ReportUnsupported(span, "Using a 'protected' member of a base class");
-                return true;
+                if (DeclaresMember(declaring, name, scope))
+                    return false;
+                if (FindHiddenVisibility(declaring, name, scope) == Visibility.Protected.Keyword && IsInSubclass(declared, type, isStatic, scope))
+                    return Report(isMethod: declared.Methods.Any(method => method.Name == name));
+                continue;
+            }
+
+            foreach (var owner in declaring.Levels.SelectMany(static level => level))
+            {
+                if (owner.Methods.Any(method => IsNamed(method, name)))
+                    return false;
+                if (owner.FindOtherMember(name) is not { } member)
+                    continue;
+                if (member.IsPublic)
+                    return false;
+                if (member.Visibility == Visibility.Protected.Keyword && IsInSubclass(owner, type, isStatic, scope))
+                    return Report(member.Kind == MetadataMemberKind.Method);
             }
         }
 
         return false;
+
+        bool Report(bool isMethod)
+        {
+            if (isCalled && isMethod)
+                return false;
+
+            ReportUnsupported(span, ProtectedMemberOfBaseClass);
+            return true;
+        }
     }
 
     /// <summary>
     /// Reports that the name <paramref name="name"/> alone means a <c>protected</c> member of a base class
     /// at <paramref name="context"/>, as the other overload does for a member after a dot.
     /// </summary>
-    private bool ReportProtectedMember(string name, TextSpan span, BindingContext context)
-        => context.EnclosingType is ClassSymbol type && ReportProtectedMember(NamedTypeOf(type), name, span, context.Scope);
+    private bool ReportProtectedMember(string name, TextSpan span, BindingContext context, bool isCalled = false)
+        => context.EnclosingType is ClassSymbol type && ReportProtectedMember(NamedTypeOf(type), name, span, isStatic: false, context.Scope, isCalled);
 
     /// <summary>
-    /// Gets whether a class around <paramref name="scope"/> extends <paramref name="declaring"/> and
-    /// <paramref name="type"/> is that class or extends it, so that the code there can use the
-    /// <c>protected</c> members that a value of <paramref name="type"/> has from <paramref name="declaring"/>.
+    /// Gets whether <paramref name="function"/>, which a call in <paramref name="scope"/> chose, is a
+    /// <c>protected</c> method of a base class. <see cref="MethodsOf"/> has no other methods that are not visible.
     /// </summary>
-    private bool IsInSubclass(NamedType declaring, NamedType type, Scope scope)
+    private static bool IsProtectedInBaseClass(FunctionSymbol function, Scope scope)
+        => function is MetadataMethod { IsProtected: true } || !IsVisible(function, scope);
+
+    /// <summary>
+    /// Gets whether a class around <paramref name="scope"/> extends <paramref name="declaring"/>, so that the
+    /// code there can use its <c>protected</c> members through <paramref name="type"/> (rule 4.5.6). A value must
+    /// be one of that class; a member that is used through a type, which <paramref name="isStatic"/> says, has none.
+    /// </summary>
+    private bool IsInSubclass(TypeSymbol declaring, NamedType type, bool isStatic, Scope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
             if (current is TypeScope { Type: ClassSymbol around }
-                && HierarchyOf(NamedTypeOf(around)).Skip(1).Any(inherited => inherited.Type == declaring.Type)
-                && type.Type is ClassSymbol receiver
-                && receiver.IsOrExtends(around))
+                && around != declaring
+                && _core.IsSubtype(around, declaring)
+                && (isStatic || _core.IsSubtype(type.Type, around)))
             {
                 return true;
             }

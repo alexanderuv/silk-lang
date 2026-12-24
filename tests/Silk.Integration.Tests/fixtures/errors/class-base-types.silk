@@ -24,11 +24,12 @@ class ExtendsAbstract : Stream()
 class ExtendsParenthesized : (Exception)()
 public class ExtendsLessVisible : Internal()
 
-open class A : A()
-open class B : C()
-open class C : D()
-open class D : B()
-class Outer : Outer.Inner() { open class Inner }
+class A : A()
+class B : C()
+class C : B()
+open class D : E()
+open class E : D()
+class Outer : Outer.Inner() { class Inner }
 class Fine { open class Inner : Open() }
 open class Around { class Inner : Around() }
 

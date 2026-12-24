@@ -695,6 +695,10 @@ internal sealed partial class Binder
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
                 continue;
 
+            // An object of the class would not help with a member that the code cannot use either.
+            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, context.Scope)) && ReportHiddenMember(outer, name, span, isStatic: false, context.Scope))
+                return true;
+
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
             return true;
         }
@@ -897,7 +901,7 @@ internal sealed partial class Binder
             return property;
         }
 
-        if (!MayInheritUnknownMember(type, name, isStatic) && !ReportHiddenMember(type, name, span, scope) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(type, name, isStatic) && !ReportHiddenMember(type, name, span, isStatic, scope) && !ReportInaccessibleMemberOfAny(name, span))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMember, span, type.Name, name);
         return null;
     }
