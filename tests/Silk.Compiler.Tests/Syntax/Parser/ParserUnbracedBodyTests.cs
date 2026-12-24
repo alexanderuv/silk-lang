@@ -325,6 +325,20 @@ public sealed class ParserUnbracedBodyTests
     }
 
     /// <summary>
+    /// The error at which the rest of the header's line failed as a body is not lost, when it is on a later line.
+    /// </summary>
+    [Fact]
+    public void ErrorAfterAnAbandonedStatement_IsReported()
+    {
+        const string source = "if a b +\n) 1\nG()";
+
+        var block = Parse(source, out var messages);
+
+        Assert.Equal(["Expected '{', got 'b'", "Unexpected ')'"], messages);
+        Assert.Equal("<if a b +> | <) 1> | G()", Describe(block, source));
+    }
+
+    /// <summary>
     /// Each <c>}</c> belongs to a statement whose <c>{</c> is missing, also when the braces of a lambda are in its body.
     /// </summary>
     [Fact]
