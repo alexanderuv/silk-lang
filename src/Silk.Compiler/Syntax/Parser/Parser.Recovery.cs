@@ -183,14 +183,20 @@ internal sealed partial class Parser
         if (start == _misplacedKeyword)
         {
             message = Report(DiagnosticDescriptors.Parser.UnexpectedToken, Current.Span, DescribeCurrent());
-            var isAfterVar = Peek(-1).Kind == TokenKind.VarKeyword;
+            var (isAfterVar, isAtType) = (Peek(-1).Kind == TokenKind.VarKeyword, IsAfterStartOfType());
             _position += OffsetPastModifiers() + 1;
 
             // Any other keyword before the name, as in 'var let let X', belongs to the same error.
             while (!IsAtStartOfLine() && (IsModifier(Current.Kind) || IsDeclarationKeyword(Current.Kind)))
                 Advance();
             SkipAbandoned(start, scope);
-            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar);
+
+            // So does the keyword before another type, as in 'func F(x: class Int): class Int { }'.
+            if (isAtType && IsAfterStartOfType()
+                && PeekPastModifiers() is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.EnumKeyword)
+                (_misplacedKeyword, _lastErrorStart) = (_position, Current.Span.Start);
+
+            return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar, isAtType);
         }
 
         var isDeclarationNext = false;
@@ -219,6 +225,19 @@ internal sealed partial class Parser
             _misplacedKeyword = _position;
         return new ErrorNode(SpanFrom(start), message, TokensFrom(start));
     }
+
+    /// <summary>
+    /// Whether the token before the current one, on its line, is one that a type may follow, as the <c>:</c> in
+    /// <c>let A: class Int</c>.
+    /// </summary>
+    private bool IsAfterStartOfType() => !IsAtStartOfLine() && Peek(-1).Kind switch
+    {
+        TokenKind.Colon or TokenKind.LessThan or TokenKind.OpenParen or TokenKind.Comma or TokenKind.Ampersand
+            or TokenKind.AsKeyword or TokenKind.IsKeyword or TokenKind.RefKeyword or TokenKind.ExtensionKeyword => true,
+        TokenKind.GreaterThan => Peek(-2).Kind == TokenKind.Minus,
+        TokenKind.Question => Peek(-2).Kind == TokenKind.AsKeyword,
+        _ => false,
+    };
 
     /// <summary>
     /// Whether <paramref name="declaration"/>, which was just parsed, is a type that ended with its header, and
@@ -411,7 +430,7 @@ internal sealed partial class Parser
                 SkipAbandoned(_position, RecoveryScope.TypeMember);
         }
 
-        return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start));
+        return _position == end ? member : new ErrorNode(SpanFrom(start), member.Message, TokensFrom(start), member.IsAfterVar, member.IsAtType);
     }
 
     /// <summary>
@@ -820,7 +839,8 @@ internal sealed partial class Parser
     /// opened while skipping that never closes hides no recovery point that starts a line after
     /// it, outside any braces and strings. Neither does a stray one hide the recovery point after it on its line, as
     /// in <c>( var X: Int</c>, and then it does not close after the next one that has only stray tokens before it
-    /// (<see cref="IsAfterStrayTokens"/>). Skipping also stops before a <c>}</c> that closes the
+    /// (<see cref="IsAfterStrayTokens"/>). No bracket closes after a second recovery point with modifiers before a stray
+    /// token (<see cref="IsAtModifiersBeforeStray"/>). Skipping also stops before a <c>}</c> that closes the
     /// enclosing block or type body, or the end of the interpolation the construct is in, but not one that
     /// belongs to a statement whose <c>{</c> is missing (<see cref="TakeCloseBraceOf(DueBodies, RecoveryScope, AwaitedClosers)"/>). A
     /// declaration that opened its body stops just after the <c>}</c> that closes it.
@@ -913,7 +933,8 @@ internal sealed partial class Parser
                 break;
 
             if (scope != RecoveryScope.Statement && !inConstructor && awaited.Count > 0 && !isInBracesOrString
-                && ((unclosed is null && IsAtStartOfLine()) || (isAfterStrayBracket && (unclosed is null || isUnclosedOnItsLine)))
+                && ((unclosed is null && IsAtStartOfLine()) || (isAfterStrayBracket && (unclosed is null || isUnclosedOnItsLine))
+                    || IsAtModifiersBeforeStray())
                 && IsAtRecoveryPoint(start, scope, isAfterStrays))
             {
                 if (unclosed is not null)
@@ -1148,7 +1169,8 @@ internal sealed partial class Parser
     /// expression (<see cref="IsAtObjectExpression"/>). An <c>init</c> that belongs to a broken constructor
     /// is already skipped (<see cref="SkipInitOfBrokenConstructor"/>). With <paramref name="isAfterStrays"/>,
     /// only stray tokens (<see cref="IsAfterStrayTokens"/>), among them maybe a <c>.</c>, come before the current one,
-    /// in a statement from its start on.
+    /// in a statement from its start on. A member or declaration also ends before a broken one with a stray token after
+    /// its modifiers (<see cref="IsAtModifiersBeforeStray"/>).
     /// </summary>
     private bool IsAtRecoveryPoint(int start, RecoveryScope scope, bool isAfterStrays = false) => scope switch
     {
@@ -1157,9 +1179,31 @@ internal sealed partial class Parser
             || (IsAtStartOfLine() && !IsAtStatementContinuation() && !IsAtBody(start)
                 && (Current.Span.Start != _lastErrorStart || CanStartExpression()
                     || IsAtDeclarationStart() || IsAtDeclarationWithoutKeyword())),
-        RecoveryScope.TypeMember => IsAtMemberStart() && !IsAtKeywordAsName(isAfterStrays),
-        _ => (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName(isAfterStrays) && !IsAtObjectExpression()) || IsAtDirectiveStart(start),
+        RecoveryScope.TypeMember => (IsAtMemberStart() && !IsAtKeywordAsName(isAfterStrays)) || IsAtModifiersBeforeStray(),
+        _ => IsAtModifiersBeforeStray() || (IsAtTopLevelDeclarationStart() && !IsAtKeywordAsName(isAfterStrays) && !IsAtObjectExpression()) || IsAtDirectiveStart(start),
     };
+
+    /// <summary>
+    /// Whether the current token starts a line with modifiers, a stray bracket or dot, and the keyword of a declaration
+    /// or member, as in <c>private ( var X: Int</c>. After a <c>(</c> or a <c>,</c>, it starts a parameter.
+    /// </summary>
+    private bool IsAtModifiersBeforeStray()
+    {
+        if (!IsModifier(Current.Kind) || !IsAtStartOfLine() || IsAtParameterStart())
+            return false;
+
+        var hasStray = false;
+        for (var offset = 1; !IsAtStartOfLine(offset); offset++)
+        {
+            var kind = Peek(offset).Kind;
+            if (AbandonedDeclaration.IsOpenBracketOrDot(kind))
+                hasStray = true;
+            else if (!IsModifier(kind))
+                return hasStray && IsMemberKeyword(kind);
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the current token, at the start of a line, is the <c>{</c> of the function or type that the

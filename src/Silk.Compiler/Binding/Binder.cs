@@ -96,12 +96,13 @@ internal sealed partial class Binder
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
         // Those after a missing '}' are in the declaration that it leaves open, the last one.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
+        DeclareTypesAtTypes();
         var unclosed = unit.Declarations is [.., ErrorNode { EndsInUnclosedBody: true } last] ? last : null;
         AbandonedDeclaration[] inUnclosedBodies = unclosed is null ? [] : [.. AbandonedDeclaration.InUnclosedBodies(unclosed.SkippedTokens)];
         foreach (var type in inUnclosedBodies.Where(static declaration => declaration.IsType))
         {
             if (type.Name?.Value is string name && _declaredTypes.TryAdd(name, TypeSymbol.Error))
-                _typesInUnclosedBodies.Add(name);
+                _uncertainTypes.Add(name);
         }
 
         BindImports(unit);
@@ -764,7 +765,7 @@ internal sealed partial class Binder
     /// <paramref name="context"/>, so that their uses, wherever they are in the block, report nothing
     /// more (see <see cref="DeclareFailedTypes"/>).
     /// </summary>
-    private static void DeclareTypesOf(Block block, BindingContext context)
+    private void DeclareTypesOf(Block block, BindingContext context)
         => DeclareFailedTypes(context.Scope, block.Statements.Select(static statement => statement switch
         {
             DeclarationStatement declaration => declaration.Declaration,
@@ -1628,7 +1629,7 @@ internal sealed partial class Binder
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        var defaults = candidates.InheritedDefaults?.GetValueOrDefault(function);
+        var defaults = candidates.FindInheritedDefaults(function);
         if (MapArguments(list, function, defaults) is not { } mapping)
             return null;
 

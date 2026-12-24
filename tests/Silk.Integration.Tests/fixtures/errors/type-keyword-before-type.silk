@@ -1,0 +1,13 @@
+class C {
+    let A: class Int = 1
+    func F(x: struct Int) { }
+    func G(x: class Int): interface Int { return x }
+    func Last(): Int = "bad"
+}
+// Nothing else is named D, so this is a class after a missing type.
+let X: class D { }
+
+func Main() {
+    let d: D = D()
+    Print(C().Last())
+}

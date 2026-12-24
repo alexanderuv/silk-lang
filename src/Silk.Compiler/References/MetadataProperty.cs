@@ -27,15 +27,19 @@ internal sealed class MetadataProperty : MetadataValueMember
         MetadataProperty? overridden,
         MetadataAccessor? getter,
         MetadataAccessor? setter,
-        MemberObstacle? obstacle)
-        : base(declaringType, name, type, isStatic, obstacle)
+        MemberObstacle? ownObstacle)
+        : base(declaringType, name, type, isStatic, MemberObstacle.Worst(ownObstacle, declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null))
     {
+        OwnObstacle = ownObstacle;
         _handle = handle;
         IsIndexer = isIndexer;
         Overridden = overridden;
         Getter = getter;
         Setter = setter;
     }
+
+    /// <inheritdoc cref="MetadataMethod.OwnObstacle"/>
+    public MemberObstacle? OwnObstacle { get; }
 
     /// <summary>Gets whether the property has parameters, and so is used through a <see cref="MetadataIndexer"/>.</summary>
     public bool IsIndexer { get; }
@@ -122,7 +126,7 @@ internal sealed class MetadataProperty : MetadataValueMember
         var setter = ReadAccessor(accessors.Setter);
         var accessor = reader.GetMethodDefinition(accessors.Getter.IsNil ? accessors.Setter : accessors.Getter);
         var attributes = accessor.Attributes;
-        var ownObstacles = (getter?.Method?.Obstacle, setter?.Method?.Obstacle);
+        var ownObstacles = (getter?.Method?.OwnObstacle, setter?.Method?.OwnObstacle);
 
         // An override that leaves an accessor out does not take it away. Of those it inherits, it
         // has the most derived one that a program can use, if there is one, since they all run the
@@ -137,7 +141,6 @@ internal sealed class MetadataProperty : MetadataValueMember
         [
             declaringType.UnknownFeatureObstacle,
             MetadataAttributes.RequiresUnknownFeature(reader, definition.GetCustomAttributes()) ? MemberObstacle.UnknownFeature : null,
-            declaringType.Arity > 0 ? MemberObstacle.GenericTypes : null,
             type.Obstacle,
             type.IsByReference ? MemberObstacle.RefReturns : null,
             ownObstacles.Item1,

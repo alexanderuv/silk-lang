@@ -2126,7 +2126,30 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 21:6: Unexpected 'let'",
             ]
         },
-        // So does a word that Silk does not have, such as 'static', also with other modifiers around it.
+        // One between the modifiers and the keyword leaves the declaration unknown, so its uses are not reported.
+        {
+            "errors/stray-token-after-modifiers.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:13: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 3:18: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 4:14: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 5:13: Expected member declaration",
+                $"{Parser.ExpectedDeclarationAfterModifiers.Id} 8:9: Expected declaration after modifiers",
+                $"{Binder.TooManyArguments.Id} 13:11: Too many arguments for 'A.Sum': it takes 0",
+            ]
+        },
+        // The keyword of a type before the name of one declares nothing, so the errors in its uses are reported.
+        {
+            "errors/type-keyword-before-type.silk",
+            [
+                $"{Parser.ExpectedType.Id} 2:12: Expected type, got 'class'",
+                $"{Parser.ExpectedType.Id} 3:15: Expected type, got 'struct'",
+                $"{Parser.ExpectedType.Id} 4:15: Expected type, got 'class'",
+                $"{Binder.TypeMismatch.Id} 5:24: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedType.Id} 8:8: Expected type, got 'class'",
+            ]
+        },
+        // A word that Silk does not have leaves the declaration after it bound, such as 'static', also with other modifiers around it.
         {
             "errors/word-that-is-no-modifier.silk",
             [

@@ -473,6 +473,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the explicit implementation of
     /// <paramref name="member"/> that the objects of the class or struct <paramref name="type"/> run (runtime semantics 10.13).
+    /// An override in an interface is called through what it overrides, which is matched itself.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The interface member.</param>
@@ -481,7 +482,7 @@ internal sealed partial class Binder
     private static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
         DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
-        foreach (var (slot, running) in MethodsToMatch(member, implementation))
+        foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
         {
             if (running.EnclosingType == type)
             {

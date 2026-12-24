@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -495,18 +496,28 @@ internal sealed partial class Binder
     /// Finds the member of <paramref name="type"/>, its own or one that it inherits from its base classes, that implements
     /// <paramref name="member"/>, one of an interface (rules 4.9.1 and 4.10).
     /// </summary>
-    /// <returns>The member, or <see langword="null"/> if there is none or if it does not fit.</returns>
+    /// <returns>
+    /// The member, or <see langword="null"/> if there is none, if it does not fit, or if it needs generic types (see
+    /// <see cref="FindMethodThatNeedsGenericTypes"/>).
+    /// </returns>
     private ValueSymbol? FindImplementation(DeclaredTypeSymbol type, ValueSymbol member)
+        => FindFittingMember(type, member) is { } found && FindMethodThatNeedsGenericTypes(type, member, found) is null ? found : null;
+
+    /// <summary>
+    /// Finds the member that <see cref="FindImplementation"/> does, also one that needs generic types. If the type of that one
+    /// is not known because of them, it counts as one that fits.
+    /// </summary>
+    private ValueSymbol? FindFittingMember(DeclaredTypeSymbol type, ValueSymbol member)
     {
         var found = FindMemberLike(type, member);
         var fits = (found, member) switch
         {
             _ when DeclarationObstacleOf(member) is not null => false,
-            (MetadataMethod { Obstacle: not null } or MetadataMethod { MayReturnNull: true }, _) => false,
-            (MetadataProperty { Obstacle: not null } or MetadataProperty { MayBeNull: true }, _) => false,
+            _ when !CanImplement(found) => false,
+            (MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true }, _) => false,
             (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
             (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
-            (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter is { Method: { IsProtected: false, IsInitOnly: false, Obstacle: null } },
+            (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter?.Method is { IsProtected: false, IsInitOnly: false } setter && CanImplement(setter),
             _ => found is not null,
         };
         if (!fits || found is null)
@@ -514,8 +525,55 @@ internal sealed partial class Binder
 
         // An error in a type of its own has been reported.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
-        return actual == expected || actual == TypeSymbol.Error || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected) ? found : null;
+        return actual == expected
+            || actual == TypeSymbol.Error
+            || actual == SignatureType.Unrepresentable
+            || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected)
+                ? found
+                : null;
     }
+
+    /// <summary>
+    /// Finds the .NET method because of which <paramref name="found"/>, the member of <paramref name="type"/> that fits
+    /// <paramref name="member"/>, one of an interface, does not implement it yet: its signature has a generic type or a type
+    /// parameter, or the type needs a bridge that would have to name the generic class of the method. For an override in an
+    /// interface, the type needs one for each member that it is called through, unless the .NET base class implements the whole
+    /// member.
+    /// </summary>
+    /// <returns>The method or accessor, or <see langword="null"/> if there is none.</returns>
+    private MetadataMethod? FindMethodThatNeedsGenericTypes(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol found)
+    {
+        return MethodsToMatch(member, found)
+            .Where(static pair => pair.Implementation is MetadataMethod { Obstacle: not null })
+            .Select(static pair => (pair.Member, Method: (MetadataMethod)pair.Implementation))
+            .FirstOrDefault(pair => pair.Method.OwnObstacle is not null
+                || pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Any(called => IsOutOfReach(called, pair.Method)))
+            .Method;
+
+        bool IsOutOfReach(FunctionSymbol called, MetadataMethod method)
+            => !(called is MetadataMethod dotNet && BelongsToImplementedMember(dotNet))
+                && (NeedsBridge(type, called, method)
+                    ? FindCalledByBridge(type, called, method) is null
+                    : ((ClassSymbol)type).DotNetBaseClass!.HasOtherMethodLike(method));
+
+        // Of a property, .NET must implement every accessor, as for the members that 'DefineBridges' leaves out.
+        bool BelongsToImplementedMember(MetadataMethod called)
+            => PublicMembersOf(called.DeclaringType).Any(owner => IsOrHasAccessor(owner, called) && IsImplementedByDotNet(type, owner));
+    }
+
+    /// <summary>
+    /// Gets whether nothing but generic types keeps <paramref name="member"/>, if it is one of .NET, from implementing one of an
+    /// interface. In a class that is not generic, a member with a generic type in its signature just does not fit.
+    /// </summary>
+    private static bool CanImplement(ValueSymbol? member) => OwnObstacleOf(member) is var obstacle
+        && (obstacle is null || obstacle == MemberObstacle.GenericTypes && member?.ContainingType is MetadataTypeSymbol { Arity: > 0 });
+
+    private static MemberObstacle? OwnObstacleOf(ValueSymbol? member) => member switch
+    {
+        MetadataMethod method => method.OwnObstacle,
+        MetadataProperty property => property.OwnObstacle,
+        _ => null,
+    };
 
     private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true };
 
@@ -563,25 +621,57 @@ internal sealed partial class Binder
         Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
-            // An override in an interface is called through what it overrides, which is matched itself.
             type.Bridges =
             [
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    .Where(member => !IsImplementedByDotNet(type, member))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
-                        : FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation)
-                            .Where(pair => !pair.Implementation.IsVirtual
-                                || pair.Implementation.ReturnType != pair.Member.ReturnType
-                                // Not every language names the accessors of a property like Silk and C# do.
-                                || pair.Implementation.Name != pair.Member.Name
-                                || pair.Implementation.ContainingType != type && HasDotNetInterface(type, pair.Member.ContainingType)
-                                || HasVirtualMethodLike(type, pair.Implementation, pair.Implementation.EnclosingType))
-                        : [])
-                    .Where(static pair => pair.Member.CalledThrough.IsEmpty),
+                        : !IsImplementedByDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
+                        : []),
             ];
         }
+    }
+
+    /// <summary>
+    /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
+    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface.
+    /// </summary>
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
+        => MethodsToMatch(member, implementation)
+            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
+            .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
+                ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class or struct, needs a bridge because .NET would not match
+    /// <paramref name="member"/>, a method or accessor of an interface, with <paramref name="implementation"/> (see
+    /// <see cref="DefineBridges"/>). An override in an interface is called through what it overrides, which is matched itself.
+    /// </summary>
+    private static bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+        => member.CalledThrough.IsEmpty
+            && (!implementation.IsVirtual
+                || implementation.ReturnType != member.ReturnType
+                // Not every language names the accessors of a property like Silk and C# do.
+                || implementation.Name != member.Name
+                || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
+                || HasVirtualMethodLike(type, implementation, implementation.EnclosingType));
+
+    /// <summary>
+    /// Finds the method that a bridge of <paramref name="type"/> calls to run <paramref name="implementation"/> for
+    /// <paramref name="member"/>, a method or accessor of an interface: that one, or for one of a generic .NET class, which no
+    /// code can name yet, one that it overrides and that fits as well.
+    /// </summary>
+    /// <returns>The method, or <see langword="null"/> if there is none.</returns>
+    private FunctionSymbol? FindCalledByBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+    {
+        if (implementation is not MetadataMethod { Obstacle: not null } method || type is not ClassSymbol { DotNetBaseClass: { } baseClass })
+            return implementation;
+
+        return baseClass.FindUsableMethod(method) is { } usable
+            && (usable.ReturnType == member.ReturnType || IsSubtypeForOverride(usable.ReturnType, member.ReturnType))
+                ? usable
+                : null;
     }
 
     private void ReportNotInInterface(TextSpan span, string part)
@@ -835,7 +925,7 @@ internal sealed partial class Binder
     /// Finds the abstract members of the interfaces that <paramref name="type"/>, a struct or a class that can be created,
     /// has and leaves out (rule 4.10), and those with a body where an inherited member of the class, which wins over them
     /// (rule 4.11), does not fit. One that an inherited member could implement but for its type is reported here, if no
-    /// member could.
+    /// member could, and so is one whose implementation needs generic types.
     /// </summary>
     private List<ValueSymbol> FindMissingInterfaceMembers(DeclaredTypeSymbol type)
     {
@@ -896,7 +986,13 @@ internal sealed partial class Binder
             if (inherited is not null && _failedOverrides.Contains(inherited))
                 continue;
 
-            if (inherited is not (null or MetadataFunction { Obstacle: not null } or MetadataProperty { Obstacle: not null })
+            if (FindFittingMember(type, member) is { } fitting && FindMethodThatNeedsGenericTypes(type, member, fitting) is { Obstacle: { } obstacle } method)
+            {
+                ReportObstacle(SpanOfListed(type, OwnerOf(member)), method.DeclaringType, fitting.Name, obstacle);
+                reported.Add(member);
+            }
+            else if (inherited is not null
+                && OwnObstacleOf(inherited) is null
                 && !CanHaveOneImplementation(inherited, member)
                 && type.Interfaces.FirstOrDefault(listed => _core.IsSubtype(listed, OwnerOf(member))) is { } listed)
             {
