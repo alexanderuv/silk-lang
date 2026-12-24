@@ -59,7 +59,7 @@ internal sealed partial class Binder
             if (named == TypeSymbol.Error)
                 return error;
 
-            if (named is InterfaceSymbol @interface && type.Interfaces.Contains(@interface))
+            if (named is NamedTypeSymbol { IsInterface: true } @interface && type.Interfaces.Contains(@interface))
             {
                 baseType = named;
             }
@@ -144,18 +144,22 @@ internal sealed partial class Binder
     /// <param name="name">Where the call names it.</param>
     private bool CheckMethodOfSuper(FunctionSymbol function, MethodSymbol? hiddenOverride, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver is not BoundSelfExpression { SuperType: { } superType })
+        if (receiver is not BoundSelfExpression { SuperType: { } superType } super)
             return true;
 
         switch (hiddenOverride ?? function)
         {
+            case MetadataMethod { DeclaringType.IsInterface: true } method when !CheckRunsOnSuper(method, super, name):
+                return false;
+            case MetadataMethod { DeclaringType.IsInterface: true, IsAbstract: false }:
+                return true;
             // The members of 'Any' that a struct or an interface has are no defaults of an interface (rule 5.5.9).
-            case not MethodSymbol when receiver.Type is not ClassSymbol:
+            case { ContainingType.IsInterface: not true } when receiver.Type is not ClassSymbol:
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.SuperOutsideClassReachesOnlyDefaults, name, DescribeKind((DeclaredTypeSymbol)receiver.Type), function.Name);
                 return false;
             // A value of an interface has these members, but the interface has no implementation of them.
-            case not MethodSymbol when superType is InterfaceSymbol:
+            case { ContainingType.IsInterface: not true } when superType.IsInterface:
                 ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");
                 return false;
             case MethodSymbol { IsAbstract: true }:
@@ -171,6 +175,28 @@ internal sealed partial class Binder
             default:
                 return true;
         }
+    }
+
+    /// <summary>
+    /// Checks that the body of <paramref name="method"/>, one of a .NET interface, is the one that <paramref name="super"/>
+    /// means at <paramref name="name"/>, or reports that the .NET base class or another .NET interface has one instead that no
+    /// program can call.
+    /// </summary>
+    private bool CheckRunsOnSuper(MetadataMethod method, BoundSelfExpression super, TextSpan name)
+    {
+        var isReplaced = super switch
+        {
+            { InheritingType: { } inheriting }
+                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(IsReplacedIn) || IsImplementedByDotNet(inheriting, method),
+            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed).Any(IsReplacedIn),
+            _ => false,
+        };
+        if (isReplaced)
+            ReportUnsupported(name, "Using a member on 'super' that a .NET type implements explicitly");
+        return !isReplaced;
+
+        bool IsReplacedIn(NamedTypeSymbol type)
+            => type is MetadataTypeSymbol dotNet && dotNet.ExplicitImplementations.Any(other => other.Overridden == method);
     }
 
     /// <summary>
@@ -201,8 +227,17 @@ internal sealed partial class Binder
     private bool CheckAccessorOfSuper(
         TextSpan name, MetadataValueMember member, BoundExpression? receiver, Func<MetadataProperty, MetadataAccessor?> accessorOf)
     {
-        if (receiver is not BoundSelfExpression { SuperType: not null })
+        if (receiver is not BoundSelfExpression { SuperType: not null } super)
             return true;
+
+        // An interface of the program that the code cannot see may override it (see 'NamedOnSuper').
+        if (member is MetadataProperty { DeclaringType.IsInterface: true } ofInterface && accessorOf(ofInterface)?.Method is { } named)
+        {
+            if (super.FindRunning(named) is AccessorSymbol { IsAbstract: false })
+                return true;
+            if (!CheckRunsOnSuper(named, super, name))
+                return false;
+        }
 
         for (var property = member as MetadataProperty; property is not null; property = property.Overridden)
         {

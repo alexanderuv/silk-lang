@@ -124,7 +124,8 @@ internal sealed partial class Binder
     {
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
-            foreach (var around in type.AllInterfaces.SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited)).SelectMany(TypesAround))
+            var hidden = type.AllInterfaces.OfType<InterfaceSymbol>().SelectMany(static inherited => ShownByOverrides(inherited).Prepend(inherited));
+            foreach (var around in hidden.SelectMany(TypesAround))
                 around.IsNeededInAssembly |= !IsLimitedBy(around.Visibility, around.DeclaringType, type.Visibility, type.DeclaringType);
         }
 
@@ -144,7 +145,7 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
     {
-        var hidden = HierarchyOf(NamedTypeOf(type)).Concat(type.AllInterfaces.Select(NamedTypeOf))
+        var hidden = HierarchyOf(NamedTypeOf(type)).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
             .Select(declaring => FindHiddenMember(declaring, name, site))
             .OfType<HiddenMember>();
         if (ClosestToUsable(hidden, site) is not { } closest)

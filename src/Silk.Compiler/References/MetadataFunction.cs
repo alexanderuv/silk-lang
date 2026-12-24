@@ -25,6 +25,9 @@ internal abstract class MetadataFunction(
     /// <summary>Gets the type that declares the member.</summary>
     public MetadataTypeSymbol DeclaringType { get; } = declaringType;
 
+    /// <inheritdoc/>
+    public override NamedTypeSymbol ContainingType => DeclaringType;
+
     /// <summary>
     /// Gets the number of type parameters the member itself has.
     /// </summary>

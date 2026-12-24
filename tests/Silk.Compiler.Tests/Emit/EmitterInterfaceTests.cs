@@ -316,6 +316,45 @@ public sealed class EmitterInterfaceTests
         Assert.Single(ILReader.Instructions(Structs, "Converts"), "box Words");
     }
 
+    private const string OfDotNet = """
+        import System
+        interface Tool : ICloneable { func End() { } }
+        open class Page { func Dispose() { } }
+        open class Same : ICloneable { override func Clone(): Any = 1 }
+        class Narrow : Tool { override func Clone(): Narrow = self }
+        class Inherits : Page(), IDisposable
+        struct Value : IDisposable, ICloneable {
+            override func Dispose() { }
+            override func Clone(): Any = self
+        }
+        interface Quiet : IDisposable { override func Dispose() { } }
+        interface Loud : IDisposable { override func Dispose() }
+        class Error(override let Message: String) : Exception(Message)
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// The methods that implement or override a .NET member are like those for a member of the program.
+    /// </summary>
+    [Fact]
+    public void MembersOfDotNetTypes_AreImplementedLikeThoseOfTheProgram() => WithTypes(OfDotNet, static type =>
+    {
+        const MethodAttributes Bridge = NewVirtual | MethodAttributes.Final;
+        Assert.Equal([typeof(ICloneable)], type("Tool").GetInterfaces());
+        Assert.Equal([("Clone", NewVirtual)], InheritanceOf(type("Same")));
+        Assert.Equal([("Clone", Bridge), ("System.ICloneable.Clone", Bridge)], InheritanceOf(type("Narrow")));
+        Assert.Equal([("System.IDisposable.Dispose", Bridge)], InheritanceOf(type("Inherits")));
+        Assert.Contains(("Dispose", Bridge), InheritanceOf(type("Value")));
+        Assert.Contains(("Clone", Bridge), InheritanceOf(type("Value")));
+        Assert.Equal([("Dispose$super", default), ("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final)], InheritanceOf(type("Quiet")));
+        Assert.Equal([("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.Abstract)], InheritanceOf(type("Loud")));
+        Assert.Equal([("get_Message", MethodAttributes.Virtual)], InheritanceOf(type("Error")));
+
+        var bridge = type("Narrow").GetMethod("System.ICloneable.Clone", Declared)!;
+        Assert.Equal((true, typeof(object)), (bridge.IsPrivate, bridge.ReturnType));
+        Assert.Equal(["CompilerGeneratedAttribute"], bridge.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
+    });
+
     private static (string Name, MethodAttributes Attributes)[] InheritanceOf(Type type)
         => [.. type.GetMethods(Declared).Select(static method => (method.Name, method.Attributes & Inheritance)).OrderBy(static method => method.Name, StringComparer.Ordinal)];
 

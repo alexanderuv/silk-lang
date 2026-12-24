@@ -56,25 +56,34 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     /// Gets the accessor that runs where <c>super</c> names <paramref name="accessor"/>: that one, or the override of it that
     /// <see cref="InheritingType"/> has in an interface. The code names the overridden one if it cannot see that interface.
     /// </summary>
-    public AccessorSymbol FindRunning(AccessorSymbol accessor) => InheritingType is { } type ? FindRunning(accessor, type) : accessor;
+    /// <param name="accessor">The accessor, of the program or of .NET. Any other function is the one that runs.</param>
+    public FunctionSymbol FindRunning(FunctionSymbol accessor) => InheritingType is { } type ? FindRunning(accessor, type) : accessor;
 
     /// <summary>
     /// Gets the accessor that runs for <paramref name="accessor"/> among those that <paramref name="type"/> has from its
     /// interfaces: that one, or the override of it in one of them.
     /// </summary>
-    public static AccessorSymbol FindRunning(AccessorSymbol accessor, DeclaredTypeSymbol type)
+    public static FunctionSymbol FindRunning(FunctionSymbol accessor, DeclaredTypeSymbol type)
     {
-        var property = accessor.Property;
-        if (property.DeclaringType is not InterfaceSymbol)
+        if (accessor.ContainingType is not { IsInterface: true })
             return accessor;
 
-        List<PropertySymbol> overrides = [.. type.AllInterfaces.SelectMany(static inherited => inherited.Properties).Where(other => other.Implemented.Contains(property))];
-        HashSet<PropertySymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];
+        List<PropertySymbol> overrides =
+        [
+            .. type.AllInterfaces.OfType<InterfaceSymbol>()
+                .SelectMany(static inherited => inherited.Properties)
+                .Where(other => other.Implemented.Any(IsPropertyOfAccessor)),
+        ];
+        HashSet<ValueMemberSymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];
         overrides.RemoveAll(overridden.Contains);
 
         // One with a body comes before one without. The binder has reported a use that several with a body are for.
-        var running = overrides.Find(static other => !other.IsAbstract) ?? overrides.FirstOrDefault(property);
-        return accessor == property.Getter ? running.Getter : running.Setter ?? accessor;
+        if ((overrides.Find(static other => !other.IsAbstract) ?? overrides.FirstOrDefault()) is not { } running)
+            return accessor;
+        return running.Implemented.First(IsPropertyOfAccessor).GetMethod == accessor ? running.Getter : running.Setter ?? accessor;
+
+        bool IsPropertyOfAccessor(ValueMemberSymbol property)
+            => accessor is AccessorSymbol { Property: var declared } ? property == declared : property.GetMethod == accessor || property.SetMethod == accessor;
     }
 
     /// <summary>

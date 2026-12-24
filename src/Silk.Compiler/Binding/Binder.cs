@@ -1407,7 +1407,7 @@ internal sealed partial class Binder
                 candidates = candidates with
                 {
                     InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
-                    InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<MethodSymbol>()],
+                    InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
 
@@ -1615,7 +1615,7 @@ internal sealed partial class Binder
                     hider.MemberName);
             }
             else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
-                ReportOverloadResolutionFailure(name, [.. candidates.Levels.SelectMany(static level => level)], resolution.Best, candidates.IsSuper);
+                ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 
             return null;
         }
@@ -1657,9 +1657,9 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return null;
 
-        return function is MetadataFunction dotNet && defaults is null
-            ? AddOmittedArguments(list, dotNet, boundArguments, mapping, context)
-            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults };
+        return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
+            ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)
+            : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol };
     }
 
     /// <summary>
@@ -1751,7 +1751,7 @@ internal sealed partial class Binder
     /// <param name="list">The arguments.</param>
     /// <param name="function">The function.</param>
     /// <param name="defaults">The interface method whose default values it has here (see <see cref="Candidates.InheritedDefaults"/>), if any.</param>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, MethodSymbol? defaults)
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol? defaults)
     {
         var arguments = list.Arguments;
         var names = ArgumentNames(arguments);

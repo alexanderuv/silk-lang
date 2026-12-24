@@ -1074,7 +1074,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 return;
             }
 
-            if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is { CanBeOverridden: true } declaration && call.Receiver is { } receiver)
+            if ((call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is MethodSymbol { CanBeOverridden: true } declaration
+                && call.Receiver is { } receiver)
             {
                 // The object is needed twice: to compute the defaults, and for the call. A verifiable call on 'super' needs
                 // the 'this' of the method, not a copy of it. The address of a struct that never changes is taken where it is
@@ -1166,8 +1167,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// Gets the .NET method that the instruction for <paramref name="call"/> names.
     /// </summary>
     private CallTarget FindTarget(BoundCallExpression call)
-        => call.Function is MetadataMethod method ? _context.References.GetMethodReference(method)
-            : _context.Functions.TryGetValue(FindCalled(call), out var target) ? target
+        => FindCalled(call) is var called && called is MetadataMethod method ? _context.References.GetMethodReference(method)
+            : _context.Functions.TryGetValue(called, out var target) ? target
             : throw new UnreachableException($"No method definition for function '{call.Function.Name}'.");
 
     /// <summary>
@@ -1178,7 +1179,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var function = call.Function;
         if (call.Receiver is BoundSelfExpression { SuperType: not null } super)
-            return call.HiddenOverride ?? (function is AccessorSymbol accessor ? super.FindRunning(accessor) : function);
+            return call.HiddenOverride ?? super.FindRunning(function);
 
         return function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
     }

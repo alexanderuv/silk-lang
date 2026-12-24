@@ -475,6 +475,16 @@ public sealed class PropertyWriteBackTests
         """, "2 1 0 0\n2 1 0 0 | 0 1 0 0\n", WithLibrary);
 
     /// <summary>
+    /// The property of a class of the program is the one that it has for a .NET interface.
+    /// </summary>
+    [Fact]
+    public Task FieldsOfAPropertyAndOfTheDotNetInterfacePropertyItImplements_KeepBothChanges() => AssertRunsAsync("""
+        class A : IFramed { override var Area: Area = Area() }
+        func Fill(a: A, b: IFramed) { ByReference.GetBoth(&a.Area.X, &b.Area.Y) }
+        func Main() { let a = A(); Fill(a, a); Print(a.Area) }
+        """, "1 2 0 0\n", WithLibrary);
+
+    /// <summary>
     /// The interface property is one with that of each class, but these are not one with each other.
     /// </summary>
     [Theory]
@@ -505,6 +515,7 @@ public sealed class PropertyWriteBackTests
         interface L : I { }
         open class Base { var P: Area = Area() }
         class Own : Pane("w"), J { override var P: Area = Area() }
+        class Hidden : HiddenPane(), IFramed { func Test(framed: IFramed) { ByReference.GetBoth(&Area.X, &framed.Area.Y) } }
         func Test(i: I, j: J, k: K, l: L, base: Base, own: Own, pane: Pane, framed: IFramed, bordered: IBordered) {
             ByReference.GetBoth(&i.P.X, &j.P.Y)
             ByReference.GetBoth(&base.P.X, &i.P.Y)
@@ -522,19 +533,20 @@ public sealed class PropertyWriteBackTests
         class Sized(i: I, j: J) : Measured(&i.P.X, &j.P.Y) { }
         func Main() { }
         """,
-        "SILK2015 8:34: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler",
-        "SILK2015 9:37: Changing property 'P' through both 'Base' and 'I' in one call is not yet supported by the compiler",
-        "SILK2015 10:34: Changing property 'P' through both 'I' and 'Base' in one call is not yet supported by the compiler",
-        "SILK2015 11:40: Changing property 'Area' through both 'Pane' and 'IFramed' in one call is not yet supported by the compiler",
-        "SILK2015 12:39: Changing property 'Area' through both 'Own' and 'IFramed' in one call is not yet supported by the compiler",
-        "SILK2015 13:40: Changing property 'Area' through both 'Pane' and 'I' in one call is not yet supported by the compiler",
-        "SILK2015 14:42: Changing property 'Area' through both 'IFramed' and 'IBordered' in one call is not yet supported by the compiler",
-        "SILK2015 15:42: Changing property 'Area' through both 'IFramed' and 'I' in one call is not yet supported by the compiler",
-        "SILK2015 16:49: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler",
-        "SILK2015 17:45: Changing property 'P' through both 'J' and 'K' in one call is not yet supported by the compiler",
-        "SILK2015 18:48: Changing property 'P' through both 'K' and 'L' in one call is not yet supported by the compiler",
-        "SILK2015 19:43: Changing property 'P' through both 'I' and 'Base' in one call is not yet supported by the compiler",
-        "SILK2015 21:45: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler");
+        "SILK2015 7:99: Changing property 'Area' through both 'Hidden' and 'IFramed' in one call is not yet supported by the compiler",
+        "SILK2015 9:34: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler",
+        "SILK2015 10:37: Changing property 'P' through both 'Base' and 'I' in one call is not yet supported by the compiler",
+        "SILK2015 11:34: Changing property 'P' through both 'I' and 'Base' in one call is not yet supported by the compiler",
+        "SILK2015 12:40: Changing property 'Area' through both 'Pane' and 'IFramed' in one call is not yet supported by the compiler",
+        "SILK2015 13:39: Changing property 'Area' through both 'Own' and 'IFramed' in one call is not yet supported by the compiler",
+        "SILK2015 14:40: Changing property 'Area' through both 'Pane' and 'I' in one call is not yet supported by the compiler",
+        "SILK2015 15:42: Changing property 'Area' through both 'IFramed' and 'IBordered' in one call is not yet supported by the compiler",
+        "SILK2015 16:42: Changing property 'Area' through both 'IFramed' and 'I' in one call is not yet supported by the compiler",
+        "SILK2015 17:49: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler",
+        "SILK2015 18:45: Changing property 'P' through both 'J' and 'K' in one call is not yet supported by the compiler",
+        "SILK2015 19:48: Changing property 'P' through both 'K' and 'L' in one call is not yet supported by the compiler",
+        "SILK2015 20:43: Changing property 'P' through both 'I' and 'Base' in one call is not yet supported by the compiler",
+        "SILK2015 22:45: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler");
 
     [Fact]
     public Task FieldsOfInterfacePropertiesThatCannotBeOne_StayApart() => AssertRunsAsync("""

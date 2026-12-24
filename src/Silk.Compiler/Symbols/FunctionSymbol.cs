@@ -131,6 +131,15 @@ internal class FunctionSymbol(
     /// </summary>
     public virtual DeclaredTypeSymbol? EnclosingType => null;
 
+    /// <inheritdoc/>
+    public override NamedTypeSymbol? ContainingType => EnclosingType;
+
+    /// <summary>
+    /// Gets every function that gives this one default values: itself, or for a method those that it overrides or
+    /// implements, directly or not (rule 4.9.3). More than one is an error.
+    /// </summary>
+    public virtual IEnumerable<FunctionSymbol> DefaultsDeclarations => HasDefaults ? [this] : [];
+
     /// <summary>
     /// Gets how the function is called.
     /// </summary>

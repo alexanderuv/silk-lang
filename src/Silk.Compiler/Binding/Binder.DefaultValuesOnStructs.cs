@@ -1,4 +1,5 @@
 using Silk.Compiler.Diagnostics;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
@@ -39,11 +40,14 @@ internal sealed partial class Binder
     /// interface, is called on an object that holds the struct: the implementation if it is <c>mutating</c>, or one that the
     /// default that runs may call (see <see cref="FindChangeFrom"/>).
     /// </summary>
+    /// <param name="type">The struct.</param>
+    /// <param name="function">The method or getter.</param>
+    /// <param name="property">The .NET property that the call reads, if it reads one.</param>
     /// <returns>The method or property, or <see langword="null"/> if the call does not change the struct.</returns>
-    private ValueSymbol? FindChangeByCall(StructSymbol type, FunctionSymbol function)
+    private ValueSymbol? FindChangeByCall(StructSymbol type, FunctionSymbol function, MetadataProperty? property)
     {
-        ValueSymbol member = function is AccessorSymbol { Property: var property } ? property : function;
-        if (OwnerOf(member) is not InterfaceSymbol owner)
+        ValueSymbol member = function is AccessorSymbol accessor ? accessor.Property : property is null ? function : property;
+        if (member.ContainingType is not { IsInterface: true } owner)
             return null;
 
         // Nothing implements or overrides a 'private' method.
@@ -54,7 +58,7 @@ internal sealed partial class Binder
         if (HasMemberLike(type, member))
             return type.Methods.FirstOrDefault(own => own.IsMutating && ImplementedBy(own).Contains(member));
 
-        return FindRunningDefault(type, member) is { } running ? FindChangeFrom(type, (InterfaceSymbol)OwnerOf(running)) : null;
+        return FindRunningDefault(type, member) is { } running ? FindChangeFrom(type, running.ContainingType!) : null;
     }
 
     /// <summary>
@@ -97,7 +101,7 @@ internal sealed partial class Binder
         public IEnumerable<(ParameterSymbol Parameter, BoundExpression Value)> DefaultValuesOfInterface(BoundCallExpression call)
         {
             if (!call.UsesDefaults
-                || (call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is not { DeclaringType: InterfaceSymbol } declaration)
+                || (call.InheritedDefaults ?? (call.Function as MethodSymbol)?.DefaultsDeclaration) is not MethodSymbol { DeclaringType: InterfaceSymbol } declaration)
             {
                 yield break;
             }
@@ -181,7 +185,7 @@ internal sealed partial class Binder
             VisitList(node.Arguments);
             foreach (var (_, value) in checker.DefaultValuesOfInterface(node))
                 Find(value);
-            _found ??= binder.FindChangeByCall(type, node.Function);
+            _found ??= binder.FindChangeByCall(type, node.Function, node.Property);
             return null;
         }
 

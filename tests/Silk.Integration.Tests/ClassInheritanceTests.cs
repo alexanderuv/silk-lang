@@ -363,15 +363,13 @@ public sealed class ClassInheritanceTests
             $"abstract class C : {header} {{ func F() {{ Missing(); self.Missing }} }}\nfunc Main() {{ }}",
             $"SILK2187 1:20: Cannot extend '{name}' because {reason}");
 
-    [Theory]
-    [InlineData("Form")]
-    [InlineData("PartialForm")]
-    public void DotNetClassWithAbstractMembers_IsNotYetSupported_ExceptForAnAbstractClass(string name)
+    [Fact]
+    public void DotNetClassWithAbstractMembers_IsExtendedOnlyByAnAbstractClass_WithoutThem()
         => AssertDiagnostics(
             WithLibrary,
-            $"class C : {name}()\nabstract class D : {name}()\nclass E : D()\nfunc Main() {{ C() }}",
-            $"SILK2015 1:11: Implementing the abstract members of '{name}' is not yet supported by the compiler",
-            $"SILK2015 3:11: Implementing the abstract members of '{name}' is not yet supported by the compiler");
+            "class C : Form()\nabstract class D : PartialForm()\nclass E : D()\nfunc Main() { C() }",
+            "SILK2198 1:7: 'C' does not implement 'Form.Area(): Double' and 'Form.Corners: Int'",
+            "SILK2198 3:7: 'E' does not implement 'Form.Corners: Int'");
 
     /// <summary>
     /// A subclass can use the <c>protected</c> members of its base class on its own objects (rule 4.5.6). Any other code

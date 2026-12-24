@@ -22,6 +22,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public const string ConstructorName = ".ctor";
 
     private ValueNullability? _returnNullability;
+    private bool _isDeclarationObstacleKnown;
 
     // What IdentifyParameters returns when the declaring type has no type arguments.
     private ImmutableArray<string> _parameterIdentities;
@@ -78,6 +79,10 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>Gets whether only subclasses can call the method, because it is not public.</summary>
     public bool IsProtected { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>A <c>protected internal</c> one is <c>protected</c> to another assembly (rule 4.9.2).</remarks>
+    public override Visibility Visibility => IsProtected ? Visibility.Protected : Visibility.Public;
 
     /// <summary>Gets whether the method is called without an instance.</summary>
     public bool IsStatic { get; }
@@ -147,6 +152,26 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool MayAssignNull(ParameterSymbol parameter)
         => !parameter.Type.IsValueType
             && DeclaringType.Assembly.Read(reader => NullableAnnotations.MayAssignNull(reader, Handle, parameter.Ordinal));
+
+    /// <summary>
+    /// Gets why no method of Silk can override or implement this one, or <see langword="null"/> if one can (see
+    /// <see cref="UndeclarableMember"/>).
+    /// </summary>
+    public string? DeclarationObstacle
+    {
+        get
+        {
+            if (!_isDeclarationObstacleKnown)
+                (field, _isDeclarationObstacleKnown) = (UndeclarableMember.FindObstacle(this), true);
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the signature says that null may be passed for <paramref name="parameter"/>.
+    /// </summary>
+    public bool AcceptsNull(ParameterSymbol parameter)
+        => !parameter.Type.IsValueType && DeclaringType.Assembly.Read(reader => NullableAnnotations.AcceptsNull(reader, Handle, parameter.Ordinal));
 
     /// <summary>Gets what a program that uses the method is told.</summary>
     public ImmutableArray<UsageNotice> UsageNotices
@@ -312,6 +337,26 @@ internal sealed class MetadataMethod : MetadataFunction
             return ImmutableArray.CreateRange(types.Select((type, i) => Parameters[i].IsIn ? $"in {type}" : type));
         });
     }
+
+    /// <summary>
+    /// Gets whether the runtime takes this method for an override or implementation of <paramref name="other"/>, one of a
+    /// type without type arguments, if it is virtual: the names and the whole signatures are the same.
+    /// </summary>
+    /// <param name="other">The other method.</param>
+    /// <param name="typeArguments">The type arguments of <see cref="MetadataFunction.DeclaringType"/>, or none.</param>
+    public bool HasSignatureOf(MetadataMethod other, ImmutableArray<string> typeArguments)
+        => Name == other.Name
+            && Arity == other.Arity
+            && IsStatic == other.IsStatic
+            && IdentifySignature(typeArguments).ReturnType == other.IdentifySignature([]).ReturnType
+            && IdentifyParameters(typeArguments).SequenceEqual(other.IdentifyParameters([]));
+
+    /// <summary>
+    /// Gets the signature as it is in metadata, with the types as <see cref="MetadataFunction.IdentifyParameters"/> writes them.
+    /// </summary>
+    /// <param name="typeArguments">The type arguments of <see cref="MetadataFunction.DeclaringType"/>, or none.</param>
+    public MethodSignature<string> IdentifySignature(ImmutableArray<string> typeArguments)
+        => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments));
 
     /// <inheritdoc/>
     public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataMethod(this, (MetadataMethod)declaration);

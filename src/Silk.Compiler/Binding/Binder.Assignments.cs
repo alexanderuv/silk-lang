@@ -485,8 +485,8 @@ internal sealed partial class Binder
 
         IEnumerable<HiddenMember> FindSetters()
         {
-            for (var declared = property; declared is { DeclaringType: { } type }; declared = declared.Overridden)
-                yield return new HiddenMember(type, declared.SetterVisibility.Keyword);
+            for (ValueMemberSymbol? declared = property; declared is { ContainingType: not null }; declared = (declared as PropertySymbol)?.Overridden)
+                yield return new HiddenMember(OwnerOf(declared), declared.SetterVisibility.Keyword);
         }
     }
 

@@ -17,16 +17,24 @@ internal sealed partial class Binder
     /// Adds what a call of <paramref name="function"/> passes for each parameter that no argument
     /// fills, after <paramref name="arguments"/>. None of it has an effect, so its place does not matter.
     /// </summary>
+    /// <param name="list">The arguments that the program writes.</param>
+    /// <param name="function">The function.</param>
+    /// <param name="declaration">
+    /// The .NET function that declares its default values: itself, or one that it overrides or implements (rule 4.9.3).
+    /// </param>
+    /// <param name="arguments">The bound arguments.</param>
+    /// <param name="mapping">Which parameter each of them fills.</param>
+    /// <param name="context">The context of the call.</param>
     /// <returns>The call, or <see langword="null"/> after reporting a parameter that needs an argument.</returns>
     private ChosenCall? AddOmittedArguments(
-        ArgumentList list, MetadataFunction function, List<BoundExpression> arguments, ArgumentMapping mapping, BindingContext context)
+        ArgumentList list, FunctionSymbol function, MetadataFunction declaration, List<BoundExpression> arguments, ArgumentMapping mapping, BindingContext context)
     {
         var parameterForArgument = mapping.ParameterForArgument.ToList();
-        foreach (var parameter in function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0))
+        foreach (var parameter in declaration.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0))
         {
-            if (BindOmittedArgument(list, function, parameter, mapping, context) is not { } value)
+            if (BindOmittedArgument(list, declaration, parameter, mapping, context) is not { } value)
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, list.Close.Span, parameter.Name, function.DisplayName);
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, list.Close.Span, function.Parameters[parameter.Ordinal].Name, function.DisplayName);
                 return null;
             }
 
