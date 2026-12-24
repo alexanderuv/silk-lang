@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -53,33 +52,22 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     };
 
     /// <summary>
-    /// Gets the function that runs where <c>super</c> names <paramref name="function"/>: that one, or the override of it that
-    /// <see cref="InheritingType"/> has in an interface. A call names the overridden one if the code cannot see that interface.
+    /// Gets the accessor that runs where <c>super</c> names <paramref name="accessor"/>: that one, or the override of it that
+    /// <see cref="InheritingType"/> has in an interface. The code names the overridden one if it cannot see that interface.
     /// </summary>
-    public FunctionSymbol FindRunning(FunctionSymbol function)
+    public AccessorSymbol FindRunning(AccessorSymbol accessor)
     {
-        if (function.EnclosingType is not InterfaceSymbol || InheritingType is not { } type)
-            return function;
+        var property = accessor.Property;
+        if (property.DeclaringType is not InterfaceSymbol || InheritingType is not { } type)
+            return accessor;
 
-        if (function is MethodSymbol method)
-            return FindRunning(method, type.AllInterfaces.SelectMany(static inherited => inherited.Methods), static other => other.Implemented);
-
-        if (function is not AccessorSymbol { Property: var property })
-            return function;
-
-        var running = FindRunning(property, type.AllInterfaces.SelectMany(static inherited => inherited.Properties), static other => other.Implemented);
-        return function == property.Getter ? running.Getter : running.Setter ?? function;
-    }
-
-    private static TMember FindRunning<TMember>(TMember named, IEnumerable<TMember> inherited, Func<TMember, ImmutableArray<TMember>> overriddenBy)
-        where TMember : ValueSymbol
-    {
-        List<TMember> overrides = [.. inherited.Where(other => overriddenBy(other).Contains(named))];
-        HashSet<TMember> overridden = [.. overrides.SelectMany(other => overriddenBy(other))];
+        List<PropertySymbol> overrides = [.. type.AllInterfaces.SelectMany(static inherited => inherited.Properties).Where(other => other.Implemented.Contains(property))];
+        HashSet<PropertySymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];
         overrides.RemoveAll(overridden.Contains);
 
-        // One with a body comes before one without (rule 5.5.9).
-        return overrides.Find(static other => other is not (FunctionSymbol { IsAbstract: true } or PropertySymbol { IsAbstract: true })) ?? overrides.FirstOrDefault(named);
+        // One with a body comes before one without. The binder has reported a use that several with a body are for.
+        var running = overrides.Find(static other => !other.IsAbstract) ?? overrides.FirstOrDefault(property);
+        return accessor == property.Getter ? running.Getter : running.Setter ?? accessor;
     }
 
     /// <summary>

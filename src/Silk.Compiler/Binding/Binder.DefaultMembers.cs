@@ -150,22 +150,39 @@ internal sealed partial class Binder
             var member = type.PlainSuperOf is null
                 ? FindMemberLike(@class, declared) as FunctionSymbol
                 : InheritedMethodsOf(@class, name).FirstOrDefault(inherited => HasParametersOf(inherited, declared, @class));
-            if (member is null && type.IsSuper && FindRunning(declared) is { } running && running.DefaultsDeclarations.Contains(declared))
+            if (member is null
+                && type.IsSuper
+                && RunningOnSuper(@class, name, site).Find(running => HasParametersOf(running, declared, @class) && running.DefaultsDeclarations.Contains(declared)) is { } running)
+            {
                 member = (FunctionSymbol)NamedOnSuper(running, site);
+            }
+
             if (member is { HasDefaults: false })
                 (found ??= []).TryAdd(member, declared);
         }
 
         return found;
-
-        // One with a body comes before one without.
-        MethodSymbol? FindRunning(MethodSymbol declared)
-            => EffectiveMembersOf(@class, name, isSuper: true, site)
-                .OfType<MethodSymbol>()
-                .Where(inherited => HasParametersOf(inherited, declared, @class))
-                .OrderBy(static inherited => inherited.IsAbstract)
-                .FirstOrDefault();
     }
+
+    /// <summary>
+    /// Gets the interface methods <paramref name="name"/> that <paramref name="type"/> has and that can run on <c>super</c>.
+    /// One without a body does not count beside one that has a body and the same parameters.
+    /// </summary>
+    private static List<MethodSymbol> RunningOnSuper(DeclaredTypeSymbol type, string name, UseSite site)
+    {
+        List<MethodSymbol> methods = [.. EffectiveMembersOf(type, name, isSuper: true, site).OfType<MethodSymbol>()];
+        return methods.FindAll(method => !method.IsAbstract || !methods.Exists(other => !other.IsAbstract && HaveSameSignature(method, other)));
+    }
+
+    /// <summary>
+    /// Finds the override that runs where the code at <paramref name="site"/> names <paramref name="function"/> on
+    /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="NamedOnSuper"/>).
+    /// </summary>
+    /// <returns>The override, or <see langword="null"/> if <paramref name="function"/> itself runs.</returns>
+    private MethodSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
+        => function is MethodSymbol { DeclaringType: InterfaceSymbol } && super.InheritingType is { } type
+            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function)
+            : null;
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of

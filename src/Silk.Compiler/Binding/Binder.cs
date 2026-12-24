@@ -1484,7 +1484,10 @@ internal sealed partial class Binder
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
-        if (!CheckMethodOfSuper(call.Function, receiver, name))
+        var hiddenOverride = receiver is BoundSelfExpression { SuperType: not null } super
+            ? FindHiddenOverride(call.Function, super, UseSite.Of(receiver, context.Scope))
+            : null;
+        if (!CheckMethodOfSuper(call.Function, hiddenOverride, receiver, name))
             return new BoundErrorExpression(syntax);
 
         // The one that is meant, and so the type of the call, is not known.
@@ -1503,7 +1506,11 @@ internal sealed partial class Binder
             }
         }
 
-        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver) { InheritedDefaults = call.InheritedDefaults };
+        var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver)
+        {
+            InheritedDefaults = call.InheritedDefaults,
+            HiddenOverride = hiddenOverride,
+        };
         if (PropertyCopies.FindUndecidedRead(bound) is { } read)
         {
             ReportUnsupported(read.Syntax.Span, $"Changing property '{PropertyCopies.NameOf(read)}' both with and without 'super' in one call");

@@ -679,6 +679,33 @@ public sealed class DefaultMemberTests
             """);
 
     /// <summary>
+    /// Beside another default with the same parameters, the default values and the parameter names say which of the two a
+    /// call on <c>super</c> means, also where both override the member that names the hidden one.
+    /// </summary>
+    [Theory]
+    [InlineData("interface Seen", "Outer.Shown(), Seen")]
+    [InlineData("interface Seen", "Seen, Outer.Shown()")]
+    [InlineData("interface Seen : First", "Outer.Shown(), Seen")]
+    [InlineData("interface Seen : First", "Seen, Outer.Shown()")]
+    public Task HiddenInterface_OverridesBesideAnotherDefault(string seen, string supertypes)
+        => AssertRunsAsync(
+            $$"""
+            interface First { func F(a: Int): Int }
+            interface Second { func F(b: Int = 3): Int }
+            {{seen}} { {{(seen.Contains(':', StringComparison.Ordinal) ? "override " : "")}}func F(c: Int): Int = c * 100 }
+            class Outer {
+                private interface Hidden : First, Second { override func F(z: Int): Int = z }
+                open class Shown : Hidden
+            }
+            class Sub : {{supertypes}} {
+                override func F(n: Int): Int = super.F() * 10 + super.F(a: 4)
+                func Other(): Int = super.F(c: 5)
+            }
+            func Main() { Print("${Sub().F(1)} ${Sub().Other()}") }
+            """,
+            "34 500\n");
+
+    /// <summary>
     /// A member of a base class that implements an interface method has its default values, and keeps its own type and the
     /// names of its parameters (rules 4.9.3 and 4.17.6). A call on the base class has none.
     /// </summary>

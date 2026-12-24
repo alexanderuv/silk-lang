@@ -145,12 +145,16 @@ internal sealed partial class Binder
     /// Checks that <paramref name="function"/>, which a call at <paramref name="name"/> chose, has an implementation to
     /// run if <paramref name="receiver"/> is <c>super</c>, or reports that it has none or that it needs an unsupported feature.
     /// </summary>
-    private bool CheckMethodOfSuper(FunctionSymbol function, BoundExpression? receiver, TextSpan name)
+    /// <param name="function">The function.</param>
+    /// <param name="hiddenOverride">The override that runs instead of it, if any (see <see cref="FindHiddenOverride"/>).</param>
+    /// <param name="receiver">The value that it is called on, if any.</param>
+    /// <param name="name">Where the call names it.</param>
+    private bool CheckMethodOfSuper(FunctionSymbol function, MethodSymbol? hiddenOverride, BoundExpression? receiver, TextSpan name)
     {
-        if (receiver is not BoundSelfExpression { SuperType: { } superType } super)
+        if (receiver is not BoundSelfExpression { SuperType: { } superType })
             return true;
 
-        switch (super.FindRunning(function))
+        switch (hiddenOverride ?? function)
         {
             // A value of an interface has these members, but the interface has no implementation of them.
             case not MethodSymbol when superType is InterfaceSymbol:

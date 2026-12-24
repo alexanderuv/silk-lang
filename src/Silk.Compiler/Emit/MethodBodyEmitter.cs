@@ -1115,8 +1115,10 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     private static FunctionSymbol FindCalled(BoundCallExpression call)
     {
         var function = call.Function;
-        return call.IsSuperCall ? ((BoundSelfExpression)call.Receiver!).FindRunning(function)
-            : function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
+        if (call.Receiver is BoundSelfExpression { SuperType: not null } super)
+            return call.HiddenOverride ?? (function is AccessorSymbol accessor ? super.FindRunning(accessor) : function);
+
+        return function.CalledThrough.FirstOrDefault(overridden => overridden.ReturnType == function.ReturnType) ?? function.CalledThrough.FirstOrDefault(function);
     }
 
     /// <summary>
