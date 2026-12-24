@@ -492,6 +492,30 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
+    /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
+    /// closest one that it overrides if no program can use it.
+    /// </summary>
+    /// <param name="method">A method or accessor of this class or of one that it extends.</param>
+    /// <returns>The method, or <see langword="null"/> if a program can use none of them.</returns>
+    public MetadataMethod? FindUsableMethod(MetadataMethod method)
+    {
+        var parameters = method.IdentifyParameters(LookupLevels.TypeArgumentsOf(method.DeclaringType));
+        var current = method;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
+        {
+            if (current.Obstacle is null || !current.IsOverride)
+                break;
+
+            current = declaring.Methods.FirstOrDefault(other => other.IsVirtual
+                && other.Name == method.Name
+                && other.Arity == method.Arity
+                && other.IdentifyParameters(LookupLevels.TypeArgumentsOf(declaring)).SequenceEqual(parameters)) ?? current;
+        }
+
+        return current.Obstacle is null ? current : null;
+    }
+
+    /// <summary>
     /// Finds the indexer that one of this type's overrides, as <see cref="FindOverriddenProperty"/>
     /// does for a property without parameters. <paramref name="parameters"/> are those of the
     /// override, as <see cref="MetadataFunction.IdentifyParameters"/> gives them.

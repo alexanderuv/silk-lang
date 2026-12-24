@@ -392,6 +392,70 @@ public class Radio : Machine<int>
     public override string Stop(int delay = 4) => $"Radio.Stop {delay}";
 }
 
+/// <summary>A class with members that a generic class overrides or hides.</summary>
+public class Socket
+{
+    /// <summary>Is overridden.</summary>
+    public virtual string Plug => "Socket.Plug";
+
+    /// <summary>Is overridden.</summary>
+    public virtual string Open() => "Socket.Open";
+
+    /// <summary>Is overridden, and has no default value.</summary>
+    public virtual string Send(int count) => $"Socket.Send {count}";
+
+    /// <summary>Is hidden.</summary>
+    public string Close() => "Socket.Close";
+}
+
+/// <summary>A generic class with members of its own, which a program cannot name yet.</summary>
+/// <typeparam name="T">The type in some signatures.</typeparam>
+public class Cable<T> : Socket
+{
+    /// <inheritdoc/>
+    public override string Plug => "Cable.Plug";
+
+    /// <summary>Is virtual.</summary>
+    public virtual int Width { get; set; } = 2;
+
+    /// <summary>Is not virtual.</summary>
+    public int Length => 3;
+
+    /// <summary>Has the type parameter as its type.</summary>
+    public virtual T? Core => default;
+
+    /// <inheritdoc/>
+    public override string Open() => "Cable.Open";
+
+    /// <inheritdoc/>
+    public override string Send(int count) => $"Cable.Send {count}";
+
+    /// <summary>Is not virtual.</summary>
+    public new string Close() => "Cable.Close";
+
+    /// <summary>Is virtual.</summary>
+    public virtual string Test() => "Cable.Test";
+
+    /// <summary>Takes the type parameter.</summary>
+    public virtual string Wrap(T value) => $"Cable.Wrap {value}";
+
+    /// <summary>Has a constructed type.</summary>
+    public virtual Collections.Generic.List<T> Strands() => [];
+
+    /// <summary>May return null.</summary>
+    public virtual string? Tag() => null;
+}
+
+/// <summary>Inherits every member from a generic class.</summary>
+public class Wire : Cable<int>;
+
+/// <summary>Overrides only the getter of a property.</summary>
+public class WideWire : Cable<int>
+{
+    /// <inheritdoc/>
+    public override int Width => base.Width * 10;
+}
+
 /// <summary>A class with members that have the names of their types.</summary>
 public class Edition
 {

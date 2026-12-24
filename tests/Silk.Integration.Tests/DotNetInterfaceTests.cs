@@ -1034,6 +1034,101 @@ public sealed class DotNetInterfaceTests
             "SILK2198 3:7: 'B' does not implement 'ILetter.Letter: String'");
 
     /// <summary>
+    /// A member that a generic .NET class overrides or declares implements one of an interface where the emitted code need not
+    /// name that class: .NET matches the two itself, or a bridge calls the method that the generic class overrides.
+    /// </summary>
+    [Fact]
+    public Task MembersOfAGenericDotNetClass_ImplementThoseOfAnInterface()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Labelled { func Label(): String; var Volts: Int; var Level: Int }
+            interface Defaults { func Label(): String = "default"; func Stop(delay: Int): String = "default" }
+            class A : Radio(), Labelled, Defaults
+            interface General { func Open(): Any; let Plug: Any }
+            interface Own { func Test(): String; var Width: Int }
+            abstract class Base : Wire(), General
+            class B : Base(), Own
+            class C : WideWire(), Own
+            interface Sender { func Send(count: Int = 7): String }
+            class D : Wire(), Sender
+            class E : Hero(), IGreeter
+            func Show(own: Own) { own.Width += 1; Print("${own.Test()} ${own.Width}") }
+            func Main() {
+                let a: Labelled = A()
+                a.Volts += 1
+                a.Level = 1
+                Print("${a.Label()} ${A().Label()} ${a.Volts} ${a.Level}")
+                let defaults: Defaults = A()
+                Print("${defaults.Label()} ${defaults.Stop(1)}")
+                let b: General = B()
+                Print("${b.Open()} ${b.Plug}")
+                Show(B())
+                Show(C())
+                let d: Sender = D()
+                Print("${d.Send()} ${D().Send()} ${D().Send(1)}")
+                let e: IGreeter = E()
+                Print(e.Greeting)
+            }
+            """,
+            """
+            Machine.Label Machine.Label 231 112
+            Machine.Label Radio.Stop 1
+            Cable.Open Cable.Plug
+            Cable.Test 3
+            Cable.Test 210
+            Cable.Send 7 Cable.Send 7 Cable.Send 1
+            Brave
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// Such a member is an error if the emitted code would have to name the generic class, or if its signature uses the type
+    /// parameter. One that does not fit is reported as for any other class.
+    /// </summary>
+    [Fact]
+    public void MembersOfAGenericDotNetClass_ThatNeedItsName_AreReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Closer { func Close(): String }
+            interface Closing { func Close(): String = "default" }
+            class A : Wire(), Closer, Closing
+            class B : Wire(), Closing
+            interface Long { let Length: Int }
+            class C : Wire(), Long
+            interface General { func Test(): Any }
+            class D : Wire(), General
+            interface Cored { let Core: Int }
+            class E : Wire(), Cored
+            interface Wrapper { func Wrap(value: Int): String }
+            class F : Wire(), Wrapper
+            interface Stranded { func Strands(): Any }
+            class G : Wire(), Stranded
+            class H : Mouse(), IGreeter
+            abstract class I : Wire(), Closer
+            class J : I()
+            interface Tagged { func Tag(): String }
+            class K : Wire(), Tagged
+            interface Numbered { func Test(): Int }
+            class L : Wire(), Numbered
+            func Main() { }
+            """,
+            "SILK2068 4:19: 'Cable.Close' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 5:19: 'Cable.Close' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 7:19: 'Cable.Length' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 9:19: 'Cable.Test' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 11:19: 'Cable.Core' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 13:19: 'Cable.Wrap' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 15:19: 'Cable.Strands' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 16:20: 'Quiet.Greeting' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 18:7: 'Cable.Close' needs generic types, which is not yet supported by the compiler",
+            "SILK2198 20:7: 'K' does not implement 'Tagged.Tag(): String'",
+            "SILK2225 22:19: 'L' cannot inherit both 'Cable.Test' and 'Numbered.Test' because no return type fits both");
+
+    /// <summary>
     /// C# declares a default value in the class and in the interface. A call has that of its receiver's type (rule 4.9.3).
     /// </summary>
     [Fact]

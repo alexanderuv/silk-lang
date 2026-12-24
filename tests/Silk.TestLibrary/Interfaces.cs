@@ -718,6 +718,28 @@ public class Bold : Shy
     public virtual string Greeting => "Bold";
 }
 
+/// <summary>A generic class that overrides a member like that of the interface.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Brave<T> : Bold
+{
+    /// <inheritdoc/>
+    public override string Greeting => "Brave";
+}
+
+/// <summary>Inherits the override of a generic class.</summary>
+public class Hero : Brave<int>;
+
+/// <summary>A generic class with a member of its own like that of the interface.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class Quiet<T> : Shy
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string Greeting => "Quiet";
+}
+
+/// <summary>Inherits the member of a generic class.</summary>
+public class Mouse : Quiet<int>;
+
 /// <summary>An interface that implements a member which <see cref="IWorldGreeter"/> implements too.</summary>
 public interface IMarsGreeter : IGreeter
 {

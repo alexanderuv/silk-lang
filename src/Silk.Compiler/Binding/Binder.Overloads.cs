@@ -388,7 +388,7 @@ internal sealed partial class Binder
 
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
-        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names, candidates.InheritedDefaults))];
+        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names, candidates.FindInheritedDefaults))];
 
         // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
         // have the same parameter types, so the arguments are tried against those of the hidden
@@ -574,14 +574,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
-    /// arity and names alone. Some have the default values of <paramref name="inheritedDefaults"/> (see
-    /// <see cref="Candidates.InheritedDefaults"/>).
+    /// arity and names alone. Some have the default values of <paramref name="findInheritedDefaults"/> (see
+    /// <see cref="Candidates.FindInheritedDefaults"/>).
     /// </summary>
     private static List<Fit> FittingByArityAndNames<TFunction>(
-        ImmutableArray<TFunction> functions, string?[] names, IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? inheritedDefaults = null)
+        ImmutableArray<TFunction> functions, string?[] names, Func<FunctionSymbol, FunctionSymbol?>? findInheritedDefaults = null)
         where TFunction : FunctionSymbol
         => [.. functions
-            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, inheritedDefaults?.GetValueOrDefault(function)?.Parameters)))
+            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, findInheritedDefaults?.Invoke(function)?.Parameters)))
             .Where(static fit => fit.Mapping.Succeeded)];
 
     /// <summary>
@@ -905,6 +905,13 @@ internal sealed partial class Binder
         /// is made on, each with that method (rule 4.9.3). It is <see langword="null"/> if there are none.
         /// </summary>
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
+
+        /// <summary>
+        /// Finds the method in <see cref="InheritedDefaults"/> whose default values <paramref name="function"/>, one of the
+        /// candidates, has. One that stands for an override which no program can use has those of the override.
+        /// </summary>
+        public FunctionSymbol? FindInheritedDefaults(FunctionSymbol function)
+            => InheritedDefaults?.GetValueOrDefault((function as MetadataFunction)?.NamedBy ?? function);
 
         /// <summary>
         /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones.
