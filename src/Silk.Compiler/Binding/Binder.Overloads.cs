@@ -506,7 +506,9 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private ? [] : [.. candidates.InterfaceMembers.Where(member => HaveSameParameters(member, function))];
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private
+            ? []
+            : [.. candidates.InterfaceMembers.Where(member => HaveSameParameters(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
             methods.RemoveAll(static member => member.IsAbstract);
         return methods.Count > 0 ? methods : [function];

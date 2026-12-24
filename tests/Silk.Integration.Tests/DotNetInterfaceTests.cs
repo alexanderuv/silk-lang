@@ -291,6 +291,32 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// A method that a type has from several .NET interfaces counts for each of them, so an interface that extends only one of
+    /// these does not come before it (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("IWideDial, IKnob")]
+    [InlineData("IKnob, IWideDial")]
+    public Task MethodOfSeveralDotNetInterfaces_CountsForEach(string interfaces)
+        => AssertRunsAsync(
+            $$"""
+            import System
+            interface K : {{interfaces}}
+            abstract class Partial : {{interfaces}} { func Call(): String = "${Turn(1)} ${self.Turn(1)}" }
+            class C : Partial(), K {
+                override func Turn(value: Int): String = "Int"
+                override func Turn(value: Int64): String = "Int64"
+            }
+            func Main() {
+                let k: K = C()
+                let partial: Partial = C()
+                Print("${k.Turn(1)} ${partial.Turn(1)} ${partial.Call()}")
+            }
+            """,
+            "Int Int Int Int\n",
+            WithLibrary);
+
+    /// <summary>
     /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits (rule 5.5.9).
     /// </summary>
     [Fact]

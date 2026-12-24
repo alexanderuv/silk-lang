@@ -689,3 +689,24 @@ public interface IBlankStamp : IStamp
     /// <summary>Must be implemented.</summary>
     string Mark(double value);
 }
+
+/// <summary>An interface whose method an unrelated interface has too.</summary>
+public interface IDial
+{
+    /// <summary>Is one method with that of <see cref="IKnob"/>.</summary>
+    string Turn(int value);
+}
+
+/// <summary>An interface that overloads the method of the one that it extends.</summary>
+public interface IWideDial : IDial
+{
+    /// <summary>Does not come before that of <see cref="IKnob"/>.</summary>
+    string Turn(long value);
+}
+
+/// <summary>An interface that is not related to the others.</summary>
+public interface IKnob
+{
+    /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
+    string Turn(int value);
+}
