@@ -713,17 +713,17 @@ internal sealed partial class Binder
                 return [];
             }
 
+            if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
+            {
+                _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
+                return [];
+            }
+
             var isUnknownSimpleName = types.IsEmpty && lookup is null && !HasNamespace(parts[0]);
             if (types is [.., var around]
                 ? around.Type is DeclaredTypeSymbol declaring && ReportHiddenMember(declaring, parts[next], names[next].Span, new UseSite(scope, Receiver: null))
                 : isUnknownSimpleName && ReportHiddenInheritedType(parts[0], names[0].Span, scope))
             {
-                return [];
-            }
-
-            if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
                 return [];
             }
 

@@ -190,6 +190,35 @@ public sealed class BinderTypeTestTests
             [$"Error SILK2279 {position}: '{type}' has no nested type '{member}'; use '(... as {type}).{member}' to read the member"],
             Diagnose(cast));
 
+    /// <summary>A private member of the same name, an overload or one of the base class, is not the one that is meant.</summary>
+    [Theory]
+    [InlineData("Base.Over")]
+    [InlineData("Derived.Hi")]
+    [InlineData("Derived.Size")]
+    public void MemberAfterTheTypeOfACast_BesideAPrivateOne_SuggestsParentheses(string member)
+    {
+        var (_, diagnostics, text) = Analyze($$"""
+            open class Base() {
+                func Over(x: Int): Int = x
+                private func Over(s: String): Int = 0
+                private func Hi(): Int = 1
+                private let Size: Int = 1
+            }
+            class Derived : Base() {
+                func Hi(): Int = 2
+                let Size: Int = 5
+            }
+            func F(b: Base) {
+                b as {{member}}
+            }
+            func Main() { }
+            """);
+
+        var error = Assert.Single(diagnostics);
+        Assert.Equal("SILK2279", error.Descriptor.Id);
+        Assert.Equal((12, 10 + member.IndexOf('.') + 1), text.GetLineAndColumn(error.Span.Start));
+    }
+
     [Theory]
     [InlineData("animal as Dog.Nope", "Error SILK2014 3:11: The type 'Dog.Nope' could not be found")]
     // A static member is none of the result.
