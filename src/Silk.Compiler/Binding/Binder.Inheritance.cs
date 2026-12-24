@@ -16,8 +16,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What each type lists although no type of its kind can, which has been reported.
-    private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
     private const string ProtectedMemberOfBaseClass = "Using a 'protected' member of a base class";
 
     // The classes whose headers are being bound, each because a name in the one before may mean a type that it inherits.
@@ -26,6 +24,8 @@ internal sealed partial class Binder
     private readonly HashSet<ClassSymbol> _classesAskedInProgress = [];
     // The class of the program that each class lists as its base class, also where this makes a cycle.
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
+    // The types that each header lists but cannot, which have been reported.
+    private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
 
     /// <summary>
     /// Finds the base class and the interfaces of every class and interface of the program, once every type name is

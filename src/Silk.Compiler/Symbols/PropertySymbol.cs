@@ -71,7 +71,10 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     {
         Declaration = declaration;
         TypeSyntax = declaration.Type;
-        _declaredSetterVisibility = Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility;
+
+        // The setter of an interface property is as visible as the property, and a modifier that says otherwise is an error.
+        if (declaringType is not InterfaceSymbol)
+            _declaredSetterVisibility = Visibility.FindModifier(declaration.Accessors?.Setter?.Modifiers ?? [], declaringType)?.Kind.Visibility;
     }
 
     private PropertySymbol(DeclaredTypeSymbol? declaringType, Token name, IReadOnlyList<Modifier> modifiers, PropertyShape shape)
