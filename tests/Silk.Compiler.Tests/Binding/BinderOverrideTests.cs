@@ -82,7 +82,7 @@ public sealed class BinderOverrideTests
     [InlineData("open func F(): Missing = 1", "override func F(): Int = 1", "SILK2014 2:16: The type 'Missing' could not be found")]
     [InlineData("open func F(n: Int) { }", "override func F(n: Missing) { }", "SILK2014 3:20: The type 'Missing' could not be found")]
     public void OverrideThatDoesNotFit_IsReportedOnce(string inBase, string inSubclass, string error)
-        => AssertErrors($"open class A {{\n{inBase} }}\nclass B : A() {{\n{inSubclass} }}{Main}".Replace("}\nclass B : A() {\n", "} class B : A() {\n", StringComparison.Ordinal), error);
+        => AssertErrors($"open class A {{\n{inBase} }}; class B : A() {{\n{inSubclass} }}{Main}", error);
 
     [Fact]
     public void ErrorAboutAnOverriddenMethod_HasANoteAtIt()
