@@ -155,6 +155,21 @@ public sealed class TypeTestTests
         await AssertRunsAsync(Source, "false\ntrue\nfalse true false\npiece none\nnull\n", WithLibrary);
     }
 
+    /// <summary>Silk cannot create an array yet, so one from a Silk assembly holds what .NET code put in it, here a null.</summary>
+    [Fact]
+    public async Task TestOfAnElementOfAnArrayFromASilkAssembly_FindsNull()
+    {
+        using var library = new SilkLibrary("Lib", """
+            namespace Lib
+            public class Store { public func Items() = System.Legacy.Items() }
+            func Main() { }
+            """, WithLibrary);
+        const string Source = "func Main() { let items = Lib.Store().Items(); Print(\"${items[0] is String} ${items[1] is String}\") }";
+
+        Assert.Empty(new Compilation(SourceText.From(Source), "program", library.Options).Compile(new InMemoryAssemblyOutput()));
+        await AssertRunsAsync(Source, "true false\n", library.Options);
+    }
+
     [Fact]
     public Task Cast_IsUsedLikeAnyValue() => AssertBodyRunsAsync("""
         let animal: Animal = Hound()

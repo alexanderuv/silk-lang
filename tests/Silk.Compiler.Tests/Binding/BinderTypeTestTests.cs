@@ -175,15 +175,19 @@ public sealed class BinderTypeTestTests
     public void Test_OfAValueThatIsNotNull_IsAWarning(string statement, string position, string result)
         => Assert.Equal([$"Warning SILK2276 {position}: The result of this test is always '{result}'"], DiagnoseWithLibrary(statement));
 
-    [Fact]
-    public void Test_OfTheBackingFieldOfAPlatformProperty_IsNotAlwaysTheSame()
-        => Assert.Empty(Bind("""
-            class Holder {
-                var Held = Upcasts.MissingPawn()
-                    get() { Print(field is Pawn); return field }
-            }
-            func Main() { }
-            """, LibraryCore).Program.Diagnostics);
+    /// <summary><c>field</c> and the parameter of the setter have the type of the property, unless another is written.</summary>
+    [Theory]
+    [InlineData("get() { Print(field is Pawn); return field }")]
+    [InlineData("set(v) { Print(v is Pawn); let w = v; when w { is Piece -> field = v } }")]
+    [InlineData("set(v: Pawn) { Print(v is Pawn); field = v }", "Warning SILK2276 3:24: The result of this test is always 'true'")]
+    public void Test_InAnAccessorOfAPlatformProperty_LooksAtTheType(string accessor, params string[] expected)
+    {
+        var (inType, typeText) = Bind($"class Holder {{\nvar Held = Upcasts.MissingPawn()\n{accessor}\n}}\nfunc Main() {{ }}", LibraryCore);
+        var (atTopLevel, topLevelText) = Bind($"\nvar Held = Upcasts.MissingPawn()\n{accessor}\nfunc Main() {{ }}", LibraryCore);
+
+        Assert.Equal(expected, Format(inType.Diagnostics, typeText));
+        Assert.Equal(expected, Format(atTopLevel.Diagnostics, topLevelText));
+    }
 
     /// <summary>A Silk assembly has no annotations yet, but its values are not null.</summary>
     [Fact]

@@ -9,7 +9,7 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     // The locals, functions and properties whose type is inferred from a platform value, and so is a platform type
-    // too (rule 7.16).
+    // too (rule 7.16), and the parameters of the setters of such properties.
     private readonly HashSet<ValueSymbol> _platformSymbols = [];
 
     /// <summary>
@@ -33,8 +33,10 @@ internal sealed partial class Binder
         BoundCallExpression { Function: MetadataMethod method } => IsPlatformMember(method.ReturnNullability, method.DeclaringType),
         BoundCallExpression { Function: AccessorSymbol { Property: var property } } => _platformSymbols.Contains(property),
         BoundCallExpression { Function: var function } => _platformSymbols.Contains(function),
+        // Silk cannot create an array yet, so also one from an assembly of Silk holds what .NET code put in it.
         BoundElementExpression { Array.Type: ArrayTypeSymbol array } => array.ElementNullability == ElementNullability.Unannotated,
         BoundVariableExpression { Variable: var variable } => _platformSymbols.Contains(variable),
+        BoundParameterExpression { Parameter: var parameter } => _platformSymbols.Contains(parameter),
         BoundIfExpression { Else: { } @else } conditional => IsPlatformValue(conditional.Then) || IsPlatformValue(@else),
         BoundWhenExpression { Else: var @else } conditional
             => conditional.Entries.Any(entry => IsPlatformValue(entry.Body)) || @else is not null && IsPlatformValue(@else),

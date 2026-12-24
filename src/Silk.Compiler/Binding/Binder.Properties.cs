@@ -478,6 +478,8 @@ internal sealed partial class Binder
         {
             TryDeclareLocal(parameter.Name, accessor.Parameters[0], context);
             CheckSetterParameterType(parameter, accessor.Property);
+            if (parameter.Type is null && _platformSymbols.Contains(accessor.Property))
+                _platformSymbols.Add(accessor.Parameters[0]);
         }
 
         var body = BindFunctionBodyStatements(syntax, syntax.Body, context, out _);
