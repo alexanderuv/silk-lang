@@ -177,8 +177,8 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Emits the body of <paramref name="constructor"/>, which gives each property that it declares its
     /// argument. That of a class then calls the constructor of its base class (rule 4.7.3). The initializers
-    /// of the type run next, and then the constructor's own code. One that delegates only has its own code, which
-    /// starts with the call of the constructor that does the rest.
+    /// of the type run next, and then the constructor's own code. One that delegates only calls the constructor that
+    /// does the rest before its own code.
     /// </summary>
     /// <param name="context">What the method bodies share.</param>
     /// <param name="constructor">The constructor.</param>
@@ -188,20 +188,20 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     {
         var emitter = new MethodBodyEmitter(context, TypeSymbol.Unit, type.Symbol);
         if (!constructor.Delegates)
-        {
             emitter.EmitStoresToProperties(constructor.Symbol);
-            if (constructor.BaseCall is { } baseCall)
-            {
-                emitter.EmitBlockStatement(baseCall);
-            }
-            else if (type.Symbol is ClassSymbol)
-            {
-                emitter.LoadSelf();
-                emitter._il.Call(context.References.GetObjectConstructor());
-            }
 
-            emitter.EmitBlockStatement(type.Initializers);
+        if (constructor.Call is { } call)
+        {
+            emitter.EmitBlockStatement(call);
         }
+        else if (type.Symbol is ClassSymbol)
+        {
+            emitter.LoadSelf();
+            emitter._il.Call(context.References.GetObjectConstructor());
+        }
+
+        if (!constructor.Delegates)
+            emitter.EmitBlockStatement(type.Initializers);
 
         emitter.EmitBlockStatement(constructor.Body);
         if (constructor.Body.Statements is not [.., BoundExpressionStatement { Expression: BoundReturnExpression }])

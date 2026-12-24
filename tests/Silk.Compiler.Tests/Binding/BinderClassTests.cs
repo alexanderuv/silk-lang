@@ -489,6 +489,11 @@ public sealed class BinderClassTests
 
     [Theory]
     [InlineData(": self.init(1) { }")]
+    [InlineData(": self { }")]
+    [InlineData(": self(1 { }")]
+    [InlineData(": super<Any>() { }")]
+    [InlineData(": C(1) { }")]
+    [InlineData(": self(1), self(2) { }")]
     [InlineData(": self.init(x: Int) { }")]
     [InlineData(": init(1) { }")]
     [InlineData(": init(x: Int) { }")]
@@ -496,10 +501,10 @@ public sealed class BinderClassTests
     [InlineData("=> init(x: Int) { }")]
     [InlineData("=> self.init(1)")]
     [InlineData("= self.init(1)")]
-    public void ConstructorThatDelegatesInItsHeader_LeavesItsUsesUnreported(string delegation)
+    public void ConstructorWithABrokenHeader_LeavesItsUsesUnreported(string call)
     {
-        AssertOnlySyntaxErrors($"class C(let X: Int) {{\ninit(s: String){delegation}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
-        AssertOnlySyntaxErrors($"struct C(let X: Int) {{\ninit(s: String)\n{delegation}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
+        AssertOnlySyntaxErrors($"class C(let X: Int) {{\ninit(s: String){call}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
+        AssertOnlySyntaxErrors($"struct C(let X: Int) {{\ninit(s: String)\n{call}\n}}\nfunc Main() {{ Print(C(\"a\").X) }}");
     }
 
     [Fact]

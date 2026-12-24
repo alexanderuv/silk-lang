@@ -542,7 +542,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses: "init" block | modifiers "init" "(" [ parameters ] ")" block
+    /// Parses: "init" block | modifiers "init" "(" [ parameters ] ")" [ ":" constructorCall ] block
     /// </summary>
     private Declaration ParseInitializer(ImmutableArray<Modifier> modifiers)
     {
@@ -553,7 +553,31 @@ internal sealed partial class Parser
         var openParen = Expect(TokenKind.OpenParen);
         var parameters = ParseParameterList();
         var closeParen = Expect(TokenKind.CloseParen);
-        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, ParseBlock(initKeyword));
+        Token? colon = null;
+        ConstructorCall? call = null;
+        if (Check(TokenKind.Colon))
+        {
+            colon = Advance();
+            call = ParseConstructorCall();
+        }
+
+        return new ConstructorDeclaration(modifiers, initKeyword, openParen, parameters, closeParen, colon, call, ParseBlock(initKeyword));
+    }
+
+    /// <summary>
+    /// Parses: ( "self" | "super" ) "(" [ arguments ] ")". A <c>{</c> after it opens the body of the constructor
+    /// and is not a trailing lambda.
+    /// </summary>
+    private ConstructorCall ParseConstructorCall()
+    {
+        if (Current.Kind is not (TokenKind.SelfKeyword or TokenKind.SuperKeyword))
+            throw Error(DiagnosticDescriptors.Parser.ExpectedToken, "'self' or 'super'", DescribeCurrent());
+
+        var keyword = Advance();
+        var openParen = Expect(TokenKind.OpenParen);
+        var arguments = ParseArgumentList(TokenKind.CloseParen, ExpressionContext.Default.EnteringBrackets());
+        var closeParen = Expect(TokenKind.CloseParen);
+        return new ConstructorCall(keyword, openParen, arguments, closeParen);
     }
 
     private SubscriptDeclaration ParseSubscriptDeclaration(ImmutableArray<Modifier> modifiers)

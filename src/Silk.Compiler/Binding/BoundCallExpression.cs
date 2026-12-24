@@ -52,12 +52,12 @@ internal sealed class BoundCallExpression(
 
     /// <summary>
     /// Gets whether this is a call of a constructor that initializes the object that is being created,
-    /// instead of creating one: <c>self.init(...)</c> (rule 4.6) or the call of a base constructor (rule 4.7.2).
+    /// instead of creating one: <c>self(...)</c> in the header of a constructor (rule 4.6) or the call of a base constructor (rule 4.7.2).
     /// </summary>
     public bool InitializesReceiver => Receiver is not null && Function is ConstructorSymbol or MetadataMethod { IsConstructor: true };
 
     /// <summary>
-    /// Gets whether this is <c>self.init(...)</c>, which leaves every property of the type assigned.
+    /// Gets whether this is the <c>self(...)</c> in the header of a constructor, which leaves every property of the type assigned.
     /// </summary>
     public bool IsDelegation => InitializesReceiver && (Function as ConstructorSymbol)?.DeclaringType == Receiver?.Type;
 

@@ -333,7 +333,7 @@ public sealed class ClassTests
     [Fact]
     public void ParametersOfEveryMember_HaveTheNamesAndDefaultsThatOtherNetLanguagesUse() => WithLoadedProgram("""
         public class Account(let Owner: String, private var cents: Long = 5, note: String = "n" + Owner) {
-            init(text: String, scale: Int, Up: Bool = true) { self.init(text) }
+            init(text: String, scale: Int, Up: Bool = true) : self(text) { }
             var Balance: Long
                 get() = cents
                 set(amount) { cents = amount }

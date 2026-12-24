@@ -164,7 +164,7 @@ public sealed class EmitterClassTests
             ["ldarg.0", "ldarg.1", "stfld <A>k__BackingField", .. call, "ldarg.0", "ldc.i4.2", "stfld <B>k__BackingField", "ret"],
             InstructionsOf(
                 $$"""
-                open class Base(let N: Int) { init(N: Int, M: Int) { self.init(N) } }
+                open class Base(let N: Int) { init(N: Int, M: Int) : self(N) { } }
                 class C(let A: Int) : Base({{arguments}}) { let B: Int = 2 }
                 func Main() { }
                 """,
@@ -174,10 +174,10 @@ public sealed class EmitterClassTests
 
     /// <summary>
     /// In a class without a primary constructor, each constructor that does not delegate calls the base constructor
-    /// first, also where <c>super.init(...)</c> is left out, then runs the initializers, and then its own code (rule 4.7.3).
+    /// first, also where <c>super(...)</c> is left out, then runs the initializers, and then its own code (rule 4.7.3).
     /// </summary>
     [Theory]
-    [InlineData("init(n: Int) { super.init(n); B = n }", "ldarg.0", "ldarg.1", "call .ctor(N)")]
+    [InlineData("init(n: Int) : super(n) { B = n }", "ldarg.0", "ldarg.1", "call .ctor(N)")]
     [InlineData("init(n: Int) { B = n }", "ldarg.0", "call .ctor()")]
     public void ConstructorWithoutAPrimaryOne_CallsThatOfTheBaseClass_BeforeTheInitializers(string constructor, params string[] call)
         => Assert.Equal(
@@ -231,10 +231,10 @@ public sealed class EmitterClassTests
             let B: Int = 2
             init { Show() }
             func Show() { }
-            init() { self.init(3); Show() }
-            init(a: Int, b: Int, c: Int = a) { self.init(c); return }
-            init(s: String) { self.init(4, b: 5) }
-            init(flag: Bool) { self.init(c: if flag { 6 } else { 7 }, a: 8, b: 9) }
+            init() : self(3) { Show() }
+            init(a: Int, b: Int, c: Int = a) : self(c) { return }
+            init(s: String) : self(4, b: 5) { }
+            init(flag: Bool) : self(c: if flag { 6 } else { 7 }, a: 8, b: 9) { }
         }
         func Main() { }
         """;

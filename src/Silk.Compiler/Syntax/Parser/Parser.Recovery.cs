@@ -1231,7 +1231,7 @@ internal sealed partial class Parser
 
     /// <summary>
     /// Whether the current token follows a <c>.</c> or <c>?.</c> on its line, with nothing but modifiers
-    /// between them. The keyword after the dot is a member name (rule 5.5.8), as in <c>self.init(1)</c>, and
+    /// between them. The keyword after the dot is a member name (rule 5.5.8), as in <c>a.init(1)</c>, and
     /// what follows a modifier there, as in <c>a.private let X</c>, belongs to the same broken text. On the
     /// line after a dot, as after the incomplete <c>import System.</c>, a hard keyword is no member name by the
     /// same rule, and may start a declaration.

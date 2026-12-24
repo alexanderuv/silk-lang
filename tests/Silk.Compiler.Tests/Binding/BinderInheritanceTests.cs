@@ -158,9 +158,9 @@ public sealed class BinderInheritanceTests
     [Fact]
     public void AssignmentBeforeTheBaseConstructor_IsNotOneOfAnInheritedLet()
         => AssertErrors(
-            "open class A(let N: Int)\nclass B() : A(1) { init { N = 2 }\ninit(n: Int) { self.init(); self.N = n } }\nfunc Main() { }",
+            "open class A(let N: Int)\nclass B() : A(1) { init { N = 2 }\ninit(n: Int) : self() { self.N = n } }\nfunc Main() { }",
             "SILK2022 2:27: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes",
-            "SILK2022 3:34: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes");
+            "SILK2022 3:30: Cannot assign to 'N' because it is declared with 'let'; declare it with 'var' to allow changes");
 
     /// <summary>
     /// The arguments of the base constructor see the parameters of the class, the top level and nothing of the object.

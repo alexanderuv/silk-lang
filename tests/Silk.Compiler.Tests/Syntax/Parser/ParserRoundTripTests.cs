@@ -387,7 +387,8 @@ public sealed class ParserRoundTripTests
     [InlineData("var A: Int get() = 1 mutating set(v) { }")]
     [InlineData("init { A = 1; F() }")]
     [InlineData("init() { }")]
-    [InlineData("private init(a: Int, b: String = \"b\") { self.init(a); return }")]
+    [InlineData("private init(a: Int, b: String = \"b\") : self(a) { return }")]
+    [InlineData("init(a: Int) : super(b: a, 1) { }")]
     [InlineData("var deinit: Int = field + deinit")]
     [InlineData("internal class D { init { } }")]
     public void RoundTrip_ClassMember(string member)

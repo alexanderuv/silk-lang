@@ -43,7 +43,7 @@ internal sealed class BoundDeclaredType(
     /// <summary>
     /// Creates the same type with all of its code rewritten.
     /// </summary>
-    /// <param name="rewriteBlock">Rewrites the initializers, and the call of the base constructor and the body of a constructor.</param>
+    /// <param name="rewriteBlock">Rewrites the initializers, and the call in the header and the body of a constructor.</param>
     /// <param name="rewriteDefaults">Rewrites the default values of the parameters of a constructor.</param>
     public BoundDeclaredType Rewrite(
         Func<BoundBlockStatement, BoundBlockStatement> rewriteBlock, Func<BoundCallable, IReadOnlyList<BoundExpression?>> rewriteDefaults)
@@ -54,7 +54,7 @@ internal sealed class BoundDeclaredType(
                     constructor.Symbol,
                     rewriteDefaults(constructor),
                     constructor.DefaultConstants,
-                    constructor.BaseCall is { } baseCall ? rewriteBlock(baseCall) : null,
+                    constructor.Call is { } call ? rewriteBlock(call) : null,
                     rewriteBlock(constructor.Body),
                     constructor.Delegates)),
             ],

@@ -129,7 +129,7 @@ public sealed class TopLevelPropertyTests
             let Own = Name
             var Twice: Int
                 get() = N * Size
-            init(text: String) { self.init(Size + 1) }
+            init(text: String) : self(Size + 1) { }
             class Nested(let Size: String) { func Text(): String = "$Name $Size" }
         }
         class Hides(let Name: String) { func Text(): String = "$Name $Size" }

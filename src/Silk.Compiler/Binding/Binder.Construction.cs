@@ -36,10 +36,11 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        // A 'self.init(...)' that is not the first statement or has no 'self' is reported itself, and so is a
-        // 'super.init(...)' in its place. Code that the parser abandoned may have been the call.
+        // A call of a base constructor is reported itself, and so is a call in the body, which the code that the
+        // parser abandoned may have been.
         if (type.PrimaryConstructor is not null
-            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || IsMeantAsBaseCall(node)))
+            && syntax.Call is null
+            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || IsConstructorOfSuper(node)))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -91,7 +92,7 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the default values of <paramref name="constructor"/>, its call of the base constructor and its body, in
+    /// Binds the default values of <paramref name="constructor"/>, its call of another constructor and its body, in
     /// which its parameters hide the members of their names.
     /// </summary>
     private BoundConstructor BindConstructor(ConstructorSymbol constructor)
@@ -106,29 +107,25 @@ internal sealed partial class Binder
         }
 
         var defaults = BindDefaultValues(constructor, [.. syntax.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var delegates = type.PrimaryConstructor is not null || Contains(syntax.Body, IsMeantAsDelegation);
-        var context = BindingContext.ForConstructor(constructor, DeclareParameters(constructor), FindDelegation(syntax));
+        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, IsMeantAsDelegation);
+        var context = BindingContext.ForFunction(constructor, DeclareParameters(constructor));
+        var call = syntax.Call switch
+        {
+            { IsDelegation: true } delegation => BindDelegation(delegation, type, context),
+            null when delegates => null,
+            var baseCall => BindBaseCall(type, syntax, baseCall, context),
+        };
         DeclareTypesOf(syntax.Body, context);
-        var call = FindBaseCall(syntax, type);
-        var baseCall = type is ClassSymbol subclass && (call is not null || !delegates) ? BindBaseCall(subclass, syntax, call, context) : null;
-        var body = BindStatements(call is null ? syntax.Body.Statements : syntax.Body.Statements.Skip(1), context);
-        return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), baseCall, new BoundBlockStatement(syntax.Body, body), delegates);
+        var body = BindStatements(syntax.Body.Statements, context);
+        return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), call, new BoundBlockStatement(syntax.Body, body), delegates);
     }
 
     /// <summary>
-    /// Gets the first statement of <paramref name="constructor"/> if it is <c>self.init(...)</c>, or
-    /// <see langword="null"/>.
+    /// Gets whether <paramref name="syntax"/> is written <c>self.init</c>, which always means a constructor
+    /// (rule 4.6). With the name in backticks, it is a method.
     /// </summary>
-    private static CallExpression? FindDelegation(ConstructorDeclaration constructor)
-        => constructor.Body.Statements is [ExpressionStatement { Expression: CallExpression { Callee: MemberAccessExpression { IsSafeNavigation: false } } call }, ..]
-            && IsDelegation(call) ? call : null;
-
-    /// <summary>
-    /// Gets whether <paramref name="syntax"/> is written <c>self.init(...)</c>, which always means a
-    /// constructor (rule 4.6). With the name in backticks, it is a call of a method.
-    /// </summary>
-    private static bool IsDelegation(SyntaxNode syntax)
-        => syntax is CallExpression { Callee: MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } }
+    private static bool IsConstructorOfSelf(SyntaxNode syntax)
+        => syntax is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target }
             && WithoutParentheses(target) is SelfExpression;
 
     /// <summary>
@@ -138,14 +135,14 @@ internal sealed partial class Binder
         => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement or the body of a <c>when</c>
-    /// entry that lacks only its <c>self</c>.
+    /// Gets whether <paramref name="syntax"/> is <c>self.init</c>, or a statement or the body of a <c>when</c>
+    /// entry that is <c>.init(...)</c>. Neither is allowed, but both mean another constructor of the type.
     /// </summary>
     private static bool IsMeantAsDelegation(SyntaxNode syntax) => syntax switch
     {
         ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
         WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
-        _ => IsDelegation(syntax),
+        _ => IsConstructorOfSelf(syntax),
     };
 
     /// <summary>
@@ -155,26 +152,33 @@ internal sealed partial class Binder
         => isMatch(syntax) || syntax.Children.Any(child => Contains(child, isMatch));
 
     /// <summary>
-    /// Binds <paramref name="syntax"/>, the <c>self.init(...)</c> that a constructor starts with, whose
-    /// callee is <paramref name="callee"/>. It chooses among the constructors of the type itself.
+    /// Binds <paramref name="syntax"/>, the <c>self(...)</c> in the header of a constructor of
+    /// <paramref name="type"/>. It chooses among the constructors of the type itself.
     /// </summary>
-    private BoundExpression BindDelegation(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
+    /// <returns>The call as the only statement of a block, or <see langword="null"/> after reporting an error.</returns>
+    private BoundBlockStatement? BindDelegation(ConstructorCall syntax, DeclaredTypeSymbol type, BindingContext context)
     {
-        if (BindExpression(callee.Target, context) is not BoundSelfExpression { Type: DeclaredTypeSymbol type } self)
-            return new BoundErrorExpression(syntax);
-
-        if (callee.TypeArguments is not null)
-        {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.UnexpectedTypeArguments, callee.MemberName.Span, callee.Name, "constructor");
-            return new BoundErrorExpression(syntax);
-        }
-
         var constructors = SplitCandidates([type.Constructors]) with { MayMissConstructors = MayHaveOtherConstructors(type) };
-        return BindCallOfCandidates(syntax, callee.MemberName.Span, constructors, self, context.InDelegation());
+        return BindConstructorCallOnSelf(type, ArgumentList.Of(syntax), constructors, context.InDelegation());
     }
 
     /// <summary>
-    /// Reports each <c>self.init(...)</c> of <paramref name="constructors"/>, those of
+    /// Binds a call, on the object that a constructor of <paramref name="type"/> creates, of the one of
+    /// <paramref name="constructors"/> that <paramref name="list"/> is for.
+    /// </summary>
+    /// <returns><inheritdoc cref="BindDelegation" path="/returns"/></returns>
+    private BoundBlockStatement? BindConstructorCallOnSelf(DeclaredTypeSymbol type, ArgumentList list, Candidates constructors, BindingContext context)
+    {
+        if (BindArguments(list, constructors, context) is not { Function: var constructor, Arguments: var arguments, ParameterForArgument: var parameters })
+            return null;
+
+        ReportUsageNotices(constructor, list.Name);
+        var self = new BoundSelfExpression(list.Syntax, type, isMutable: type is StructSymbol);
+        return new BoundBlockStatement(null, [new BoundExpressionStatement(list.Syntax, new BoundCallExpression(list.Syntax, constructor, arguments, parameters, self))]);
+    }
+
+    /// <summary>
+    /// Reports each <c>self(...)</c> of <paramref name="constructors"/>, those of
     /// <paramref name="type"/>, that leads back to its own constructor (rule 4.6).
     /// </summary>
     private void ReportDelegationCycles(DeclaredTypeSymbol type, BoundConstructor[] constructors)
@@ -182,7 +186,7 @@ internal sealed partial class Binder
         Dictionary<FunctionSymbol, BoundCallExpression> delegations = [];
         foreach (var constructor in constructors)
         {
-            if (constructor.Body.Statements is [BoundExpressionStatement { Expression: BoundCallExpression { IsDelegation: true } call }, ..])
+            if (constructor.Call?.Statements is [BoundExpressionStatement { Expression: BoundCallExpression { IsDelegation: true } call }])
                 delegations.Add(constructor.Symbol, call);
         }
 
@@ -193,10 +197,7 @@ internal sealed partial class Binder
             for (var steps = 1; next is not null && next.Function != constructor && steps < delegations.Count; steps++)
                 next = delegations.GetValueOrDefault(next.Function);
             if (next?.Function == constructor)
-            {
-                var callee = (MemberAccessExpression)((CallExpression)delegation.Syntax).Callee;
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationCycle, callee.MemberName.Span, type.Name);
-            }
+                _diagnostics.Report(DiagnosticDescriptors.Binder.DelegationCycle, ((ConstructorCall)delegation.Syntax).Keyword.Span, type.Name);
         }
     }
 

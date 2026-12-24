@@ -6,17 +6,17 @@ class Point(let X: Int, scale: Int = 1) {
         Print("late")
         self.init(1)
     }
-    init(x: Char) {
-        self.init(X, Sum())
+    init(x: Char)
+        : self(X, Sum()) {
         X = scale
     }
-    init(x: Bool, other: Point) {
-        self.init(if x { 1 } else { return })
+    init(x: Bool, other: Point)
+        : self(if x { 1 } else { return }) {
         X = 2
         other.X = 3
         self.init(4)
     }
-    init(x: Double, y: Int = scale) { self.init(self.Y) }
+    init(x: Double, y: Int = scale) : self(self.Y) { }
     init { self.init(5) }
     func Sum(): Int = X + scale
     var Copy: Int
@@ -26,13 +26,13 @@ class Point(let X: Int, scale: Int = 1) {
         }
 }
 class Loop {
-    init(a: Int) { self.init("a") }
-    init(b: String) { self.init(true) }
-    init(c: Bool) { self.init("b") }
-    init(d: Char) { self.init(d) }
+    init(a: Int) : self("a") { }
+    init(b: String) : self(true) { }
+    init(c: Bool) : self("b") { }
+    init(d: Char) : self(d) { }
     init() { }
-    init(e: Long) {
-        self.init()
+    init(e: Long)
+        : self() {
         Kind = "after"
     }
     let Kind: String = "loop"

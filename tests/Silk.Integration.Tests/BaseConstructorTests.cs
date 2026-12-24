@@ -7,7 +7,7 @@ using static Silk.Testing.TestReferences;
 namespace Silk.Integration.Tests;
 
 /// <summary>
-/// Constructors that call the one of the base class with <c>super.init(...)</c> or leave the call out (rule 4.7.2), the
+/// Constructors that call the one of the base class with <c>super(...)</c> or leave the call out (rule 4.7.2), the
 /// order in which the parts of an object are constructed (rule 4.7.3), and the overrides that run meanwhile (rule 4.7.4).
 /// </summary>
 public sealed class BaseConstructorTests
@@ -24,8 +24,7 @@ public sealed class BaseConstructorTests
         class Cat : Animal {
             let Lives: Int
 
-            init(name: String, lives: Int) {
-                super.init(name)
+            init(name: String, lives: Int) : super(name) {
                 Lives = lives
             }
         }
@@ -42,9 +41,9 @@ public sealed class BaseConstructorTests
         open class Animal(let Name: String, let Legs: Int = 4)
         class Dog : Animal {
             let Age: Int
-            init(n: String) { super.init(n); Age = 0; Print("Dog($n)") }
-            init(n: String, age: Int) { super.init(Legs: 3, Name: n); Age = age; Print("Dog($n, $age)") }
-            init() { self.init("Rex"); Print("Dog()") }
+            init(n: String) : super(n) { Age = 0; Print("Dog($n)") }
+            init(n: String, age: Int) : super(Legs: 3, Name: n) { Age = age; Print("Dog($n, $age)") }
+            init() : self("Rex") { Print("Dog()") }
             func Show() { Print("$Name $Legs $Age") }
         }
         func Main() { Dog("Ada").Show(); Dog("Bob", 2).Show(); Dog().Show() }
@@ -68,7 +67,7 @@ public sealed class BaseConstructorTests
         class A : Empty { init(n: Int) { Print("A $n") } }
         class B : Defaults { let C: Int = A + 1; init { Print("B block") }; init(n: Int) { if n > 1 { return }; Print("B $n $C") } }
         class C : Guarded { init() { } }
-        class D : Guarded { init() { super.init(3) } }
+        class D : Guarded { init() : super(3) { } }
         func Main() { A(1); B(1); B(2); C(); D() }
         """,
         "Empty\nA 1\ndefault\nDefaults 7 b\nB block\nB 1 8\ndefault\nDefaults 7 b\nB block\nGuarded()\nGuarded(3)\n");
@@ -79,8 +78,7 @@ public sealed class BaseConstructorTests
         func T(n: Int): Int { Print("T$n"); return n }
         open class Base(let N: Int, let S: String)
         class C : Base {
-            init(n: Int) {
-                super.init(S: when T(n) { 1 -> "one"; else -> { let half = n / 2; "half $half" } }, N: if n > 1 { T(n + 1) } else { -n })
+            init(n: Int) : super(S: when T(n) { 1 -> "one"; else -> { let half = n / 2; "half $half" } }, N: if n > 1 { T(n + 1) } else { -n }) {
                 Print("$N $S")
             }
         }
@@ -93,12 +91,12 @@ public sealed class BaseConstructorTests
         """
         class Failure : Exception {
             let Code: Int
-            init(message: String, code: Int) { super.init("$message ($code)"); Code = code }
+            init(message: String, code: Int) : super("$message ($code)") { Code = code }
             init(code: Int) { Code = code }
         }
         class Car : Vehicle {
-            init(speed: Int) { super.init(speed, true) }
-            init(name: String) { super.init(speed: 3, name: name); Print("Car") }
+            init(speed: Int) : super(speed, true) { }
+            init(name: String) : super(speed: 3, name: name) { Print("Car") }
             init() { }
         }
         func Main() {
@@ -129,9 +127,9 @@ public sealed class BaseConstructorTests
     [Fact]
     public void ObsoleteBaseConstructor_IsAWarning() => AssertDiagnostics(
         WithLibrary,
-        "class A : Awkward { init() { } }\nclass B : Awkward { init() { super.init() } }\nclass C : Awkward { init() { super.init(1) } }\nfunc Main() { Missing() }",
+        "class A : Awkward { init() { } }\nclass B : Awkward { init() : super() { } }\nclass C : Awkward { init() : super(1) { } }\nfunc Main() { Missing() }",
         "SILK2076 1:21: 'Awkward' is obsolete: Pass a number.",
-        "SILK2076 2:36: 'Awkward' is obsolete: Pass a number.",
+        "SILK2076 2:30: 'Awkward' is obsolete: Pass a number.",
         "SILK2002 4:15: The function 'Missing' does not exist");
 
     [Fact]

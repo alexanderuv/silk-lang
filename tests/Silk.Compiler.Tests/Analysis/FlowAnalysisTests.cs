@@ -76,7 +76,7 @@ public sealed class FlowAnalysisTests
     [InlineData("init { Copy(); A = 1 }", "SILK2144 4:8: 'Copy' cannot be used until property 'A' is assigned")]
     [InlineData("init { Twice = 2; A = 1 }", "SILK2144 4:8: 'Twice' cannot be used until property 'A' is assigned")]
     [InlineData("init { P = 1; A = 1 }", "SILK2031 4:8: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
-    [InlineData("init { A = 1 }\ninit(b: Bool) { self.init(1); P = 2 }", "SILK2031 5:31: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
+    [InlineData("init { A = 1 }\ninit(b: Bool) : self(1) { P = 2 }", "SILK2031 5:27: Cannot assign to 'P' because it is declared with 'let' and may already have been assigned")]
     [InlineData("init { In.N += P; A = In.N; Up(); Twice += A }")]
     public void PropertiesOfAStruct_AreAssignedBeforeItIsUsed(string members, params string[] errors)
         => AssertErrors($$"""
@@ -233,7 +233,7 @@ public sealed class FlowAnalysisTests
         => AssertSingleError($"class C {{\nlet A: Int\n{members} }}\nfunc Main() {{ }}", DiagnosticDescriptors.Binder.CannotAssignToLet, line, column);
 
     /// <summary>
-    /// <c>self.init(...)</c> leaves every property assigned, so a <c>let</c> cannot be assigned any more.
+    /// <c>self(...)</c> leaves every property assigned, so a <c>let</c> cannot be assigned any more.
     /// </summary>
     [Theory]
     [InlineData("Show(); B = B + Computed; Take(self); B += A; if n > 1 { return }; Print(\"${self}\")")]
@@ -243,13 +243,13 @@ public sealed class FlowAnalysisTests
     [InlineData("let a: Int; Print(a)", "SILK2030 6:19: Variable 'a' must be assigned before it is used")]
     public void Delegation_AssignsEveryProperty(string statements, params string[] errors)
     {
-        foreach (var (header, constructor) in new[] { ("(let A: Int)", "let E: Int = 0\ninit(e: Bool) { self.init(1) }"), ("", "let A: Int\ninit(a: Int) { A = a }") })
+        foreach (var (header, constructor) in new[] { ("(let A: Int)", "let E: Int = 0\ninit(e: Bool) : self(1) { }"), ("", "let A: Int\ninit(a: Int) { A = a }") })
         {
             AssertErrors($$"""
                 class C{{header}} {
                 {{constructor}}
                 var B: Int = 1
-                init(s: String, n: Int) { self.init(n)
+                init(s: String, n: Int) : self(n) {
                 {{statements}} }
                 let D: Int = 2
                 var Computed: Int get() = B
@@ -288,7 +288,7 @@ public sealed class FlowAnalysisTests
     [InlineData("init { while true { } }\ninit { Print(1) }\ninit(n: Int) { Print(2) }", "3:6", "4:16")]
     [InlineData("let A: Int = if true { while true { }; 1 } else { while true { }; 2 }\ninit(n: Int) { Print(A) }", "2:40", "2:67", "3:16")]
     [InlineData("let A: Int\ninit { while true { } }\ninit(n: Int) { }")]
-    [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) { self.init(1); Print(2) }", "3:16")]
+    [InlineData("init { while true { } }\ninit(n: Int) { Print(1) }\ninit(b: Bool) : self(1) { Print(2) }", "3:16")]
     [InlineData("init { while true { break } }\ninit(n: Int) { Print(1) }")]
     public void ConstructorBodyAfterInitializersThatNeverEnd_IsUnreachable(string members, params string[] positions)
     {

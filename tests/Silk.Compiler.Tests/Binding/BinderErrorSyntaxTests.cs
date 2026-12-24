@@ -1188,7 +1188,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func F() { N = \"b\" }")]
     [InlineData("func F() { self.N = \"b\" }")]
     [InlineData("func F(): Int = N")]
-    [InlineData("init() {\nself.init(\"a\")\nN = \"b\"\n}")]
+    [InlineData("init() : self(\"a\") {\nN = \"b\"\n}")]
     public void UseOfAConstructorPropertyNamedLikeAnAbandonedMember_AddsNoDiagnostic(string member)
         => AssertOnlySyntaxErrors($"class P(let N: String) {{\nvar N String = \"a\"\n{member}\n}}\nfunc Main() {{ }}");
 

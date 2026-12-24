@@ -37,7 +37,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <summary>
     /// Gets what this position is inside that runs in a constructor, or before <c>Main</c>, and cannot
     /// <c>return</c> from it (rule 4.6.4), as a message names it: a property initializer, an initializer
-    /// block or the arguments of <c>self.init(...)</c> or of a base constructor. It is <see langword="null"/> anywhere else.
+    /// block or the arguments of <c>self(...)</c> or of a base constructor. It is <see langword="null"/> anywhere else.
     /// </summary>
     public string? PlaceWithoutReturn { get; private init; }
 
@@ -60,20 +60,14 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     };
 
     /// <summary>
-    /// Gets the <c>self.init(...)</c> that the constructor whose body is bound starts with, or
-    /// <see langword="null"/> if it does not delegate. No other call can be one (rule 4.6).
-    /// </summary>
-    public CallExpression? Delegation { get; private init; }
-
-    /// <summary>
-    /// Gets whether this position is inside the arguments of <see cref="Delegation"/>, which cannot use
-    /// <c>self</c> because they run before the object exists (rule 4.6).
+    /// Gets whether this position is inside the arguments of <c>self(...)</c> in the header of a constructor,
+    /// which cannot use <c>self</c> because they run before the object exists (rule 4.6).
     /// </summary>
     public bool IsInDelegation { get; private init; }
 
     /// <summary>
     /// Gets whether this position is inside the arguments of the base constructor, in the header of a class
-    /// or in <c>super.init(...)</c>, which cannot use <c>self</c> either (rule 4.7.2).
+    /// or of a constructor, which cannot use <c>self</c> either (rule 4.7.2).
     /// </summary>
     public bool IsInBaseCall { get; private init; }
 
@@ -98,18 +92,9 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
         => new(scope, function, ImmutableStack<LoopTarget>.Empty);
 
     /// <summary>
-    /// Creates the context at the start of the body of <paramref name="constructor"/>, an additional one.
+    /// Creates the context of the arguments of the <c>self(...)</c> in the header of the constructor that is bound.
     /// </summary>
-    /// <param name="constructor">The constructor.</param>
-    /// <param name="scope">The function scope, holding the parameters.</param>
-    /// <param name="delegation">The <c>self.init(...)</c> that the body starts with, or <see langword="null"/>.</param>
-    public static BindingContext ForConstructor(ConstructorSymbol constructor, FunctionScope scope, CallExpression? delegation)
-        => ForFunction(constructor, scope) with { Delegation = delegation };
-
-    /// <summary>
-    /// Creates the context of the arguments of <see cref="Delegation"/>.
-    /// </summary>
-    public BindingContext InDelegation() => this with { IsInDelegation = true, PlaceWithoutReturn = "the arguments of 'self.init(...)'" };
+    public BindingContext InDelegation() => this with { IsInDelegation = true, PlaceWithoutReturn = "the arguments of 'self(...)'" };
 
     /// <summary>
     /// Creates the context of the default value of <paramref name="parameter"/>, one of
@@ -143,7 +128,7 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
         => ForFunction(type.Constructors[0], scope).InBaseCall();
 
     /// <summary>
-    /// Creates the context of the arguments of the base constructor that the constructor whose body is bound calls.
+    /// Creates the context of the arguments of the base constructor that the header of the constructor that is bound calls.
     /// </summary>
     public BindingContext InBaseCall() => this with { IsInBaseCall = true, PlaceWithoutReturn = "the arguments of a base constructor" };
 

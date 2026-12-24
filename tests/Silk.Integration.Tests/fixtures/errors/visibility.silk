@@ -8,7 +8,7 @@ public class Safe {
     protected var Tries: Int = 0
         internal set
     private init(code: Int) { Code = code }
-    init() { self.init(1) }
+    init() : self(1) { }
     private func Open(): Int = Code
     func Open(code: Double): Int = 0
     private class Key(let Teeth: Int)

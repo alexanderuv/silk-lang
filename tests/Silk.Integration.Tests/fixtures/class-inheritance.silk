@@ -3,7 +3,7 @@ import System.IO
 // A class extends an open or abstract one and calls its constructor in the header.
 abstract class Account(let Owner: String, var Balance: Int = 0) {
     let Number: Int = NextNumber()
-    init(owner: String, first: Int, second: Int) { self.init(owner, first + second) }
+    init(owner: String, first: Int, second: Int) : self(owner, first + second) { }
     func Deposit(amount: Int) { Balance += amount }
     func Describe(): String = "$Number $Owner: $Balance"
 }

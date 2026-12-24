@@ -102,7 +102,7 @@ public sealed class BinderStructFormTests
             protected y: Int) {
             protected func F(): Int = 1
             protected let P: Int = 1
-            protected init(a: String) { self.init(1, 2) }
+            protected init(a: String) : self(1, 2) { }
             protected subscript(i: Int): Int { get() = 1 }
             }
             func Main() { S(1, 2).F() }

@@ -190,7 +190,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 continue;
 
             analysis._state = start.Clone();
-            analysis.VisitOptional(constructor.BaseCall);
+            analysis.VisitOptional(constructor.Call);
             baseCalls.Add(constructor, analysis._state);
         }
 
@@ -202,35 +202,40 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         {
             if (!baseCalls.TryGetValue(constructor, out var called))
             {
-                // Every property counts as assigned from the start, so a 'self.init(...)' that is missing,
-                // misplaced or failed causes no further errors. A 'let' counts as already assigned only
+                // Every property counts as assigned from the start, so a 'self(...)' that is missing or
+                // failed, or a 'self.init(...)' in its place, causes no further errors. A 'let' counts as already assigned only
                 // once the call has run.
                 var delegating = new FlowAnalysis(diagnostics, type);
                 delegating._state.Assigned.UnionWith(type.PropertiesToAssign);
-                delegating.Visit(constructor.Body);
+                delegating.VisitOptional(constructor.Call);
+                delegating.VisitBody(constructor);
                 continue;
             }
 
             // The initializers only run in this constructor if its own call of the base constructor ends.
             analysis._constructor = constructor.Symbol;
             analysis._state = called.IsReachable ? initialized.Clone() : called;
-
-            // The walk only reports unreachable code in a block that can be entered, so a body that is never
-            // got to is reported here (rule 6.28).
-            if (analysis._state is { IsReachable: false, IsUnknown: false }
-                && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(static statement => IsCode(statement) && !IsBaseCall(statement)) is { } first)
-            {
-                analysis.Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
-            }
-
-            analysis.Visit(constructor.Body);
+            analysis.VisitBody(constructor);
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
 
         return analysis._firstAssignments;
+    }
 
-        // That of a constructor is its first statement, and has run.
-        static bool IsBaseCall(Statement statement) => statement is ExpressionStatement { Expression: var call } && Binder.IsBaseCall(call);
+    /// <summary>
+    /// Visits the body of <paramref name="constructor"/>, which runs after everything else that it does.
+    /// </summary>
+    private void VisitBody(BoundConstructor constructor)
+    {
+        // The walk only reports unreachable code in a block that can be entered, so a body that is never
+        // got to is reported here (rule 6.28).
+        if (_state is { IsReachable: false, IsUnknown: false }
+            && constructor.Symbol.Syntax?.Body.Statements.FirstOrDefault(IsCode) is { } first)
+        {
+            Report(DiagnosticDescriptors.Binder.UnreachableCode, first.Span);
+        }
+
+        Visit(constructor.Body);
     }
 
     // ---- Statements ----
@@ -811,7 +816,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Records that <c>self.init(...)</c> has run, which leaves every property assigned (rule 4.6.3).
+    /// Records that <c>self(...)</c> has run, which leaves every property assigned (rule 4.6.3).
     /// </summary>
     private void AssignEveryProperty()
     {

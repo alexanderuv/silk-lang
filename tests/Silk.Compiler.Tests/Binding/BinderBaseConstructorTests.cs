@@ -4,8 +4,7 @@ using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
-/// <c>super.init(...)</c>, the call of the base constructor in a class that has only <c>init(...)</c> constructors (rule
-/// 4.7.2), and the warning about members that run an override during construction (rule 4.7.4).
+/// <c>super(...)</c>, the call of the base constructor in the header of a constructor (rule 4.7.2), and the warning about members that run an override during construction (rule 4.7.4).
 /// </summary>
 public sealed class BinderBaseConstructorTests
 {
@@ -18,104 +17,124 @@ public sealed class BinderBaseConstructorTests
 
         """;
 
-    private const string NotFirst = "'super.init(...)' must be the first statement of an 'init(...)' constructor";
-    private const string InHeader = "A class with a primary constructor calls its base constructor in its header, not with 'super.init(...)'";
+    private const string OutsideHeader = "A base constructor is called in the header of a constructor: 'init(...) : super(...)'";
+    private const string InClassHeader = "A class with a primary constructor calls its base constructor in the class header, not with ': super(...)'";
     private const string BeforeObject = "cannot be used in the arguments of the base constructor, which run before the object exists";
 
     [Theory]
-    [InlineData("class C : Base { init(x: Int) { super.init(x) } }")]
-    [InlineData("class C : Base { init(x: Int) { super.init(S: \"a\", N: x); Print(N) } }")]
-    [InlineData("class C : Base { init(x: Int) { super<Base>.init(x) } }")]
-    [InlineData("class C : Base { init(x: Int) { super@C.init(x) } }")]
-    [InlineData("class C : Base { init(x: Int) { super.init(if x > 1 { 1 } else { x }) }; init() { self.init(1) } }")]
+    [InlineData("class C : Base { init(x: Int) : super(x) { } }")]
+    [InlineData("class C : Base { init(x: Int)\n: super(x)\n{ } }")]
+    [InlineData("class C : Base { init(x: Int) : super(S: \"a\", N: x) { Print(N) } }")]
+    [InlineData("class C : Base { init(x: Int) : super(if x > 1 { 1 } else { x }) { }; init() : self(1) { } }")]
     [InlineData("class C : Empty { init(x: Int) { } }")]
-    [InlineData("class C : Empty { init(x: Int) { super.init() } }")]
-    [InlineData("class C : Either { init() { super.init(1) }; init(x: Int) { super.init(b: \"\") } }")]
-    [InlineData("class C : Exception { init(m: String) { super.init(m) }; init() { } }")]
-    [InlineData("open class P { protected init() { } }\nclass C : P { init() { }; init(x: Int) { super.init() } }")]
+    [InlineData("class C : Empty { init(x: Int) : super() { } }")]
+    [InlineData("class C : Either { init() : super(1) { }; init(x: Int) : super(b: \"\") { } }")]
+    [InlineData("class C : Exception { init(m: String) : super(m) { }; init() { } }")]
+    [InlineData("open class P { protected init() { } }\nclass C : P { init() { }; init(x: Int) : super() { } }")]
     [InlineData("open class P { init(x: Int = 1, y: String = \"\") { } }\nclass C : P { init() { } }")]
-    [InlineData("class C : Base { init(x: Int) { super.init(x); `init`(1) }; func `init`(n: Int) { } }")]
+    [InlineData("open class P { func `init`(n: Int) { } }\nclass C : P { init(x: Int) : super() { super.`init`(1) } }")]
     public void CallOfTheBaseConstructor_IsAllowed(string declaration) => AssertNoDiagnostics(Base + declaration + Main);
 
+    /// <summary>
+    /// Only the call is reported: not that the header has none, and nothing about its arguments.
+    /// </summary>
     [Theory]
-    [InlineData("class C : Base { init() { Print(1); super.init(1) } }", $"SILK2241 5:43: {NotFirst}")]
-    [InlineData("class C : Base { init() { super.init(1); super.init(1) } }", $"SILK2241 5:48: {NotFirst}")]
-    [InlineData("class C : Base { init(b: Bool) { if b { super.init(1) } else { super.init(2) } } }", $"SILK2241 5:47: {NotFirst}", $"SILK2241 5:70: {NotFirst}")]
-    [InlineData("class C : Base { init() { let a = super.init(1) } }", $"SILK2241 5:41: {NotFirst}")]
-    [InlineData("class C : Base { init() { super.init(1) }; func F() { super.init(1) } }", $"SILK2241 5:61: {NotFirst}")]
-    [InlineData("class C : Base { init() { super.init(1) }; init { super.init(1) } }", $"SILK2241 5:57: {NotFirst}")]
-    [InlineData("class C : Base { init() { super.init(1) }; var A: Int get() { super.init(1); return 1 } }", $"SILK2241 5:69: {NotFirst}")]
-    [InlineData("class C : Empty() { func F() { super.init() } }", $"SILK2241 5:38: {NotFirst}")]
-    [InlineData("class C : Base { init(x: Int) { super.init(x) }; init() { self.init(1); super.init(1) } }", $"SILK2241 5:79: {NotFirst}")]
-    [InlineData("class C(x: Int) : Base(x) { init() { super.init(1) } }", $"SILK2242 5:44: {InHeader}")]
-    [InlineData("class C(x: Int) : Base(x) { init() { self.init(1); super.init(1) } }", $"SILK2242 5:58: {InHeader}")]
-    [InlineData("class C(x: Int) : Base(x) { func F() { super.init(1) } }", $"SILK2242 5:46: {InHeader}")]
-    [InlineData("class C(x: Int) : Base(x) { init { super.init(1) } }", $"SILK2242 5:42: {InHeader}")]
-    [InlineData("class C { init() { super.init() } }", "SILK2243 5:26: 'C' has no base class whose constructor 'super.init(...)' could call")]
-    [InlineData("class C(x: Int) { init() { super.init() } }", "SILK2243 5:34: 'C' has no base class whose constructor 'super.init(...)' could call")]
-    [InlineData("class C { func F() { super.init() } }", "SILK2243 5:28: 'C' has no base class whose constructor 'super.init(...)' could call")]
-    [InlineData("struct C { init() { super.init() } }", "SILK2243 5:27: 'C' has no base class whose constructor 'super.init(...)' could call")]
-    [InlineData("func F() { super.init() }", "SILK2231 5:12: 'super' can only be used in a member of a class, struct or interface")]
-    public void CallInTheWrongPlace_IsReportedOnce(string declaration, params string[] errors) => AssertErrors(Base + declaration + Main, errors);
+    [InlineData("class C : Base { init() { super.init(1) } }", "5:33")]
+    [InlineData("class C : Base { init() { super.init(N, Missing) } }", "5:33")]
+    [InlineData("class C : Base { init() { Print(1); super.init(1) } }", "5:43")]
+    [InlineData("class C : Base { init() { super.init(1); super.init(1) } }", "5:33", "5:48")]
+    [InlineData("class C : Base { init(b: Bool) { if b { super.init(1) } else { super.init(2) } } }", "5:47", "5:70")]
+    [InlineData("class C : Base { init() { let a = super.init(1) } }", "5:41")]
+    [InlineData("class C : Base { init() { super<Base>.init(1) } }", "5:39")]
+    [InlineData("class C : Base { init() { super@C.init(1) } }", "5:35")]
+    [InlineData("class C : Base { init() { super?.init(1) } }", "5:34")]
+    [InlineData("class C : Base { init() { (super).init(1) } }", "5:35")]
+    [InlineData("class C : Base { init() { super.init<Int>(1) } }", "5:33")]
+    [InlineData("class C : Base { init() { super.init(1) { 2 } } }", "5:33")]
+    [InlineData("class C : Base { init() : super(1) { super.init(1) } }", "5:44")]
+    [InlineData("class C : Base { init() : super(1) { }; func F() { super.init(1) } }", "5:58")]
+    [InlineData("class C : Base { init() : super(1) { }; init { super.init(1) } }", "5:54")]
+    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super.init(1); return 1 } }", "5:66")]
+    [InlineData("class C : Base { init(x: Int) : super(x) { }; init() : self(1) { super.init(1) } }", "5:72")]
+    [InlineData("class C : Empty() { func F() { super.init() } }", "5:38")]
+    [InlineData("class C(x: Int) : Base(x) { init() { super.init(1) } }", "5:44")]
+    [InlineData("class C(x: Int) : Base(x) { init() : self(1) { super.init(1) } }", "5:54")]
+    [InlineData("class C { init() { super.init() } }", "5:26")]
+    [InlineData("class C { func F() { super.init() } }", "5:28")]
+    [InlineData("struct C { init() { super.init() } }", "5:27")]
+    public void BaseConstructorCalledOutsideAHeader_IsReportedOnce(string declaration, params string[] positions)
+        => AssertErrors(Base + declaration + Main, [.. positions.Select(static position => $"SILK2241 {position}: {OutsideHeader}")]);
+
+    [Fact]
+    public void BaseConstructorCalledOutsideAType_IsAnErrorAboutSuper()
+        => AssertErrors("func F() { super.init() }" + Main, "SILK2231 1:12: 'super' can only be used in a member of a class, struct or interface");
 
     [Theory]
-    [InlineData("super.init()", "SILK2050 6:23: No argument for parameter 'N' of 'Base'")]
-    [InlineData("super.init(1, \"a\", 2)", "SILK2006 6:31: Too many arguments for 'Base': it takes 2")]
-    [InlineData("super.init(\"a\")", "SILK2007 6:23: Argument for parameter 'N' of 'Base': cannot convert type 'String' to 'Int'")]
-    [InlineData("super.init(Own)", $"SILK2191 6:23: 'Own' {BeforeObject}")]
-    [InlineData("super.init(self.Own)", $"SILK2191 6:23: 'self' {BeforeObject}")]
-    [InlineData("super.init(N)", $"SILK2191 6:23: 'N' {BeforeObject}")]
-    [InlineData("super.init(super.N)", $"SILK2191 6:23: 'super' {BeforeObject}")]
-    [InlineData("super.init(F())", $"SILK2191 6:23: 'F' {BeforeObject}")]
-    [InlineData("super.init(if true { return } else { 1 })", "SILK2145 6:33: 'return' is not allowed in the arguments of a base constructor")]
-    [InlineData("super.init<Int>(1)", "SILK2096 6:18: 'init' is a constructor and cannot have type arguments")]
-    [InlineData("super<Empty>.init(1)", "SILK2233 6:18: 'C' does not list 'Empty' as a base type, so 'super<Empty>' is not available")]
-    [InlineData("super@D.init(1)", "SILK2235 6:18: There is no enclosing type named 'D'")]
-    [InlineData("super?.init(1)", "SILK2230 6:12: 'super' must be followed by '.' and a member")]
-    [InlineData("(super).init(1)", "SILK2230 6:13: 'super' must be followed by '.' and a member")]
-    [InlineData("let a = super.init", "SILK2065 6:26: The type 'Base' has no member named 'init'")]
-    [InlineData("super.init(1) { 2 }", "SILK2015 6:26: A trailing lambda is not yet supported by the compiler")]
-    [InlineData("super.init(Missing)", "SILK2001 6:23: The name 'Missing' does not exist in the current context")]
+    [InlineData("class C(x: Int) : Base(x) { init() : super(1) { } }", $"SILK2242 5:38: {InClassHeader}")]
+    [InlineData("class C(x: Int) : Base(x) { init() : super(Missing) { self.init(1) } }", $"SILK2242 5:38: {InClassHeader}", "SILK2150 5:60: A constructor is called in the header of another one: 'init(...) : self(...)'")]
+    [InlineData("class C { init() : super() { } }", "SILK2243 5:20: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("class C(x: Int) { init() : super() { } }", "SILK2243 5:28: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C { init() : super() { } }", "SILK2243 5:21: 'C' has no base class whose constructor 'super(...)' could call")]
+    [InlineData("struct C(x: Int) { init() : super(1) { } }", "SILK2243 5:29: 'C' has no base class whose constructor 'super(...)' could call")]
+    public void CallThatTheTypeCannotHave_IsReportedOnce(string declaration, params string[] errors) => AssertErrors(Base + declaration + Main, errors);
+
+    [Theory]
+    [InlineData("super()", "SILK2050 6:18: No argument for parameter 'N' of 'Base'")]
+    [InlineData("super(1, \"a\", 2)", "SILK2006 6:26: Too many arguments for 'Base': it takes 2")]
+    [InlineData("super(\"a\")", "SILK2007 6:18: Argument for parameter 'N' of 'Base': cannot convert type 'String' to 'Int'")]
+    [InlineData("super(Own)", $"SILK2191 6:18: 'Own' {BeforeObject}")]
+    [InlineData("super(self.Own)", $"SILK2191 6:18: 'self' {BeforeObject}")]
+    [InlineData("super(N)", $"SILK2191 6:18: 'N' {BeforeObject}")]
+    [InlineData("super(super.N)", $"SILK2191 6:18: 'super' {BeforeObject}")]
+    [InlineData("super(F())", $"SILK2191 6:18: 'F' {BeforeObject}")]
+    [InlineData("super(if true { return } else { 1 })", "SILK2145 6:28: 'return' is not allowed in the arguments of a base constructor")]
+    [InlineData("super(Missing)", "SILK2001 6:18: The name 'Missing' does not exist in the current context")]
+    [InlineData("super(later)", "SILK2001 6:18: The name 'later' does not exist in the current context")]
     public void WrongCall_IsReportedOnce(string call, string error)
-        => AssertErrors($"{Base}class C : Base {{ let Own: Int = 1; func F(): Int = 1\n  init() {{ {call} }} }}{Main}", error);
+        => AssertErrors($"{Base}class C : Base {{ let Own: Int = 1; func F(): Int = 1\n  init() : {call} {{ let later = 1 }} }}{Main}", error);
+
+    [Fact]
+    public void BaseConstructorThatIsNotCalled_IsReportedOnce()
+        => AssertErrors($"{Base}class C : Base {{ init() {{ let a = super.init }} }}{Main}", "SILK2065 5:41: The type 'Base' has no member named 'init'");
 
     /// <summary>
     /// The call may be left out if the base class has a constructor that needs no arguments (rule 4.7.2).
     /// </summary>
     [Theory]
-    [InlineData("class C : Base { init() { } }", "SILK2244 5:18: The constructor must call 'super.init(...)' because 'Base' has no accessible constructor without arguments")]
+    [InlineData("class C : Base { init() { } }", "SILK2244 5:18: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments")]
     [InlineData(
-        "class C : Base { init() { Print(1) }; private init(x: Int) { }; init(b: Bool) { self.init() } }",
-        "SILK2244 5:18: The constructor must call 'super.init(...)' because 'Base' has no accessible constructor without arguments",
-        "SILK2244 5:47: The constructor must call 'super.init(...)' because 'Base' has no accessible constructor without arguments")]
-    [InlineData("class C : Hidden { init() { } }", "SILK2244 5:20: The constructor must call 'super.init(...)' because 'Hidden' has no accessible constructor without arguments")]
-    [InlineData("class C : Hidden { init() { super.init() } }", "SILK2066 5:35: 'Hidden' is private and cannot be used here")]
+        "class C : Base { init() { Print(1) }; private init(x: Int) { }; init(b: Bool) : self() { } }",
+        "SILK2244 5:18: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments",
+        "SILK2244 5:47: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments")]
+    [InlineData("class C : Hidden { init() { } }", "SILK2244 5:20: The constructor must have ': super(...)' because 'Hidden' has no accessible constructor without arguments")]
+    [InlineData("class C : Hidden { init() : super() { } }", "SILK2066 5:29: 'Hidden' is private and cannot be used here")]
     [InlineData(
         "class C : Either { init() { } }",
         "SILK2056 5:20: The call to 'Either' is ambiguous between 2 overloads\n4:21: Candidate: Either(a: Int)\n4:43: Candidate: Either(b: String)")]
     public void OmittedCallWithoutOneConstructorForIt_IsReported(string declaration, params string[] errors) => AssertErrors(Base + declaration + Main, errors);
 
     /// <summary>
-    /// The arguments belong into <c>super.init(...)</c>, so that one is missing there is not reported too.
+    /// The arguments belong into <c>super(...)</c>, so that one is missing there is not reported too.
     /// </summary>
     [Theory]
     [InlineData("class C : Base(1) { init(x: Int) { } }", "Base")]
-    [InlineData("class C : Base(1) { init(x: Int) { super.init(x) }; init() { } }", "Base")]
+    [InlineData("class C : Base(1) { init(x: Int) : super(x) { }; init() { } }", "Base")]
     [InlineData("class C : Empty() { init(x: Int) { } }", "Empty")]
     public void ArgumentsInTheHeader_AreReportedOnce(string declaration, string name)
-        => AssertErrors(Base + declaration + Main, $"SILK2240 5:11: 'C' calls its base constructor with 'super.init(...)'; list '{name}' without parentheses");
+        => AssertErrors(Base + declaration + Main, $"SILK2240 5:11: 'C' calls its base constructor with ': super(...)'; list '{name}' without parentheses");
 
     [Theory]
-    [InlineData("class C : Missing { init() { super.init(1) }; init(x: Int) { }; func F() { super.init() } }", "SILK2014 1:11: The type 'Missing' could not be found")]
-    [InlineData("struct S : Missing { init() { super.init(1) } }", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
+    [InlineData("class C : Missing { init() : super(1) { }; init(x: Int) { } }", "SILK2014 1:11: The type 'Missing' could not be found")]
+    [InlineData("struct S : Missing { init() : super(1) { } }", "SILK2015 1:12: An interface on a struct is not yet supported by the compiler")]
     public void BaseTypeThatIsNotKnown_IsTheOnlyError(string declaration, string error) => AssertErrors(declaration + Main, error);
 
     /// <summary>
     /// Code that the parser abandoned may have been the call, or the constructor that a call is for.
     /// </summary>
     [Theory]
+    [InlineData("class C : Base { init() : super(1 { } }")]
     [InlineData("class C : Base { init() { super.init(1 } }")]
-    [InlineData("open class B { init(x: Int { }; init(s: String) { } }\nclass C : B { init() { } }\nclass D : B { init() { super.init(1, 2) } }")]
+    [InlineData("open class B { init(x: Int { }; init(s: String) { } }\nclass C : B { init() { } }\nclass D : B { init() : super(1, 2) { } }")]
     public void AbandonedCode_IsReportedOnlyByTheParser(string declarations) => AssertOnlySyntaxErrors(Base + declarations + Main);
 
     /// <summary>
@@ -126,7 +145,7 @@ public sealed class BinderBaseConstructorTests
     {
         const string Endless = "if k > 0 { while true { }; 1 } else { while true { }; 2 }";
         var (_, diagnostics, text) = Analyze(
-            $"{Base}class C : Base {{ let P: Int; let Q: Int = 1\ninit(k: Int) {{ super.init({Endless}) }}\ninit(k: Int64) {{ super.init({Endless}); P = 1 }}\ninit() {{ super.init(1); P = 2 }} }}{Main}");
+            $"{Base}class C : Base {{ let P: Int; let Q: Int = 1\ninit(k: Int) : super({Endless}) {{ }}\ninit(k: Int64) : super({Endless}) {{ P = 1 }}\ninit() : super(1) {{ P = 2 }} }}{Main}");
 
         // In each argument the values after the loops, and then the rest of the body, if there is any.
         Assert.All(diagnostics, static diagnostic => Assert.Equal(DiagnosticDescriptors.Binder.UnreachableCode, diagnostic.Descriptor));
@@ -150,8 +169,8 @@ public sealed class BinderBaseConstructorTests
     [InlineData("init { Level = 1; Level += 1; self.Level++ }", "4:8 Level", "4:19 Level", "4:36 Level")]
     [InlineData("let A: Int = Id", "4:14 Id")]
     [InlineData("let A: String = \"$Text ${Level}\"", "4:18 Text", "4:26 Level")]
-    [InlineData("init(n: Int) { super.init(1); Draw(n) }", "4:31 Draw")]
-    [InlineData("init() { self.init(1); Draw() }\ninit(n: Int) { super.init(1) }", "4:24 Draw")]
+    [InlineData("init(n: Int) : super(1) { Draw(n) }", "4:27 Draw")]
+    [InlineData("init() : self(1) { Draw() }\ninit(n: Int) : super(1) { }", "4:20 Draw")]
     [InlineData("init { while Level > 1 { Draw(); if Id > 1 { break } } }", "4:14 Level", "4:26 Draw", "4:37 Id")]
     [InlineData("init { Print(ToString()); Print(GetHashCode()) }", "4:14 ToString", "4:33 GetHashCode")]
     [InlineData("override func Draw(n: Int) { }\ninit { Draw() }", "5:8 Draw")]
@@ -168,7 +187,7 @@ public sealed class BinderBaseConstructorTests
     [InlineData("func F() { Draw(); Level = 1 }")]
     public void MemberThatCanBeOverridden_IsAWarningDuringConstruction(string members, params string[] warnings)
     {
-        var baseClass = members.Contains("super.init", StringComparison.Ordinal) ? "Shape" : "Shape(1)";
+        var baseClass = members.Contains(": super(", StringComparison.Ordinal) ? "Shape" : "Shape(1)";
         var declaration = $"class C : {baseClass} {{\n{members}\n}}{Main}";
 
         AssertWarnings($"{Shape}open {declaration}", warnings);

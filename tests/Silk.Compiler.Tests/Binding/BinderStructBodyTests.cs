@@ -212,7 +212,7 @@ public sealed class BinderStructBodyTests
     [InlineData("init { self = S(1) }", "SILK2166 2:8")]
     [InlineData("init { X = 2; self = S(1) }", "SILK2166 2:15")]
     [InlineData("init { self += 1 }", "SILK2166 2:8")]
-    [InlineData("init(a: String) { self.init(1); self = S(2) }", "SILK2166 2:33")]
+    [InlineData("init(a: String) : self(1) { self = S(2) }", "SILK2166 2:29")]
     [InlineData("let Y: Int = if true { self = S(1); 1 } else { 2 }", "SILK2166 2:24")]
     public void AssignmentOfSelf_DuringConstruction_IsAnError(string member, string error)
         => AssertErrors(
@@ -227,7 +227,7 @@ public sealed class BinderStructBodyTests
             init { X += 1; self.In.N = 2; In.Up(); Up(); Loud = 1; self.Loud++ }
             var Loud: Int
             get() = X mutating set(v) { X = v }
-            init(n: Int) { self.init(n, Inner(n)); X = 1; Up(); Loud = 2 }
+            init(n: Int) : self(n, Inner(n)) { X = 1; Up(); Loud = 2 }
             mutating func Up() { X++ }
             }
             func Main() { }

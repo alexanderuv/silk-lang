@@ -1721,7 +1721,7 @@ internal sealed partial class Binder
     /// <summary>
     /// The arguments of a call or a subscript, as the program writes them.
     /// </summary>
-    /// <param name="Syntax">The call or subscript, or the base class with its arguments in the header of a class.</param>
+    /// <param name="Syntax">The call or subscript, or what calls a constructor in the header of a class or of another constructor.</param>
     /// <param name="Name">Where it names the function, or the bracket of a subscript, which has no name.</param>
     /// <param name="Open">The bracket before the arguments.</param>
     /// <param name="Arguments">The arguments.</param>
@@ -1732,6 +1732,11 @@ internal sealed partial class Binder
         /// Gets the arguments of <paramref name="call"/>, which names its function at <paramref name="name"/>.
         /// </summary>
         public static ArgumentList Of(CallExpression call, TextSpan name) => new(call, name, call.OpenParen, call.Arguments, call.CloseParen);
+
+        /// <summary>
+        /// Gets the arguments of <paramref name="call"/> in the header of a constructor.
+        /// </summary>
+        public static ArgumentList Of(ConstructorCall call) => new(call, call.Keyword.Span, call.OpenParen, call.Arguments, call.CloseParen);
 
         /// <summary>
         /// Gets the arguments of <paramref name="subscript"/>.
