@@ -11,8 +11,8 @@ using Silk.Compiler.Text;
 namespace Silk.Compiler.Binding;
 
 /// <summary>
-/// The base class of each class (rules 4.7 to 4.7.2), what a class inherits from it, and the call of
-/// its constructor in the header.
+/// The base class of each class (rules 4.7 and 4.7.1) and what a class inherits from it. The call of its
+/// constructor is in <c>Binder.BaseConstructor.cs</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -553,64 +553,5 @@ internal sealed partial class Binder
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// Binds the call of the base constructor in the header of <paramref name="type"/>, which every
-    /// constructor that does not delegate runs, or reports that there is none (rule 4.7.2).
-    /// </summary>
-    /// <returns>
-    /// The call as the only statement of a block, or <see langword="null"/> for a class that lists no base
-    /// class or after reporting an error.
-    /// </returns>
-    private BoundBlockStatement? BindBaseConstructorCall(ClassSymbol type)
-    {
-        if (type.BaseSpecifier is not { } specifier || type.BaseType is not NamedTypeSymbol baseType)
-            return null;
-
-        var name = specifier.Type.Span;
-        var extended = NamedTypeOf(baseType);
-        if (type.PrimaryConstructor is null)
-        {
-            ReportUnsupported(name, "A base class of a class that has only 'init(...)' constructors");
-            return null;
-        }
-
-        if (specifier is not ConstructorDelegation call)
-        {
-            // An 'init(...)' that the parser abandoned may call it.
-            if (type.Declaration.PrimaryConstructor is not null || !MayHaveOtherConstructors(type))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, extended.Name);
-            return null;
-        }
-
-        var list = new ArgumentList(call, name, call.OpenParen, call.Arguments, call.CloseParen);
-        var scope = new FunctionScope(_memberScopes[type]);
-        foreach (var parameter in type.PrimaryConstructor.Parameters)
-            scope.TryDeclareValue(parameter);
-
-        // A constructor that is 'protected' can be called here (rule 4.5.6).
-        var constructors = baseType is ClassSymbol baseClass
-            ? KnownConstructorsOf(baseClass).Where(constructor => constructor.Visibility == Visibility.Protected || IsVisible(constructor, scope))
-            : (IEnumerable<FunctionSymbol>)(extended.Definition?.ConstructorsForSubclasses ?? []);
-        var candidates = SplitCandidates([constructors]) with
-        {
-            MayMissConstructors = baseType is ClassSymbol declared && MayHaveOtherConstructors(declared),
-        };
-        if (candidates.Levels.IsEmpty && !candidates.MayMissConstructors)
-        {
-            if (baseType is ClassSymbol hidden)
-                ReportInaccessible(name, hidden.Name, hidden.Constructors[0].Visibility);
-            else
-                ReportUnusableCandidates(list, candidates.Unusable);
-            return null;
-        }
-
-        if (BindArguments(list, candidates, BindingContext.ForBaseCall(type, scope)) is not { Function: var constructor, Arguments: var arguments, ParameterForArgument: var parameters })
-            return null;
-
-        ReportUsageNotices(constructor, name);
-        var self = new BoundSelfExpression(call, type, isMutable: false);
-        return new BoundBlockStatement(null, [new BoundExpressionStatement(call, new BoundCallExpression(call, constructor, arguments, parameters, self))]);
     }
 }

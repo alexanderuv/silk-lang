@@ -1035,4 +1035,23 @@ public sealed class BinderInterfaceTests
         => AssertErrors(
             $"interface I : Missing\n{declaration}\nfunc Use(t: T) {{ t.F(\"a\"); t.F() }}{Main}",
             ["SILK2014 1:15: The type 'Missing' could not be found", .. errors]);
+
+    // ---- Constructors ----
+
+    /// <summary>
+    /// Only the base class has a constructor to call, whatever the class lists before or after it.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class C : A, I { init() { super.init(1) } }")]
+    [InlineData("abstract class C : I, A { init() { super<A>.init(1) } }")]
+    [InlineData("abstract class C : I { init() { } }")]
+    [InlineData("abstract class C : I, A { init() { } }", "SILK2244 3:27: The constructor must call 'super.init(...)' because 'A' has no accessible constructor without arguments")]
+    [InlineData("abstract class C : I, A(1) { init() { } }", "SILK2240 3:23: 'C' calls its base constructor with 'super.init(...)'; list 'A' without parentheses")]
+    [InlineData("abstract class C : I, A { init() { super<I>.init(1) } }", "SILK2228 3:45: Interface 'I' has no constructor; 'super.init(...)' calls that of the base class")]
+    [InlineData("abstract class C : I, A(1) { func G() { super<I>.init(1) } }", "SILK2228 3:50: Interface 'I' has no constructor; 'super.init(...)' calls that of the base class")]
+    [InlineData("abstract class C : I { init() { super.init() } }", "SILK2243 3:39: 'C' has no base class whose constructor 'super.init(...)' could call")]
+    [InlineData("abstract class C : I { init() { super<I>.init() } }", "SILK2243 3:42: 'C' has no base class whose constructor 'super.init(...)' could call")]
+    [InlineData("interface C : I { init() { super.init() } }", "SILK2224 3:19: An interface cannot have a constructor")]
+    public void ConstructorOfAClassWithInterfaces_CallsThatOfTheBaseClass(string declaration, params string[] errors)
+        => AssertErrors($"interface I {{ func F(): Int; let P: Int }}\nopen class A(n: Int)\n{declaration}{Main}", errors);
 }

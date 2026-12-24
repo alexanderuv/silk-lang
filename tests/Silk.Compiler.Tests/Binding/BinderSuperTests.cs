@@ -45,7 +45,6 @@ public sealed class BinderSuperTests
     [InlineData("super<Nope>.Name()", "SILK2014 3:18: The type 'Nope' could not be found")]
     [InlineData("super@Shape.Name()", "SILK2235 3:18: There is no enclosing type named 'Shape'")]
     [InlineData("self@Shape.Name()", "SILK2235 3:17: There is no enclosing type named 'Shape'")]
-    [InlineData("super.init(1)", "SILK2015 3:12: 'super.init(...)' is not yet supported by the compiler")]
     public void WrongUse_IsReportedOnce(string statement, string error)
         => AssertErrors($"{Shape}func F() {{ {statement} }} }}\nfunc Main() {{ }}", error);
 

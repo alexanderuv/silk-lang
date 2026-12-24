@@ -13,8 +13,8 @@ namespace Silk.Compiler.Binding;
 /// <summary>
 /// The code that creates the objects of a class or struct (rules 4.6 to 4.6.4): its constructors, and
 /// the property initializers and initializer blocks that run in them. Flow analysis checks that it
-/// assigns every property before it uses the object. The call of the base constructor in the header of a
-/// class is in <c>Binder.Inheritance.cs</c>.
+/// assigns every property before it uses the object. The call of the base constructor is in
+/// <c>Binder.BaseConstructor.cs</c>.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -36,9 +36,10 @@ internal sealed partial class Binder
 
         type.AddConstructor(constructor);
 
-        // A 'self.init(...)' that is not the first statement or has no 'self' is reported itself, and code that
-        // the parser abandoned may have been the call.
-        if (type.PrimaryConstructor is not null && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node)))
+        // A 'self.init(...)' that is not the first statement or has no 'self' is reported itself, and so is a
+        // 'super.init(...)' in its place. Code that the parser abandoned may have been the call.
+        if (type.PrimaryConstructor is not null
+            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || IsMeantAsBaseCall(node)))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -54,11 +55,12 @@ internal sealed partial class Binder
     {
         // An interface has none of what runs then, or it has been reported.
         if (type is InterfaceSymbol)
-            return new BoundDeclaredType(type, [], baseCall: null, new BoundBlockStatement(null, []), []);
+            return new BoundDeclaredType(type, [], new BoundBlockStatement(null, []), []);
 
         BoundConstructor[] constructors = [.. type.Constructors.Select(BindConstructor)];
         ReportDelegationCycles(type, constructors);
-        var baseCall = type is ClassSymbol @class ? BindBaseConstructorCall(@class) : null;
+        if (type is ClassSymbol @class)
+            CheckHeaderCallsNoConstructor(@class);
         var initializers = BindInitializers(type);
 
         // An 'init' that the parser abandoned may assign any property of the body. An assignment to the name of
@@ -71,7 +73,7 @@ internal sealed partial class Binder
                 && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
-        return new BoundDeclaredType(type, constructors, baseCall, initializers, propertiesToAssign);
+        return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);
     }
 
     /// <summary>
@@ -93,8 +95,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the default values and the body of <paramref name="constructor"/>. In the body its
-    /// parameters hide the members of their names.
+    /// Binds the default values of <paramref name="constructor"/>, its call of the base constructor and its body, in
+    /// which its parameters hide the members of their names.
     /// </summary>
     private BoundConstructor BindConstructor(ConstructorSymbol constructor)
     {
@@ -103,17 +105,18 @@ internal sealed partial class Binder
         {
             var parameters = type.Declaration.PrimaryConstructor?.Parameters ?? [];
             var primaryDefaults = BindDefaultValues(constructor, [.. parameters.Select(static parameter => parameter.DefaultValue)]);
-            return new BoundConstructor(constructor, primaryDefaults, ConstantsOf(primaryDefaults), new BoundBlockStatement(null, []), delegates: false);
+            var headerCall = type is ClassSymbol @class ? BindBaseCallInHeader(@class, constructor) : null;
+            return new BoundConstructor(constructor, primaryDefaults, ConstantsOf(primaryDefaults), headerCall, new BoundBlockStatement(null, []), delegates: false);
         }
 
         var defaults = BindDefaultValues(constructor, [.. syntax.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var body = BindBlockOf(syntax.Body, BindingContext.ForConstructor(constructor, DeclareParameters(constructor), FindDelegation(syntax)));
-        return new BoundConstructor(
-            constructor,
-            defaults,
-            ConstantsOf(defaults),
-            body,
-            delegates: type.PrimaryConstructor is not null || Contains(syntax.Body, IsMeantAsDelegation));
+        var delegates = type.PrimaryConstructor is not null || Contains(syntax.Body, IsMeantAsDelegation);
+        var context = BindingContext.ForConstructor(constructor, DeclareParameters(constructor), FindDelegation(syntax));
+        DeclareTypesOf(syntax.Body, context);
+        var call = FindBaseCall(syntax, type);
+        var baseCall = type is ClassSymbol subclass && (call is not null || !delegates) ? BindBaseCall(subclass, syntax, call, context) : null;
+        var body = BindStatements(call is null ? syntax.Body.Statements : syntax.Body.Statements.Skip(1), context);
+        return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), baseCall, new BoundBlockStatement(syntax.Body, body), delegates);
     }
 
     /// <summary>
@@ -214,7 +217,7 @@ internal sealed partial class Binder
         foreach (var member in type.Declaration.Members)
         {
             if (member is InitializerBlock block)
-                statements.Add(BindBlockOf(block.Body, CreateInitializerContext(type, "an 'init' block", property: null)));
+                statements.Add(BindInitializerBlock(block.Body, CreateInitializerContext(type, "an 'init' block", property: null)));
             else if (member is PropertyDeclaration { Initializer: { } initializer } declaration && properties.TryGetValue(declaration, out var property))
                 statements.Add(BindStoreOfInitializer(property, initializer));
         }
@@ -275,10 +278,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the statements of <paramref name="block"/>, the body of a constructor or of an initializer
-    /// block, in the scope of <paramref name="context"/>, which it shares with the parameters.
+    /// Binds the statements of <paramref name="block"/>, the body of an initializer block, in the scope of
+    /// <paramref name="context"/>, which it shares with the parameters.
     /// </summary>
-    private BoundBlockStatement BindBlockOf(Block block, BindingContext context)
+    private BoundBlockStatement BindInitializerBlock(Block block, BindingContext context)
     {
         DeclareTypesOf(block, context);
         return new BoundBlockStatement(block, BindStatements(block.Statements, context));

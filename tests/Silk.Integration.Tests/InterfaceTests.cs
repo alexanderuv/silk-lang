@@ -444,4 +444,34 @@ public sealed class InterfaceTests
             }
             """,
             "Ann 40 Bob 50\n");
+
+    /// <summary>
+    /// A class that lists a base class and interfaces, in any order, can have only <c>init(...)</c> constructors.
+    /// </summary>
+    [Fact]
+    public Task ClassWithInitConstructors_CallsTheBaseClassAndImplementsItsInterfaces()
+        => AssertRunsAsync(
+            """
+            interface Named { let Name: String; func Describe(): String }
+            open class Animal(let Legs: Int) { init() { self.init(4) } }
+            class Dog : Named, Animal {
+                override let Name: String
+                init(name: String, legs: Int) { super.init(legs); Name = name }
+                init(name: String) { super<Animal>.init(5); Name = name }
+                init() { self.init("Rex") }
+                override func Describe(): String = "$Name has $Legs legs"
+            }
+            class Cat : Animal, Named {
+                override let Name: String = "Tom"
+                init(isLoud: Bool) { Print(isLoud) }
+                override func Describe(): String = "$Name has $Legs legs"
+            }
+            func Tell(named: Named) { Print(named.Describe()) }
+            func Main() {
+                Tell(Dog("Ann", 3))
+                Tell(Dog())
+                Tell(Cat(true))
+            }
+            """,
+            "Ann has 3 legs\nRex has 5 legs\ntrue\nTom has 4 legs\n");
 }
