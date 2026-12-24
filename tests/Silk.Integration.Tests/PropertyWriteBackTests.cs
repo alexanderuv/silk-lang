@@ -544,6 +544,7 @@ public sealed class PropertyWriteBackTests
     [InlineData("class A : I { override var I.P: Area = Area(); var P: Area = Area() }")]
     [InlineData("open class Base : I { override var I.P: Area = Area() }\nclass A : Base() { var P: Area = Area() }")]
     [InlineData("open class Base : I { override var I.P: Area = Area() }\nclass A : Base(), I { override var I.P: Area = Area(); var P: Area = Area() }")]
+    [InlineData("interface J : I { override var P: Area }\nopen class Base : I { override var I.P: Area = Area() }\nclass A : Base(), J { var P: Area = Area() }")]
     public Task FieldsOfAPropertyAndOfAnExplicitOne_StayApart(string declarations) => AssertRunsAsync($$"""
         interface I { var P: Area }
         {{declarations}}

@@ -367,26 +367,16 @@ internal sealed partial class Binder
             type.Bridges =
             [
                 .. type.ReimplementedInterfaces
+                    .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
                         : FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation)
                             .Where(pair => !pair.Implementation.IsVirtual
                                 || pair.Implementation.ReturnType != pair.Member.ReturnType
-                                || HasOtherMethodLike(type, pair.Implementation))
+                                || HasVirtualMethodLike(type, pair.Implementation, pair.Implementation.EnclosingType))
                         : [])
                     .Where(static pair => pair.Member.CalledThrough.IsEmpty),
             ];
-        }
-
-        static bool HasOtherMethodLike(DeclaredTypeSymbol type, FunctionSymbol implementation)
-        {
-            for (var current = type as ClassSymbol; current is not null && current != implementation.EnclosingType; current = current.BaseType as ClassSymbol)
-            {
-                if (current.DeclaresVirtualMethodLike(implementation))
-                    return true;
-            }
-
-            return false;
         }
     }
 
@@ -435,7 +425,7 @@ internal sealed partial class Binder
             if (!property.HasUnknownAccessors)
                 CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
         }
-        else if (property is { HasCustomAccessor: false, HasUnknownAccessors: false } && syntax.Initializer is null)
+        else if (property is { HasCustomAccessor: false, HasUnknownAccessors: false } && syntax is { Initializer: null, Type: not null })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.DeclaredAt, property.Name);
         }
@@ -477,28 +467,31 @@ internal sealed partial class Binder
     {
         BindExplicitMembers(type);
         foreach (var method in type.Methods)
-            Check(method, DeclarationOf(method).Name.Span, method.IsOverride);
+            CheckInterfaceMember(method, type);
         foreach (var property in type.Properties.Where(property => !IsNameOfMethodOfAny(property.Name)))
-            Check(property, property.DeclaredAt, property.IsOverride);
+            CheckInterfaceMember(property, type);
+    }
 
-        void Check(ValueSymbol member, TextSpan span, bool isOverride)
+    private void CheckInterfaceMember(ValueSymbol member, InterfaceSymbol type)
+    {
+        var span = DeclaredAtOf(member)!.Value;
+        var isOverride = IsMarkedOverride(member);
+        var overridden = FindMembersToImplement(member, type, hasOverridden: false);
+        if (!overridden.IsEmpty)
         {
-            var overridden = FindMembersToImplement(member, type, hasOverridden: false);
-            if (!overridden.IsEmpty)
-            {
-                if (BindOverrideInInterface(member, overridden, type))
-                    return;
-            }
-            else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
-                || !isOverride && !ReportHidingMember(type, member, span))
+            if (BindOverrideInInterface(member, overridden, type))
                 return;
-            else if (isOverride && member is MethodSymbol method)
-                ReportOverrideOfNothing(method, span);
-            else if (isOverride)
-                ReportNothingToOverride(member, type, span);
-
-            _failedOverrides.Add(member);
         }
+        else if (WaitsForImplementation(member)
+            || isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+            || !isOverride && !ReportHidingMember(type, member, span))
+            return;
+        else if (isOverride && member is MethodSymbol method)
+            ReportOverrideOfNothing(method, span);
+        else if (isOverride)
+            ReportNothingToOverride(member, type, span);
+
+        _failedOverrides.Add(member);
     }
 
     /// <summary>
@@ -669,9 +662,18 @@ internal sealed partial class Binder
         ];
         var members = type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? [])
             .SelectMany(KnownMembersOf)
-            .Where(member => !overridden.Contains(member) && (IsAbstract(member) || InheritsMemberLike(type, member)) && FindExplicitImplementation(type, member) is null);
+            .Where(member => !overridden.Contains(member));
         foreach (var member in members)
         {
+            if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
+            {
+                missing.Add(member);
+                continue;
+            }
+
+            if (!IsAbstract(member) && !InheritsMemberLike(type, member) || FindExplicitImplementation(type, member) is not null)
+                continue;
+
             // One whose own parameter types have an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
                 || implemented.Contains(member)
@@ -748,7 +750,7 @@ internal sealed partial class Binder
 
         if (ImplementedBy(member).Any(IsTypeInferred))
             _implementationsOfInferred.Add(member);
-        if (!IsTypeInferred(member))
+        if (IsTypeKnown(member))
             return FitsImplemented(member, TypeOf(member), _diagnostics);
 
         _inferredImplementations.Add(member);
@@ -762,7 +764,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => ImplementedBy(member)
-            .Where(implemented => !IsTypeInferred(implemented) && !IsLeftToExplicitImplementation(member, type, implemented) && MustFit(member, implemented))
+            .Where(implemented => !IsTypeInferred(implemented) && MustFit(member, implemented))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
 
     /// <summary>

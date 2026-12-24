@@ -358,7 +358,7 @@ internal sealed partial class Binder
             ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
             ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
-        else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context) is { } member && member.Type != TypeSymbol.Error)
+        else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context, isCall: true) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
         return new BoundErrorExpression(syntax);
@@ -532,8 +532,9 @@ internal sealed partial class Binder
     /// <param name="name">Where the program names it.</param>
     /// <param name="isStatic">Whether it is used through the type itself.</param>
     /// <param name="context">The context of the use.</param>
+    /// <param name="isCall">Whether the program calls it, so that a method may be meant.</param>
     private ValueMemberSymbol? FindValueMember(
-        NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context)
+        NamedType type, NamedType owner, string memberName, TextSpan name, bool isStatic, BindingContext context, bool isCall = false)
     {
         var site = UseSite.Of(type, isStatic, context.Scope);
 
@@ -548,7 +549,7 @@ internal sealed partial class Binder
         if (owner.Type is DeclaredTypeSymbol declaringType)
         {
             if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
-                return FindProperty(type, declaringType, memberName, name, isStatic, site);
+                return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
             if (nested.Type != TypeSymbol.Error)
@@ -586,7 +587,7 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else if (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, name, site) && !ReportHiddenMember(inheriting, memberName, name, site))
+        else if (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, isCall, name, site) && !ReportHiddenMember(inheriting, memberName, name, site))
             ReportUnknownMember(type, memberName, name);
         return null;
     }

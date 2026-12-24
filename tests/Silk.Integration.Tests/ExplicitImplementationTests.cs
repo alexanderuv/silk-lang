@@ -344,6 +344,155 @@ public sealed class ExplicitImplementationTests
         """,
         "20 52 32\n");
 
+    /// <summary>
+    /// If the base class is <c>abstract</c>, .NET looks in the subclass for each member that only an interface implements, although
+    /// the subclass does not list the interface.
+    /// </summary>
+    [Fact]
+    public Task PublicMemberBelowAnAbstractClass_DoesNotReplaceAnExplicitDefault() => AssertRunsAsync(
+        """
+        interface A { func F(): String; let P: String; func G(): String }
+        interface X { func F(): String }
+        interface I : A {
+            override func A.F(): String = "I"
+            override var A.P: String get() = "I.P"
+            override func A.G(): String = "I.G"
+        }
+        abstract class Base : I
+        open class Sub : Base() { open func F(): String = "Sub"; open let P: String = "Sub.P" }
+        class ForX : Base(), X { override func F(): String = "ForX" }
+        abstract class Between : Base()
+        abstract class Declares : Between() { open func F(): String = "Declares" }
+        class Last : Declares()
+        class Lists : Declares(), A
+        open class Whole : I
+        abstract class Partial : Whole() { open func F(): String = "Partial" }
+        class BelowPartial : Partial()
+        func Show(a: A) { Print("${a.F()} ${a.P} ${a.G()}") }
+        func Main() {
+            Show(Sub()); Show(ForX()); Show(Last()); Show(Lists()); Show(BelowPartial())
+            Print("${Sub().F()} ${(ForX() as X).F()} ${Last().F()} ${BelowPartial().F()}")
+        }
+        """,
+        """
+        I I.P I.G
+        I I.P I.G
+        I I.P I.G
+        I I.P I.G
+        I I.P I.G
+        Sub ForX Declares Partial
+
+        """);
+
+    /// <summary>
+    /// The interface members that .NET cannot implement apart from one another get another implementation together, also where
+    /// only the subclass lists the interface that joins them.
+    /// </summary>
+    [Fact]
+    public Task MembersThatOverrideOneAnother_AreImplementedAgainTogether() => AssertRunsAsync(
+        """
+        interface A { func F(): String }
+        interface B { func F(): String }
+        interface Both : A, B { override func F(): String; }
+        interface Narrow : A { override func F(): String }
+        open class C : Both { override func Both.F(): String = "C" }
+        class Plain : C(), B { override func F(): String = "Plain" }
+        class Explicit : C(), B { override func B.F(): String = "Explicit" }
+        open class OfA : A { override func A.F(): String = "OfA" }
+        class Joins : OfA(), Both
+        class Narrows : OfA(), Narrow
+        class Unrelated : OfA(), Narrow { func F(): Int = 3 }
+        open class Each : A, B { override func A.F(): String = "a"; override func B.F(): String = "b" }
+        class JoinsAgain : Each(), Both { override func Both.F(): String = "both" }
+        func Show(both: Both) { Print("${both.F()} ${(both as A).F()} ${(both as B).F()}") }
+        func Main() {
+            Show(C()); Show(Plain()); Show(Explicit()); Show(Joins()); Show(JoinsAgain())
+            Print("${(Narrows() as Narrow).F()} ${(Narrows() as A).F()} ${(Unrelated() as Narrow).F()} ${Unrelated().F()}")
+        }
+        """,
+        """
+        C C C
+        Plain Plain Plain
+        Explicit Explicit Explicit
+        OfA OfA OfA
+        both both both
+        OfA OfA OfA 3
+
+        """);
+
+    /// <summary>
+    /// The implementation in .NET has the type of one of the interface members, and the others get its more specific result.
+    /// </summary>
+    [Fact]
+    public Task MembersWithOtherTypes_HaveOneImplementation() => AssertRunsAsync(
+        """
+        interface X { func N(): String }
+        interface Y { func M(): String }
+        interface Z : X { }
+        class K : Y, Z { override func N() = "n"; override func M() = "m" }
+        interface A { func F(): X; let P: Any }
+        interface B { func F(): Y; let P: String }
+        interface D { func F(): Z }
+        interface All : A, B, D { override func F(): K; override let P: String }
+        open class C : All { override func A.F(): K = K(); override let A.P: String = "p" }
+        class OfB : All { override func B.F() = K(); override let B.P = "b" }
+        interface Default : All { override func All.F(): K = K(); override var All.P: String get() = "q" }
+        class OfDefault : Default
+        class Hides : C(), D { func F(): X = K() }
+        func Show(all: All) {
+            Print("${(all as A).F().N()} ${(all as B).F().M()} ${(all as D).F().N()} ${all.F().M()} ${(all as A).P} ${(all as B).P.Length} ${all.P}")
+        }
+        func Main() { Show(C()); Show(OfB()); Show(OfDefault()); Show(Hides()) }
+        """,
+        """
+        n m n m p 1 p
+        n m n m b 1 b
+        n m n m q 1 q
+        n m n m p 1 p
+
+        """);
+
+    /// <summary>
+    /// Which interface members a plain member implements again does not depend on whether its type is written.
+    /// </summary>
+    [Fact]
+    public Task MemberWithAnInferredType_ImplementsWhatItFits() => AssertRunsAsync(
+        """
+        interface A { func F(): Int; let P: Int }
+        interface B { func F() = "B"; let P: String }
+        interface V { func F(): Any }
+        interface I : A { override func A.F(): Int = 7; override var A.P: Int get() = 8 }
+        interface N { func Next(n: Int = 5): String }
+        open class C : A { override func A.F(): Int = 1; override let A.P: Int = 2 }
+        open class OfN : N { override func N.Next(n: Int): String = "OfN" }
+        class ForB : C(), A, B { override func F() = "ForB"; override let P = "p" }
+        class ForV : C(), A, V { override func F() = "ForV" }
+        class ForNone : C(), A { func F() = "ForNone"; let P = "none" }
+        class OfI : I { func F() = "OfI"; let P = Text() }
+        struct S : I, B { override func F() = "S"; override let P = "s" }
+        interface J : I, B { override func F() = "J" }
+        class OfJ : J { override let P = "j" }
+        class Again : OfN(), N { override func Next(n: Int) = "again $n"; func Twice() = Next() + Next(1) }
+        func Text() = Again().Next()
+        func Show(a: A) { Print("${a.F()} ${a.P}") }
+        func Main() {
+            Show(ForB()); Show(ForV()); Show(ForNone()); Show(OfI()); Show(S()); Show(OfJ())
+            Print("${(ForB() as B).F()} ${(ForB() as B).P} ${(ForV() as V).F()} ${ForNone().F()} ${ForNone().P} ${OfI().P} ${(S() as B).P}")
+            Print("${OfJ().F()} ${(OfJ() as B).F()} ${Again().Twice()}")
+        }
+        """,
+        """
+        1 2
+        1 2
+        1 2
+        7 8
+        7 8
+        7 8
+        ForB p ForV ForNone none again 5 s
+        J J again 5again 1
+
+        """);
+
     // The example of rule 4.10.6 in the language specification.
     private const string Example = """
         interface Reader {

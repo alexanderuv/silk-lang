@@ -238,7 +238,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/>: the implementation that the struct declares, or a default, either of which can be explicit.
     /// </summary>
     /// <returns>The method or property, or <see langword="null"/> if it is not one that the program declares.</returns>
-    private ValueSymbol? FindImplementation(StructSymbol type, ValueSymbol member)
+    private ValueSymbol? FindRunningMember(StructSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member)
             ?? (HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedBy(own).Contains(member)) : FindRunningDefault(type, member));
 
@@ -265,7 +265,7 @@ internal sealed partial class Binder
                 pending.Push(extended);
             foreach (var member in PublicMembersOf(next))
             {
-                if (FindImplementation(type, member) is { } running && OwnerOf(running) is InterfaceSymbol declaring)
+                if (FindRunningMember(type, member) is { } running && OwnerOf(running) is InterfaceSymbol declaring)
                     pending.Push(declaring);
             }
         }
@@ -349,7 +349,8 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckDefaultValues(MethodSymbol method)
     {
-        if (method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
+        if (_undecidedImplementations.ContainsKey(method)
+            || method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
             || method.Overridden is MethodSymbol overridden && overridden.DefaultsDeclarations.Skip(1).Any()
             || method.Implemented.Any(static implemented => implemented.DefaultsDeclarations.Skip(1).Any())
             || BaseClassOf(method.DeclaringType) is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1)
@@ -425,7 +426,10 @@ internal sealed partial class Binder
         var baseClass = BaseClassOf(type);
         CheckInheritedExplicitMembers(type);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
-        var inherited = WithoutOverridden(InterfaceMembersOf(type)).OrderByDescending(ofBaseClass.Contains);
+
+        // One that a base class or an interface implements explicitly already conflicts with no other, even if the type implements it again.
+        var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
+            .OrderByDescending(ofBaseClass.Contains);
         foreach (var named in inherited.GroupBy(static member => member.Name))
         {
             List<ValueSymbol> remaining = [.. named];

@@ -143,11 +143,11 @@ internal sealed class MethodSymbol(
     /// <inheritdoc/>
     /// <remarks>
     /// One of the <see cref="DeclaredTypeSymbol.Bridges"/> has the member that it is for. One that the program declares
-    /// has all those that override nothing themselves (see <see cref="CalledThrough"/>), first one with its own return type.
+    /// has all those that override nothing themselves (see <see cref="CalledThrough"/>).
     /// </remarks>
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
         => _implementedByBridge is not null ? [_implementedByBridge]
-            : ExplicitName is not null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty).OrderByDescending(method => method.ReturnType == ReturnType)]
+            : ExplicitName is not null ? [.. Implemented.Where(static method => method.Implemented.IsEmpty)]
             : [];
 
     /// <summary>
@@ -171,7 +171,7 @@ internal sealed class MethodSymbol(
             implementation.EnclosingType!,
             implementation.MetadataName + ForwarderSuffix,
             [.. implementation.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
-            implementation.MetadataReturnType,
+            implementation.ReturnType,
             visibility: Visibility.Internal);
 
     private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating)

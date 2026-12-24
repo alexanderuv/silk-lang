@@ -77,7 +77,7 @@ internal sealed partial class Binder
         if (compared is null or { Visibility: Visibility.Public } and not MetadataMethod { IsProtected: true })
             method.Implement([.. FindMembersToImplement(method, type, hasOverridden: closest is not null).Cast<MethodSymbol>()]);
 
-        var isValid = isNameFree && CheckOverride(method, type, closest, compared);
+        var isValid = isNameFree && (closest is null && WaitsForImplementation(method) || CheckOverride(method, type, closest, compared));
         if (!isValid)
             _failedOverrides.Add(method);
         CheckDefaultValues(method);
@@ -102,7 +102,7 @@ internal sealed partial class Binder
     {
         method.Implement([.. FindMembersToImplement(method, type, hasOverridden: false).Cast<MethodSymbol>()]);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
-        var isValid = isNameFree && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
+        var isValid = isNameFree && (replaced is null && WaitsForImplementation(method) || CheckOverrideInStruct(method, DeclarationOf(method), replaced));
         if (!isValid)
             _failedOverrides.Add(method);
         CheckDefaultValues(method);
@@ -219,6 +219,15 @@ internal sealed partial class Binder
             && hasRightVisibility
             && !hasDefaults;
     }
+
+    /// <summary>
+    /// Checks <paramref name="method"/>, one of the class or struct <paramref name="type"/> that overrides nothing of a base
+    /// class, as <see cref="CheckOverride"/> and <see cref="CheckOverrideInStruct"/> do.
+    /// </summary>
+    private bool CheckOverrideOfInterface(MethodSymbol method, DeclaredTypeSymbol type)
+        => type is ClassSymbol @class
+            ? CheckOverride(method, @class, closest: null, overridden: null)
+            : CheckOverrideInStruct(method, DeclarationOf(method), replaced: null);
 
     /// <summary>
     /// Checks <paramref name="method"/>, an <c>override</c> of the class or struct <paramref name="type"/> that only
@@ -486,10 +495,13 @@ internal sealed partial class Binder
     /// overrides, or reports that it does not. It counts as fitting while the type of the overridden member is not known.
     /// </summary>
     private bool FitsOverridden(ValueSymbol member, TypeSymbol type)
-        => (!_overrides.TryGetValue(member, out var overridden)
+    {
+        SettleImplementation(member, type);
+        return (!_overrides.TryGetValue(member, out var overridden)
                 || !TryCheckOverridesUpTo(overridden)
                 || CheckOverrideType(member, type, overridden, _programDiagnostics))
             && (!_inferredImplementations.Contains(member) || FitsImplemented(member, type, _programDiagnostics));
+    }
 
     /// <summary>
     /// Gets the return type of a method, or the type of a property.
@@ -739,5 +751,5 @@ internal sealed partial class Binder
     /// Gets the type that a message names as the one that declares <paramref name="member"/>, which another one overrides:
     /// the generated methods of a struct stand for those of <c>Any</c> that they override.
     /// </summary>
-    private static TypeSymbol NamedOwnerOf(ValueSymbol member) => OwnerOf(member) is StructSymbol ? TypeSymbol.Any : OwnerOf(member);
+    private static TypeSymbol NamedOwnerOf(ValueSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
 }

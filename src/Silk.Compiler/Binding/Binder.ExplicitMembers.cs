@@ -4,6 +4,7 @@ using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -17,6 +18,11 @@ internal sealed partial class Binder
     // The explicit implementations that each type declares, in source order, with the interface before their names. What they
     // implement is known only once every interface has its members.
     private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, InterfaceSymbol Interface)>> _explicitMembersToAdd = [];
+    // The members that may implement one that a base class or an interface implements explicitly, which depends on an inferred
+    // type.
+    private readonly Dictionary<ValueSymbol, UndecidedImplementation> _undecidedImplementations = [];
+    // Whether types can be inferred, because everything is declared.
+    private bool _canSettleImplementations;
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the interface before <paramref name="name"/>, that of a member of
@@ -37,9 +43,11 @@ internal sealed partial class Binder
         var member = name.Value as string ?? "";
         var span = syntax.Type.Span;
         var isOverride = modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override);
+        var written = WrittenName(syntax.Type);
+        var explicitName = new ExplicitName(written, written, member);
         var named = BindType(syntax.Type, _bodyScopes[type]);
         if (named is InterfaceSymbol @interface && type.Interfaces.Any(listed => listed.IsOrImplements(@interface)))
-            return new ExplicitTarget(new ExplicitName(TypeNames.Of(type, named).Second, @interface.FullName, member), @interface);
+            return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
         // The member may be meant to be one of the type. Its uses report nothing more.
         DeclareFailedMember(type, member);
@@ -52,19 +60,21 @@ internal sealed partial class Binder
         }
 
         if (named == TypeSymbol.Error)
-        {
-            var written = _source.GetText(span);
-            return new ExplicitTarget(new ExplicitName(written, written, member), Interface: null);
-        }
+            return new ExplicitTarget(explicitName, Interface: null);
 
-        var (typeName, interfaceName) = TypeNames.Of(type, named);
-        var explicitName = new ExplicitName(interfaceName, interfaceName, member);
         if (!named.IsInterface)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceExpected, span, interfaceName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceExpected, span, written);
         else if (!type.HasUnknownSupertypes)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceNotListed, span, typeName, interfaceName, explicitName.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceNotListed, span, type.Name, written, explicitName.Name);
         return new ExplicitTarget(explicitName, Interface: null);
     }
+
+    private string WrittenName(TypeSyntax type) => type switch
+    {
+        SimpleTypeSyntax { TypeArguments: null, Name.Value: string name } => name,
+        QualifiedTypeSyntax qualified => $"{WrittenName(qualified.Left)}.{WrittenName(qualified.Right)}",
+        _ => _source.GetText(type.Span),
+    };
 
     /// <summary>
     /// Declares a method of <paramref name="type"/> that has <paramref name="explicitInterface"/> before its name. Its body is
@@ -107,7 +117,7 @@ internal sealed partial class Binder
         var name = parameter.Name.Value as string ?? "";
         BindModifiers(parameter.Modifiers);
         _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{_source.GetText(explicitInterface.Type.Span)}.{name}", type.Name);
+            DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenName(explicitInterface.Type)}.{name}", type.Name);
         DeclareFailedMember(type, name);
     }
 
@@ -156,7 +166,7 @@ internal sealed partial class Binder
         }
 
         // One without 'override', which is an error, is linked too, so that nothing more is reported about the two.
-        var isValid = member is PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true };
+        var isValid = IsMarkedOverride(member);
         if (!isValid)
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberMissingOverride, span, NotesAt(target, type), name.Name);
 
@@ -165,7 +175,7 @@ internal sealed partial class Binder
         {
             property.Implement([.. implemented.Cast<PropertySymbol>()]);
             if (property is { HasSetter: true, IsSetterUnknown: false }
-                && property.Implemented.All(static other => other is { HasSetter: false, IsSetterUnknown: false } && !other.HasUnknownAccessors))
+                && property.Implemented.All(static other => other is { HasSetter: false, IsSetterUnknown: false }))
             {
                 var setter = property.Declaration?.Accessors?.Setter?.Keyword.Span ?? span;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithSetter, setter, NotesAt(target, type), name.Name);
@@ -221,17 +231,38 @@ internal sealed partial class Binder
         if (_explicitMembersToAdd.Count == 0)
             return null;
 
-        // The class that has the interface first. Its members implement those of the interface also where it inherits them.
+        // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
+        var shared = FindSharedMembers(member, type);
         var first = type;
-        for (var current = type; current is not null && current.IsOrImplements((InterfaceSymbol)OwnerOf(member)); current = BaseClassOf(current))
+        for (var current = type; current is not null && shared.Any(other => current.IsOrImplements((InterfaceSymbol)OwnerOf(other))); current = BaseClassOf(current))
         {
             first = current;
-            if ((includesOwn || current != type) && MembersOf(current).FirstOrDefault(own => ImplementedBy(own).Contains(member)) is { } found)
+            if (!includesOwn && current == type)
+                continue;
+
+            // The one for the member itself comes first. The class may lack the interface that joins two others.
+            ValueSymbol[] implementing = [.. MembersOf(current).Where(own => ImplementedBy(own).Any(shared.Contains))];
+            if ((Array.Find(implementing, own => ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
                 return IsExplicit(found) ? found : null;
         }
 
         // One that it declares itself is linked to the member if it implements it.
         return first is not InterfaceSymbol && InheritsMemberLike(first, member) ? null : FindClosestOverrides(type, member).Find(IsExplicit);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class, inherits an explicit implementation from a base class that is not one for
+    /// <paramref name="member"/>, a member of an interface which only the class has: its type or its accessors do not fit, or
+    /// other members that .NET cannot implement apart from it have another implementation.
+    /// </summary>
+    private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (_explicitMembersToAdd.Count == 0)
+            return false;
+
+        ValueSymbol?[] running = [.. FindSharedMembers(member, type).Select(other => FindExplicitImplementation(type, other)).Distinct()];
+        return running.OfType<ValueSymbol>().Any(implementation => DeclaringTypeOfMember(implementation) is ClassSymbol declaring && declaring != type)
+            && (running.Length > 1 || !Fits(running[0]!, TypeOf(running[0]!), member));
     }
 
     /// <summary>
@@ -260,30 +291,142 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
     /// or overrides. Those that the type does not inherit, because they are implemented explicitly, are among them if it lists
-    /// their interface again, unless the member does not fit and is there for something else.
+    /// their interface again, unless the member does not fit and is there for something else. When that depends on a type
+    /// that is inferred, they are found later (see <see cref="SettleImplementations"/>).
     /// </summary>
     /// <param name="member">The method or property.</param>
     /// <param name="type">Its type.</param>
     /// <param name="hasOverridden">Whether it overrides a member of a base class.</param>
-    private ImmutableArray<ValueSymbol> FindMembersToImplement(ValueSymbol member, DeclaredTypeSymbol type, bool hasOverridden)
+    /// <param name="canBeAssigned">Whether it can implement a member with a setter.</param>
+    private ImmutableArray<ValueSymbol> FindMembersToImplement(ValueSymbol member, DeclaredTypeSymbol type, bool hasOverridden, bool canBeAssigned = true)
     {
-        ImmutableArray<ValueSymbol> inherited = [.. InterfaceMembersLike(member, type)];
-        if (_explicitMembersToAdd.Count == 0)
+        ImmutableArray<ValueSymbol> inherited = [.. InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
+        var listedAgain = FindMembersListedAgain(member, type, canBeAssigned);
+        if (listedAgain.IsEmpty)
             return inherited;
 
-        ImmutableArray<ValueSymbol> listedAgain =
-        [
-            .. type.Interfaces
-                .SelectMany(static listed => listed.AllInterfaces.Prepend(listed))
-                .Distinct()
-                .SelectMany(PublicMembersOf)
-                .Where(other => other.Name == member.Name && AreSameMember(other, member) && !inherited.Contains(other))
-                .Where(other => FindExplicitImplementation(type, other) is { } known && DeclaringTypeOfMember(known) != type),
-        ];
-        var fitting = listedAgain.RemoveAll(other => !IsTypeInferred(member) && !IsTypeInferred(other) && !Fits(member, TypeOf(member), other));
-        var isForOther = hasOverridden || !inherited.IsEmpty || !fitting.IsEmpty || member is not (PropertySymbol { IsOverride: true } or MethodSymbol { IsOverride: true });
-        return [.. inherited, .. isForOther ? fitting : listedAgain];
+        var isForOther = hasOverridden || !inherited.IsEmpty || !IsMarkedOverride(member);
+        if (!isForOther && listedAgain is [var only])
+            return only;
+        if (IsTypeKnown(member) && listedAgain.All(static shared => shared.All(IsTypeKnown)))
+            return [.. inherited.Union(ChooseMembersListedAgain(member, TypeOf(member), listedAgain, isForOther))];
+
+        _undecidedImplementations.TryAdd(member, new UndecidedImplementation(type, isForOther, canBeAssigned));
+        return inherited;
     }
+
+    /// <summary>
+    /// Gets the interface members like <paramref name="member"/> that <paramref name="type"/> does not inherit, because a base
+    /// class or an interface implements them explicitly, but can implement again, because it lists an interface of them. Those
+    /// that .NET cannot implement apart from one another are together.
+    /// </summary>
+    private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersListedAgain(ValueSymbol member, DeclaredTypeSymbol type, bool canBeAssigned)
+    {
+        if (_explicitMembersToAdd.Count == 0)
+            return [];
+
+        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => listed.AllInterfaces.Prepend(listed))];
+        List<ValueSymbol> hidden =
+        [
+            .. type.AllInterfaces
+                .SelectMany(PublicMembersOf)
+                .Where(other => other.Name == member.Name
+                    && AreSameMember(other, member)
+                    && FindExplicitImplementation(type, other) is { } known
+                    && DeclaringTypeOfMember(known) != type),
+        ];
+        var found = ImmutableArray.CreateBuilder<ImmutableArray<ValueSymbol>>();
+        while (hidden is [var first, ..])
+        {
+            var shared = FindSharedMembers(first, type);
+            hidden.RemoveAll(shared.Contains);
+            if (shared.Any(other => listed.Contains(OwnerOf(other))) && (canBeAssigned || !shared.Any(HasSetter)))
+                found.Add([.. shared.OrderByDescending(other => listed.Contains(OwnerOf(other)))]);
+        }
+
+        return found.DrainToImmutable();
+    }
+
+    /// <summary>
+    /// Chooses which of <paramref name="listedAgain"/> the <paramref name="member"/>, whose type is <paramref name="type"/>,
+    /// implements: those that it fits, or all if it fits none and is there for nothing else, so that it is reported.
+    /// </summary>
+    private ImmutableArray<ValueSymbol> ChooseMembersListedAgain(
+        ValueSymbol member, TypeSymbol type, ImmutableArray<ImmutableArray<ValueSymbol>> listedAgain, bool isForOther)
+    {
+        var fitting = listedAgain.RemoveAll(shared => !shared.All(other => ImplementedBy(member).Contains(other) || Fits(member, type, other)));
+        return [.. (isForOther || !fitting.IsEmpty ? fitting : listedAgain).SelectMany(static shared => shared)];
+    }
+
+    /// <summary>
+    /// Finds which interface members the methods and properties implement for which that depends on an inferred type, and
+    /// checks what had to wait for it.
+    /// </summary>
+    private void SettleImplementations()
+    {
+        _canSettleImplementations = true;
+        foreach (var (member, undecided) in _undecidedImplementations.ToArray())
+        {
+            SettleImplementation(member);
+            if (_failedOverrides.Contains(member))
+                continue;
+
+            if (undecided.IsWaiting)
+            {
+                if (undecided.Type is InterfaceSymbol @interface)
+                    CheckInterfaceMember(member, @interface);
+                else if (member is PropertySymbol property)
+                    BindPropertyOverride(property, undecided.Type);
+                else if (!CheckOverrideOfInterface((MethodSymbol)member, undecided.Type))
+                    _failedOverrides.Add(member);
+            }
+
+            if (member is MethodSymbol method)
+                CheckDefaultValues(method);
+        }
+    }
+
+    /// <summary>
+    /// Finds the interface members that <paramref name="member"/> implements if that has waited for a type. A call needs them
+    /// for their default values.
+    /// </summary>
+    private void SettleImplementation(ValueSymbol member)
+    {
+        // One whose type is being inferred is settled at the end of that, and a use of it there is an error.
+        if (_canSettleImplementations && _undecidedImplementations.ContainsKey(member) && !_beingInferred.Contains(member))
+            SettleImplementation(member, TypeOf(member));
+    }
+
+    private void SettleImplementation(ValueSymbol member, TypeSymbol type)
+    {
+        if (!_undecidedImplementations.Remove(member, out var undecided))
+            return;
+
+        var listedAgain = FindMembersListedAgain(member, undecided.Type, undecided.CanBeAssigned);
+        foreach (var other in listedAgain.SelectMany(static shared => shared).Where(other => !IsTypeKnown(other) && !_beingInferred.Contains(other)))
+            _ = TypeOf(other);
+
+        var chosen = ChooseMembersListedAgain(member, type, listedAgain, undecided.IsForOther);
+        if (member is PropertySymbol property)
+            property.Implement([.. property.Implemented.Union(chosen.Cast<PropertySymbol>())]);
+        else if (member is MethodSymbol method)
+            method.Implement([.. method.Implemented.Union(chosen.Cast<MethodSymbol>())]);
+    }
+
+    /// <summary>
+    /// Gets whether nothing can be checked about <paramref name="member"/>, which overrides no member of a base class, until its
+    /// implemented members are settled, because it is not known to implement any.
+    /// </summary>
+    private bool WaitsForImplementation(ValueSymbol member)
+    {
+        if (ImplementedBy(member).Any() || !_undecidedImplementations.TryGetValue(member, out var undecided))
+            return false;
+
+        undecided.IsWaiting = true;
+        return true;
+    }
+
+    private static bool IsMarkedOverride(ValueSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
 
     /// <summary>
     /// Gets whether <paramref name="member"/>, whose type is <paramref name="type"/>, has the type and the setter that
@@ -300,48 +443,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="member"/>, whose type <paramref name="type"/> has just been inferred or is compared with an
-    /// inferred one, leaves <paramref name="implemented"/> to an explicit implementation that its type inherits, as
-    /// <see cref="FindMembersToImplement"/> decides for a type that is written. The two are then no longer linked.
-    /// </summary>
-    private bool IsLeftToExplicitImplementation(ValueSymbol member, TypeSymbol type, ValueSymbol implemented)
-    {
-        if (_explicitMembersToAdd.Count == 0
-            || IsExplicit(member)
-            || DeclaringTypeOfMember(member) is not { } declaring
-            || !IsImplementedExplicitlyAbove(implemented)
-            || Fits(member, type, implemented)
-            || OverriddenBy(member) is null && !ImplementedBy(member).Any(other => other != implemented && (IsTypeInferred(other) || Fits(member, type, other) || !IsImplementedExplicitlyAbove(other))))
-        {
-            return false;
-        }
-
-        if (member is PropertySymbol property)
-            property.Implement(property.Implemented.Remove((PropertySymbol)implemented));
-        else if (member is MethodSymbol method)
-            method.Implement(method.Implemented.Remove((MethodSymbol)implemented));
-        return true;
-
-        bool IsImplementedExplicitlyAbove(ValueSymbol other) => FindExplicitImplementation(declaring, other, includesOwn: false) is not null;
-    }
-
-    /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a <paramref name="type"/> that has it
     /// only through an interface, because it is implemented explicitly.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="name">The name.</param>
     /// <param name="isSuper">Whether it is used on <c>super</c>.</param>
+    /// <param name="isCall">Whether it is called. If two interfaces have a method and a property of the name, that tells which is meant.</param>
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportExplicitMember(DeclaredTypeSymbol type, string name, bool isSuper, TextSpan span, UseSite site)
+    private bool ReportExplicitMember(DeclaredTypeSymbol type, string name, bool isSuper, bool isCall, TextSpan span, UseSite site)
     {
         if (_explicitMembersToAdd.Count == 0)
             return false;
 
         var includesOwn = !(isSuper && IsIn(type, site.Scope));
-        foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && IsVisible(member, site)))
+        var members = type.AllInterfaces
+            .SelectMany(PublicMembersOf)
+            .Where(member => member.Name == name && IsVisible(member, site))
+            .OrderByDescending(member => member is FunctionSymbol == isCall);
+        foreach (var member in members)
         {
             if (FindExplicitImplementation(type, member, includesOwn) is not { } found)
                 continue;
@@ -397,9 +519,10 @@ internal sealed partial class Binder
                 if (running.ExplicitlyImplemented[0] != slot)
                     yield return (slot, running);
             }
-            else if (HasMethodLike(slot))
+            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, DeclaringTypeOfMember(implementation)))
             {
-                // .NET would take the public method of the class for the interface member, because the class lists the interface.
+                // .NET would find nothing in a base class that lacks the interface which joins the two members, or would take
+                // the public method of the class for the interface member.
                 if (!forwarders.TryGetValue(running, out var forwarder))
                 {
                     forwarder = MethodSymbol.CreateForwarder(running);
@@ -410,19 +533,34 @@ internal sealed partial class Binder
                 yield return (slot, forwarder);
             }
         }
+    }
 
-        bool HasMethodLike(FunctionSymbol slot)
+    /// <summary>
+    /// Gets the interfaces whose members .NET matches with those of the class <paramref name="type"/> although neither lists
+    /// nor implements them again. If the base class is <c>abstract</c>, .NET looks again for each member that no class
+    /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
+    /// </summary>
+    private IEnumerable<InterfaceSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
+        => _explicitMembersToAdd.Count == 0 || BaseClassOf(type) is not { IsAbstract: true }
+            ? []
+            : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
+                && FindExplicitImplementation(type, member) is { } implementation
+                && OwnerOf(implementation) is InterfaceSymbol
+                && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null))));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> or one of its base classes before <paramref name="until"/> declares a virtual method
+    /// that .NET takes for <paramref name="function"/>.
+    /// </summary>
+    private static bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
+    {
+        for (var current = type as ClassSymbol; current is not null && current != until; current = current.BaseType as ClassSymbol)
         {
-            for (var current = type as ClassSymbol; current is not null; current = current.BaseType as ClassSymbol)
-            {
-                if (current == DeclaringTypeOfMember(implementation))
-                    return false;
-                if (current.DeclaresVirtualMethodLike(slot))
-                    return true;
-            }
-
-            return false;
+            if (current.DeclaresVirtualMethodLike(function))
+                return true;
         }
+
+        return false;
     }
 
     /// <summary>
@@ -456,4 +594,24 @@ internal sealed partial class Binder
     /// an error.
     /// </summary>
     private readonly record struct ExplicitTarget(ExplicitName Name, InterfaceSymbol? Interface);
+
+    /// <summary>
+    /// What is known about a member until the interface members that it implements are settled.
+    /// </summary>
+    /// <param name="type">The type that declares it.</param>
+    /// <param name="isForOther">Whether it is there for something else.</param>
+    /// <param name="canBeAssigned">Whether it can implement a member with a setter.</param>
+    private sealed class UndecidedImplementation(DeclaredTypeSymbol type, bool isForOther, bool canBeAssigned)
+    {
+        public DeclaredTypeSymbol Type { get; } = type;
+
+        public bool IsForOther { get; } = isForOther;
+
+        public bool CanBeAssigned { get; } = canBeAssigned;
+
+        /// <summary>
+        /// Gets or sets whether the checks of the member wait too (see <see cref="WaitsForImplementation"/>).
+        /// </summary>
+        public bool IsWaiting { get; set; }
+    }
 }

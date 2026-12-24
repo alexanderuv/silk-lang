@@ -237,8 +237,7 @@ interfaceMember
    interface: `override func A.F()` implements the member F of the interface A for
    A only (spec rule 4.10.6). Without `override`, the member is meant to extend the
    type before its name (rule 4.20). That the type is an interface of the type
-   around the member is a semantic check, and so is that no property in a primary
-   constructor has it. *)
+   around the member is a semantic check. *)
 explicitInterface
     = qualifiedType "."
     ;

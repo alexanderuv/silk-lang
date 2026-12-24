@@ -133,6 +133,15 @@ public sealed class BinderExplicitMemberTests
             ofProperty);
 
     [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    [InlineData("interface")]
+    public void PropertyWithoutATypeAndABody_IsReportedOnce(string kind)
+        => AssertErrors(
+            $"interface A {{ let P: Int }}\n{kind} C : A {{\noverride let A.P }}{Main}",
+            "SILK2130 3:16: Property 'A.P' must have a type annotation because it has no initializer");
+
+    [Theory]
     [InlineData("override func A.F(n: Int = 2) { }", "SILK2199 3:28: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults" + FIsHere)]
     [InlineData("override func A.F(n: Int): Int = 1", "SILK2126 3:28: 'F' returns 'Int', but 'A.F' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it" + FIsHere)]
     [InlineData("override let A.P = \"\"", "SILK2126 3:16: 'P' returns 'String', but 'A.P' returns 'Int'; an override returns the same type or a reference type that is a subtype of it" + PIsHere)]
@@ -398,6 +407,161 @@ public sealed class BinderExplicitMemberTests
             "SILK2285 17:10: Calling the default 'Top.Whole' would change a copy of 'S', because its 'Steps.Step' is 'mutating'; call it on '(... as Top)'\n4:34: 'S.Steps.Step' is declared here",
             "SILK2290 18:10: The default value of 'n' may change a copy of 'S', because 'S.Steps.Step' is 'mutating'; pass an argument for it\n4:34: 'S.Steps.Step' is declared here",
             "SILK2290 19:15: The default value of 'n' may change a copy of 'Counts', because 'Counts.Top.Count' is 'mutating'; pass an argument for it\n8:32: 'Counts.Top.Count' is declared here");
+
+    /// <summary>
+    /// A member that implements one again has to fit every member that .NET cannot implement apart from it, and so has the
+    /// implementation of a base class.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class D : C(), I1 { override func F(): Any = 5 }",
+        "SILK2126 4:40: 'F' returns 'Any', but 'I1.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:35: 'I1.F' is declared here")]
+    [InlineData(
+        "struct D : I2 { override func F() = Value() }",
+        "SILK2126 4:31: 'F' returns 'Any', but 'I1.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n2:35: 'I1.F' is declared here")]
+    [InlineData(
+        "class D : C(), I1 { override func F(): String = \"\"; override let P: Int = 5 }",
+        "SILK2211 4:66: Property 'P' must have a setter because 'I1.P' has one\n2:61: 'I1.P' is declared here")]
+    [InlineData("class D : OfRoot(), I1", "SILK2198 4:7: 'D' does not implement 'I1.F(): String' and 'I1.P: Int'")]
+    [InlineData("class D : OfRoot(), Default", "SILK2198 4:7: 'D' does not implement 'Default.F(): String' and 'Default.P: Int'")]
+    [InlineData("abstract class D : OfRoot(), Default; class E : D()", "SILK2198 4:45: 'E' does not implement 'Default.F(): String' and 'Default.P: Int'")]
+    [InlineData("class D : Two(), Join", "SILK2198 4:7: 'D' does not implement 'Join.F(): Any'")]
+    [InlineData("class D : OneAndPlain(), Join", "SILK2198 4:7: 'D' does not implement 'Join.F(): Any'")]
+    public void MembersThatOverrideOneAnother_AreCheckedTogether(string type, string error)
+        => AssertErrors(
+            $$"""
+            interface I0 { func F(): Any; let P: Int }
+            interface I1 : I0 { override func F(): String; override var P: Int }
+            open class C : I1 { override func I1.F(): String = ""; override var I1.P: Int = 1 }
+            {{type}}
+            interface I2 : I1 { override func I1.F(): String = ""; override var I1.P: Int
+                get() = 1
+                set(v) { } }
+            interface Default : I0 { override func F(): String = ""; override var P: Int
+                get() = 1
+                set(v) { } }
+            open class OfRoot : I0 { override func I0.F(): Any = 5; override let I0.P: Int = 1 }
+            interface A { func F(): Any }
+            interface B { func F(): Any }
+            interface Join : A, B { override func F(): Any = "" }
+            open class Two : A, B { override func A.F(): Any = 1; override func B.F(): Any = 2 }
+            open class OneAndPlain : A, B { override func A.F(): Any = 1; override func F(): Any = 2 }
+            func Value(): Any = 1
+            func Main() { }
+            """,
+            error);
+
+    /// <summary>
+    /// A default that overrides the member which a base class implements explicitly is no member of the subclass either.
+    /// </summary>
+    [Fact]
+    public void DefaultForAMemberThatABaseClassImplementsExplicitly_IsNoMemberOfTheSubclass()
+        => AssertErrors(
+            """
+            interface A { func F(): String }
+            interface B : A { override func F(): String = "B" }
+            open class C : A { override func A.F(): String = "C" }
+            class D : C(), B
+            func Main() { D().F() }
+            """,
+            "SILK2315 5:19: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'\n3:36: 'C.A.F' is declared here");
+
+    /// <summary>
+    /// <c>override</c> is missing only if the inferred type fits. The default values come only with a member that is implemented.
+    /// </summary>
+    [Fact]
+    public void InferredTypeOfAMemberThatMayImplementOneAgain_DecidesWhatIsReported()
+        => AssertErrors(
+            """
+            interface A { func F(n: Int = 1) = "A"; let P: String }
+            interface B { func F(n: Int): Int }
+            open class C : A { override func A.F(n: Int) = "C"; override let A.P = "C" }
+            class Fits : C(), A { func F(n: Int) = "x"; let P = "x" }
+            class Other : C(), A { func F(n: Int) = 5; let P = 5 }
+            class ForB : C(), A, B { override func F(n: Int) = 5; func G() = F() }
+            class Wrong : C(), A { override func F(n: Int) = 5; override let P = 5 }
+            interface I : A { override func A.F(n: Int) = "I" }
+            interface J : I { func F(n: Int) = "J" }
+            interface K : I { override func F(n: Int) = 5 }
+            interface L { func F(n: Int = 3): Int }
+            class Both : C(), A, L { override func F(n: Int) = 5; func G() = F() }
+            func Main() { Other().F() }
+            """,
+            "SILK2223 4:28: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2223 4:49: 'P' must be marked 'override' because it implements 'A.P'\n1:45: 'A.P' is declared here",
+            "SILK2050 6:68: No argument for parameter 'n' of 'ForB.F'",
+            "SILK2126 7:38: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
+            "SILK2126 7:66: 'P' returns 'Int', but 'A.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:45: 'A.P' is declared here",
+            "SILK2122 9:24: 'F' must be marked 'override' because it overrides 'A.F'\n1:20: 'A.F' is declared here",
+            "SILK2126 10:33: 'F' returns 'Int', but 'A.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:20: 'A.F' is declared here",
+            "SILK2050 13:25: No argument for parameter 'n' of 'Other.F'");
+
+    /// <summary>
+    /// What has been reported about a type, an interface or an accessor is not reported again for the explicit member.
+    /// </summary>
+    [Fact]
+    public void ErrorThatExplainsTheMember_IsReportedAlone()
+        => AssertErrors(
+            """
+            interface A { func F(n: Missing); func F(); func Failed<T>(); let P: Int }
+            class C : A { override func A.F(n: Int) { }; override func A.F() { }; override func A.Failed(n: Int) { }; override let A.P: Int = 1 }
+            class D : A { override func A.F(n: Unknown) { }; override func A.F(n: Missing) { }; override func A.F() { }; override let A.P: Int = 1 }
+            class E : Foo() { override func A.F() { } }
+            func Main() { }
+            """,
+            "SILK2014 1:25: The type 'Missing' could not be found",
+            "SILK2015 1:56: A generic method is not yet supported by the compiler",
+            "SILK2014 3:36: The type 'Unknown' could not be found",
+            "SILK2014 3:71: The type 'Missing' could not be found",
+            "SILK2014 4:11: The type 'Foo' could not be found");
+
+    [Theory]
+    [InlineData("override let A.P: Int = 1\n    static get() = 1")]
+    [InlineData("override var A.P: Int = 1\n    [X] set(v)")]
+    [InlineData("override let A.P, A.Q: Int = 1")]
+    [InlineData("override let A.P = 1, A.Q = F(1, 2)")]
+    public void BrokenAccessorsAndLists_AreReportedAlone(string member)
+        => AssertSyntaxErrors(1, $"interface A {{ let P: Int }}\ninterface B {{ let Q: Int }}\nclass C : A{(member.Contains("A.Q", StringComparison.Ordinal) ? ", B" : "")} {{\n{member}\n}}\nfunc Main() {{ }}");
+
+    /// <summary>
+    /// An interface settles two explicit defaults with one of its own.
+    /// </summary>
+    [Fact]
+    public void ExplicitDefaultOfAnInterface_SettlesTwoOthers()
+        => AssertNoDiagnostics(
+            """
+            interface T { func F() }
+            interface L : T { override func T.F() { } }
+            interface R : T { override func T.F() { } }
+            interface B : L, R { override func T.F() { } }
+            class C : B
+            func Main() { (C() as T).F() }
+            """);
+
+    /// <summary>
+    /// A message names the interface as the declaration does. Of a method and a property of one name, a call means the method.
+    /// </summary>
+    [Fact]
+    public void Messages_NameTheInterfaceAsWritten()
+        => AssertErrors(
+            """
+            open class X { interface I { let V: Int; func W() } }
+            open class Y { interface I { let V: Int; let W: Int } }
+            struct S : X.I, Y.I {
+                override let X.I.V: Int = 1
+                override let Y . I.V: Int = 2
+                override func X.I.W() { }
+                override let Y.I.W: Int = 1
+                func T() { W(); W }
+            }
+            class Lists : X.I { override let Y.I.W: Int = 1; override let V: Int = 1; override func W() { } }
+            func Main() { S().W(); S().W }
+            """,
+            "SILK2315 8:16: 'S' implements 'X.I.W' only for 'X.I'; use it on '(... as X.I)'\n6:23: 'S.X.I.W' is declared here",
+            "SILK2315 8:21: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here",
+            "SILK2311 10:34: 'Lists' does not list 'Y.I', so it cannot implement 'Y.I.W'",
+            "SILK2315 11:19: 'S' implements 'X.I.W' only for 'X.I'; use it on '(... as X.I)'\n6:23: 'S.X.I.W' is declared here",
+            "SILK2315 11:28: 'S' implements 'Y.I.W' only for 'Y.I'; use it on '(... as Y.I)'\n7:22: 'S.Y.I.W' is declared here");
 
     [Fact]
     public void InferredType_IsCheckedAgainstTheInterface()

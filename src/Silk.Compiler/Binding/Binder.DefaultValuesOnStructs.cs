@@ -50,7 +50,7 @@ internal sealed partial class Binder
         if (function.Visibility == Visibility.Private)
             return FindChangeFrom(type, owner);
 
-        return FindImplementation(type, member) switch
+        return FindRunningMember(type, member) switch
         {
             { } running when OwnerOf(running) is InterfaceSymbol declaring => FindChangeFrom(type, declaring),
             MethodSymbol { IsMutating: true } own => own,

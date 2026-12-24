@@ -4,7 +4,7 @@ namespace Silk.Compiler.Symbols;
 /// The name of a member that implements one of an interface explicitly (rule 4.10.6): <c>A.F</c> in
 /// <c>override func A.F()</c>. No code finds the member by it.
 /// </summary>
-/// <param name="Interface">The interface as messages name it.</param>
+/// <param name="Interface">The interface as the program writes it there.</param>
 /// <param name="FullInterface">The full name of the interface.</param>
 /// <param name="Member">The name of the interface member.</param>
 internal sealed record ExplicitName(string Interface, string FullInterface, string Member)

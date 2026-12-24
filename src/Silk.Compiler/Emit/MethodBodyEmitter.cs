@@ -1186,11 +1186,12 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     /// <summary>
     /// Casts the result of <paramref name="call"/> if it names a function with a less specific return type (see
     /// <see cref="FindCalled"/>). Every override of the one that is meant returns an object of its type. The one that runs on
-    /// <c>super</c> has the same type or a more specific one.
+    /// <c>super</c> has the same type or a more specific one, unless it is an explicit implementation, which has the type of what
+    /// it implements.
     /// </summary>
     private void EmitCastOfResult(BoundCallExpression call)
     {
-        if (call.IsSuperCall || FindCalled(call).ReturnType == call.Function.ReturnType)
+        if (call.IsSuperCall && call.Function.ExplicitlyImplemented.IsEmpty || FindCalled(call).MetadataReturnType == call.Function.ReturnType)
             return;
 
         _il.OpCode(ILOpCode.Castclass);

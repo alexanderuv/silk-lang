@@ -149,6 +149,8 @@ internal sealed partial class Binder
                 var level = ImmutableArray.CreateBuilder<FunctionSymbol>();
                 foreach (var method in declared.FindMethods(name).Where(method => !declared.IsMethodOfAny(method)))
                 {
+                    SettleImplementation(method);
+
                     // The code in a base class may not be able to use the override itself, only what it overrides. A call
                     // on 'super' names the method that runs.
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;
@@ -512,7 +514,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportExplicitMember(type, name, isSuper: false, span, new UseSite(context.Scope, type))
+            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, span, new UseSite(context.Scope, type))
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
                 || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))

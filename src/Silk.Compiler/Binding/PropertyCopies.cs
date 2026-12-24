@@ -317,15 +317,19 @@ internal sealed class PropertyCopies
             return null;
         }
 
+        // The class may inherit the one that it has from a base class without the interface. An explicit one of the name can count
+        // for the interface as well, if it is one of an interface or if another interface joins the two.
+        var mayBeExplicit = type.AllInterfaces.Any(HasExplicitOfTheName);
         for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
         {
-            if (current.AllProperties.FirstOrDefault(own => own.Implemented.Contains(property)) is { } found)
+            if (current.AllProperties.FirstOrDefault(own => own.Implemented.Any(implemented => OriginsOf(implemented.Getter).Intersect(OriginsOf(property.Getter)).Any())) is { } found)
                 return found.ExplicitName is null && OriginsOf(found.Getter).Intersect(OriginsOf(read.Function)).Any();
+            mayBeExplicit |= HasExplicitOfTheName(current);
         }
 
-        // The class inherits the one that it has from a base class without the interface, or an explicit one from an interface,
-        // which only a member that comes before it replaces.
-        return type.AllInterfaces.Any(inherited => inherited.AllProperties.Any(own => own.ExplicitName is not null && own.Implemented.Contains(property))) ? null : true;
+        return mayBeExplicit ? null : true;
+
+        bool HasExplicitOfTheName(DeclaredTypeSymbol declaring) => declaring.AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
     }
 
     private static bool IsPublic(BoundCallExpression read)

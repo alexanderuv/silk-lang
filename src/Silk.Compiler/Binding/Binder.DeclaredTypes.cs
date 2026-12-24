@@ -1010,9 +1010,9 @@ internal sealed partial class Binder
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
     /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
     /// that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
-    /// On <c>super</c>, its own accessors run.
+    /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site)
+    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
@@ -1025,7 +1025,7 @@ internal sealed partial class Binder
         }
 
         var declared = InheritingTypeOf(type) ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (!MayInheritUnknownMember(declared, name, isStatic) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(declared, name, isStatic) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
     }
@@ -1057,7 +1057,7 @@ internal sealed partial class Binder
         FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } when !includesExplicit => [],
         FunctionDeclaration { Name.Value: string name } => [name],
         PropertyDeclaration { Name.Value: string name } => [name],
-        ErrorNode { Declaration.NameAfterDot: { Value: string name } } => includesExplicit ? [name] : [],
+        ErrorNode { Declaration.NamesAfterDot: { IsDefaultOrEmpty: false } names } => includesExplicit ? names.Select(static name => name.Value).OfType<string>() : [],
         ErrorNode { Declaration: { IsType: false } declaration } => declaration.NamesUnless(isType),
         _ => [],
     };
