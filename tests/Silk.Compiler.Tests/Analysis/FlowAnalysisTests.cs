@@ -40,6 +40,31 @@ public sealed class FlowAnalysisTests
     // ---- Construction ----
 
     /// <summary>
+    /// The base constructor has run, so inherited properties can be used before those of the class have their values
+    /// (rule 4.7.3). What can use the whole object cannot.
+    /// </summary>
+    [Theory]
+    [InlineData("Print(Read + self.Read + Written); Written = 2; self.Written += 1; Written++; Print(Computed + self.Computed)")]
+    [InlineData("Print(\"$NewLine${self.NewLine}${Encoding}\")")]
+    [InlineData("Print(Missing())", "SILK2144 5:7: 'Missing' cannot be used until property 'A' is assigned")]
+    [InlineData("self.Missing()", "SILK2144 5:6: 'Missing' cannot be used until property 'A' is assigned")]
+    [InlineData("Computed = 1", "SILK2144 5:1: 'Computed' cannot be used until property 'A' is assigned")]
+    [InlineData("self.Computed += 1", "SILK2144 5:6: 'Computed' cannot be used until property 'A' is assigned")]
+    [InlineData("NewLine = \"\"", "SILK2144 5:1: 'NewLine' cannot be used until property 'A' is assigned")]
+    [InlineData("Flush()", "SILK2144 5:1: 'Flush' cannot be used until property 'A' is assigned")]
+    [InlineData("let b: Base = self", "SILK2144 5:15: 'self' cannot be used until property 'A' is assigned")]
+    public void InheritedProperty_CanBeUsedBeforeTheObjectIsAssigned(string statements, params string[] errors)
+        => AssertErrors($$"""
+            open class Base(let Read: Int, var Written: Int = 1) : System.IO.StringWriter() { func Missing(): Int = 1
+            var Computed: Int get() = 1 set(v) { } }
+            class C : Base(1) { let A: Int
+            init {
+            {{statements}}
+            A = 1 } }
+            func Main() { }
+            """, errors);
+
+    /// <summary>
     /// In a struct, code uses most properties through their backing fields, which are followed too.
     /// </summary>
     [Theory]

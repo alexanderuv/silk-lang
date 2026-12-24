@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 
 namespace Silk.Compiler.Binding;
@@ -69,7 +70,7 @@ internal sealed partial class Binder
     /// conversions of C#, which wrote it for a parameter of that type.
     /// </summary>
     /// <returns>The value, or <see langword="null"/> if there is no such conversion.</returns>
-    private BoundExpression? BindConstant(Expression syntax, ConstantValue value, TypeSymbol type)
+    private BoundExpression? BindConstant(SyntaxNode syntax, ConstantValue value, TypeSymbol type)
     {
         switch (type)
         {
@@ -97,7 +98,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Creates a value of the struct <paramref name="type"/> with its constructor for <paramref name="arguments"/>.
     /// </summary>
-    private static BoundCallExpression CreateFromConstants(Expression syntax, MetadataTypeSymbol type, ImmutableArray<ConstantValue> arguments)
+    private static BoundCallExpression CreateFromConstants(SyntaxNode syntax, MetadataTypeSymbol type, ImmutableArray<ConstantValue> arguments)
     {
         TypeSymbol[] types = [.. arguments.Select(static argument => TypeSymbol.FromSpecialType(argument.Type))];
         return new BoundCallExpression(

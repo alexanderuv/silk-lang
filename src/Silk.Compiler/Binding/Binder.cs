@@ -94,6 +94,7 @@ internal sealed partial class Binder
         // Pass 1: Collect the names of types, those that the parser abandoned included, which imports and signatures may refer to.
         DeclareTypeNames(unit.Declarations, _declaredTypes, declaringType: null);
         BindImports(unit);
+        BindBaseTypes();
 
         // Pass 2: Collect the members of types and the function declarations. A construct the
         // parser abandoned was already reported; it is declared after them (see DeclareAbandoned).
@@ -964,7 +965,7 @@ internal sealed partial class Binder
     {
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
-        IdentifierExpression identifier => BindIdentifierExpression(identifier, context),
+        IdentifierExpression identifier => CheckNotNull(BindIdentifierExpression(identifier, context), use),
         SelfExpression self => BindSelfExpression(self, context),
         ImplicitMemberExpression member => CheckNotNull(BindImplicitMember(member, call: null, context, use), use),
         CallExpression { Callee: ImplicitMemberExpression member } call => CheckNotNull(BindImplicitMember(member, call, context, use), use),
@@ -977,10 +978,17 @@ internal sealed partial class Binder
         BreakExpression breakExpression => BindBreakExpression(breakExpression, context),
         ContinueExpression continueExpression => BindContinueExpression(continueExpression, context),
         RangeExpression range => BindRangeValue(range),
+        SuperExpression when context.IsInBaseCall => ReportSuperInBaseArguments(syntax),
         // The parser already reported the error.
         ErrorExpression => new BoundErrorExpression(syntax),
         _ => BindUnsupportedExpression(syntax)
     };
+
+    private BoundErrorExpression ReportSuperInBaseArguments(Expression syntax)
+    {
+        _diagnostics.Report(DiagnosticDescriptors.Binder.SelfInBaseArguments, syntax.Span, "super");
+        return new BoundErrorExpression(syntax);
+    }
 
     private BoundExpression BindUnsupportedExpression(Expression syntax)
     {
@@ -1134,7 +1142,7 @@ internal sealed partial class Binder
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
                 return equality;
 
-            // The types that a class or struct lists have been reported.
+            // One may be a supertype of the other that has been reported and is not known.
             if ((kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || !left.Type.IsValueType && !right.Type.IsValueType)
                 && (MayDeriveFrom(left.Type, right.Type) || MayDeriveFrom(right.Type, left.Type)))
             {
@@ -1240,8 +1248,11 @@ internal sealed partial class Binder
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
+        var value = LookUpValue(syntax, context);
+        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
+            return new BoundErrorExpression(syntax);
 
-        switch (LookUpValue(syntax, context))
+        switch (value)
         {
             case VariableSymbol variable:
                 return new BoundVariableExpression(syntax, variable);
@@ -1256,13 +1267,18 @@ internal sealed partial class Binder
                 return TryBindOwner(property, syntax, context, out var self)
                     ? BindPropertyRead(syntax, property, self, context)
                     : new BoundErrorExpression(syntax);
+            case MetadataValueMember member:
+                return ResolveInheritedMember(member, syntax, context) is { } inherited
+                    ? BindMemberRead(syntax, nameSpan, inherited, context)
+                    : new BoundErrorExpression(syntax);
             case BackingFieldSymbol { Property: var property } field:
                 return TypeOf(property, nameSpan) == TypeSymbol.Error
                     ? new BoundErrorExpression(syntax)
                     : new BoundFieldExpression(syntax, field, OwnerOfField(property, syntax, context));
             // The name may be that of an object that has been reported, unless a function further in has it.
-            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level }
-                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level >= level):
+            case FunctionSymbol when LookUpType(name, context.Scope) is { IsErroneous: true, Level: var level } erroneous
+                && LookupFunctionLevels(name, context).TrueForAll(functions => functions.Level.CompareTo(level) >= 0):
+                _ = GetOnlyType(erroneous, nameSpan);
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol method when IsMethod(method):
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, method.DisplayName, "method");
@@ -1271,6 +1287,9 @@ internal sealed partial class Binder
                 return new BoundErrorExpression(syntax);
             case FunctionSymbol:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
+                return new BoundErrorExpression(syntax);
+            case null when LookUpType(name, context.Scope) is { IsProtected: true } type:
+                _ = GetOnlyType(type, nameSpan);
                 return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
                 ReportNotAValue(meaning, syntax);
@@ -1308,7 +1327,7 @@ internal sealed partial class Binder
 
         // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
         var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
-            ? functions.FindAll(level => level.Level < unknown.Level)
+            ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, lookup is { IsErroneous: true } ? furtherIn : functions, lookup))
             return new BoundErrorExpression(syntax);
@@ -1316,7 +1335,7 @@ internal sealed partial class Binder
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = MayInheritNestedTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritMembers(context);
+            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is ClassSymbol && MayInheritUnknownMember(name, context);
             return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
         }
 
@@ -1326,6 +1345,9 @@ internal sealed partial class Binder
                 ? BindConstructorCall(syntax, nameSpan, type, context)
                 : new BoundErrorExpression(syntax);
         }
+
+        if (value is not (VariableSymbol or ParameterSymbol) && ReportProtectedMember(name, nameSpan, context))
+            return new BoundErrorExpression(syntax);
 
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.
@@ -1340,7 +1362,10 @@ internal sealed partial class Binder
             case PropertySymbol property when TypeOf(property, nameSpan) != TypeSymbol.Error:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, property.KindName, property.Type.Name);
                 break;
-            case VariableSymbol or ParameterSymbol or PropertySymbol:
+            case MetadataValueMember inherited when ResolveInheritedMember(inherited, identifier, context) is not null:
+                _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, nameSpan, name, inherited.KindName, inherited.Type.Name);
+                break;
+            case VariableSymbol or ParameterSymbol or ValueMemberSymbol:
                 break;
             case null when ReportNameOfNoMember(name, nameSpan, context):
                 break;
@@ -1383,6 +1408,12 @@ internal sealed partial class Binder
         if (call.Function is NumericConversion && receiver is not null && !CheckLiteralFits(receiver, call.Function.ReturnType))
             return new BoundErrorExpression(syntax);
 
+        if (IsProtectedInBaseClass(call.Function, context.Scope))
+        {
+            ReportUnsupported(name, ProtectedMemberOfBaseClass);
+            return new BoundErrorExpression(syntax);
+        }
+
         if (IsInstanceMethod(call.Function))
         {
             // A method called by its name alone runs on the object or struct that the code around it is in.
@@ -1421,7 +1452,7 @@ internal sealed partial class Binder
         if (MayReferToUnknownFunction(resolution, candidates))
             return null;
 
-        if (DependsOnListedTypes(list, candidates, boundArguments, resolution))
+        if (DependsOnUnknownTypes(list, candidates, boundArguments, resolution))
             return null;
 
         if (resolution.Function is not { } function)
@@ -1651,12 +1682,12 @@ internal sealed partial class Binder
     /// <summary>
     /// The arguments of a call or a subscript, as the program writes them.
     /// </summary>
-    /// <param name="Syntax">The call or subscript.</param>
+    /// <param name="Syntax">The call or subscript, or the base class with its arguments in the header of a class.</param>
     /// <param name="Name">Where it names the function, or the bracket of a subscript, which has no name.</param>
     /// <param name="Open">The bracket before the arguments.</param>
     /// <param name="Arguments">The arguments.</param>
     /// <param name="Close">The bracket after the arguments.</param>
-    private readonly record struct ArgumentList(Expression Syntax, TextSpan Name, Token Open, SeparatedList<Argument> Arguments, Token Close)
+    private readonly record struct ArgumentList(SyntaxNode Syntax, TextSpan Name, Token Open, SeparatedList<Argument> Arguments, Token Close)
     {
         /// <summary>
         /// Gets the arguments of <paramref name="call"/>, which names its function at <paramref name="name"/>.

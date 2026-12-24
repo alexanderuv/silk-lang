@@ -26,8 +26,7 @@ internal sealed class EmittedProgram
     /// </summary>
     /// <param name="program">The program.</param>
     /// <param name="functions">The functions and their stubs, whose bodies are emitted apart.</param>
-    /// <param name="baseType"><c>System.Object</c>.</param>
-    public EmittedProgram(LoweredProgram program, ImmutableArray<EmittedMethod> functions, EntityHandle baseType)
+    public EmittedProgram(LoweredProgram program, ImmutableArray<EmittedMethod> functions)
     {
         _initializers = program.Properties.Initializers;
         Properties = new EmittedProperties(program.Properties.Symbols);
@@ -49,7 +48,7 @@ internal sealed class EmittedProgram
             Properties.Fields,
             [.. _staticConstructor is null ? [] : ImmutableArray.Create(_staticConstructor), .. Properties.AccessorMethods, .. functions],
             Properties.Definitions,
-            baseType);
+            TypeSymbol.Any);
     }
 
     /// <summary>Gets the type that has the definitions.</summary>

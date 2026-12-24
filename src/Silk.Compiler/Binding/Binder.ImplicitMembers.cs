@@ -62,8 +62,9 @@ internal sealed partial class Binder
 
         if (call is not null)
         {
-            var methods = MethodsOf(type, syntax.Name, context.Scope).SelectMany(static level => level).Where(IsStatic).ToList();
-            if (methods.Count == 0 || methods.Exists(method => MayGive(method, expected)))
+            var methods = MethodsOf(type, syntax.Name, isStatic: true, context.Scope).SelectMany(static level => level).Where(IsStatic).ToList();
+            var mayMissInherited = expected is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, syntax.Name, isStatic: true);
+            if (methods.Count == 0 || mayMissInherited || methods.Exists(method => MayGive(method, expected)))
                 return BindMethodCall(call, syntax, type, receiver: null, context, method => MayGive(method, expected));
 
             ReportMemberOfOtherType(syntax, expected, methods[0].ReturnType);
@@ -78,7 +79,7 @@ internal sealed partial class Binder
                 ReportMemberOfOtherType(syntax, expected, actual);
                 return error;
             case var member:
-                return BindMemberRead(syntax, member, context);
+                return BindMemberRead(syntax, syntax.MemberName.Span, member, context);
         }
     }
 
@@ -108,30 +109,47 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> has the member that <paramref name="syntax"/> names, with
     /// that type: a method if it is called, and a property or field if not. A type that is not known, or
-    /// that may have members that are not, counts as having it.
+    /// that may have members that are not, counts as having it. So does a base class with a <c>protected</c>
+    /// member that the code can use, so that the error says why it cannot be used yet.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="syntax">The member.</param>
     /// <param name="isCalled">Whether <paramref name="syntax"/> is the callee of a call.</param>
-    private bool HasImplicitMember(TypeSymbol type, ImplicitMemberExpression syntax, bool isCalled)
+    /// <param name="scope">The scope of the use.</param>
+    private bool HasImplicitMember(TypeSymbol type, ImplicitMemberExpression syntax, bool isCalled, Scope scope)
     {
         if (type == TypeSymbol.Error)
             return true;
 
-        // The program cannot declare static members yet.
+        // The program cannot declare static members yet, and those that a class inherits from one of .NET have other types.
         if (type is DeclaredTypeSymbol declared)
-            return HasFailedMember(declared, syntax.Name) || MayInheritMembers(declared, isStatic: true);
+            return HasFailedMember(declared, syntax.Name) || MayInheritUnknownMember(declared, syntax.Name, isStatic: true);
 
         var named = NamedTypeOf(type);
-        return !IsTypeKeyword(syntax.Name) && FindMember(named, syntax.Name) switch
+        if (IsTypeKeyword(syntax.Name))
+            return false;
+
+        if (isCalled)
         {
-            null => false,
-            (_, null) => isCalled && named.FindMembers(declaring => declaring.Methods.Where(method => IsNamed(method, syntax.Name)))
-                .Any(level => level.Any(method => IsStatic(method) && method.ReturnType == type)),
-            var (declaring, member) => !isCalled && member is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }
-                && declaring.FindValueMember(member.Name) is { IsStatic: true } value
-                && value.Type == type,
-        };
+            return FindNestedType(named, syntax.Name, scope) is null
+                && MethodsOf(named, syntax.Name, isStatic: true, scope).Any(level => level.Any(method => IsStatic(method) && method.ReturnType == type));
+        }
+
+        foreach (var declaring in named.Levels.SelectMany(static level => level))
+        {
+            if (declaring.Methods.Any(method => IsNamed(method, syntax.Name)))
+                return false;
+
+            if (declaring.FindOtherMember(syntax.Name) is { } member
+                && (member.IsPublic || member.Visibility == Visibility.Protected.Keyword && IsInSubclass(declaring, named, isStatic: true, scope)))
+            {
+                return member.Kind == MetadataMemberKind.PropertyOrField
+                    && declaring.FindValueMember(member.Name) is { IsStatic: true } value
+                    && value.Type == type;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -190,12 +208,12 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="value"/>, bound against <paramref name="type"/>, ends in a member with a
     /// leading dot that <paramref name="type"/> does not have.
     /// </summary>
-    private bool LacksImplicitMember(FlexibleValue value, TypeSymbol type) => value switch
+    private bool LacksImplicitMember(FlexibleValue value, TypeSymbol type, Scope scope) => value switch
     {
         SettledValue settled => ImplicitMemberOf(value) is { } member
-            && !HasImplicitMember(type, member, isCalled: settled.Expression.Syntax is CallExpression),
-        FlexibleBlock block => block.Value is { } blockValue && LacksImplicitMember(blockValue, type),
+            && !HasImplicitMember(type, member, isCalled: settled.Expression.Syntax is CallExpression, scope),
+        FlexibleBlock block => block.Value is { } blockValue && LacksImplicitMember(blockValue, type, scope),
         FlexibleIf { Else: null } => false,
-        _ => Branches(value).Any(branch => LacksImplicitMember(branch, type)),
+        _ => Branches(value).Any(branch => LacksImplicitMember(branch, type, scope)),
     };
 }

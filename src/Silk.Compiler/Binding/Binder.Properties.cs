@@ -279,11 +279,20 @@ internal sealed partial class Binder
         if (context.Function is AccessorSymbol { Property: var property } && IsFieldKeyword(syntax.Identifier))
             return LookUpLocal(syntax.Name, context.Scope) ?? property.BackingField;
 
-        var value = context.Scope.LookupValue(syntax.Name);
+        var value = LookUpName(syntax.Name, context);
         var isUnknown = value is PropertySymbol { DeclaringType: var type }
             && (type is null ? MayMeanUnknownMember(syntax.Name, context) : HasFailedMember(type, syntax.Name));
         return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
     }
+
+    /// <summary>
+    /// Finds the value <paramref name="name"/> in the levels of rule 4.17.7: a local or parameter, a member of
+    /// the type that the code is in, its own or an inherited one, and what the top level declares.
+    /// </summary>
+    private ValueSymbol? LookUpName(string name, BindingContext context)
+        => LookUpLocal(name, context.Scope)
+            ?? (context.EnclosingType is { } type ? LookUpMember(type, name, context.Scope) : null)
+            ?? _topLevelScope.LookupValue(name);
 
     /// <summary>
     /// Gets the local or parameter <paramref name="name"/> of the function that <paramref name="scope"/> is
@@ -307,7 +316,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayMeanUnknownMember(string name, BindingContext context)
     {
-        if (MayInheritMembers(context))
+        if (MayInheritUnknownMember(name, context))
             return true;
 
         for (var outer = context.EnclosingType?.DeclaringType; outer is not null; outer = outer.DeclaringType)

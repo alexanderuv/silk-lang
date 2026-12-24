@@ -59,7 +59,9 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             .Where(static function => function.Symbol is not AccessorSymbol)
             .ToLookup(static function => function.Symbol.EnclosingType);
 
-        var topLevel = new EmittedProgram(_program, DefineMethods(declaringType: null), references.GetObject());
+        // Every class derives from it, so its assembly is the first that the module refers to.
+        _ = references.GetObject();
+        var topLevel = new EmittedProgram(_program, DefineMethods(declaringType: null));
         ImmutableArray<EmittedDeclaredType> types =
         [
             .. _program.Types.Select(type => EmittedDeclaredType.Create(type, DefineMethods(type.Symbol), references)),

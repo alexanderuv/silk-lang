@@ -299,7 +299,7 @@ public sealed class BinderVisibilityTests
     public void HiddenMemberOfAClassWithABaseType_IsNotReported()
         => AssertErrors(
             "class C : B() {\nprivate func F() { }\nprivate let P: Int = 1\nprivate class N }\nfunc G(c: C, n: C.N) { c.F(); c.P; C.N() }\nfunc Main() { }",
-            "SILK2015 1:11: A base type of a class is not yet supported by the compiler");
+            "SILK2014 1:11: The type 'B' could not be found");
 
     [Fact]
     public void HiddenConstructorBesideAnAbandonedOne_IsNotReported()

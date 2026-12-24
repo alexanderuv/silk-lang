@@ -1,0 +1,274 @@
+namespace System;
+
+/// <summary>A class that others can extend, with members of every kind.</summary>
+public class Vehicle
+{
+    /// <summary>The number of wheels.</summary>
+    public int Wheels = 4;
+
+    /// <summary>The number of vehicles created.</summary>
+    public static int Created;
+
+    /// <summary>The largest number of wheels.</summary>
+    public const int MaxWheels = 18;
+
+    /// <summary>Creates one with a name that may be left out.</summary>
+    public Vehicle(string name = "vehicle", int speed = 10)
+    {
+        Name = name;
+        Speed = speed;
+        Created++;
+        Report("Vehicle");
+    }
+
+    /// <summary>Can be called only by subclasses.</summary>
+    protected Vehicle(int speed, bool isFast)
+        : this(isFast ? "fast" : "slow", speed)
+    {
+    }
+
+    /// <summary>Gets the name.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets or sets the speed.</summary>
+    public int Speed { get; set; }
+
+    /// <summary>Can be used only by subclasses.</summary>
+    protected int Hidden { get; set; } = 7;
+
+    /// <summary>Cannot be read.</summary>
+    public int Target { set => Speed = value; }
+
+    /// <summary>Describes the vehicle.</summary>
+    public string Describe() => $"{Name} at {Speed} on {Wheels}";
+
+    /// <summary>Describes a number.</summary>
+    public string Describe(int number) => $"number {number}";
+
+    /// <summary>Is static.</summary>
+    public static string Kind() => "kind";
+
+    /// <summary>Can be used only by subclasses.</summary>
+    protected string Secret() => "secret";
+
+    /// <summary>Writes which constructor runs.</summary>
+    protected virtual void Report(string type) => Console.WriteLine($"{type}: {Name}");
+
+    /// <summary>A type nested in the class.</summary>
+    public class Wheel
+    {
+        /// <summary>Its size.</summary>
+        public int Size = 16;
+    }
+
+    /// <summary>A nested type that only subclasses can use.</summary>
+    protected class Engine;
+}
+
+/// <summary>A class that extends another one of .NET.</summary>
+public class Truck(string name) : Vehicle(name, 5)
+{
+    /// <summary>Gets the load.</summary>
+    public int Load { get; set; } = 100;
+
+    /// <summary>Describes a text.</summary>
+    public string Describe(string text) => $"text {text}";
+}
+
+/// <summary>An abstract class without abstract members.</summary>
+public abstract class Complete
+{
+    /// <summary>Greets.</summary>
+    public string Greet() => $"hello from {GetType().Name}";
+}
+
+/// <summary>An abstract class with an abstract member that subclasses can implement.</summary>
+public abstract class Form
+{
+    /// <summary>Must be implemented.</summary>
+    public abstract double Area();
+
+    /// <summary>Must be implemented too.</summary>
+    protected abstract int Corners { get; }
+}
+
+/// <summary>An abstract class that leaves an abstract member for its subclasses.</summary>
+public abstract class PartialForm : Form
+{
+    /// <inheritdoc/>
+    public override double Area() => 1;
+}
+
+/// <summary>An abstract class that implements every abstract member of its base classes.</summary>
+public abstract class FullForm : PartialForm
+{
+    /// <inheritdoc/>
+    protected override int Corners => 4;
+}
+
+/// <summary>An abstract class that only its own assembly can extend.</summary>
+public abstract class Closed
+{
+    /// <summary>Cannot be implemented by another assembly.</summary>
+    internal abstract void Implement();
+}
+
+/// <summary>An abstract class with an abstract member that only subclasses in its own assembly can implement.</summary>
+public abstract class HalfClosed
+{
+    /// <summary>Cannot be implemented by another assembly.</summary>
+    private protected abstract int Value { get; }
+}
+
+/// <summary>A class whose constructors no other assembly can call.</summary>
+public class Unconstructible
+{
+    private Unconstructible(int number) => _ = number;
+
+    internal Unconstructible()
+    {
+    }
+
+    /// <summary>Creates one.</summary>
+    public static Unconstructible Create() => new(1);
+}
+
+/// <summary>A class whose members its subclass hides from everyone but its own subclasses.</summary>
+public class Ladder
+{
+    /// <summary>Is hidden by a <c>protected</c> property.</summary>
+    public int Level => 1;
+
+    /// <summary>Is hidden by a <c>protected</c> method.</summary>
+    public int Step() => 1;
+
+    /// <summary>Is a worse match than a <c>protected</c> overload.</summary>
+    public int Pick(object value) => 1;
+
+    /// <summary>Is hidden by a <c>protected</c> static method.</summary>
+    public static int Shared() => 1;
+}
+
+/// <summary>A class that hides <c>public</c> members with <c>protected</c> ones.</summary>
+public class Guarded : Ladder
+{
+    /// <summary>Hides the public property.</summary>
+    protected new int Level => 2;
+
+    /// <summary>Hides the public method.</summary>
+    protected new int Step() => 2;
+
+    /// <summary>Is an overload only for subclasses.</summary>
+    protected int Pick(string value) => 2;
+
+    /// <summary>Hides the public static method.</summary>
+    protected static new int Shared() => 2;
+}
+
+/// <summary>A class with members that a program is warned about, that may be null, or that it cannot use yet.</summary>
+public class Awkward
+{
+    /// <summary>May be null.</summary>
+    public string? Maybe;
+
+    /// <summary>May be null too.</summary>
+    public string? MaybeToo => null;
+
+    /// <summary>Is not usable yet.</summary>
+#pragma warning disable CS0067
+    public event Action? Changed;
+#pragma warning restore CS0067
+
+    /// <summary>Is obsolete to call.</summary>
+    [Obsolete("Pass a number.")]
+    public Awkward()
+    {
+    }
+
+    /// <summary>Takes a number.</summary>
+    public Awkward(int number) => Maybe = $"{number}";
+
+    /// <summary>Is not usable yet.</summary>
+    public class Generic<T>;
+
+    /// <summary>Can be extended, but is obsolete.</summary>
+    [Obsolete("Use another one.")]
+    public class Old
+    {
+        /// <summary>Is not obsolete itself.</summary>
+        public class Inner;
+    }
+}
+
+/// <summary>A struct with a field.</summary>
+public struct Corner
+{
+    /// <summary>Its position.</summary>
+    public int X;
+}
+
+/// <summary>A class with members and accessors that only subclasses can use.</summary>
+public class Partly
+{
+    /// <summary>Can be assigned only by subclasses.</summary>
+    public int Written { get; protected set; } = 1;
+
+    /// <summary>Can be read only by subclasses.</summary>
+    public int Read { protected get; set; } = 1;
+
+    /// <summary>Holds a struct that only subclasses can store.</summary>
+    public Corner Place { get; protected set; }
+
+    /// <summary>Has the name of a top-level function of a test.</summary>
+    protected int Taken { get; set; }
+
+    /// <summary>Takes any value.</summary>
+    public int this[object key] => 1;
+
+    /// <summary>Fits a number better.</summary>
+    protected int this[int index] => 2;
+
+    /// <summary>A generic type for subclasses.</summary>
+    protected class Many<T>;
+}
+
+/// <summary>A class that hides the <c>public</c> indexer with a <c>protected</c> one, which can only be assigned.</summary>
+public class PartlyHiding : Partly
+{
+    /// <summary>Hides the indexer.</summary>
+    protected new int this[object key]
+    {
+        set => Written = value;
+    }
+}
+
+/// <summary>A class with static members of its own type, some of which only subclasses can use.</summary>
+public class Depot(DayOfWeek day)
+{
+    /// <summary>Takes a number instead.</summary>
+    public Depot(int number)
+        : this((DayOfWeek)number)
+    {
+    }
+
+    /// <summary>Gets the day it opens.</summary>
+    public DayOfWeek Day { get; } = day;
+
+    /// <summary>Gets one that everyone can use.</summary>
+    public static Depot Central { get; } = new(DayOfWeek.Tuesday);
+
+    /// <summary>Gets one that only subclasses can use.</summary>
+    protected static Depot Spare { get; } = new(DayOfWeek.Sunday);
+
+    /// <summary>Creates one for a number.</summary>
+    public static Depot Make(int number) => new(number);
+
+    /// <summary>Creates one, only for subclasses.</summary>
+    protected static Depot Make() => new(DayOfWeek.Sunday);
+
+    /// <summary>Creates one, only for subclasses, and has no other overload.</summary>
+    protected static Depot Build() => new(DayOfWeek.Sunday);
+
+    /// <summary>A nested type that only subclasses can use.</summary>
+    protected class Bay;
+}

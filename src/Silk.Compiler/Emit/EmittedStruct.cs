@@ -38,7 +38,7 @@ internal sealed class EmittedStruct : EmittedDeclaredType
     /// stubs, whose bodies are emitted with those of the functions.
     /// </param>
     /// <param name="valueType"><c>System.ValueType</c>.</param>
-    public EmittedStruct(StructSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, EntityHandle valueType)
+    public EmittedStruct(StructSymbol symbol, BoundDeclaredType type, ImmutableArray<EmittedMethod> methods, TypeSymbol valueType)
         : base(type)
     {
         _symbol = symbol;

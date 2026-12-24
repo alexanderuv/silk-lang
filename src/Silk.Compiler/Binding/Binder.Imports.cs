@@ -19,6 +19,12 @@ internal sealed partial class Binder
     private readonly Dictionary<string, ImportedType> _importedTypes = new(StringComparer.Ordinal);
     // The imported namespaces, in source order.
     private readonly List<string> _importedNamespaces = [];
+    // The imports whose types a class may inherit, by the names that they declare. Which class it extends is
+    // known only after the imports, so each is bound when a header needs it, or else after the others.
+    private readonly Dictionary<string, List<ImportDirective>> _postponedImports = new(StringComparer.Ordinal);
+    private bool _areImportsBound;
+    // Whether the import that is being bound depends on what a class inherits.
+    private bool _importNeedsBaseTypes;
     // The namespace of the file, empty for the root one.
     private string _namespace = "";
 
@@ -29,6 +35,22 @@ internal sealed partial class Binder
     private void BindImports(CompilationUnit unit)
     {
         foreach (var import in unit.Imports)
+            BindImport(import);
+
+        _areImportsBound = true;
+        foreach (var name in _postponedImports.Keys.ToList())
+            BindPostponedImports(name);
+    }
+
+    /// <summary>
+    /// Binds the imports that declare <paramref name="name"/> and were postponed, once.
+    /// </summary>
+    private void BindPostponedImports(string name)
+    {
+        if (!_areImportsBound || !_postponedImports.Remove(name, out var imports))
+            return;
+
+        foreach (var import in imports)
             BindImport(import);
     }
 
@@ -42,7 +64,17 @@ internal sealed partial class Binder
         var nameToken = import.Alias ?? import.Name.Parts[^1];
         var name = nameToken.Value as string ?? "";
 
-        if (FindTypeToImport(names) is { } type)
+        _importNeedsBaseTypes = false;
+        var imported = FindTypeToImport(names);
+        if (_importNeedsBaseTypes && !_areImportsBound)
+        {
+            if (!_postponedImports.TryGetValue(name, out var postponed))
+                _postponedImports.Add(name, postponed = []);
+            postponed.Add(import);
+            return;
+        }
+
+        if (imported is { } type)
         {
             if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared)
             {
@@ -127,7 +159,7 @@ internal sealed partial class Binder
         {
             // Its members are not bound yet, and the generated 'Copy' of a struct is not there either.
             var name = names[known];
-            if (IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || NamesOfMembers(declared.Declaration, static _ => false).Contains(name))
+            if (IsNameOfMethodOfAny(name) || declared is StructSymbol && name == "Copy" || HierarchyOf(type).Any(declaring => HasMember(declaring, name)))
             {
                 if (known == names.Length - 1)
                 {
@@ -137,12 +169,12 @@ internal sealed partial class Binder
 
                 known++;
             }
-            else if (declared is ClassSymbol && ListsTypes(declared))
+            else if (declared is ClassSymbol && MayInheritUnknownMember(declared, name, isStatic: true))
             {
                 // The class may inherit the type from one that is reported.
                 return;
             }
-            else if (ReportHiddenMember(declared, name, parts[known].Span, _topLevelScope))
+            else if (ReportHiddenMember(declared, name, parts[known].Span, isStatic: true, _topLevelScope))
             {
                 return;
             }
@@ -174,6 +206,10 @@ internal sealed partial class Binder
 
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
+
+        static bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
+            ? NamesOfMembers(declared.Declaration, static _ => false).Contains(name)
+            : FindMember(declaring, name) is (_, null or { IsPublic: true });
     }
 
     /// <summary>
@@ -192,41 +228,70 @@ internal sealed partial class Binder
     /// </summary>
     private TypeLookup? LookUpNestedType(string name, Scope scope)
     {
-        var level = LookupLevel.Member;
+        var level = new LookupPosition(LookupLevel.Member);
         for (var current = scope; current is not (null or TopLevelScope); current = current.Parent)
         {
             if (current.LookupLocalType(name) is { } type)
                 return new TypeLookup(name, level, [NamedTypeOf(type)]);
+            if (current is TypeBodyScope { Type: ClassSymbol { BaseType: var baseType } around } && baseType != TypeSymbol.Any && FindInheritedType(around) is var (depth, inherited))
+            {
+                return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited ?? NamedTypeOf(TypeSymbol.Error)])
+                {
+                    IsProtected = inherited is null,
+                };
+            }
+
             if (current is TypeScope)
-                level = LookupLevel.EnclosingType;
+                level = new(LookupLevel.EnclosingType);
         }
 
         return null;
+
+        // The depth is that of the level where MethodsOf has the methods of the same type. There is no
+        // type for a protected one, which is not supported yet but hides those further out.
+        (int Depth, NamedType? Type)? FindInheritedType(ClassSymbol type)
+        {
+            foreach (var (depth, declaring) in HierarchyOf(NamedTypeOf(type)).Index().Skip(1))
+            {
+                if (FindProtectedNestedType(declaring, name, scope) is { } levelOfProtected)
+                    return (depth + levelOfProtected, null);
+                if (FindOwnNestedType(declaring, name, scope) is not { } nested)
+                    continue;
+
+                // A .NET class stands for the levels of all the classes that it extends.
+                var level = nested.Definition is { DeclaringType: { } outer } ? declaring.Levels.TakeWhile(types => !types.Contains(outer)).Count() : 0;
+                return (depth + level, nested);
+            }
+
+            return null;
+        }
     }
 
     private TypeLookup? LookUpType(string name, bool isGeneric)
     {
         if (FindType(_namespace, name, isGeneric) is { } own)
-            return new TypeLookup(name, LookupLevel.Program, [own]);
+            return new TypeLookup(name, new(LookupLevel.Program), [own]);
 
+        BindPostponedImports(name);
         if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
-            return new TypeLookup(name, LookupLevel.Import, [imported]);
+            return new TypeLookup(name, new(LookupLevel.Import), [imported]);
 
         // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
         if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)
-            return new TypeLookup(name, LookupLevel.BuiltIn, [NamedTypeOf(builtIn)]);
+            return new TypeLookup(name, new(LookupLevel.BuiltIn), [NamedTypeOf(builtIn)]);
 
         ImmutableArray<NamedType> found = [.. _importedNamespaces.Select(@namespace => FindType(@namespace, name, isGeneric)).OfType<NamedType>()];
         if (!found.IsEmpty)
-            return new TypeLookup(name, LookupLevel.ImportedNamespace, isGeneric ? found[..1] : found);
+            return new TypeLookup(name, new(LookupLevel.ImportedNamespace), isGeneric ? found[..1] : found);
 
-        return FindType("System", name, isGeneric) is { } type ? new TypeLookup(name, LookupLevel.System, [type]) : null;
+        return FindType("System", name, isGeneric) is { } type ? new TypeLookup(name, new(LookupLevel.System), [type]) : null;
     }
 
     /// <summary>
     /// Gets the one type that <paramref name="lookup"/> found, or
     /// <see langword="null"/> after reporting at <paramref name="span"/> that it is ambiguous.
-    /// The result of an import that failed is <see langword="null"/> too.
+    /// The result of an import that failed is <see langword="null"/> too, and so is a type that is not
+    /// supported because it is a <c>protected</c> one of a base class, which is reported.
     /// </summary>
     private NamedType? GetOnlyType(TypeLookup lookup, TextSpan span)
     {
@@ -237,6 +302,8 @@ internal sealed partial class Binder
             return null;
         }
 
+        if (lookup.IsProtected)
+            ReportUnsupported(span, ProtectedMemberOfBaseClass);
         return lookup.IsErroneous ? null : lookup.Types[0];
     }
 
@@ -261,8 +328,11 @@ internal sealed partial class Binder
         /// </summary>
         Member,
 
-        /// <summary>The methods of <c>Any</c> that the class or struct inherits or overrides (rule 4.17.6).</summary>
-        MemberOfAny,
+        /// <summary>
+        /// What the class or struct inherits from the classes that it extends, and the methods of <c>Any</c>
+        /// that it inherits or overrides (rule 4.17.6).
+        /// </summary>
+        Inherited,
 
         /// <summary>The types nested in the classes around the class or struct that the code is in (rule 4.17.7).</summary>
         EnclosingType,
@@ -284,16 +354,32 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Where a name is found: the level, and for <see cref="LookupLevel.Inherited"/> how far out the class
+    /// is that has it.
+    /// </summary>
+    private readonly record struct LookupPosition(LookupLevel Level, int Depth = 0) : IComparable<LookupPosition>
+    {
+        /// <inheritdoc/>
+        public int CompareTo(LookupPosition other) => (Level, Depth).CompareTo((other.Level, other.Depth));
+    }
+
+    /// <summary>
     /// The types that a simple name refers to: one, or those of several imported namespaces,
     /// between which the name is ambiguous.
     /// </summary>
     /// <param name="Name">The simple name.</param>
     /// <param name="Level">The level the types were found at.</param>
     /// <param name="Types">The types, at least one, in the order of the imports.</param>
-    private readonly record struct TypeLookup(string Name, LookupLevel Level, ImmutableArray<NamedType> Types)
+    private readonly record struct TypeLookup(string Name, LookupPosition Level, ImmutableArray<NamedType> Types)
     {
         /// <summary>Gets whether the name can mean more than one type.</summary>
         public bool IsAmbiguous => Types.Length > 1;
+
+        /// <summary>
+        /// Gets whether the name is that of a <c>protected</c> type of a base class, which the code could use if that
+        /// were supported (rule 4.5.6). It is erroneous too, but a use of it is still to be reported.
+        /// </summary>
+        public bool IsProtected { get; init; }
 
         /// <summary>Gets whether the name is that of an import or a declaration that failed and has been reported.</summary>
         public bool IsErroneous => Types[0].Type == TypeSymbol.Error;

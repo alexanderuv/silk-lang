@@ -162,6 +162,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
                 analysis._state.Declare(property, assigned: true);
         }
 
+        // The base class has no properties of the type, so its constructor assigns none.
+        if (type.BaseCall is { } baseCall)
+            analysis.Visit(baseCall);
         analysis.Visit(type.Initializers);
         var initialized = analysis._state;
         foreach (var constructor in type.Constructors)
@@ -275,8 +278,10 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             return;
         }
 
-        // The field of an unassigned struct does not assign the struct, so its variable is read.
-        VisitOptional(node.Receiver);
+        // The field of an unassigned struct does not assign the struct, so its variable is read. The other
+        // fields of 'self' are inherited ones, which the base constructor has left assigned.
+        if (node.Receiver is not BoundSelfExpression)
+            VisitOptional(node.Receiver);
         Visit(node.Value);
     }
 
@@ -437,7 +442,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
             Read(property, NameOf(node.Syntax).Span);
-        else
+        else if (node.Receiver is not BoundSelfExpression)
             VisitOptional(node.Receiver);
     }
 
@@ -477,9 +482,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (node.IsDelegation)
             AssignEveryProperty();
-        else if (node.Receiver is BoundSelfExpression)
+        else if (node.Receiver is BoundSelfExpression self && !node.InitializesReceiver && !ReadsInheritedProperty(node, self.Type))
             CallMemberOfObject(node.Function, node.Syntax);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="call"/>, on <c>self</c> of <paramref name="type"/>, reads a property of a
+    /// base class. The base constructor has run, so it can be read before the properties of the type are
+    /// assigned (rule 4.7.3).
+    /// </summary>
+    private static bool ReadsInheritedProperty(BoundCallExpression call, TypeSymbol type)
+        => call.Property is not null
+            || call.Function is AccessorSymbol { Property: var property } && call.Function == property.Getter && property.DeclaringType != type;
 
     /// <summary>
     /// Follows a call of <paramref name="function"/> on <c>self</c>, written as <paramref name="syntax"/>.
