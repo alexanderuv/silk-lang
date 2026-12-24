@@ -3116,11 +3116,21 @@ public sealed class ParserErrorRecoveryTests
     [InlineData("private ( var X: Int = 0\nfunc F() { }\n")]
     [InlineData("private ( ")]
     [InlineData("private . ")]
-    [InlineData("let A: class Int = 1\n")]
-    [InlineData("let A: class Int = 1 as class Int ")]
+    [InlineData("private .\n")]
+    [InlineData("private ( [ private .\n")]
     public void ManyStrayOpenBracketsOrDots_TakeLinearTime(string text)
     {
         // Looking for the end of the brackets up to the end of the body from each one takes minutes.
+        AssertTakesLinearTime(text);
+    }
+
+    [Theory]
+    [InlineData("let A: class Int = 1\n")]
+    [InlineData("let A: class Int = 1 as class Int ")]
+    public void ManyTypeKeywordsBeforeTypes_TakeLinearTime(string text) => AssertTakesLinearTime(text);
+
+    private static void AssertTakesLinearTime(string text)
+    {
         var source = $"class C {{\n{string.Concat(Enumerable.Repeat(text, 100_000))}\nfunc F() {{ }}\n}}";
         var time = System.Diagnostics.Stopwatch.StartNew();
 

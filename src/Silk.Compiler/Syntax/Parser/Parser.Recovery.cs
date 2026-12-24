@@ -192,12 +192,9 @@ internal sealed partial class Parser
             SkipAbandoned(start, scope);
 
             // So does the keyword before another type, as in 'func F(x: class Int): class Int { }'.
-            while (isAtType && IsAfterStartOfType() && OffsetPastModifiers() is var keyword && IsDeclarationKeyword(Peek(keyword).Kind))
-            {
-                var next = _position;
-                _position += keyword + 1;
-                SkipAbandoned(next, scope);
-            }
+            if (isAtType && IsAfterStartOfType()
+                && PeekPastModifiers() is TokenKind.ClassKeyword or TokenKind.StructKeyword or TokenKind.InterfaceKeyword or TokenKind.ObjectKeyword or TokenKind.EnumKeyword)
+                (_misplacedKeyword, _lastErrorStart) = (_position, Current.Span.Start);
 
             return new ErrorNode(SpanFrom(start), message, TokensFrom(start), isAfterVar, isAtType);
         }
@@ -1195,11 +1192,17 @@ internal sealed partial class Parser
         if (!IsModifier(Current.Kind) || !IsAtStartOfLine() || IsAtParameterStart())
             return false;
 
-        var stray = OffsetPastModifiers();
-        var keyword = stray;
-        while (AbandonedDeclaration.IsOpenBracketOrDot(Peek(keyword).Kind))
-            keyword = OffsetPastModifiers(keyword + 1);
-        return keyword > stray && IsMemberKeyword(Peek(keyword).Kind) && IsOnLineUpTo(keyword);
+        var hasStray = false;
+        for (var offset = 1; !IsAtStartOfLine(offset); offset++)
+        {
+            var kind = Peek(offset).Kind;
+            if (AbandonedDeclaration.IsOpenBracketOrDot(kind))
+                hasStray = true;
+            else if (!IsModifier(kind))
+                return hasStray && IsMemberKeyword(kind);
+        }
+
+        return false;
     }
 
     /// <summary>

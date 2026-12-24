@@ -778,6 +778,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("class C {\nlet A: class D { }\nlet B: D = D()\n}\nfunc Main() { C.D() }")]
     [InlineData("struct C {\nlet A: class D { }\nlet B: D = D()\n}\nfunc Main() { }")]
     [InlineData("class C : D() {\nlet A: class E { }\n}\nlet A: class D { }\nfunc Main() { let d: D = D() }")]
+    [InlineData("let A: class D { let X: Int = 1 } , class E { }\nfunc Main() { E() }")]
     [InlineData("class C : B.Q() {\nlet A: class E { }\n}\nclass B {\nlet Z: class Q { }\n}\nfunc Main() { }")]
     [InlineData("class P : B() {\nclass C : Q() {\nlet A: class E { }\n}\n}\nopen class B {\nlet Z: class Q { }\n}\nfunc Main() { }")]
     [InlineData("import C.D\nclass C {\nlet A: class D { }\n}\nfunc Main() { }")]
@@ -787,6 +788,17 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("import System.Text.StringBuilder\nlet A: class StringBuilder = 1\nfunc Main() { StringBuilder().Append(1) }")]
     [InlineData("open class B {\nopen class D { }\n}\nclass C : B() {\nlet A: class D = 1\nlet E: D = D()\n}\nfunc Main() { }")]
     public void TypeAfterAMissingType_IsDeclared(string source) => AssertOnlySyntaxErrors(source);
+
+    [Theory]
+    [InlineData("let A: class Int = 1, var B: Int = 2", "B")]
+    [InlineData("let A: class Int, func B(): Int = 2", "B()")]
+    [InlineData("let A: (class Int, let B: Int = 2", "B")]
+    [InlineData("let A: class Int = 1, let B: class Int = 2", "B")]
+    public void DeclarationOnTheLineAfterATypeKeywordBeforeAType_IsDeclared(string declarations, string use)
+    {
+        AssertOnlySyntaxErrors($"class C {{\n{declarations}\nfunc F(): Int = {use}\n}}\nfunc Main() {{ }}");
+        AssertOnlySyntaxErrors($"{declarations}\nfunc Main() {{ Print({use}) }}");
+    }
 
     private static void AssertOnlyMismatch(string source)
         => Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics).Descriptor);
