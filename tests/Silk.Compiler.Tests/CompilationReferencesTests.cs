@@ -282,6 +282,24 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     [Fact]
+    public void MemberOfAPropertyNamedLikeAType_WhenABaseOfThePropertysTypeIsNotReferenced_IsMeantForTheProperty()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            BaseType = MetadataTokens.TypeReferenceHandle(1),
+        }.Build());
+
+        Assert.Equal(
+            ["SILK2179 41: The type 'Version' has no accessible static member named 'Foo'; write 'self.Version' for the property"],
+            CompileWithErrors(
+                "class C(let Version: Thing) { func F() { Version.Foo() } }\nfunc Main() { }",
+                CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    [Fact]
     public void DefaultValue_ThatIsNotOneOfItsParameter_MustBeGiven()
     {
         var path = Path.Combine(_directory.FullPath, "Lib.dll");
