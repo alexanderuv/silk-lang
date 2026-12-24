@@ -212,7 +212,8 @@ internal readonly record struct AbandonedDeclaration(
     /// <summary>
     /// Gets the index of the first token that may start a declaration, after annotations and stray tokens. Those
     /// that end a line, unlike annotations, belong to nothing after it, so nothing starts one then, and the index
-    /// is the end of <paramref name="tokens"/>.
+    /// is the end of <paramref name="tokens"/>. A bracket that is not closed is a stray token, and what it holds
+    /// is not skipped: the index in <c>[A let Y: Int</c> is that of <c>A</c>.
     /// </summary>
     private static int PastText(ReadOnlySpan<Token> tokens)
     {
