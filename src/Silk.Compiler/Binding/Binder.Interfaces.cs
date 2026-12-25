@@ -536,9 +536,10 @@ internal sealed partial class Binder
     /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
     /// </returns>
     private ValueSymbol? FindMemberLikeThatIsNotPublic(DeclaredTypeSymbol type, ValueSymbol member)
-        => MembersLike(type, member).FirstOrDefault() is { } closest
-            && closest is FunctionSymbol { Visibility: not Visibility.Public } or ValueMemberSymbol { Visibility: not Visibility.Public }
-            && !MembersLike(type, member).Any(IsPublicInstanceMember) ? closest : null;
+    {
+        ImmutableArray<ValueSymbol> alike = [.. MembersLike(type, member)];
+        return alike is [var closest, ..] && VisibilityOf(closest) != Visibility.Public && !alike.Any(IsPublicInstanceMember) ? closest : null;
+    }
 
     /// <summary>
     /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
@@ -1173,44 +1174,82 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
     /// which it has a member that is not <c>public</c> (rule 4.9.2). Of those that one explicit implementation is for, only
-    /// the first is reported.
+    /// the one with the most specific type is reported, because that is the type which the implementation needs.
     /// </summary>
     /// <returns>The members that nothing is reported about.</returns>
-    private List<ValueSymbol> ReportNotPublic(DeclaredTypeSymbol type, IEnumerable<ValueSymbol> missing)
+    private List<ValueSymbol> ReportNotPublic(DeclaredTypeSymbol type, ImmutableArray<ValueSymbol> missing)
     {
         List<ValueSymbol> others = [];
         HashSet<ValueSymbol> reported = [];
-        foreach (var member in missing)
+        foreach (var member in missing.Where(member => !reported.Contains(member)))
         {
-            // No program can implement a member of a hidden interface explicitly.
+            ImmutableArray<ValueSymbol> shared = [.. missing.Intersect(FindSharedMembersWithBase(member, type))];
+            var named = shared.Aggregate(member, (closest, other) => HasMoreSpecificType(other, closest) ? other : closest);
+            // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
             if (InheritsWrongImplementation(type, member)
-                || member.ContainingType is MetadataTypeSymbol { IsPublicType: false }
-                || FindMemberLikeThatIsNotPublic(type, member) is not { } own)
+                || FindMemberLikeThatIsNotPublic(type, member) is not { } own
+                || shared.Any(other => FindNameIn(other.ContainingType!, _bodyScopes[type]) is null)
+                || AdviceToImplementExplicitly(type, named, "it") is not { } advice)
             {
                 others.Add(member);
                 continue;
             }
 
-            if (!reported.Contains(member))
-                ReportNotPublic(type, own, member);
-            reported.UnionWith(FindSharedMembers(member, type));
+            ReportNotPublic(type, own, named, advice);
+            reported.UnionWith(shared);
         }
 
         return others;
     }
 
-    private void ReportNotPublic(DeclaredTypeSymbol type, ValueSymbol own, ValueSymbol member)
+    private void ReportNotPublic(DeclaredTypeSymbol type, ValueSymbol own, ValueSymbol member, string advice)
     {
-        var (owner, @interface) = TypeNames.Of(OwnerOf(own), OwnerOf(member));
-        var isDeclaredHere = OwnerOf(own) == type;
+        // An override marked 'public' has been reported, and the member that it overrides is the reason.
+        while (HasOtherVisibilityThanWritten(own) && OverriddenBy(own) is { } overridden)
+            own = overridden;
+
+        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
+        var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        // The generated 'Copy' of a struct is declared nowhere.
+        var declaredHere = OwnerOf(own) == type ? DeclaredAtOf(own) : null;
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImplementationNotPublic,
-            isDeclaredHere ? DeclaredAtOf(own)!.Value : SpanOfListed(type, OwnerOf(member)),
-            isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name),
-            $"{owner}.{own.Name}",
-            $"{@interface}.{member.Name}",
-            (own is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)own).Visibility).Keyword,
-            AdviceToImplementExplicitly(type, member, "it"));
+            declaredHere ?? SpanOfListed(type, OwnerOf(member)),
+            declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
+            $"{owner}.{own.Name}{ParametersIfOverloaded(own)}",
+            $"{@interface}.{member.Name}{ParametersIfOverloaded(member)}",
+            VisibilityOf(own).Keyword,
+            advice);
+
+        // The name alone is not enough where either type has several methods of the name.
+        string ParametersIfOverloaded(ValueSymbol shown)
+            => shown is FunctionSymbol method
+                && type.AllInterfaces.SelectMany(PublicMembersOf)
+                    .Concat(type.Methods)
+                    .Concat(InheritedMethodsOf(type, method.Name))
+                    .OfType<FunctionSymbol>()
+                    .Any(other => other.Name == method.Name && !HasParametersOf(other, (FunctionSymbol)member, type))
+                ? ParameterTypes(method, new TypeNames(TypesIn(method)))
+                : "";
+    }
+
+    private static Visibility VisibilityOf(ValueSymbol member) => member is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)member).Visibility;
+
+    /// <summary>
+    /// Gets whether the declaration of <paramref name="member"/> has another visibility modifier than that of the member it
+    /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
+    /// </summary>
+    private static bool HasOtherVisibilityThanWritten(ValueSymbol member)
+    {
+        var modifiers = member switch
+        {
+            MethodSymbol method => method.Declaration?.Modifiers,
+            PropertySymbol property => property.Modifiers,
+            _ => null,
+        };
+        return modifiers is not null
+            && Visibility.FindModifier(modifiers, DeclaringTypeOfMember(member)) is { Kind.Visibility: var written }
+            && written != VisibilityOf(member);
     }
 
     /// <summary>

@@ -230,16 +230,33 @@ internal sealed partial class Binder
         => InterfaceMembers.FindShared(member, type.AllInterfaces.SelectMany(PublicMembersOf));
 
     /// <summary>
+    /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
+    /// .NET base class. It has them itself once it lists one of them (rule 4.10.3).
+    /// </summary>
+    private static ImmutableArray<ValueSymbol> FindSharedMembersWithBase(ValueSymbol member, DeclaredTypeSymbol type)
+        => InterfaceMembers.FindShared(member, type.AllInterfaces.Union(InterfacesOfDotNetBase(type)).SelectMany(PublicMembersOf));
+
+    /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
     /// and that the message calls <paramref name="name"/>: implement it explicitly.
     /// </summary>
-    private string AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name)
+    /// <returns>The advice, or <see langword="null"/> if the type cannot use the interface.</returns>
+    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name)
     {
-        var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        if (FindNameIn(member.ContainingType!, _bodyScopes[type]) is not { } @interface)
+            return null;
+
+        var list = "";
         // Only a type that lists the interface can implement a member of it explicitly.
-        var list = type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(member))) ? "" : $"list '{@interface}' and ";
+        if (!type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(member))))
+        {
+            if (FindNameIn(member.ContainingType!, BodyScopeOf(type.DeclaringType)) is not { } nameInHeader)
+                return null;
+            list = $"list '{nameInHeader}' and ";
+        }
+
         // One that implements the property for several members has a setter if any of them has.
-        var keyword = member is FunctionSymbol ? "func" : FindSharedMembers(member, type).Any(HasSetter) ? "var" : "let";
+        var keyword = member is FunctionSymbol ? "func" : FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
         return $"{list}implement {name} explicitly, as 'override {keyword} {@interface}.{member.Name}'";
     }
 

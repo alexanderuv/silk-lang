@@ -1023,6 +1023,16 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// Where a <c>protected</c> member hides a <c>public</c> one that does not fit, its visibility is not the only reason.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberThatHidesAPublicOne_IsNotNamedAsTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Play(): Int = 1 }\nclass C : SecretTape(), I\nfunc Main() { }",
+            "SILK2198 3:7: 'C' does not implement 'I.Play(): Int'");
+
+    /// <summary>
     /// A property that cannot be read, or only by subclasses, does not implement one that can.
     /// </summary>
     [Fact]

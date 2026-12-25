@@ -309,9 +309,8 @@ internal sealed partial class Binder
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
         var @interface = NameIn(slot.ContainingType!, _bodyScopes[type]);
         var isDeclaredHere = OwnerOf(own) == type;
-        var advice = member is null
-            ? $"give the {(IsAccessor(found) ? "property" : "method")} another name"
-            : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property");
+        var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
+            ?? $"give the {(IsAccessor(found) ? "property" : "method")} another name";
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
             isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),
