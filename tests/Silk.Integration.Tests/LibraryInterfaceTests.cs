@@ -1255,6 +1255,53 @@ public sealed class LibraryInterfaceTests
             TestReferences.WithLibrary);
 
     /// <summary>
+    /// F# puts a <c>tail.</c> prefix before such a call in a release build.
+    /// </summary>
+    [Fact]
+    public async Task ExplicitMemberOfDotNetWithATailCallOfThePublicOne_IsNoSecondImplementation()
+    {
+        // Silk emits no such call, so it replaces the code of the explicit method, which is longer.
+        var assembly = CompileToBytes(
+            """
+            public open class K : IWorker {
+                override func IWorker.Work(hours: Int) = Work(hours + hours + hours + hours)
+                open func Work(hours: Int) = "work $hours"
+            }
+            func Main() { }
+            """,
+            "DotNet",
+            TestReferences.WithLibrary);
+        using (var peReader = new PEReader([.. assembly]))
+        {
+            var reader = peReader.GetMetadataReader();
+            var type = reader.TypeDefinitions.Select(reader.GetTypeDefinition).Single(type => reader.StringComparer.Equals(type.Name, "K"));
+            var called = type.GetMethods().Single(handle => reader.StringComparer.Equals(reader.GetMethodDefinition(handle).Name, "Work"));
+            var row = reader.GetMethodImplementation(Assert.Single(type.GetMethodImplementations()));
+            var address = reader.GetMethodDefinition((MethodDefinitionHandle)row.MethodBody).RelativeVirtualAddress;
+            var section = peReader.PEHeaders.SectionHeaders[peReader.PEHeaders.GetContainingSectionIndex(address)];
+            var body = assembly.AsSpan(address - section.VirtualAddress + section.PointerToRawData);
+
+            byte[] code = [0x02, 0x03, 0xFE, 0x14, 0x6F, 0, 0, 0, 0, 0x2A]; // ldarg.0, ldarg.1, tail. callvirt, ret
+            BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(5), MetadataTokens.GetToken(called));
+            // The header of a small method is one byte: the size, and 2 in the last two bits (ECMA-335 II.25.4.2).
+            Assert.Equal(2, body[0] & 3);
+            Assert.InRange(body[0] >> 2, code.Length, int.MaxValue);
+            body[0] = (byte)(code.Length << 2 | 2);
+            code.CopyTo(body[1..]);
+        }
+
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", assembly, TestReferences.WithLibrary);
+        await AssertRunsWithLibraryAsync(
+            JoinsWithDotNet,
+            """
+            class D : K(), J
+            func Main() { let d = D(); Print("${(d as IWorker).Work(1)} ${(d as B).Work(1)}") }
+            """,
+            "work 1 work 1\n",
+            dotNet.Options);
+    }
+
+    /// <summary>
     /// An error in a joined member or in the override that joins them is the only one: what implements them is not known.
     /// </summary>
     [Theory]

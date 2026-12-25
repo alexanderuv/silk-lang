@@ -549,6 +549,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             code = code[load.Length..];
         }
 
+        // F# emits the prefix 'tail.' in a release build.
+        if (code is [0xFE, 0x14, ..])
+            code = code[2..];
+
         if (code is not [(byte)ILOpCode.Call or (byte)ILOpCode.Callvirt, _, _, _, _, .. var rest]
             || rest.TrimStart((byte)ILOpCode.Nop) is not ([(byte)ILOpCode.Ret] or [(byte)ILOpCode.Stloc_0, (byte)ILOpCode.Br_s, 0, (byte)ILOpCode.Ldloc_0, (byte)ILOpCode.Ret]))
         {
