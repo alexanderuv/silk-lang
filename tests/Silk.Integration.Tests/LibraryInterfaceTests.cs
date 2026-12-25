@@ -372,6 +372,44 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
+    /// An explicit implementation in an interface that only the library base class lists keeps running, also where a method of
+    /// a class in between has the name (rules 4.10.3 and 4.10.6). No type here lists that interface.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationThatABaseClassHas_KeepsRunningWhereTheInterfaceIsListedAgain() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; func G(): Any = "A"; var P: Int get() = 1 }
+        public interface J : A { override func A.F() = "J"; override func A.G() = "JG"; override var A.P: Int get() = 2 }
+        public open class B : J
+        public abstract class AB : J
+        """,
+        """
+        class Again : B(), A
+        class Own : B(), A { override func F(): Any = "own" }
+        open class Between : AB() { open func F(): Any = "between"; open func G(): Any = "between"; open let P: Int = 3 }
+        class Below : Between(), A
+        class BelowOwn : Between(), A { override func G() = "own" }
+        func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
+        func Main() {
+            Show(Again())
+            Show(Own())
+            Show(Between())
+            Show(Below())
+            Show(BelowOwn())
+            Print("${Below().F()} ${Below().P}")
+        }
+        """,
+        """
+        J JG 2
+        own JG 2
+        J JG 2
+        J JG 2
+        J own 2
+        between 3
+
+        """);
+
+    /// <summary>
     /// A class of the program implements a member of an interface that only its library base class has with no member of its own
     /// (rule 4.10.3). Below an abstract class .NET would take a public method of it.
     /// </summary>
@@ -411,6 +449,27 @@ public sealed class LibraryInterfaceTests
 
             """, library.Options);
     }
+
+    /// <summary>
+    /// The same holds for an abstract class of C#: the default of the interface keeps running.
+    /// </summary>
+    [Fact]
+    public Task MethodBelowAnAbstractClassOfCSharp_ReplacesNoDefaultOfItsInterfaces() => AssertRunsAsync(
+        """
+        import System
+        open class Own : UnmixedBase() { open var Gain: Int = 5 }
+        class Listed : UnmixedBase(), IMixer { override var Gain: Int = 6 }
+        func Show(mixer: IMixer) { mixer.Gain = 3; Print(mixer.Gain) }
+        func Main() { let own = Own(); Show(own); Print(own.Gain); Show(Listed()) }
+        """,
+        """
+        gain 3
+        1
+        5
+        3
+
+        """,
+        TestReferences.WithLibrary);
 
     /// <summary>
     /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
@@ -464,6 +523,15 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : B(), T { override let T.P: Any = 5; override let T.N: Int = 1 }",
         "SILK2126 1:38: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
         "SILK2211 1:62: Property 'N' must have a setter because 'M.N' has one")]
+    // A member that only the interface of the base class implements explicitly.
+    [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
+        "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    // No property or method fits the others (rule 4.9.1).
+    [InlineData("func G(v: Vs, w: Ws) { v.V.Length; v.V = 1; w.V; w.F() }",
+        "SILK2227 1:26: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:38: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:47: 'V' is ambiguous between 'W1.V' and 'W2.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:52: 'F' is ambiguous between 'W1.F' and 'W2.F'; convert the value to one of these interfaces first")]
     // The .NET base class implements 'ICloneable.Clone', so the default of the library would not run, and an 'Any' fits no 'String'.
     [InlineData("class C : System.Net.Http.Headers.MediaTypeHeaderValue(\"a/b\"), Copied",
         "SILK2198 1:7: 'C' does not implement 'Copied.Clone(): String'")]
@@ -479,6 +547,14 @@ public sealed class LibraryInterfaceTests
             public interface R : D { override func F() = "R" }
             public interface E : D { override func D.F() = "E" }
             public abstract class B : M
+            public open class Bound : E
+            public interface V1 { let V: String }
+            public interface V2 { var V: Any }
+            public interface Vs : V1, V2
+            public interface W { let V: Any; func F(): Any }
+            public interface W1 : W { override let V: String; override func F(): String }
+            public interface W2 : W { override let V: System.Version; override func F(): System.Version }
+            public interface Ws : W1, W2
             public interface Copied : System.ICloneable { override func Clone(): String = "copy" }
             """;
         AssertDiagnostics($"{program}; func Main() {{ }}\n{Library}", expected);

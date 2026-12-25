@@ -760,7 +760,7 @@ internal sealed partial class Binder
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
-        else if ((candidates.IsSuper || !candidates.IsOnDotNetType)
+        else if ((candidates.IsSuper || !candidates.IsOnDotNetType || best.All(static method => !method.CalledThrough.IsEmpty))
             && best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0])))
         {
             if (candidates.IsSuper)

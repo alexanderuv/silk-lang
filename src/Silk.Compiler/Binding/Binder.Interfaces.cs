@@ -118,7 +118,6 @@ internal sealed partial class Binder
 
         listed.Add(found);
         _listedInterfaces.Add((type, found), span);
-        _hasExplicitMembers |= found is MetadataTypeSymbol library && library.ExtendedInterfaces.Prepend(library).Any(static inherited => !inherited.ExplicitMembers.IsEmpty);
         if (specifier is ConstructorDelegation constructor)
             _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceWithParentheses, constructor.OpenParen.Span, found.Name);
         else if (found is MetadataTypeSymbol dotNet)

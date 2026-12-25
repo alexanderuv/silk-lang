@@ -19,8 +19,6 @@ internal sealed partial class Binder
     // The explicit implementations that each type declares, in source order, with the interface before their names. What they
     // implement is known only once every interface has its members.
     private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
-    // Whether there are any, in the program or in an interface of a Silk assembly that a type of it lists.
-    private bool _hasExplicitMembers;
     // The members without 'override' that are like one which a base class or an interface implements explicitly, and which their
     // type can implement again, with that type. The types of both tell whether 'override' is missing.
     private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
@@ -106,7 +104,6 @@ internal sealed partial class Binder
         if (!_explicitMembersToAdd.TryGetValue(type, out var members))
             _explicitMembersToAdd.Add(type, members = []);
         members.Add((member, @interface));
-        _hasExplicitMembers = true;
     }
 
     /// <summary>
@@ -245,7 +242,7 @@ internal sealed partial class Binder
     /// <returns>The implementation, or <see langword="null"/> if none is explicit.</returns>
     private ValueSymbol? FindExplicitImplementation(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
-        if (!_hasExplicitMembers)
+        if (!HasExplicitMember(type, member.Name))
             return null;
 
         // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
@@ -264,7 +261,33 @@ internal sealed partial class Binder
         }
 
         // One that it declares itself is linked to the member if it implements it.
-        return InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member) ? null : FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit);
+        if (FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is not { } implementation)
+            return null;
+
+        // A class of the program between the type and a library class that has the interface of the implementation does not
+        // implement the member, because only the library class has it (rule 4.10.3).
+        var isImplemented = HasDotNetInterface(first, implementation.ContainingType)
+            ? MethodsToMatch(member, implementation).Any(pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member)
+                .Any(called => called is MetadataMethod dotNet && ((ClassSymbol)first).DotNetBaseClass!.Implements(dotNet)))
+            : InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member);
+        return isImplemented ? null : implementation;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
+    /// <paramref name="name"/> explicitly. Few types do, and what comes after this check compares all their interface members.
+    /// </summary>
+    private static bool HasExplicitMember(DeclaredTypeSymbol type, string name)
+    {
+        for (var current = type; current is not null; current = BaseClassOf(current))
+        {
+            if (current.ExplicitMembers.Any(IsNamed))
+                return true;
+        }
+
+        return type.AllInterfaces.Any(inherited => (inherited is MetadataTypeSymbol dotNet ? dotNet.ExplicitMembers : ((DeclaredTypeSymbol)inherited).ExplicitMembers).Any(IsNamed));
+
+        bool IsNamed(ValueSymbol member) => ExplicitNameOf(member)!.Member == name;
     }
 
     /// <summary>
@@ -284,25 +307,51 @@ internal sealed partial class Binder
     /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1).
     /// </summary>
     private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
+        => type.IsInterface
+            && property is MetadataProperty used
+            && FindOwnProperty(used.DeclaringType, used.Name) == used
+            && (FindPropertiesInInterfaces(type, used.Name) is not { Count: > 0 } remaining
+                || remaining.Aggregate((closest, other) => (other.HasSetter == closest.HasSetter ? HasMoreSpecificType(other, closest) : other.HasSetter) ? other : closest) != used);
+
+    /// <summary>
+    /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
+    /// assembly, can mean: those of it and the interfaces that it extends that no other one overrides or hides, and that none
+    /// implements explicitly.
+    /// </summary>
+    private List<ValueMemberSymbol> FindPropertiesInInterfaces(MetadataTypeSymbol type, string name)
+        =>
+        [
+            .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => FindOwnProperty(other, name)).OfType<ValueSymbol>())
+                .Where(member => FindExplicitInLibrary(type, member) is null)
+                .Cast<ValueMemberSymbol>(),
+        ];
+
+    /// <summary>
+    /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on a value of <paramref name="type"/>, an
+    /// interface of another assembly, if it can also mean a property of another interface, as <see cref="ReportAmbiguousProperty"/>
+    /// does for a type of the program.
+    /// </summary>
+    /// <returns>Whether the use can mean each of several properties.</returns>
+    private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span)
     {
-        if (!type.IsInterface || property is not MetadataProperty used || FindOwnProperty(used.DeclaringType, used.Name) != used)
+        // The type of one that no program can use is not known.
+        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && OwnObstacleOf(other) is null && HaveAmbiguousTypes(property, other)) is not { } other)
             return false;
 
-        var named = type.ExtendedInterfaces.Prepend(type).Select(other => FindOwnProperty(other, used.Name)).OfType<ValueSymbol>();
-        var remaining = WithoutOverridden(named).Where(other => FindExplicitInLibrary(type, other) is null).Cast<ValueMemberSymbol>().ToList();
-        return remaining.Count == 0
-            || remaining.Aggregate((closest, other) => (other.HasSetter == closest.HasSetter ? HasMoreSpecificType(other, closest) : other.HasSetter) ? other : closest) != used;
+        ReportAmbiguousMember(property, other, span);
+        return true;
     }
 
     /// <summary>
     /// Gets <paramref name="methods"/>, those of one name and level, without each override in an interface of another assembly
-    /// beside which another one of the same member says more, because it has a more specific type (rule 4.9.1). Where neither
-    /// does, the first remains.
+    /// beside which another one of the same member says more, because it has a more specific type (rule 4.9.1). Of those with
+    /// the same type the first remains, and where the type of neither fits both, a call can mean each.
     /// </summary>
     private IEnumerable<FunctionSymbol> WithoutLessSpecificOverrides(ImmutableArray<FunctionSymbol> methods)
         => methods.Where((method, i) => method.CalledThrough.IsEmpty || !methods.Index().Any(other
             => other.Item != method
                 && other.Item.CalledThrough.Intersect(method.CalledThrough).Any()
+                && !HaveAmbiguousTypes(other.Item, method)
                 && (HasMoreSpecificType(other.Item, method) || other.Index < i && !HasMoreSpecificType(method, other.Item))));
 
     /// <summary>
@@ -312,7 +361,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (!_hasExplicitMembers)
+        if (!HasExplicitMember(type, member.Name))
             return false;
 
         ValueSymbol?[] running = [.. FindSharedMembers(member, type).Select(other => FindExplicitImplementation(type, other)).Distinct()];
@@ -396,7 +445,7 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersListedAgain(ValueSymbol member, DeclaredTypeSymbol type)
     {
-        if (!_hasExplicitMembers)
+        if (!HasExplicitMember(type, member.Name))
             return [];
 
         HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => ExtendedBy(listed).Prepend(listed))];
@@ -464,9 +513,6 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportExplicitMember(DeclaredTypeSymbol type, string name, bool isSuper, bool isCall, TextSpan span, UseSite site)
     {
-        if (!_hasExplicitMembers)
-            return false;
-
         var includesOwn = !(isSuper && IsIn(type, site.Scope));
         var members = type.AllInterfaces
             .SelectMany(PublicMembersOf)
@@ -583,7 +629,7 @@ internal sealed partial class Binder
     /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
     /// </summary>
     private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
-        => !_hasExplicitMembers || BaseClassOf(type) is not { IsAbstract: true }
+        => BaseClassOf(type) is not { IsAbstract: true }
             ? []
             : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
                 && FindExplicitImplementation(type, member) is { } implementation
@@ -604,13 +650,17 @@ internal sealed partial class Binder
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
             .Where(member => !ImplementedBy(member).Any() && DeclarationObstacleOf(member) is null)
-            .SelectMany(member => MethodsToMatch(member, FindClosestOverrides(interfaces, member).FirstOrDefault(static own => !IsAbstract(own)) ?? member))
+            .SelectMany(member => FindRunning(member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
                 && HasVirtualMethodLike(type, slot, until: null)
                 && !dotNetBase.Implements(slot)
                 // No program can name the other body that an interface of C# gives it.
                 && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && other is MetadataTypeSymbol { IsSilkInterface: false }));
+
+        // An override without a body takes the default away.
+        ValueSymbol? FindRunning(ValueSymbol member)
+            => FindClosestOverrides(interfaces, member) is { Count: > 0 } overrides ? overrides.Find(static own => !IsAbstract(own)) : member;
     }
 
     /// <summary>
@@ -634,7 +684,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInheritedExplicitMembers(DeclaredTypeSymbol type)
     {
-        if (!_hasExplicitMembers || !type.AllInterfaces.SelectMany(MembersOf).Any(IsExplicit))
+        if (!type.AllInterfaces.SelectMany(MembersOf).Any(IsExplicit))
             return;
 
         foreach (var member in type.AllInterfaces.SelectMany(PublicMembersOf).Where(static member => !ImplementedBy(member).Any()))

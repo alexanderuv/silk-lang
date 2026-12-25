@@ -581,11 +581,12 @@ internal sealed partial class Binder
             var member = FindUsableMember(declaring, found.Name, type.IsSuper);
             if (member.Obstacle is not { } obstacle)
             {
-                // A type of the program may have the property from several interfaces.
+                // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
                     && !isStatic
                     && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
-                        : type.Type is DeclaredTypeSymbol inheriting && ReportAmbiguousProperty(inheriting, member, name, site));
+                        : type.Type is DeclaredTypeSymbol inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
+                        : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
                 return isAmbiguous ? null : member;
             }
 
