@@ -522,11 +522,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.LeavingBridges.Contains(method))
                 continue;
             isListed |= declaring.HasInterfaceOf(method);
-            if (declaring.ExplicitImplementations.Any(own => own.Overridden == method)
-                || isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
-            {
+            if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return !MayReturnNullDespite(method);
-            }
+            if (isListed && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+                return !IsTooGeneral(match, method) && !MayReturnNullDespite(method);
         }
 
         // Otherwise it must, unless one of its interfaces has a body.
@@ -581,9 +580,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !IsTooGeneral(own, method))
                     && !MayReturnNullDespite(method));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a public method or accessor of a class of Silk with the signature of
+    /// <paramref name="method"/>, one of an interface, does not implement that in this class: another interface overrides the
+    /// method with a more specific type, and one member implements both (rule 4.10.3).
+    /// </summary>
+    private bool IsTooGeneral(MetadataMethod own, MetadataMethod method)
+        => own.DeclaringType.Assembly.IsSilk
+            && Supertypes.Types.Where(static type => type.IsSilkInterface)
+                .SelectMany(static type => type.InstanceMembers)
+                .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [member as MetadataMethod])
+                .Any(other => other is { ReturnType: var type } && type != own.ReturnType && other.CalledThrough.Contains(method));
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that

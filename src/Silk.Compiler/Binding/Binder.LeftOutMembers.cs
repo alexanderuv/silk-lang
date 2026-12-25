@@ -358,7 +358,8 @@ internal sealed partial class Binder
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
-        var running = main is null ? null : FindRunning(type, main);
+        // An explicit implementation may not be specific enough for an interface that a subclass adds, which leaves both out again.
+        var running = main is not null && FindRunning(type, main) is { } found && !HasMoreSpecificType(leftOut.Member, found) ? found : null;
         if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
         {
             // The .NET base class implements that one, but the class can have a default for another.

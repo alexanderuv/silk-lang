@@ -119,4 +119,63 @@ public sealed class LeftOutMemberSlotTests
         c
 
         """);
+
+    /// <summary>
+    /// A member of a base class is not specific enough for an interface that overrides another one with a more specific type, so
+    /// the abstract class leaves both out.
+    /// </summary>
+    [Fact]
+    public Task MemberThatIsNotSpecificEnough_ImplementsNothing() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface B { func F(): String; let P: String }
+        public interface O : A { override func F(): String; override let P: String }
+        public interface J : A, B { override func F(): String; override let P: String }
+        public abstract class K0 { open func F(): Any = "K0"; open let P: Any = "P0" }
+        public abstract class K1 : K0(), O, A
+        public abstract class K2 : K1(), J
+        """,
+        """
+        class K3 : K2() { override func F(): String = "K3"; override let P: String = "P3" }
+        class K4 : K2(), A { override func A.F(): String = "K4"; override let A.P: String = "P4" }
+        func Show(j: J, k: K0) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${k.F()} ${j.P} ${(j as A).P} ${(j as B).P} ${k.P}") }
+        func Main() { Show(K3(), K3()); Show(K4(), K4()) }
+        """,
+        """
+        K3 K3 K3 K3 P3 P3 P3 P3
+        K4 K4 K4 K0 P4 P4 P4 P0
+
+        """);
+
+    /// <summary>
+    /// The same goes for a member that a base class implements explicitly, and for one below an explicit implementation.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationThatIsNotSpecificEnough_IsReplaced() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface B { func F(): String; let P: String }
+        public interface J : A, B { override func F(): String; override let P: String }
+        public interface O : A { override func F(): String; override let P: String }
+        public abstract class C0 : B, A { override func A.F(): Any = 0; override let A.P: Any = 0 }
+        public abstract class D0 : A { override func A.F(): String = "D0"; override let A.P: String = "Q0" }
+        public abstract class D1 : D0(), A { override func F(): Any = "D1"; override let P: Any = "Q1" }
+        public abstract class D2 : D1(), O
+        """,
+        """
+        abstract class C1 : C0(), J
+        class C2 : C1(), B { override func B.F(): String = "C2"; override let B.P: String = "P2" }
+        class D3 : D2() { override func F(): String = "D3"; override let P: String = "Q3" }
+        func Main() {
+            let j: J = C2()
+            Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${j.P} ${(j as A).P} ${(j as B).P}")
+            let o: O = D3()
+            Print("${o.F()} ${(o as A).F()} ${o.P} ${(o as A).P}")
+        }
+        """,
+        """
+        C2 C2 C2 P2 P2 P2
+        D3 D3 Q3 Q3
+
+        """);
 }
