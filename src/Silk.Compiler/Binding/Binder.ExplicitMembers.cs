@@ -284,8 +284,9 @@ internal sealed partial class Binder
             if (implementing is [var only])
                 return IsExplicit(only) ? only : null;
 
-            // None of several is for the type, which does not inherit the member either.
-            return implementing.FirstOrDefault(own => IsExplicit(own) && ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault(IsExplicit);
+            // None of several is for the type, which does not inherit the member either. That of the closest class stands for them.
+            var closest = implementing.FirstOrDefault(IsExplicit);
+            return implementing.FirstOrDefault(own => IsExplicit(own) && own.ContainingType == closest?.ContainingType && ImplementedBy(own).Contains(member)) ?? closest;
         }
 
         return FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is { } implementation

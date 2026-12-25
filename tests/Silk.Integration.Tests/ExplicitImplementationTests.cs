@@ -498,6 +498,30 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// An <c>abstract</c> class gets no bridge to an implementation whose type does not fit the member that it leaves out.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), Y { override func F(): String = \"C2\"; override let P: String = \"C2\" }")]
+    [InlineData("open class C2 : C(), Y { override func Y.F() = \"C2\"; override let Y.P = \"C2\" }")]
+    [InlineData("open class C2 : X, Y { override func X.F() = 5; override let X.P = 5; override func F(): String = \"C2\"; override let P: String = \"C2\" }")]
+    [InlineData("open class C2 : C()")]
+    public Task AbstractClassThatLeavesOutAMoreSpecificMember_HasNoBridgeForIt(string classes) => AssertRunsAsync(
+        $$"""
+        interface X { func F(): Any; let P: Any }
+        interface Y { func F(): String; let P: String }
+        interface Z : X, Y { override func F(): String; override let P: String }
+        open class C : X { override func X.F() = 5; override let X.P = 5 }
+        {{classes}}
+        abstract class Leaves : C2(), Z
+        class E : Leaves(), Z { override func F(): String = "E"; override let P: String = "P" }
+        func Main() {
+            let z: Z = E()
+            Print("${z.F()} ${(z as X).F()} ${(z as Y).F()} ${z.P} ${(z as X).P} ${(z as Y).P}")
+        }
+        """,
+        "E E E P P P\n");
+
+    /// <summary>
     /// An unrelated member, one without the setter that the interface needs, and one that does not fit a default whose type is
     /// inferred leave the joined members as they are, through several overrides of it.
     /// </summary>

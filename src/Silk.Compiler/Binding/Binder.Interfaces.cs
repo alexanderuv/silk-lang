@@ -780,7 +780,9 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
+                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known
+                        // An abstract class can leave a member to its subclasses because the implementation does not fit.
+                        ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : []),
                 .. BridgesToDefaultsOfDotNetBase(type),
@@ -1214,9 +1216,9 @@ internal sealed partial class Binder
 
         // Reported by 'CheckMembersBesideExplicit'.
         bool LacksOverride(ValueSymbol own, ValueSymbol member)
-            => own.ContainingType == type
+            => DeclaringTypeOfMember(own) is { } declaring
                 && !IsMarkedOverride(own)
-                && FindMembersToImplementAgain(own, type).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
+                && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;

@@ -587,6 +587,26 @@ public sealed class BinderExplicitMemberTests
             "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
 
     /// <summary>
+    /// A missing <c>override</c> is the only error, in the class that joins the members and in one below it.
+    /// </summary>
+    [Fact]
+    public void MissingOverrideOfTheJoinedMember_IsReportedOnce()
+        => AssertErrors(
+            """
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "a" }
+            open class C2 : C(), B { override func B.F() = "b" }
+            abstract class L : C2(), J { func F() = "L" }
+            class D : L()
+            class E : C2(), J { func F() = "E" }
+            func Main() { }
+            """,
+            "SILK2223 6:35: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here",
+            "SILK2223 8:26: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here");
+
+    /// <summary>
     /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
     /// it may be meant to implement, whether the type of the one that it overrides is written or inferred.
     /// </summary>
