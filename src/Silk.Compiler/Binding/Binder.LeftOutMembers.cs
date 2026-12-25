@@ -79,7 +79,7 @@ internal sealed partial class Binder
     private static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
-            || baseClass.AllInterfaces.Contains(member.ContainingType)
+            || baseClass.ListsInSilk(member.ContainingType!)
             || !SlotsOf(member).All(slot => slot is MetadataMethod method && baseClass.Implements(method)))
         {
             return false;
