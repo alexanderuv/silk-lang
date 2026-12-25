@@ -237,7 +237,7 @@ internal sealed partial class Binder
 
         foreach (var own in dotNet.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own.Name == slot.Name && !own.IsStatic && HasRuntimeSignatureOf(own, slot, dotNet))
+            if (own.Name == slot.Name && own is { IsStatic: false, IsLeftOut: false } && HasRuntimeSignatureOf(own, slot, dotNet))
                 yield return own;
         }
     }

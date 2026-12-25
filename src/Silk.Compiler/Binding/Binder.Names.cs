@@ -80,11 +80,13 @@ internal sealed partial class Binder
         FoundMember? hidden = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type.Definition, method) is null) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+            if (declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type.Definition, method) is null && HasIfLeftOut(type, method)) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
                 return new FoundMember(declaring, Member: null, IsUsable: true);
 
             if (declaring.FindOtherMember(name) is not { } member
-                || member.Kind == MetadataMemberKind.PropertyOrField && IsReplacedInInterfaces(type.Definition!, declaring.FindValueMember(name)))
+                || member.Kind == MetadataMemberKind.PropertyOrField
+                    && declaring.FindValueMember(name) is var value
+                    && (IsReplacedInInterfaces(type.Definition!, value) || value is not null && !HasIfLeftOut(type, value)))
             {
                 continue;
             }
@@ -175,7 +177,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => WithoutLeftOut(declaring, owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null)).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => WithoutLessSpecificOverrides(level).Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
@@ -996,6 +998,12 @@ internal sealed partial class Binder
         /// <see langword="null"/> for any other type.
         /// </summary>
         public DeclaredTypeSymbol? PlainSuperOf { get; init; }
+
+        /// <summary>
+        /// Gets the class of the program whose members are used, if the type is one that it extends (see <see cref="HierarchyOf"/>),
+        /// and otherwise <see langword="null"/>.
+        /// </summary>
+        public ClassSymbol? InheritedBy { get; init; }
 
         /// <summary>
         /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or

@@ -141,18 +141,34 @@ internal sealed class ClassSymbol(
         return found;
     }
 
+    /// <summary>
+    /// Gets the abstract methods and properties that the compiler adds to the class, one for each member of its interfaces that
+    /// it leaves to its subclasses and that one of another assembly can override (runtime semantics 10.13). They are no members
+    /// of the class in the program. The binder sets them once the type of every member is known.
+    /// </summary>
+    public ImmutableArray<ValueSymbol> LeftOutMembers { get; set; } = [];
+
+    /// <summary>
+    /// Gets what the <see cref="LeftOutMembers"/> of the class and its base classes need besides them, each with what it runs:
+    /// those of a base class that the class implements with another method, and the interface members that .NET would match with
+    /// one that is not for them. The class gets a generated method for each.
+    /// </summary>
+    public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
+
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>.
+    /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>
+    /// and the <see cref="LeftOutBridges"/>.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
             .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
                 .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
-                .Concat(Bridges.Select(static bridge => bridge.Member))
+                .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
-                .OfType<NamedTypeSymbol>())
+                .OfType<NamedTypeSymbol>()
+                .Where(static type => type.IsInterface))
             .Distinct();
 
     /// <summary>

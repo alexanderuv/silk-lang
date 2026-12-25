@@ -546,7 +546,14 @@ The compiler reads types only from the target framework's reference assemblies a
 
 ### 10.13 Inheritance and Interface Implementation
 
-**Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend. Those that only its .NET base class has are not among them, and neither is a constructed one that a listed .NET interface extends. An abstract class gets no method for an interface member that it leaves to its subclasses, while C# makes it declare an abstract one. The compiler reports a subclass in another assembly that lacks the member, because ILVerify does not, and the CLR would throw a `TypeLoadException`.
+**Types.** A class that cannot be extended is `sealed`, an abstract class `abstract`, and an interface `interface abstract` with no base type. A type lists in its `InterfaceImpl` rows every interface it lists in the source and every interface these extend. Those that only its .NET base class has are not among them, and neither is a constructed one that a listed .NET interface extends.
+
+**Interface members that an abstract class leaves out.** C# makes the class declare an abstract member for each. In Silk they are members of the interface only (spec rule 4.10), so the compiler adds the abstract member itself, to every abstract class that another assembly can extend. It is a `public newslot abstract virtual` method, or a property with such accessors, marked `[CompilerGenerated]`. Another program overrides it like any abstract member of the class, without listing the interface, and so does C# code.
+
+- **Several interfaces.** Those that declare the member with the same parameters share one method, which has the most specific type and all accessors. A bridge named `<Interface>.<Member>$left` leads from each of the others to it. When a subclass leaves out a member with a more specific type or another accessor, it gets an abstract method of its own, which overrides that of the base class.
+- **Without one.** The class gets none when a type in the signature is less visible than the class, when no one of the types fits all the interfaces, when another member of the class takes the name and signature, or when a class of the same assembly has the body for the member only from a C# interface, which no method can call. The compiler then reports a subclass in another assembly that lacks the member, because ILVerify does not, and the CLR would throw a `TypeLoadException`.
+- **Subclasses.** The CLR takes a method of a class before any default of an interface, so what implements the interface member in a subclass must override the abstract method, too. A public member does so like any override, with a `MethodImpl` if its type is more specific. For an explicit implementation, or a default that an interface of the subclass has, there is a bridge named `<Class>.<Member>`. If a subclass has different defaults for several interface members that share the method, a `$left` bridge calls the default of each of the others.
+- **Reading them.** In the program of the class, and in one whose class lists the interfaces, only the interface members count, so the rules and errors are those of one program. In any other class of another assembly, the abstract method is a member of the class. A `$left` bridge says that the class does not implement the member itself.
 
 **Hidden interfaces.** A class or struct can list a nested interface that is less visible than itself. Code that does not see the interface can still extend the class, and the subclass then lists the interface again. It can also call the methods of the class or struct, whose default values are beside those of the interface ([10.10](#1010-default-arguments)), and on `super` the overrides in the interface, whose signature can show another hidden type. The interface, the types of its overrides, and the types around all these are then `nested assembly` instead of `nested private`, and `nested famorassem` instead of `nested family`, as far as they are less visible than the class or struct.
 
@@ -556,7 +563,7 @@ The compiler reads types only from the target framework's reference assemblies a
 |--------|-------|
 | Not `open`, `abstract` or `override` | none (not virtual) |
 | `open` | `newslot virtual` |
-| `abstract`, and an interface member without a body | `newslot abstract virtual` |
+| `abstract`, and an interface member without a body or one that an abstract class leaves out | `newslot abstract virtual` |
 | Interface member with a body | `newslot virtual`; not virtual when `private` |
 | `override` of a base-class member | `virtual`, and `final` when marked so |
 | `override` that only implements interface members | `newslot virtual final`; without `final` in a class that can be extended, unless marked `final` |

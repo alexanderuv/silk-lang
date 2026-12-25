@@ -353,7 +353,7 @@ internal sealed partial class Binder
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => IsNamed(method, name))
+                .Where(method => IsNamed(method, name) && HasIfLeftOut(declaring, method))
                 .AsEnumerable<FunctionSymbol>());
     }
 
@@ -735,7 +735,7 @@ internal sealed partial class Binder
             }
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member))]);
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member))]);
         }
 
         ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ofInterfaces.Where(member => !IsFailed(member))];

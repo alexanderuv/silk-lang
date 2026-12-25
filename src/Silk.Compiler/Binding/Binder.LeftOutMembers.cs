@@ -1,0 +1,475 @@
+using System.Collections.Immutable;
+using Silk.Compiler.References;
+using Silk.Compiler.Symbols;
+
+namespace Silk.Compiler.Binding;
+
+/// <summary>
+/// The interface members that an abstract class leaves to its subclasses (rule 4.10). In .NET the class has an abstract member
+/// for each, which a class of another assembly overrides without listing the interface (rule 4.10.3). In the program they are
+/// members of the interface alone, so the classes that implement them are matched with the abstract members here (runtime
+/// semantics 10.13).
+/// </summary>
+internal sealed partial class Binder
+{
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has <paramref name="member"/>, a .NET method or property, also if it is one that a
+    /// Silk compiler added for an interface member (see <see cref="MetadataMethod.IsLeftOut"/>). A class has that only while it
+    /// is abstract, and a class of the program that has the interface as well inherits the member from there, as in one program.
+    /// </summary>
+    private bool HasIfLeftOut(NamedType type, ValueSymbol member)
+        => !IsLeftOut(member)
+            || type.Definition!.StillLeavesOut(member)
+                && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member))
+                && !(type.IsSuper && HasOtherLike(type.Definition!, member));
+
+    /// <summary>
+    /// Gets those of <paramref name="methods"/> that <paramref name="type"/> has (see <see cref="HasIfLeftOut"/>).
+    /// </summary>
+    private IEnumerable<MetadataMethod> WithoutLeftOut(NamedType type, IEnumerable<MetadataMethod> methods) => methods.Where(method => HasIfLeftOut(type, method));
+
+    private static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
+
+    /// <summary>
+    /// Gets whether another class that <paramref name="type"/> is or extends has a member like <paramref name="leftOut"/>, which
+    /// is then the one that <c>super</c> means.
+    /// </summary>
+    private bool HasOtherLike(MetadataTypeSymbol type, ValueSymbol leftOut)
+        => leftOut is MetadataMethod
+            ? type.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods)
+                .Any(other => other != leftOut && !other.IsLeftOut && IsNamed(other, leftOut.Name) && AreSameMember(other, leftOut))
+            : type.FindProperties(leftOut.Name).Any(static other => !other.IsLeftOut);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class of the program, has every interface for whose members its .NET base class
+    /// has <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class.
+    /// </summary>
+    private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
+            return false;
+
+        HashSet<NamedTypeSymbol> interfaces = [.. type.AllInterfaces];
+        return InterfacesOfDotNetBase(type)
+            .Where(inherited => !interfaces.Contains(inherited))
+            .SelectMany(PublicMembersOf)
+            .Where(member => IsLike(member, leftOut))
+            .All(member => SlotsOf(member).OfType<MetadataMethod>().All(baseClass.Implements));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> and <paramref name="other"/> have the same name, and are two properties or two
+    /// methods with the same parameters.
+    /// </summary>
+    private bool IsLike(ValueSymbol member, ValueSymbol other) => member.Name == other.Name && AreSameMember(member, other);
+
+    /// <summary>
+    /// Gets the methods that .NET matches for <paramref name="member"/>, one of an interface: it or its accessors, or for an
+    /// override those that it overrides.
+    /// </summary>
+    private static IEnumerable<FunctionSymbol> SlotsOf(ValueSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class that can be created, lacks <paramref name="member"/>, an abstract one of its
+    /// .NET base class that it does not override. For one that a Silk compiler added, a class that has the interfaces is checked
+    /// for their members instead. It lacks the member all the same if only an interface of C# has a body for it, which no other
+    /// method can call. A class without them does not lack one that the runtime takes a member of the other kind for, which is
+    /// reported (rule 4.10.7).
+    /// </summary>
+    private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (!IsLeftOut(member))
+            return true;
+
+        return HasInterfacesOf(type, member)
+            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && HasOnlyUnnamedBody(type, other))
+            : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/>, an abstract one of an interface that <paramref name="type"/> has, runs a body in
+    /// an interface of C# that no program can name.
+    /// </summary>
+    private bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
+        => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
+
+    /// <summary>
+    /// Finds what runs for <paramref name="member"/>, one of an interface that <paramref name="type"/> has, on the objects of
+    /// that class: a member of it or a base class, or else a default.
+    /// </summary>
+    /// <returns>The member, which can be abstract if it is one of a class, or <see langword="null"/> if the class leaves it out.</returns>
+    private ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
+        => FindExplicitImplementation(type, member)
+            ?? FindImplementation(type, member)
+            ?? (FindClosestOverrides(type.AllInterfaces, member) is { Count: > 0 } overrides ? overrides.Find(static own => !IsAbstract(own)) : IsAbstract(member) ? null : member);
+
+    /// <summary>
+    /// Adds the <see cref="ClassSymbol.LeftOutMembers"/> to every abstract class of the program that one of another assembly can
+    /// extend, and finds what its subclasses, and those of a class of another Silk assembly, need to override these in .NET.
+    /// The types of all members must be known, and so must the other bridges.
+    /// </summary>
+    private void DefineLeftOutMembers(Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    {
+        // Nothing is emitted for a program with an error, whose members may not fit together.
+        if (_programDiagnostics.HasErrors)
+            return;
+
+        Dictionary<ClassSymbol, ImmutableArray<LeftOutMember>> known = [];
+        foreach (var type in _typesInOrder.OfType<ClassSymbol>())
+        {
+            Stack<ClassSymbol> pending = [];
+            for (var current = type; current is not null && !known.ContainsKey(current); current = BaseClassOf(current))
+                pending.Push(current);
+            foreach (var current in pending)
+                known.Add(current, DefineLeftOutMembers(current, BaseClassOf(current) is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
+        }
+
+        static ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type) => type.DotNetBaseClass is not { } dotNet ? [] :
+        [
+            .. dotNet.LeftOutMembers.Select(member => new LeftOutMember(member, [.. MethodsOf(member)])
+            {
+                RunsInLibrary = !dotNet.StillLeavesOut(member),
+            }),
+        ];
+    }
+
+    /// <summary>
+    /// Does what <see cref="DefineLeftOutMembers(Dictionary{FunctionSymbol, MethodSymbol})"/> does for <paramref name="type"/>,
+    /// whose base class has <paramref name="inherited"/>.
+    /// </summary>
+    /// <returns>Those that the subclasses of <paramref name="type"/> have.</returns>
+    private ImmutableArray<LeftOutMember> DefineLeftOutMembers(ClassSymbol type, ImmutableArray<LeftOutMember> inherited, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    {
+        List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges = [];
+        List<LeftOutMember> members = [.. inherited.Select(member => Implement(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
+        if (type.IsAbstract && CanBeExtendedOutside(type))
+            AddLeftOutMembers(type, members, bridges);
+        type.LeftOutBridges = [.. bridges];
+        return [.. members];
+    }
+
+    /// <summary>
+    /// Makes what runs in <paramref name="type"/> for an interface member override <paramref name="leftOut"/>, the abstract member
+    /// that a base class has for it. A method that the class declares under its name and with its signature does so itself. For
+    /// any other there is a bridge.
+    /// </summary>
+    /// <returns>What the subclasses have, without the methods that a public member of the class overrides from here on.</returns>
+    private LeftOutMember Implement(
+        ClassSymbol type, LeftOutMember leftOut, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    {
+        var methods = leftOut.Methods.RemoveAll(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden is not null && (own.Overridden == method || OverridesInDotNet(type, own, method))));
+        var result = leftOut with { Methods = methods };
+
+        // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
+        if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
+            return result;
+
+        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member))];
+        if (alike.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) is not { } main || IsLeftToDotNet(type, main))
+            return result;
+
+        var running = FindRunning(type, main);
+        var isNew = running is not null
+            && running != leftOut.Running
+            && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && HasDotNetInterface(type, declaring));
+        if (isNew)
+        {
+            foreach (var (method, implementation) in MethodsToMatch(leftOut.Member, running!).Where(pair => methods.Contains(pair.Member)))
+            {
+                var isOfClass = IsPublicMemberOfClass(running!);
+                if (isOfClass && implementation.EnclosingType == type && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden)))
+                    implementation.OverriddenLeftOut = method;
+                else
+                    bridges.Add((method, CalledIn(type, implementation, forwarders)));
+                // What overrides the member of the class then runs, too.
+                if (isOfClass)
+                    result = result with { Methods = result.Methods.Remove(method) };
+            }
+
+            result = result with { Running = running, RunsInLibrary = false };
+        }
+
+        return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew, alike, bridges, forwarders)) };
+    }
+
+    /// <summary>
+    /// Adds a bridge for each method of <paramref name="alike"/>, interface members like the one that <paramref name="leftOut"/>
+    /// is for, for which .NET would run what overrides that, but <paramref name="type"/> has another default. .NET takes a method
+    /// of a class before any default.
+    /// </summary>
+    /// <param name="type">The class.</param>
+    /// <param name="leftOut">The abstract member, as the base class has it.</param>
+    /// <param name="own">The same as <paramref name="type"/> has it.</param>
+    /// <param name="isNew">Whether something else runs for it than in the base class.</param>
+    /// <param name="alike">The interface members.</param>
+    /// <param name="bridges">The bridges of the class.</param>
+    /// <param name="forwarders">See <see cref="ForwarderTo"/>.</param>
+    /// <returns>The methods.</returns>
+    private List<FunctionSymbol> BridgesPast(
+        ClassSymbol type,
+        LeftOutMember leftOut,
+        LeftOutMember own,
+        bool isNew,
+        ImmutableArray<ValueSymbol> alike,
+        List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges,
+        Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+    {
+        List<FunctionSymbol> apart = [];
+        foreach (var member in alike)
+        {
+            // A member of a class for it is matched like any other.
+            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running)
+                continue;
+
+            var isInherited = BaseClassOf(type) is { } baseClass
+                ? baseClass.IsOrImplements(member.ContainingType!) && FindRunning(baseClass, member) == running
+                : HasDotNetInterface(type, declaring);
+            if (isInherited && !isNew)
+                continue;
+
+            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(static pair => pair.Member.CalledThrough.IsEmpty))
+            {
+                var isMatched = own.Matched.Contains(method)
+                    || HasDotNetInterface(type, member.ContainingType)
+                    || MethodsOf(leftOut.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+                if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Any(bridge => bridge.Member == method))
+                {
+                    bridges.Add((method, CalledIn(type, implementation, forwarders)));
+                    apart.Add(method);
+                }
+            }
+        }
+
+        return apart;
+    }
+
+    /// <summary>
+    /// Gets the method that a bridge in <paramref name="type"/> calls to run <paramref name="implementation"/>.
+    /// </summary>
+    private static FunctionSymbol CalledIn(ClassSymbol type, FunctionSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
+        => implementation.EnclosingType == type || implementation.ExplicitlyImplemented.IsEmpty ? implementation : ForwarderTo(implementation, forwarders);
+
+    private static bool IsPublicMemberOfClass(ValueSymbol member) => !IsExplicit(member) && member.ContainingType is { IsInterface: false };
+
+    /// <summary>
+    /// Adds an abstract member to <paramref name="type"/> for each member of its interfaces that it leaves out, and that a class
+    /// could also declare there itself as an <c>abstract override</c>.
+    /// </summary>
+    /// <param name="type">The abstract class.</param>
+    /// <param name="members">Those that it has from its base class, to which the new ones are added or whose place they take.</param>
+    /// <param name="bridges">The bridges of the class.</param>
+    private void AddLeftOutMembers(ClassSymbol type, List<LeftOutMember> members, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges)
+    {
+        List<ValueSymbol> remaining =
+        [
+            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+                && FindRunning(type, member) is null
+                && !IsImplementedByDotNet(type, member)
+                && IsAbstractIn(type, member)),
+        ];
+        while (remaining is [var first, ..])
+        {
+            ImmutableArray<ValueSymbol> alike = [.. remaining.Where(member => IsLike(member, first))];
+            remaining.RemoveAll(alike.Contains);
+
+            // One member implements them all, so it is the one that says the most (rule 4.9.1).
+            if (alike.FirstOrDefault(member => alike.All(other => SaysAtLeast(member, other))) is not { } main)
+                continue;
+
+            var known = members.Find(member => IsLike(member.Member, main));
+            if (known is { Running: null, RunsInLibrary: false } && SaysTheSame(known.Member, main))
+            {
+                members[members.IndexOf(known)] = known with { Matched = known.Matched.Union(BridgesToLeftOut(known.Member, known)) };
+                continue;
+            }
+
+            if (!CanDeclareLeftOut(type, main, alike, out var overridden))
+                continue;
+
+            var added = CreateLeftOut(type, main, alike);
+            type.LeftOutMembers = type.LeftOutMembers.Add(added);
+            if ((known?.Member ?? overridden) is { } replaced)
+            {
+                foreach (var (method, implementation) in MethodsToMatch(replaced, added).Where(pair => pair.Member.IsVirtual && known?.Methods.Contains(pair.Member) is not false))
+                    implementation.OverriddenLeftOut = method;
+            }
+
+            var leftOut = new LeftOutMember(added, [.. MethodsOf(added)]);
+            leftOut = leftOut with { Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added, known)] };
+            if (known is not null)
+                members.Remove(known);
+            members.Add(leftOut);
+
+            // .NET finds one with exactly the signature of the interface member itself, and an earlier one leads here.
+            List<FunctionSymbol> BridgesToLeftOut(ValueSymbol target, LeftOutMember? earlier)
+            {
+                List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
+                [
+                    .. alike.SelectMany(member => MethodsToMatch(member, target))
+                        .Where(pair => pair.Member.CalledThrough.IsEmpty
+                            && (earlier?.Apart.Contains(pair.Member) is true
+                                || !IsMatched(pair.Member, earlier) && !HasDotNetInterface(type, pair.Member.ContainingType) && !HasRuntimeSignatureOf(pair.Implementation, pair.Member))),
+                ];
+                bridges.AddRange(needed);
+                return needed.ConvertAll(static pair => pair.Member);
+            }
+        }
+
+        bool IsMatched(FunctionSymbol method, LeftOutMember? leftOut)
+            => leftOut is not null && (leftOut.Matched.Contains(method) || leftOut.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)));
+    }
+
+    /// <summary>
+    /// Creates the abstract member of <paramref name="type"/> for <paramref name="alike"/>, members of its interfaces, with the
+    /// signature of <paramref name="main"/>.
+    /// </summary>
+    private static ValueSymbol CreateLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
+    {
+        if (main is ValueMemberSymbol ofInterface)
+        {
+            var property = new PropertySymbol(type, ofInterface);
+            property.Implement([.. alike.Cast<ValueMemberSymbol>()]);
+            return property;
+        }
+
+        var method = MethodSymbol.CreateLeftOut(type, (FunctionSymbol)main);
+        Implement(method, type, alike, compared: null);
+        return method;
+    }
+
+    /// <summary>
+    /// Gets whether a class can implement both <paramref name="member"/> and <paramref name="other"/> with a member that has the
+    /// type and the accessors of the first.
+    /// </summary>
+    private bool SaysAtLeast(ValueSymbol member, ValueSymbol other)
+        => HasAccessorsOf(member, other) && (TypeOf(member) == TypeOf(other) || !HasSetter(member) && !HasSetter(other) && IsSubtypeForOverride(TypeOf(member), TypeOf(other)));
+
+    private static bool SaysTheSame(ValueSymbol member, ValueSymbol other) => TypeOf(member) == TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
+
+    private static bool HasAccessorsOf(ValueSymbol member, ValueSymbol other)
+        => (member, other) is not (ValueMemberSymbol own, ValueMemberSymbol needed)
+            || (own.GetMethod is not null || needed.GetMethod is null) && (own.SetMethod is not null || needed.SetMethod is null);
+
+    /// <summary>
+    /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.
+    /// </summary>
+    private static bool CanBeExtendedOutside(ClassSymbol type)
+        => TypesAround(type).All(static around => around.Visibility == Visibility.Public
+            || around is { Visibility: Visibility.Protected, DeclaringType: ClassSymbol { CanBeExtended: true } });
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> can have an abstract member for <paramref name="alike"/>, those of its interfaces that
+    /// it leaves out, with the signature of <paramref name="main"/>: whoever sees the class sees the types in the signature, and
+    /// no other member of the class has the name, unless it can be overridden.
+    /// </summary>
+    /// <param name="type">The abstract class.</param>
+    /// <param name="main">The interface member.</param>
+    /// <param name="alike">All those that it stands for.</param>
+    /// <param name="overridden">The member of a base class that it overrides, or <see langword="null"/>.</param>
+    private bool CanDeclareLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike, out ValueSymbol? overridden)
+    {
+        overridden = null;
+        IEnumerable<TypeSymbol> shown = main is FunctionSymbol { Parameters: var parameters } ? parameters.Select(static parameter => parameter.Type).Append(TypeOf(main)) : [TypeOf(main)];
+        if (main is not FunctionSymbol && IsNameOfMethodOfAny(main.Name)
+            || shown.Any(shown => WithoutArrays(shown) is NamedTypeSymbol named && FindLessVisible(named, Visibility.Public, type) is not null)
+            || type.FindProperty(main.Name) is not null
+            || type.Methods.Any(method => method.Name == main.Name && (main is not FunctionSymbol || AreSameMember(method, main)))
+            || type.FindNestedType(main.Name) is not null
+            || type.LeftOutMembers.Any(other => other.Name == main.Name && !AreSameMember(other, main) && (main is not FunctionSymbol || other is not FunctionSymbol)))
+        {
+            return false;
+        }
+
+        overridden = main is FunctionSymbol called
+            ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => HasParametersOf(method, called, type))
+            : InheritedPropertiesOf(type, main.Name).FirstOrDefault();
+        if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, CreateLeftOut(type, main, alike)) is { Declaring.IsInterface: false })
+            return false;
+
+        // .NET does not tell a method such as 'get_X' from the getter of 'X' (rule 4.10.7), and a class has only one of a signature.
+        if (MethodsOf(main).Any(method => FunctionsLike(type, method).Any(own => IsAccessor(own) != IsAccessor(method))
+            || FunctionsNamed(type, method.Name).Any(own => HasRuntimeSignatureOf(own, method))
+            || type.LeftOutMembers.SelectMany(MethodsOf).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method))))
+        {
+            return false;
+        }
+
+        // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call.
+        return !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type) && alike.Any(member => HasOnlyUnnamedBody(other, member)));
+
+        bool CanOverride(ValueSymbol inherited)
+            => IsPublicInstanceMember(inherited)
+                && inherited switch
+                {
+                    MetadataMethod { Obstacle: not null } or MetadataProperty { Obstacle: not null } => false,
+                    FunctionSymbol method => FindReasonNotToOverride(method) is null,
+                    ValueMemberSymbol property => CanBeOverridden(property) && (!property.HasSetter || property.SetterVisibility == Visibility.Public),
+                    _ => false,
+                }
+                && SaysAtLeast(main, inherited);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a method or accessor that <paramref name="type"/> declares, overrides
+    /// <paramref name="method"/>, one of a base class, in .NET if it has no slot of its own: that is the closest one with its name
+    /// and signature.
+    /// </summary>
+    private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
+    {
+        if (own is not { IsVirtual: true, HasMoreSpecificReturnType: false } || own.Name != method.Name || own.Overridden is { } overridden && own.Name != overridden.Name)
+            return false;
+
+        for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
+        {
+            if (current.LeftOutMembers.SelectMany(MethodsOf).Concat(FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)
+                return closest == method;
+        }
+
+        return type.DotNetBaseClass is { } dotNet
+            && dotNet.LookupLevels.Types
+                .SelectMany(static level => level)
+                .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
+                .FirstOrDefault(other => other.IsVirtual && HasRuntimeSignatureOf(other, own, dotNet) && other.Name == own.Name) == method;
+
+        bool IsMatched(FunctionSymbol other) => other.Name == own.Name && HasRuntimeSignatureOf(other, own);
+    }
+
+    /// <summary>Gets whether <paramref name="method"/> overrides <paramref name="overridden"/> in .NET, directly or not.</summary>
+    private static bool OverridesInDotNet(FunctionSymbol method, FunctionSymbol overridden)
+    {
+        for (var next = method.OverriddenInDotNet; next is not null; next = next.OverriddenInDotNet)
+        {
+            if (next == overridden)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// An abstract member that a class has for members of interfaces, and what the class or its base classes run for it.
+    /// </summary>
+    /// <param name="Member">The method or property, of the program or another assembly.</param>
+    /// <param name="Methods">The method, or those of the accessors that no public member of a class overrides yet.</param>
+    private sealed record LeftOutMember(ValueSymbol Member, ImmutableArray<FunctionSymbol> Methods)
+    {
+        /// <summary>
+        /// Gets the member that runs, or <see langword="null"/> if there is none, or if it is not known because a class of
+        /// another assembly has it.
+        /// </summary>
+        public ValueSymbol? Running { get; init; }
+
+        /// <summary>Gets whether a class of another assembly has a member or a default that runs.</summary>
+        public bool RunsInLibrary { get; init; }
+
+        /// <summary>
+        /// Gets the methods of interfaces that .NET matches with this one although it has another signature, because of a bridge.
+        /// </summary>
+        public ImmutableHashSet<FunctionSymbol> Matched { get; init; } = [];
+
+        /// <summary>
+        /// Gets the methods of interfaces that .NET would match with this one, but that a class has a bridge of their own for.
+        /// </summary>
+        public ImmutableHashSet<FunctionSymbol> Apart { get; init; } = [];
+    }
+}

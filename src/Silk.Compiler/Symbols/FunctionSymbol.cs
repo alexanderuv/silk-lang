@@ -98,6 +98,16 @@ internal class FunctionSymbol(
     public virtual bool IsVirtual => false;
 
     /// <summary>
+    /// Gets the function of a base class that this overrides in .NET, but not in the program, because one of the two is of the
+    /// <see cref="ClassSymbol.LeftOutMembers"/>, or <see langword="null"/>. It overrides the <see cref="Overridden"/> one, if
+    /// there is one, itself. The binder sets it once the type of every member is known.
+    /// </summary>
+    public FunctionSymbol? OverriddenLeftOut { get; set; }
+
+    /// <summary>Gets the function of a base class that this overrides in .NET, or <see langword="null"/>.</summary>
+    public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? Overridden;
+
+    /// <summary>
     /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).
     /// </summary>
     public bool HasMoreSpecificReturnType => Overridden is { } overridden && overridden.ReturnType != ReturnType;

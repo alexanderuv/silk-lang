@@ -570,19 +570,20 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A member that an abstract class of a library leaves out, and that another interface of the library overrides, is
-    /// reported once, as the override. The first override has no default to override, and the second takes one away.
+    /// reported once, as the override, or as the member of the class for a program that does not list the interface. The first
+    /// override has no default to override, and the second takes one away.
     /// </summary>
     [Theory]
-    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'", "SILK2198 1:7: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
     [InlineData("class C : Leaves(), T", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
     [InlineData("class C : Leaves(), M", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'", "SILK2198 1:36: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
     [InlineData("class C : Leaves(), T { override func F() = \"f\" }", "SILK2198 1:7: 'C' does not implement 'M.G(): String'")]
-    public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected)
+    public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected, string? expectedWithLibrary = null)
     {
         AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryThatLeavesOut}", expected);
         using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
-        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expectedWithLibrary ?? expected);
     }
 
     /// <summary>
@@ -722,17 +723,18 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
-    /// A method of a class that does not list the interface implements neither the override nor the default that the override
-    /// takes away (rule 4.10.3).
+    /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
+    /// (rule 4.9).
     /// </summary>
     [Fact]
-    public void MethodBesideAnOverrideThatTheLibraryLeavesOut_DoesNotImplementIt()
+    public void MethodForAnOverrideThatTheLibraryLeavesOut_MustBeMarkedOverride()
     {
         using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2198 1:12: 'C' does not implement 'M.F(): String' and 'M.G(): String'");
+            "SILK2122 1:37: 'F' must be marked 'override' because it overrides 'Leaves.F'",
+            "SILK2122 1:66: 'G' must be marked 'override' because it overrides 'Leaves.G'");
     }
 
     private const string LibraryThatLeavesOut = """

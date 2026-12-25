@@ -1439,9 +1439,9 @@ public sealed class DotNetInterfaceTests
         "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// Unlike C#, Silk does not declare the interface members that an abstract class leaves out. A subclass in another assembly
-    /// that can be created must still implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
-    /// The error for an override says to list the interface, unless the program cannot use it.
+    /// An abstract class of a library has a member for each one of an interface that it leaves out. A subclass in another
+    /// assembly that can be created must implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
+    /// One that lists the interface is reported for the members of that.
     /// </summary>
     [Fact]
     public void MembersThatAnAbstractClassOfALibraryLeavesOut_AreReported()
@@ -1463,31 +1463,28 @@ public sealed class DotNetInterfaceTests
             class I : Both()
             class J : Shape(), System.IDisposable
             class K : E(), Sized
-            class L : Handle() { override func Dispose() { } }
-            class M : Shape() { override let Name: String = "M"; override func Area(size: Int): Int = size }
-            class N : Quiet() { override func Hush(): Int = 1; override func Whisper(): Int = 1 }
+            class L : Shape() { override let Name: String = "L"; override func Area(size: Int): Int = size }
+            class M : Quiet() { override func Hush(): Int = 1 }
             func Main() { }
             """,
-            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 2:7: 'A' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
             "SILK2198 3:7: 'B' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 4:7: 'C' does not implement 'IDisposable.Dispose()'",
-            "SILK2198 6:7: 'D' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 7:12: 'E' does not implement 'Sized.Area(): Int' and 'Sized.Width: Int'",
+            "SILK2198 4:7: 'C' does not implement 'Handle.Dispose()'",
+            "SILK2198 6:7: 'D' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 7:12: 'E' does not implement 'Shape.Width: Int' and 'Shape.Area(): Int'",
             "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 10:7: 'H' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2311 14:36: 'L' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
-            "SILK2198 15:7: 'M' does not implement 'Sized.Width: Int'",
-            "SILK2311 15:34: 'M' does not list 'Sized', so it cannot implement 'Sized.Name'",
-            "SILK2311 15:68: 'M' does not list 'Sized', so it cannot implement 'Sized.Area'",
-            "SILK2124 16:35: 'Hush' overrides nothing; no base type of 'N' has a member named 'Hush'",
-            "SILK2124 16:66: 'Whisper' overrides nothing; no base type of 'N' has a member named 'Whisper'");
+            "SILK2198 10:7: 'H' does not implement 'Shape.Name: String' and 'Shape.Width: Int'",
+            "SILK2122 10:26: 'Area' must be marked 'override' because it overrides 'Shape.Area'",
+            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'Both.Dispose()', 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 12:7: 'J' does not implement 'Shape.Name: String', 'Shape.Width: Int', 'Shape.Area(): Int' and 'IDisposable.Dispose()'",
+            "SILK2198 14:7: 'L' does not implement 'Shape.Width: Int'",
+            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Shape' declares 'Area()'",
+            "SILK2198 15:7: 'M' does not implement 'Quiet.Whisper(): Int'");
     }
 
     /// <summary>
-    /// A class of a second library implements a member with a public method that can be overridden, because .NET takes it below
-    /// an abstract class. One that cannot be overridden implements the member only for a class that lists the interface.
+    /// A class of a second library implements a member that one of the first leaves out, whether a subclass can override that
+    /// further or not.
     /// </summary>
     [Fact]
     public async Task MembersThatAnAbstractClassOfALibraryLeavesOut_CanBeImplementedByOneOfAnother()
@@ -1500,14 +1497,14 @@ public sealed class DotNetInterfaceTests
             import Shapes
 
             public abstract class Box : Shape() {
-                open func Area(): Int = 8
-                open let Name: String = "Box"
-                open var Width: Int = 80
+                override func Area(): Int = 8
+                override let Name: String = "Box"
+                override var Width: Int = 80
             }
             public abstract class Crate : Shape() {
-                func Area(): Int = 9
-                let Name: String = "Crate"
-                var Width: Int = 90
+                final override func Area(): Int = 9
+                final override let Name: String = "Crate"
+                final override var Width: Int = 90
             }
             func Main() { }
             """,
@@ -1519,18 +1516,12 @@ public sealed class DotNetInterfaceTests
             class A : Box()
             class B : Box(), Sized
             class C : Crate(), Sized
-            func Main() { Print(A().Show()); Print(B().Show()); Print(C().Show()) }
+            class D : Crate()
+            class E : Box() { override func Area(): Int = 1 }
+            func Main() { Print(A().Show()); Print(B().Show()); Print(C().Show()); Print(D().Show()); Print(E().Show()) }
             """,
-            "Box 8 80\nBox 8 80\nCrate 9 90\n",
+            "Box 8 80\nBox 8 80\nCrate 9 90\nCrate 9 90\nBox 1 80\n",
             second.Options);
-        AssertDiagnostics(
-            second.Options,
-            """
-            import Boxes
-            class A : Crate()
-            func Main() { }
-            """,
-            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'");
     }
 
     /// <summary>
@@ -1554,9 +1545,9 @@ public sealed class DotNetInterfaceTests
                 override var Sized.Width: Int = 20
             }
             abstract class Base : Shape() {
-                func Area(): Int = 3
-                let Name: String = "Base"
-                var Width: Int = 30
+                override func Area(): Int = 3
+                override let Name: String = "Base"
+                override var Width: Int = 30
             }
             class C : Base(), Sized
             interface Own : Sized {

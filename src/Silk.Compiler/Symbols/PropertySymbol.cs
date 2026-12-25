@@ -96,6 +96,22 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         _backingField = shape.HasBackingField ? new BackingFieldSymbol(this) : null;
     }
 
+    /// <summary>
+    /// Creates the abstract property of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that
+    /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
+    /// </summary>
+    public PropertySymbol(ClassSymbol declaringType, ValueMemberSymbol member)
+    {
+        DeclaringType = declaringType;
+        Name = member.Name;
+        DeclaredAt = declaringType.Declaration.Name.Span;
+        IsMutable = member.HasSetter;
+        HasSetter = member.HasSetter;
+        Modifiers = [];
+        IsLeftOut = true;
+        _type = member.Type;
+    }
+
     /// <summary>Gets the type that declares the property, or <see langword="null"/> for one at the top level.</summary>
     public DeclaredTypeSymbol? DeclaringType { get; }
 
@@ -199,7 +215,12 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// Gets whether the property is <c>abstract</c>, so that its accessors have no bodies and the subclasses that can
     /// be created must override it (rule 4.24). One of an interface is when it has no body (rule 4.10.1).
     /// </summary>
-    public override bool IsAbstract => HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
+    public override bool IsAbstract => IsLeftOut || HasModifier(ModifierKind.Abstract) || DeclaringType is InterfaceSymbol && ExplicitName is null && !HasCustomAccessor;
+
+    /// <summary>
+    /// Gets whether the compiler adds the property for one of an interface (see <see cref="ClassSymbol.LeftOutMembers"/>).
+    /// </summary>
+    public bool IsLeftOut { get; }
 
     /// <summary>
     /// Gets whether the property is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside

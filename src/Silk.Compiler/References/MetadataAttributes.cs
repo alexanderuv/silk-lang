@@ -66,6 +66,12 @@ internal static class MetadataAttributes
         => Has(reader, attributes, CompilerServices, "FixedBufferAttribute");
 
     /// <summary>
+    /// Gets whether <paramref name="attributes"/> marks what the compiler generates and the program does not declare.
+    /// </summary>
+    public static bool HasCompilerGenerated(MetadataReader reader, CustomAttributeHandleCollection attributes)
+        => Has(reader, attributes, CompilerServices, "CompilerGeneratedAttribute");
+
+    /// <summary>
     /// Gets whether <paramref name="attributes"/> marks a type that declares <c>required</c> members.
     /// </summary>
     public static bool HasRequiredMembers(MetadataReader reader, CustomAttributeHandleCollection attributes)

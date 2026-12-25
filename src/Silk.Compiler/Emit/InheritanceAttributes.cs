@@ -39,7 +39,7 @@ internal static class InheritanceAttributes
             return OfExplicit(method);
 
         var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
-        return Create(method, method.IsOverride && !onlyImplements, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
+        return Create(method, method.IsOverride && !onlyImplements || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
     /// <summary>
@@ -54,7 +54,7 @@ internal static class InheritanceAttributes
             return OfExplicit(accessor);
 
         var property = accessor.Property;
-        var isOverride = accessor.Overridden is not null;
+        var isOverride = accessor.OverriddenInDotNet is not null;
         return Create(
             accessor,
             isOverride,
@@ -75,10 +75,10 @@ internal static class InheritanceAttributes
     /// </summary>
     public static bool NeedsMethodImplementation(FunctionSymbol function)
     {
-        if (function.Overridden is not { } overridden)
+        if (function.OverriddenInDotNet is not { } overridden)
             return false;
         // Not every language names the accessors of a property like Silk and C# do.
-        if (function.HasMoreSpecificReturnType || function.Name != overridden.Name)
+        if (function.ReturnType != overridden.ReturnType || function.Name != overridden.Name)
             return true;
 
         for (var type = BaseClassOf(function.EnclosingType); type is not null && type != overridden.EnclosingType; type = BaseClassOf(type))

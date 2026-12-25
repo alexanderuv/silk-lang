@@ -527,7 +527,7 @@ internal sealed partial class Binder
             alike = type.Methods.Where(own => own.Name == method.Name)
                 .Concat(GeneratedMethodsOf(type, method.Name))
                 .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => HasParametersOf(inherited, method, type));
+                .Where(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type));
         }
         else
         {
@@ -548,7 +548,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
         => InheritedPropertiesOf(type, name).OfType<PropertySymbol>()
-            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name) : []);
+            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name).Where(static property => !property.IsLeftOut) : []);
 
     /// <summary>
     /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
@@ -751,6 +751,8 @@ internal sealed partial class Binder
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
         }
+
+        DefineLeftOutMembers(forwarders);
     }
 
     /// <summary>
@@ -1135,10 +1137,13 @@ internal sealed partial class Binder
 
         if (checkedBase is null)
         {
+            // An abstract member of the .NET base class is reported itself.
+            var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
+            List<ValueSymbol> dotNetMembers = [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []];
             List<ValueSymbol> leftOut =
             [
                 .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
-                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member)),
+                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member) && !dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member))),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
         }
