@@ -476,17 +476,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
-    /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>).
+    /// and those that are implemented explicitly (see <see cref="IsOnlyInInterface"/>).
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null && !IsKeptFromLibrary(type, member));
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => !IsOnlyInInterface(type, member) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
     /// does not count unless <paramref name="includesOwn"/>.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name, bool includesOwn = true)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null && !IsKeptFromLibrary(type, member));
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
 
     private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type)
     {
@@ -786,7 +786,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
     /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface. Where a base class runs an
-    /// explicit implementation for the member, .NET would keep that one unless the type declares the public member itself.
+    /// implementation for that interface only, .NET would keep that one unless the type declares the public member itself.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
         => MethodsToMatch(member, implementation)
@@ -795,7 +795,7 @@ internal sealed partial class Binder
                 && implementation.ContainingType != type
                 && BaseClassOf(type) is { } baseClass
                 && baseClass.IsOrImplements(member.ContainingType!)
-                && FindExplicitImplementation(baseClass, member) is not null)
+                && IsOnlyInInterface(baseClass, member))
             .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
                 ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
 
@@ -1135,7 +1135,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || FindExplicitImplementation(type, member) is not null)
+            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || IsOnlyInInterface(type, member))
                 continue;
 
             // One whose own parameter types have an error may be meant to implement it.

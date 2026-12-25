@@ -1,0 +1,427 @@
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The bodies that a C# interface gives to members of the interfaces it extends, which settle the conflicts of these with other
+/// members as an explicit implementation in Silk does (rules 4.10.6 and 10.5.4).
+/// </summary>
+public sealed class DotNetInterfaceBodyTests
+{
+    /// <summary>
+    /// Types that differ by boxing, that do not fit together or that are the same are no conflict, in a class, a struct and an
+    /// interface.
+    /// </summary>
+    [Fact]
+    public Task Bodies_SettleTheConflictsOfInheritedMembers()
+        => AssertRunsAsync(
+            """
+            import System
+            class User : IUserRecord { override let Id: Int = 7 }
+            struct Inferred : IUserRecord { override let Id = 8 }
+            class Cell : INumberCell { override var Value: Int = 1 }
+            class Mixed : IMixedSource
+            struct MixedValue : IMixedSource
+            interface Extends : IMixedSource
+            class Extended : Extends
+            class Written : IWrittenSource
+            class Half : IHalfSource { override func Read(): String = "half" }
+            func Show(row: IRecord) { Print("${row.Id} ${row.Show()}") }
+            func Read(source: IMixedSource) { Print("${(source as INumberSource).Read()} ${(source as ITextSource).Read()}") }
+            func Main() {
+                Show(User()); Show(Inferred()); Print("${User().Id} ${User().Show()}")
+                let cell = Cell()
+                (cell as ICell).Value = 5
+                Print("${cell.Value} ${(cell as ICell).Value}")
+                Read(Mixed()); Read(MixedValue()); Read(Extended())
+                Print("${(Written() as ITextSource).Read()} ${(Written() as INoteSource).Read()}")
+                Print("${(Half() as INumberSource).Read()} ${(Half() as ITextSource).Read()} ${Half().Read()}")
+            }
+            """,
+            """
+            7 row 7
+            8 row 8
+            7 row 7
+            5 5
+            1 text
+            1 text
+            1 text
+            text note
+            1 half half
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A type can still implement the members, also one that inherits them. A member that does not fit one of them leaves the
+    /// body as it is.
+    /// </summary>
+    [Fact]
+    public Task MemberWithABody_CanBeImplementedAgain()
+        => AssertRunsAsync(
+            """
+            import System
+            class Number : IMixedSource { override func Read(): Int = 5 }
+            class Text : IMixedSource { override func Read(): String = "own" }
+            class Both : IMixedSource { override func INumberSource.Read(): Int = 6; override func Read(): String = "own" }
+            class Apart : IMixedSource { func Read(): Bool = true }
+            class Same : IWrittenSource { override func Read(): String = "same" }
+            interface Overrides : IMixedSource { override func Read(): Int = 9 }
+            class Inherits : Overrides
+            open class Base : IMixedSource
+            class Derived : Base() { override func Read(): Int = 4 }
+            class Row : IUserRecord { override let Id: Int = 1; override let IRecord.Id: Any = "explicit" }
+            func Read(source: IMixedSource): String = "${(source as INumberSource).Read()} ${(source as ITextSource).Read()}"
+            func Main() {
+                Print("${Read(Number())}, ${Read(Text())}, ${Read(Both())}, ${Read(Apart())} ${Apart().Read()}")
+                Print("${(Same() as ITextSource).Read()} ${(Same() as INoteSource).Read()}")
+                Print("${Read(Inherits())} ${Inherits().Read()}, ${Read(Derived())}")
+                Print("${(Row() as IRecord).Id} ${Row().Id}")
+            }
+            """,
+            """
+            5 text, 1 own, 6 own, 1 text true
+            same same
+            9 text 9, 4 text
+            explicit 1
+
+            """,
+            WithLibrary);
+
+    private const string JoinedAgain = """
+        import System
+        interface Joins : ITextSource, INoteSource { override func Read(): String }
+        interface JoinsBodies : IWrittenSource { override func Read() = "default" }
+        interface IText { func Read(): String }
+        interface JoinsText : ITextSource, IText { override func Read(): String }
+        open class Written : IWrittenSource
+        open class One : Written(), ITextSource { override func ITextSource.Read() = "one" }
+        open class Two : One(), INoteSource { override func INoteSource.Read() = "two" }
+        open class Apart : ITextSource, IText { override func ITextSource.Read() = "text"; override func IText.Read() = "own" }
+        """;
+
+    /// <summary>
+    /// Where an interface of the program joins the members again, the body is a default like any other: one implementation in a
+    /// base class is for all of them, and several must be replaced by one, which leaves the body of another member as it is.
+    /// </summary>
+    [Fact]
+    public Task MembersWithABody_HaveOneImplementationWhereTheProgramJoinsThem()
+        => AssertRunsAsync(
+            $$"""
+            {{JoinedAgain}}
+            class Default : Written(), JoinsBodies
+            class KeepsOne : One(), Joins
+            class KeepsOneOfBodies : One(), JoinsBodies
+            class Again : Two(), Joins { override func Joins.Read() = "again" }
+            abstract class Leaves : Two(), JoinsBodies
+            class Below : Leaves() { override func Read() = "below" }
+            class Mixed : Apart(), JoinsText, IMixedSource { override func Read() = "mixed" }
+            func Read(source: ITextSource, note: INoteSource) { Print("${source.Read()} ${note.Read()}") }
+            func Main() {
+                Read(Default(), Default())
+                Read(KeepsOne(), KeepsOne())
+                Read(KeepsOneOfBodies(), KeepsOneOfBodies())
+                Read(Again(), Again())
+                Read(Below(), Below())
+                Print("${(Mixed() as ITextSource).Read()} ${(Mixed() as IText).Read()} ${(Mixed() as INumberSource).Read()}")
+            }
+            """,
+            """
+            default default
+            one one
+            one one
+            again again
+            below below
+            mixed mixed 1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// Base classes that implement the members apart leave the joined one to the class, whatever bodies there are.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Two(), Joins", "Joins")]
+    [InlineData("class C : Two(), JoinsBodies", "JoinsBodies")]
+    [InlineData("class C : Apart(), JoinsText, IMixedSource", "JoinsText")]
+    public void MembersWithABodyThatBaseClassesImplementApart_MustBeImplementedAgain(string type, string joining)
+        => AssertDiagnostics(
+            WithLibrary, $"{JoinedAgain}\n{type}\nfunc Main() {{ }}", $"SILK2198 10:7: 'C' does not implement '{joining}.Read(): String'");
+
+    /// <summary>
+    /// Subclasses keep the body, also below an <c>abstract</c> class and a class of .NET.
+    /// </summary>
+    [Fact]
+    public Task Bodies_AreInheritedByClasses()
+        => AssertRunsAsync(
+            """
+            import System
+            abstract class Known : IUserRecord { override let Id: Int = 7 }
+            class OfKnown : Known()
+            abstract class Unknown : IUserRecord
+            class OfUnknown : Unknown() { override let Id: Int = 8 }
+            open class First : IUserRecord { override let Id: Int = 1 }
+            class Second : First(), IRecord { override let Id: Int = 2 }
+            class Again : UserRecord(), IUserRecord
+            class OnlyRow : UserRecord(), IRecord
+            func Show(row: IRecord) { Print(row.Show()) }
+            func Main() { Show(OfKnown()); Show(OfUnknown()); Show(Second()); Show(Again()); Show(OnlyRow()) }
+            """,
+            "row 7\nrow 8\nrow 2\nrow 3\nrow 3\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A <c>public abstract</c> class of the program or a library has abstract members for those that it leaves out, but not for
+    /// a settled one, nor one that .NET would take for it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Body_IsKeptBelowAPublicAbstractClass(bool isLibrary)
+    {
+        const string Bases = """
+            public abstract class Cell : IFixedCell
+            public abstract class Row : IUserRecord
+            public abstract class Half : IHalfSource
+            public abstract class Texts : ITextSource
+            public interface IAnyValue { let Value: Any }
+            public abstract class Valued : IAnyValue
+            public abstract class Numbered : Valued(), INumberedCell
+            """;
+        const string Program = """
+            import System
+            class OwnCell : Cell(), IFixedCell { override let IFixedCell.Value: Any = "own" }
+            class Written : Row() { override let Id: Int = 5 }
+            class Explicit : Row(), IUserRecord { override let IUserRecord.Id: Int = 6 }
+            class Text : Half(), IHalfSource { override func Read(): String = "text" }
+            class Added : Texts(), IHalfSource { override func Read(): String = "added" }
+            class OfNumbered : Numbered() { override let Value: String = "value" }
+            func Main() {
+                let cell: ICell = OwnCell()
+                cell.Value = 1
+                Print("${cell.Value} ${(OwnCell() as IFixedCell).Value}")
+                Print("${(Written() as IRecord).Id} ${Written().Id} ${(Explicit() as IRecord).Id}")
+                Print("${(Text() as INumberSource).Read()} ${(Text() as ITextSource).Read()}")
+                Print("${(Added() as INumberSource).Read()} ${(Added() as ITextSource).Read()}")
+                Print("${(OfNumbered() as ICell).Value} ${OfNumbered().Value}")
+            }
+            """;
+        const string Expected = "body own\n5 5 6\n1 text\n1 added\nbody value\n";
+        if (!isLibrary)
+        {
+            await AssertRunsAsync($"{Program}\n{Bases}", Expected, WithLibrary);
+            return;
+        }
+
+        using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
+        await AssertRunsAsync(Program, Expected, library.Options);
+    }
+
+    /// <summary>
+    /// A subclass can add the interface with the body to a <c>public abstract</c> class of the program that leaves out a member
+    /// which .NET would take for the settled one. In a library, that class has an abstract member for it, so it is an error.
+    /// </summary>
+    [Fact]
+    public async Task Body_ThatASubclassAdds_IsKept()
+    {
+        const string Bases = """
+            public interface IAnyValue { let Value: Any }
+            public abstract class Valued : IAnyValue
+            """;
+        const string Program = """
+            import System
+            class C : Valued(), INumberedCell { override let Value: String = "value" }
+            func Main() { Print("${(C() as ICell).Value} ${C().Value}") }
+            """;
+        await AssertRunsAsync($"{Program}\n{Bases}", "body value\n", WithLibrary);
+
+        using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
+        AssertDiagnostics(library.Options, Program, "SILK2198 2:7: 'C' does not implement 'Valued.Value: Any'");
+    }
+
+    /// <summary>
+    /// A <c>public abstract</c> class can leave out a method where a class has a property of the name, of Silk or with a C# body,
+    /// or a method named like the getter of a settled property, which .NET would take for it.
+    /// </summary>
+    [Fact]
+    public Task MemberOfTheOtherKind_BesideALeftOutOne_KeepsItsImplementation()
+        => AssertRunsAsync(
+            """
+            import System
+            public interface IProperty { let X: Int }
+            public interface IMethod { func X(): Int }
+            public abstract class Silk : IMethod
+            class OfSilk : Silk(), IProperty { override let IProperty.X: Int = 1; override func X(): Int = 3 }
+            public abstract class DotNet : ISizedSizer
+            class OfDotNet : DotNet() { override func Size(): Int = 4 }
+            public interface IGetter { func get_Value(): Any }
+            public abstract class Getter : IGetter
+            class OfGetter : Getter(), INumberedCell, IGetter { override func IGetter.get_Value(): Any = "method" }
+            func Main() {
+                Print("${(OfSilk() as IProperty).X} ${OfSilk().X()}")
+                Print("${(OfDotNet() as ISized).Size} ${OfDotNet().Size()}")
+                Print("${(OfGetter() as ICell).Value} ${(OfGetter() as IGetter).get_Value()}")
+            }
+            """,
+            "1 3\n1 4\nbody method\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A member keeps its body beside one with another type, whether that is written or inferred, also if Silk cannot declare it.
+    /// A property with a body does not keep a type from implementing a method of the same name, nor the reverse. In an
+    /// interface, a member that is not virtual or a class that does not list the interface, one of the same type is no match for
+    /// .NET either.
+    /// </summary>
+    [Fact]
+    public Task Body_StaysBesideAnUnrelatedMember()
+        => AssertRunsAsync(
+            """
+            import System
+            class Written : IFullRecord { override let Id: Int = 7; override let IFullRecord.Name: String = "w" }
+            class Inferred : IFullRecord { override let Id = 8; override let IFullRecord.Name: String = "i" }
+            interface Named : IFullRecord { override var Name: String get() = "n" }
+            class OfNamed : Named { override let Id: Int = 9 }
+            class Sized : ISizedSizer { override func Size(): Int = 3 }
+            class Sizer : ISizerOfSized { override let Size: Int = 4 }
+            class Text : IFixedCell { override let Value: String = "own" }
+            class Plain : INumberedCell { let Value: Any = "own" }
+            open class Numbered : INumberedCell
+            open class Unlisted : Numbered() { open let Value: Any = "own" }
+            func Main() {
+                Print("${(Written() as IFullRecord).Id} ${Inferred().Id} ${OfNamed().Name}")
+                Print("${Sized().Size()} ${(Sized() as ISized).Size} ${(Sized() as ISizer).Size()}")
+                Print("${Sizer().Size} ${(Sizer() as ISized).Size} ${(Sizer() as ISizer).Size()}")
+                Print("${(Text() as ICell).Value} ${Text().Value}, ${(Plain() as ICell).Value} ${Plain().Value}")
+                Print("${(Unlisted() as ICell).Value} ${Unlisted().Value}")
+            }
+            """,
+            "7 8 n\n3 1 3\n4 4 2\nbody own, body own\nbody own\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A member of a class does not implement one of an interface that only the .NET base class has (rule 4.10.3). Directly below
+    /// an <c>abstract</c> class, .NET runs it all the same if it is virtual, as in C#, because no code can call the body.
+    /// </summary>
+    [Fact]
+    public Task BodyInAnInterfaceOfTheDotNetBaseClass_IsReplacedOnlyBelowAnAbstractClass()
+        => AssertRunsAsync(
+            """
+            import System
+            open class A : AbstractMixedSource() { open func Read(): Int = 5 }
+            open class B : MixedSource() { open func Read(): Int = 5 }
+            class C : AbstractMixedSource() { func Read(): Int = 5 }
+            func Read(source: IMixedSource): String = "${(source as INumberSource).Read()} ${(source as ITextSource).Read()}"
+            func Main() { Print("${Read(A())}, ${Read(B())}, ${Read(C())}") }
+            """,
+            "5 text, 1 text, 1 text\n",
+            WithLibrary);
+
+    /// <summary>
+    /// What the type must still do is reported as for interfaces of Silk.
+    /// </summary>
+    [Fact]
+    public void WrongMembersBesideABody_AreReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IUserRecord
+            class B : IUserRecord { override let Id: Bool = true }
+            class C : IMixedSource { override func Read(): Bool = true }
+            class D : IMixedSource { func Read(): Int = 1 }
+            class E : IHalfSource
+            class F : IUserRecord, IOtherRecord { override let Id: Int = 1 }
+            interface G : IUserRecord, IOtherRecord
+            open class Named { open func get_Id(): Any = "wrong" }
+            class H : Named(), IUserRecord { override let Id: Int = 7 }
+            func Main() { }
+            """,
+            "SILK2198 2:7: 'A' does not implement 'IUserRecord.Id: Int'",
+            "SILK2126 3:42: 'Id' returns 'Bool', but 'IUserRecord.Id' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
+            "SILK2126 4:48: 'Read' returns 'Bool', but 'INumberSource.Read' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
+            "SILK2223 5:31: 'Read' must be marked 'override' because it implements 'INumberSource.Read'",
+            "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
+            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
+            "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
+            "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
+
+    /// <summary>
+    /// .NET matches an accessor or method of the same type by its name, and no bridge can call the body. So a member that does not
+    /// implement the settled one cannot be like that, marked <c>override</c> or not.
+    /// </summary>
+    [Fact]
+    public void MemberThatDotNetWouldTakeForASettledOne_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IFixedCell { override let Value: Any = "own" }
+            struct B : IFixedCell { override let Value: Any = "own" }
+            abstract class Base : IFixedCell
+            class C : Base() { override let Value = "own" as Any }
+            open class D : INumberedCell { open let Value: Any = "own" }
+            class E : IFullRecord { override let Id: Int = 1; override let Name = "e" }
+            func Main() { }
+            """,
+            "SILK2211 2:37: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 3:38: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 5:33: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 6:41: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2226 7:64: 'E' cannot implement 'IOptionalRecord.Name' because its signature has a nullable type, which is not yet supported");
+
+    /// <summary>
+    /// A member that a base class has, because its body is beside no other, stays one of the subclasses. They cannot hide it.
+    /// </summary>
+    [Fact]
+    public void SubclassOfAClassWithTheMember_KeepsTheConflict()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class Base : INumberReader { func Use(): Int = Read() }
+            class A : Base(), ITextSource
+            class B : Base(), ITextSource { override func ITextSource.Read(): String = "b"; func Read(): Bool = true }
+            class C : Base(), ITextSource { override func ITextSource.Read(): String = "c"; func Use2(): Int = Read() }
+            func Main() { }
+            """,
+            "SILK2225 3:19: 'A' cannot inherit both 'INumberSource.Read' and 'ITextSource.Read' because no return type fits both",
+            "SILK2223 4:86: 'Read' must be marked 'override' because it implements 'INumberSource.Read'");
+
+    /// <summary>
+    /// The settled members are used through their interfaces, as those that an interface of Silk implements explicitly, but not
+    /// on <c>super</c> yet, also where the type implements the other member explicitly. The type does not have their default
+    /// values either.
+    /// </summary>
+    [Fact]
+    public void UseOfASettledMemberOnTheType_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IMixedSource { func Use(): Int = super.Read() }
+            class B : IWrittenSource
+            interface C : IWrittenSource { func Use(): String = Read() }
+            class D : INumberStepper { override func Next(by: Int): Int = by }
+            struct E(var N: Int) : INumberStepper { override mutating func Next(by: Int): Int { N += by; return N } }
+            class F : ISizerOfSized { override let Size: Int = 1 }
+            class G : IUserRecord { override let IUserRecord.Id: Int = 1 }
+            func Main() {
+                Print(A().Read())
+                Print(B().Read())
+                Print(D().Next())
+                Print(E(1).ShowNext())
+                Print(F().Size())
+                Print(G().Id)
+            }
+            """,
+            "SILK2015 2:50: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
+            "SILK2315 4:53: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
+            "SILK2315 10:15: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
+            "SILK2315 11:15: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
+            "SILK2050 12:20: No argument for parameter 'by' of 'D.Next'",
+            "SILK2285 13:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; call it on '(... as IStepper)'",
+            "SILK2058 14:15: 'Size' is a property of type 'Int' and cannot be called",
+            "SILK2315 15:15: 'G' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(... as IUserRecord)'");
+}
