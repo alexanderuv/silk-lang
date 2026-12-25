@@ -652,6 +652,7 @@ public sealed class LibraryDefaultTests
         public interface Same { func F(): Any }
         public abstract class B : H { override let P: Any = 1; func Show() { Print("${(self as I).F()}") } }
         public abstract class OfSame : B(), Same
+        public abstract class Both : H, Same { override let P: Any = 1; func Show() { Print((self as I).F()) } }
         public open class Open : H { func Show() { Print("${(self as I).F()}") } }
         public abstract class OfOpen : Open(), Same
         """;
@@ -682,10 +683,11 @@ public sealed class LibraryDefaultTests
         class C : OfSame() { override func F(): String = "C" }
         class D : OfSame(), Same { override func Same.F(): Any = "D" }
         class E : OfSame() { override func F(): Any = "E" }
+        class G : Both() { override func F(): Any = "G" }
         func Show(b: B, same: Same) { b.Show(); Print(same.F()) }
-        func Main() { Show(C(), C()); Show(D(), D()); Show(E(), E()) }
+        func Main() { Show(C(), C()); Show(D(), D()); Show(E(), E()); G().Show(); Print((G() as Same).F()) }
         """,
-        "H\nC\nH\nD\nH\nE\n");
+        "H\nC\nH\nD\nH\nE\nH\nG\n");
 
     private const string LibraryWithHiddenSetter = """
         public interface I { let P: Int }

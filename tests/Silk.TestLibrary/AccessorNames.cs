@@ -33,6 +33,12 @@ public interface ISettlesRankToo : INeedsRank
     int INeedsRank.get_Rank() => 8;
 }
 
+/// <summary>An interface that gives the method of another a second default.</summary>
+public interface IGetsRankAgain : IGetsRank
+{
+    int IGetsRank.get_Rank() => 8;
+}
+
 /// <summary>An interface with a method that can return null.</summary>
 public interface IMayTag
 {

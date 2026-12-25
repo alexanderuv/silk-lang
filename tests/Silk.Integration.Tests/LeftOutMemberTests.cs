@@ -956,6 +956,25 @@ public sealed class LeftOutMemberTests
     }
 
     /// <summary>
+    /// The library has a bridge to its own default. A subclass, or an abstract class above it, gets another one from an interface.
+    /// </summary>
+    [Fact]
+    public Task DefaultThatReplacesABridgedOne_Runs() => AssertRunsWithLibraryAsync(
+        """
+        public interface VA { var W: Any get() = "VA" }
+        public interface G { func get_W(): Any }
+        public abstract class A : VA, G
+        """,
+        """
+        interface VM : VA { override var W: Any get() = "VM" }
+        class C : A(), VM, G { override func G.get_W(): Any = "C" }
+        abstract class M : A(), VM
+        class D : M(), G { override func G.get_W(): Any = "D" }
+        func Main() { Print("${(C() as VA).W} ${(C() as G).get_W()} ${(D() as VA).W} ${(D() as G).get_W()}") }
+        """,
+        "VM C VM D\n");
+
+    /// <summary>
     /// The library has the bridge to its hidden default already, so nothing is reported.
     /// </summary>
     [Fact]
@@ -994,6 +1013,7 @@ public sealed class LeftOutMemberTests
             public interface Tagged { func GetTag(): Any }
             public abstract class Tag : Tagged
             public abstract class One : Count(), Counted { override func Counted.get_Rank(): Int = 1 }
+            public abstract class Two : AbstractDefaultRank(), Counted
             func Main() { }
             """,
             TestReferences.WithLibrary);
@@ -1014,6 +1034,7 @@ public sealed class LeftOutMemberTests
             class N : Count(), ISettlesRank, IHiddenRank { override func get_Rank(): Int = 1 }
             class O : Count(), ISettlesRank, ISettlesRankToo, Counted { override func Counted.get_Rank(): Int = 1 }
             class P : Tag(), IMayTag, Tagged { override func Tagged.GetTag(): Any = 1 }
+            class Q : Two(), IGetsRankAgain, Counted { override func Counted.get_Rank(): Int = 1 }
             func Main() { }
             """,
             "SILK2330 1:21: The getter of 'A.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'",
@@ -1026,7 +1047,26 @@ public sealed class LeftOutMemberTests
             "SILK2198 9:12: 'K' does not implement 'INeedsRank.get_Rank(): Int'",
             "SILK2198 11:7: 'M' does not implement 'INeedsRank.get_Rank(): Int'",
             "SILK2267 13:34: 'O' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
-            "SILK2226 14:18: 'P' cannot implement 'IMayTag.GetTag' because its signature has a nullable type, which is not yet supported");
+            "SILK2226 14:18: 'P' cannot implement 'IMayTag.GetTag' because its signature has a nullable type, which is not yet supported",
+            "SILK2198 15:7: 'Q' does not implement 'IGetsRank.get_Rank(): Int'");
+    }
+
+    /// <summary>
+    /// An abstract class of a second library gets the body from a C# interface. It need not implement the member, but its subclasses
+    /// must.
+    /// </summary>
+    [Fact]
+    public void DefaultNamedLikeTheMemberOfALibrary_IsReportedBelowAnAbstractClassOfAnother()
+    {
+        using var first = new SilkLibrary(
+            "First",
+            "public interface Counted { func get_Rank(): Int }; public abstract class Count : Counted; func Main() { }",
+            TestReferences.WithLibrary);
+        using var second = new SilkLibrary("Second", "public abstract class Settled : Count(), ISettlesRank; func Main() { }", first.Options);
+        AssertDiagnostics(
+            second.Options,
+            "class C : Settled(), Counted { override func Counted.get_Rank(): Int = 1 }; func Main() { }",
+            "SILK2198 1:7: 'C' does not implement 'INeedsRank.get_Rank(): Int'");
     }
 
     [Fact]

@@ -199,7 +199,7 @@ internal sealed class MethodSymbol(
     public static MethodSymbol CreateLeftOutBridge(ClassSymbol declaringType, FunctionSymbol member, FunctionSymbol implementation)
     {
         var suffix = member.ContainingType is not { IsInterface: true } declaring ? ""
-            : !implementation.IsAbstract && declaringType.Interfaces.Any(listed => listed == declaring || listed.AllInterfaces.Contains(declaring)) ? ListedSuffix
+            : !implementation.IsAbstract && declaringType.Interfaces.Contains(declaring) ? ListedSuffix
             : LeavingSuffix;
         return new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}{suffix}", member, isAbstract: false, isMutating: false);
     }
