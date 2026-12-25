@@ -529,6 +529,79 @@ public sealed class BinderExplicitMemberTests
     }
 
     /// <summary>
+    /// An <c>override</c> of an unrelated member of a base class leaves the members that base classes implement apart as they
+    /// are, whether its type is written or not.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = 5; open let P: Int = 5", "func F(): Int = 6; override let P: Int = 6")]
+    [InlineData("func F() = 5; open let P = 5", "func F(): Int = 6; override let P: Int = 6")]
+    [InlineData("func F() = 5; open let P = 5", "func F() = 6; override let P = 6")]
+    [InlineData("func F(): Int = 5; open let P: Int = 5", "func F() = 6; override let P = 6")]
+    public void OverrideOfAnUnrelatedMember_DoesNotImplementTheMembersThatBaseClassesImplementApart(string unrelated, string overrides)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String; let P: String }
+            interface B { func F(): String; let P: String }
+            interface J : A, B { override func F(): String; override let P: String }
+            open class C : A { override func A.F() = "C"; override let A.P = "C"; open {{unrelated}} }
+            open class C2 : C(), B { override func B.F() = "C2"; override let B.P = "C2" }
+            abstract class Overrides : C2(), J { override {{overrides}} }
+            class Below : Overrides(), J { override func J.F() = "E"; override let J.P = "E" }
+            abstract class Leaves : C2(), J
+            abstract class OverridesBelow : Leaves() { override {{overrides}} }
+            class Last : OverridesBelow(), J { override func J.F() = "E"; override let J.P = "E" }
+            abstract class OnlyOne : C(), B
+            abstract class JoinsOne : OnlyOne(), J
+            class OfOne : JoinsOne() { override {{overrides}} }
+            open class Cyclic : A { override func A.F() = "C"; override let A.P = "C"; open func F() = OfCyclic().F(); open let P = 5 }
+            abstract class CyclicToo : Cyclic(), B
+            abstract class JoinsCyclic : CyclicToo(), J
+            class OfCyclic : JoinsCyclic() { override {{overrides}} }
+            class D : C2(), J { override {{overrides}} }
+            func Main() { }
+            """,
+            "SILK2198 18:7: 'D' does not implement 'J.F(): String' and 'J.P: String'");
+
+    /// <summary>
+    /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
+    /// it may be meant to implement.
+    /// </summary>
+    [Fact]
+    public void OverrideThatDoesNotFit_IsNotReportedForTheJoinedMemberToo()
+        => AssertErrors(
+            """
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C"; open func F(): String = "own" }
+            open class C2 : C(), B
+            abstract class Leaves : C2(), J
+            class D : Leaves() { override func F(): Int = 6 }
+            func Main() { }
+            """,
+            "SILK2126 7:41: 'F' returns 'Int', but 'C.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n4:57: 'C.F' is declared here");
+
+    /// <summary>
+    /// The joined member is an abstract one of an <c>abstract</c> class that leaves it out, so an unrelated member needs an
+    /// explicit implementation beside it.
+    /// </summary>
+    [Fact]
+    public void UnrelatedMemberOfAClassThatLeavesOutTheJoinedMember_IsAnError()
+        => AssertErrors(
+            """
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C" }
+            open class C2 : C(), B { override func B.F() = "C2" }
+            abstract class Hides : C2(), J { let F: Int = 6 }
+            abstract class Beside : C2(), J { override func J.F() = "L"; let F: Int = 6 }
+            class E : Beside()
+            func Main() { }
+            """,
+            "SILK2129 6:38: 'F' would hide the inherited method 'J.F'\n3:36: 'J.F' is declared here");
+
+    /// <summary>
     /// The implementation of a base class is for all joined members if the others have none, or only a default.
     /// </summary>
     [Theory]

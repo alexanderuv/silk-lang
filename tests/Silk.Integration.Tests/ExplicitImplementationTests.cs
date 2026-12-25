@@ -466,10 +466,17 @@ public sealed class ExplicitImplementationTests
         open class OfDefault : Default, B { override func A.F() = "a"; override let A.P = 4; override func B.F() = "b"; override let B.P = 5 }
         abstract class L5 : OfDefault(), J
         class D10 : L5() { override func F() = "D10"; override let P = 19 }
+        open class Other : A { override func A.F() = "A"; override let A.P = 7; open func F() = 5; open let P = "other" }
+        open class OtherToo : Other(), B { override func B.F() = "B"; override let B.P = 8 }
+        abstract class L6 : OtherToo(), J { override func F() = 6; override let P = "L6" }
+        class D11 : L6(), J { override func J.F() = "D11"; override let J.P = 20 }
+        abstract class L7 : Other(), J
+        class D12 : L7() { override func F() = 7; override let P = "D12" }
         func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${j.P} ${(j as A).P} ${(j as B).P}") }
         func Main() {
-            Show(D1()); Show(D2()); Show(D3()); Show(D4()); Show(D5()); Show(D6()); Show(D7()); Show(D8()); Show(D9()); Show(D10())
+            Show(D1()); Show(D2()); Show(D3()); Show(D4()); Show(D5()); Show(D6()); Show(D7()); Show(D8()); Show(D9()); Show(D10()); Show(D11()); Show(D12())
             Print("${D4().Use()} ${D6().F()} ${D6().P}")
+            Print("${D11().F()} ${D11().P} ${D12().F()} ${D12().P}")
         }
         """,
         """
@@ -483,7 +490,10 @@ public sealed class ExplicitImplementationTests
         C C C 1 1 1
         D9 D9 D9 18 18 18
         D10 D10 D10 19 19 19
+        D11 D11 D11 20 20 20
+        A A A 7 7 7
         uses D4 14 Plain 2
+        6 L6 7 D12
 
         """);
 

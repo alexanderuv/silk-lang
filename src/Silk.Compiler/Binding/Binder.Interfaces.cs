@@ -1131,7 +1131,9 @@ internal sealed partial class Binder
         {
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
-                missing.Add(member);
+                // One that has failed may be meant to implement it.
+                if (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own))
+                    missing.Add(member);
                 continue;
             }
 

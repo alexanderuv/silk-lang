@@ -22,7 +22,10 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
     // The members that are like one which a base class or an interface implements explicitly, which their type can implement
     // again and which they do not implement, with that type. The types of both tell whether that is right.
-    private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
+    private readonly HashSet<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
+    // The overrides that implement members which base classes implement apart, as far as the types that were known then tell,
+    // with their type and what 'FindMembersToImplement' needs besides them. The base classes come first.
+    private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type, ValueSymbol? Overridden, bool CanBeAssigned)> _overridesOfApart = [];
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the interface before <paramref name="name"/>, that of a member of
@@ -531,8 +534,8 @@ internal sealed partial class Binder
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
     /// or overrides. If it is marked <c>override</c>, those that the type does not inherit, because they are implemented
     /// explicitly, are among them if the type can implement them again (see <see cref="FindMembersToImplementAgain"/>), unless the
-    /// member is there for something else and does not fit them. Where a type is inferred, it may fit, and is checked once it
-    /// is known.
+    /// member is there for something else and does not fit them. The same goes for those that base classes implement apart (see
+    /// <see cref="IsImplementedApart"/>). Where a type is inferred, it may fit, and is checked once it is known.
     /// </summary>
     /// <param name="member">The method or property.</param>
     /// <param name="type">Its type.</param>
@@ -542,6 +545,18 @@ internal sealed partial class Binder
         ValueSymbol member, DeclaredTypeSymbol type, ValueSymbol? overridden = null, bool canBeAssigned = true)
     {
         ImmutableArray<ValueSymbol> inherited = [.. InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
+        if (IsMarkedOverride(member) && inherited.Where(other => IsImplementedApart(type, other)).ToHashSet() is { Count: > 0 } apart)
+        {
+            var rest = inherited.RemoveAll(apart.Contains);
+            ImmutableArray<ValueSymbol> related = overridden is null ? rest : rest.Add(overridden);
+            if (!related.IsEmpty)
+            {
+                if (apart.Concat(related).Append(member).Any(static other => !IsTypeKnown(other)))
+                    _overridesOfApart.Add((member, type, overridden, canBeAssigned));
+                inherited = inherited.RemoveAll(other => apart.Contains(other) && !FindSharedMembers(other, type).All(shared => MayImplement(shared, related)));
+            }
+        }
+
         var again = FindMembersToImplementAgain(member, type);
         if (again.IsEmpty)
             return inherited;
@@ -553,7 +568,7 @@ internal sealed partial class Binder
         }
 
         var others = overridden is null ? inherited : inherited.Add(overridden);
-        var fitting = again.RemoveAll(shared => !shared.All(MayImplement));
+        var fitting = again.RemoveAll(shared => !shared.All(hidden => MayImplement(hidden, others)));
         if (others.IsEmpty && fitting.IsEmpty)
             return [.. inherited.Union(again.SelectMany(static shared => shared))];
 
@@ -561,11 +576,49 @@ internal sealed partial class Binder
             _membersBesideExplicit.Add((member, type));
         return [.. inherited.Union(fitting.SelectMany(static shared => shared))];
 
-        bool MayImplement(ValueSymbol hidden)
+        bool MayImplement(ValueSymbol hidden, ImmutableArray<ValueSymbol> others)
             => DeclarationObstacleOf(hidden) is null
                 && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
                     || (IsTypeKnown(member) ? Fits(member, hidden) : others.All(other => !IsTypeKnown(other) || CanHaveOneImplementation(other, hidden))));
+    }
+
+    /// <summary>
+    /// Finds again what the overrides implement for which it depended on types that can only be inferred now, before they are
+    /// compared with it.
+    /// </summary>
+    private void LinkOverridesOfApart()
+    {
+        List<ValueSymbol> related = [];
+        foreach (var (member, _, overridden, _) in _overridesOfApart)
+        {
+            related.AddRange(ImplementedBy(member));
+            for (var inherited = overridden; inherited is not null; inherited = OverriddenBy(inherited))
+                related.Add(inherited);
+        }
+
+        // Inferring those types may infer that of an override, which is compared at once with what it implements.
+        foreach (var (member, type, overridden, _) in _overridesOfApart)
+            Link(member, type, overridden, []);
+        foreach (var other in related)
+            _ = TypeOf(other);
+
+        foreach (var (member, type, overridden, canBeAssigned) in _overridesOfApart.ToList())
+        {
+            Link(member, type, overridden, FindMembersToImplement(member, type, overridden, canBeAssigned));
+            // One that fits what it overrides fits these, too.
+            if (overridden is null && IsTypeInferred(member) && IsTypeKnown(member) && !FitsImplemented(member, TypeOf(member), _programDiagnostics))
+                _failedOverrides.Add(member);
+        }
+
+        static void Link(ValueSymbol member, DeclaredTypeSymbol type, ValueSymbol? overridden, ImmutableArray<ValueSymbol> implemented)
+        {
+            implemented = implemented.RemoveAll(static other => DeclarationObstacleOf(other) is not null);
+            if (member is PropertySymbol property)
+                property.Implement([.. implemented.Cast<ValueMemberSymbol>()]);
+            else
+                Implement((MethodSymbol)member, type, implemented, overridden as FunctionSymbol);
+        }
     }
 
     /// <summary>

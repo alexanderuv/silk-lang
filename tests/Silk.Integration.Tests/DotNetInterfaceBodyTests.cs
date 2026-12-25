@@ -151,6 +151,29 @@ public sealed class DotNetInterfaceBodyTests
             WithLibrary, $"{JoinedAgain}\n{type}\nfunc Main() {{ }}", $"SILK2198 10:7: 'C' does not implement '{joining}.Read(): String'");
 
     /// <summary>
+    /// Several bodies are no conflict for a member that base classes implement apart, because the subclass that joins them must
+    /// implement it anyway.
+    /// </summary>
+    [Fact]
+    public Task SeveralBodiesForAMemberThatBaseClassesImplementApart_AreNoConflict()
+        => AssertRunsAsync(
+            """
+            import System
+            interface IKeyed { let Id: Any }
+            interface Joins : IRecord, IKeyed { override let Id: Any }
+            open class First : IRecord { override let IRecord.Id: Any = "first" }
+            open class Second : First(), IKeyed { override let IKeyed.Id: Any = "second" }
+            abstract class Leaves : Second(), Joins, IUserRecord, IOtherRecord
+            class C : Leaves(), Joins, IUserRecord, IOtherRecord {
+                override let Joins.Id: Any = "joined"
+                override let Id: Int = 1
+            }
+            func Main() { let c = C(); Print("${(c as IRecord).Id} ${(c as IKeyed).Id} ${(c as IUserRecord).Id} ${c.Show()}") }
+            """,
+            "joined joined 1 row joined\n",
+            WithLibrary);
+
+    /// <summary>
     /// Subclasses keep the body, also below an <c>abstract</c> class and a class of .NET.
     /// </summary>
     [Fact]

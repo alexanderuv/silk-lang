@@ -146,6 +146,7 @@ internal sealed partial class Binder
             DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
+        LinkOverridesOfApart();
         CheckInheritedDefaults();
         InferOverriddenTypes();
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
