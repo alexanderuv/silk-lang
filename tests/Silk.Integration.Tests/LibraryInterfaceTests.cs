@@ -679,6 +679,49 @@ public sealed class LibraryInterfaceTests
         "B\nB\nB\n");
 
     /// <summary>
+    /// The same goes where an interface overrides the member of the .NET one, in whatever order the interfaces are listed.
+    /// </summary>
+    [Theory]
+    [InlineData("O, B")]
+    [InlineData("B, O")]
+    [InlineData("IDisposable, O, B")]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementationOfAnOverride(string joined) => AssertRunsWithLibraryAsync(
+        """
+        import System.IO
+        public interface B { func Dispose() }
+        public interface O : IDisposable { override func Dispose() }
+        public open class C : MemoryStream(), O, B { override func B.Dispose() { Print("B") } }
+        """,
+        $$"""
+        interface J : {{joined}} { override func Dispose() }
+        class D : C(), J
+        func Main() { let d = D(); (d as J).Dispose(); (d as IDisposable).Dispose(); (d as O).Dispose(); (d as B).Dispose() }
+        """,
+        "B\nB\nB\nB\n");
+
+    /// <summary>
+    /// Nor is a public member that an abstract class of the library inherits and that fits only a part of the members.
+    /// </summary>
+    [Theory]
+    [InlineData("O, B")]
+    [InlineData("A, O, B")]
+    public Task MemberOfTheLibraryThatDoesNotFit_IsNoSecondImplementation(string joined) => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any }
+        public interface B { func F(): String }
+        public interface O : A { override func F(): String }
+        public open class C { func F(): Any = "C" }
+        public abstract class C1 : C(), O
+        public abstract class C2 : C1(), B { override func B.F(): String = "C2" }
+        """,
+        $$"""
+        interface J : {{joined}} { override func F(): String }
+        class D : C2(), J
+        func Main() { let d = D(); Print("${(d as J).F()} ${(d as A).F()} ${(d as B).F()} ${d.F()}") }
+        """,
+        "C2 C2 C2 C\n");
+
+    /// <summary>
     /// The same goes for a property.
     /// </summary>
     [Fact]

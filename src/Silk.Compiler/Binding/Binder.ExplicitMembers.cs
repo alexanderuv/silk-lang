@@ -316,7 +316,7 @@ internal sealed partial class Binder
         while (pending.TryDequeue(out var next))
         {
             var (current, members) = next;
-            var inLibrary = FindInLibrary(current, members[0]);
+            var inLibrary = FindInLibrary(current, members);
             if (includesOwn || current != type)
             {
                 ValueSymbol[] own = [.. (current is MetadataTypeSymbol library ? library.ExplicitMembers : MembersOf(current)).Where(own => ImplementedBy(own).Any(members.Contains))];
@@ -339,11 +339,11 @@ internal sealed partial class Binder
             // class has it too (rule 4.10.3).
             if (includesInherited
                 && ofBase.Count == 0
-                && !HasDotNetInterface(current, members[0].ContainingType)
-                && (current as MetadataTypeSymbol)?.ClosestOutsideSilk?.Supertypes.Types.Contains(members[0].ContainingType) is not true
+                && !members.Any(member => HasDotNetInterface(current, member.ContainingType)
+                    || (current as MetadataTypeSymbol)?.ClosestOutsideSilk?.Supertypes.Types.Contains(member.ContainingType) is true)
                 && (inLibrary ?? FindMemberLike(current, members[0])) is { } inherited
                 && inherited.ContainingType != current
-                && CanImplement(inherited, members[0]))
+                && members.All(member => CanImplement(inherited, member)))
             {
                 found.Add(inherited);
             }
@@ -359,12 +359,12 @@ internal sealed partial class Binder
 
         return [.. found.Distinct()];
 
-        // Finds the public member like the given one that a class of a library has, or what overrides it in the subclasses. That
+        // Finds the public member of a class of a library that fits the given ones, or what overrides it in the subclasses. That
         // infers no types.
-        ValueSymbol? FindInLibrary(NamedTypeSymbol current, ValueSymbol member)
-            => current is not MetadataTypeSymbol || FindMemberLike(current, member) is null ? null
-                : type is DeclaredTypeSymbol declared ? MembersLike(declared, member).FirstOrDefault(IsPublicInstanceMember)
-                : FindMemberLike(type, member);
+        ValueSymbol? FindInLibrary(NamedTypeSymbol current, ImmutableArray<ValueSymbol> members)
+            => current is not MetadataTypeSymbol || FindMemberLike(current, members[0]) is not { } like || !members.All(member => CanImplement(like, member)) ? null
+                : type is DeclaredTypeSymbol declared ? MembersLike(declared, members[0]).FirstOrDefault(IsPublicInstanceMember)
+                : FindMemberLike(type, members[0]);
     }
 
     /// <summary>
