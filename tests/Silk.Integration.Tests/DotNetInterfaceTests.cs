@@ -1301,6 +1301,29 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// Of two properties that an interface inherits, a use has the one whose type fits the other, also if that one is of .NET
+    /// (rule 4.9.1).
+    /// </summary>
+    [Fact]
+    public Task PropertyOfADotNetInterfaceWithAMoreSpecificType_IsTheOneToUse()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Own { let Title: Any }
+            interface First : Own, ITitled
+            interface Second : ITitled, Own
+            class A(override let Title: String) : First, Second
+            func Show(first: First, second: Second) {
+                let title: String = first.Title
+                let other: String = second.Title
+                Print("$title $other")
+            }
+            func Main() { Show(A("a"), A("b")) }
+            """,
+            "a b\n",
+            WithLibrary);
+
+    /// <summary>
     /// Members of two unrelated .NET interfaces are ambiguous on a type of the program that has both, also by simple name.
     /// </summary>
     [Fact]

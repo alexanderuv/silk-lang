@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -355,6 +356,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public TypeIdentityProvider IdentityProvider => field ??= new TypeIdentityProvider(_references, Assembly);
 
     /// <summary>
+    /// Gets what does the same and also tells types with other custom modifiers apart, as the runtime does.
+    /// </summary>
+    public TypeIdentityProvider ModifiedIdentityProvider => field ??= new TypeIdentityProvider(_references, Assembly, keepsModifiers: true);
+
+    /// <summary>
     /// Gets the types that a value of this one converts to.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
@@ -539,23 +545,125 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
+    /// Finds the properties <paramref name="name"/> of this class and of those that it extends, the closest first, without
+    /// those that no type of another assembly can use.
+    /// </summary>
+    public IEnumerable<MetadataProperty> FindProperties(string name)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Select(type => type.FindValueMember(name))
+            .OfType<MetadataProperty>()
+            .Where(static property => property.IsVisibleToDerivedTypes);
+
+    /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
     /// closest one that it overrides if no program can use it.
     /// </summary>
     /// <param name="method">A method or accessor of this class or of one that it extends.</param>
     /// <returns>The method, or <see langword="null"/> if a program can use none of them.</returns>
-    public MetadataMethod? FindUsableMethod(MetadataMethod method)
-    {
-        var current = method;
-        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
-        {
-            if (current.Obstacle is null || !current.IsOverride)
-                break;
+    public MetadataMethod? FindUsableMethod(MetadataMethod method) => WithOverridden(method).FirstOrDefault(static declared => declared.Obstacle is null);
 
-            current = declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) ?? current;
+    /// <summary>
+    /// Finds the method that implements <paramref name="method"/>, a method or accessor of an interface that this class does
+    /// not have, on an object of a class that extends this one and has it, and that the runtime finds itself: a public virtual
+    /// one of exactly the same signature. The runtime also takes one that a closer class hides, with a public member that is
+    /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3).
+    /// </summary>
+    /// <returns>The method, or <see langword="null"/> if there is none.</returns>
+    public MetadataMethod? FindMatchFor(MetadataMethod method)
+    {
+        var property = method.DeclaringType.FindPropertyWith(method);
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
+            var matching = declaring.Methods.Where(own => own.HasSignatureOf(method, typeArguments)).ToList();
+            if (matching.Find(static own => own.IsVirtual) is { } match)
+                return match;
+            // The runtime does not tell 'ref' from 'out', but C# does.
+            if (matching.Exists(own => own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
+                return null;
         }
 
-        return current.Obstacle is null ? current : null;
+        return null;
+    }
+
+    /// <summary>
+    /// Gets whether the runtime would run a method for <paramref name="method"/> that does not implement it, because another
+    /// hides it (see <see cref="FindMatchFor"/>).
+    /// </summary>
+    public bool HasHiddenMatchFor(MetadataMethod method)
+        => FindMatchFor(method) is null
+            && LookupLevels.Types.SelectMany(static level => level).Any(declaring
+                => declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))));
+
+    /// <summary>
+    /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of
+    /// those that it extends, run the same method on an object of this class: one overrides the other, or both a third.
+    /// </summary>
+    public bool RunTheSame(MetadataMethod first, MetadataMethod second)
+    {
+        var (one, other) = (WithOverridden(first).Last(), WithOverridden(second).Last());
+        return one.DeclaringType == other.DeclaringType && one.Handle == other.Handle;
+    }
+
+    /// <summary>
+    /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
+    /// overrides, the closest first.
+    /// </summary>
+    private IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
+    {
+        var current = method;
+        yield return current;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).SkipWhile(type => type != method.DeclaringType).Skip(1))
+        {
+            if (!current.IsOverride)
+                yield break;
+
+            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) is { } overridden)
+                yield return current = overridden;
+        }
+    }
+
+    /// <summary>
+    /// Gets the type of <paramref name="member"/>, a method or property of this type or of one that it extends, as
+    /// <see cref="TypeIdentityProvider"/> writes it, with the type arguments that it has here.
+    /// </summary>
+    public string IdentifyTypeOf(ValueSymbol member)
+    {
+        return member switch
+        {
+            MetadataMethod method => method.IdentifySignature(ArgumentsFor(method)).ReturnType,
+            MetadataProperty { Getter.Method: { } getter } => getter.IdentifySignature(ArgumentsFor(getter)).ReturnType,
+            MetadataProperty { Setter.Method: { } setter } => setter.IdentifyParameters(ArgumentsFor(setter))[^1],
+            _ => throw new UnreachableException($"'{member.Name}' is a method or a property that a program can see."),
+        };
+
+        ImmutableArray<string> ArgumentsFor(MetadataMethod method) => LookupLevels.TypeArgumentsOf(method.DeclaringType);
+    }
+
+    /// <summary>
+    /// Finds the public property or indexer of this type that <paramref name="method"/> is an accessor of.
+    /// </summary>
+    private MetadataProperty? FindPropertyWith(MetadataMethod method)
+        => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
+
+    /// <summary>
+    /// Gets whether this class declares a property or indexer of the same name, parameters and type as
+    /// <paramref name="property"/>, one of an interface, that hides those further out (see
+    /// <see cref="MetadataProperty.HidesOthersFor"/>) and overrides none.
+    /// </summary>
+    /// <param name="property">The property or indexer of the interface.</param>
+    /// <param name="typeArguments">The type arguments of this class, or none.</param>
+    private bool HidesOthersLike(MetadataProperty property, ImmutableArray<string> typeArguments)
+    {
+        IEnumerable<MetadataProperty> declared = property.IsIndexer ? Indexers.Select(static indexer => indexer.Property)
+            : FindValueMember(property.Name) is MetadataProperty named ? [named]
+            : [];
+        return declared.Any(own => own.Overridden is null
+            && own.Name == property.Name
+            && own.IsStatic == property.IsStatic
+            && own.HidesOthersFor(property)
+            && own.IdentifySignature(typeArguments).SequenceEqual(property.IdentifySignature([])));
     }
 
     /// <summary>

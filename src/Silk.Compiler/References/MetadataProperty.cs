@@ -145,6 +145,27 @@ internal sealed class MetadataProperty : MetadataValueMember
         => new(declaringType, name, type, getter, setter, implemented, explicitName);
 
     /// <summary>
+    /// Gets whether this property hides those further out that could implement <paramref name="property"/>, one of an interface
+    /// with the same type: it is public, and not all the accessors that the interface needs are <c>protected</c>. One that is
+    /// missing, or that only the assembly of the property can use, hides another as well.
+    /// </summary>
+    public bool HidesOthersFor(ValueMemberSymbol property)
+    {
+        return Visibility == Visibility.Public && (HidesAccessor(property.GetMethod, GetMethod) || HidesAccessor(property.SetMethod, SetMethod));
+
+        static bool HidesAccessor(FunctionSymbol? needed, FunctionSymbol? own) => needed is not null && own is not { Visibility: Visibility.Protected };
+    }
+
+    /// <summary>
+    /// Gets the types of the parameters, if this is an indexer, and then that of the property, as
+    /// <see cref="MetadataFunction.IdentifyParameters"/> writes them.
+    /// </summary>
+    /// <param name="typeArguments">The type arguments of <see cref="MetadataValueMember.DeclaringType"/>, or none.</param>
+    public ImmutableArray<string> IdentifySignature(ImmutableArray<string> typeArguments)
+        => Getter?.Method is { } getter ? [.. getter.IdentifyParameters(typeArguments), getter.IdentifySignature(typeArguments).ReturnType]
+            : Setter?.Method?.IdentifyParameters(typeArguments) ?? [];
+
+    /// <summary>
     /// Reads the property <paramref name="handle"/> of <paramref name="declaringType"/>.
     /// </summary>
     /// <param name="reader">The metadata of the assembly of <paramref name="declaringType"/>.</param>

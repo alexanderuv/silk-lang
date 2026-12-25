@@ -279,14 +279,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
-    /// that no program can name, or for any other interface with a public virtual method of exactly the same signature.
+    /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
+    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
         => type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
                 ? baseClass.Implements(method)
-                : baseClass.LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Methods.Any(inherited
-                    => inherited.IsVirtual && inherited.HasSignatureOf(method, baseClass.LookupLevels.TypeArgumentsOf(declaring)))));
+                : baseClass.FindMatchFor(method) is not null);
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
@@ -307,9 +307,27 @@ internal sealed partial class Binder
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsImplementedByDotNet(type, dotNet))
-            : method is MetadataMethod dotNet && IsImplementedByDotNet(type, dotNet));
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
+            : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
+
+        bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
+            => IsImplementedByDotNet(type, called) && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
+
+        FunctionSymbol? FindImplementationOf(FunctionSymbol method)
+            => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
+    /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. That one has exactly the type
+    /// of the interface member, so the other implements it only where an interface overrides it with a more specific type.
+    /// </summary>
+    private static bool HidesMatch(DeclaredTypeSymbol type, MetadataMethod called, FunctionSymbol implementation)
+        => implementation is MetadataMethod own
+            && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+            && !HasDotNetInterface(type, called.DeclaringType)
+            && baseClass.FindMatchFor(called) is { } match
+            && !baseClass.RunTheSame(own, match);
 
     /// <summary>
     /// Gets <paramref name="type"/>, the classes of the program that it extends, innermost first, and then every interface
@@ -491,23 +509,92 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the public instance member that <paramref name="type"/> declares, or inherits from its base classes, with the
     /// name of <paramref name="member"/>, one of an interface, and for a method with its parameters, whatever its type is.
-    /// The generated methods of a struct count as declared.
+    /// The generated methods of a struct count as declared. Of those of the .NET base class, it can be one that another hides
+    /// (see <see cref="FindDotNetMemberLike"/>).
     /// </summary>
     private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (member is not FunctionSymbol method)
+        IEnumerable<ValueSymbol> alike;
+        if (member is FunctionSymbol method)
         {
-            var property = type.FindProperty(member.Name) ?? InheritedPropertiesOf(type, member.Name).FirstOrDefault();
-            return property is { Visibility: Visibility.Public, IsStatic: false } ? property : null;
+            // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+            alike = type.Methods.Where(own => own.Name == method.Name)
+                .Concat(GeneratedMethodsOf(type, method.Name))
+                .Concat(InheritedMethodsOf(type, method.Name))
+                .Where(inherited => HasParametersOf(inherited, method, type));
+        }
+        else
+        {
+            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
         }
 
-        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-        var found = type.Methods.Where(own => own.Name == method.Name)
-            .Concat(GeneratedMethodsOf(type, method.Name))
-            .Concat(InheritedMethodsOf(type, method.Name))
-            .FirstOrDefault(inherited => HasParametersOf(inherited, method, type));
-        return found is { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } ? found : null;
+        var closest = alike.FirstOrDefault();
+        var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
+            ? FindDotNetMemberLike(type, member, [.. alike], baseClass)
+            : closest;
+        return found is not null && IsPublicInstanceMember(found) ? found : null;
     }
+
+    /// <summary>
+    /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
+    /// be implemented with, the closest first. Unlike <see cref="InheritedPropertiesOf"/>, those of a .NET class are there also
+    /// when another member hides them.
+    /// </summary>
+    private IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
+        => InheritedPropertiesOf(type, name).OfType<PropertySymbol>()
+            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name) : []);
+
+    /// <summary>
+    /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
+    /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it (rule
+    /// 4.10.3): the closest with exactly its type, as in C#, or else the closest with a more specific one. If there is none, it
+    /// is the closest.
+    /// </summary>
+    private ValueSymbol FindDotNetMemberLike(DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
+    {
+        if (alike is [var only])
+            return only;
+
+        // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
+        var typed = type.AllInterfaces
+            .SelectMany(PublicMembersOf)
+            .Where(own => ImplementedBy(own).Contains(member))
+            .Aggregate(member, (closest, own) => HasMoreSpecificType(own, closest) ? own : closest);
+
+        // One that has the type but may be null, or lacks an accessor, does not leave the member to another.
+        var found = alike.FirstOrDefault(own => IsPublicInstanceMember(own)
+                && HasTypeOf(own, typed, baseClass)
+                && (own is not MetadataProperty property || property.HidesOthersFor((ValueMemberSymbol)typed)))
+            ?? alike.FirstOrDefault(own => IsPublicInstanceMember(own) && CanImplement(own, typed));
+        return found is null ? alike[0] : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
+
+        bool IsOverriddenBy(ValueSymbol other, ValueSymbol closer)
+        {
+            if (other is MetadataMethod method)
+                return baseClass.RunTheSame(method, (MetadataMethod)closer);
+
+            for (var overridden = (closer as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)
+            {
+                if (overridden == other)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a method or property of <paramref name="baseClass"/>, has exactly the type of
+    /// <paramref name="member"/>, one of an interface. A type that Silk does not have is compared as the runtime does, with the
+    /// type arguments of the base classes.
+    /// </summary>
+    private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
+        => OwnObstacleOf(own) is null
+            ? TypeOf(own) == TypeOf(member)
+            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
+
+    private static bool IsPublicInstanceMember(ValueSymbol member)
+        => member is FunctionSymbol { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
 
     /// <summary>
     /// Finds the member of <paramref name="type"/>, its own or one that it inherits from its base classes, that implements
@@ -525,8 +612,14 @@ internal sealed partial class Binder
     /// is not known because of them, it counts as one that fits.
     /// </summary>
     private ValueSymbol? FindFittingMember(DeclaredTypeSymbol type, ValueSymbol member)
+        => FindMemberLike(type, member) is { } found && CanImplement(found, member) ? found : null;
+
+    /// <summary>
+    /// Gets whether the type and the accessors of <paramref name="found"/>, a member like <paramref name="member"/>, one of an
+    /// interface, allow it to implement that.
+    /// </summary>
+    private bool CanImplement(ValueSymbol found, ValueSymbol member)
     {
-        var found = FindMemberLike(type, member);
         var fits = (found, member) switch
         {
             _ when DeclarationObstacleOf(member) is not null => false,
@@ -535,19 +628,17 @@ internal sealed partial class Binder
             (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
             (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
             (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter?.Method is { IsProtected: false, IsInitOnly: false } setter && CanImplement(setter),
-            _ => found is not null,
+            _ => true,
         };
-        if (!fits || found is null)
-            return null;
+        if (!fits)
+            return false;
 
         // An error in a type of its own has been reported.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
         return actual == expected
             || actual == TypeSymbol.Error
             || actual == SignatureType.Unrepresentable
-            || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected)
-                ? found
-                : null;
+            || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected);
     }
 
     /// <summary>
@@ -582,8 +673,8 @@ internal sealed partial class Binder
     /// Gets whether nothing but generic types keeps <paramref name="member"/>, if it is one of .NET, from implementing one of an
     /// interface. In a class that is not generic, a member with a generic type in its signature just does not fit.
     /// </summary>
-    private static bool CanImplement(ValueSymbol? member) => OwnObstacleOf(member) is var obstacle
-        && (obstacle is null || obstacle == MemberObstacle.GenericTypes && member?.ContainingType is MetadataTypeSymbol { Arity: > 0 });
+    private static bool CanImplement(ValueSymbol member) => OwnObstacleOf(member) is var obstacle
+        && (obstacle is null || obstacle == MemberObstacle.GenericTypes && member.ContainingType is MetadataTypeSymbol { Arity: > 0 });
 
     private static MemberObstacle? OwnObstacleOf(ValueSymbol? member) => member switch
     {

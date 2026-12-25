@@ -12,11 +12,17 @@ namespace Silk.Compiler.References;
 /// overrides or hides another. The context is the type arguments of the type that declares the
 /// member, or is empty where they are not known.
 /// </summary>
-internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAssembly assembly)
+/// <param name="references">The assemblies that have the types.</param>
+/// <param name="assembly">The assembly whose signatures are read.</param>
+/// <param name="keepsModifiers">
+/// Whether the custom modifiers of a type count, as for the runtime. C# compares signatures without them.
+/// </param>
+internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAssembly assembly, bool keepsModifiers = false)
     : ISignatureTypeProvider<string, ImmutableArray<string>>
 {
     private readonly ReferenceSet _references = references;
     private readonly ReferenceAssembly _assembly = assembly;
+    private readonly bool _keepsModifiers = keepsModifiers;
 
     /// <summary>
     /// Reads the type arguments of <paramref name="type"/>, which are in terms of the type that
@@ -95,11 +101,11 @@ internal sealed class TypeIdentityProvider(ReferenceSet references, ReferenceAss
         => index < genericContext.Length ? genericContext[index] : string.Create(CultureInfo.InvariantCulture, $"!{index}");
 
     /// <inheritdoc/>
-    /// <remarks>C# compares signatures without their modifiers.</remarks>
-    public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+    public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired)
+        => _keepsModifiers ? $"{unmodifiedType} {(isRequired ? "modreq" : "modopt")}({modifier})" : unmodifiedType;
 
     /// <inheritdoc/>
-    /// <remarks>Only a custom modifier can be a constructed type here, and it does not count.</remarks>
+    /// <remarks>Only a custom modifier can be a constructed type here, and C# writes none.</remarks>
     public string GetTypeFromSpecification(MetadataReader reader, ImmutableArray<string> genericContext, TypeSpecificationHandle handle, byte rawTypeKind)
         => "";
 
