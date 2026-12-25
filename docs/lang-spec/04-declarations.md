@@ -580,7 +580,7 @@ class Cat : Animal {
 > **Rule 4.9.1:** An override has the same name and the same parameter types as the member it overrides, including nullability. A parameter of the override is `vararg` exactly when the overridden one is, except as [rule 10.4.1](10-interoperability.md#rules-for-net-members) says. Its return type, or the type of a property, is the same or a reference type that is a subtype of it; `T` is a subtype of `T?` when `T` is a reference type.
 >
 > - `Nothing` counts only as itself here (Rule 3.4.2).
-> - When the overridden or the overriding property has a setter, the types are the same. The exception is an override that adds a setter below a base class that is not `abstract`: it need not have the type of an interface member that the overridden property already implements there, unless its own class lists the interface again. It still runs for that member.
+> - When the overridden or the overriding property has a setter, the types are the same. The exception is an override with a setter in a class below one that is not `abstract` and has an interface: it need not have the type of a member of that interface which the overridden property already implements, unless its own class lists the interface again. It still runs for that member.
 > - Where a .NET member has a platform type, `T` and `T?` both match.
 > - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member. Only an explicit implementation can take it from there (Rule 4.10.6).
 >

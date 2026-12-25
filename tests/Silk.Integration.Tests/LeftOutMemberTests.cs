@@ -1213,13 +1213,30 @@ public sealed class LeftOutMemberTests
             public interface Labelled { let Label: Any }
             public abstract class A : Labelled
             public abstract class B : A() { override let Label: String = "B" }
+            public interface Captioned { func get_Caption(): Any }
+            public abstract class M : Captioned
+            public abstract class N : M() { override func get_Caption(): String = "N" }
             func Main() { }
             """,
             TestReferences.WithLibrary);
         AssertDiagnostics(
             library.Options,
-            "class C : B(), ISettlesLabel; func Main() { }",
-            "SILK2330 1:16: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'");
+            """
+            class C : B(), ISettlesLabel
+            class D : B(), ISettlesLabel { override let Label: String = "D" }
+            class E : D2(), ISettlesLabel
+            open class D2 : B() { override let Label: String = "D2" }
+            class F : A(), ISettlesLabel, Labelled { override let Labelled.Label: Any = "F" }
+            class G : N(), ISettlesCaption
+            class H : N(), ISettlesCaption { override func get_Caption(): String = "H" }
+            func Main() { }
+            """,
+            "SILK2330 1:16: The getter of 'B.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 2:45: The getter of 'D.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 3:17: The getter of 'D2.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 5:16: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 6:16: The method 'N.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'",
+            "SILK2330 7:48: The method 'H.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'");
         await AssertRunsAsync(
             """
             class C : B(), ISettlesLabel { override func INeedsLabel.get_Label(): Any = "C" }

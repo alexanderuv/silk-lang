@@ -206,8 +206,8 @@ public sealed class PropertyOverrideTests
 
     /// <summary>
     /// An override can add a setter although the interface member that the overridden property implements has a less specific
-    /// type. It runs for that member all the same, also where a subclass lists the interface again or has a method named like the
-    /// getter.
+    /// type. It runs for that member all the same, also where a subclass lists the interface again, or has or leaves out a method
+    /// named like the getter.
     /// </summary>
     [Fact]
     public Task SetterBelowAMoreSpecificType_RunsForTheInterface()
@@ -221,9 +221,16 @@ public sealed class PropertyOverrideTests
             public open class Concrete : Abstract()
             public open class Unlisted { open let W: String = "unlisted" }
             public open class Listed : Unlisted(), P
+            public interface NeedsMethod { func get_W(): Any }
+            public interface Default { var W: Any get() = "default" }
+            public open class OfDefault : Default { override let W: String = "a" }
+            public open class SetterOfDefault : OfDefault() { override var W: String = "k" }
+            public abstract class LeavesMethod : SetterOfDefault(), NeedsMethod
             """,
             """
-            class C : A() { override var W: String = "c" }
+            open class C : A() { override var W: String = "c" }
+            class C2 : C() { override var W: String = "c2" }
+            class K : LeavesMethod() { override func get_W(): String = "method" }
             class D : Concrete() { override var W: String = "d" }
             open class E : Listed() { override var W: String = "e" }
             class F : E(), P
@@ -236,11 +243,12 @@ public sealed class PropertyOverrideTests
             func Main() {
                 let c = C()
                 c.W = "assigned"
-                Show(c); Show(D()); Show(E()); Show(F())
+                Show(c); Show(C2()); Show(D()); Show(E()); Show(F())
                 ShowBoth(G(), G()); ShowBoth(H(), H()); ShowBoth(I(), I()); ShowBoth(J(), J())
+                Print("${(K() as Default).W} ${(K() as NeedsMethod).get_W()}")
             }
             """,
-            "assigned\nd\ne\ne\nb M\nb method\nb method\nb method\n");
+            "assigned\nc2\nd\ne\ne\nb M\nb method\nb method\nb method\nk method\n");
 
     /// <summary>
     /// A class that lists the interface itself, or whose base class cannot be created, must implement the member, so a property

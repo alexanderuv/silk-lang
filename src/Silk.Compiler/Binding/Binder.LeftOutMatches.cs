@@ -86,9 +86,22 @@ internal sealed partial class Binder
             }
 
             if (member is not null)
-                ReportOtherKind(type, slot, Array.Find(leftOut, own => IsMatchedOfOtherKind(@class, own, slot))!, member);
+                ReportOtherKind(type, slot, FindOverrideOf(Array.Find(leftOut, own => IsMatchedOfOtherKind(@class, own, slot))!), member);
             else
                 ReportUndeclarableMember(type, @interface, described.Name, described.Obstacle ?? "it is not accessible", SpanOfListed(type, @interface));
+        }
+
+        // What overrides the abstract method runs, and is what the program can see. An explicit implementation is no override of it.
+        FunctionSymbol FindOverrideOf(FunctionSymbol abstractMethod)
+        {
+            var leftOutMember = MemberWith(abstractMethod);
+            var overriding = leftOutMember is FunctionSymbol method
+                ? type.Methods.Where(own => own.Name == method.Name)
+                    .Concat(InheritedMethodsOf(type, method.Name))
+                    .FirstOrDefault(own => !IsLeftOut(own) && HasParametersOf(own, method, type))
+                : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
+            return overriding is null ? abstractMethod
+                : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
         }
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
