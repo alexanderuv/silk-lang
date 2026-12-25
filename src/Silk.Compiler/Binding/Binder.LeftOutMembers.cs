@@ -37,9 +37,10 @@ internal sealed partial class Binder
         var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member));
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
             // The class can list another interface with a member that says more. If it has those of the member, only one that says
-            // more than all that it can use is needed.
+            // more than all that it can use is needed, unless it implements them explicitly.
             ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
-                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member))
+                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
+                    && (SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other)))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
                 .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other)) ?? member);
@@ -149,18 +150,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class of the program, has every interface whose members its .NET base class leaves
-    /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class. A class of C#
-    /// can implement them all explicitly and still leave the abstract member, which a subclass must then override itself.
+    /// Gets whether <paramref name="type"/>, a class of the program, knows every interface member that its .NET base class leaves
+    /// to <paramref name="leftOut"/> (see <see cref="IsKnownTo"/>), so that it implements these like a class in the assembly of the
+    /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
+    /// override itself.
     /// </summary>
     private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
 
-        HashSet<NamedTypeSymbol> interfaces = [.. type.AllInterfaces.Where(type.CanUse)];
+        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
         List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
-        return slots.Where(baseClass.LeavesToSubclasses).All(slot => interfaces.Contains(slot.DeclaringType))
+        return slots.Where(baseClass.LeavesToSubclasses).All(known.Contains)
             && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
     }
 
@@ -277,12 +279,47 @@ internal sealed partial class Binder
     private ImmutableArray<LeftOutMember> DefineLeftOutMembers(ClassSymbol type, ImmutableArray<LeftOutMember> inherited, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges = [];
-        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
+        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders))];
+        if (inherited.Zip(members).Where(static pair => pair.First.Methods.Length > pair.Second.Methods.Length || pair.First.Running != pair.Second.Running)
+            .Select(pair => FindHiddenRunWith(type, pair.First.Member))
+            .FirstOrDefault(static hidden => hidden is not null) is { } hidden)
+        {
+            ReportNeedForHidden(type, hidden);
+        }
+
+        members.RemoveAll(static member => member.Methods.IsEmpty);
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
         type.LeftOutBridges = [.. bridges];
         return [.. members];
     }
+
+    /// <summary>
+    /// Finds a method of an interface that .NET matches with <paramref name="leftOut"/>, an abstract member of a base class, so that
+    /// it would run what <paramref name="type"/> has for that. But the type has a default for the method, and no bridge can lead
+    /// there, because the type cannot use one of the two interfaces.
+    /// </summary>
+    private MetadataMethod? FindHiddenRunWith(ClassSymbol type, ValueSymbol leftOut)
+        => type.DotNetBaseClass is not { } dotNetBase ? null
+            : type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Where(member => IsLike(member, leftOut)
+                    && FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
+                    && !(CanUse(type, member.ContainingType) && CanUse(type, declaring)))
+                .SelectMany(MethodsOf)
+                .OfType<MetadataMethod>()
+                .FirstOrDefault(method => method.CalledThrough.IsEmpty
+                    && !dotNetBase.HasBodyFor(method)
+                    && IsLookedUpIn(leftOut.ContainingType!, method.DeclaringType)
+                    && MethodsOf(leftOut).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method)));
+
+    /// <summary>
+    /// Gets whether .NET looks in <paramref name="type"/>, a class, for the methods of <paramref name="interface"/>, although a
+    /// base class has that too: directly below an abstract class, or if the type lists the interface.
+    /// </summary>
+    private static bool IsLookedUpIn(NamedTypeSymbol type, NamedTypeSymbol @interface)
+        => type is MetadataTypeSymbol dotNet
+            ? dotNet.SilkBaseClass is not { Kind: not MetadataTypeKind.AbstractClass } || dotNet.ListedInterfaces.Contains(@interface)
+            : type is ClassSymbol { HasAbstractBaseClass: true } || ((DeclaredTypeSymbol)type).ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface));
 
     /// <summary>
     /// Makes what runs in <paramref name="type"/> for an interface member override <paramref name="leftOut"/>, the abstract member
@@ -365,8 +402,9 @@ internal sealed partial class Binder
         List<FunctionSymbol> apart = [];
         foreach (var member in alike)
         {
-            // A member of a class for it is matched like any other.
-            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running)
+            // A member of a class for it is matched like any other. No bridge can call one of an interface that the type cannot use,
+            // so it is reported where .NET would need that (see 'FindHiddenRunWith').
+            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass

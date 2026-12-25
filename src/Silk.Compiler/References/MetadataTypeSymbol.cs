@@ -349,9 +349,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 field =
                 [
-                    .. SilkClasses.SelectMany(static declaring => declaring.FindListedInterfaces())
-                        .SelectMany(static listed => listed.ExtendedInterfaces.Prepend(listed))
-                        .Distinct(),
+                    .. SilkClasses.SelectMany(static declaring => declaring.ListedInterfaces).Distinct(),
                 ];
             }
 
@@ -360,18 +358,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the interfaces that this class or struct of a Silk assembly lists in the source, with those that they extend. Its
+    /// Gets the interfaces that this class or struct of a Silk assembly lists in the source, with those that they extend. Its
     /// metadata also lists one that only a class which is not from Silk has, if there is a bridge to a default of it. The rows
     /// are not in the order of the source, so each comes before those that it extends, as in a program.
     /// </summary>
-    private IEnumerable<MetadataTypeSymbol> FindListedInterfaces()
+    public IEnumerable<MetadataTypeSymbol> ListedInterfaces
     {
-        var outside = LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
-        return Assembly.Read(ResolveInterfaces)
-            .Select(static listed => listed.Type)
-            .OfType<MetadataTypeSymbol>()
-            .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && LeavingBridges.Any(slot => slot.DeclaringType == listed)))
-            .OrderByDescending(static listed => listed.ExtendedInterfaces.Length);
+        get
+        {
+            var outside = LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
+            return Assembly.Read(ResolveInterfaces)
+                .Select(static listed => listed.Type)
+                .OfType<MetadataTypeSymbol>()
+                .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && LeavingBridges.Any(slot => slot.DeclaringType == listed)))
+                .OrderByDescending(static listed => listed.ExtendedInterfaces.Length)
+                .SelectMany(static listed => listed.ExtendedInterfaces.Prepend(listed));
+        }
     }
 
     /// <summary>

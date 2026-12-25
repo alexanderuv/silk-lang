@@ -858,7 +858,7 @@ internal sealed partial class Binder
                     .Where(slot => slot.CalledThrough.IsEmpty && (Implements(slot) ? !IsTaken(slot) : IsTaken(slot) && RunsDefault(member)))))
             .FirstOrDefault();
         if (needed is not null)
-            ReportUnsupported(type.Declaration.Name.Span, $"Having '{(IsAccessor(needed) ? needed.Name[4..] : needed.Name)}' in '{type.Name}' beside the one of an interface that it cannot use");
+            ReportNeedForHidden(type, needed);
 
         // Below a class that is not abstract, or that has a body for it, .NET does not look for a method again. A method that is
         // named like an accessor, or the reverse, is reported apart (rule 4.10.7).
@@ -877,6 +877,9 @@ internal sealed partial class Binder
                 .SelectMany(MethodsOf)
                 .Any(implemented => implemented == slot || implemented.CalledThrough.Contains(slot));
     }
+
+    private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
+        => ReportUnsupported(type.Declaration.Name.Span, $"Having '{(IsAccessor(needed) ? needed.Name[4..] : needed.Name)}' in '{type.Name}' beside the one of an interface that it cannot use");
 
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct

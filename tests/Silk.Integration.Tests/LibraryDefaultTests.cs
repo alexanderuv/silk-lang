@@ -644,6 +644,70 @@ public sealed class LibraryDefaultTests
         AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
     }
 
+    private const string LibraryWithHiddenExplicit = """
+        public interface I { func F(): Any; let P: Any }
+        public interface K { func F(): String; let P: String }
+        internal interface H : I { override func I.F(): String = "H"; override var I.P: String get() = "HP" }
+        public abstract class A : H, K { func Show() { Print("${(self as I).F()} ${(self as K).F()} ${(self as I).P} ${(self as K).P}") } }
+        public interface Same { func F(): Any }
+        public abstract class B : H { override let P: Any = 1; func Show() { Print("${(self as I).F()}") } }
+        public abstract class OfSame : B(), Same
+        public open class Open : H { func Show() { Print("${(self as I).F()}") } }
+        public abstract class OfOpen : Open(), Same
+        """;
+
+    /// <summary>
+    /// An interface that the program cannot use implements a member explicitly. That stays beside a member like it that an abstract
+    /// class leaves out and a subclass implements, publicly or explicitly (rule 4.10.6).
+    /// </summary>
+    [Fact]
+    public Task HiddenExplicitImplementation_StaysBesideAMemberThatALibraryLeavesOut() => AssertRunsWithLibraryAsync(
+        LibraryWithHiddenExplicit,
+        """
+        class C : A() { override func F(): String = "C"; override let P: String = "CP" }
+        class D : A(), K { override func K.F(): String = "D"; override let K.P: String = "DP" }
+        class E : OfOpen() { override func F(): String = "E" }
+        func Main() { C().Show(); D().Show(); E().Show(); Print((E() as Same).F()) }
+        """,
+        "H C HP CP\nH D HP DP\nH\nE\n");
+
+    /// <summary>
+    /// .NET runs the member of the subclass for both if they have the same signature, unless there is a bridge to the hidden body.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : OfSame() { override func F(): String = \"C\" }")]
+    [InlineData("class C : OfSame(), Same { override func Same.F(): Any = \"C\" }")]
+    [InlineData("class C : OfSame() { override func F(): Any = \"C\" }")]
+    public void HiddenExplicitImplementation_ThatNetWouldReplace_IsReported(string program)
+    {
+        using var library = new SilkLibrary("Lib", $"{LibraryWithHiddenExplicit}\nfunc Main() {{ }}");
+        AssertDiagnostics(
+            library.Options,
+            $"{program}; func Main() {{ }}",
+            "SILK2015 1:7: Having 'F' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler");
+    }
+
+    private const string LibraryWithHiddenSetter = """
+        public interface I { let P: Int }
+        internal interface H : I { override var P: Int }
+        public abstract class A : H { func Set() { (self as H).P = 5; Print((self as I).P) } }
+        """;
+
+    /// <summary>
+    /// Only an interface that the program cannot use adds the setter of a property. A subclass implements it with the property,
+    /// also explicitly and beside one of its own with the same name (rule 4.9.5).
+    /// </summary>
+    [Fact]
+    public Task HiddenSetterThatALibraryLeavesOut_IsImplementedWithTheProperty() => AssertRunsWithLibraryAsync(
+        LibraryWithHiddenSetter,
+        """
+        class C : A(), I { override var I.P: Int = 1 }
+        class D : A(), I { override var I.P: Int = 2; var P: String = "own" }
+        class E : A() { override var P: Int = 3 }
+        func Main() { C().Set(); D().Set(); Print(D().P); E().Set() }
+        """,
+        "5\n5\nown\n5\n");
+
     private const string LibraryWithHiddenOverrides = """
         public interface I { func F(): Any; let P: Any }
         internal interface H : I { override func F(): String; override let P: String }
@@ -698,6 +762,11 @@ public sealed class LibraryDefaultTests
         "public open class O { protected interface N { func F(): Int } }",
         "class X : O() { internal abstract class P : O.N }; class Y : X.P()",
         "SILK2198 1:58: 'Y' does not implement 'N.F(): Int'")]
+    [InlineData(LibraryWithHiddenSetter, "class C : A()", "SILK2198 1:7: 'C' does not implement 'H.P: Int'")]
+    [InlineData(
+        LibraryWithHiddenSetter,
+        "interface J : I { override var P: Int get() = 3 set(v) { } }; class C : A(), J",
+        "SILK2267 1:78: 'C' inherits 'P' from both 'H' and 'J'; override it to choose one")]
     public void HiddenMemberThatASubclassLeavesOut_IsReported(string library, string program, string expected)
     {
         AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);

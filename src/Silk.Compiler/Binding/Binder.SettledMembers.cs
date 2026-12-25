@@ -146,7 +146,7 @@ internal sealed partial class Binder
         if (!type.IsInterface)
             return false;
 
-        foreach (var indexer in ExtendedBy(type).SelectMany(IndexersOf))
+        foreach (var indexer in type.AllInterfaces.SelectMany(IndexersOf))
         {
             if (FindBodyBesideAnother(type, indexer) is not { } settling)
                 continue;
