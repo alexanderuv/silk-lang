@@ -1471,11 +1471,11 @@ internal static class DiagnosticDescriptors
             messageFormat: "The base types of '{0}' lead back to '{0}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A base class without the call of its constructor that the header must have (rule 4.7.2). Argument: the base class.</summary>
+        /// <summary>A base class without the call of its constructor that the header must have (rule 4.7.2). Arguments: the base class, by its name and in code.</summary>
         public static readonly DiagnosticDescriptor BaseConstructorNotCalled = new(
             id: "SILK2190",
             title: "Base constructor is not called",
-            messageFormat: "Base class '{0}' must be called with parentheses: '{0}(...)'",
+            messageFormat: "Base class '{0}' must be called with parentheses: '{1}(...)'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1529,12 +1529,12 @@ internal static class DiagnosticDescriptors
         /// <summary>
         /// An override whose inferred return type is not that of the member it overrides, where the annotation would
         /// make its body fit (rule 4.9.1). Arguments: the name, the inferred type, the type that declares the member, and
-        /// the return type there.
+        /// the return type there, by its name and in code.
         /// </summary>
         public static readonly DiagnosticDescriptor OverrideInferredReturnTypeMismatch = new(
             id: "SILK2197",
             title: "'override' with another inferred return type",
-            messageFormat: "'{0}' returns the inferred type '{1}', but '{2}.{0}' returns '{3}'; add the return type ': {3}'",
+            messageFormat: "'{0}' returns the inferred type '{1}', but '{2}.{0}' returns '{3}'; add the return type ': {4}'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A class that can be created but leaves out members that it must override (rule 4.24). Arguments: the class and the list of members.</summary>
@@ -1553,12 +1553,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A <c>let</c> or <c>var</c> in a primary constructor that would hide an inherited property (rule 4.9.4). Arguments:
-        /// the name, the type that declares the inherited property, the type of the parameter, and the keyword.
+        /// the name, the type that declares the inherited property, the code of the parameter, and the keyword.
         /// </summary>
         public static readonly DiagnosticDescriptor ConstructorPropertyHidesInherited = new(
             id: "SILK2200",
             title: "Constructor property hides an inherited one",
-            messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{0}: {2}' without '{3}' for a plain constructor parameter",
+            messageFormat: "Property '{0}' would hide '{1}.{0}'; write '{2}' without '{3}' for a plain constructor parameter",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1733,7 +1733,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// The arguments of a base constructor in the header of a class that has only <c>init(...)</c> constructors
-        /// (rule 4.7.2). Arguments: the class and its base class.
+        /// (rule 4.7.2). Arguments: the class, and its base class in code.
         /// </summary>
         public static readonly DiagnosticDescriptor BaseConstructorCalledInHeader = new(
             id: "SILK2240",
@@ -1893,12 +1893,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// The name of a member after the type of an <c>as</c>, where only a nested type can be (rule 3.15.3). Arguments: the
-        /// type, as the program writes it, and the name.
+        /// type, as the program qualifies it, the name, and both in code.
         /// </summary>
         public static readonly DiagnosticDescriptor CastTypeHasNoNestedType = new(
             id: "SILK2279",
             title: "Member after the type of a cast",
-            messageFormat: "'{0}' has no nested type '{1}'; use '(... as {0}).{1}' to read the member",
+            messageFormat: "'{0}' has no nested type '{1}'; use '(... as {2}).{3}' to read the member",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -1985,12 +1985,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// A use of an interface member on a type that implements it explicitly (rule 4.10.6). Arguments: the type that
-        /// implements it, the member with the interface, and the interface.
+        /// implements it, the member with the interface, and the interface, by its name and in code.
         /// </summary>
         public static readonly DiagnosticDescriptor ExplicitMemberUsedOnType = new(
             id: "SILK2315",
             title: "Use of an explicit implementation without its interface",
-            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '(... as {2})'",
+            messageFormat: "'{0}' implements '{1}' only for '{2}'; use it on '(... as {3})'",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2051,6 +2051,17 @@ internal static class DiagnosticDescriptors
             id: "SILK2330",
             title: "Accessor for an interface method, or method for an accessor",
             messageFormat: "The {0} cannot implement the {1}; {2}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A class or struct whose member wins over an interface member (rule 4.11) but is not <c>public</c>, so that it cannot
+        /// implement it (rule 4.9.2). Arguments: the member and the one of the interface, each after its type and, where the name
+        /// is not enough, with its parameter types, the visibility, and what to do.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ImplementationNotPublic = new(
+            id: "SILK2340",
+            title: "Member that is not public for an interface member",
+            messageFormat: "'{0}' cannot implement '{1}' because it is {2}; {3}",
             severity: DiagnosticSeverity.Error);
     }
 

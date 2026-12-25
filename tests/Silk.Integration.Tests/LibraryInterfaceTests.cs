@@ -526,6 +526,8 @@ public sealed class LibraryInterfaceTests
     // A member that only the interface of the base class implements explicitly.
     [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
         "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    [InlineData("func G(w: Word) { w.`class`() }",
+        "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; use it on '(... as `in`)'")]
     // One error for both of the methods that an interface overrides together (rule 4.10.7).
     [InlineData("class C : Gets { let X: Int = 1 }",
         "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
@@ -549,6 +551,8 @@ public sealed class LibraryInterfaceTests
             public interface L : D { override func F() = "L" }
             public interface R : D { override func F() = "R" }
             public interface E : D { override func D.F() = "E" }
+            public interface `in` { func `class`() = "in" }
+            public interface Word : `in` { override func `in`.`class`() = "Word" }
             public abstract class B : M
             public open class Bound : E
             public interface Get1 { func get_X(): Int }
@@ -570,20 +574,19 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A member that an abstract class of a library leaves out, and that another interface of the library overrides, is
-    /// reported once, as the override, or as the member of the class for a program that does not list the interface. The first
-    /// override has no default to override, and the second takes one away.
+    /// reported once, as the override. The first override has no default to override, and the second takes one away.
     /// </summary>
     [Theory]
-    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'", "SILK2198 1:7: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
     [InlineData("class C : Leaves(), T", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
     [InlineData("class C : Leaves(), M", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
-    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'", "SILK2198 1:36: 'C' does not implement 'Leaves.F(): String' and 'Leaves.G(): String'")]
+    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
     [InlineData("class C : Leaves(), T { override func F() = \"f\" }", "SILK2198 1:7: 'C' does not implement 'M.G(): String'")]
-    public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected, string? expectedWithLibrary = null)
+    public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected)
     {
         AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryThatLeavesOut}", expected);
         using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
-        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expectedWithLibrary ?? expected);
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
     }
 
     /// <summary>
@@ -733,9 +736,114 @@ public sealed class LibraryInterfaceTests
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2122 1:37: 'F' must be marked 'override' because it overrides 'Leaves.F'",
-            "SILK2122 1:66: 'G' must be marked 'override' because it overrides 'Leaves.G'");
+            "SILK2223 1:37: 'F' must be marked 'override' because it implements 'M.F'",
+            "SILK2223 1:66: 'G' must be marked 'override' because it implements 'M.G'");
     }
+
+    /// <summary>
+    /// A member that is not <c>public</c> wins over a default, but only an explicit implementation makes the class compile
+    /// (rule 4.11). An <c>internal</c> one of a library is not there for the class, so the default runs.
+    /// </summary>
+    [Fact]
+    public async Task MemberThatIsNotPublic_NeedsAnExplicitImplementationBesideIt()
+    {
+        await AssertRunsWithLibraryAsync(
+            LibraryWithProtectedMembers,
+            """
+            class C : B(), A { override func A.F() = super.F() + 10; override let A.P: Int = 30 }
+            class D : Leaves(), A { override func F() = 4; override func A.F() = self.F() + 10; override let A.P: Int = 40 }
+            func Show(a: A) { Print("${a.F()} ${a.P}") }
+            func Main() { Show(C()); Show(D()) }
+            """,
+            """
+            12 30
+            14 40
+
+            """);
+
+        using var library = new SilkLibrary("Lib", "public interface A { func F(): Int = 1 }; public open class B { internal func F(): Int = 2 }; func Main() { }");
+        await AssertRunsAsync("class C : B(), A; func Main() { Print(C().F()) }", "1\n", library.Options);
+    }
+
+    /// <summary>
+    /// A class that inherits such a member is reported, also if only the abstract class of the library has the interface.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class C : B(), A",
+        "SILK2340 1:16: 'B.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'",
+        "SILK2340 1:16: 'B.P' cannot implement 'A.P' because it is protected; implement it explicitly, as 'override let A.P'")]
+    [InlineData(
+        "class C : Leaves()",
+        "SILK2340 1:7: 'B.F' cannot implement 'A.F' because it is protected; list 'A' and implement it explicitly, as 'override func A.F'",
+        "SILK2340 1:7: 'B.P' cannot implement 'A.P' because it is protected; list 'A' and implement it explicitly, as 'override let A.P'")]
+    public void MemberThatIsNotPublicInTheLibrary_IsReported(string program, params string[] errors)
+    {
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryWithProtectedMembers}", errors);
+        using var library = new SilkLibrary("Lib", $"{LibraryWithProtectedMembers}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// No advice is given to implement an interface that the program cannot use, nor another one whose member .NET cannot
+    /// implement apart from that. A <c>protected</c> interface can be used in a subclass.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : OfHidden()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int'")]
+    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'K.F(): Int' and 'Hidden.F(): Int'")]
+    [InlineData(
+        "class C : O() { class E : B(), O.Nested }",
+        "SILK2340 1:32: 'B.F' cannot implement 'Nested.F' because it is protected; implement it explicitly, as 'override func Nested.F'")]
+    [InlineData(
+        "class C : OfProperties()",
+        "SILK2340 1:7: 'B.P' cannot implement 'Write.P' because it is protected; list 'Write' and implement it explicitly, as 'override var Write.P'")]
+    public void InterfaceThatTheProgramCannotUse_IsNotAdvised(string program, params string[] errors)
+    {
+        using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// What the messages of <see cref="InterfaceThatTheProgramCannotUse_IsNotAdvised"/> advise compiles and runs.
+    /// </summary>
+    [Fact]
+    public async Task AdviceForTheInterfacesOfALibrary_Works()
+    {
+        using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
+        await AssertRunsAsync(
+            """
+            class C : O() { class E : B(), O.Nested { override func Nested.F() = 3; func Call(): Int { let n: Nested = self; return n.F() } } }
+            class D : OfProperties(), Write { override var Write.P: Int = 4 }
+            func Main() {
+                let d = D()
+                (d as Write).P = 5
+                Print("${C.E().Call()} ${(d as Again).P} ${(d as Read).P}")
+            }
+            """,
+            "3 5 5\n",
+            library.Options);
+    }
+
+    private const string LibraryWithHiddenInterfaces = """
+        public interface A { func F(): Int = 1 }
+        internal interface Hidden : A { override func F(): Int }
+        public interface K : A { override func F(): Int }
+        public open class O { protected interface Nested { func F(): Int } }
+        public interface Read { let P: Int }
+        public interface Again : Read { override let P: Int }
+        public interface Write : Read { override var P: Int }
+        public open class B { protected open func F(): Int = 2; protected var P: Int = 2 }
+        public abstract class OfHidden : B(), Hidden
+        public abstract class OfBoth : B(), Hidden, K
+        public abstract class OfProperties : B(), Again, Write
+        func Main() { }
+        """;
+
+    private const string LibraryWithProtectedMembers = """
+        public interface A { func F(): Int; let P: Int }
+        public open class B { protected open func F(): Int = 2; protected let P: Int = 3 }
+        public abstract class Leaves : B(), A
+        """;
 
     private const string LibraryThatLeavesOut = """
         public interface T { func F(): Any; func G(): Any = 5 }

@@ -1633,8 +1633,9 @@ internal sealed partial class Binder
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        var defaults = candidates.FindInheritedDefaults(function);
-        if (MapArguments(list, function, defaults) is not { } mapping)
+        var defaults = resolution.Defaults;
+        var namedBy = resolution.NamedBy ?? function;
+        if (MapArguments(list, namedBy, defaults ?? function) is not { } mapping)
             return null;
 
         var argumentsOk = true;
@@ -1644,7 +1645,7 @@ internal sealed partial class Binder
             var argument = list.Arguments[i];
             if (argument.Ampersand is { } ampersand)
             {
-                boundArguments[i] = BindReferenceArgument(argument, ampersand, boundArguments[i], parameter, function, context);
+                boundArguments[i] = BindReferenceArgument(argument, ampersand, boundArguments[i], parameter, function, namedBy, context);
             }
             else if (function.Intrinsic == Intrinsic.Print)
             {
@@ -1654,7 +1655,7 @@ internal sealed partial class Binder
             }
             else
             {
-                boundArguments[i] = BindArgumentConversion(parameter, function, boundArguments[i]);
+                boundArguments[i] = BindArgumentConversion(parameter, function, namedBy, boundArguments[i]);
             }
 
             argumentsOk &= boundArguments[i] is not BoundErrorExpression;
@@ -1755,13 +1756,13 @@ internal sealed partial class Binder
     /// default; otherwise <see langword="null"/>.
     /// </summary>
     /// <param name="list">The arguments.</param>
-    /// <param name="function">The function.</param>
-    /// <param name="defaults">The interface method whose default values it has here (see <see cref="Candidates.InheritedDefaults"/>), if any.</param>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol? defaults)
+    /// <param name="function">The declaration of the function whose parameter names the arguments use.</param>
+    /// <param name="defaults">The declaration whose default values the function has here (see <see cref="Fit"/>).</param>
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol defaults)
     {
         var arguments = list.Arguments;
         var names = ArgumentNames(arguments);
-        var mapping = ArgumentMapping.Map(function.Parameters, names, defaults?.Parameters);
+        var mapping = ArgumentMapping.Map(function.Parameters, names, defaults.Parameters);
 
         // An argument that fits no parameter was usually meant for one reported missing,
         // so missing arguments are reported only when every argument fits.
@@ -1806,22 +1807,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Converts <paramref name="argument"/>, a value, to the type of <paramref name="parameter"/>, or
-    /// reports that it does not convert or that the parameter takes a variable instead.
+    /// Converts <paramref name="argument"/>, a value, to the type of <paramref name="parameter"/> of
+    /// <paramref name="function"/>, or reports that it does not convert or that the parameter takes a variable instead.
+    /// The error has the name that <paramref name="namedBy"/> gives the parameter.
     /// </summary>
-    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, BoundExpression argument)
+    private BoundExpression BindArgumentConversion(ParameterSymbol parameter, FunctionSymbol function, FunctionSymbol namedBy, BoundExpression argument)
     {
+        var name = namedBy.Parameters[parameter.Ordinal].Name;
         if (parameter.TakesVariable && argument.Type != TypeSymbol.Error)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, parameter.Name, function.DisplayName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName);
             return new BoundErrorExpression(argument.Syntax);
         }
 
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {
-            var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(function)]);
+            var typeNames = new TypeNames([argument.Type, parameter.Type, .. DeclaringTypeOf(namedBy)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentTypeMismatch, argument.Syntax!.Span,
-                parameter.Name, NameOf(function, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
+                name, NameOf(namedBy, typeNames), typeNames.Of(argument.Type), typeNames.Of(parameter.Type));
         });
     }
 

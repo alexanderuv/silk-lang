@@ -345,14 +345,17 @@ internal sealed partial class Binder
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
         if (!candidates.Levels.IsEmpty)
+        {
+            candidates = InheritingTypeOf(type) is { } inheritor
+                ? candidates with { InterfaceMembers = [.. EffectiveMembersOf(inheritor, callee.Name, type.IsSuper, site).OfType<FunctionSymbol>()] }
+                : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with
             {
                 MayMissInherited = mayMissInherited,
-                IsOnDotNetType = type.Type is not DeclaredTypeSymbol,
                 IsSuper = type.IsSuper,
                 InheritedDefaults = FindInheritedDefaults(type, callee.Name, site),
-                InterfaceMembers = InheritingTypeOf(type) is { } inheritor ? [.. EffectiveMembersOf(inheritor, callee.Name, type.IsSuper, site).OfType<FunctionSymbol>()] : [],
             }, receiver, context, typeOrValue);
+        }
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);

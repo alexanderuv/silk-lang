@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -185,7 +186,7 @@ internal sealed partial class Binder
             // They include those of `Any`.
             levels.AddRange(declaring
                 .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
-                .Select(level => WithoutLessSpecificOverrides(level).Select(OverrideOf).ToImmutableArray()));
+                .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
             leftOut = [.. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name).OfType<FunctionSymbol>()];
@@ -737,7 +738,14 @@ internal sealed partial class Binder
 
             if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
+                var type = string.Join('.', parts[..next]);
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.CastTypeHasNoNestedType,
+                    names[next].Span,
+                    type,
+                    parts[next],
+                    TokenSpelling.InCode(type),
+                    TokenSpelling.InCode(parts[next]));
                 return [];
             }
 
@@ -837,17 +845,23 @@ internal sealed partial class Binder
     /// Gets the shortest name that code in <paramref name="scope"/> can write for <paramref name="type"/>, such as <c>A</c>,
     /// <c>Outer.A</c> or the full name.
     /// </summary>
-    private string NameIn(NamedTypeSymbol type, Scope scope)
+    private string NameIn(NamedTypeSymbol type, Scope scope) => FindNameIn(type, scope) ?? type.FullName;
+
+    /// <summary>
+    /// Finds the name that <see cref="NameIn"/> gives, or returns <see langword="null"/> if the code in
+    /// <paramref name="scope"/> cannot use <paramref name="type"/>.
+    /// </summary>
+    private string? FindNameIn(NamedTypeSymbol type, Scope scope)
     {
         var names = type.FullName.Split('.');
-        for (var first = names.Length - 1; first > 0; first--)
+        for (var first = names.Length - 1; first >= 0; first--)
         {
             var shorter = names[first..];
             if (FindTypeByName(shorter, LookUpType(shorter[0], scope), scope) is var (found, next) && next == shorter.Length && found is [.., { Type: var named }] && named == type)
                 return string.Join('.', shorter);
         }
 
-        return type.FullName;
+        return null;
     }
 
     /// <summary>

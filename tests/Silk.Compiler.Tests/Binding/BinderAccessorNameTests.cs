@@ -163,6 +163,15 @@ public sealed class BinderAccessorNameTests
     public void MemberThatDotNetDoesNotMatch_IsNotReported(string member)
         => AssertNoDiagnostics($"interface A {{ func get_X(): Int = 9 }}\nopen class C : A {{ {member} }}{Main}");
 
+    /// <summary>
+    /// A class that cannot use the interface of its base class cannot implement its member explicitly.
+    /// </summary>
+    [Fact]
+    public void InterfaceThatTheClassCannotUse_IsNotAdvised()
+        => AssertErrors(
+            $"open class O {{\nprivate interface A {{ func get_X(): Int = 1 }}\npublic abstract class D : A }}\nclass C : O.D() {{ let X: Int = 1 }}{Main}",
+            "SILK2330 4:23: The getter of 'C.X' cannot implement the method 'O.A.get_X'; give the property another name\n2:28: 'O.A.get_X' is declared here");
+
     [Fact]
     public void GetterOfAnotherType_LeavesTheMemberMissing()
         => AssertErrors(

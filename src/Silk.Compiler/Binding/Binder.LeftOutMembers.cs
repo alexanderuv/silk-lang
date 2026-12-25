@@ -6,8 +6,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The interface members that an abstract class leaves to its subclasses (rule 4.10). In .NET the class has an abstract member
-/// for each, which a class of another assembly overrides without listing the interface (rule 4.10.3). In the program they are
-/// members of the interface alone, so the classes that implement them are matched with the abstract members here (runtime
+/// for each, which C# code overrides, and so does a program that cannot name the interface (rule 4.10.3). For every other
+/// class they are members of the interface alone, and what implements them is matched with the abstract members here (runtime
 /// semantics 10.13).
 /// </summary>
 internal sealed partial class Binder
@@ -74,6 +74,50 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the methods and accessors of interfaces that <paramref name="type"/> keeps from its .NET base class (see
+    /// <see cref="IsKeptFromLibrary"/>), but for which .NET would take a method of the type if that listed the interface.
+    /// </summary>
+    private IEnumerable<MetadataMethod> KeptWithMethodLike(ClassSymbol type)
+        => type.DotNetBaseClass is not { LeftOutInterfaces.IsEmpty: false } ? [] : type.AllInterfaces
+            .SelectMany(PublicMembersOf)
+            .Where(member => IsKeptFromLibrary(type, member))
+            .SelectMany(SlotsOf)
+            .OfType<MetadataMethod>()
+            .Where(slot => HasVirtualMethodLike(type, slot, until: null))
+            .Distinct();
+
+    /// <summary>
+    /// Finds the <see cref="ClassSymbol.InterfacesLeftToLibrary"/> of <paramref name="type"/>.
+    /// </summary>
+    private ImmutableArray<NamedTypeSymbol> FindInterfacesLeftToLibrary(ClassSymbol type)
+    {
+        HashSet<NamedTypeSymbol> declaring = [.. KeptWithMethodLike(type).Select(static slot => slot.DeclaringType)];
+        return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(ExtendedBy(inherited)))];
+    }
+
+    /// <summary>
+    /// Finds the members that <paramref name="type"/> should keep from its .NET base class but cannot, because it must list the
+    /// interface in .NET: the base class has no abstract member for another one that it leaves out.
+    /// </summary>
+    private IEnumerable<ValueSymbol> FindReplacedInLibrary(DeclaredTypeSymbol type)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } @class)
+            return [];
+
+        var kept = KeptWithMethodLike(@class).ToLookup(static slot => slot.DeclaringType);
+        if (kept.Count == 0)
+            return [];
+
+        HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(SlotsFor)];
+        return kept
+            .Where(slots => slots.Key.Methods.Any(method => method.IsVirtual && !method.IsStatic && baseClass.LeavesToSubclasses(method) && !represented.Contains(method)))
+            .SelectMany(static slots => slots)
+            .Select(slot => FindNamedMember(slot.DeclaringType, slot))
+            .OfType<ValueSymbol>()
+            .Distinct();
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="type"/>, a class of the program, has every interface whose members its .NET base class leaves
     /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class.
     /// </summary>
@@ -116,11 +160,14 @@ internal sealed partial class Binder
     private static IEnumerable<FunctionSymbol> SlotsOf(ValueSymbol member) => MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class that can be created, lacks <paramref name="member"/>, an abstract one of its
-    /// .NET base class that it does not override. For one that a Silk compiler added, a class that has the interfaces is checked
-    /// for their members instead. It lacks the member all the same if only an interface of C# has a body for it, which no other
-    /// method can call. A class without them does not lack one that the runtime takes a member of the other kind for, which is
-    /// reported (rule 4.10.7).
+    /// Gets whether <paramref name="type"/>, a class that can be created, must be reported for not overriding
+    /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
+    /// add for one of an interface. For the others it depends on whether the type has the interfaces:
+    /// <list type="bullet">
+    /// <item>If it does, it is reported for the members of these instead, unless one has a body only in an interface of C#, which
+    /// no method can call and so cannot override <paramref name="member"/>.</item>
+    /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
+    /// </list>
     /// </summary>
     private bool LacksDotNetMember(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -445,7 +492,7 @@ internal sealed partial class Binder
         overridden = main is FunctionSymbol called
             ? InheritedMethodsOf(type, main.Name).FirstOrDefault(method => HasParametersOf(method, called, type))
             : InheritedPropertiesOf(type, main.Name).FirstOrDefault();
-        if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, CreateLeftOut(type, main, alike)) is { Declaring.IsInterface: false })
+        if (overridden is not null ? !CanOverride(overridden) : FindMemberHiddenBy(type, main) is { Declaring.IsInterface: false })
             return false;
 
         // .NET does not tell a method such as 'get_X' from the getter of 'X' (rule 4.10.7), and a class has only one of a signature.
@@ -457,7 +504,8 @@ internal sealed partial class Binder
         }
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call.
-        return !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type) && alike.Any(member => HasOnlyUnnamedBody(other, member)));
+        return !alike.Any(static member => member.ContainingType is MetadataTypeSymbol)
+            || !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type) && alike.Any(member => HasOnlyUnnamedBody(other, member)));
 
         bool CanOverride(ValueSymbol inherited)
             => IsPublicInstanceMember(inherited)

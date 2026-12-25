@@ -516,6 +516,20 @@ public interface ILabeled
     sealed string Label => $"<{Name()}>";
 }
 
+/// <summary>A generic class with overloads that only subclasses can use.</summary>
+/// <typeparam name="T">The type of the items.</typeparam>
+public class Scale<T>
+{
+    /// <summary>Weighs nothing.</summary>
+    protected virtual int Weigh() => 0;
+
+    /// <summary>Weighs an item.</summary>
+    protected virtual int Weigh(T item) => 2;
+}
+
+/// <summary>A class that is not generic, with the members of one that is.</summary>
+public class NumberScale : Scale<int>;
+
 /// <summary>An interface with a property like that of <see cref="Mailbox"/>, which can also be read.</summary>
 public interface ILetter
 {
@@ -884,6 +898,285 @@ public interface IKnob
 {
     /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
     string Turn(int value);
+}
+
+/// <summary>An interface with members that <see cref="ISecondDeck"/> has too.</summary>
+public interface IFirstDeck
+{
+    /// <summary>Has the same type in the other interface.</summary>
+    string Load(string film);
+
+    /// <summary>Has a more specific type in the other interface.</summary>
+    object Eject(int slot, int speed);
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    int Count(int from);
+
+    /// <summary>Has another default value in the other interface.</summary>
+    string Wind(int turns, int speed = 1);
+
+    /// <summary>Has no default value in the other interface.</summary>
+    string Rewind(int turns, int speed = 3);
+
+    /// <summary>Has a more specific type, but no default value, in the other interface.</summary>
+    object Spool(int turns, int speed = 4);
+
+    /// <summary>Has another body in the other interface.</summary>
+    string Play(int speed) => $"IFirstDeck {speed}";
+
+    /// <summary>Is there through an interface that overloads it.</summary>
+    string Mark(int frame);
+}
+
+/// <summary>An interface that is not related to <see cref="IFirstDeck"/>.</summary>
+public interface ISecondDeck
+{
+    /// <summary>Has the same type in the other interface.</summary>
+    string Load(string tape);
+
+    /// <summary>Has a more general type in the other interface.</summary>
+    string Eject(int tray, int force);
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    string Count(int start);
+
+    /// <summary>Has another default value in the other interface.</summary>
+    string Wind(int rounds, int force = 2);
+
+    /// <summary>Has a default value in the other interface.</summary>
+    string Rewind(int rounds, int force);
+
+    /// <summary>Has a more general type, and a default value, in the other interface.</summary>
+    string Spool(int rounds, int force);
+
+    /// <summary>Has another body in the other interface.</summary>
+    string Play(int rate) => $"ISecondDeck {rate}";
+
+    /// <summary>Has a more specific type in the other interface.</summary>
+    object Mark(int position);
+}
+
+/// <summary>An interface that overloads a method of the one that it extends.</summary>
+public interface IWideDeck : IFirstDeck
+{
+    /// <summary>Does not come before those of the other interfaces.</summary>
+    int Mark(long frame);
+}
+
+/// <summary>An interface that extends two with the same methods.</summary>
+public interface IBothDecks : IFirstDeck, ISecondDeck;
+
+/// <summary>An interface that lists the same two in the other order.</summary>
+public interface IBothDecksReversed : ISecondDeck, IFirstDeck;
+
+/// <summary>An interface that has the methods of the same two and an overload of one of them.</summary>
+public interface IWideDecks : IWideDeck, ISecondDeck;
+
+/// <summary>An interface whose methods <see cref="IHidingDeck"/> hides.</summary>
+public interface IHiddenDeck
+{
+    /// <summary>Is hidden by a static method.</summary>
+    string Tune(int band) => $"IHiddenDeck {band}";
+
+    /// <summary>Is hidden by a method that no program can use.</summary>
+    string Mix(int[] bands) => $"IHiddenDeck {bands.Length}";
+}
+
+/// <summary>An interface that hides the methods of the one that it extends.</summary>
+public interface IHidingDeck : IHiddenDeck
+{
+    /// <summary>Hides one that is not static.</summary>
+    static new string Tune(int band) => $"IHidingDeck {band}";
+
+    /// <summary>Hides one without <c>params</c>.</summary>
+    new string Mix(params int[] bands) => $"IHidingDeck {bands.Length}";
+}
+
+/// <summary>An unrelated interface with the same methods.</summary>
+public interface IThirdDeck
+{
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Tune(int channel) => $"IThirdDeck {channel}";
+
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Mix(int[] channels) => $"IThirdDeck {channels.Length}";
+}
+
+/// <summary>Another unrelated interface with the same methods.</summary>
+public interface IFourthDeck
+{
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Tune(int frequency) => $"IFourthDeck {frequency}";
+
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Mix(int[] frequencies) => $"IFourthDeck {frequencies.Length}";
+}
+
+/// <summary>An interface with methods that another one hides, and with the same ones of two unrelated interfaces.</summary>
+public interface IHidingDecks : IHidingDeck, IThirdDeck, IFourthDeck;
+
+/// <summary>An interface with a static method.</summary>
+public interface IStaticDeck
+{
+    /// <summary>Is another method than that of <see cref="IOtherStaticDeck"/>.</summary>
+    static string Name(int value) => $"IStaticDeck {value}";
+}
+
+/// <summary>An unrelated interface with the same static method.</summary>
+public interface IOtherStaticDeck
+{
+    /// <summary>Is another method than that of <see cref="IStaticDeck"/>.</summary>
+    static string Name(int value) => $"IOtherStaticDeck {value}";
+}
+
+/// <summary>An interface that extends two with the same static method.</summary>
+public interface IStaticDecks : IStaticDeck, IOtherStaticDeck;
+
+/// <summary>An interface with members that <see cref="ISecondRack"/> has too.</summary>
+public interface IFirstRack
+{
+    /// <summary>Has a setter in the other interface.</summary>
+    string this[int slot] { get; }
+
+    /// <summary>Has a type in the other interface that does not fit this one, because this one has a setter.</summary>
+    object this[string title] { get; set; }
+
+    /// <summary>Has only a setter in the other interface.</summary>
+    string this[char key] { get; }
+
+    /// <summary>Has an <c>out</c> parameter in the other interface.</summary>
+    string Measure(ref int length);
+}
+
+/// <summary>An interface that is not related to <see cref="IFirstRack"/>.</summary>
+public interface ISecondRack
+{
+    /// <summary>Has no setter in the other interface.</summary>
+    string this[int index] { get; set; }
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    string this[string name] { get; }
+
+    /// <summary>Has only a getter in the other interface.</summary>
+    string this[char key] { set; }
+
+    /// <summary>Has a <c>ref</c> parameter in the other interface.</summary>
+    string Measure(out int size);
+}
+
+/// <summary>An interface that extends two with the same members.</summary>
+public interface IBothRacks : IFirstRack, ISecondRack;
+
+/// <summary>An interface whose indexer has both accessors.</summary>
+public interface IThirdRack
+{
+    /// <summary>Has only one of the accessors in each of the other interfaces.</summary>
+    string this[char letter] { get; set; }
+}
+
+/// <summary>An interface that lists the one with both accessors last.</summary>
+public interface IAllRacks : IFirstRack, ISecondRack, IThirdRack;
+
+/// <summary>An interface that lists the one with both accessors last, after the others in the other order.</summary>
+public interface IAllRacksReversed : ISecondRack, IFirstRack, IThirdRack;
+
+/// <summary>Makes values known by their interfaces.</summary>
+public static class DeckMaker
+{
+    // Implements the methods of each interface differently, so that a call shows which one it means.
+    private sealed class Deck : IBothDecks, IBothDecksReversed, IWideDecks
+    {
+        string IFirstDeck.Load(string film) => $"IFirstDeck {film}";
+
+        string ISecondDeck.Load(string tape) => $"ISecondDeck {tape}";
+
+        object IFirstDeck.Eject(int slot, int speed) => $"IFirstDeck {slot} {speed}";
+
+        string ISecondDeck.Eject(int tray, int force) => $"ISecondDeck {tray} {force}";
+
+        int IFirstDeck.Count(int from) => from;
+
+        string ISecondDeck.Count(int start) => $"ISecondDeck {start}";
+
+        string IFirstDeck.Wind(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Wind(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        string IFirstDeck.Rewind(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Rewind(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        object IFirstDeck.Spool(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Spool(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        string IFirstDeck.Mark(int frame) => $"IFirstDeck {frame}";
+
+        int IWideDeck.Mark(long frame) => (int)frame;
+
+        object ISecondDeck.Mark(int position) => $"ISecondDeck {position}";
+    }
+
+    private sealed class HidingDeck : IHidingDecks;
+
+    private sealed class Rack : IBothRacks, IAllRacks, IAllRacksReversed
+    {
+        private string _held = "";
+
+        string IFirstRack.this[int slot] => $"IFirstRack {slot}";
+
+        string ISecondRack.this[int index]
+        {
+            get => $"ISecondRack {index} {_held}";
+            set => _held = value;
+        }
+
+        object IFirstRack.this[string title]
+        {
+            get => title;
+            set => _held = title;
+        }
+
+        string ISecondRack.this[string name] => name;
+
+        string IFirstRack.this[char key] => _held;
+
+        string ISecondRack.this[char key] { set => _held = value; }
+
+        string IThirdRack.this[char letter]
+        {
+            get => $"IThirdRack {letter} {_held}";
+            set => _held = value;
+        }
+
+        string IFirstRack.Measure(ref int length) => $"IFirstRack {length++}";
+
+        string ISecondRack.Measure(out int size) => $"ISecondRack {size = 7}";
+    }
+
+    /// <summary>Makes one with members that no program can declare.</summary>
+    public static IBothRacks MakeRacks() => new Rack();
+
+    /// <summary>Makes one with an indexer that has both accessors in only one of its interfaces.</summary>
+    public static IAllRacks MakeAllRacks() => new Rack();
+
+    /// <summary>Makes one whose interfaces are listed in another order.</summary>
+    public static IAllRacksReversed MakeAllRacksReversed() => new Rack();
+
+    /// <summary>Makes one whose first interface is <see cref="IFirstDeck"/>.</summary>
+    public static IBothDecks MakeBoth() => new Deck();
+
+    /// <summary>Makes one whose first interface is <see cref="ISecondDeck"/>.</summary>
+    public static IBothDecksReversed MakeReversed() => new Deck();
+
+    /// <summary>Makes an argument for <see cref="IHiddenDeck.Mix"/>.</summary>
+    public static int[] MakeBands() => [1, 2];
+
+    /// <summary>Makes one with methods that another interface hides.</summary>
+    public static IHidingDecks MakeHiding() => new HidingDeck();
+
+    /// <summary>Makes one with an overload in an interface that extends one of the two.</summary>
+    public static IWideDecks MakeWide() => new Deck();
 }
 
 /// <summary>An interface whose setters have bodies.</summary>

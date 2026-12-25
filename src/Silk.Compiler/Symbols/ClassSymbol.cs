@@ -158,10 +158,17 @@ internal sealed class ClassSymbol(
     /// </summary>
     public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
 
+    /// <summary>
+    /// Gets the interfaces that only the .NET base class lists, and that this class must not list again in .NET although it
+    /// implements some of their members: .NET would take another method of it for a member that the .NET base class implements.
+    /// The members that this class implements are overrides of those that the base class leaves out.
+    /// </summary>
+    public ImmutableArray<NamedTypeSymbol> InterfacesLeftToLibrary { get; set; } = [];
+
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>
+    /// implements a member of, also when a base class already lists them, except for the <see cref="InterfacesLeftToLibrary"/> and for those of another assembly that are not visible there. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>
     /// and the <see cref="LeftOutBridges"/>.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
@@ -171,7 +178,8 @@ internal sealed class ClassSymbol(
                 .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>()
-                .Where(static type => type.IsInterface))
+                .Where(static type => type.IsInterface && type is not MetadataTypeSymbol { IsVisibleToSubclasses: false }))
+            .Except(InterfacesLeftToLibrary)
             .Distinct();
 
     /// <summary>

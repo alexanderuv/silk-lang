@@ -320,6 +320,26 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// A type of the program has a method of several .NET interfaces as one method, with the parameter names of each. An override
+    /// replaces them all (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public void MethodOfSeveralDotNetInterfaces_HasTheParameterNamesOfEach()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Mine : IFirstDeck, ISecondDeck { override func Play(own: Int): String }
+            func F(mine: Mine) {
+                mine.Load(film: "") + mine.Load(tape: "") + mine.Play(own: 1)
+                mine.Eject(slot: 1, speed: 2).Length + mine.Rewind(rounds: 1).Length
+                mine.Play(rate: 1)
+            }
+            func Main() { }
+            """,
+            "SILK2047 6:15: 'Mine.Play' has no parameter named 'rate'");
+
+    /// <summary>
     /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits (rule 5.5.9).
     /// </summary>
     [Fact]
@@ -1023,6 +1043,26 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// Where a <c>protected</c> member hides a <c>public</c> one that does not fit, its visibility is not the only reason.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberThatHidesAPublicOne_IsNotNamedAsTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Play(): Int = 1 }\nclass C : SecretTape(), I\nfunc Main() { }",
+            "SILK2198 3:7: 'C' does not implement 'I.Play(): Int'");
+
+    /// <summary>
+    /// The parameter types are those of the interface member where Silk has no name for those of the generic base class.
+    /// </summary>
+    [Fact]
+    public void ProtectedOverloadOfAGenericClass_IsNamedWithTheTypesOfTheInterface()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Weigh(item: Int): Int = 1 }\nclass C : NumberScale(), I\nfunc Main() { }",
+            "SILK2340 3:26: 'Scale.Weigh(Int)' cannot implement 'I.Weigh(Int)' because it is protected; implement it explicitly, as 'override func I.Weigh'");
+
+    /// <summary>
     /// A property that cannot be read, or only by subclasses, does not implement one that can.
     /// </summary>
     [Fact]
@@ -1408,7 +1448,7 @@ public sealed class DotNetInterfaceTests
     /// A member that implements a .NET one follows the same rules as for a Silk interface (rules 4.9.1 to 4.10.5).
     /// </summary>
     [Theory]
-    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2198 2:7: 'C' does not implement 'IDisposable.Dispose()'")]
+    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2340 2:21: 'Hidden.Dispose' cannot implement 'IDisposable.Dispose' because it is protected; implement it explicitly, as 'override func IDisposable.Dispose'")]
     [InlineData("class C : Wrong(), IDisposable; open class Wrong { func Dispose(): Int = 1 }", "SILK2225 2:20: 'C' cannot inherit both 'Wrong.Dispose' and 'IDisposable.Dispose' because no return type fits both")]
     [InlineData("class C : IDisposable { override protected func Dispose() { } }", "SILK2163 2:34: 'Dispose' must be 'public' like 'IDisposable.Dispose'")]
     [InlineData("class C : IDisposable { override func Dispose(x: Int) { } }", "SILK2125 2:39: 'Dispose(Int)' overrides nothing; 'IDisposable' declares 'Dispose()'")]
@@ -1439,9 +1479,9 @@ public sealed class DotNetInterfaceTests
         "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// An abstract class of a library has a member for each one of an interface that it leaves out. A subclass in another
-    /// assembly that can be created must implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
-    /// One that lists the interface is reported for the members of that.
+    /// A subclass in another assembly that can be created must implement the interface members that an abstract class leaves out
+    /// (rules 4.10 and 4.24), also where a class between the two is abstract. Those of an interface that the program cannot use
+    /// are members of the class.
     /// </summary>
     [Fact]
     public void MembersThatAnAbstractClassOfALibraryLeavesOut_AreReported()
@@ -1467,18 +1507,18 @@ public sealed class DotNetInterfaceTests
             class M : Quiet() { override func Hush(): Int = 1 }
             func Main() { }
             """,
-            "SILK2198 2:7: 'A' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 3:7: 'B' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 4:7: 'C' does not implement 'Handle.Dispose()'",
-            "SILK2198 6:7: 'D' does not implement 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
-            "SILK2198 7:12: 'E' does not implement 'Shape.Width: Int' and 'Shape.Area(): Int'",
+            "SILK2198 4:7: 'C' does not implement 'IDisposable.Dispose()'",
+            "SILK2198 6:7: 'D' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 7:12: 'E' does not implement 'Sized.Area(): Int' and 'Sized.Width: Int'",
             "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 10:7: 'H' does not implement 'Shape.Name: String' and 'Shape.Width: Int'",
-            "SILK2122 10:26: 'Area' must be marked 'override' because it overrides 'Shape.Area'",
-            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'Both.Dispose()', 'Shape.Name: String', 'Shape.Width: Int' and 'Shape.Area(): Int'",
-            "SILK2198 12:7: 'J' does not implement 'Shape.Name: String', 'Shape.Width: Int', 'Shape.Area(): Int' and 'IDisposable.Dispose()'",
-            "SILK2198 14:7: 'L' does not implement 'Shape.Width: Int'",
-            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Shape' declares 'Area()'",
+            "SILK2198 10:7: 'H' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2223 10:26: 'Area' must be marked 'override' because it implements 'Sized.Area'",
+            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 14:7: 'L' does not implement 'Sized.Width: Int'",
+            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Sized' declares 'Area()'",
             "SILK2198 15:7: 'M' does not implement 'Quiet.Whisper(): Int'");
     }
 

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -58,16 +59,9 @@ internal sealed partial class Binder
     /// that says the most, whose type the code can use (rule 4.5.1).
     /// </summary>
     private ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
-    {
-        return IsVisible(member, site)
+        => IsVisible(member, site)
             ? member
-            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => SaysMoreThan(other, most) ? other : most);
-
-        bool SaysMoreThan(ValueSymbol first, ValueSymbol second)
-            => first is ValueMemberSymbol { HasSetter: var hasSetter } && second is ValueMemberSymbol other && hasSetter != other.HasSetter
-                ? hasSetter
-                : HasMoreSpecificType(first, second);
-    }
+            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasSetterOrMoreSpecificType(other, most) ? other : most);
 
     private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
     {
@@ -97,8 +91,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits from the interfaces that it has, without
     /// those that it, or one of its base classes, implements. Of several with the same parameters it is the one with the
-    /// most specific return type, or all of them if a call does not say which one is meant (see <see cref="IsAmbiguous"/>)
-    /// or if their default values differ.
+    /// most specific return type, or all of them if there is none (see <see cref="FindMostSpecific"/>) or if their default
+    /// values differ. Those that have been reported count as one, so that a call is not reported too.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="name">The name.</param>
@@ -109,18 +103,8 @@ internal sealed partial class Binder
     /// <param name="site">The use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
-        List<FunctionSymbol> found = [];
-        foreach (var method in EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>())
-        {
-            // It takes the place of all those that it says more than.
-            var same = found.FindAll(other => HaveSameParameters(other, method) && !AreDistinct(other, method));
-            if (!same.TrueForAll(other => SaysMoreThan(method, other)))
-                continue;
-
-            found.RemoveAll(same.Contains);
-            found.Add(method);
-        }
-
+        List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
+        var found = isSuper ? members.FindAll(CanRunOnSuper) : WithoutRepeated(members, AreDistinct);
         if (type is not InterfaceSymbol && found.Count > 0)
             found.RemoveAll(IsImplementedByType);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
@@ -129,17 +113,92 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => isSuper
-                ? !first.IsAbstract && !second.IsAbstract
-                : IsAmbiguous(type, first, second) || !IsInConflict(type, first) && !first.DefaultsDeclarations.SequenceEqual(second.DefaultsDeclarations);
+            => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || !HasFailed(first) && !HasFailed(second) && HaveNoMostSpecific(first));
 
-        bool SaysMoreThan(FunctionSymbol method, FunctionSymbol other)
-            => isSuper ? !method.IsAbstract && other.IsAbstract : HasMoreSpecificType(method, other);
+        bool HasFailed(FunctionSymbol method) => _failedOverrides.Contains(method);
+
+        bool HaveNoMostSpecific(FunctionSymbol method)
+            => FindMostSpecific(members.FindAll(member => !HasFailed(member) && AreOneMethod(member, method))) is null;
+
+        bool CanRunOnSuper(FunctionSymbol method)
+            => !method.IsAbstract
+                || members.FindAll(member => member == method || AreOneMethod(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
 
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper
                 ? InheritedMethodsOf(type, name).Any(inherited => HasParametersOf(inherited, method, type))
                 : FindMemberLike(type, method) is not null;
+    }
+
+    /// <summary>
+    /// Gets <paramref name="methods"/>, members of interfaces, with only one of several that have the same parameters: that of
+    /// <see cref="FindMostSpecific"/>, or the first of them if there is none. All those that <paramref name="areDistinct"/>
+    /// are kept.
+    /// </summary>
+    private List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
+        => methods.FindAll(method =>
+        {
+            var same = methods.FindAll(other => other == method || AreOneMethod(other, method) && !areDistinct(other, method));
+            return (FindMostSpecific(same) ?? same[0]) == method;
+        });
+
+    /// <summary>
+    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name and are of different
+    /// interfaces, declare the same method or indexer: they have the same parameters. A <c>ref</c> parameter is not the same
+    /// as an <c>out</c> one, though .NET does not tell them apart, since a call assigns only the variable of the second.
+    /// </summary>
+    private bool AreOneMethod(FunctionSymbol first, FunctionSymbol second)
+        => HaveSameParameters(first, second)
+            && first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind);
+
+    /// <summary>
+    /// Finds the one of <paramref name="declarations"/> of a method or indexer in several interfaces that a use of it means: the
+    /// first whose type fits all the others (rule 4.9.1). An indexer must also have the accessors of the others.
+    /// </summary>
+    /// <returns>The declaration, or <see langword="null"/> if none fits all the others, so that they are not one member.</returns>
+    private FunctionSymbol? FindMostSpecific(IReadOnlyCollection<FunctionSymbol> declarations)
+        => declarations.FirstOrDefault(declaration => FitsAll(declaration, declarations));
+
+    /// <summary>
+    /// Gets whether a use of <paramref name="declarations"/> can mean <paramref name="declaration"/>, one of them, because it
+    /// fits all the others (see <see cref="FindMostSpecific"/>). Several with the same type do.
+    /// </summary>
+    private bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
+    {
+        return declarations.All(other => other == declaration
+            || !HaveAmbiguousTypes(declaration, other) && !HasSetterOrMoreSpecificType(other, declaration) && !(HasNoGetter(declaration) && !HasNoGetter(other)));
+
+        static bool HasNoGetter(FunctionSymbol member) => member is MetadataIndexer { Property.GetMethod: null };
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="first"/> has default values that <paramref name="second"/> does not have from the same
+    /// declarations, or the reverse.
+    /// </summary>
+    private static bool HaveOtherDefaults(FunctionSymbol first, FunctionSymbol second)
+        => !first.DefaultsDeclarations.SequenceEqual(second.DefaultsDeclarations);
+
+    /// <summary>
+    /// Gets <paramref name="candidates"/>, the methods or indexers of a value whose type is a .NET one, with those that several
+    /// interfaces declare as one, as <see cref="InterfaceMethodsOf"/> gives them for a type of the program. One that another
+    /// hides still counts for itself where that one does not fit the call (rule 4.17.6).
+    /// </summary>
+    private Candidates WithOneForSeveralInterfaces(Candidates candidates)
+    {
+        ImmutableArray<FunctionSymbol> members = [.. candidates.Levels
+            .SelectMany(static level => level)
+            .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !IsStatic(member))];
+        return members.Length < 2 ? candidates : candidates with
+        {
+            Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
+            InterfaceMembers = members,
+        };
+
+        bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
+            => !members.Contains(first)
+                || !members.Contains(second)
+                || HaveOtherDefaults(first, second)
+                || FindMostSpecific([.. members.Where(member => AreOneMethod(member, first))]) is null;
     }
 
     /// <summary>
@@ -227,7 +286,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {names.Of(named)})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(names.Of(named))})'" : "");
         return false;
     }
 
@@ -291,19 +350,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the one of <paramref name="methods"/> that a call which gives every argument means, if they are members of
-    /// extended interfaces that one member can implement together, or <see langword="null"/> if they are not.
+    /// extended interfaces that one member can implement together, or <see langword="null"/> if they are not. On <c>super</c>,
+    /// as <paramref name="isSuper"/> says, a call means none of several with a body (rule 5.5.9).
     /// </summary>
-    private FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods)
-    {
-        FunctionSymbol[] ofInterfaces = [.. methods.Where(static method => method is { ContainingType.IsInterface: true, IsAbstract: true })];
-        if (ofInterfaces.Length != methods.Length
-            || !ofInterfaces.All(method => HaveSameParameters(method, ofInterfaces[0]) && ofInterfaces.All(other => !HaveAmbiguousTypes(method, other))))
-        {
-            return null;
-        }
+    private FunctionSymbol? FindOneForAll(ImmutableArray<FunctionSymbol> methods, bool isSuper)
+        => AreOfSeveralInterfaces(methods)
+            && !(isSuper && methods.Any(static method => !method.IsAbstract))
+                ? FindMostSpecific(methods)
+                : null;
 
-        return ofInterfaces.FirstOrDefault(method => ofInterfaces.All(other => TypeOf(method) == TypeOf(other) || HasMoreSpecificType(method, other)));
-    }
+    /// <summary>
+    /// Gets whether <paramref name="methods"/> are declarations of one method in interfaces, or of one indexer. The static
+    /// methods of interfaces are separate ones.
+    /// </summary>
+    private bool AreOfSeveralInterfaces(ImmutableArray<FunctionSymbol> methods)
+        => methods.All(method => method.ContainingType is { IsInterface: true } && !IsStatic(method) && AreOneMethod(method, methods[0]));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of

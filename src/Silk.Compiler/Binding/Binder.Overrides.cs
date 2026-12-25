@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
@@ -300,13 +301,13 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
     {
-        if (first is not MetadataMethod && second is not MetadataMethod)
+        if (first is not MetadataFunction && second is not MetadataFunction)
             return HaveSameSignature(first, second);
-        if (first.Parameters.Count != second.Parameters.Count || first is MetadataMethod one && IsGeneric(one) || second is MetadataMethod other && IsGeneric(other))
+        if (first.Parameters.Count != second.Parameters.Count || IsGeneric(first) || IsGeneric(second))
             return false;
 
         // The runtime does not tell methods apart by 'vararg' or 'params', so a virtual method would take the place of the other.
-        if ((first is not MetadataMethod || second is not MetadataMethod)
+        if ((first is not MetadataFunction || second is not MetadataFunction)
             && !first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind))
         {
             return false;
@@ -315,7 +316,7 @@ internal sealed partial class Binder
         return IdentitiesOf(first).Zip(IdentitiesOf(second)).All(static pair => pair.First is not null && pair.First == pair.Second);
 
         IEnumerable<string?> IdentitiesOf(FunctionSymbol method)
-            => method is MetadataMethod dotNet
+            => method is MetadataFunction dotNet
                 ? dotNet.IdentifyParameters(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? [])
                 : method.Parameters.Select(IdentityOf);
 
@@ -640,7 +641,9 @@ internal sealed partial class Binder
             overridden.Name,
             names.Of(actual),
             names.Of(owner),
-            names.Of(expected));
+            names.Of(expected),
+            // Only the first message shows the annotation to write.
+            TokenSpelling.InCode(names.Of(expected)));
         return false;
     }
 
@@ -738,7 +741,8 @@ internal sealed partial class Binder
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member))]);
         }
 
-        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ofInterfaces.Where(member => !IsFailed(member))];
+        // No member of the class can be meant for one of an interface that it cannot list.
+        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member) || !type.IsOrImplements(member.ContainingType!))])];
         if (symbols.Length == 0)
             return;
 

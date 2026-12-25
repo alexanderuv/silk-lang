@@ -92,6 +92,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool IsProtected { get; private init; }
 
     /// <summary>
+    /// Gets whether the type, and every type around it, is public or visible in the subclasses of the one around it.
+    /// </summary>
+    public bool IsVisibleToSubclasses { get; private init; }
+
+    /// <summary>
     /// Gets whether every program can use the type: it is <c>public</c>, and so are the types that it is nested in.
     /// </summary>
     public bool IsPublicType { get; private init; }
@@ -495,6 +500,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 IsProtected = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem,
                 IsPublicType = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic
                     && declaringType is null or { IsPublicType: true },
+                IsVisibleToSubclasses = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem
+                    && declaringType is null or { IsVisibleToSubclasses: true },
                 IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
@@ -1004,17 +1011,28 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 .Where(static type => type is { Kind: MetadataTypeKind.Interface, Arity: 0 })
                 .Distinct(),
         ];
-        return ofSilkClasses.RemoveAll(type => !IsVisibleWithThis(type)
+        var found = ofSilkClasses.RemoveAll(type => !IsVisibleWithThis(type)
             || !type.Methods.Any(method => method is { IsVirtual: true, IsStatic: false } && LeavesToSubclasses(method)));
+        // One that extends another comes before it, as where a class lists the first.
+        return [.. found.OrderBy(type => found.Count(other => other.ExtendedInterfaces.Contains(type)))];
 
         // One that is 'protected' is visible in the subclasses of the class around it, like this class beside it.
         bool IsVisibleWithThis(MetadataTypeSymbol type)
         {
-            if (type.IsPublicType)
-                return true;
-            if (!type.IsProtected)
+            if (!type.IsVisibleToSubclasses)
                 return false;
 
+            for (var around = type; around is not null; around = around.DeclaringType)
+            {
+                if (around.IsProtected && !IsBeside(around))
+                    return false;
+            }
+
+            return true;
+        }
+
+        bool IsBeside(MetadataTypeSymbol type)
+        {
             for (var around = this; around is not null; around = around.DeclaringType)
             {
                 if (around.IsProtected && around.DeclaringType == type.DeclaringType)

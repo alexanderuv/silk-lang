@@ -100,6 +100,11 @@ internal sealed class Lexer(SourceText source)
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
+    /// Gets whether <paramref name="name"/> is a hard keyword, which is a name only in backticks.
+    /// </summary>
+    public static bool IsHardKeyword(string name) => HardKeywords.ContainsKey(name);
+
+    /// <summary>
     /// Gets the source text being lexed.
     /// </summary>
     public SourceText Source { get; } = source;
@@ -264,7 +269,7 @@ internal sealed class Lexer(SourceText source)
             end++;
 
         var name = Source.Text[position..end];
-        return HardKeywords.ContainsKey(name) ? null : name;
+        return IsHardKeyword(name) ? null : name;
     }
 
     /// <summary>

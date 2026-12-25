@@ -81,7 +81,7 @@ internal sealed partial class Binder
             .Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
-            return BindArguments(list, candidates, context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
+            return BindArguments(list, WithOneForSeveralInterfaces(candidates), context) is { Function: MetadataIndexer indexer, Arguments: var arguments }
                 ? new IndexerTarget(indexer, receiver, [.. arguments])
                 : null;
         }

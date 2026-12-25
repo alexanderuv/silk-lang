@@ -320,8 +320,12 @@ public sealed class BinderInterfaceTests
     [InlineData("func F(n: Int = 1) { }", "func F(n: Int)")]
     [InlineData("func F() = Missing()", "func F(): Int", "SILK2002 3:30: The function 'Missing' does not exist")]
     [InlineData("func F(n: Missing) { }", "func F(n: Int)", "SILK2014 3:29: The type 'Missing' could not be found")]
-    [InlineData("internal func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
-    [InlineData("protected func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("internal func F(): Int = 1", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is internal; implement it explicitly, as 'override func I.F'\n3:33: 'Base.F' is declared here")]
+    [InlineData("protected func F(): Int = 1", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n3:34: 'Base.F' is declared here")]
+    [InlineData("protected func F(): String = \"\"", "func F(): Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n3:34: 'Base.F' is declared here")]
+    [InlineData("internal let F: Int = 1", "let F: Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is internal; implement it explicitly, as 'override let I.F'\n3:32: 'Base.F' is declared here")]
+    [InlineData("protected var F: Int = 1", "var F: Int", "SILK2340 1:19: 'Base.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override var I.F'\n3:33: 'Base.F' is declared here")]
+    [InlineData("protected func F(n: Int): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
     [InlineData("private func F(): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
     [InlineData("func F(n: Int): Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
     [InlineData("let F: Int = 1", "func F(): Int", "SILK2198 1:7: 'C' does not implement 'I.F(): Int'")]
@@ -485,8 +489,8 @@ public sealed class BinderInterfaceTests
     [InlineData("open var F: Int = 1", "var  F: Int", "override let F: Int = 2", "SILK2211 4:14: Property 'F' must have a setter because 'A.F' has one\n2:25: 'A.F' is declared here")]
     [InlineData("open let F: Int = 1", "var  F: Int", "override var F: Int = 2\nprivate set", "SILK2213 5:1: The setter of 'F' must be 'public' like that of 'I.F'\n1:20: 'I.F' is declared here")]
     [InlineData("open var F: Any = 1\nprotected set", "let  F: String", "override var F: Any = 2", "SILK2210 5:17: Property 'F' must have type 'String' like 'I.F', because it has a setter\n1:20: 'I.F' is declared here")]
-    [InlineData("protected open func F() { }", "func F()", "override func F() { }", "SILK2198 3:7: 'C' does not implement 'I.F()'")]
-    [InlineData("protected open let F: Int = 1", "let  F: Int", "override let F: Int = 1", "SILK2198 3:7: 'C' does not implement 'I.F: Int'")]
+    [InlineData("protected open func F() { }", "func F()", "override func F() { }", "SILK2340 4:15: 'C.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'")]
+    [InlineData("protected open let F: Int = 1", "let  F: Int", "override let F: Int = 1", "SILK2340 4:14: 'C.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override let I.F'")]
     public void OverrideOfABaseMember_AlsoFitsTheInterface(string inBase, string ofInterface, string inClass, params string[] errors)
         => AssertErrors($"interface I {{ {ofInterface} }}\nopen class A {{ {inBase} }}\nclass C : A(), I {{\n{inClass} }}{Main}", errors);
 
@@ -534,10 +538,177 @@ public sealed class BinderInterfaceTests
     [InlineData("Exception(\"\")", "var Message: String", "Message: String")]
     [InlineData("Random(1)", "let Shared: Random", "Shared: Random")]
     [InlineData("System.IO.StringReader(\"\")", "func ReadLineAsync(): Int", "ReadLineAsync(): Int")]
-    [InlineData("System.IO.StringReader(\"\")", "func Dispose(disposing: Bool)", "Dispose(Bool)")]
     [InlineData("System.IO.StringReader(\"\")", "func Synchronized(reader: System.IO.TextReader): System.IO.TextReader", "Synchronized(TextReader): TextReader")]
     public void DotNetMemberThatDoesNotFit_ImplementsNothing(string baseClass, string member, string missing)
         => AssertErrors($"interface I {{ {member} }}\nclass C : {baseClass}, I{Main}", $"SILK2198 2:7: 'C' does not implement 'I.{missing}'");
+
+    /// <summary>
+    /// A member that is not public wins over a default too (rule 4.11), but cannot implement the interface member, so the
+    /// error names it and says what to do. One explicit implementation is enough for members that override the same one.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : B(), A", "SILK2340 5:16: 'B.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'\n4:36: 'B.F' is declared here")]
+    [InlineData("class C : B(), L, R", "SILK2340 5:16: 'B.F' cannot implement 'L.F' because it is protected; implement it explicitly, as 'override func L.F'\n4:36: 'B.F' is declared here")]
+    [InlineData("abstract class D : B(), A; class C : D()", "SILK2340 5:34: 'B.F' cannot implement 'A.F' because it is protected; list 'A' and implement it explicitly, as 'override func A.F'\n4:36: 'B.F' is declared here")]
+    [InlineData("class C : B(), A { override func F() = 3 }", "SILK2340 5:34: 'C.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'")]
+    [InlineData("open class D : B(), A; class C : D()", "SILK2340 5:21: 'B.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'\n4:36: 'B.F' is declared here")]
+    [InlineData("class C : B(), A { override func A.F() = 3 }")]
+    [InlineData("class C : B(), L, R { override func L.F() = 3 }")]
+    [InlineData("abstract class D : B(), A; class C : D(), A { override func A.F() = 3 }")]
+    [InlineData("class C : B(), A { override func F() = 3; override func A.F() = 4 }")]
+    [InlineData("class C : B(), A { override func F(): String = \"\" }", "SILK2126 5:39: 'F' returns 'String', but 'B.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n4:36: 'B.F' is declared here", "SILK2340 5:34: 'C.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'")]
+    public void MemberThatIsNotPublic_CannotImplementOneWithADefault(string declaration, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): Int = 1 }
+            interface L : A { override func F(): Int }
+            interface R : A { override func F(): Int }
+            open class B { protected open func F(): Int = 2 }
+            {{declaration}}{{Main}}
+            """,
+            errors);
+
+    /// <summary>
+    /// Interfaces that have nothing to do with each other need an explicit implementation each.
+    /// </summary>
+    [Fact]
+    public void MemberThatIsNotPublic_IsReportedForEachInterface()
+        => AssertErrors(
+            $"interface I {{ let P: Int }}\ninterface J {{ var P: Int }}\nopen class B {{ protected let P: Int = 1 }}\nclass C : B(), I, J{Main}",
+            "SILK2340 4:16: 'B.P' cannot implement 'I.P' because it is protected; implement it explicitly, as 'override let I.P'\n3:30: 'B.P' is declared here",
+            "SILK2340 4:19: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override var J.P'\n3:30: 'B.P' is declared here");
+
+    /// <summary>
+    /// Only a class that can use a <c>private</c> member of its base class, because it is nested in that, has it. For others
+    /// the default runs, or the member is missing.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = 1", "}\nclass C : B(), I")]
+    [InlineData("func F(): Int", "}\nclass C : B(), I", "SILK2198 3:7: 'C' does not implement 'I.F(): Int'")]
+    [InlineData("func F(): Int = 1", "\nclass C : B(), I }", "SILK2340 3:16: 'B.F' cannot implement 'I.F' because it is private; implement it explicitly, as 'override func I.F'\n2:29: 'B.F' is declared here")]
+    public void PrivateMember_CountsOnlyWhereItCanBeUsed(string ofInterface, string subclass, params string[] errors)
+        => AssertErrors($"interface I {{ {ofInterface} }}\nopen class B {{ private func F(): Int = 2 {subclass}{Main}", errors);
+
+    /// <summary>
+    /// The generated <c>Copy</c> of a struct is as visible as its constructor properties, and declared nowhere.
+    /// </summary>
+    [Theory]
+    [InlineData("func Copy(x: Int): S", "private let x: Int", "", "SILK2340 2:32: 'S.Copy' cannot implement 'I.Copy' because it is private; implement it explicitly, as 'override func I.Copy'")]
+    [InlineData("func Copy(x: Int): S = S(1)", "internal let x: Int", "", "SILK2340 2:33: 'S.Copy' cannot implement 'I.Copy' because it is internal; implement it explicitly, as 'override func I.Copy'")]
+    [InlineData("func Copy(x: Int): S", "private let x: Int", " { func Copy(y: String): Int = 1 }", "SILK2340 2:32: 'S.Copy(Int)' cannot implement 'I.Copy(Int)' because it is private; implement it explicitly, as 'override func I.Copy'")]
+    [InlineData("func Copy(x: Int): S", "private let x: Int", " { override func I.Copy(x: Int): S = S(x) }")]
+    public void GeneratedCopyThatIsNotPublic_CannotImplementOneOfAnInterface(string member, string parameter, string body, params string[] errors)
+        => AssertErrors($"interface I {{ {member} }}\nstruct S({parameter}) : I{body}{Main}", errors);
+
+    /// <summary>
+    /// The parameter types tell which one of several methods of the name is meant.
+    /// </summary>
+    [Fact]
+    public void OverloadThatIsNotPublic_IsNamedWithItsParameters()
+        => AssertErrors(
+            $"interface I {{ func F(): Int = 1; func F(x: Int): Int = 2 }}\nopen class B {{\nprotected func F(): Int = 1\nprotected func F(x: Int): Int = 1 }}\nclass C : B(), I{Main}",
+            "SILK2340 5:16: 'B.F()' cannot implement 'I.F()' because it is protected; implement it explicitly, as 'override func I.F'\n3:16: 'B.F' is declared here",
+            "SILK2340 5:16: 'B.F(Int)' cannot implement 'I.F(Int)' because it is protected; implement it explicitly, as 'override func I.F'\n4:16: 'B.F' is declared here");
+
+    /// <summary>
+    /// Both halves of the message name the interface as the class can write it.
+    /// </summary>
+    [Fact]
+    public void MemberThatIsNotPublic_IsReportedWithTheNameOfANestedInterface()
+        => AssertErrors(
+            $"interface I {{ func F(): Int = 1 }}\nopen class O {{ interface I {{ func F(): Int = 2 }} }}\nopen class B {{ protected func F(): Int = 2 }}\nclass C : B(), O.I, I{Main}",
+            "SILK2340 4:16: 'B.F' cannot implement 'O.I.F' because it is protected; implement it explicitly, as 'override func O.I.F'\n3:31: 'B.F' is declared here",
+            "SILK2340 4:21: 'B.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n3:31: 'B.F' is declared here");
+
+    /// <summary>
+    /// The advice is only given to a class that can use the interface which its base class lists.
+    /// </summary>
+    [Theory]
+    [InlineData("private", "class C : O.D()", "SILK2198 5:7: 'C' does not implement 'A.F(): Int'")]
+    [InlineData("protected", "class C : O.D()", "SILK2198 5:7: 'C' does not implement 'A.F(): Int'")]
+    [InlineData("protected", "class P : O() { class C : O.D() }", "SILK2340 5:23: 'B.F' cannot implement 'A.F' because it is protected; list 'A' and implement it explicitly, as 'override func A.F'\n3:31: 'B.F' is declared here")]
+    [InlineData("protected", "class P : O() { class C : O.D(), A { override func A.F() = 3 } }")]
+    public void InterfaceThatTheClassCannotUse_IsNotAdvised(string visibility, string declaration, params string[] errors)
+        => AssertErrors(
+            $$"""
+            open class O {
+            {{visibility}} interface A { func F(): Int = 1 }
+            open class B { protected func F(): Int = 2 }
+            public abstract class D : B(), A }
+            {{declaration}}{{Main}}
+            """,
+            errors);
+
+    /// <summary>
+    /// The interface can have a longer name in the header than in the body of a class that inherits it as a nested type.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : D()", "SILK2340 4:7: 'B.F' cannot implement 'A.F' because it is protected; list 'O.A' and implement it explicitly, as 'override func A.F'\n2:42: 'B.F' is declared here")]
+    [InlineData("class C : D(), O.A { override func A.F() = 3 }")]
+    public void AdviceToListAnInterface_NamesItAsTheHeaderCan(string declaration, params string[] errors)
+        => AssertErrors(
+            $"open class O {{ interface A {{ func F(): Int = 1 }} }}\nopen class B : O() {{ protected open func F(): Int = 2 }}\nabstract class D : B(), O.A\n{declaration}{Main}",
+            errors);
+
+    /// <summary>
+    /// Of the interfaces that override one member, the message names the one whose type an implementation of all must have.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : B(), R, L", "SILK2340 5:19: 'B.F' cannot implement 'L.F' because it is protected; implement it explicitly, as 'override func L.F'\n4:31: 'B.F' is declared here")]
+    [InlineData("class C : B(), R, L { override func L.F() = \"\" }")]
+    public void MemberThatIsNotPublic_IsReportedForTheMostSpecificOverride(string declaration, params string[] errors)
+        => AssertErrors(
+            $"interface A {{ func F(): Any }}\ninterface L : A {{ override func F(): String }}\ninterface R : A {{ override func F(): Any }}\nopen class B {{ protected func F(): Int = 2 }}\n{declaration}{Main}",
+            errors);
+
+    /// <summary>
+    /// Where an explicit implementation of the base class does not fit, that is the reason, and not the member beside it.
+    /// </summary>
+    [Fact]
+    public void MemberThatIsNotPublic_IsNotTheReasonBesideAnExplicitImplementation()
+        => AssertErrors(
+            $"interface I {{ let P: Int }}\ninterface J : I {{ override var P: Int }}\nopen class B {{ protected var P: Int = 2 }}\nopen class C : B(), I {{ override let I.P: Int = 3 }}\nclass D : C(), J{Main}",
+            "SILK2198 5:7: 'D' does not implement 'J.P: Int'");
+
+    /// <summary>
+    /// An override with the wrong visibility is not called <c>protected</c> as well: the member that it overrides is.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class C : B(), I { override public func F() { } }",
+        "SILK2163 3:29: 'F' must be 'protected' like 'B.F'\n2:36: 'B.F' is declared here",
+        "SILK2340 3:16: 'B.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n2:36: 'B.F' is declared here")]
+    [InlineData(
+        "class C : B(), J { override public let P: Int = 2 }",
+        "SILK2163 3:29: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
+        "SILK2340 3:16: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
+    [InlineData(
+        "class C(override public let P: Int) : B(), J",
+        "SILK2163 3:18: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
+        "SILK2340 3:44: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
+    public void OverrideWithAnotherVisibility_IsNotTheReason(string declaration, params string[] errors)
+        => AssertErrors(
+            $"interface I {{ func F() {{ }} }}; interface J {{ let P: Int }}\nopen class B {{ protected open func F() {{ }}; protected open let P: Int = 1 }}\n{declaration}{Main}",
+            errors);
+
+    /// <summary>
+    /// The error for a <c>protected</c> .NET member gives the same reason.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class C : System.IO.StringReader(\"\"), I",
+        "func Dispose(disposing: Bool)",
+        "SILK2340 2:39: 'StringReader.Dispose(Bool)' cannot implement 'I.Dispose(Bool)' because it is protected; implement it explicitly, as 'override func I.Dispose'")]
+    [InlineData(
+        "class C : System.IO.StringReader(\"\"), I",
+        "func Dispose(disposing: Bool) { }",
+        "SILK2340 2:39: 'StringReader.Dispose(Bool)' cannot implement 'I.Dispose(Bool)' because it is protected; implement it explicitly, as 'override func I.Dispose'")]
+    [InlineData(
+        "class C : System.Collections.CollectionBase(), I",
+        "let InnerList: System.Collections.ArrayList",
+        "SILK2340 2:48: 'CollectionBase.InnerList' cannot implement 'I.InnerList' because it is protected; implement it explicitly, as 'override let I.InnerList'")]
+    public void ProtectedDotNetMember_CannotImplementOneOfAnInterface(string declaration, string member, string error)
+        => AssertErrors($"interface I {{ {member} }}\n{declaration}{Main}", error);
 
     /// <summary>
     /// A class that is not abstract is reported for what it leaves out, and its subclasses are not.
@@ -1276,6 +1447,164 @@ public sealed class BinderInterfaceTests
             func Main() { }
             """,
             error);
+
+    /// <summary>
+    /// The names of each declaration work in a call of a method that several interfaces declare, but not together. The call has
+    /// the return type that fits them all, and an omitted argument the value of the only declaration that has one
+    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("x: Int, y: Int): Animal", "a: Int, b: Int): Dog", "x: 1, y: 2", "SILK2009 5:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int, y: Int): Dog", "a: Int, b: Int): Animal", "b: 1, a: 2", "SILK2009 5:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int): Bool", "a: 1")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int = 1): Bool", "x: 1")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int = 2): Bool", "a: 1")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int = 2): Bool", "b: 1, a: 2")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): String", "x: 1, y: 2")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "x: 1, b: 2", "SILK2047 5:42: 'A.F' has no parameter named 'b'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1, c: 2", "SILK2047 5:42: 'B.F' has no parameter named 'c'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1", "SILK2050 5:40: No argument for parameter 'b' of 'B.F'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1, b: \"\"", "SILK2007 5:45: Argument for parameter 'b' of 'B.F': cannot convert type 'String' to 'Int'")]
+    public void MethodOfSeveralInterfaces_HasTheParameterNamesOfEach(string first, string second, string arguments, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F({{first}} }
+            interface B { func F({{second}} }
+            interface K : A, B
+            open class Animal; class Dog : Animal()
+            func Use(k: K) { let n: Bool = k.F({{arguments}}) }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
+    /// Where the type of no declaration fits all the others, the name of a parameter says which one is meant, also when the type
+    /// of another declaration would fit that one (rules 4.9.1 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B, C")]
+    [InlineData("C, B, A")]
+    public void ParameterName_ChoosesAmongDeclarationsOfWhichNoneFitsAll(string interfaces)
+        => AssertErrors(
+            $$"""
+            open class Animal; class Dog : Animal(); class Cat : Animal()
+            interface A { func F(p: Int): Animal }
+            interface B { func F(q: Int): Dog }
+            interface C { func F(r: Int): Cat }
+            interface K : {{interfaces}}
+            func Use(k: K) {
+                let a: Bool = k.F(p: 1)
+                let b: Bool = k.F(q: 1)
+                let c: Bool = k.F(r: 1)
+            }
+            func Main() { }
+            """,
+            "SILK2009 7:19: Cannot convert type 'Animal' to 'Bool'",
+            "SILK2009 8:19: Cannot convert type 'Dog' to 'Bool'",
+            "SILK2009 9:19: Cannot convert type 'Cat' to 'Bool'");
+
+    /// <summary>
+    /// An ambiguous call names two declarations whose types do not fit each other.
+    /// </summary>
+    [Fact]
+    public void AmbiguousCallOfThreeDeclarations_NamesTheTwoThatDoNotFit()
+        => AssertErrors(
+            $$"""
+            open class Animal; class Dog : Animal(); class Cat : Animal()
+            interface A { func F(p: Int): Animal }
+            interface B { func F(q: Int): Dog }
+            interface C { func F(r: Int): Cat }
+            interface K : A, B, C
+            func Use(k: K) { k.F(1) }{{Main}}
+            """,
+            "SILK2227 6:20: 'F' is ambiguous between 'B.F' and 'C.F'; convert the value to one of these interfaces first\n3:20: 'B.F' is declared here\n4:20: 'C.F' is declared here");
+
+    /// <summary>
+    /// A class that has been reported for two methods that it cannot inherit together is not reported again at a call that uses the
+    /// parameter name of either.
+    /// </summary>
+    [Fact]
+    public void ParameterNamesOfMethodsInConflict_AreNotReported()
+        => AssertErrors(
+            $"interface A {{ func F(x: Int): Int }}\ninterface B {{ func F(y: Int): String }}\nabstract class C : A, B\nfunc Use(c: C) {{ c.F(x: 1); c.F(y: 1) }}{Main}",
+            "SILK2225 3:23: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
+    /// <summary>
+    /// A name that the declarations have in different places does not say which parameter is meant, unless only one of the places
+    /// fits the call (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "a: 1, b: 2", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "b: 1, a: 2", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int, c: Int = 1", "b: Int, a: Int, c: Int = 2", "b: 1, a: 2, c: 3", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "1, b: 2")]
+    [InlineData("a: Int, b: String", "b: Int, a: String", "a: 1, b: \"\"")]
+    [InlineData("a: Int, b: String", "b: Int, a: String", "a: \"\", b: 1")]
+    public void ParameterNameInDifferentPlaces_IsAmbiguousWhereBothFit(string first, string second, string arguments, params string[] errors)
+        => AssertErrors(
+            $"interface A {{ func F({first}) }}\ninterface B {{ func F({second}) }}\ninterface K : A, B\nfunc Use(k: K) {{ k.F({arguments}) }}{Main}",
+            errors);
+
+    private const string IsAmbiguousByName =
+        "SILK2227 4:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
+
+    /// <summary>
+    /// Several default values are ambiguous also where they belong to a declaration that cannot be called because of its type, and
+    /// where the names are those of one without any (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("k.F(1)", "SILK2227 6:20: 'F' is ambiguous between 'B.F' and 'A.F'; convert the value to one of these interfaces first\n2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
+    [InlineData("k.F(p: 1)", "SILK2227 6:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("k.F(p: true ? 1 : 2)", "SILK2227 6:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("k.F(x: 1); k.F(a: 1); k.F(1, 2); k.F(p: 1, q: 2)")]
+    public void SeveralDefaultValues_AreAmbiguousUnlessTheNamesChoose(string use, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int, y: Int = 1): Animal }
+            interface B { func F(a: Int, b: Int = 2): Dog }
+            interface C { func F(p: Int, q: Int): Dog }
+            interface K : A, B, C
+            open class Animal; class Dog : Animal()
+            func Use(k: K) { {{use}} }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
+    /// A call on <c>super</c> of an abstract method is reported also where the type of a parameter is not known (rule 5.5.9).
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class P : A", "2:41")]
+    [InlineData("interface P : A", "2:36")]
+    [InlineData("interface B : A\nabstract class P : B", "3:41")]
+    public void SuperCallOfAnAbstractMethodWithAnUnknownParameterType_IsReported(string type, string position)
+        => AssertErrors(
+            $"interface A {{ func F(x: Undefd) }}\n{type} {{ func T() {{ super.F(1) }} }}{Main}",
+            "SILK2014 1:25: The type 'Undefd' could not be found",
+            $"SILK2234 {position}: Cannot call 'A.F' with 'super' because it is abstract");
+
+    /// <summary>
+    /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do
+    /// (rule 4.17.6). A class has only the names of the member that implements the method.
+    /// </summary>
+    [Theory]
+    [InlineData("k.F(n: 1); k.F(y: 1)")]
+    [InlineData("k.F(x: 1)", "SILK2047 6:28: 'Low.F' has no parameter named 'x'")]
+    [InlineData("c.F(own: 1)")]
+    [InlineData("c.F(n: 1)", "SILK2047 6:28: 'C.F' has no parameter named 'n'")]
+    [InlineData("c.F(y: 1)", "SILK2047 6:28: 'C.F' has no parameter named 'y'")]
+    public void ParameterNames_AreThoseOfTheMostDerivedDeclarations(string use, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int) }
+            interface Low : A { override func F(n: Int) }
+            interface B { func F(y: Int) }
+            interface K : Low, B
+            class C : K { override func F(own: Int) { } }
+            func Use(k: K, c: C) { {{use}} }
+            func Main() { }
+            """,
+            errors);
 
     /// <summary>
     /// Whether an overload whose parameter type is not known fits is not known either, so nothing follows from the choice.

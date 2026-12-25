@@ -21,7 +21,7 @@ internal sealed partial class Binder
     private void CheckHeaderCallsNoConstructor(ClassSymbol type)
     {
         if (type is { PrimaryConstructor: null, BaseSpecifier: ConstructorDelegation { Type.Span: var span }, BaseType: NamedTypeSymbol baseType })
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorCalledInHeader, span, type.Name, NamedTypeOf(baseType).Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorCalledInHeader, span, type.Name, TokenSpelling.InCode(NamedTypeOf(baseType).Name));
     }
 
     /// <summary>
@@ -42,7 +42,11 @@ internal sealed partial class Binder
         {
             // An 'init(...)' that the parser abandoned may call it.
             if (type.Declaration.PrimaryConstructor is not null || !MayHaveOtherConstructors(type))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, NamedTypeOf(baseType).Name);
+            {
+                var baseName = NamedTypeOf(baseType).Name;
+                _diagnostics.Report(DiagnosticDescriptors.Binder.BaseConstructorNotCalled, name, baseName, TokenSpelling.InCode(baseName));
+            }
+
             return null;
         }
 

@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -230,6 +231,37 @@ internal sealed partial class Binder
         => InterfaceMembers.FindShared(member, type.AllInterfaces.SelectMany(PublicMembersOf));
 
     /// <summary>
+    /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
+    /// .NET base class. It has them itself once it lists one of them (rule 4.10.3).
+    /// </summary>
+    private static ImmutableArray<ValueSymbol> FindSharedMembersWithBase(ValueSymbol member, DeclaredTypeSymbol type)
+        => InterfaceMembers.FindShared(member, type.AllInterfaces.Union(InterfacesOfDotNetBase(type)).SelectMany(PublicMembersOf));
+
+    /// <summary>
+    /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
+    /// and that the message calls <paramref name="name"/>: implement it explicitly.
+    /// </summary>
+    /// <returns>The advice, or <see langword="null"/> if the type cannot use the interface.</returns>
+    private string? AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name)
+    {
+        if (FindNameIn(member.ContainingType!, _bodyScopes[type]) is not { } @interface)
+            return null;
+
+        var list = "";
+        // Only a type that lists the interface can implement a member of it explicitly.
+        if (!type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(member))))
+        {
+            if (FindNameIn(member.ContainingType!, BodyScopeOf(type.DeclaringType)) is not { } nameInHeader)
+                return null;
+            list = $"list '{TokenSpelling.InCode(nameInHeader)}' and ";
+        }
+
+        // One that implements the property for several members has a setter if any of them has.
+        var keyword = member is FunctionSymbol ? "func" : FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
+        return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}'";
+    }
+
+    /// <summary>
     /// Finds the explicit implementation that runs for <paramref name="member"/>, one of an interface, in the objects of
     /// <paramref name="type"/>, which then does not have <paramref name="member"/> among its own members: the one that the type
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and
@@ -365,18 +397,6 @@ internal sealed partial class Binder
                 : hasSetter && MayBeNull(property) != MayBeNull(other) || HaveAmbiguousTypes(property, other);
         }
     }
-
-    /// <summary>
-    /// Gets <paramref name="methods"/>, those of one name and level, without each override in an interface of another assembly
-    /// beside which another one of the same member says more, because it has a more specific type (rule 4.9.1). Of those with
-    /// the same type the first remains, and where the type of neither fits both, a call can mean each.
-    /// </summary>
-    private IEnumerable<FunctionSymbol> WithoutLessSpecificOverrides(ImmutableArray<FunctionSymbol> methods)
-        => methods.Where((method, i) => method.CalledThrough.IsEmpty || !methods.Index().Any(other
-            => other.Item != method
-                && other.Item.CalledThrough.Intersect(method.CalledThrough).Any()
-                && !HaveAmbiguousTypes(other.Item, method)
-                && (HasMoreSpecificType(other.Item, method) || other.Index < i && !HasMoreSpecificType(method, other.Item))));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class, inherits an explicit implementation from a base class that is not one for
@@ -550,8 +570,15 @@ internal sealed partial class Binder
             // Which implementation it has may have been reported.
             if (!IsInConflict(type, member))
             {
+                var @interface = ExplicitNameOf(found)!.Interface;
                 _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, NotesAt(found, type), OwnerNameOf(found, type), found.Name, ExplicitNameOf(found)!.Interface);
+                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+                    span,
+                    NotesAt(found, type),
+                    OwnerNameOf(found, type),
+                    found.Name,
+                    @interface,
+                    TokenSpelling.InCode(@interface));
             }
 
             return true;
@@ -576,7 +603,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, ExplicitNameOf(found)!.Interface);
+        var @interface = ExplicitNameOf(found)!.Interface;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, @interface, TokenSpelling.InCode(@interface));
         return true;
     }
 

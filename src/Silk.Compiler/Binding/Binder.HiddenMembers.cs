@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -65,7 +66,7 @@ internal sealed partial class Binder
                 notes,
                 name,
                 owner,
-                _source.GetText(parameterType.Span),
+                $"{TokenSpelling.InCode(name)}: {_source.GetText(parameterType.Span)}",
                 property.IsMutable ? "var" : "let");
         }
         else
