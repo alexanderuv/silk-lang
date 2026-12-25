@@ -479,7 +479,7 @@ internal sealed partial class Binder
     /// <param name="member">The interface member.</param>
     /// <param name="implementation">Its implementation, in the type, a base class or an interface.</param>
     /// <param name="forwarders">The methods that call the <c>private</c> implementations from other types, to which one can be added.</param>
-    private static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
         DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
@@ -523,11 +523,11 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> or one of its base classes before <paramref name="until"/> declares a virtual method
     /// that .NET takes for <paramref name="function"/>.
     /// </summary>
-    private static bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
+    private bool HasVirtualMethodLike(DeclaredTypeSymbol type, FunctionSymbol function, TypeSymbol? until)
     {
-        for (var current = type as ClassSymbol; current is not null && current != until; current = current.BaseType as ClassSymbol)
+        for (var current = type; current is not null && current != until; current = BaseClassOf(current))
         {
-            if (current.DeclaresVirtualMethodLike(function))
+            if (FunctionsNamed(current, function.Name).Any(own => own.IsVirtual && HasRuntimeSignatureOf(own, function)))
                 return true;
         }
 

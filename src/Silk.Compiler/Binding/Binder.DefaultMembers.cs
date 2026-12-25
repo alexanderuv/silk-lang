@@ -509,8 +509,8 @@ internal sealed partial class Binder
 
         foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).OfType<MetadataTypeSymbol>())
         {
-            var unmatched = inherited.Methods.Concat(inherited.ProtectedMethods)
-                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasUnmatchedMethodFor(method))
+            var unmatched = SlotsOf(inherited)
+                .Where(dotNetBase.HasUnmatchedMethodFor)
                 .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
@@ -607,6 +607,10 @@ internal sealed partial class Binder
         }
 
         if (members.Find(member => !IsAbstractIn(type, member)) is not { } @default || HasMemberLike(type, members[0]))
+            return;
+
+        // One that is named like an accessor is reported, or an accessor that is named like it.
+        if (type is not InterfaceSymbol && members.Exists(member => FindMatchOfOtherKind(type, member) is not null))
             return;
 
         var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);

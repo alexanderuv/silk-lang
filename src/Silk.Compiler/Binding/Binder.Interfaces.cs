@@ -649,7 +649,7 @@ internal sealed partial class Binder
 
         // Of a property, .NET must implement every accessor, as for the members that 'DefineBridges' leaves out.
         bool BelongsToImplementedMember(MetadataMethod called)
-            => PublicMembersOf(called.DeclaringType).Any(owner => IsOrHasAccessor(owner, called) && IsImplementedByDotNet(type, owner));
+            => PublicMembersOf(called.DeclaringType).Any(owner => IsOrHasAccessor(owner, called) && IsLeftToDotNet(type, owner));
     }
 
     /// <summary>
@@ -718,7 +718,7 @@ internal sealed partial class Binder
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
-                        : !IsImplementedByDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
+                        : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : []),
             ];
         }
@@ -739,14 +739,15 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, a method or accessor of an interface, with <paramref name="implementation"/> (see
     /// <see cref="DefineBridges"/>). An override in an interface is called through what it overrides, which is matched itself.
     /// </summary>
-    private static bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
+    private bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
         => member.CalledThrough.IsEmpty
             && (!implementation.IsVirtual
                 || implementation.ReturnType != member.ReturnType
                 // Not every language names the accessors of a property like Silk and C# do.
                 || implementation.Name != member.Name
                 || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
-                || HasVirtualMethodLike(type, implementation, implementation.EnclosingType));
+                || HasVirtualMethodLike(type, implementation, implementation.EnclosingType)
+                || FindRunningOfOtherKind(type, member) is not null);
 
     /// <summary>
     /// Finds the method that a bridge of <paramref name="type"/> calls to run <paramref name="implementation"/> for
@@ -1070,6 +1071,7 @@ internal sealed partial class Binder
                 || implemented.Contains(member)
                 || IsInConflict(type, member)
                 || IsImplementedByDotNet(type, member)
+                || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
                 || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method))
@@ -1106,7 +1108,8 @@ internal sealed partial class Binder
         {
             List<ValueSymbol> leftOut =
             [
-                .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf).Where(member => IsLeftOutByDotNet(type, member)),
+                .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
+                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
         }

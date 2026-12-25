@@ -2042,6 +2042,16 @@ internal static class DiagnosticDescriptors
             title: "Second explicit implementation of a member",
             messageFormat: "'{0}' already implements '{1}' explicitly",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A method that .NET would take for an accessor of an interface property, or an accessor that it would take for an
+        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and what to do instead.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AccessorForMethod = new(
+            id: "SILK2330",
+            title: "Accessor for an interface method, or method for an accessor",
+            messageFormat: "The {0} cannot implement the {1}; {2}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>
