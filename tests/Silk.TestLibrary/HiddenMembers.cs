@@ -604,6 +604,20 @@ public class SoughtReel
     public string Seek(ref int position) => "SoughtReel.Seek";
 }
 
+/// <summary>Leaves the default member to the interface.</summary>
+public class StillReel : IDefaultSeeker;
+
+/// <summary>Has a virtual method that the runtime does not tell from the one of the interface, but C# does.</summary>
+public class SkippedReel : StillReel
+{
+    /// <summary>Sets a position.</summary>
+    public virtual string Seek(out int position)
+    {
+        position = 4;
+        return "SkippedReel.Seek";
+    }
+}
+
 /// <summary>Has members with the names of others that differ in their kind, their types or how they are called.</summary>
 public class ForeignReel
 {

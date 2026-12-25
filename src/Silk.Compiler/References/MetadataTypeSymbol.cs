@@ -92,6 +92,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool IsProtected { get; private init; }
 
     /// <summary>
+    /// Gets whether every program can use the type: it is <c>public</c>, and so are the types that it is nested in.
+    /// </summary>
+    public bool IsPublicType { get; private init; }
+
+    /// <summary>
     /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
     /// </summary>
     public bool IsReadOnly { get; private init; }
@@ -386,6 +391,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 Kind = GetKind(definition.Attributes, baseType, (@namespace, name)),
                 IsSealed = definition.Attributes.HasFlag(TypeAttributes.Sealed),
                 IsProtected = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem,
+                IsPublicType = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic
+                    && declaringType is null or { IsPublicType: true },
                 IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
@@ -566,10 +573,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// not virtual or because this class has the interface and leaves the method to it.
     /// </summary>
     public bool HasUnmatchedMethodFor(MetadataMethod method)
-        => !(Supertypes.Types.Contains(method.DeclaringType) ? Implements(method) : FindMatchFor(method) is not null)
-            && LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))
-                    && (own.IsVirtual || own.HasReferenceKindsOf(method))));
+    {
+        var hasInterface = Supertypes.Types.Contains(method.DeclaringType);
+        if (hasInterface ? Implements(method) : FindMatchFor(method) is not null)
+            return false;
+
+        // The runtime does not tell 'ref' from 'out', but it takes a virtual method only for an interface that this class lacks.
+        return LookupLevels.Types.SelectMany(static level => level).Any(declaring
+            => declaring.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))
+                && (own.IsVirtual && !hasInterface || own.HasReferenceKindsOf(method))));
+    }
 
     /// <summary>
     /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of

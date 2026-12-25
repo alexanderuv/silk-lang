@@ -1441,6 +1441,7 @@ public sealed class DotNetInterfaceTests
     /// <summary>
     /// Unlike C#, Silk does not declare the interface members that an abstract class leaves out. A subclass in another assembly
     /// that can be created must still implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
+    /// The error for an override says to list the interface, unless the program cannot use it.
     /// </summary>
     [Fact]
     public void MembersThatAnAbstractClassOfALibraryLeavesOut_AreReported()
@@ -1464,6 +1465,7 @@ public sealed class DotNetInterfaceTests
             class K : E(), Sized
             class L : Handle() { override func Dispose() { } }
             class M : Shape() { override let Name: String = "M"; override func Area(size: Int): Int = size }
+            class N : Quiet() { override func Hush(): Int = 1; override func Whisper(): Int = 1 }
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
@@ -1478,7 +1480,9 @@ public sealed class DotNetInterfaceTests
             "SILK2311 14:36: 'L' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
             "SILK2198 15:7: 'M' does not implement 'Sized.Width: Int'",
             "SILK2311 15:34: 'M' does not list 'Sized', so it cannot implement 'Sized.Name'",
-            "SILK2311 15:68: 'M' does not list 'Sized', so it cannot implement 'Sized.Area'");
+            "SILK2311 15:68: 'M' does not list 'Sized', so it cannot implement 'Sized.Area'",
+            "SILK2124 16:35: 'Hush' overrides nothing; no base type of 'N' has a member named 'Hush'",
+            "SILK2124 16:66: 'Whisper' overrides nothing; no base type of 'N' has a member named 'Whisper'");
     }
 
     /// <summary>
@@ -1609,6 +1613,11 @@ public sealed class DotNetInterfaceTests
             func Show(): String = (self as Sized).Text()
         }
         public abstract class Handle : System.IDisposable
+        internal interface Secret { func Hush(): Int }
+        internal class Vault {
+            interface Inner { func Whisper(): Int }
+        }
+        public abstract class Quiet : Secret, Vault.Inner
         public abstract class Named : Shape(), Sized { override let Name: String = "Named" }
         public abstract class Both : Shape(), System.IDisposable { abstract func Own() }
         public open class Parts { func Area(): Int = 5; open let Name: String = "Parts"; var Width: Int = 50 }

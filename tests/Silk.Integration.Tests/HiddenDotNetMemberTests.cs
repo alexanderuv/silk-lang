@@ -349,6 +349,7 @@ public sealed class HiddenDotNetMemberTests
             class H : LabelledReel(), IDefaultExtras
             class I : LabelledReel()
             class J : BareReel(), IDefaultExtras
+            class K : SkippedReel(), IDefaultSeeker
             func Main() { }
             """,
             "SILK2226 3:32: 'A' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet",
