@@ -1064,6 +1064,11 @@ internal sealed partial class Binder
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
+        /// Gets the type whose interfaces the <see cref="InheritedDefaults"/> are from.
+        /// </summary>
+        public NamedTypeSymbol? InheritingType { get; init; }
+
+        /// <summary>
         /// Finds the method in <see cref="InheritedDefaults"/> whose default values <paramref name="function"/>, one of the
         /// candidates, has. One that stands for an override which no program can use has those of the override.
         /// </summary>

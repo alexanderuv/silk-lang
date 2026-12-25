@@ -404,13 +404,59 @@ internal sealed partial class Binder
         // Where a library class has the interface already, only an 'override' implements the member again, so no unrelated one of
         // a class between does (rule 4.10.6). Nor does one below a class of C# that has it (rule 4.10.3).
         var libraryClass = type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
-        return first is DeclaredTypeSymbol declaring
+        if (first is DeclaredTypeSymbol declaring
             && !HasDotNetInterface(declaring, overriding)
-            && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true)
-            ? InheritsMemberLike(declaring, member) || IsImplementedByDotNet(declaring, member)
-            : methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
-                .Any(called => called is MetadataMethod dotNet && (libraryClass!.Implements(dotNet) || libraryClass.MayReturnNullDespite(dotNet)));
+            && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true))
+        {
+            return InheritsMemberLike(declaring, member) ? InheritsImplementation(type, declaring, member, shared) : IsImplementedByDotNet(declaring, member);
+        }
+
+        if (libraryClass!.Assembly.IsSilk && CanCompareTypes(shared) && FindMemberLike(libraryClass, member) is not null)
+            return InheritsImplementation(type, libraryClass, member, shared);
+
+        return methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
+            .Any(called => called is MetadataMethod dotNet && (libraryClass.Implements(dotNet) || libraryClass.MayReturnNullDespite(dotNet)));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> inherits an implementation of <paramref name="shared"/>, interface members that .NET
+    /// cannot implement apart from one another. A base class can have implemented some of them. A member that fits none is
+    /// unrelated (rule 4.11). Where a type that this depends on cannot be inferred yet, each member counts as unrelated to the
+    /// overrides that are bound, and as an implementation to a use whose type is being inferred, which can need its default
+    /// values (see <see cref="CheckAssumedDefaults"/>).
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="first">The one of it and its base classes that has the members first. It inherits a member like them.</param>
+    /// <param name="member">One of <paramref name="shared"/>.</param>
+    /// <param name="shared">The interface members.</param>
+    private bool InheritsImplementation(NamedTypeSymbol type, NamedTypeSymbol first, ValueSymbol member, ImmutableArray<ValueSymbol> shared)
+    {
+        if (!CanCompareTypes(first is DeclaredTypeSymbol declaring ? shared.Concat(MembersLike(declaring, member)) : shared))
+            return _areAllDeclared;
+
+        if (!FindClassImplementations(type, shared, includesOwn: false, includesInherited: true).IsEmpty)
+            return true;
+
+        // What the .NET base class runs for an interface of its own comes before a default, too. So does a member of C# with
+        // exactly the type that may be null or lacks an accessor, which is an error (rule 4.10.3). One that can implement the most
+        // specific of the members, but has a setter and so does not fit the others, is unrelated.
+        var mostSpecific = shared.Aggregate(member, (most, other) => HasMoreSpecificType(other, most) ? other : most);
+        return (first as MetadataTypeSymbol ?? (first as ClassSymbol)?.DotNetBaseClass) is { } dotNetBase
+            && (shared.Any(IsRunByDotNet)
+                || FindMemberLike(first, member) is { ContainingType: MetadataTypeSymbol { Assembly.IsSilk: false } } inherited
+                    && HasTypeOf(inherited, mostSpecific, dotNetBase)
+                    && (!CanImplement(inherited, mostSpecific) || shared.All(other => CanImplement(inherited, other))));
+
+        bool IsRunByDotNet(ValueSymbol other) => first is DeclaredTypeSymbol declared
+            ? HasDotNetInterface(declared, other.ContainingType) && IsImplementedByDotNet(declared, other)
+            : dotNetBase.ClosestOutsideSilk is { } dotNet && SlotsOf(other).Any(slot => slot is MetadataMethod method && dotNet.Implements(method));
+    }
+
+    /// <summary>
+    /// Gets whether the types of <paramref name="members"/> are known or can be inferred now. While another type is being
+    /// inferred, that could make a cycle.
+    /// </summary>
+    private bool CanCompareTypes(IEnumerable<ValueSymbol> members) => _areAllDeclared && _beingInferred.Count == 0 || members.All(IsTypeKnown);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
@@ -706,7 +752,12 @@ internal sealed partial class Binder
 
         if (fitting.Length < again.Length)
             _membersBesideExplicit.Add((member, type));
-        return [.. inherited.Union(fitting.SelectMany(static shared => shared))];
+        // Diagnostics name them in the order of the interfaces, whichever types were known.
+        return
+        [
+            .. inherited.Union(fitting.SelectMany(static shared => shared))
+                .OrderBy(other => type.AllInterfaces.TakeWhile(declaring => declaring != other.ContainingType).Count()),
+        ];
 
         bool MayImplement(ValueSymbol hidden)
             => DeclarationObstacleOf(hidden) is null
@@ -948,8 +999,13 @@ internal sealed partial class Binder
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToExplicit(
         DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
+        // What a class of C# runs for an interface of its own comes before a default, whatever members classes of Silk below it have.
+        var outside = implementation.ContainingType is { IsInterface: true } ? (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk : null;
         foreach (var (slot, running) in MethodsToMatch(member, implementation).Where(static pair => pair.Member.CalledThrough.IsEmpty))
         {
+            if (slot is MetadataMethod ofDotNet && outside?.Implements(ofDotNet) is true)
+                continue;
+
             if (running.EnclosingType == type)
             {
                 // It has a 'MethodImpl' for the first one itself.
@@ -957,13 +1013,24 @@ internal sealed partial class Binder
                     yield return (slot, running);
             }
             else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, DeclaringTypeOfMember(implementation))
-                || HasVirtualMethodInLibrary(type, slot, implementation.ContainingType))
+                || HasVirtualMethodInDotNet(type, slot, implementation.ContainingType)
+                || IsBridgedInBase(slot))
             {
-                // .NET would find nothing in a base class that lacks the interface which joins the two members, or would take
-                // the public method of the class for the interface member.
+                // .NET would find nothing in a base class that lacks the interface which joins the two members, would take the
+                // public method of the class for the interface member, or would keep the bridge of an abstract base class to a
+                // member that fits only this one of the members.
                 yield return (slot, ForwarderTo(running, forwarders));
             }
         }
+
+        bool IsBridgedInBase(FunctionSymbol slot) => implementation.ContainingType is { IsInterface: true } && SilkBaseClassOf(type) switch
+        {
+            DeclaredTypeSymbol baseClass => baseClass.IsOrImplements(slot.ContainingType!)
+                && FindExplicitImplementation(baseClass, member) is null
+                && FindImplementation(baseClass, member) is not null,
+            MetadataTypeSymbol library => slot is MetadataMethod dotNet && library.Implements(dotNet),
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -1042,16 +1109,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a base class of <paramref name="type"/> in another Silk assembly, one before <paramref name="implementing"/>,
+    /// Gets whether a base class of <paramref name="type"/> in another assembly, one before <paramref name="implementing"/>,
     /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program. If
     /// the class with an abstract one that stands for members which it leaves out lists the interface again, it has the bridge.
     /// </summary>
-    private bool HasVirtualMethodInLibrary(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
+    private bool HasVirtualMethodInDotNet(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
         => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
             && implementing is not DeclaredTypeSymbol { IsInterface: false }
             && dotNetBase.LookupLevels.Types
                 .SelectMany(static level => level)
-                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing)
+                .TakeWhile(declaring => declaring != implementing)
                 .SelectMany(static declaring => declaring.Methods)
                 .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
                     && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
