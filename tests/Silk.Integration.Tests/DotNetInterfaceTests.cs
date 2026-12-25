@@ -1284,6 +1284,52 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// A default setter of a C# interface can be used on any struct that is <c>readonly</c> (rules 4.4 and 4.5), and no copy
+    /// of the struct is stored back, because the setter does not change it.
+    /// </summary>
+    [Fact]
+    public Task DefaultSetter_CanBeUsedOnAnyReadOnlyStruct()
+        => AssertRunsAsync(
+            """
+            import System
+            struct S(let N: Int) : IMixer {
+                func Use() { Gain = N; self.Gain += 1; super.Gain = 9 }
+            }
+            class Box(s: S) {
+                let Fixed: S = s
+                var It: S = s
+                    set(value) { Print("It"); field = value }
+            }
+            func Change(s: S) { s.Gain = 3 }
+            func Main() {
+                let s = S(7)
+                s.Gain = 5
+                s.Gain += 5
+                s.Use()
+                S(8).Gain = 2
+                Change(s)
+                let box = Box(s)
+                box.Fixed.Gain = 10
+                box.It.Gain = 11
+                box.It.Gain += 11
+            }
+            """,
+            """
+            gain 5
+            gain 6
+            gain 7
+            gain 2
+            gain 9
+            gain 2
+            gain 3
+            gain 10
+            gain 11
+            gain 12
+
+            """,
+            WithLibrary);
+
+    /// <summary>
     /// A .NET interface can extend a constructed one, which Silk does not have, and implement its members.
     /// </summary>
     [Fact]

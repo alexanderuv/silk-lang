@@ -885,3 +885,10 @@ public interface IKnob
     /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
     string Turn(int value);
 }
+
+/// <summary>An interface whose setter has a body.</summary>
+public interface IMixer
+{
+    /// <summary>Gets one, and prints what is set.</summary>
+    int Gain { get => 1; set => Console.WriteLine($"gain {value}"); }
+}

@@ -525,7 +525,7 @@ internal sealed partial class Binder
     /// <c>self</c> does not change in a default value (rule 4.16.4).
     /// </summary>
     private static bool MustChange([NotNullWhen(true)] BoundExpression? receiver, FunctionSymbol? setter)
-        => receiver is { Type.IsValueType: true } ? setter is null || Places.ChangesOwner(setter) : receiver is BoundSelfExpression;
+        => receiver is { Type: { IsValueType: true } type } ? setter is null || Places.ChangesOwner(setter, type) : receiver is BoundSelfExpression;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the
