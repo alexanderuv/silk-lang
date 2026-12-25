@@ -17,6 +17,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // Why a member or class of Silk, also one of a library, cannot be overridden or extended.
+    private const string NotOpen = "it is not 'open'";
+    private const string MarkedFinal = "it is marked 'final'";
+
     // The methods of each class and struct in source order, with whether their names are free. What they override is
     // known only once every base class and interface has its methods.
     private readonly Dictionary<DeclaredTypeSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsToAdd = [];
@@ -369,13 +373,16 @@ internal sealed partial class Binder
     private static string? FindReasonNotToOverride(FunctionSymbol inherited) => inherited switch
     {
         MethodSymbol { CanBeOverridden: true } => null,
-        MethodSymbol { IsFinal: true } => "it is marked 'final'",
-        MethodSymbol => "it is not 'open'",
+        MethodSymbol { IsFinal: true } => MarkedFinal,
+        MethodSymbol => NotOpen,
         MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
         // A null other object is not the reason that 'Equals' of 'Any' cannot be overridden yet (see 'CanOverrideNow').
         MetadataMethod { Name: "Equals", IsVirtual: true, IsFinal: false, Parameters: [{ Type: var only }] } when only == TypeSymbol.Any => null,
         MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
-        MetadataMethod { IsFinal: true, IsOverride: true } => "it is marked 'final'",
+        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
+        // a member of an interface as no override.
+        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => MarkedFinal,
+        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => NotOpen,
         _ => UndeclarableMember.NotVirtual,
     };
 
