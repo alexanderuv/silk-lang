@@ -664,6 +664,7 @@ public sealed class BinderExplicitMemberTests
     /// </summary>
     [Theory]
     [InlineData("open class C : OpenWorker(), B", "'D' does not implement 'J.Work(Int): String'")]
+    [InlineData("open class C : OpenWorker(), B { override func Work(hours: Nope): String = \"C\" }", "The type 'Nope' could not be found")]
     [InlineData("open class C : OpenWorker(), B { override func Work(hours: Int) = \"C\" }")]
     [InlineData("open class C : OpenWorker(), B { override func B.Work(hours: Int) = \"C\" }")]
     public void DotNetBaseClass_CanImplementJoinedMembersApart(string baseClass, params string[] errors)

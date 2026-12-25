@@ -322,7 +322,7 @@ internal sealed partial class Binder
         // One of a class of a library does so too, unless the library has the interface and so settled what implements it.
         bool ComesBefore(ValueSymbol own)
             => own is MethodSymbol or PropertySymbol
-                || own.ContainingType is MetadataTypeSymbol { Assembly.IsSilk: true }
+                || IsBelowDotNet(type, own)
                     && SlotsOf(member).Any(slot => HasDotNetInterface(type, slot.ContainingType) && !baseClass.AllInterfaces.Contains(slot.ContainingType));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
@@ -1271,8 +1271,12 @@ internal sealed partial class Binder
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
                 // One with an error may be meant to implement it.
-                if (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member))
+                if (!HasMethodWithFailedParameterType(member)
+                    && (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member)))
+                {
                     missing.Add(member);
+                }
+
                 continue;
             }
 
@@ -1287,7 +1291,7 @@ internal sealed partial class Binder
                 || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
-                || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method))
+                || HasMethodWithFailedParameterType(member)
                 || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             {
                 continue;
@@ -1329,6 +1333,9 @@ internal sealed partial class Binder
         }
 
         return missing;
+
+        bool HasMethodWithFailedParameterType(ValueSymbol member)
+            => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member));
 

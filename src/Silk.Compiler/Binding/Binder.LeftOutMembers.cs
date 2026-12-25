@@ -203,8 +203,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead, unless <paramref name="member"/> stands for one in .NET
-    /// that has a body only in an interface of C#, which no method can call and so cannot override it.</item>
+    /// <item>If it does, it is reported for the members of these instead (see also <see cref="FindMissingLikeLeftOut"/>).</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
     /// </list>
     /// </summary>
@@ -213,9 +212,8 @@ internal sealed partial class Binder
         if (!IsLeftOut(member))
             return true;
 
-        return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
-            : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
+        return !HasInterfacesOf(type, member)
+            && !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
     /// <summary>
@@ -293,7 +291,7 @@ internal sealed partial class Binder
         members.RemoveAll(static member => member.Methods.IsEmpty);
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
-        type.LeftOutBridges = [.. bridges];
+        type.LeftOutBridges = [.. bridges, .. BridgesPastLeftOut(type, forwarders).Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
         return [.. members];
     }
 
@@ -334,6 +332,10 @@ internal sealed partial class Binder
         ClassSymbol type, LeftOutMember leftOut, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         var methods = leftOut.Methods.RemoveAll(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden is not null && (own.Overridden == method || OverridesInDotNet(type, own, method))));
+        // If a class in between leaves out one of the other kind, .NET takes the override for that (rule 4.10.7).
+        if (leftOut.Methods.FirstOrDefault(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden == method && !own.HasMoreSpecificReturnType && !OverridesInDotNet(type, own, method))) is { } hidden)
+            ReportNeedForHidden(type, hidden);
+
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
@@ -345,12 +347,16 @@ internal sealed partial class Binder
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
         var running = main is null ? null : FindRunning(type, main);
-        // What the library runs for it stays, but .NET would also take that for a member that has a default in the type.
-        var isKept = main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main);
-        if (main is not null && !isKept)
+        if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
+        {
+            // The .NET base class implements that one, but the class can have a default for another.
+            alike = alike.RemoveAll(member => IsImplementedByDotNet(type, member));
+            return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew: false, alike, bridges, forwarders)) };
+        }
+
+        if (main is not null)
             result = result with { IsOpen = running is null };
-        var isNew = !isKept
-            && running is not null
+        var isNew = running is not null
             && running != leftOut.Running
             && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && HasDotNetInterface(type, declaring));
         if (isNew)
@@ -406,8 +412,9 @@ internal sealed partial class Binder
         foreach (var member in alike)
         {
             // A member of a class for it is matched like any other. No bridge can call one of an interface that the type cannot use,
-            // so it is reported where .NET would need that (see 'FindHiddenRunWith').
-            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            // so it is reported where .NET would need that (see 'FindHiddenRunWith'), nor can one be for a member that Silk cannot
+            // declare (see 'CheckDefaultsLikeLeftOut').
+            if (DeclarationObstacleOf(member) is not null || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass
@@ -589,7 +596,7 @@ internal sealed partial class Binder
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call. It
         // also takes the abstract member for another one that has such a body, in the class or in a subclass.
-        return !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+        return !IsRunForUnnamed(type, main) && !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
             && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && HasOnlyUnnamedBody(other, member)) || IsTakenForSettled(other, main)));
 
         bool CanOverride(ValueSymbol inherited)

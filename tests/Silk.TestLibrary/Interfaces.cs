@@ -429,6 +429,30 @@ public class OpenWorker : IWorker
     public virtual string Work(int hours) => $"virtual {hours}";
 }
 
+/// <summary>A class that lists the interface of its base class again, which changes nothing.</summary>
+public class ListedWorker : OpenWorker, IWorker;
+
+/// <summary>A class whose public method implements its interface.</summary>
+public class SteadyWorker : IWorker
+{
+    /// <inheritdoc/>
+    public virtual string Work(int hours) => $"steady {hours}";
+}
+
+/// <summary>A class that overrides the method.</summary>
+public class BusyWorker : SteadyWorker
+{
+    /// <inheritdoc/>
+    public override string Work(int hours) => $"busy {hours}";
+}
+
+/// <summary>A class with another method that hides the one for the interface.</summary>
+public class HidingWorker : SteadyWorker
+{
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual string Work(int hours) => $"hiding {hours}";
+}
+
 /// <summary>A class with a public virtual property beside the one that implements its interface.</summary>
 public class OpenHost : IGreeter
 {

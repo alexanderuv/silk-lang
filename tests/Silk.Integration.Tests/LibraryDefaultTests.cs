@@ -842,6 +842,7 @@ public sealed class LibraryDefaultTests
         public interface Same { func F(): Any }
         public abstract class B : H { override let P: Any = 1; func Show() { Print("${(self as I).F()}") } }
         public abstract class OfSame : B(), Same
+        public abstract class Both : H, I, Same { override let P: Any = 1; func Show() { Print((self as I).F()) } }
         public open class Open : H { func Show() { Print("${(self as I).F()}") } }
         public abstract class OfOpen : Open(), Same
         """;
@@ -862,20 +863,21 @@ public sealed class LibraryDefaultTests
         "H C HP CP\nH D HP DP\nH\nE\n");
 
     /// <summary>
-    /// .NET runs the member of the subclass for both if they have the same signature, unless there is a bridge to the hidden body.
+    /// The members have the same signature, so .NET would run that of the subclass for both. The library has a bridge to the hidden
+    /// body.
     /// </summary>
-    [Theory]
-    [InlineData("class C : OfSame() { override func F(): String = \"C\" }")]
-    [InlineData("class C : OfSame(), Same { override func Same.F(): Any = \"C\" }")]
-    [InlineData("class C : OfSame() { override func F(): Any = \"C\" }")]
-    public void HiddenExplicitImplementation_ThatNetWouldReplace_IsReported(string program)
-    {
-        using var library = new SilkLibrary("Lib", $"{LibraryWithHiddenExplicit}\nfunc Main() {{ }}");
-        AssertDiagnostics(
-            library.Options,
-            $"{program}; func Main() {{ }}",
-            "SILK2015 1:7: Having 'F' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler");
-    }
+    [Fact]
+    public Task HiddenExplicitImplementation_StaysBesideAMemberWithTheSameSignature() => AssertRunsWithLibraryAsync(
+        LibraryWithHiddenExplicit,
+        """
+        class C : OfSame() { override func F(): String = "C" }
+        class D : OfSame(), Same { override func Same.F(): Any = "D" }
+        class E : OfSame() { override func F(): Any = "E" }
+        class G : Both() { override func F(): Any = "G" }
+        func Show(b: B, same: Same) { b.Show(); Print(same.F()) }
+        func Main() { Show(C(), C()); Show(D(), D()); Show(E(), E()); G().Show(); Print((G() as Same).F()) }
+        """,
+        "H\nC\nH\nD\nH\nE\nH\nG\n");
 
     private const string LibraryWithHiddenSetter = """
         public interface I { let P: Int }
@@ -950,11 +952,11 @@ public sealed class LibraryDefaultTests
         "A\nC\n");
 
     /// <summary>
-    /// If a library class lists an interface again, a member of a subclass implements that again, also below a class of the program
-    /// that lists it too (rule 4.10.6).
+    /// A library class lists an interface again and leaves the member to the explicit implementation that it inherits. A member of a
+    /// subclass implements it again only if that subclass lists the interface, too (rule 4.10.6).
     /// </summary>
     [Fact]
-    public Task InterfaceListedAgainInTheLibrary_IsImplementedAgain() => AssertRunsWithLibraryAsync(
+    public Task InterfaceListedAgainInTheLibrary_IsImplementedAgainWhereASubclassListsIt() => AssertRunsWithLibraryAsync(
         """
         public interface I { func F(): Any }
         public interface K { func F(): Any }
@@ -967,9 +969,10 @@ public sealed class LibraryDefaultTests
         class C : M() { override func F(): Any = "C" }
         class D : Again() { override func F(): Any = "D" }
         class E : Once() { override func F(): Any = "E" }
-        func Main() { Print((C() as I).F()); Print((D() as I).F()); Print((E() as I).F()) }
+        class G : Again(), I { override func F(): Any = "G" }
+        func Main() { Print((C() as I).F()); Print((D() as I).F()); Print((E() as I).F()); Print((G() as I).F()) }
         """,
-        "C\nD\nExplicit\n");
+        "Explicit\nExplicit\nExplicit\nG\n");
 
     /// <summary>
     /// An unrelated member below a library class with an explicit implementation from an interface leaves that as it is. The bridge

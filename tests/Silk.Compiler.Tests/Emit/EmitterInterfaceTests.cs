@@ -473,6 +473,29 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
+    /// Another assembly reads from the name whether the class leaves the member out, inherits its body, or lists the interface too.
+    /// </summary>
+    [Fact]
+    public void BridgeOfAnAbstractClass_IsNamedForWhatItLeadsTo() => MetadataTestHelper.Inspect(
+        """
+        public interface A { func F(): Any }
+        public interface B { func F(): String }
+        public interface V { var W: Any get() = "" }
+        public interface G { func get_W(): Any }
+        public abstract class ToAbstract : A, B
+        public abstract class Listed : V, G
+        public open class Base : V
+        public abstract class Inherited : Base(), G
+        func Main() { }
+        """,
+        static reader =>
+        {
+            Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "ToAbstract"));
+            Assert.Equal(["V.get_W$listed -> get_W"], ImplementationsOf(reader, "Listed"));
+            Assert.Equal(["V.get_W$left -> get_W"], ImplementationsOf(reader, "Inherited"));
+        });
+
+    /// <summary>
     /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
     /// has a public method that the runtime would take for the member.
     /// </summary>
@@ -523,14 +546,6 @@ public sealed class EmitterInterfaceTests
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "I"));
             });
 
-        static string[] ImplementationsOf(MetadataReader reader, string type) =>
-        [
-            .. MetadataTestHelper.FindType(reader, type).GetMethodImplementations()
-                .Select(reader.GetMethodImplementation)
-                .Select(row => $"{NameOf(reader, row.MethodBody)} -> {NameOf(reader, row.MethodDeclaration)}")
-                .Order(StringComparer.Ordinal),
-        ];
-
         static string[] MethodsOf(MetadataReader reader, string type) =>
         [
             .. MetadataTestHelper.FindType(reader, type).GetMethods()
@@ -538,9 +553,17 @@ public sealed class EmitterInterfaceTests
                 .Where(static name => name.StartsWith("A.", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
-
-        static string NameOf(MetadataReader reader, EntityHandle method) => reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)method).Name);
     }
+
+    private static string[] ImplementationsOf(MetadataReader reader, string type) =>
+    [
+        .. MetadataTestHelper.FindType(reader, type).GetMethodImplementations()
+            .Select(reader.GetMethodImplementation)
+            .Select(row => $"{NameOf(reader, row.MethodBody)} -> {NameOf(reader, row.MethodDeclaration)}")
+            .Order(StringComparer.Ordinal),
+    ];
+
+    private static string NameOf(MetadataReader reader, EntityHandle method) => reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)method).Name);
 
     private const string OfDotNet = """
         import System

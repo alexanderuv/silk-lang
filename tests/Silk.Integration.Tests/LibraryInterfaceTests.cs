@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
@@ -807,12 +811,111 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
+    /// Such a member must fit.
+    /// </summary>
+    [Theory]
+    [InlineData("func Dispose(): Int = 5", "IDisposable", "Dispose")]
+    [InlineData("let Target: Int = 5", "IGreeter", "Target")]
+    public void PublicMemberOfTheLibraryThatDoesNotFit_IsReported(string member, string listed, string name)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            $"public open class C : Hermit() {{ {member} }}",
+            $"import System; class D : C(), {listed}",
+            $"SILK2225 1:31: 'D' cannot inherit both 'C.{name}' and '{listed}.{name}' because no return type fits both");
+
+    /// <summary>
+    /// One of a class of Silk above the .NET class does not come before it: the .NET class has the interface and keeps its
+    /// implementation, which is no second one of a joined member either.
+    /// </summary>
+    [Fact]
+    public async Task MemberOfSilkAboveADotNetClass_LeavesTheImplementationOfThatClass()
+    {
+        using var above = new SilkLibrary("Above", "public open class C0 { open func Work(hours: Int) = \"C0\"; let Target = \"C0\" }; func Main() { }", TestReferences.WithLibrary);
+        using var dotNet = SilkLibrary.OfAnotherLanguage(
+            "DotNet",
+            "public open class K : C0(), IWorker, IGreeter { override func IWorker.Work(hours: Int) = \"K\"; override let IGreeter.Target = \"K\" }; func Main() { }",
+            above.Options);
+        await AssertRunsWithLibraryAsync(
+            $"{JoinsWithDotNet}\npublic open class C : K(), IWorker, B {{ override func B.Work(hours: Int) = \"C\" }}",
+            """
+            class D : K(), IWorker, IGreeter
+            class E : C(), J
+            func Main() { Print("${(D() as IWorker).Work(1)} ${(D() as IGreeter).Target} ${(E() as IWorker).Work(1)} ${(E() as B).Work(1)} ${(E() as J).Work(1)}") }
+            """,
+            "K K C C C\n",
+            dotNet.Options);
+    }
+
+    /// <summary>
+    /// A class of Visual Basic names the public method that implements a member of an interface, which can have another name.
+    /// </summary>
+    [Theory]
+    [InlineData("Work")]
+    [InlineData("Labor", "SILK2198 1:7: 'D' does not implement 'J.Work(Int): String'")]
+    public async Task DotNetClassThatNamesAPublicImplementation_HasASecondOneOnlyIfItIsAnother(string implementing, params string[] errors)
+    {
+        // Silk only names private methods, so the row gets the public one instead.
+        var assembly = CompileToBytes(
+            """
+            public open class K : IWorker {
+                override func IWorker.Work(hours: Int) = "explicit"
+                open func Work(hours: Int) = "work"
+                open func Labor(hours: Int) = "labor"
+            }
+            func Main() { }
+            """,
+            "DotNet",
+            TestReferences.WithLibrary);
+        using (var peReader = new PEReader([.. assembly]))
+        {
+            var reader = peReader.GetMetadataReader();
+            var type = reader.TypeDefinitions.Select(reader.GetTypeDefinition).Single(type => reader.StringComparer.Equals(type.Name, "K"));
+            var method = type.GetMethods().Single(handle => reader.StringComparer.Equals(reader.GetMethodDefinition(handle).Name, implementing));
+            var row = MetadataTokens.GetRowNumber(Assert.Single(type.GetMethodImplementations())) - 1;
+            var offset = peReader.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.MethodImpl) + row * reader.GetTableRowSize(TableIndex.MethodImpl);
+            BinaryPrimitives.WriteUInt16LittleEndian(assembly.AsSpan(offset + sizeof(ushort)), (ushort)CodedIndex.MethodDefOrRef(method));
+        }
+
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", assembly, TestReferences.WithLibrary);
+        var library = $"{JoinsWithDotNet}\npublic open class C : K(), B";
+        if (errors.Length > 0)
+        {
+            LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(dotNet.Options, library, "class D : C(), J", errors);
+            return;
+        }
+
+        await AssertRunsWithLibraryAsync(
+            library,
+            """
+            class D : C(), J
+            func Main() { let d = D(); Print("${(d as IWorker).Work(1)} ${(d as B).Work(1)} ${(d as J).Work(1)}") }
+            """,
+            "work work work\n",
+            dotNet.Options);
+    }
+
+    /// <summary>
+    /// A method that a C# class overrides is still the one that implements the interface.
+    /// </summary>
+    [Fact]
+    public Task MethodOfADotNetBaseClassThatIsOverridden_ImplementsTheJoinedMembers() => AssertRunsWithLibraryAsync(
+        $"{JoinsWithDotNet}\npublic open class C : BusyWorker(), B",
+        """
+        class D : C(), J
+        func Main() { let d = D(); Print("${(d as IWorker).Work(1)} ${(d as B).Work(1)} ${(d as J).Work(1)}") }
+        """,
+        "busy 1 busy 1 busy 1\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// A .NET base class can implement a member of its own interface explicitly, and a like one of an interface that only a
     /// class of Silk lists with a public member. A class that joins the two must implement them again (rule 4.10.6).
     /// </summary>
     [Theory]
     [InlineData("public open class C : OpenWorker(), B", "class D : C(), J", "J.Work(Int): String")]
     [InlineData("public open class C : Worker(), B", "class D : C(), J", "J.Work(Int): String")]
+    [InlineData("public open class C : ListedWorker(), B", "class D : C(), J", "J.Work(Int): String")]
+    [InlineData("public open class C : HidingWorker(), B", "class D : C(), J", "J.Work(Int): String")]
     [InlineData("public open class C : OpenWorker(), IWorker, B", "class D : C(), Default", "Default.Work(Int): String")]
     [InlineData("public open class C : OpenHost(), PB", "class D : C(), PJ", "PJ.Target: String")]
     [InlineData("public open class C : OpenWorker(), B; public abstract class E : C(), J", "class D : E()", "J.Work(Int): String")]
