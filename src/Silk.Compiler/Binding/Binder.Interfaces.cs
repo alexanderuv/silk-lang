@@ -557,12 +557,13 @@ internal sealed partial class Binder
             || (first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol);
 
     /// <summary>
-    /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol)"/> does, also for a type of another assembly.
+    /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> does, also for a
+    /// type of another assembly.
     /// </summary>
-    private ValueSymbol? FindMemberLike(NamedTypeSymbol type, ValueSymbol member)
+    private ValueSymbol? FindMemberLike(NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol>? kept = null)
     {
         if (type is not MetadataTypeSymbol dotNet)
-            return type is DeclaredTypeSymbol declared ? FindMemberLike(declared, member) : null;
+            return type is DeclaredTypeSymbol declared ? FindMemberLike(declared, member, kept) : null;
 
         IEnumerable<ValueSymbol> named = member is FunctionSymbol method
             ? dotNet.LookupLevels.Types
@@ -571,7 +572,7 @@ internal sealed partial class Binder
                 .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, dotNet))
             : dotNet.FindProperties(member.Name);
         ImmutableArray<ValueSymbol> alike = [.. named.Where(static own => IsPublicInstanceMember(own) && !IsLeftOut(own))];
-        return alike.IsEmpty ? null : FindDotNetMemberLike(dotNet, member, alike, dotNet);
+        return alike.IsEmpty ? null : FindDotNetMemberLike(dotNet, member, alike, dotNet, kept);
     }
 
     /// <summary>
@@ -582,19 +583,22 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The interface member.</param>
-    /// <param name="includesKept">Whether what a base class implements comes first (see <see cref="FindKeptImplementations"/>).</param>
-    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member, bool includesKept = true)
+    /// <param name="kept">
+    /// The <see cref="FindKeptImplementations"/>, or <see langword="null"/> if they are not known yet. With none, the result is
+    /// the member that the type would have if no base class had the interfaces.
+    /// </param>
+    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol>? kept = null)
     {
         var alike = MembersLike(type, member);
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            ? FindDotNetMemberLike(type, member, [.. alike], baseClass, includesKept)
+            ? FindDotNetMemberLike(type, member, [.. alike], baseClass, kept)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
     }
 
     /// <summary>
-    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol)"/> finds a member. If the closest one is a public
+    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> finds a member. If the closest one is a public
     /// instance member, that takes no types, so the type of <paramref name="member"/> can be inferred from it.
     /// </summary>
     private bool HasPublicMemberLike(NamedTypeSymbol type, ValueSymbol member)
@@ -602,8 +606,9 @@ internal sealed partial class Binder
             || FindMemberLike(type, member) is not null;
 
     /// <summary>
-    /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol)"/> passes over only because it is not <c>public</c>. It wins over the
-    /// interface member <paramref name="member"/> (rule 4.11), but cannot implement it (rule 4.9.2).
+    /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> passes
+    /// over only because it is not <c>public</c>. It wins over the interface member <paramref name="member"/> (rule 4.11), but
+    /// cannot implement it (rule 4.9.2).
     /// </summary>
     /// <returns>
     /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
@@ -652,19 +657,20 @@ internal sealed partial class Binder
     /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
     /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it (rule
     /// 4.10.3): the closest with exactly its type, as in C#, or else the closest with a more specific one. If there is none, it
-    /// is the closest. If <paramref name="includesKept"/>, the one that a base class of Silk implements the member with, or one
-    /// that <paramref name="member"/> overrides, comes first, whether it fits or not.
+    /// is the closest. The first of <paramref name="kept"/>, which <see cref="FindKeptImplementations"/> finds if that is
+    /// <see langword="null"/>, comes before them, whether it fits or not.
     /// </summary>
     private ValueSymbol FindDotNetMemberLike(
-        NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass, bool includesKept = true)
+        NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass, ImmutableArray<ValueSymbol>? kept)
     {
         // A member that overrides all the others is the one whatever the types are. The type of 'member' may be being inferred from it.
         var closest = alike[0];
         if (alike.All(own => own == closest || IsOverriddenBy(own, closest)))
             return closest;
 
-        if (includesKept && !IsBelowDotNet(type, closest) && FindKeptImplementations(type, member) is [var first, ..] kept)
-            return kept.FirstOrDefault(own => !CanImplement(own, member)) ?? first;
+        // One of a class of Silk is not hidden, and implements the member again.
+        if (!IsBelowDotNet(type, closest) && (kept ?? FindKeptImplementations(type, member)) is [var first, ..])
+            return first;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
@@ -703,25 +709,39 @@ internal sealed partial class Binder
     /// </summary>
     private ImmutableArray<ValueSymbol> FindKeptImplementations(NamedTypeSymbol type, ValueSymbol member)
     {
-        if (SilkBaseClassOf(type) is null)
+        Stack<NamedTypeSymbol> baseClasses = [];
+        for (var current = SilkBaseClassOf(type); current is not null; current = SilkBaseClassOf(current))
+            baseClasses.Push(current);
+        if (baseClasses.Count == 0)
             return [];
 
         var dotNet = (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk;
-        return [.. FindSharedMembers(member, type).Where(shared => !IsOfDotNet(shared)).Select(FindKept).OfType<ValueSymbol>().Distinct()];
+        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(member, type).Where(other => !IsOfDotNet(other))];
 
-        bool IsOfDotNet(ValueSymbol shared) => SlotsOf(shared).Any(slot => dotNet?.Supertypes.Types.Contains(slot.ContainingType) is true);
-
-        // One of a class below the first that has the interface may not fit, and then implements nothing.
-        ValueSymbol? FindKept(ValueSymbol shared)
+        // From the outermost class in, so that what each one keeps is known already.
+        Dictionary<ValueSymbol, ValueSymbol> kept = [];
+        foreach (var current in baseClasses)
         {
-            for (var current = SilkBaseClassOf(type); current?.AllInterfaces.Contains(shared.ContainingType) is true; current = SilkBaseClassOf(current))
+            HashSet<NamedTypeSymbol> interfaces = [.. current.AllInterfaces];
+            // A class that has the interface already implements the member again only with one that it declares.
+            var declaresLike = MembersOf(current).Any(own => own.Name == member.Name);
+            List<(ValueSymbol Member, ValueSymbol Own)> implemented = [];
+            foreach (var other in shared.Where(other => (declaresLike || !kept.ContainsKey(other)) && interfaces.Contains(other.ContainingType!)))
             {
-                if (FindMemberLike(current, shared) is { } own && CanImplement(own, shared))
-                    return own;
+                // That one may not fit, and then implements nothing.
+                if (FindMemberLike(current, other, KeptFor(FindSharedMembers(other, current))) is { } own && CanImplement(own, other))
+                    implemented.Add((other, own));
             }
 
-            return null;
+            foreach (var (other, own) in implemented)
+                kept[other] = own;
         }
+
+        return KeptFor(shared);
+
+        bool IsOfDotNet(ValueSymbol other) => SlotsOf(other).Any(slot => dotNet?.Supertypes.Types.Contains(slot.ContainingType) is true);
+
+        ImmutableArray<ValueSymbol> KeptFor(ImmutableArray<ValueSymbol> members) => [.. members.Select(kept.GetValueOrDefault).OfType<ValueSymbol>().Distinct()];
     }
 
     /// <summary>
@@ -1360,12 +1380,13 @@ internal sealed partial class Binder
 
             // One whose own parameter types have an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
-                || implemented.Contains(member) && !IsKeptDespite(member)
+                || !unfitting.ContainsKey(member)
+                    && (implemented.Contains(member)
+                        || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member)
+                        || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
-                || IsImplementedByDotNet(type, member) && !unfitting.ContainsKey(member) && !IsLeftBesideKept(member)
                 || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
-                || FindImplementation(type, member) is not null && !unfitting.ContainsKey(member)
                 || HasMethodWithFailedParameterType(member)
                 || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             {
@@ -1417,7 +1438,7 @@ internal sealed partial class Binder
         // of Silk, but what it implements must fit the overrides that only the type has.
         ValueSymbol? FindFittingOnlyOverridesOf(ValueSymbol member)
         {
-            if (FindMemberLike(type, member, includesKept: false) is not { } own
+            if (FindMemberLike(type, member, kept: []) is not { } own
                 || !HasSetter(own)
                 || CanImplement(own, member)
                 || IsOnlyInInterface(type, member)
@@ -1431,14 +1452,12 @@ internal sealed partial class Binder
             if (!overrides.All(other => CanImplement(own, other)))
                 return null;
 
+            // Of these, the base class that was checked has none.
             ImmutableArray<ValueSymbol> added = [.. overrides.Append(member).Where(other => !checkedInterfaces.Contains(other.ContainingType))];
             var kept = FindKeptImplementations(type, member);
-            return (kept.IsEmpty ? added.Contains(member) : added.Any(other => !kept.All(implementing => CanImplement(implementing, other)))) ? own : null;
+            var fits = kept.IsEmpty ? !added.Contains(member) : added.All(other => kept.All(implementing => CanImplement(implementing, other)));
+            return fits ? null : own;
         }
-
-        // An 'override' in a base class does not implement a member that it does not fit if the class has an implementation already.
-        bool IsKeptDespite(ValueSymbol member)
-            => unfitting.TryGetValue(member, out var own) && own.ContainingType != type && checkedInterfaces.Contains(member.ContainingType);
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
 
@@ -1446,11 +1465,12 @@ internal sealed partial class Binder
 
         bool StandsFor(ValueSymbol leftOut, ValueSymbol member) => IsLike(member, leftOut) && SaysAtLeast(leftOut, member);
 
-        // An abstract class of a library can leave a member out because what its own base class implements does not fit. .NET runs that.
+        // An abstract class of a library can leave a member out because what its own base class implements does not fit. .NET runs
+        // that, unless a class of the program has a member of its own.
         bool IsLeftBesideKept(ValueSymbol member)
             => dotNetBase is { Kind: MetadataTypeKind.AbstractClass }
-                && ImplementedBy(member).Any()
                 && FindKeptImplementations(type, member).Any(own => !CanImplement(own, member))
+                && FindImplementation(type, member) is null
                 && !IsReportedOfDotNetClass(member);
 
         // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one

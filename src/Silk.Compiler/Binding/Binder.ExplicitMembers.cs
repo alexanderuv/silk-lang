@@ -576,7 +576,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool KeepsWrongImplementationOfDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet } || !ImplementedBy(member).Any())
+        if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
         // What runs always fits an override that has the type of the member itself.
@@ -599,9 +599,19 @@ internal sealed partial class Binder
             return false;
         }
 
-        ImmutableArray<ValueSymbol> fitting = [.. MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && CanImplement(own, member))];
-        return isApart || slots.Any(slot => !fitting.Any(own => MethodsToMatch(member, own)
-            .Any(pair => pair.Member.CalledThrough.Contains(slot) && pair.Implementation is MetadataMethod method && dotNet.Runs(method, slot))));
+        if (isApart)
+            return true;
+
+        ImmutableArray<ValueSymbol> fitting =
+        [
+            .. MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && CanImplement(own, member)),
+        ];
+        return !slots.All(slot => fitting.Any(own => IsRunFor(slot, own)));
+
+        bool IsRunFor(MetadataMethod slot, ValueSymbol own)
+            => MethodsToMatch(member, own)
+                .Where(pair => pair.Member.CalledThrough.Contains(slot))
+                .Any(pair => pair.Implementation is MetadataMethod method && dotNet.Runs(method, slot));
     }
 
     /// <summary>

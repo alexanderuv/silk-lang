@@ -249,6 +249,16 @@ public class RelabelledDub : DubbedTape
     public new virtual string Origin { get; set; } = "RelabelledDub.Origin";
 }
 
+/// <summary>Hides members with virtual ones of another type that is more specific.</summary>
+public class SortableTape : Tape
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new virtual IComparable Origin => 1;
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new virtual IComparable Load() => 2;
+}
+
 /// <summary>Implements an interface.</summary>
 public class Loader : ILoader
 {

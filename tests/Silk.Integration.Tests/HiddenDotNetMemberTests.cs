@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -668,6 +669,7 @@ public sealed class HiddenDotNetMemberTests
             public abstract class AbstractFits : RelabelledDub(), P
             public open class DoesNotFit : RemixTape(), P, Q
             public open class Setter : RelabelledTape(), P
+            public open class Overrides : DoesNotFit() { override let Origin: String = "o"; override func Load(): String = "O" }
             public abstract class LeavesOut : DoesNotFit(), P2, Q2
             """,
             """
@@ -678,6 +680,7 @@ public sealed class HiddenDotNetMemberTests
             class E : Setter(), P2 { override let P2.Origin: String = "e" }
             class F : LeavesOut() { override let Origin: String = "f"; override func Load(): String = "F" }
             class G : LeavesOut(), P2, Q2 { override let P2.Origin: String = "g"; override func Q2.Load(): String = "G" }
+            class H : Overrides(), P2, Q2
             func Show(a: P2) { Print("${(a as P).Origin} ${a.Origin}") }
             func ShowLoad(a: Q2) { Print("${(a as Q).Load()} ${a.Load()}") }
             func Main() {
@@ -696,6 +699,8 @@ public sealed class HiddenDotNetMemberTests
                 Show(G())
                 ShowLoad(G())
                 Print("${G().Origin} ${G().Load()}")
+                Show(H())
+                ShowLoad(H())
             }
             """,
             """
@@ -714,7 +719,106 @@ public sealed class HiddenDotNetMemberTests
             g g
             G G
             RemixTape.Origin RemixTape.Load
+            o o
+            O O
 
             """,
             WithLibrary);
+
+    /// <summary>
+    /// An abstract class can leave out an override because a base class implements the overridden member with a hidden one. A
+    /// subclass in another assembly that cannot name the interfaces overrides the member that the class has, which then runs for
+    /// both.
+    /// </summary>
+    [Fact]
+    public Task OverrideBelowAnAbstractClassThatKeepsAHiddenMember_RunsForInterfacesThatTheProgramCannotUse()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            internal interface P { func Load(): Any }
+            internal interface Middle : P { override func Load(): IComparable }
+            internal interface P2 : Middle { override func Load(): String }
+            internal interface Q { let Origin: Any }
+            internal interface Q2 : Q { override let Origin: String }
+            public open class Sortable : SortableTape(), P
+            public open class Fitting : RemixTape(), P, Q
+            public abstract class LeavesOut : Sortable(), P2
+            public abstract class LeavesOutMiddle : Sortable(), Middle
+            public abstract class LeavesOutFitting : Fitting(), P2, Q2
+            public abstract class LeavesOutAgain : LeavesOutFitting()
+            public open class Shows {
+                func Show(a: LeavesOut) { Print("${(a as P).Load()} ${(a as Middle).Load()} ${(a as P2).Load().Length}") }
+                func Show(a: LeavesOutMiddle) { Print("${(a as P).Load()} ${(a as Middle).Load()}") }
+                func Show(a: LeavesOutFitting) { Print("${(a as P).Load()} ${(a as P2).Load().Length} ${(a as Q).Origin} ${(a as Q2).Origin.Length}") }
+            }
+            """,
+            """
+            class A : LeavesOut() { override func Load(): String = "A" }
+            class B : LeavesOutMiddle() { override func Load(): IComparable = "B" }
+            class C : LeavesOutFitting() { override let Origin: String = "c"; override func Load(): String = "C" }
+            class D : LeavesOutAgain() { override let Origin: String = "d"; override func Load(): String = "D" }
+            func Main() {
+                let shows = Shows()
+                shows.Show(A())
+                shows.Show(B())
+                shows.Show(C())
+                shows.Show(D())
+            }
+            """,
+            """
+            A A 1
+            B B
+            C 1 c 1
+            D 1 d 1
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// If an abstract class of a library has an abstract member for what it leaves out, a subclass is reported for that member
+    /// only, and not for the one of the interface as well.
+    /// </summary>
+    [Fact]
+    public void MemberThatAnAbstractClassOfALibraryLeavesOut_IsReportedOnce()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface Text : ILoader { override let Origin: String }
+            public abstract class LeavesOut : Loader(), Text
+            public interface P { let Origin: Any }
+            public interface P2 : P { override let Origin: String }
+            public open class Implements : Tape(), P
+            public abstract class LeavesOutAgain : Implements(), P2
+            func Main() { }
+            """,
+            WithLibrary);
+
+        AssertDiagnostics(
+            library.Options,
+            "class A : LeavesOut()\nclass B : LeavesOutAgain()\nfunc Main() { }",
+            "SILK2198 1:7: 'A' does not implement 'LeavesOut.Origin: String'",
+            "SILK2198 2:7: 'B' does not implement 'LeavesOutAgain.Origin: String'");
+    }
+
+    /// <summary>
+    /// What a class keeps is looked up once for each of its base classes and their interfaces, however deep they are.
+    /// </summary>
+    [Fact]
+    public Task KeptImplementationBelowManyClasses_IsFoundInAReasonableTime()
+    {
+        const int Depth = 24;
+        var types = Enumerable.Range(2, Depth - 1).Select(static i => $$"""
+            interface P{{i}} : P{{i - 1}} { override let Origin: Any; override func Load(): Any }
+            open class K{{i}} : K{{i - 1}}(), P{{i}}
+            """);
+        return AssertRunsAsync(
+            $$"""
+            interface P1 { let Origin: Any; func Load(): Any }
+            open class K1 : RemixTape(), P1
+            {{string.Join('\n', types)}}
+            func Main() { let last: P1 = K{{Depth}}(); Print("${last.Origin} ${last.Load()}") }
+            """,
+            "Tape.Origin Tape.Load\n",
+            WithLibrary);
+    }
 }
