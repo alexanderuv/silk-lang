@@ -1629,8 +1629,8 @@ internal sealed partial class Binder
                 _diagnostics.Report(
                     IsStatic(hider) ? DiagnosticDescriptors.Binder.MemberIsStatic : DiagnosticDescriptors.Binder.MemberIsNotStatic,
                     name,
-                    hider.DeclaringType.SilkName,
-                    hider.MemberName);
+                    OwnerOf(hider).Name,
+                    hider.Name);
             }
             else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);

@@ -636,8 +636,8 @@ public sealed class LeftOutMemberSlotTests
         "SILK2198 1:7: 'B' does not implement 'P2.Origin: String' and 'Q2.Load(): String'");
 
     /// <summary>
-    /// A class of C# that has the interfaces with the overrides itself implements them all, as its compiler has checked. A
-    /// subclass can override its members, but does not have to.
+    /// A class of C# that can be created and has the interfaces with the overrides implements them all, as its compiler has
+    /// checked. A subclass can override its members, but does not have to.
     /// </summary>
     [Fact]
     public async Task ClassOfAnotherLanguageWithTheInterfaces_ImplementsTheOverriddenMembers()
@@ -653,6 +653,30 @@ public sealed class LeftOutMemberSlotTests
             """,
             "DubbedTape.Origin DubbedTape.Origin DubbedTape.Load DubbedTape.Load\nb b b b\n",
             dotNet.Options);
+    }
+
+    /// <summary>
+    /// An abstract class of C# below the one of the library that leaves the members out implements none of them, also if it lists
+    /// the interfaces again: the abstract members of the library's class are enough for its compiler.
+    /// </summary>
+    [Theory]
+    [InlineData("Own", "class B : M(), P2, Q2 { override let P2.Origin: String = \"b\"; override func Q2.Load(): String = \"b\" }", "b b b b Own.Origin Own.Load")]
+    [InlineData("Own", "class B : M(), J", "j j j j Own.Origin Own.Load")]
+    [InlineData("Tape", "class B : M(), P2, Q2 { override let P2.Origin: String = \"b\"; override func Q2.Load(): String = \"b\" }", "b b b b Tape.Origin Tape.Load")]
+    [InlineData("Tape", "class B : M(), J", "j j j j Tape.Origin Tape.Load")]
+    public async Task AbstractClassOfAnotherLanguageThatListsTheInterfacesAgain_LeavesTheMembersOut(string baseClass, string program, string output)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            $$"""
+            {{LoaderInterfaces}}
+            public open class Own { open let Origin: Any = "Own.Origin"; open func Load(): Any = "Own.Load" }
+            public abstract class K : {{baseClass}}(), P2, Q2
+            func Main() { }
+            """,
+            TestReferences.WithLibrary);
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", "public abstract class M : K(), P2, Q2\nfunc Main() { }", library.Options);
+        await AssertRunsAsync($"{program}\n{LoaderMain}", $"{output}\n", dotNet.Options);
     }
 
     /// <summary>

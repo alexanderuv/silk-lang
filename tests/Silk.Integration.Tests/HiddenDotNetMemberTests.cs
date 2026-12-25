@@ -890,6 +890,201 @@ public sealed class HiddenDotNetMemberTests
             """,
             WithLibrary);
 
+    /// <summary>
+    /// A use from outside passes over a <c>protected</c> override, which replaces only the <c>protected</c> member that it
+    /// overrides, and not the <c>public</c> one which that hides (rule 4.5.7). Other classes can be between them, and the use
+    /// can be in a class that has the same base class.
+    /// </summary>
+    [Fact]
+    public Task ProtectedOverrideOfAMemberThatHidesAPublicOne_IsPassedOverFromOutside()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public open class K : HushedTape() {
+                protected override var Title: String = "k"
+                protected override func Play(): String = "K"
+            }
+            public open class Below : K()
+            public open class Again : Below() {
+                protected override var Title: String = "again"
+                protected override func Play(): String = "Again, ${super.Play()}"
+                func Inside(): String = "${Title} ${self.Title} ${Play()} ${self.Play()}"
+            }
+            public open class OfOverride : MuffledTape() {
+                protected override var Title: String = "of override"
+                protected override func Play(): String = "OfOverride, ${super.Play()}"
+                func Inside(): String = "${Title} ${Play()}"
+            }
+            """,
+            """
+            class Sibling : HushedTape() {
+                func Show(k: K): String = "${k.Title} ${k.Play()}"
+            }
+            class Last : Again() {
+                func Show(k: K, last: Last): String = "${k.Play()} ${last.Play()} ${super.Play()} ${Title}"
+            }
+            func Main() {
+                Print("${K().Title} ${K().Play()}")
+                Print("${Below().Title} ${Below().Play()}")
+                Print("${Again().Title} ${Again().Play()}")
+                Print("${OfOverride().Title} ${OfOverride().Play()}")
+                Print(Sibling().Show(K()))
+                Print(Last().Show(K(), Last()))
+                Print(Again().Inside())
+                Print(OfOverride().Inside())
+                let k = Again()
+                k.Title = "changed"
+                k.Title += "!"
+                Print("${k.Title} ${(k as Tape).Title} ${k.Inside()}")
+            }
+            """,
+            """
+            Tape.Title Tape.Play
+            Tape.Title Tape.Play
+            Tape.Title Tape.Play
+            Tape.Title Tape.Play
+            Tape.Title Tape.Play
+            Tape.Play Again, K Again, K again
+            again again Again, K Again, K
+            of override OfOverride, MuffledTape.Play
+            changed! changed! again again Again, K Again, K
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A base class can use the <c>protected</c> member of C# on an object of a subclass, whose override it cannot use itself
+    /// but which then runs (rule 4.5.6).
+    /// </summary>
+    [Fact]
+    public Task ProtectedOverrideOfAMemberThatHidesAPublicOne_RunsForItsBaseClass()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public open class A : HushedTape() {
+                func Show(b: B, c: C): String = "${b.Title} ${b.Play()} ${c.Play()}"
+                func Change(b: B) { b.Title = "changed" }
+            }
+            public open class B : A() {
+                protected override var Title: String = "b"
+                protected override func Play(): String = "B"
+                func ShowC(c: C): String = c.Play()
+            }
+            public open class C : B() { protected override func Play(): String = "C" }
+            """,
+            """
+            func Main() {
+                let b = B()
+                Print(A().Show(b, C()))
+                A().Change(b)
+                Print(A().Show(b, C()))
+                Print(b.ShowC(C()))
+            }
+            """,
+            """
+            b B C
+            changed B C
+            C
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A <c>protected</c> member that a C# class overrides hides a <c>public</c> one, which that override leaves as it is. So the
+    /// <c>public</c> one implements the interface of a subclass (rule 4.10.3), and comes before a default.
+    /// </summary>
+    [Fact]
+    public Task MemberBehindAProtectedOverrideOfDotNet_ImplementsAnInterface()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { func Play(): String }
+            public interface WithDefault { func Play(): String = "default" }
+            public abstract class Abstract : MuffledTape(), P
+            public open class Lists : MuffledTape(), P
+            """,
+            """
+            class A : MuffledTape(), P
+            class B : MuffledTape(), WithDefault
+            class C : Abstract()
+            class D : MuffledTape(), IPlayer
+            func Main() {
+                Print("${(A() as P).Play()} ${(B() as WithDefault).Play()} ${(C() as P).Play()}")
+                Print("${(D() as IPlayer).Play()} ${(D() as IPlayer).Title} ${(Lists() as P).Play()}")
+            }
+            """,
+            """
+            Tape.Play Tape.Play Tape.Play
+            Tape.Play Tape.Title Tape.Play
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A hidden member stays a candidate at its own level, but a call leaves it out where the override of the one that hides it
+    /// fits, with the parameter names of the override (rule 4.17.6). It is chosen over a less specific overload beside it.
+    /// </summary>
+    [Fact]
+    public Task OverrideOfAMemberThatHidesAnother_LeavesTheHiddenOneToCallsThatDoNotFitIt()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public open class K : ShortEcho() {
+                override func Echo(times: Int): String = "K.Echo ${times}"
+                override func Fade(from: Int, to: Int): String = "K.Fade ${from} ${to}"
+                protected override func Hush(times: Int): String = "K.Hush ${times}"
+            }
+            public open class Again : K() { override func Echo(count: Int): String = "Again.Echo ${count}" }
+            public open class OfOverride : MuffledEcho() {
+                protected override func Hush(times: Int): String = "OfOverride.Hush ${times}"
+                func Show(): String = "${Hush(times: 9)}, ${Hush(value: 10)}"
+            }
+            """,
+            """
+            class Last : Again() {
+                func Show(): String = "${Echo(count: 1)}, ${Echo(value: 2)}, ${super.Echo(count: 3)}, ${super.Echo(value: 4)}, ${super.Fade(5)}"
+                func ShowHushed(): String = "${Hush(6)}, ${Hush(times: 7)}, ${Hush(value: 8)}"
+            }
+            func Main() {
+                Print("${K().Echo(1)}, ${K().Echo(times: 2)}, ${K().Echo(value: 3)}")
+                Print("${K().Fade(1)}, ${K().Fade(1, 2)}")
+                Print("${K().Hush(1)}, ${K().Hush(value: 2)}")
+                Print(Last().Show())
+                Print(Last().ShowHushed())
+                Print(OfOverride().Show())
+            }
+            """,
+            """
+            K.Echo 1, K.Echo 2, LongEcho.Echo 3
+            LongEcho.Fade 1 59, K.Fade 1 2
+            LongEcho.Hush 1, LongEcho.Hush 2
+            Again.Echo 1, LongEcho.Echo 2, Again.Echo 3, LongEcho.Echo 4, LongEcho.Fade 5 59
+            K.Hush 6, K.Hush 7, LongEcho.Hush 8
+            OfOverride.Hush 9, LongEcho.Hush 10
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// The use is an error if it can use no member of the name, or only one that the override hides but fits.
+    /// </summary>
+    [Theory]
+    [InlineData("K().Build(\"a\")", "SILK2066 1:18: 'Build' is protected and cannot be used here")]
+    [InlineData("Print(K().Level)", "SILK2066 1:24: 'Level' is protected and cannot be used here")]
+    [InlineData("Echoes().Hush(times: 1)", "SILK2047 1:28: 'LongEcho.Hush' has no parameter named 'times'")]
+    [InlineData("Echoes.Count(1)", "SILK2067 1:21: 'Echoes.Count' is not static; use it through a value of type 'Echoes'")]
+    public void UseThatOnlyAnOverrideWouldFit_IsReported(string use, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            WithLibrary,
+            """
+            public open class K : System.Workshop("k") {
+                protected override var Level: Int = 2
+                protected override func Build(what: String): String = "K"
+            }
+            public open class Echoes : System.ShortEcho() {
+                override func Count(times: Int): String = "Echoes"
+                protected override func Hush(times: Int): String = "Echoes"
+            }
+            """,
+            $"func Use() {{ {use} }}",
+            error);
+
     private const string LibraryWithOverridesThatDoNotImplement = """
         public interface P { let Origin: Any }
         public interface Q { func Load(): Any }

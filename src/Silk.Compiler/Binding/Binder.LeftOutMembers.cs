@@ -310,14 +310,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds a method of an interface that .NET matches with <paramref name="leftOut"/>, an abstract member of a base class, so that
     /// it would run what <paramref name="type"/> has for that. But the type has a default for the method, and no bridge can lead
-    /// there, because the type cannot use one of the two interfaces.
+    /// there, because the type cannot use the interface that has it.
     /// </summary>
     private MetadataMethod? FindHiddenRunWith(ClassSymbol type, ValueSymbol leftOut)
         => type.DotNetBaseClass is not { } dotNetBase ? null
             : type.AllInterfaces.SelectMany(PublicMembersOf)
                 .Where(member => IsLike(member, leftOut)
                     && FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
-                    && !(CanUse(type, member.ContainingType) && CanUse(type, declaring)))
+                    && !CanUse(type, declaring))
                 .SelectMany(MethodsOf)
                 .OfType<MetadataMethod>()
                 .FirstOrDefault(method => method.CalledThrough.IsEmpty

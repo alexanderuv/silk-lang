@@ -954,48 +954,14 @@ internal sealed partial class Binder
                         : []),
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
-            type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Member.ContainingType) && CanUse(type, bridge.Implementation.ContainingType))];
-            if (!hasErrors)
-                CheckHiddenInterfaces(type, bridges.Except(type.Bridges));
+            // No other assembly can call a method of an interface that it cannot use, but .NET lets it implement one.
+            type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Implementation.ContainingType))];
+            if (!hasErrors && bridges.Except(type.Bridges).Select(static bridge => bridge.Member).FirstOrDefault(member => CanUse(type, member.ContainingType)) is { } needed)
+                ReportNeedForHidden(type, needed);
         }
 
         DefineLeftOutMembers(forwarders);
-    }
-
-    /// <summary>
-    /// Reports what <paramref name="type"/> would need of interfaces that it cannot use, which .NET allows no other assembly:
-    /// one of the <paramref name="bridges"/>, or to list the interface because .NET would run another member for it.
-    /// </summary>
-    private void CheckHiddenInterfaces(DeclaredTypeSymbol type, IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges)
-    {
-        if (type is not ClassSymbol { DotNetBaseClass: var dotNetBase, HasAbstractBaseClass: var hasAbstractBase })
-            return;
-
-        var needed = bridges.Select(static bridge => bridge.Member).Where(member => type.CanUse(member.ContainingType!))
-            .Concat(type.AllInterfaces.Where(inherited => !type.CanUse(inherited))
-                .SelectMany(PublicMembersOf)
-                .SelectMany(member => MethodsOf(member).OfType<MetadataMethod>()
-                    .Where(slot => slot.CalledThrough.IsEmpty && (Implements(slot) ? !IsTaken(slot) : IsTaken(slot) && RunsDefault(member)))))
-            .FirstOrDefault();
-        if (needed is not null)
-            ReportNeedForHidden(type, needed);
-
-        // Below a class that is not abstract, or that has a body for it, .NET does not look for a method again. A method that is
-        // named like an accessor, or the reverse, is reported apart (rule 4.10.7).
-        bool IsTaken(MetadataMethod slot)
-            => hasAbstractBase
-                && dotNetBase?.HasBodyFor(slot) is not true
-                && FunctionsNamed(type, slot.Name).Any(own => own is { IsVirtual: true, Visibility: Visibility.Public } && IsAccessor(own) == IsAccessor(slot) && HasRuntimeSignatureOf(own, slot));
-
-        bool RunsDefault(ValueSymbol member)
-            => FindClosestOverrides(type.AllInterfaces, member) is { Count: > 0 } overrides ? overrides.Exists(static own => !IsAbstract(own)) : !IsAbstract(member);
-
-        // An override of a member of the base class runs for all that this one implements.
-        bool Implements(MetadataMethod slot)
-            => type.Methods.Where(static own => own.Overridden is null).Concat<ValueSymbol>(type.Properties.Where(static own => own.Overridden is null))
-                .SelectMany(ImplementedBy)
-                .SelectMany(MethodsOf)
-                .Any(implemented => implemented == slot || implemented.CalledThrough.Contains(slot));
+        DefineHiddenBridges(forwarders);
     }
 
     private void ReportNeedForHidden(DeclaredTypeSymbol type, FunctionSymbol needed)
