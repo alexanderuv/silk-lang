@@ -843,7 +843,8 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembersWithBase(missing, type);
         return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
-            // The bridge that the type needs would have to name each interface with a method of its own (see 'CheckHiddenInterfaces').
+            // The type may need a bridge for a method that an interface which it cannot use declares first, and cannot have one (see
+            // 'CheckHiddenInterfaces'). Not every such method needs a bridge, but advice that may be wrong is worse than none.
             && shared.SelectMany(SlotsOf).All(slot => type.CanUse(slot.ContainingType!))
             && FindInterfaceToList(type, missing, []) is not null
             && MembersLike(type, missing).FirstOrDefault() is { } own

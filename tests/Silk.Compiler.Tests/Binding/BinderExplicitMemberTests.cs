@@ -689,6 +689,28 @@ public sealed class BinderExplicitMemberTests
             """,
             errors);
 
+    /// <summary>
+    /// A member that would implement a joined one does not keep a missing one of the other kind with its name out of the error.
+    /// </summary>
+    [Theory]
+    [InlineData("override func F() = \"G\"", "'J.F(): String'; list 'J' to implement it with 'G.F'", "'K.F: Int'")]
+    [InlineData("override let F = 3", "'J.F(): String'", "'K.F: Int'; list 'K' to implement it with 'G.F'")]
+    public void MissingMemberOfTheOtherKind_IsInTheErrorToo(string member, params string[] missing)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            interface P { let F: Int }
+            interface Q { let F: Int }
+            interface K : P, Q { override let F: Int }
+            open class C : A, B, P, Q { override func A.F() = "A"; override func B.F() = "B"; override let P.F = 1; override let Q.F = 2 }
+            abstract class L : C(), J, K
+            class G : L() { {{member}} }
+            func Main() { }
+            """,
+            [.. missing.Select(static members => $"SILK2198 9:7: 'G' does not implement {members}")]);
+
     private static string Joined(string type)
         => $$"""
             interface A { func F(): String; let P: Int }

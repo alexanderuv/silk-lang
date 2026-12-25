@@ -785,12 +785,14 @@ internal sealed partial class Binder
         // Whether a member of the class was meant to override one of the name, or hides it, which has been reported.
         bool HasFailedOverride(DeclaredTypeSymbol declaring, string name)
             => HasFailedMember(declaring, name)
-                || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && method.Name == name && unlisted.Values.All(other => other.Own != method))
-                || declaring.Properties.Any(property => property is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && property.Name == name)
+                || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && method.Name == name && !IsUnlisted(method))
+                || declaring.Properties.Any(property => property is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && property.Name == name && !IsUnlisted(property))
                 // It lacks 'let' or 'var', which has been reported.
                 || declaring.Declaration.PrimaryConstructor?.Parameters.Any(parameter => !parameter.IsProperty
                     && parameter.Name.Value as string == name
                     && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)) == true;
+
+        bool IsUnlisted(ValueSymbol own) => unlisted.Values.Any(other => other.Own == own);
 
         static IEnumerable<ValueSymbol> MembersOverriddenBy(DeclaredTypeSymbol declaring)
             => declaring.Methods.Concat<ValueSymbol>(declaring.Properties).Select(OverriddenBy).OfType<ValueSymbol>();
