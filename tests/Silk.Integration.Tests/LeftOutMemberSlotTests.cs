@@ -245,7 +245,8 @@ public sealed class LeftOutMemberSlotTests
         """);
 
     /// <summary>
-    /// The base class can also implement the general interface itself, with a more specific type than that one needs.
+    /// The base class can also implement the general interface itself, with a more specific type than that one needs. The types
+    /// can be an interface of .NET and <c>String</c>.
     /// </summary>
     [Fact]
     public Task MemberThatImplementsTheGeneralInterface_ImplementsNoSpecificOne() => AssertRunsWithLibraryAsync(
@@ -256,36 +257,22 @@ public sealed class LeftOutMemberSlotTests
         public interface B : A { override func F(): Y; override let P: Y }
         public open class C0 : A { override func F(): X = X("c0"); override let P: X = X("p0") }
         public abstract class C1 : C0(), B
+        public interface I { func F(): System.IComparable; let P: System.IComparable }
+        public interface J : I { override func F(): String; override let P: String }
+        public open class D0 { open func F(): System.IComparable = "d0"; open let P: System.IComparable = "q0" }
+        public abstract class D1 : D0(), J
         """,
         """
         class C2 : C1(), B { override func B.F(): Y = Y("c2"); override let B.P: Y = Y("p2") }
         class C3 : C1(), B { override func F(): X = X("c3"); override let P: X = X("p3"); override func B.F(): Y = Y("b3"); override let B.P: Y = Y("q3") }
+        class D2 : D1(), J { override func J.F(): String = "d2"; override let J.P: String = "q2" }
         func Show(b: B, c: C0) { Print("${b.F().N} ${c.F().N} ${b.P.N} ${c.P.N}") }
-        func Main() { Show(C2(), C2()); Show(C3(), C3()) }
+        func Main() { Show(C2(), C2()); Show(C3(), C3()); let d = D2(); Print("${(d as J).F()} ${(d as D0).F()} ${(d as J).P} ${(d as D0).P}") }
         """,
         """
         c2 c0 p2 p0
         b3 c3 q3 p3
-
-        """);
-
-    /// <summary>
-    /// The interfaces can differ in types that are no classes of a library, such as an interface of .NET and <c>String</c>.
-    /// </summary>
-    [Fact]
-    public Task MemberWithTheTypeOfADotNetInterface_ImplementsNoStringMember() => AssertRunsWithLibraryAsync(
-        """
-        public interface A { func F(): System.IComparable; let P: System.IComparable }
-        public interface B : A { override func F(): String; override let P: String }
-        public open class C0 { open func F(): System.IComparable = "c0"; open let P: System.IComparable = "p0" }
-        public abstract class C1 : C0(), B
-        """,
-        """
-        class C2 : C1(), B { override func B.F(): String = "c2"; override let B.P: String = "p2" }
-        func Main() { let c = C2(); Print("${(c as B).F()} ${(c as C0).F()} ${(c as B).P} ${(c as C0).P}") }
-        """,
-        """
-        c2 c0 p2 p0
+        d2 d0 q2 q0
 
         """);
 
@@ -575,7 +562,7 @@ public sealed class LeftOutMemberSlotTests
         """,
         """
         class C3 : C2(), A { override func A.F(): X = X(5); override let A.P: X = X(50) }
-        abstract class D4 : D3(), A
+        public abstract class D4 : D3(), A
         class D5 : D4(), A { override func A.F(): X = X(6); override let A.P: X = X(60) }
         func Show(a: A, b: B) { Print("${a.F().N} ${b.F().N} ${a.P.N} ${b.P.N}") }
         func Main() { Show(C3(), C3()); let d = D5(); Show(d, d); Print("${(d as D0).F()} ${(d as D0).P}") }
