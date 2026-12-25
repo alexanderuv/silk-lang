@@ -498,18 +498,20 @@ internal sealed partial class Binder
         if (method is not MetadataMethod { DeclaringType: { IsInterface: false, Assembly.IsSilk: true } closest } ofClass)
             return method;
 
-        // A method of C# declares its own, whatever it overrides.
         foreach (var overridden in closest.WithOverridden(ofClass).TakeWhile(static overridden => overridden.HasDefaults))
         {
-            method = overridden;
-            if (!overridden.DeclaringType.Assembly.IsSilk)
-                return method;
+            ofClass = overridden;
+
+            // A method of C# declares its own, whatever it overrides or implements.
+            if (!ofClass.DeclaringType.Assembly.IsSilk)
+                return ofClass;
         }
 
-        return InterfaceMembersLike(method, type)
+        // The class of the method says what it implements. A class below may implement the same member with another one.
+        return InterfaceMembersLike(ofClass, ofClass.DeclaringType)
             .OfType<FunctionSymbol>()
             .SelectMany(static implemented => implemented.DefaultsDeclarations)
-            .FirstOrDefault(declared => HasDotNetInterface(type, declared.ContainingType) && CanUse(type, declared.ContainingType), method);
+            .FirstOrDefault(declared => CanUse(type, declared.ContainingType), ofClass);
     }
 
     /// <summary>

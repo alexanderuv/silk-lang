@@ -534,7 +534,7 @@ internal sealed partial class Binder
     /// of its methods or properties, and for a method with its parameters. These are the ones that it implements, or in an
     /// interface overrides. Those that have failed (see <see cref="_failedOverrides"/>) are the last.
     /// </summary>
-    private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
+    private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, NamedTypeSymbol type)
         => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
 
     /// <summary>

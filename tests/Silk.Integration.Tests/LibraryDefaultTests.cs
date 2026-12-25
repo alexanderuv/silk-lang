@@ -341,6 +341,11 @@ public sealed class LibraryDefaultTests
     [InlineData("class E : Later(), B", "1:20", "A")]
     [InlineData("class E : Narrower(), B", "1:23", "Declares")]
     [InlineData("class E : Apart(), B", "1:20", "Apart")]
+    [InlineData("class E : D(), A, B { override func A.F(a: Int): Any = 2 }", "1:19", "A")]
+    [InlineData("open class M : D(), A { override func A.F(a: Int): Any = 2 }; class E : M(), B", "1:78", "A")]
+    [InlineData("class E : Again(), B", "1:20", "A")]
+    [InlineData("class E : BelowAgain(), B", "1:25", "A")]
+    [InlineData("class O : Outer() { class E : Outer.Uses(), B }", "1:45", "N")]
     public void DefaultValuesOfALibraryAndAnInterface_NameTheirDeclarations(string program, string position, string declaring)
         => AssertDiagnosticsAsInOneProgram(
             """
@@ -354,9 +359,97 @@ public sealed class LibraryDefaultTests
             public open class Declares { open func F(a: Int = 1): Any = 1 }
             public open class Narrower : Declares() { override func F(a: Int): String = "" }
             public open class Apart : A { override func A.F(a: Int): Any = 1; open func F(a: Int = 3): Any = 1 }
+            public open class Again : D(), A { override func A.F(a: Int): Any = 2 }
+            public open class BelowAgain : Again() { override func F(a: Int): Any = 3 }
+            public open class Outer {
+                protected interface N { func F(a: Int = 1): Any }
+                public open class Uses : N { override func F(a: Int): Any = 1 }
+            }
             """,
             $"{program}; interface B {{ func F(a: Int = 2): Any }}",
             $"SILK2268 {position}: 'F' takes default values from both '{declaring}.F' and 'B.F'; only one of them may declare defaults");
+
+    /// <summary>
+    /// The default values of a class of the library stay its own where a class of the program implements the interface again that
+    /// the library implements explicitly.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryClassWithTheInterfaceAgain_NameTheClass()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface A { func F(a: Int = 1): Int }
+            public open class D : A { override func A.F(a: Int): Int = 2; open func F(a: Int = 3): Int = 1 }
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            interface B { func F(a: Int = 2): Int }
+            open class M : D(), A { override func F(a: Int): Int = 9 }
+            class E : M(), B
+            func Main() { }
+            """,
+            "SILK2268 3:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults");
+    }
+
+    /// <summary>
+    /// A method of C# declares its own default values, also if it overrides or implements another one that has some.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryBelowACSharpClass_NameThatClass()
+    {
+        const string Library = """
+            public open class Overrides : Radio() { override func Stop(delay: Int): String = "" }
+            public open class Implements : Service() { override func Serve(count: Int): String = "" }
+            """;
+        const string Program = """
+            import System
+            class C : Overrides(), IStop
+            class D : Implements(), IServe
+            interface IStop { func Stop(delay: Int = 1): String }
+            interface IServe { func Serve(count: Int = 1): String }
+            func Main() { }
+            """;
+        string[] errors =
+        [
+            "SILK2268 2:24: 'Stop' takes default values from both 'Radio.Stop' and 'IStop.Stop'; only one of them may declare defaults",
+            "SILK2268 3:25: 'Serve' takes default values from both 'Service.Serve' and 'IServe.Serve'; only one of them may declare defaults",
+        ];
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Program}\n{Library}", errors);
+        using var library = new SilkLibrary("Lib", $"import System\n{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, Program, errors);
+    }
+
+    /// <summary>
+    /// A property whose body only a hidden interface of the library has is not abstract on <c>super</c>, and one whose body such
+    /// an interface takes away is (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public void SetterlessPropertyOfAHiddenInterfaceOnSuper_IsReported()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface I { let P: Any }
+            internal interface HasBody : I { override var P: Any get() = 1 }
+            public abstract class K : HasBody
+            public interface J { var P: Any get() = 1 }
+            internal interface HasNone : J { override let P: Any }
+            public abstract class L : HasNone
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            class C : K() { func T() { super.P = 2 } }
+            abstract class D : L() { func T() { super.P = 2 } }
+            func Main() { }
+            """,
+            "SILK2085 1:34: Cannot assign to 'I.P' because it has no setter",
+            "SILK2234 2:43: Cannot call 'J.P' with 'super' because it is abstract");
+    }
 
     /// <summary>
     /// A program cannot use an <c>internal</c> interface of the library, so for it the default values are those of the class.
@@ -369,12 +462,15 @@ public sealed class LibraryDefaultTests
             """
             internal interface A { func F(a: Int = 1): Int }
             public open class D : A { override func F(a: Int): Int = 1 }
+            public open class Plain { open func F(a: Int): Int = 1 }
+            public open class Later : Plain(), A { override func F(a: Int): Int = 2 }
             func Main() { }
             """);
         AssertDiagnostics(
             library.Options,
-            "class E : D(), B; interface B { func F(a: Int = 2): Int }; func Main() { }",
-            "SILK2268 1:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults");
+            "class E : D(), B; class G : Later(), B; interface B { func F(a: Int = 2): Int }; func Main() { }",
+            "SILK2268 1:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults",
+            "SILK2268 1:38: 'F' takes default values from both 'Later.F' and 'B.F'; only one of them may declare defaults");
     }
 
     /// <summary>
