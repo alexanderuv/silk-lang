@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
@@ -179,6 +180,104 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
+    /// Code of the program that runs an override of the library on <c>super</c>, and an override of the library that does.
+    /// </summary>
+    [Fact]
+    public Task Override_RunsOnSuper() => AssertRunsWithLibraryAsync(
+        """
+        public interface T {
+            func F(n: Int): Any = "T$n"
+            func F(s: String): String = "T$s"
+            var P: Any
+                get() = "tp"
+                set(v) { Print("T set $v") }
+        }
+        public interface M : T {
+            override func F(n: Int): String = "M" + super.F(n)
+            override var P: Any
+                get() = "mp"
+                set(v) { Print("M set $v") }
+        }
+        public interface N : M { override func F(s: String): String = "N" + super.F(s) }
+        """,
+        """
+        class C : N {
+            override func F(n: Int): String = super.F(n).ToUpper() + super<N>.F(n)
+            override func F(s: String) = super<N>.F(s)
+            override var P: Any
+                get() = super.P
+                set(v) { super<N>.P = v }
+        }
+        struct S(var N: Int) : N { mutating func Set() { P = N; self.P = 2; N = 3 } }
+        interface I : N {
+            override var P: Any
+                get() = super.P
+                set(v) { super.P = v }
+        }
+        class Use : I
+        func Main() {
+            let c = C()
+            c.P = 5
+            Print("${c.F(1)} ${c.F("x")} ${c.P}")
+            var s = S(1)
+            s.Set()
+            Print("$s ${s.F(3)} ${s.F("q")}")
+            (Use() as T).P = 9
+        }
+        """,
+        """
+        M set 5
+        MT1MT1 NTx mp
+        M set 1
+        M set 2
+        S(N=3) MT3 NTq
+        M set 9
+
+        """);
+
+    /// <summary>
+    /// The setter of an override in a Silk interface changes no struct, also when it overrides the default one of a C#
+    /// interface, which can (rule 4.4). So it can be used on any struct, and no copy of the struct is stored back.
+    /// </summary>
+    [Fact]
+    public Task SetterThatOverridesOneOfACSharpInterface_CanBeUsedOnAnyStruct() => AssertRunsWithLibraryAsync(
+        """
+        public interface J : IMixer {
+            override var Gain: Int
+                get() = 7
+                set(v) { Print("J $v") }
+        }
+        """,
+        """
+        struct M(var Z: Int) : J { func Use() { Gain = 1; self.Gain += 1 } }
+        class Box {
+            var It: M = M(1)
+                set(value) { Print("It"); field = value }
+        }
+        func Main() {
+            let m = M(1)
+            m.Gain = 5
+            m.Use()
+            M(2).Gain = 6
+            Box().It.Gain = 3
+            let mixer: IMixer = m
+            mixer.Gain = 4
+            Print("${m.Gain} ${mixer.Gain}")
+        }
+        """,
+        """
+        J 5
+        J 1
+        J 8
+        J 6
+        J 3
+        J 4
+        7 7
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
     /// </summary>
     [Fact]
@@ -245,10 +344,11 @@ public sealed class LibraryInterfaceTests
     /// Compiles <paramref name="library"/> as an assembly and asserts that <paramref name="program"/>, which references it,
     /// prints <paramref name="expectedOutput"/>, and that both do in one program.
     /// </summary>
-    private static async Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput)
+    private static async Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
     {
-        await AssertRunsAsync($"{library}\n{program}", expectedOutput);
-        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
-        await AssertRunsAsync(program, expectedOutput, compiled.Options);
+        const string Import = "import System\n";
+        await AssertRunsAsync($"{Import}{library}\n{program}", expectedOutput, options);
+        using var compiled = new SilkLibrary("Lib", $"{Import}{library}\nfunc Main() {{ }}", options);
+        await AssertRunsAsync(Import + program, expectedOutput, compiled.Options);
     }
 }
