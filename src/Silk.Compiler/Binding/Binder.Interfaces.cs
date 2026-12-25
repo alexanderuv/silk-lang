@@ -1370,13 +1370,15 @@ internal sealed partial class Binder
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 
         // Whether the property that is there for a member and its overrides fits only these. One that does not fit an override either
-        // is reported for that. A .NET class that has the interface has settled what runs for the member.
+        // is reported for that. A .NET class that has the interface has settled what runs for the member, and so has an explicit
+        // implementation, beside which the property is unrelated (rule 4.11).
         bool FitsOnlyOverridesOf(ValueSymbol member)
             => FindMemberLike(type, member) is { } own
                 && HasSetter(own)
                 && !CanImplement(own, member)
                 && !IsOnlyInInterface(type, member)
                 && !IsImplementedApartByDotNet(type, member)
+                && FindExplicitImplementation(type, member) is null
                 && !(dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
                 && type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member)).All(other => CanImplement(own, other));
 

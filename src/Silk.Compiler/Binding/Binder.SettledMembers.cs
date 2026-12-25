@@ -46,9 +46,12 @@ internal sealed partial class Binder
             return null;
 
         var shared = FindSharedMembers(member, type);
-        return FindClassImplementations(type, shared, includesOwn).IsEmpty && !ComesBeforeDefault(type, FindFirstWith(shared, type), member, shared, settling, MethodsOf(member))
-            ? settling
-            : null;
+        var first = FindFirstWith(shared, type);
+        return FindClassImplementations(type, shared, includesOwn).IsEmpty
+            && !ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member))
+            && !(first is DeclaredTypeSymbol declaring && InheritsRuntimeMatch(declaring, member))
+                ? settling
+                : null;
     }
 
     /// <summary>
@@ -104,6 +107,18 @@ internal sealed partial class Binder
     private bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
         => type.AllInterfaces.SelectMany(PublicMembersOf)
             .Any(member => HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
+
+    /// <summary>
+    /// Gets whether the runtime would take a member that <paramref name="type"/> inherits for <paramref name="member"/>, although it
+    /// does not fit, and not run the body of a .NET interface, which no bridge can call. Those that the type declares itself are
+    /// reported there (see <see cref="ReportTakenForSettled"/>).
+    /// </summary>
+    private bool InheritsRuntimeMatch(DeclaredTypeSymbol type, ValueSymbol member)
+        => MembersLike(type, member).Any(own => own.ContainingType != type
+            && IsPublicInstanceMember(own)
+            && IsTypeKnown(own)
+            && MethodsToMatch(member, own).Any(static pair => pair.Implementation.IsVirtual)
+            && HasRuntimeMatch(own, member));
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a member of a class, has a method or accessor with the .NET name and signature of one

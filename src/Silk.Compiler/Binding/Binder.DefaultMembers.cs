@@ -18,6 +18,9 @@ internal sealed partial class Binder
     // The members that implement or override a method of an interface whose return type is inferred. The types are compared
     // once every body is bound.
     private readonly List<ValueSymbol> _implementationsOfInferred = [];
+    // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
+    // the call ends, the function that it calls, that method, and the type which has the interface.
+    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedTypeSymbol Type)> _assumedDefaults = [];
 
     /// <summary>
     /// Gets whether <paramref name="method"/> is one of an interface that overrides one of an extended interface. A call finds
@@ -237,6 +240,19 @@ internal sealed partial class Binder
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
+    /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
+    /// </summary>
+    private void CheckAssumedDefaults()
+    {
+        foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
+        {
+            if (!InterfaceMembersOf(type, function.Name).OfType<FunctionSymbol>().Any(method => method.DefaultsDeclarations.Contains(defaults)))
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
+        }
     }
 
     /// <summary>
@@ -577,6 +593,24 @@ internal sealed partial class Binder
             name,
             $"{one}.{name}",
             $"{other}.{name}");
+    }
+
+    /// <summary>
+    /// Infers the types that tell whether a member of a class or struct implements a method with default values which another
+    /// type implements explicitly, or is unrelated to it (rule 4.11). A call that is bound to infer another type then has the
+    /// right default values, unless the types depend on one another (see <see cref="CheckAssumedDefaults"/>).
+    /// </summary>
+    private void InferMembersBesideExplicit()
+    {
+        foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol && !type.HasUnknownSupertypes))
+        {
+            foreach (var method in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
+            {
+                // An override comes after what it overrides (see 'InferOverriddenTypes').
+                foreach (var member in MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
+                    _ = TypeOf(member);
+            }
+        }
     }
 
     /// <summary>
