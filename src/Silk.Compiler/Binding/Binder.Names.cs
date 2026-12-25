@@ -48,7 +48,8 @@ internal sealed partial class Binder
         {
             if (FindOwnNestedType(declaring, name, scope) is { } nested)
                 return nested;
-            if (DeclaresMember(declaring, name, new UseSite(scope, Receiver: null)))
+            // A .NET type is the last one.
+            if (declaring.Type is DeclaredTypeSymbol && DeclaresMember(declaring, name, new UseSite(scope, Receiver: null)))
                 return null;
         }
 
@@ -62,7 +63,7 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
-            : FindMember(outer, name, new UseSite(scope, Receiver: null)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
+            : FindMember(outer, name, new UseSite(scope, Receiver: null), includesLeftOut: false) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
                 : null;
@@ -74,7 +75,13 @@ internal sealed partial class Binder
     /// public members can be used. An interface can have a property and a method of the name from two others. It is the
     /// property then, because a call finds the method itself (rule 4.9.1).
     /// </summary>
-    private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
+    /// <param name="type">The .NET type.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="site">The use, or <see langword="null"/>.</param>
+    /// <param name="includesLeftOut">
+    /// Whether one of <see cref="LeftOutMembersOf"/> can be found, which can take the types of interface members.
+    /// </param>
+    private FoundMember? FindMember(NamedType type, string name, UseSite? site = null, bool includesLeftOut = true)
     {
         if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
             return new FoundMember(definition, Member: null, IsUsable: true);
@@ -106,10 +113,8 @@ internal sealed partial class Binder
                 hidden = found;
         }
 
-        // Those of interfaces come after the members of every class (rule 4.10.3). No use through the type itself means one, so
-        // it takes no types to find out which of them there are.
-        var leftOut = site is { Receiver: null } && !type.IsSuper ? AllLeftOutMembersOf(type, name) : LeftOutMembersOf(type, name);
-        return ofMethods ?? leftOut.FirstOrDefault() switch
+        // Those of interfaces come after the members of every class (rule 4.10.3).
+        return ofMethods ?? (includesLeftOut ? LeftOutMembersOf(type, name).FirstOrDefault() : null) switch
         {
             MetadataMethod method => new FoundMember(method.DeclaringType, Member: null, IsUsable: true),
             MetadataProperty property => new FoundMember(property.DeclaringType, property.DeclaringType.FindOtherMember(name), IsUsable: true),

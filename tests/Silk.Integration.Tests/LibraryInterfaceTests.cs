@@ -543,6 +543,28 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
+    /// On <c>super</c>, a default that says more is used instead of the member that the library's class leaves out, also where
+    /// a class of the program is between the two.
+    /// </summary>
+    [Fact]
+    public Task DefaultThatSaysMoreThanAMemberLeftOut_RunsOnSuper() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { let P: Any; func G(): Any }
+        public abstract class L : B
+        """,
+        """
+        interface Own : B { override var P: String get() = "own"; override func G() = Name() }
+        func Name() = "name"
+        abstract class Mid : L(), Own
+        class Last : Mid() { override var P: String get() = "last " + super.P; override func G() = "last " + super.G() }
+        func Main() { Print("${Last().P} ${Last().G()}") }
+        """,
+        """
+        last own last name
+
+        """);
+
+    /// <summary>
     /// A static method has nothing to do with the default, although the library's class leaves out a member of its name.
     /// </summary>
     [Fact]
