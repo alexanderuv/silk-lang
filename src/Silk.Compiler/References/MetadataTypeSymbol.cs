@@ -542,9 +542,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             }
 
             isListed |= declaring.HasInterfaceOf(method);
-            // A class further in does not leave out what a public member implements, unless that is not specific enough for it.
+            // The bridge of a class further in leads past this body, such as to its own abstract member.
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return !(isLeft && declaring.HasBridgeToPublic(method)) && !MayReturnNullDespite(method);
+                return !isLeft && !MayReturnNullDespite(method);
             if (isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
                 return !(declaring.Assembly.IsSilk && IsTooGeneral(method)) && !MayReturnNullDespite(method);
         }
@@ -1308,6 +1308,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // The signatures that a class further in overrides, and the methods that one of Silk does with another name.
         HashSet<(string Name, bool IsAccessor, int Arity, string Parameters)> overridden = [];
         HashSet<(MetadataTypeSymbol Type, MethodDefinitionHandle Method)> explicitlyOverridden = [];
+        List<MetadataTypeSymbol> visited = [];
         foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(type);
@@ -1344,11 +1345,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 members.AddRange(type.DescribeAbstractMembers(reader, remaining));
                 return true;
             });
+            visited.Add(type);
             if (type.Kind != MetadataTypeKind.Interface && type.Assembly.IsSilk)
-                explicitlyOverridden.UnionWith(type.ExplicitImplementations.Select(static own => (own.Overridden.DeclaringType, own.Overridden.Handle)));
+            {
+                explicitlyOverridden.UnionWith(type.ExplicitImplementations
+                    .Select(static own => own.Overridden)
+                    .Where(method => !OnlyLeadsToLeftOut(type, method))
+                    .Select(static method => (method.DeclaringType, method.Handle)));
+            }
         }
 
         return members.DrainToImmutable();
+
+        // The abstract method that a class has for an interface member takes the place of one of a base class. Only a public member
+        // implements that one, too.
+        bool OnlyLeadsToLeftOut(MetadataTypeSymbol type, MetadataMethod method)
+            => !method.DeclaringType.IsInterface
+                && type.Methods.Any(own => own.IsLeftOut && IsLike(own, method))
+                && !visited.Exists(declaring => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && IsLike(own, method)));
+
+        bool IsLike(MetadataMethod one, MetadataMethod other) => one.IsSpecialName == other.IsSpecialName && HaveSameParameters(one, other);
     }
 
     private ImmutableArray<MetadataTypeSymbol> FindLeftOutInterfaces()
@@ -1550,13 +1566,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
         .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
         .FirstOrDefault());
-
-    /// <summary>
-    /// Gets whether the body that this class of a Silk assembly gives <paramref name="method"/>, one of an interface, is a bridge
-    /// to a public member (see <see cref="MethodSymbol.BridgeSuffix"/>), and no explicit implementation.
-    /// </summary>
-    private bool HasBridgeToPublic(MetadataMethod method)
-        => Assembly.IsSilk && FindBodyOf(method)?.Name.EndsWith(MethodSymbol.BridgeSuffix, StringComparison.Ordinal) is true;
 
     /// <summary>
     /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.

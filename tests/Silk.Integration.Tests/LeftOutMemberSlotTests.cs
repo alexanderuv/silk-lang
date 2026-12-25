@@ -1,3 +1,4 @@
+using static Silk.Integration.Tests.LibraryDefaultTests;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 
 namespace Silk.Integration.Tests;
@@ -507,4 +508,29 @@ public sealed class LeftOutMemberSlotTests
         o3 o3 c3 q3 q3 p3
 
         """);
+
+    /// <summary>
+    /// An explicit implementation of the interface member does not implement an <c>abstract</c> one of the base class.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C1(), I { override func I.F() = \"\"; override let I.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any' and 'C0.P: Any'")]
+    [InlineData("class D : C2()", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any' and 'C0.P: Any'")]
+    [InlineData("class D : C2() { override func F(): Any = 1; override let P: Any = 1 }")]
+    [InlineData("class D : B1(), B { override func B.F() = \"\"; override let B.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'B0.F(): Any' and 'B0.P: Any'")]
+    [InlineData("class D : B2()")]
+    public void AbstractMemberOfTheBaseClass_NeedsAPublicImplementation(string program, params string[] expected)
+        => AssertDiagnosticsAsInOneProgram(
+            """
+            public interface I { func F(): String; let P: String }
+            public abstract class C0 { abstract func F(): Any; abstract let P: Any }
+            public abstract class C1 : C0(), I
+            public abstract class C2 : C1(), I { override func I.F(): String = ""; override let I.P: String = "" }
+            public interface A { func F(): Any; let P: Any }
+            public interface B : A { override func F(): String; override let P: String }
+            public abstract class B0 : A { abstract override func F(): Any; abstract override let P: Any }
+            public abstract class B1 : B0(), B
+            public abstract class B2 : B1() { override func F(): String = ""; override let P: String = "" }
+            """,
+            program,
+            expected);
 }
