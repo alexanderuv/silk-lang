@@ -1461,6 +1461,29 @@ public sealed class DotNetInterfaceTests
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
 
     /// <summary>
+    /// A type does not inherit the static members of its interfaces, which are used through the interface (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public void StaticMembersOfAnInterface_AreNotInherited() => AssertDiagnostics(
+        WithLibrary,
+        """
+        class C : IStaticDeck { func T() { self.Count; self.Name(1) } }
+        struct S(let N: Int) : IStaticDeck
+        func Main() {
+            Print(IStaticDeck.Count + IStaticDeck.Name(1).Length)
+            C.Count; C().Count; S(1).Count
+            C.Name(1); S(1).Name(1)
+        }
+        """,
+        "SILK2065 1:41: The type 'C' has no member named 'Count'",
+        "SILK2065 1:53: The type 'C' has no member named 'Name'",
+        "SILK2065 5:7: The type 'C' has no member named 'Count'",
+        "SILK2065 5:18: The type 'C' has no member named 'Count'",
+        "SILK2065 5:30: The type 'S' has no member named 'Count'",
+        "SILK2065 6:7: The type 'C' has no member named 'Name'",
+        "SILK2065 6:21: The type 'S' has no member named 'Name'");
+
+    /// <summary>
     /// An event of a .NET interface is found on the types that inherit it, so the error says why it cannot be used.
     /// </summary>
     [Fact]
