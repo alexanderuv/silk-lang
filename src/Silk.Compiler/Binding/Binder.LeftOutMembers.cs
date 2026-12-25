@@ -345,12 +345,12 @@ internal sealed partial class Binder
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
         var running = main is null ? null : FindRunning(type, main);
-        if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
-            return result;
-
-        if (main is not null)
+        // What the library runs for it stays, but .NET would also take that for a member that has a default in the type.
+        var isKept = main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main);
+        if (main is not null && !isKept)
             result = result with { IsOpen = running is null };
-        var isNew = running is not null
+        var isNew = !isKept
+            && running is not null
             && running != leftOut.Running
             && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && HasDotNetInterface(type, declaring));
         if (isNew)

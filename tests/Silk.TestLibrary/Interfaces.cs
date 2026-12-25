@@ -429,6 +429,15 @@ public class OpenWorker : IWorker
     public virtual string Work(int hours) => $"virtual {hours}";
 }
 
+/// <summary>A class with a public virtual property beside the one that implements its interface.</summary>
+public class OpenHost : IGreeter
+{
+    string IGreeter.Target => "explicit";
+
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string Target => "virtual";
+}
+
 /// <summary>A class with a public method that could not implement its interface.</summary>
 public class OddWorker : IWorker
 {

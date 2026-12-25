@@ -335,14 +335,15 @@ internal sealed partial class Binder
 
             var baseClass = SilkBaseClassOf(current);
             List<ValueSymbol> ofBase = [.. members.Where(member => baseClass?.AllInterfaces.Contains(member.ContainingType) is true)];
-            // Only the class that has the interface first can implement it with a member that it inherits, unless the .NET base
-            // class has it too (rule 4.10.3).
+            // Only the class that has the interface first can implement it with a member that it inherits. Where the .NET base class
+            // has it too, that is so for one of a class of Silk between them (rule 4.10.3).
             if (includesInherited
                 && ofBase.Count == 0
-                && !members.Any(member => HasDotNetInterface(current, member.ContainingType)
-                    || (current as MetadataTypeSymbol)?.ClosestOutsideSilk?.Supertypes.Types.Contains(member.ContainingType) is true)
                 && (inLibrary ?? FindMemberLike(current, members[0])) is { } inherited
                 && inherited.ContainingType != current
+                && (!IsInDotNet(inherited)
+                    || !members.Any(member => HasDotNetInterface(current, member.ContainingType)
+                        || (current as MetadataTypeSymbol)?.ClosestOutsideSilk?.Supertypes.Types.Contains(member.ContainingType) is true))
                 && members.All(member => CanImplement(inherited, member)))
             {
                 found.Add(inherited);
@@ -528,7 +529,34 @@ internal sealed partial class Binder
                 [] => false,
                 [var only] => IsExplicit(only) && only.ContainingType != type && !Fits(only, member),
                 _ => true,
-            };
+            }
+            || IsImplementedApartByDotNet(type, member);
+
+    /// <summary>
+    /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
+    /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
+    /// an interface which only a class of Silk below it has, and with another that of an interface of its own. Without the first,
+    /// what it has for its own interfaces does not count (rule 4.10.6).
+    /// </summary>
+    private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
+            return false;
+
+        var shared = FindSharedMembers(member, type);
+        ImmutableArray<ValueSymbol> ofDotNet = [.. shared.Where(other => dotNet.Supertypes.Types.Contains(other.ContainingType))];
+        return !ofDotNet.IsEmpty
+            && ofDotNet.Length < shared.Length
+            && FindClassImplementations(type, shared, includesInherited: true)
+                .Where(IsInDotNet)
+                .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
+                    .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is one of a class or interface that is not from Silk.
+    /// </summary>
+    private static bool IsInDotNet(ValueSymbol member) => member.ContainingType is MetadataTypeSymbol { Assembly.IsSilk: false };
 
     /// <summary>
     /// Gets the overrides of <paramref name="member"/>, one of an interface, that the others of <paramref name="interfaces"/>,

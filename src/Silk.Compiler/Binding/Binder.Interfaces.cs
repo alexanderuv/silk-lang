@@ -311,13 +311,19 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is { } found && ComesBefore(found))
             return false;
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
             ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
+
+        // One of a class of a library does so too, unless the library has the interface and so settled what implements it.
+        bool ComesBefore(ValueSymbol own)
+            => own is MethodSymbol or PropertySymbol
+                || own.ContainingType is MetadataTypeSymbol { Assembly.IsSilk: true }
+                    && SlotsOf(member).Any(slot => HasDotNetInterface(type, slot.ContainingType) && !baseClass.AllInterfaces.Contains(slot.ContainingType));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)

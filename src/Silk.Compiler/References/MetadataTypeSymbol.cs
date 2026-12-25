@@ -495,6 +495,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets whether this class, one that is not from Silk, runs <paramref name="own"/>, a public method or accessor of it, for
+    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly.
+    /// </summary>
+    public bool Runs(MetadataMethod own, MetadataMethod method)
+    {
+        var isListed = false;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            isListed |= declaring.HasInterfaceOf(method);
+            // Visual Basic has a 'MethodImpl' for a public method too.
+            if (declaring.Assembly.Read(reader => declaring.ReadMethodImplementations(reader, static body => !IsPublic(body))).Any(other => other.Overridden == method))
+                return false;
+            if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+                return RunTheSame(match, own);
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Gets whether the runtime does not look for what runs for <paramref name="method"/>, a method or accessor of an interface,
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
     /// to what it inherits. The runtime does not know what a method says about null.
