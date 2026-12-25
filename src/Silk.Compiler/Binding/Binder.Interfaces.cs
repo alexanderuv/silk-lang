@@ -1019,6 +1019,10 @@ internal sealed partial class Binder
     /// (rule 4.11), does not fit. One that an inherited member could implement but for its type is reported here, if no
     /// member could, and so is one whose implementation needs generic types.
     /// </summary>
+    /// <remarks>
+    /// Those of an interface that only the .NET base class has are there if that class leaves them out, as an abstract class
+    /// of a Silk library can. A member of the program does not implement them (rule 4.10.3).
+    /// </remarks>
     private List<ValueSymbol> FindMissingInterfaceMembers(DeclaredTypeSymbol type)
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
@@ -1048,7 +1052,9 @@ internal sealed partial class Binder
         // The members that no type of the program can have are reported with the interface.
         var members = type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? [])
             .SelectMany(KnownMembersOf)
-            .Where(member => !overridden.Contains(member) && DeclarationObstacleOf(member) is null);
+            .Where(member => !overridden.Contains(member)
+                && DeclarationObstacleOf(member) is null
+                && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member)));
         foreach (var member in members)
         {
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
@@ -1098,11 +1104,30 @@ internal sealed partial class Binder
             }
         }
 
+        if (checkedBase is null)
+        {
+            List<ValueSymbol> leftOut =
+            [
+                .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
+                    .Where(member => IsLeftOutByDotNet(type, member) && !MethodsOf(member).Any(slot => FindTakenOfOtherKind(type, slot) is not null)),
+            ];
+            missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
+        }
+
         return missing;
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
+    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>).
+    /// </summary>
+    private static bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+        => HasDotNetInterface(type, member.ContainingType)
+            && DeclarationObstacleOf(member) is null
+            && MethodsOf(member).OfType<MetadataMethod>().Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it

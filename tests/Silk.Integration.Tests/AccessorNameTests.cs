@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
 
@@ -279,4 +280,68 @@ public sealed class AccessorNameTests
             "SILK2330 3:27: The getter of 'Inner.Rank' cannot implement the method 'A.get_Rank'; implement it explicitly, as 'override func A.get_Rank'",
             "SILK2330 6:54: The getter of 'C.Rank' cannot implement the method 'Outer.A.get_Rank'; implement it explicitly, as 'override func Outer.A.get_Rank'",
             "SILK2330 6:54: The getter of 'C.Rank' cannot implement the method 'System.IGetsRank.get_Rank'; implement it explicitly, as 'override func System.IGetsRank.get_Rank'");
+
+    /// <summary>
+    /// An abstract class of a Silk library can leave members of its interfaces to its subclasses. The error for the member that
+    /// .NET would take stands for the missing one, also in subclasses. A member that .NET does not take leaves it missing.
+    /// </summary>
+    [Fact]
+    public void MemberThatALibraryLeavesOut_IsReportedOnce()
+    {
+        using var library = new SilkLibrary("Shapes", LeavesOut);
+        AssertDiagnostics(
+            library.Options,
+            """
+            import Shapes
+            open class A : Shape() { open let X: Int = 1; open func get_Y(): Int = 1 }
+            open class B : Shape(), Sized { open let X: Int = 1; open func get_Y(): Int = 1 }
+            open class C : Shape() { let X: Int = 1; open func get_Y(): Int = 1 }
+            abstract class D : Shape() { open let X: Int = 1 }
+            class E : D()
+            open class F : Hidden() { open let X: Int = 1 }
+            func Main() { }
+            """,
+            "SILK2330 2:35: The getter of 'A.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
+            "SILK2330 2:57: The method 'A.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
+            "SILK2330 3:42: The getter of 'B.X' cannot implement the method 'Sized.get_X'; implement it explicitly, as 'override func Sized.get_X'",
+            "SILK2330 3:64: The method 'B.get_Y' cannot implement the getter of 'Sized.Y'; implement the property explicitly, as 'override let Sized.Y'",
+            "SILK2198 4:12: 'C' does not implement 'Sized.get_X(): Int'",
+            "SILK2330 4:52: The method 'C.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
+            "SILK2330 5:39: The getter of 'D.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
+            "SILK2198 6:7: 'E' does not implement 'Sized.Y: Int'",
+            "SILK2330 7:36: The getter of 'F.X' cannot implement the method 'Shapes.Secret.get_X'; give the property another name");
+    }
+
+    [Fact]
+    public async Task MemberThatALibraryLeavesOut_CanBeImplementedExplicitly()
+    {
+        using var library = new SilkLibrary("Shapes", LeavesOut);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            open class A : Shape(), Sized {
+                open let X: Int = 1
+                override func Sized.get_X(): Int = 2
+                open func get_Y(): Int = 3
+                override let Sized.Y: Int = 4
+            }
+            func Main() {
+                let a = A()
+                let sized: Sized = a
+                Print("${a.X} ${sized.get_X()} ${a.get_Y()} ${sized.Y}")
+            }
+            """,
+            "1 2 3 4\n",
+            library.Options);
+    }
+
+    private const string LeavesOut =
+        """
+        namespace Shapes
+        public interface Sized { func get_X(): Int; let Y: Int }
+        public abstract class Shape : Sized
+        internal interface Secret { func get_X(): Int = 9 }
+        public abstract class Hidden : Secret
+        func Main() { }
+        """;
 }

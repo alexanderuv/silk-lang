@@ -484,6 +484,13 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }
+        else if (InterfacesOfDotNetBase(type).Except(type.AllInterfaces)
+            .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true } && PublicMembersOf(inherited).Any(other => other.Name == name)) is { } unlisted)
+        {
+            // Only a class that lists the interface itself implements its members (rule 4.10.3). It can list no hidden one.
+            var (implementing, owner) = TypeNames.Of(type, unlisted);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, implementing, owner, $"{owner}.{name}");
+        }
         else if (!ReportOverrideOfExplicit(member, type, span))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);

@@ -54,12 +54,12 @@ internal sealed partial class Binder
     private void CheckUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataTypeSymbol @interface)
     {
         var baseClass = BaseClassOf(type);
-        var hiding = InterfacesOfDotNetBase(type).Contains(@interface) ? null : (type as ClassSymbol)?.DotNetBaseClass;
+        var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         foreach (var slot in SlotsOf(@interface))
         {
-            // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckHiddenByDotNet').
+            // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckUnmatchedByDotNet').
             if (FindNamedMember(@interface, slot) is null
-                && hiding?.HasHiddenMatchFor(slot) is not true
+                && dotNetBase?.HasUnmatchedMethodFor(slot) is not true
                 && FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
                 && (baseClass is null || !baseClass.IsOrImplements(@interface) || FindRunningOfOtherKind(baseClass, slot) is not { EnclosingType: not null }))
             {
@@ -96,23 +96,33 @@ internal sealed partial class Binder
         {
             foreach (var slot in SlotsOf(inherited).Where(slot => !dotNetBase.Implements(slot)))
             {
-                if (!DeclaresTaken(type, slot) || FindRunningOfOtherKind(type, slot) is not { } found)
-                    continue;
+                // The runtime does not look again for one that it has found in a base class, which has been reported there.
+                // The class cannot list a hidden interface to implement the member explicitly.
+                if (FindTakenOfOtherKind(type, slot) is { } found && found.EnclosingType == type)
+                    ReportOtherKind(type, slot, found, inherited.IsPublicType ? FindNamedMember(inherited, slot) : null);
+            }
+        }
+    }
 
-                // The runtime does not look again for one that it has found in a base class, which has been reported if it is of
-                // the other kind.
-                var isTaken = false;
-                for (var current = BaseClassOf(type); current is not null && !isTaken; current = BaseClassOf(current))
-                    isTaken = DeclaresTaken(current, slot);
-                if (!isTaken)
-                    ReportOtherKind(type, slot, found, FindNamedMember(inherited, slot));
+    /// <summary>
+    /// Finds the member that the runtime takes for <paramref name="slot"/>, a method or accessor of an interface that
+    /// <paramref name="type"/> has only from its .NET base class, which does not implement it: the first virtual one, from the
+    /// outermost class of the program in, that a class declares whose direct base class is <c>abstract</c>.
+    /// </summary>
+    /// <returns>The member, or <see langword="null"/> if there is none or if it is of the same kind as <paramref name="slot"/>.</returns>
+    private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
+    {
+        ClassSymbol? taking = null;
+        for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
+        {
+            if (current.BaseType is ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass }
+                && FunctionsLike(current, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == current)
+            {
+                taking = current;
             }
         }
 
-        // Whether the runtime looks at the members of the class and finds one, of either kind.
-        bool DeclaresTaken(DeclaredTypeSymbol declaring, FunctionSymbol slot)
-            => declaring is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } }
-                && FunctionsLike(declaring, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == declaring;
+        return taking is null ? null : FindRunningOfOtherKind(taking, slot);
     }
 
     /// <summary>
