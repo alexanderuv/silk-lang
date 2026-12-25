@@ -310,6 +310,19 @@ public sealed class BinderTypeTestTests
             [$"Error SILK2279 {position}: '{type}' has no nested type '{member}'; use '(... as {type}).{member}' to read the member"],
             Diagnose(cast));
 
+    /// <summary>The value may not be of the type, so the test for it comes first.</summary>
+    [Theory]
+    [InlineData("animal is Dog.Name", "3:15", "Dog", "Name")]
+    [InlineData("animal !is Dog.Hi", "3:16", "Dog", "Hi")]
+    [InlineData("animal is Dog.Name.Length", "3:15", "Dog", "Name")]
+    [InlineData("when animal { is Dog.Name -> 1 }", "3:22", "Dog", "Name")]
+    [InlineData("when animal { !is Dog.Name -> 1 }", "3:23", "Dog", "Name")]
+    [InlineData("x is System.IO.Stream.Length", "3:23", "System.IO.Stream", "Length")]
+    public void MemberAfterTheTypeOfATest_SuggestsTheTestAndACast(string test, string position, string type, string member)
+        => Assert.Equal(
+            [$"Error SILK2279 {position}: '{type}' has no nested type '{member}'; test for '{type}' and use '(... as {type}).{member}' to read the member"],
+            Diagnose(test));
+
     /// <summary>A private member of the same name, an overload or one of the base class, is not the one that is meant.</summary>
     [Theory]
     [InlineData("Base.Over")]
@@ -353,7 +366,10 @@ public sealed class BinderTypeTestTests
     [InlineData("x as System.Math.ToString", "Error SILK2014 3:6: The type 'System.Math.ToString' could not be found")]
     [InlineData("x as Unit.ToString", "Error SILK2014 3:6: The type 'Unit.ToString' could not be found")]
     [InlineData("x as System.MemoryExtensions.SpanSplitEnumerator", "Error SILK2015 3:6: A generic type is not yet supported by the compiler")]
-    [InlineData("animal is Dog.Name", "Error SILK2014 3:11: The type 'Dog.Name' could not be found")]
+    [InlineData("animal is Dog.Nope", "Error SILK2014 3:11: The type 'Dog.Nope' could not be found")]
+    [InlineData("x is System.DayOfWeek.Friday", "Error SILK2014 3:6: The type 'System.DayOfWeek.Friday' could not be found")]
+    [InlineData("x is Unit.ToString", "Error SILK2014 3:6: The type 'Unit.ToString' could not be found")]
+    [InlineData("animal is Animal.Secret", "Error SILK2066 3:18: 'Secret' is private and cannot be used here")]
     [InlineData("animal as Animal.Secret", "Error SILK2066 3:18: 'Secret' is private and cannot be used here")]
     [InlineData("x as Nope", "Error SILK2014 3:6: The type 'Nope' could not be found")]
     [InlineData("nope is Dog", "Error SILK2001 3:1: The name 'nope' does not exist in the current context")]

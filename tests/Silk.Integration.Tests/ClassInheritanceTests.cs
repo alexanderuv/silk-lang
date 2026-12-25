@@ -326,7 +326,7 @@ public sealed class ClassInheritanceTests
         AssertDiagnostics(
             library.Options,
             "import Zoo\nclass Dog : Closed()\nfunc Main() { Pet(\"a\") }",
-            "SILK2187 2:13: Cannot extend 'Closed' because it is a sealed .NET class",
+            "SILK2187 2:13: Cannot extend 'Closed' because it is not 'open'",
             "SILK2075 3:15: Cannot create 'Pet' because it is an abstract class");
     }
 
