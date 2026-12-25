@@ -81,14 +81,14 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
         => type.AllInterfaces.SelectMany(PublicMembersOf)
-            .Any(member => member.Name == own.Name && HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
+            .Any(member => HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
 
     /// <summary>
     /// Gets whether <paramref name="own"/>, a member of a class, has a method or accessor with the .NET name and signature of one
-    /// of <paramref name="member"/>, one of an interface.
+    /// of <paramref name="member"/>, one of an interface. The runtime does not tell a method from an accessor (rule 4.10.7).
     /// </summary>
     private bool HasRuntimeMatch(ValueSymbol own, ValueSymbol member)
-        => MethodsToMatch(own, member).Any(pair => pair.Member.Name == pair.Implementation.Name && HasRuntimeSignatureOf(pair.Member, pair.Implementation));
+        => MethodsOf(own).Any(method => MethodsOf(member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(method, slot)));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/>, in <paramref name="scope"/>, of <paramref name="member"/> on a type that has it

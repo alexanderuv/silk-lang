@@ -182,6 +182,33 @@ public sealed class DotNetInterfaceBodyTests
     }
 
     /// <summary>
+    /// A <c>public abstract</c> class can leave out a method where a class has a property of the name, of Silk or with a C# body,
+    /// or a method named like the getter of a settled property, which .NET would take for it.
+    /// </summary>
+    [Fact]
+    public Task MemberOfTheOtherKind_BesideALeftOutOne_KeepsItsImplementation()
+        => AssertRunsAsync(
+            """
+            import System
+            public interface IProperty { let X: Int }
+            public interface IMethod { func X(): Int }
+            public abstract class Silk : IMethod
+            class OfSilk : Silk(), IProperty { override let IProperty.X: Int = 1; override func X(): Int = 3 }
+            public abstract class DotNet : ISizedSizer
+            class OfDotNet : DotNet() { override func Size(): Int = 4 }
+            public interface IGetter { func get_Value(): Any }
+            public abstract class Getter : IGetter
+            class OfGetter : Getter(), INumberedCell, IGetter { override func IGetter.get_Value(): Any = "method" }
+            func Main() {
+                Print("${(OfSilk() as IProperty).X} ${OfSilk().X()}")
+                Print("${(OfDotNet() as ISized).Size} ${OfDotNet().Size()}")
+                Print("${(OfGetter() as ICell).Value} ${(OfGetter() as IGetter).get_Value()}")
+            }
+            """,
+            "1 3\n1 4\nbody method\n",
+            WithLibrary);
+
+    /// <summary>
     /// A member keeps its body beside one with another type, whether that is written or inferred, also if Silk cannot declare it.
     /// A property with a body does not keep a type from implementing a method of the same name, nor the reverse. In an
     /// interface, a member that is not virtual or a class that does not list the interface, one of the same type is no match for

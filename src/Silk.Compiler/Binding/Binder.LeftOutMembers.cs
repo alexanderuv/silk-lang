@@ -204,7 +204,7 @@ internal sealed partial class Binder
             return true;
 
         return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
+            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
             : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
