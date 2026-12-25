@@ -1443,9 +1443,9 @@ internal sealed partial class Binder
         // Whether a class of the program has a member of the name that is reported itself. It may be meant for an interface member
         // that no program can name.
         bool HasMemberWithError(string name)
-            => SelfAndSupertypesOf(type).OfType<ClassSymbol>()
-                .SelectMany(static declaring => declaring.Methods.Concat<ValueSymbol>(declaring.Properties))
-                .Any(own => own.Name == name && (_failedOverrides.Contains(own) || HasFailedParameterType(own)));
+            => SelfAndSupertypesOf(type).OfType<ClassSymbol>().Any(declaring => HasFailedMember(declaring, name)
+                || declaring.Methods.Concat<ValueSymbol>(declaring.Properties)
+                    .Any(own => own.Name == name && (_failedOverrides.Contains(own) || HasFailedParameterType(own))));
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 

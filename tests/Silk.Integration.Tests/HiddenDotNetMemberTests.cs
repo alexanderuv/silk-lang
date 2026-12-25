@@ -828,6 +828,8 @@ public sealed class HiddenDotNetMemberTests
             abstract class Middle : LeavesOut() { override func Load(): Any = "m" }
             class F : Middle()
             class G : LeavesOutProperty() { override let Origin: IComparable = "g" }
+            class H : LeavesOut() { class Load }
+            class J : LeavesOut() { override func Load(): }
             """,
             "SILK2126 1:47: 'Load' returns 'Int', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2125 2:39: 'Load(Int)' overrides nothing; 'RemixTape' declares 'Load()'",
@@ -835,7 +837,9 @@ public sealed class HiddenDotNetMemberTests
             "SILK2129 4:29: 'Load' would hide the inherited method 'RemixTape.Load'",
             "SILK2198 5:7: 'E' does not implement 'P2.Load(): String'",
             "SILK2126 6:61: 'Load' returns 'Any', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
-            "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it");
+            "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+            "SILK2129 9:31: 'Load' would hide the inherited method 'RemixTape.Load'",
+            "SILK1003 10:47: Expected type, got '}'");
 
     /// <summary>
     /// No bridge can call a method of a generic .NET class yet, also when it hides the one that a class keeps. The abstract class
