@@ -253,8 +253,8 @@ public sealed class PropertyOverrideTests
 
     /// <summary>
     /// Where the overridden property hides one of .NET that has the type of the interface member, the override with a setter runs
-    /// for that member in an abstract class as in any other, also if an abstract subclass lists the interface again or one that
-    /// overrides the member. Such a subclass still leaves out an override in an interface that the property does not fit.
+    /// for that member in an abstract class as in any other. An abstract subclass can list the interface again, or one that overrides
+    /// the member, also with a type that the property does not fit. A subclass of that one implements both explicitly.
     /// </summary>
     [Fact]
     public Task SetterThatOverridesAPropertyHidingAnother_RunsForTheInterfaceInAnAbstractClass()

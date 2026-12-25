@@ -259,6 +259,39 @@ public sealed class EmitterInterfaceTests
             .Order(StringComparer.Ordinal)];
     });
 
+    /// <summary>
+    /// An abstract class that leaves out an override in an interface has no bridge to a member whose type does not fit that. One
+    /// whose type fits keeps its bridge, also where it may be null and the override may not, because a C# subclass runs it.
+    /// </summary>
+    [Fact]
+    public void AbstractClassBesideAnOverride_HasABridgeWhereTheTypeFits() => MetadataTestHelper.Inspect(
+        """
+        import System
+        interface P { let Origin: Any }
+        interface Fitting : P { override let Origin: String }
+        interface TooSpecific : P { override let Origin: IComparable }
+        open class A : RemixTape(), P
+        abstract class Overrides : A() { override var Origin: String get() = "" set(v) { } }
+        open class Setter : A() { override var Origin: String get() = "" set(v) { } }
+        abstract class Fits : Setter(), Fitting
+        abstract class LeavesOut : Setter(), TooSpecific
+        interface NeverNull : IUnmarkedPlayer { override func Play(): String }
+        abstract class MayBeNull : WornTape(), NeverNull
+        func Main() { }
+        """,
+        static reader =>
+        {
+            Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Overrides"));
+            Assert.Equal(["P.get_Origin$bridge"], BridgesOf("Fits"));
+            Assert.Empty(BridgesOf("LeavesOut"));
+            Assert.Equal(["System.IUnmarkedPlayer.Play$bridge"], BridgesOf("MayBeNull"));
+
+            IEnumerable<string> BridgesOf(string type) => MetadataTestHelper.FindType(reader, type).GetMethods()
+                .Select(method => reader.GetString(reader.GetMethodDefinition(method).Name))
+                .Where(static name => name.EndsWith("$bridge", StringComparison.Ordinal));
+        },
+        TestReferences.WithLibrary);
+
     private const string Defaults = """
         interface Top {
             func F(n: Int = 2, m: Int = n): Any = n
