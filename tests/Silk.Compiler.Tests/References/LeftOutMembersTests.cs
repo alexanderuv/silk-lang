@@ -36,6 +36,11 @@ public sealed class LeftOutMembersTests : IDisposable
         public interface NarrowGetter { func get_Size(): String }
         public abstract class Method : First(), Getter
         public abstract class NarrowMethod : Method(), NarrowGetter
+        public interface Sized { let Size: String }
+        public abstract class Both : Getter, Sized
+        public abstract class MethodOfBoth : Both() { override func get_Size(): Any = 1 }
+        public abstract class PropertyOfBoth : Both() { override let Size: String = "" }
+        public abstract class ExplicitMethodOfBoth : Both(), Getter { override func Getter.get_Size(): Any = 1 }
         public class Complete : Second() { override func Read(): String = ""; override var Size: Int = 1; override func Show(): Int = 1 }
         func Main() { }
         """;
@@ -49,6 +54,10 @@ public sealed class LeftOutMembersTests : IDisposable
     [InlineData("Explicit", "Show Size", "Wide")]
     [InlineData("Given", "Show Size", "Wide")]
     [InlineData("NarrowMethod", "Read Show Size get_Size", "Getter NarrowGetter Wide")]
+    [InlineData("Both", "Size get_Size", "Getter Sized")]
+    [InlineData("MethodOfBoth", "Size", "Sized")]
+    [InlineData("PropertyOfBoth", "get_Size", "Getter")]
+    [InlineData("ExplicitMethodOfBoth", "Size", "Sized")]
     [InlineData("Complete", "", "")]
     public void Class_KnowsWhatItLeavesOut(string name, string members, string interfaces)
     {

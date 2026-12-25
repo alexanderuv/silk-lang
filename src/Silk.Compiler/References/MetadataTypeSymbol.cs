@@ -955,7 +955,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         var members = ImmutableArray.CreateBuilder<AbstractMember>();
         // The signatures that a class further in overrides, and the methods that one of Silk does with another name.
-        HashSet<(string Name, int Arity, string Parameters)> overridden = [];
+        HashSet<(string Name, bool IsAccessor, int Arity, string Parameters)> overridden = [];
         HashSet<(MetadataTypeSymbol Type, MethodDefinitionHandle Method)> explicitlyOverridden = [];
         foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
@@ -979,7 +979,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
                     var name = reader.GetString(method.Name);
                     var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
-                    var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
+                    var key = (name, method.Attributes.HasFlag(MethodAttributes.SpecialName), signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
                     if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key) && !explicitlyOverridden.Contains((type, handle)))
                         remaining.Add(handle);
 
@@ -1196,7 +1196,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods).FirstOrDefault(method => method.Name == name
             && method.Arity == signature.GenericParameterCount
             && method.Parameters.Count == signature.ParameterTypes.Length
-            && (type.Arity > 0 || method.IdentifySignature([]).ParameterTypes.SequenceEqual(signature.ParameterTypes)));
+            && (type.Arity > 0 || method.IdentifySignature([]) is var own && own.ReturnType == signature.ReturnType && own.ParameterTypes.SequenceEqual(signature.ParameterTypes)));
     }
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)

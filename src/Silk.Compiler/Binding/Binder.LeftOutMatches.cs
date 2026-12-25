@@ -49,23 +49,18 @@ internal sealed partial class Binder
 
         bool IsTakenByOwn(FunctionSymbol slot) => Array.Exists(own, leftOut => IsMatched(type, leftOut, slot));
 
+        // A class in C# has no bridge.
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
-        {
-            // Only the .NET base class has the interface.
-            if (!type.AllInterfaces.Contains(slot.ContainingType))
-                return true;
-
-            // A class in C# has no bridge.
-            return BaseClassOf(type) is { } baseClass
-                ? baseClass.IsOrImplements(slot.ContainingType!) && FindDefault(baseClass, slot) == @default
+            => BaseClassOf(type) is { } baseClass
+                ? (baseClass.IsOrImplements(slot.ContainingType!) || HasDotNetInterface(type, slot.ContainingType)) && FindDefault(baseClass, slot) == @default
                 : type.DotNetBaseClass!.Assembly.IsSilk && HasDotNetInterface(type, @default.Declaring);
-        }
     }
 
     /// <summary>
     /// Reports the members of interfaces whose body no bridge can call, if .NET would run a member instead that the .NET base
-    /// class of <paramref name="type"/> has for one of the other kind which it leaves out (rule 4.10.7). Those of the base class
-    /// have been reported there.
+    /// class of <paramref name="type"/> has for one which it leaves out: those of the other kind (rule 4.10.7), and those that
+    /// no program can name. Those of the base class have been reported there, and see <see cref="FindMissingLikeLeftOut"/> for
+    /// the rest.
     /// </summary>
     private void CheckDefaultsLikeLeftOut(DeclaredTypeSymbol type)
     {
@@ -80,9 +75,8 @@ internal sealed partial class Binder
             var @interface = slot.DeclaringType;
             var member = FindNamedMember(@interface, slot);
             var described = @interface.DescribeMemberOf(slot);
-            // A member of the class itself that .NET would take has been reported.
-            if ((member is not null ? IsInConflict(type, member) || FindMatchOfOtherKind(type, member) is not null : FindRunningOfOtherKind(type, slot) is not null)
-                || HasSeveralBodies(type, described)
+            // .NET takes a member of the class itself first. One of the other kind has been reported.
+            if ((member is not null ? IsInConflict(type, member) || FindMatchOfOtherKind(type, member) is not null : FunctionsLike(type, slot).Any(static own => own.IsVirtual))
                 || !reported.Add((@interface, described.Name)))
             {
                 continue;
@@ -95,9 +89,34 @@ internal sealed partial class Binder
         }
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)
-            => DefaultsWhere(current, slot => Array.Exists(leftOut, own => IsMatchedOfOtherKind(current, own, slot)))
+            => DefaultsWhere(current, slot => Array.Exists(leftOut, own => IsMatched(current, own, slot)
+                    && (IsAccessor(own) != IsAccessor(slot) || slot is MetadataMethod method && FindNamedMember(method.DeclaringType, method) is null)))
                 .Where(other => other.Default.Body is null && !HasDotNetInterface(current, other.Default.Declaring))
                 .Select(static other => (MetadataMethod)other.Slot);
+    }
+
+    /// <summary>
+    /// Finds the members of interfaces that <paramref name="type"/>, a class that can be created, must implement itself although
+    /// an interface of C# gives them a body: .NET would run a member of the same kind instead that the .NET base class has for one
+    /// which it leaves out, and no bridge can call the body. A base class that can be created has been checked itself.
+    /// </summary>
+    private IEnumerable<ValueSymbol> FindMissingLikeLeftOut(DeclaredTypeSymbol type)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
+            return [];
+
+        var checkedBase = BaseClassOf(type);
+        while (checkedBase is { IsAbstract: true })
+            checkedBase = BaseClassOf(checkedBase);
+        return type.AllInterfaces.SelectMany(PublicMembersOf)
+            .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && StandsInDotNetFor(leftOut, member))
+                // One that no class can implement is reported itself.
+                && DeclarationObstacleOf(member) is null
+                && !IsInConflict(type, member)
+                && HasUnnamedBody(@class, member)
+                && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
+
+        bool HasUnnamedBody(ClassSymbol current, ValueSymbol member) => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null });
     }
 
     /// <summary>

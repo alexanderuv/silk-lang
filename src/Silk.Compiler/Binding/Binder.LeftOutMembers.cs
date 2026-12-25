@@ -193,9 +193,7 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead, unless <paramref name="member"/> stands for one in .NET
-    /// that has a body only in an interface of C#, which no method can call and so cannot override it. For one of the other kind
-    /// there is an error of its own (see <see cref="CheckDefaultsLikeLeftOut"/>).</item>
+    /// <item>If it does, it is reported for the members of these instead (see also <see cref="FindMissingLikeLeftOut"/>).</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
     /// </list>
     /// </summary>
@@ -204,10 +202,8 @@ internal sealed partial class Binder
         if (!IsLeftOut(member))
             return true;
 
-        return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf)
-                .Any(other => other is FunctionSymbol == member is FunctionSymbol && HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
-            : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
+        return !HasInterfacesOf(type, member)
+            && !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
     /// <summary>
@@ -303,7 +299,11 @@ internal sealed partial class Binder
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
         var running = main is null ? null : FindRunning(type, main);
         if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
-            return result;
+        {
+            // The .NET base class implements that one, but the class can have a default for another.
+            alike = alike.RemoveAll(member => IsImplementedByDotNet(type, member));
+            return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew: false, alike, bridges, forwarders)) };
+        }
 
         if (main is not null)
             result = result with { IsOpen = running is null };

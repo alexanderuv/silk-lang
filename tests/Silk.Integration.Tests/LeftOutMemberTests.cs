@@ -814,6 +814,149 @@ public sealed class LeftOutMemberTests
     }
 
     /// <summary>
+    /// The library implements the member that its first class leaves out. A default that the program adds is still not for that.
+    /// </summary>
+    [Fact]
+    public Task DefaultLikeAMemberThatTheLibraryImplements_RunsBesideIt() => AssertRunsWithLibraryAsync(
+        """
+        public interface K { func F(): Any }
+        public abstract class A : K
+        public abstract class B : A(), K { override func K.F(): Any = "b" }
+
+        public interface N { func F(): Any = "N" }
+        public interface N2 : N { override func F(): Any }
+        public abstract class C : N2
+        public abstract class D : C(), N { override func N.F(): Any = "d" }
+
+        public interface M { func F(): Any = "M" }
+        """,
+        """
+        interface M2 : M { override func M.F(): Any = "M2" }
+        class E : B(), M2, K
+        class G : D(), M
+        func Main() { Print("${(E() as M).F()} ${(E() as K).F()}"); Print("${(G() as M).F()} ${(G() as N).F()}") }
+        """,
+        """
+        M2 b
+        M d
+
+        """);
+
+    /// <summary>
+    /// 'B' gets a new default for 'M' and an abstract member with a more specific type at once. It has one bridge for 'M'.
+    /// </summary>
+    [Fact]
+    public Task NewDefaultBesideANewMember_HasOneBridge() => AssertRunsWithLibraryAsync(
+        """
+        public interface K { func F(): Any }
+        public interface M { func F(): String }
+        public interface M1 : M { override func M.F(): String = "M1" }
+        public abstract class A : K, M1 { func G() = "${(self as K).F()} ${(self as M).F()}" }
+        """,
+        """
+        public interface K2 { func F(): String }
+        public interface M2 : M1 { override func M.F(): String = "M2" }
+        public abstract class B : A(), K2, M2
+        class C : B(), K, K2 { override func K.F(): Any = "k"; override func K2.F(): String = "k2" }
+        func Main() { Print("${C().G()} ${(C() as K2).F()}") }
+        """,
+        """
+        k M2 k2
+
+        """);
+
+    /// <summary>
+    /// Each class is in another assembly. The method and the property have the same .NET name, but not the same type.
+    /// </summary>
+    [Fact]
+    public async Task MethodImplementedInAnotherLibrary_LeavesTheProperty()
+    {
+        using var first = new SilkLibrary(
+            "First",
+            """
+            public interface M { func get_W(): Any }
+            internal interface P { let W: String }
+            public abstract class A : M, P { func G() = "${(self as M).get_W()} ${(self as P).W}" }
+            func Main() { }
+            """);
+        using var second = new SilkLibrary(
+            "Second",
+            """
+            public abstract class Public : A() { override func get_W(): Any = "public" }
+            public abstract class Explicit : A(), M { override func M.get_W(): Any = "explicit" }
+            func Main() { }
+            """,
+            first.Options);
+        await AssertRunsAsync(
+            """
+            class C : Public() { override let W: String = "c" }
+            class D : Explicit() { override let W: String = "d" }
+            func Main() { Print(C().G()); Print(D().G()) }
+            """,
+            "public c\nexplicit d\n",
+            second.Options);
+    }
+
+    /// <summary>
+    /// 'A' would replace the explicit implementation in another assembly with an abstract member, and no bridge can call that.
+    /// </summary>
+    [Fact]
+    public async Task ExplicitImplementationInAnotherLibrary_RunsBesideTheMember()
+    {
+        using var first = new SilkLibrary(
+            "First", "public interface I { let W: Any }; public open class Root : I { override let I.W: Any = \"root\" }; func Main() { }");
+        using var second = new SilkLibrary(
+            "Second", "public interface K { func get_W(): Any }; public abstract class A : Root(), I, K; func Main() { }", first.Options);
+        await AssertRunsAsync(
+            """
+            class C : A(), K { override func K.get_W(): Any = "c" }
+            func Main() { Print("${(C() as I).W} ${(C() as K).get_W()}") }
+            """,
+            "root c\n",
+            second.Options);
+    }
+
+    /// <summary>
+    /// A class in C# has no bridge to the default, so a subclass that lists the interface needs one itself.
+    /// </summary>
+    [Fact]
+    public async Task ClassOfAnotherLanguageBetween_HasNoBridgeToTheDefault()
+    {
+        const string Interfaces = "public interface M { func get_W(): Any }; public interface P { var W: Any get() = \"P\" }; func Main() { }\n";
+        using var first = new SilkLibrary("First", $"{Interfaces}public abstract class A : M");
+        // The compiler would add the bridge, so it does not see the abstract member here.
+        using var withoutMember = new SilkLibrary("First", $"{Interfaces}public abstract class A");
+        using var second = SilkLibrary.OfAnotherLanguage("Second", "public abstract class B : A(), P; func Main() { }", withoutMember.Options);
+        await AssertRunsAsync(
+            """
+            class C : B(), M, P { override func M.get_W(): Any = "c" }
+            func Main() { Print("${(C() as P).W} ${(C() as M).get_W()}") }
+            """,
+            "P c\n",
+            first.Options with { ReferencePaths = [.. first.Options.ReferencePaths, second.Options.ReferencePaths[^1]] });
+    }
+
+    /// <summary>
+    /// The library has the bridge to its hidden default already, so nothing is reported.
+    /// </summary>
+    [Fact]
+    public Task HiddenDefaultInTheLibrary_RunsBesideTheMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface P { let W: Any }
+        internal interface Hidden { func get_W(): Any = "hidden" }
+        public abstract class A : P
+        public abstract class B : A(), Hidden { func G() = "${(self as Hidden).get_W()} ${(self as P).W}" }
+        """,
+        """
+        class C : B(), P { override let P.W: Any = "c" }
+        func Main() { Print(C().G()) }
+        """,
+        """
+        hidden c
+
+        """);
+
+    /// <summary>
     /// The abstract member is in another assembly, so it is too late to leave it out for a body that no bridge can call.
     /// </summary>
     [Fact]
@@ -825,6 +968,13 @@ public sealed class LeftOutMemberTests
             public interface Ranked { let Rank: Int; func get_Item(index: Int): Int }
             public abstract class A : Ranked { override func get_Item(index: Int): Int = 0 }
             public abstract class B : Ranked { override let Rank: Int = 0 }
+            public interface Leveled { func get_Level(): Int; func set_Level(value: Int) }
+            public abstract class Level : Leveled
+            public interface Counted { func get_Rank(): Int }
+            public abstract class Count : Counted
+            public interface Tagged { func GetTag(): Any }
+            public abstract class Tag : Tagged
+            public abstract class One : Count(), Counted { override func Counted.get_Rank(): Int = 1 }
             func Main() { }
             """,
             TestReferences.WithLibrary);
@@ -836,13 +986,28 @@ public sealed class LeftOutMemberTests
             class E : A(), ISettlesRank, Ranked { override let Ranked.Rank: Int = 1; override func INeedsRank.get_Rank(): Int = 2 }
             class F : A(), IHiddenRank, Ranked { override let Ranked.Rank: Int = 1 }
             class G : B(), IRankExtras, Ranked { override func Ranked.get_Item(index: Int): Int = 1 }
-            class H : A(), ISettlesRank { override let Rank: Int = 1 }
+            class H : A(), ISettlesRank, IHiddenRank { override let Rank: Int = 1 }
+            class I : A(), ISettlesRank, ISettlesRankToo { override let Rank: Int = 1 }
+            class J : Level(), ISettlesLevel, Leveled { override func Leveled.get_Level(): Int = 1; override func Leveled.set_Level(value: Int) { } }
+            open class K : One(), ISettlesRank
+            class L : K(), ISettlesRank
+            class M : Count(), ISettlesRank, Counted { override func Counted.get_Rank(): Int = 1 }
+            class N : Count(), ISettlesRank, IHiddenRank { override func get_Rank(): Int = 1 }
+            class O : Count(), ISettlesRank, ISettlesRankToo, Counted { override func Counted.get_Rank(): Int = 1 }
+            class P : Tag(), IMayTag, Tagged { override func Tagged.GetTag(): Any = 1 }
             func Main() { }
             """,
             "SILK2330 1:21: The getter of 'A.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'",
             "SILK2226 4:16: 'F' cannot implement 'IHiddenRank.get_Rank' because it is not accessible",
             "SILK2226 5:16: 'G' cannot implement 'IRankExtras.subscript' because Silk cannot declare indexers yet",
-            "SILK2330 6:44: The getter of 'H.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'");
+            "SILK2330 6:57: The getter of 'H.Rank' cannot implement the method 'INeedsRank.get_Rank'; implement it explicitly, as 'override func INeedsRank.get_Rank'",
+            "SILK2330 6:57: The getter of 'H.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name",
+            "SILK2267 7:30: 'I' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
+            "SILK2330 8:20: The method 'Level.get_Level' cannot implement the getter of 'INeedsLevel.Level'; implement the property explicitly, as 'override var INeedsLevel.Level'",
+            "SILK2198 9:12: 'K' does not implement 'INeedsRank.get_Rank(): Int'",
+            "SILK2198 11:7: 'M' does not implement 'INeedsRank.get_Rank(): Int'",
+            "SILK2267 13:34: 'O' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
+            "SILK2226 14:18: 'P' cannot implement 'IMayTag.GetTag' because its signature has a nullable type, which is not yet supported");
     }
 
     [Fact]

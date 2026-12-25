@@ -60,6 +60,8 @@ public sealed class BinderLeftOutMemberTests
     [InlineData("public open class B : P; public abstract class C : B(), G", "P.get_W")]
     [InlineData("abstract class C : G, P", "")]
     [InlineData("public abstract class C : G, P { override var P.W: Any get() = 3 }", "")]
+    [InlineData("public open class B : P { override var P.W: Any get() = 3 }; public abstract class C : B(), G, P", "B.P.get_W$super")]
+    [InlineData("public interface X { func F(): Int }; public open class B : X { override func X.F() = 3 }; public abstract class C : B(), G, X", "")]
     public void MemberNamedLikeAnAccessor_HasABridgeToTheDefaultBesideIt(string classes, string expected)
     {
         const string Accessors = """
