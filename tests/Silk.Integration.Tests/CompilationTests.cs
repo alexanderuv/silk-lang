@@ -662,7 +662,7 @@ public sealed class CompilationTests
             [
                 $"{Binder.ExplicitMemberMissingOverride.Id} 5:29: 'A.F' must be marked 'override' because it implements an interface member",
                 $"{Binder.ExplicitMemberMissingOverride.Id} 5:80: 'A.P' must be marked 'override' because it implements an interface member",
-                $"{Binder.ExplicitInterfaceNotListed.Id} 6:36: 'Unlisted' does not list 'B', so it cannot implement 'B.F'",
+                $"{Binder.InterfaceNotListed.Id} 6:36: 'Unlisted' does not list 'B', so it cannot implement 'B.F'",
                 $"{Binder.ExplicitInterfaceExpected.Id} 7:52: Only an interface can stand before the name of a member, and 'Base' is not one",
                 $"{Binder.ExplicitMemberImplementsNothing.Id} 8:46: 'A' has no member that 'A.Nope' could implement",
                 $"{Binder.ExplicitMemberImplementsNothing.Id} 8:74: 'A' has no member that 'A.F' could implement",
