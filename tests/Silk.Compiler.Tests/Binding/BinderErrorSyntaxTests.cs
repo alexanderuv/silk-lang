@@ -2014,7 +2014,7 @@ public sealed class BinderErrorSyntaxTests
         var block = Assert.IsType<BlockFunctionBody>(function.Body).Block;
         var body = new BlockFunctionBody(new Block(block.OpenBrace, [.. block.Statements.Select(Splice)], block.Semicolons, block.CloseBrace));
         var spliced = new FunctionDeclaration(
-            function.Modifiers, function.FuncKeyword, function.Name, function.TypeParameters, function.OpenParen,
+            function.Modifiers, function.FuncKeyword, function.ExplicitInterface, function.Name, function.TypeParameters, function.OpenParen,
             function.Parameters, function.CloseParen, function.Colon, function.ReturnType, function.Constraints, body);
         return new CompilationUnit(unit.Source, unit.NamespaceDirective, unit.Imports, unit.Semicolons, [spliced], unit.EndOfFile);
     }

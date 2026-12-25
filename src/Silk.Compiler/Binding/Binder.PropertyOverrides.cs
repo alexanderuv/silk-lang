@@ -74,14 +74,14 @@ internal sealed partial class Binder
                 return false;
 
             var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
-            property.Implement([.. InterfaceMembersLike(property, type).Cast<ValueMemberSymbol>().Where(implemented => canBeAssigned || !implemented.HasSetter)]);
+            property.Implement([.. FindMembersToImplement(property, type, closest, canBeAssigned).Cast<ValueMemberSymbol>()]);
         }
 
         if (inherited is null && property.Implemented is [var implemented, ..])
         {
             if (!property.IsOverride)
             {
-                ReportMissingOverride(property, implemented, span, type);
+                ReportMissingOverride(property, implemented, type);
                 return false;
             }
 

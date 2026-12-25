@@ -885,3 +885,10 @@ public interface IKnob
     /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
     string Turn(int value);
 }
+
+/// <summary>An interface with an array property.</summary>
+public interface IShelf
+{
+    /// <summary>Gets the titles.</summary>
+    string[] Titles { get; }
+}

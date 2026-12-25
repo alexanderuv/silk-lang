@@ -796,6 +796,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     {
         PrintModifiers(node.Modifiers);
         Append("func ");
+        node.ExplicitInterface?.Accept(this);
         Append(node.Name.Value?.ToString() ?? "");
         if (node.TypeParameters is not null)
         {
@@ -842,6 +843,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
     {
         PrintModifiers(node.Modifiers);
         Append(node.IsLet ? "let " : "var ");
+        node.ExplicitInterface?.Accept(this);
         Append(node.Name.Value?.ToString() ?? "");
         if (node.Type is not null)
         {
@@ -864,6 +866,13 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
             node.Accessors.Accept(this);
         }
 
+        return null;
+    }
+
+    public override object? VisitExplicitInterface(ExplicitInterface node)
+    {
+        node.Type.Accept(this);
+        Append(".");
         return null;
     }
 
@@ -1372,6 +1381,7 @@ internal sealed class PrettyPrinter : SyntaxNodeVisitor<object>
         {
             Append(node.IsLet ? "let " : "var ");
         }
+        node.ExplicitInterface?.Accept(this);
         Append(node.Name.Value?.ToString() ?? "");
         Append(": ");
         node.Type.Accept(this);

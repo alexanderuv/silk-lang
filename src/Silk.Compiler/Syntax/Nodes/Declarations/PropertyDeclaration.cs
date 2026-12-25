@@ -13,6 +13,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 internal sealed class PropertyDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token keyword,
+    ExplicitInterface? explicitInterface,
     Token name,
     Token? colon,
     TypeSyntax? type,
@@ -26,6 +27,9 @@ internal sealed class PropertyDeclaration(
     public Token Keyword { get; } = keyword;
     public bool IsLet => Keyword.Kind == TokenKind.LetKeyword;
     public bool IsVar => Keyword.Kind == TokenKind.VarKeyword;
+
+    /// <summary>Gets the interface whose member this one implements explicitly, or <see langword="null"/> if the program names none.</summary>
+    public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public Token? Colon { get; } = colon;
     public TypeSyntax? Type { get; } = type;
@@ -48,7 +52,7 @@ internal sealed class PropertyDeclaration(
     /// Returns the same property with <see cref="HasUnknownAccessors"/> set.
     /// </summary>
     public PropertyDeclaration WithUnknownAccessors()
-        => new(Modifiers, Keyword, Name, Colon, Type, EqualsToken, Initializer, ByKeyword, DelegateTarget, Accessors)
+        => new(Modifiers, Keyword, ExplicitInterface, Name, Colon, Type, EqualsToken, Initializer, ByKeyword, DelegateTarget, Accessors)
         {
             NestingDepth = NestingDepth,
             HasUnknownAccessors = true,

@@ -112,12 +112,13 @@ internal sealed class ClassSymbol(
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them.
+    /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
-            .Concat(Methods.SelectMany(static method => method.Implemented)
-                .Concat<ValueSymbol>(Properties.SelectMany(static property => property.Implemented))
+            .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
+                .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
+                .Concat(Bridges.Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>())
             .Distinct();

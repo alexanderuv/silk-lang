@@ -31,8 +31,8 @@ internal sealed partial class Binder
     /// methods, and properties with a <c>mutating</c> setter that an interface has too.
     /// </summary>
     private static IEnumerable<ValueSymbol> ChangingImplementationsOf(StructSymbol type)
-        => type.Methods.Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
-            .Concat<ValueSymbol>(type.Properties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)))
+        => type.Methods.Concat(type.ExplicitMethods).Where(static method => method.IsMutating && !method.Implemented.IsEmpty)
+            .Concat<ValueSymbol>(type.AllProperties.Where(static property => property.HasMutatingSetter && property.Implemented.Any(static implemented => implemented.HasSetter)))
             .OrderBy(static member => DeclaredAtOf(member)?.Start);
 
     /// <summary>
@@ -54,11 +54,12 @@ internal sealed partial class Binder
         if (function.Visibility == Visibility.Private)
             return FindChangeFrom(type, owner);
 
-        // A getter of a struct never changes it.
-        if (HasMemberLike(type, member))
-            return type.Methods.FirstOrDefault(own => own.IsMutating && ImplementedBy(own).Contains(member));
-
-        return FindRunningDefault(type, member) is { } running ? FindChangeFrom(type, running.ContainingType!) : null;
+        return FindRunningMember(type, member) switch
+        {
+            { ContainingType: { IsInterface: true } declaring } => FindChangeFrom(type, declaring),
+            MethodSymbol { IsMutating: true } own => own,
+            _ => null, // A getter of a struct never changes it.
+        };
     }
 
     /// <summary>

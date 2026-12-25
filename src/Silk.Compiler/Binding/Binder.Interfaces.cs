@@ -232,7 +232,7 @@ internal sealed partial class Binder
             {
                 overrides.AddRange(dotNet.ExplicitImplementations.Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
             }
-            else if (PublicMembersOf(inherited).FirstOrDefault(own => ImplementedBy(own).Any(other => IsOrHasAccessor(other, method))) is { } declared)
+            else if (MembersOf((InterfaceSymbol)inherited).FirstOrDefault(own => ImplementedBy(own).Any(other => IsOrHasAccessor(other, method))) is { } declared)
             {
                 overrides.Add((inherited, IsAbstract(declared)));
             }
@@ -312,8 +312,9 @@ internal sealed partial class Binder
     /// </summary>
     private NamedTypeSymbol? FindInterfaceWith(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
+        var includesOwn = !(isSuper && IsIn(type, site.Scope));
         NamedTypeSymbol? closest = null;
-        List<ValueSymbol> properties = [.. InterfaceMembersOf(type, name).Where(static member => member is ValueMemberSymbol)];
+        List<ValueSymbol> properties = [.. InterfaceMembersOf(type, name, includesOwn).Where(static member => member is ValueMemberSymbol)];
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
         {
@@ -332,8 +333,10 @@ internal sealed partial class Binder
             : closest;
 
         bool CanHaveIt(NamedTypeSymbol inherited)
-            => (inherited is MetadataTypeSymbol dotNet ? DeclaresInstanceMember(dotNet, name) : DeclaresMember(NamedTypeOf(inherited), name, site))
-                || isSuper && FindOwnProperty(inherited, name) is { } property && IsNamedOnSuper(property, site);
+            => (inherited is MetadataTypeSymbol dotNet ? DeclaresInstanceMember(dotNet, name)
+                    : DeclaresMember(NamedTypeOf(inherited), name, site) || isSuper && FindOwnProperty(inherited, name) is { } property && IsNamedOnSuper(property, site))
+                && (!PublicMembersOf(inherited).Any(member => member.Name == name)
+                    || InterfaceMembersOf(type, name, includesOwn).Any(member => OwnerOf(member) == inherited));
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
@@ -430,11 +433,18 @@ internal sealed partial class Binder
         => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other) && _core.IsSubtype(TypeOf(member), TypeOf(other));
 
     /// <summary>
-    /// Gets the methods and properties <paramref name="name"/> of the interfaces that <paramref name="type"/> has, without
-    /// the <c>private</c> ones.
+    /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
+    /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>).
     /// </summary>
-    private static IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name);
+    private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type)
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null);
+
+    /// <summary>
+    /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
+    /// does not count unless <paramref name="includesOwn"/>.
+    /// </summary>
+    private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name, bool includesOwn = true)
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null);
 
     private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type)
     {
@@ -453,12 +463,6 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
         => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
-
-    /// <summary>
-    /// Gets those of <see cref="InterfaceMembersLike"/> that a member of the program can override or implement.
-    /// </summary>
-    private IEnumerable<ValueSymbol> DeclarableMembersLike(ValueSymbol member, DeclaredTypeSymbol type)
-        => InterfaceMembersLike(member, type).Where(static inherited => DeclarationObstacleOf(inherited) is null);
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name, are two properties, or
@@ -606,25 +610,38 @@ internal sealed partial class Binder
     {
         foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
         {
-            var accessors = type.Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-            type.Bridges = [.. type.Methods.Concat<FunctionSymbol>(accessors).SelectMany(static own => own.CalledThrough.Select(overridden => (overridden, own)))];
+            var accessors = type.AllProperties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
+            type.Bridges =
+            [
+                .. type.Methods.Concat(type.ExplicitMethods).Concat<FunctionSymbol>(accessors)
+                    .SelectMany(static own => own.CalledThrough.Concat(own.ExplicitlyImplemented.Skip(1)).Select(overridden => (overridden, own))),
+            ];
         }
 
+        Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
-            // An override in an interface is called through what it overrides, which is matched itself.
             type.Bridges =
             [
                 .. type.ReimplementedInterfaces
+                    .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    .Where(member => !IsImplementedByDotNet(type, member))
-                    .SelectMany(member => FindImplementation(type, member) is { } implementation ? MethodsToMatch(member, implementation) : [])
-                    .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
-                    .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
-                        ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'."))),
+                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
+                        : !IsImplementedByDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
+                        : []),
             ];
         }
     }
+
+    /// <summary>
+    /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
+    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface.
+    /// </summary>
+    private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
+        => MethodsToMatch(member, implementation)
+            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
+            .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
+                ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, needs a bridge because .NET would not match
@@ -632,26 +649,13 @@ internal sealed partial class Binder
     /// <see cref="DefineBridges"/>). An override in an interface is called through what it overrides, which is matched itself.
     /// </summary>
     private static bool NeedsBridge(DeclaredTypeSymbol type, FunctionSymbol member, FunctionSymbol implementation)
-    {
-        return member.CalledThrough.IsEmpty
+        => member.CalledThrough.IsEmpty
             && (!implementation.IsVirtual
                 || implementation.ReturnType != member.ReturnType
                 // Not every language names the accessors of a property like Silk and C# do.
                 || implementation.Name != member.Name
                 || implementation.ContainingType != type && HasDotNetInterface(type, member.ContainingType)
-                || HasOtherMethodLike(type, implementation));
-
-        static bool HasOtherMethodLike(DeclaredTypeSymbol type, FunctionSymbol implementation)
-        {
-            for (var current = type as ClassSymbol; current is not null && current != implementation.EnclosingType; current = current.BaseType as ClassSymbol)
-            {
-                if (current.DeclaresVirtualMethodLike(implementation))
-                    return true;
-            }
-
-            return false;
-        }
-    }
+                || HasVirtualMethodLike(type, implementation, implementation.EnclosingType));
 
     /// <summary>
     /// Finds the method that a bridge of <paramref name="type"/> calls to run <paramref name="implementation"/> for
@@ -710,8 +714,15 @@ internal sealed partial class Binder
             ReportNotInInterface(span, "a backing field");
         else if (property is { HasCustomAccessor: true, HasUnknownAccessors: false } && (property.Getter.IsGenerated || property.Setter is { IsGenerated: true }))
             _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultPropertyWithoutBody, property.DeclaredAt, property.Name);
-        if (!property.HasUnknownAccessors)
-            CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
+        if (property.ExplicitName is null)
+        {
+            if (!property.HasUnknownAccessors)
+                CheckPrivateMember(syntax.Modifiers, property.HasCustomAccessor || syntax.Initializer is not null, syntax.Name.Span);
+        }
+        else if (property is { HasCustomAccessor: false, HasUnknownAccessors: false } && syntax is { Initializer: null, Type: not null })
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.MissingBody, property.DeclaredAt, property.Name);
+        }
     }
 
     /// <summary>
@@ -748,29 +759,32 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInterfaceMembers(InterfaceSymbol type)
     {
+        BindExplicitMembers(type);
         foreach (var method in type.Methods)
-            Check(method, DeclarationOf(method).Name.Span, method.IsOverride);
+            CheckInterfaceMember(method, type);
         foreach (var property in type.Properties.Where(property => !IsNameOfMethodOfAny(property.Name)))
-            Check(property, property.DeclaredAt, property.IsOverride);
+            CheckInterfaceMember(property, type);
+    }
 
-        void Check(ValueSymbol member, TextSpan span, bool isOverride)
+    private void CheckInterfaceMember(ValueSymbol member, InterfaceSymbol type)
+    {
+        var span = DeclaredAtOf(member)!.Value;
+        var isOverride = IsMarkedOverride(member);
+        var overridden = FindMembersToImplement(member, type);
+        if (!overridden.IsEmpty)
         {
-            ImmutableArray<ValueSymbol> overridden = [.. InterfaceMembersLike(member, type)];
-            if (!overridden.IsEmpty)
-            {
-                if (BindOverrideInInterface(member, overridden, type))
-                    return;
-            }
-            else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
-                || !isOverride && !ReportHidingMember(type, member, span))
+            if (BindOverrideInInterface(member, overridden, type))
                 return;
-            else if (isOverride && member is MethodSymbol method)
-                ReportOverrideOfNothing(method, span);
-            else if (isOverride)
-                ReportNothingToOverride(member, type, span);
-
-            _failedOverrides.Add(member);
         }
+        else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
+            || !isOverride && !ReportHidingMember(type, member, span))
+            return;
+        else if (isOverride && member is MethodSymbol method)
+            ReportOverrideOfNothing(method, span);
+        else if (isOverride)
+            ReportNothingToOverride(member, type, span);
+
+        _failedOverrides.Add(member);
     }
 
     /// <summary>
@@ -781,12 +795,13 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
-        List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
+        // Those that are implemented explicitly need no other member.
+        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type)];
+        List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf).Where(known.Contains) ?? []];
         List<(ValueSymbol First, ValueSymbol Second, NamedTypeSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
         {
-            var extended = listed is MetadataTypeSymbol dotNet ? dotNet.ExtendedInterfaces : ((DeclaredTypeSymbol)listed).AllInterfaces;
-            ValueSymbol[] members = [.. extended.Prepend(listed).SelectMany(PublicMembersOf).Except(inherited)];
+            ValueSymbol[] members = [.. ExtendedBy(listed).Prepend(listed).SelectMany(PublicMembersOf).Where(known.Contains).Except(inherited)];
             foreach (var member in members)
             {
                 if (!IsNotComparable(member))
@@ -941,9 +956,18 @@ internal sealed partial class Binder
         // The members that no type of the program can have are reported with the interface.
         var members = type.AllInterfaces.Except(checkedBase?.AllInterfaces ?? [])
             .SelectMany(KnownMembersOf)
-            .Where(member => !overridden.Contains(member) && (IsAbstractIn(type, member) || InheritsMemberLike(type, member)) && DeclarationObstacleOf(member) is null);
+            .Where(member => !overridden.Contains(member) && DeclarationObstacleOf(member) is null);
         foreach (var member in members)
         {
+            if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
+            {
+                missing.Add(member);
+                continue;
+            }
+
+            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) || FindExplicitImplementation(type, member) is not null)
+                continue;
+
             // One whose own parameter types have an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
                 || implemented.Contains(member)
@@ -988,13 +1012,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports that <paramref name="member"/>, one of the class or struct <paramref name="type"/> named at
-    /// <paramref name="span"/>, is not marked <c>override</c> though it implements <paramref name="implemented"/> (rule
-    /// 4.9).
+    /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
+    /// implements <paramref name="implemented"/>, or overrides it if the type is an interface (rule 4.9).
     /// </summary>
-    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, TextSpan span, DeclaredTypeSymbol type)
+    private void ReportMissingOverride(ValueSymbol member, ValueSymbol implemented, DeclaredTypeSymbol type)
         => _diagnostics.Report(
-            DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember, span, NotesAt(implemented, type), member.Name, OwnerNameOf(implemented, type));
+            type is InterfaceSymbol ? DiagnosticDescriptors.Binder.MissingOverride : DiagnosticDescriptors.Binder.MissingOverrideOfInterfaceMember,
+            DeclaredAtOf(member)!.Value,
+            NotesAt(implemented, type),
+            member.Name,
+            OwnerNameOf(implemented, type));
 
     /// <summary>
     /// Checks that <paramref name="member"/>, a method or property of the class or struct <paramref name="type"/> that
@@ -1023,13 +1050,13 @@ internal sealed partial class Binder
                 && !IsCheckedInBaseClass(property, other)) is { } withSetter)
         {
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), property.Name, OwnerNameOf(withSetter, type));
+                DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), withSetter.Name, OwnerNameOf(withSetter, type));
             return false;
         }
 
         if (ImplementedBy(member).Any(IsTypeInferred))
             _implementationsOfInferred.Add(member);
-        if (!IsTypeInferred(member))
+        if (IsTypeKnown(member))
             return FitsImplemented(member, TypeOf(member), _diagnostics);
 
         _inferredImplementations.Add(member);
