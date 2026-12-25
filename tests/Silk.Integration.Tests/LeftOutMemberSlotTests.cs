@@ -41,31 +41,96 @@ public sealed class LeftOutMemberSlotTests
         """);
 
     /// <summary>
-    /// A public member below an explicit implementation has a more specific type than the abstract member of the first class. .NET
-    /// loads the classes further down, too.
+    /// The member of the base class overrides that of another one with a more specific type. A call through either still runs it.
     /// </summary>
     [Fact]
-    public Task MoreSpecificMemberBelowAnExplicitImplementation_CanBeExtendedTwice() => AssertRunsWithLibraryAsync(
+    public Task ExplicitImplementation_LeavesBothMembersOfTheBaseClasses() => AssertRunsWithLibraryAsync(
         """
-        public interface A { func F(): Any; let P: Any }
-        public interface B { func F(): String; let P: String }
-        public interface J : A, B { override func F(): String; override let P: String }
-        public abstract class C0 : A
-        public abstract class C1 : C0(), J { override func B.F() = "C1"; override let B.P = "P1" }
+        public open class X(let N: Int)
+        public open class Y(n: Int) : X(n)
+        public interface I2 { func F(): Y; let P: Y }
+        public open class C0 { open func F(): Any = 0; open let P: Any = 0 }
+        public open class C1 : C0() { override func F(): X = X(1); override let P: X = X(10) }
+        public abstract class C2 : C1(), I2
         """,
         """
-        abstract class C2 : C1(), B { override func F() = "C2"; override let P = "P2" }
-        abstract class C3 : C2(), A
-        class C4 : C3(), J { override func J.F() = "C4"; override let J.P = "P4" }
-        class C5 : C3()
-        func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${j.P} ${(j as B).P}") }
-        func Main() { Show(C4()); Show(C5()) }
+        class C3 : C2(), I2 { override func I2.F(): Y = Y(3); override let I2.P: Y = Y(30) }
+        open class C4 : C2(), I2 { override func F(): X = X(4); override let P: X = X(40); override func I2.F(): Y = Y(5); override let I2.P: Y = Y(50) }
+        class C5 : C4() { override func F(): X = X(6); override let P: X = X(60) }
+        class C6 : C2() { override func F(): Y = Y(7); override let P: Y = Y(70) }
+        func Show(c: C2) { Print("${((c as C0).F() as X).N} ${(c as C1).F().N} ${(c as I2).F().N} ${((c as C0).P as X).N} ${(c as C1).P.N} ${(c as I2).P.N}") }
+        func Main() { Show(C3()); Show(C4()); Show(C5()); Show(C6()) }
         """,
         """
-        C4 C4 P4 P4
-        C2 C2 P2 P2
+        1 1 3 10 10 30
+        4 4 5 40 40 50
+        6 6 5 60 60 50
+        7 7 7 70 70 70
 
         """);
+
+    /// <summary>
+    /// A class between two abstract ones overrides the member for the first, so that is what the explicit implementation for the
+    /// second leaves alone.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementation_LeavesTheOverrideOfTheFirstAbstractMember() => AssertRunsWithLibraryAsync(
+        """
+        public open class X(let N: Int)
+        public open class Y(n: Int) : X(n)
+        public interface B { func F(): X; let P: X }
+        public interface E { func F(): Y; let P: Y }
+        public open class C0 { open func F(): Any = "c0"; open let P: Any = "p0" }
+        public abstract class C2 : C0(), B
+        public abstract class C3 : C2() { override func F(): X = X(3); override let P: X = X(30) }
+        public abstract class C4 : C3(), E
+        """,
+        """
+        class C5 : C4(), E { override func E.F(): Y = Y(5); override let E.P: Y = Y(50) }
+        func Main() {
+            let c = C5()
+            Print("${((c as C0).F() as X).N} ${c.F().N} ${(c as B).F().N} ${(c as E).F().N}")
+            Print("${((c as C0).P as X).N} ${c.P.N} ${(c as B).P.N} ${(c as E).P.N}")
+        }
+        """,
+        """
+        3 3 3 5
+        30 30 30 50
+
+        """);
+
+    /// <summary>
+    /// A public member below an explicit implementation has a more specific type than the abstract member of the first class. .NET
+    /// loads the classes further down, too. Each has a program of its own: .NET also loaded those with both before.
+    /// </summary>
+    [Theory]
+    [InlineData("func F()", "func {0}F()", "F()")]
+    [InlineData("let F", "let {0}F", "F")]
+    public Task MoreSpecificMemberBelowAnExplicitImplementation_CanBeExtendedTwice(string member, string named, string use)
+    {
+        var (own, ofB, ofJ) = (string.Format(named, ""), string.Format(named, "B."), string.Format(named, "J."));
+        return AssertRunsWithLibraryAsync(
+            $$"""
+            public interface A { {{member}}: Any }
+            public interface B { {{member}}: String }
+            public interface J : A, B { override {{member}}: String }
+            public abstract class C0 : A
+            public abstract class C1 : C0(), J { override {{ofB}}: String = "C1" }
+            """,
+            $$"""
+            abstract class C2 : C1(), B { override {{own}}: String = "C2" }
+            abstract class C3 : C2(), A
+            class C4 : C3(), J { override {{ofJ}}: String = "C4" }
+            class C5 : C3()
+            func Show(j: J) { Print("${j.{{use}}} ${(j as A).{{use}}}") }
+            func Main() { Show(C4()); Show(C5()) }
+            """,
+            """
+            C4 C4
+            C2 C2
+
+            """);
+    }
 
     /// <summary>
     /// A property used on the abstract class is one that no other interface of the class overrides, as in one program. An
@@ -100,7 +165,8 @@ public sealed class LeftOutMemberSlotTests
         """);
 
     /// <summary>
-    /// The same for a method, also where the interface with the override comes after another in the header.
+    /// The same for a method, also where the interface with the override comes after another in the header, itself or by way of one
+    /// that declares nothing.
     /// </summary>
     [Fact]
     public Task MethodOnTheAbstractClass_IsNoOverriddenOne() => AssertRunsWithLibraryAsync(
@@ -109,14 +175,18 @@ public sealed class LeftOutMemberSlotTests
         public interface K { func F(): Any }
         public interface H : A { override func F(): Any }
         public abstract class C0 : A, K, H
+        public interface L { func F(): Any }
+        public interface O : H
+        public abstract class D0 : L, O
         """,
         """
         class C1 : C0(), A { override func F(): Any = "c"; override func A.F(): Any = "a" }
-        func Use(c: C0) { Print(c.F()) }
-        func Main() { Use(C1()) }
+        class D1 : D0(), H { override func F(): Any = "d"; override func H.F(): Any = "h" }
+        func Use(c: C0, d: D0) { Print("${c.F()} ${d.F()}") }
+        func Main() { Use(C1(), D1()) }
         """,
         """
-        c
+        c d
 
         """);
 
@@ -144,6 +214,31 @@ public sealed class LeftOutMemberSlotTests
         """
         K3 K3 K3 K3 P3 P3 P3 P3
         K4 K4 K4 K0 P4 P4 P4 P0
+
+        """);
+
+    /// <summary>
+    /// The type of the member can also be specific enough for the interface member that the other interface overrides.
+    /// </summary>
+    [Fact]
+    public Task MemberWithATypeBetweenThoseOfTheInterfaces_ImplementsNothing() => AssertRunsWithLibraryAsync(
+        """
+        public open class X(let N: String)
+        public class Y(n: String) : X(n)
+        public interface A { func F(): Any; let P: Any }
+        public interface B : A { override func F(): Y; override let P: Y }
+        public abstract class C0 { open func F(): X = X("c0"); open let P: X = X("p0") }
+        public abstract class C1 : C0(), B
+        """,
+        """
+        class C2 : C1(), B { override func B.F(): Y = Y("c2"); override let B.P: Y = Y("p2") }
+        class C3 : C1(), B { override func F(): X = X("c3"); override let P: X = X("p3"); override func B.F(): Y = Y("b3"); override let B.P: Y = Y("q3") }
+        func Show(b: B, c: C0) { Print("${b.F().N} ${((b as A).F() as X).N} ${c.F().N} ${b.P.N} ${((b as A).P as X).N} ${c.P.N}") }
+        func Main() { Show(C2(), C2()); Show(C3(), C3()) }
+        """,
+        """
+        c2 c2 c0 p2 p2 p0
+        b3 b3 c3 q3 q3 p3
 
         """);
 

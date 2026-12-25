@@ -163,6 +163,9 @@ internal sealed class MethodSymbol(
     private readonly FunctionSymbol? _implementedByBridge;
 
     /// <inheritdoc/>
+    public override TypeSymbol MetadataReturnType => _implementedByBridge is not null ? ReturnType : base.MetadataReturnType;
+
+    /// <inheritdoc/>
     /// <remarks>
     /// One of the <see cref="DeclaredTypeSymbol.Bridges"/> has the member that it is for. One that the program declares
     /// has all those that override nothing themselves (see <see cref="CalledThrough"/>).
@@ -205,6 +208,13 @@ internal sealed class MethodSymbol(
     }
 
     /// <summary>
+    /// Creates one of the <see cref="ClassSymbol.SlotBridges"/> of <paramref name="declaringType"/>, for
+    /// <paramref name="overridden"/>, which calls <paramref name="overriding"/> and has its return type: .NET allows no other one.
+    /// </summary>
+    public static MethodSymbol CreateSlotBridge(ClassSymbol declaringType, FunctionSymbol overridden, FunctionSymbol overriding)
+        => new(declaringType, $"{overridden.ContainingType?.FullName}.{overridden.Name}", overridden, isAbstract: false, isMutating: false, overriding.ReturnType);
+
+    /// <summary>
     /// Creates the abstract method of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that
     /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
     /// </summary>
@@ -225,12 +235,12 @@ internal sealed class MethodSymbol(
             IsForwarder = true,
         };
 
-    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating)
+    private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating, TypeSymbol? returnType = null)
         : this(
             declaringType,
             name,
             CopyParameters(member),
-            member.ReturnType,
+            returnType ?? member.ReturnType,
             visibility: Visibility.Private,
             isAbstract: isAbstract,
             isMutating: isMutating)

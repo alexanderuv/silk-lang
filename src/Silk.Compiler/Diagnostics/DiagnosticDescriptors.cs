@@ -1537,11 +1537,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' returns the inferred type '{1}', but '{2}.{0}' returns '{3}'; add the return type ': {4}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A class that can be created but leaves out members that it must override (rule 4.24). Arguments: the class and the list of members.</summary>
+        /// <summary>
+        /// A class that can be created but leaves out members that it must override (rule 4.24). Arguments: the class, the list
+        /// of members, and the advice to list an interface, or nothing.
+        /// </summary>
         public static readonly DiagnosticDescriptor MembersNotImplemented = new(
             id: "SILK2198",
             title: "Members are not implemented",
-            messageFormat: "'{0}' does not implement {1}",
+            messageFormat: "'{0}' does not implement {1}{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A default value in an override, which has those of the member that it overrides (rule 4.9.3). Argument: the parameter.</summary>

@@ -32,10 +32,12 @@ internal sealed partial class Binder
                 if (own.OverriddenLeftOut is null)
                 {
                     // .NET does not let a method with a more specific type override one that already has a bridge.
-                    if (own.HasMoreSpecificReturnType)
+                    if (OverridesInDotNet(type, own, @abstract))
+                        own.OverriddenLeftOut = @abstract;
+                    else if (own.HasMoreSpecificReturnType)
                         own.IsReachedByBridge = true;
                     else
-                        isReached |= IsClosestLike(type, own, method);
+                        isReached = true;
                 }
 
                 if (!isReached)
@@ -60,6 +62,7 @@ internal sealed partial class Binder
     /// that it replaces: <paramref name="known"/>, the abstract one that a base class has for the same interface members, or else
     /// <paramref name="overridden"/>, one that a base class declares.
     /// </summary>
+    /// <param name="type">The class.</param>
     /// <param name="added">The member.</param>
     /// <param name="known">The one of a base class, or <see langword="null"/> if none has any.</param>
     /// <param name="overridden">The one that a base class declares, or <see langword="null"/>.</param>
@@ -67,6 +70,7 @@ internal sealed partial class Binder
     /// <param name="bridges">The bridges of the class.</param>
     /// <returns>The <see cref="LeftOutMember.Replaced"/> methods of the new member.</returns>
     private static ImmutableArray<ReplacedMethod> Replace(
+        ClassSymbol type,
         ValueSymbol added,
         LeftOutMember? known,
         ValueSymbol? overridden,
@@ -94,10 +98,34 @@ internal sealed partial class Binder
         // They lead no longer to what the class or a base class has settled for another abstract member.
         bridges.RemoveAll(bridge => replacing.ContainsKey(bridge.Member));
         foreach (var (method, implementation) in replacing)
+        {
             bridges.Add((method, implementation));
+            type.SlotBridges = [.. type.SlotBridges, .. FindOtherSlotsOf(type, method).Select(overridden => (overridden, method))];
+        }
+
         for (var i = 0; i < members.Count; i++)
             members[i] = members[i] with { Replaced = members[i].Replaced.RemoveAll(replaced => replacing.ContainsKey(replaced.Method)) };
         return [.. replacing.Select(static pair => new ReplacedMethod(pair.Key, pair.Value, IsLed: true))];
+    }
+
+    /// <summary>
+    /// Finds the methods of base classes of <paramref name="type"/> that <paramref name="method"/>, one of another, overrides with
+    /// a more specific type, directly or not. Each has a slot of its own in .NET, which does not follow that of the method any
+    /// more once the method has a bridge.
+    /// </summary>
+    private static List<FunctionSymbol> FindOtherSlotsOf(ClassSymbol type, FunctionSymbol method)
+    {
+        List<FunctionSymbol> found = [];
+        for (var current = method; current is not null; current = NextOf(current))
+        {
+            if (current.ReturnType != (found.LastOrDefault() ?? method).ReturnType && current is not MetadataMethod { Obstacle: not null })
+                found.Add(current);
+        }
+
+        return found;
+
+        FunctionSymbol? NextOf(FunctionSymbol current)
+            => current is MetadataMethod dotNet ? type.DotNetBaseClass!.WithOverridden(dotNet).Skip(1).FirstOrDefault() : current.OverriddenInDotNet;
     }
 
     /// <summary>
@@ -105,19 +133,19 @@ internal sealed partial class Binder
     /// <paramref name="dotNet"/> or a class that this extends.
     /// </summary>
     private static ImmutableArray<ReplacedMethod> ReplacedInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member)
-        => [.. MethodsOf(member).OfType<MetadataMethod>().SelectMany(@abstract => dotNet.FindReplacedBy(@abstract).Select(found => new ReplacedMethod(found.Method, @abstract, found.IsLed)))];
+        =>
+        [
+            .. MethodsOf(member).OfType<MetadataMethod>()
+                .Select(@abstract => dotNet.FindReplacedBy(@abstract) is (var method, var isLed) ? new ReplacedMethod(method, @abstract, isLed) : (ReplacedMethod?)null)
+                .OfType<ReplacedMethod>(),
+        ];
 
     /// <summary>
     /// Finds the <see cref="LeftOutMember.Earlier"/> methods of <paramref name="member"/>, one that a Silk compiler added to
     /// <paramref name="dotNet"/> or a class that this extends.
     /// </summary>
-    private ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member) =>
-    [
-        .. dotNet.SilkClasses
-            .SelectMany(static declaring => declaring.InstanceMembers)
-            .Where(other => IsLeftOut(other) && IsLike(other, member) && !dotNet.LeftOutMembers.Contains(other))
-            .SelectMany(MethodsOf),
-    ];
+    private static ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member)
+        => [.. MethodsOf(member).OfType<MetadataMethod>().SelectMany(method => dotNet.WithOverridden(method).Skip(1))];
 
     /// <summary>A method or accessor that a base class declares, and that an abstract one takes the place of.</summary>
     /// <param name="Method">The method.</param>

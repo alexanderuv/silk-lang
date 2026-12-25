@@ -1,4 +1,5 @@
 using System.Reflection;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.Emit;
@@ -70,8 +71,8 @@ internal static class InheritanceAttributes
     /// <summary>
     /// Gets whether <paramref name="function"/> needs a <c>MethodImpl</c> row for the one that it overrides, and a slot of
     /// its own. The runtime finds what a method overrides by its name and whole signature, in the closest class that has
-    /// one. That is not the overridden one if the return type is more specific, or if a class in between has a method
-    /// named like the accessor of a property, such as <c>get_Name</c>.
+    /// one. That is not the overridden one if the return type is more specific, or if a class in between, also one of
+    /// another assembly, has a method named like the accessor of a property, such as <c>get_Name</c>.
     /// </summary>
     public static bool NeedsMethodImplementation(FunctionSymbol function)
     {
@@ -87,7 +88,8 @@ internal static class InheritanceAttributes
                 return true;
         }
 
-        return false;
+        return overridden is MetadataMethod dotNet
+            && (function.EnclosingType as ClassSymbol)?.DotNetBaseClass?.HasCloserVirtualMethodLike(dotNet) is true;
 
         static ClassSymbol? BaseClassOf(DeclaredTypeSymbol? type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
     }

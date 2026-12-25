@@ -89,7 +89,7 @@ internal class FunctionSymbol(
     /// Gets the return type of the method in .NET. One that implements an interface member explicitly has that of the member,
     /// also where its own is more specific, because no code can call it for its own.
     /// </summary>
-    public TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
+    public virtual TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
 
     /// <summary>
     /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or

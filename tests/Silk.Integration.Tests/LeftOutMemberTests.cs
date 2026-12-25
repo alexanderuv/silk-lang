@@ -726,6 +726,53 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
+    /// The same where a class between overrides the member with one of a more specific type, or leaves out such a one again. .NET
+    /// still finds the method that the first class has for the member.
+    /// </summary>
+    [Fact]
+    public Task DefaultNamedLikeAMemberWithAMoreSpecificTypeBelow_RunsBesideIt() => AssertRunsWithLibraryAsync(
+        """
+        public interface M { func get_W(): Any = "M" }
+        public interface P { var W: Any get() = "P" set(value) { Print("P $value") } }
+        public interface NeedsProperty { let W: Any }
+        public interface NeedsText : NeedsProperty { override let W: String }
+        internal interface Hidden { let W: Any }
+        public interface NeedsMethod { func get_W(): Any }
+        public abstract class Property : NeedsProperty
+        public abstract class Text : Property() { override let W: String = "text" }
+        public abstract class TextLeftOut : Property(), NeedsText
+        public abstract class HiddenProperty : Hidden
+        public abstract class HiddenText : HiddenProperty() { override let W: String = "hidden" }
+        public abstract class Method : NeedsMethod
+        public abstract class TextMethod : Method() { override func get_W(): String = "method" }
+        """,
+        """
+        class A : Text(), M
+        class B : Text(), M { override let W: String = "b" }
+        abstract class Between : TextLeftOut(), M
+        class C : Between() { override let W: String = "c" }
+        class D : HiddenText(), M
+        class E : TextMethod(), P
+        func Show(needed: NeedsProperty, other: M) { Print("${needed.W} ${other.get_W()}") }
+        func Main() {
+            Show(A(), A()); Show(B(), B()); Show(C(), C())
+            Print("${D().W} ${(D() as M).get_W()}")
+            let e: P = E()
+            e.W = 1
+            Print("${(E() as NeedsMethod).get_W()} ${e.W}")
+        }
+        """,
+        """
+        text M
+        b M
+        c M
+        hidden M
+        P 1
+        method P
+
+        """);
+
+    /// <summary>
     /// The class leaves out only the members of 'K'. .NET would take the abstract ones for those of 'I' and 'J' as well, although
     /// a base class or an interface implements these explicitly.
     /// </summary>
@@ -992,24 +1039,50 @@ public sealed class LeftOutMemberTests
         "O\n");
 
     /// <summary>
-    /// A class leaves out a member of the other kind below one that leaves out a hidden member. .NET takes a public override for the
-    /// closest of the two, so the hidden member would have none.
+    /// A class leaves out a member of the other kind below one that leaves out a hidden member. .NET would take a public override
+    /// for the closest of the two.
     /// </summary>
     [Theory]
-    [InlineData("internal interface I { func get_W(): Any }", "P", "override let P.W: Any = 1; override func get_W(): Any = 1", "get_W")]
-    [InlineData("internal interface I { let W: Any }", "M", "override func M.get_W(): Any = 1; override let W: Any = 1", "W")]
-    public void HiddenMemberAboveOneOfTheOtherKind_IsReported(string hidden, string other, string members, string name)
+    [InlineData("internal interface I { func get_W(): Any }", "get_W()", "P", "override let P.W: Any = 1; override func get_W(): Any = 2", "W")]
+    [InlineData("internal interface I { let W: Any }", "W", "M", "override func M.get_W(): Any = 1; override let W: Any = 2", "get_W()")]
+    public async Task HiddenMemberAboveOneOfTheOtherKind_IsOverridden(string hidden, string hiddenUse, string other, string members, string otherUse)
     {
-        const string Interfaces = "public interface P { let W: Any }; public interface M { func get_W(): Any }";
+        var above = $$"""
+            public interface P { let W: Any }; public interface M { func get_W(): Any }; {{hidden}}
+            public abstract class A : I { func Show() { Print((self as I).{{hiddenUse}}) } }
+            """;
         var between = $"public abstract class B : A(), {other}";
-        var program = $"class C : B(), {other} {{ {members} }}; func Main() {{ }}";
-        var expected = $"Having '{name}' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler";
-        using var whole = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; {between}; func Main() {{ }}");
-        using var first = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; func Main() {{ }}");
+        var program = $"class C : B(), {other} {{ {members} }}; func Main() {{ C().Show(); Print((C() as {other}).{otherUse}) }}";
+        using var whole = new SilkLibrary("Lib", $"{above}\n{between}\nfunc Main() {{ }}");
+        using var first = new SilkLibrary("Lib", $"{above}\nfunc Main() {{ }}");
 
-        AssertDiagnostics(whole.Options, program, $"SILK2015 1:7: {expected}");
-        AssertDiagnostics(first.Options, $"{between}\n{program}", $"SILK2015 2:7: {expected}");
+        await AssertRunsAsync(program, "2\n1\n", whole.Options);
+        await AssertRunsAsync($"{between}\n{program}", "2\n1\n", first.Options);
     }
+
+    /// <summary>
+    /// The class that leaves out a member has a <c>protected</c> one of the other kind from its base class.
+    /// </summary>
+    [Theory]
+    [InlineData("func get_W(): Int", "func G.get_W(): Int", "let W: Int", "get_W()", "W")]
+    [InlineData("let W: Int", "let G.W: Int", "func get_W(): Int", "W", "get_W()")]
+    public Task ProtectedMemberAboveOneOfTheOtherKind_IsOverridden(string leftOut, string implementation, string own, string leftOutUse, string ownUse) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface G { {{leftOut}} }
+        public open class A {
+            protected open {{own}} = 1
+            func Show() { Print({{ownUse}}) }
+        }
+        public abstract class B : A(), G
+        """,
+        $$"""
+        class C : B(), G {
+            override protected {{own}} = 2
+            override {{implementation}} = 3
+        }
+        func Main() { C().Show(); Print((C() as G).{{leftOutUse}}) }
+        """,
+        "2\n3\n");
 
     /// <summary>
     /// No program can name the type of the C# default. .NET tells the two methods apart, so no bridge is needed.
@@ -1126,6 +1199,51 @@ public sealed class LeftOutMemberTests
             "SILK2267 13:34: 'O' inherits 'get_Rank' from both 'ISettlesRank' and 'ISettlesRankToo'; override it to choose one",
             "SILK2226 14:18: 'P' cannot implement 'IMayTag.GetTag' because its signature has a nullable type, which is not yet supported",
             "SILK2198 15:7: 'Q' does not implement 'IGetsRank.get_Rank(): Int'");
+    }
+
+    /// <summary>
+    /// The same where a class of the library overrides the member with one of a more specific type.
+    /// </summary>
+    [Fact]
+    public async Task DefaultNamedLikeAMemberWithAMoreSpecificTypeBelow_IsReportedWhereNoBridgeCanCallIt()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface Labelled { let Label: Any }
+            public abstract class A : Labelled
+            public abstract class B : A() { override let Label: String = "B" }
+            public interface Captioned { func get_Caption(): Any }
+            public abstract class M : Captioned
+            public abstract class N : M() { override func get_Caption(): String = "N" }
+            func Main() { }
+            """,
+            TestReferences.WithLibrary);
+        AssertDiagnostics(
+            library.Options,
+            """
+            class C : B(), ISettlesLabel
+            class D : B(), ISettlesLabel { override let Label: String = "D" }
+            class E : D2(), ISettlesLabel
+            open class D2 : B() { override let Label: String = "D2" }
+            class F : A(), ISettlesLabel, Labelled { override let Labelled.Label: Any = "F" }
+            class G : N(), ISettlesCaption
+            class H : N(), ISettlesCaption { override func get_Caption(): String = "H" }
+            func Main() { }
+            """,
+            "SILK2330 1:16: The getter of 'B.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 2:45: The getter of 'D.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 3:17: The getter of 'D2.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 5:16: The getter of 'A.Label' cannot implement the method 'INeedsLabel.get_Label'; implement it explicitly, as 'override func INeedsLabel.get_Label'",
+            "SILK2330 6:16: The method 'N.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'",
+            "SILK2330 7:48: The method 'H.get_Caption' cannot implement the getter of 'IHasCaption.Caption'; implement the property explicitly, as 'override let IHasCaption.Caption'");
+        await AssertRunsAsync(
+            """
+            class C : B(), ISettlesLabel { override func INeedsLabel.get_Label(): Any = "C" }
+            func Main() { Print("${(C() as Labelled).Label} ${(C() as INeedsLabel).get_Label()}") }
+            """,
+            "B C\n",
+            library.Options);
     }
 
     /// <summary>
@@ -1557,6 +1675,20 @@ public sealed class LeftOutMemberTests
         AssertDiagnostics(options, "class C : M(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'A.F(): Any'");
         AssertDiagnostics(options, "class C : M(), I; func Main() { }", "SILK2198 1:7: 'C' does not implement 'A.F(): Any'");
     }
+
+    /// <summary>
+    /// A syntax error can lose the type of a parameter of the interface member that a class leaves out. The compiler still ends.
+    /// </summary>
+    [Fact]
+    public async Task ParameterTypeLostToSyntaxError_IsReportedOnce()
+        => await Task.Run(static () => AssertDiagnostics(
+            """
+            class S(
+            interface I { func F(s: S) }
+            public abstract class A : I
+            func Main() { }
+            """,
+            "SILK1007 2:1: Expected parameter name")).WaitAsync(TimeSpan.FromSeconds(30));
 
     /// <summary>
     /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references

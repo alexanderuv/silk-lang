@@ -535,8 +535,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
     /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
-    /// an interface which only a class of Silk below it has, and with another that of an interface of its own. Without the first,
-    /// what it has for its own interfaces does not count (rule 4.10.6).
+    /// an interface which only <paramref name="type"/> or a class of Silk between the two has, and with another that of an
+    /// interface of its own. Without the first, what it has for its own interfaces does not count (rule 4.10.6).
     /// </summary>
     private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -545,12 +545,25 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembers(member, type);
         ImmutableArray<ValueSymbol> ofDotNet = [.. shared.Where(other => dotNet.Supertypes.Types.Contains(other.ContainingType))];
-        return !ofDotNet.IsEmpty
-            && ofDotNet.Length < shared.Length
-            && FindClassImplementations(type, shared, includesInherited: true)
-                .Where(own => !IsBelowDotNet(type, own))
-                .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
-                    .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+        // An interface that only overrides the member adds no slot, so it joins nothing.
+        if (ofDotNet.IsEmpty || !shared.Any(HasSlotOfSilk))
+            return false;
+
+        // One with an error is reported itself, and what implements it is not known.
+        if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error))
+            return false;
+
+        // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
+        // other interface, because the .NET class has one of the interfaces.
+        var implementing = FindClassImplementations(type, shared, includesInherited: true);
+        if (implementing.IsEmpty)
+            implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
+        return implementing
+            .Where(own => !IsBelowDotNet(type, own))
+            .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
+                .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+
+        bool HasSlotOfSilk(ValueSymbol other) => SlotsOf(other).Any(slot => !dotNet.Supertypes.Types.Contains(slot.ContainingType));
     }
 
     /// <summary>
@@ -813,7 +826,7 @@ internal sealed partial class Binder
     /// overrides nothing because the interface member of the name is implemented explicitly.
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportOverrideOfExplicit(Symbol member, DeclaredTypeSymbol type, TextSpan span)
+    private bool ReportOverrideOfExplicit(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
@@ -823,8 +836,48 @@ internal sealed partial class Binder
         if (found is null)
             return false;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesExplicitImplementation, span, NotesAt(found, type), member.Name, OwnerNameOf(found, type), found.Name);
+        HeldErrorsOf(member).Report(
+            DiagnosticDescriptors.Binder.OverridesExplicitImplementation, span, NotesAt(found, type), member.Name, OwnerNameOf(found, type), found.Name);
         return true;
+    }
+
+    /// <summary>
+    /// Finds the member that <paramref name="type"/> declares and that would implement <paramref name="missing"/>, one of an
+    /// interface which the type has only from its base class and leaves out, if it listed the interface (rule 4.10.6). It also
+    /// has to fit the members that .NET cannot implement apart from that one. One that lacks <c>override</c> counts, because the
+    /// error for that says what is left to do once the interface is listed.
+    /// </summary>
+    /// <returns>The member, or <see langword="null"/> if there is none or if listing an interface would not be enough.</returns>
+    private ValueSymbol? FindImplementationIfListed(DeclaredTypeSymbol type, ValueSymbol missing)
+    {
+        // The type may be meant to implement one with an error explicitly.
+        if (missing.ContainingType is not { IsInterface: true } || HasFailedMember(type, missing.Name))
+            return null;
+
+        var shared = FindSharedMembersWithBase(missing, type);
+        return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
+            // The type may need a bridge for a method that an interface which it cannot use declares first, and cannot have one (see
+            // 'CheckHiddenInterfaces'). Not every such method needs a bridge, but advice that may be wrong is worse than none.
+            && shared.SelectMany(SlotsOf).All(slot => type.CanUse(slot.ContainingType!))
+            && FindInterfaceToList(type, missing, []) is not null
+            && MembersLike(type, missing).FirstOrDefault() is { } own
+            && own.ContainingType == type
+            && VisibilityOf(own) == Visibility.Public
+            && shared.All(other => CanImplement(own, other))
+                ? own
+                : null;
+    }
+
+    /// <summary>
+    /// Finds the interface that <paramref name="type"/> can list to implement <paramref name="member"/>, one that it leaves out,
+    /// by its name in the header. It is the same for all members that .NET cannot implement apart from that one, and if possible
+    /// it declares one of <paramref name="missing"/>, all that the type leaves out.
+    /// </summary>
+    private string? FindInterfaceToList(DeclaredTypeSymbol type, ValueSymbol member, List<ValueSymbol> missing)
+    {
+        var shared = FindSharedMembersWithBase(member, type);
+        var header = BodyScopeOf(type.DeclaringType);
+        return missing.Where(shared.Contains).Concat(shared).Select(other => FindNameIn(other.ContainingType!, header)).FirstOrDefault(static name => name is not null);
     }
 
     /// <summary>

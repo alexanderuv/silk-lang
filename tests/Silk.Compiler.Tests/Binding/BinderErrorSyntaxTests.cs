@@ -181,6 +181,26 @@ public sealed class BinderErrorSyntaxTests
         Assert.Same(DiagnosticDescriptors.Binder.CannotAssignToLet, Assert.Single(diagnostics).Descriptor);
     }
 
+    /// <summary>
+    /// The binder compares the interface members that an abstract class leaves out with one another. One with a parameter whose
+    /// type the parser lost still counts as itself, so binding ends.
+    /// </summary>
+    [Theory]
+    [InlineData("class S(", "public abstract class A : I")]
+    [InlineData("class S(let X: Int", "public abstract class A : I")]
+    [InlineData("class Q class S", "public abstract class A : I")]
+    [InlineData("class S(", "public abstract class A : I { override func F(s: S) { } }")]
+    [InlineData("class S(", "public abstract class A : I, J")]
+    [InlineData("class S(", "public abstract class A : I; public abstract class B : A(), J; class C : B() { override func F(s: S) { } }")]
+    public async Task InterfaceMethodWithLostParameterType_LeftOutByAbstractClass_AddsNoDiagnostic(string broken, string classes)
+        => await Task.Run(() => AssertOnlySyntaxErrors($$"""
+            {{broken}}
+            interface I { func F(s: S) }
+            interface J { func F(s: S); func G(s: S, i: Int): Int }
+            {{classes}}
+            func Main() { }
+            """)).WaitAsync(TimeSpan.FromSeconds(30));
+
     // ---- A declaration with its type before its name ----
 
     [Theory]

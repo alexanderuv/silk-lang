@@ -549,10 +549,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
-    /// two properties, or two methods or indexers with the same parameters.
+    /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
+    /// that <see cref="HaveSameParameters"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
     /// </summary>
     private bool AreSameMember(ValueSymbol first, ValueSymbol second)
-        => first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol;
+        => first == second
+            || (first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol);
 
     /// <summary>
     /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol)"/> does, also for a type of another assembly.
@@ -751,8 +753,18 @@ internal sealed partial class Binder
             || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
             || actual == SignatureType.Unrepresentable
-            || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected);
+            || !HasSetter(member) && IsSubtypeForOverride(actual, expected) && (!HasSetter(found) || OverridesImplementation(found, member));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="found"/>, a property of a class, overrides one that implements <paramref name="member"/>, one
+    /// of an interface that the base class has. It then runs for that also if it adds a setter, although no property with a
+    /// setter can implement one of another type itself (rule 4.9.1).
+    /// </summary>
+    private bool OverridesImplementation(ValueSymbol found, ValueSymbol member)
+        => (found is MetadataProperty dotNet ? dotNet.Overridden : OverriddenBy(found)) is { } overridden
+            && SilkBaseClassOf(found.ContainingType!)?.AllInterfaces.Contains(member.ContainingType) is true
+            && CanImplement(overridden, member);
 
     /// <summary>
     /// Finds the .NET method because of which <paramref name="found"/>, the member of <paramref name="type"/> that fits
@@ -861,6 +873,10 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
+                    // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
+                    .Where(member => type is not ClassSymbol { IsAbstract: true }
+                        || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
                         ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
@@ -1283,7 +1299,10 @@ internal sealed partial class Binder
             {
                 // One with an error may be meant to implement it.
                 if (!HasMethodWithFailedParameterType(member)
-                    && (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member)))
+                    && (FindMemberLike(type, member) is not { } own
+                        || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
+                            && FitsTypeOfOverridden(own)
+                            && !LacksOverride(own, member)))
                 {
                     missing.Add(member);
                 }
@@ -1545,7 +1564,8 @@ internal sealed partial class Binder
 
         var (type, owner) = (DeclaringTypeOfMember(member)!, implemented.ContainingType!);
         return !type.Interfaces.Any(listed => _core.IsSubtype(listed, owner))
-            && SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner));
+            && (SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
+                || (type as ClassSymbol)?.DotNetBaseClass?.SilkClasses.Any(inherited => inherited.Kind != MetadataTypeKind.AbstractClass && inherited.AllInterfaces.Contains(owner)) is true);
     }
 
     private static bool HasFailedParameterType(ValueSymbol member)

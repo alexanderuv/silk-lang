@@ -453,6 +453,81 @@ public class HidingWorker : SteadyWorker
     public new virtual string Work(int hours) => $"hiding {hours}";
 }
 
+/// <summary>
+/// A class that lists the interface again, which the hiding method then implements. The compiler emits an explicit one that
+/// calls it.
+/// </summary>
+public class RelistedWorker : HidingWorker, IWorker;
+
+/// <summary>A generic class with an overload before the method that hides the one for the interface.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class OverloadedWorker<T> : SteadyWorker
+{
+    /// <summary>Works on anything.</summary>
+    public virtual string Work(object hours) => $"anything {hours}";
+
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual string Work(int hours) => $"overloaded {hours}";
+}
+
+/// <summary>A class that lists the interface again.</summary>
+public class RelistedOverloadedWorker : OverloadedWorker<int>, IWorker;
+
+/// <summary>A class whose explicit method calls the public one.</summary>
+public class FrankWorker : IWorker
+{
+    string IWorker.Work(int hours)
+    {
+        return Work(hours);
+    }
+
+    /// <summary>Is called for the interface.</summary>
+    public virtual string Work(int hours) => $"frank {hours}";
+}
+
+/// <summary>A class whose explicit method calls the one that its public method overrides.</summary>
+public class LoyalWorker : SteadyWorker, IWorker
+{
+    string IWorker.Work(int hours) => base.Work(hours);
+
+    /// <summary>Does not implement the interface.</summary>
+    public override string Work(int hours) => $"loyal {hours}";
+}
+
+/// <summary>An interface with a method of several parameters.</summary>
+public interface IAdder
+{
+    /// <summary>Adds.</summary>
+    int Add(int a, int b, int c, int d);
+}
+
+/// <summary>A class whose public method implements its interface.</summary>
+public class Adder : IAdder
+{
+    /// <inheritdoc/>
+    public virtual int Add(int a, int b, int c, int d) => 0;
+}
+
+/// <summary>A class with another method that hides the one for the interface.</summary>
+public class HidingAdder : Adder
+{
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual int Add(int a, int b, int c, int d) => a * 1000 + b * 100 + c * 10 + d;
+}
+
+/// <summary>A class that lists the interface again.</summary>
+public class RelistedAdder : HidingAdder, IAdder;
+
+/// <summary>An interface of whose property another assembly has one that is not virtual.</summary>
+public interface IRunning
+{
+    /// <summary>Gets whether it runs.</summary>
+    bool IsRunning { get; }
+}
+
+/// <summary>A class that implements the interface with what it inherits from another assembly.</summary>
+public class Runner : Diagnostics.Stopwatch, IRunning;
+
 /// <summary>A class with a public virtual property beside the one that implements its interface.</summary>
 public class OpenHost : IGreeter
 {
@@ -820,6 +895,24 @@ public interface IVolume
 {
     /// <summary>Has a body for each accessor.</summary>
     int Volume { get => -1; set { } }
+}
+
+/// <summary>A class with a public property beside the one that implements its interface, which has a setter too.</summary>
+public class Muffler : IVolume
+{
+    int IVolume.Volume { get; set; } = 1;
+
+    /// <summary>Does not implement the interface.</summary>
+    public virtual int Volume => 5;
+}
+
+/// <summary>A class whose explicit property uses the public one.</summary>
+public class Loudspeaker : IVolume
+{
+    int IVolume.Volume { get => Volume; set => Volume = value; }
+
+    /// <summary>Is used for the interface.</summary>
+    public virtual int Volume { get; set; } = 3;
 }
 
 /// <summary>Implements only the getter.</summary>

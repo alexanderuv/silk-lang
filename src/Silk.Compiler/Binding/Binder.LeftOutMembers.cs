@@ -344,10 +344,6 @@ internal sealed partial class Binder
         ClassSymbol type, LeftOutMember leftOut, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         var methods = leftOut.Methods.RemoveAll(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden is not null && (own.Overridden == method || OverridesInDotNet(type, own, method))));
-        // If a class in between leaves out one of the other kind, .NET takes the override for that (rule 4.10.7).
-        if (leftOut.Methods.FirstOrDefault(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden == method && !own.HasMoreSpecificReturnType && !OverridesInDotNet(type, own, method))) is { } hidden)
-            ReportNeedForHidden(type, hidden);
-
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.
@@ -505,7 +501,7 @@ internal sealed partial class Binder
             {
                 IsOpen = true,
                 Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)],
-                Replaced = Replace(added, known, overridden, members, bridges),
+                Replaced = Replace(type, added, known, overridden, members, bridges),
                 Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
             };
             if (known is not null)
@@ -519,7 +515,9 @@ internal sealed partial class Binder
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
+                        .Distinct()
+                        .Where(pair => CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
@@ -628,11 +626,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="own"/>, a method or accessor that <paramref name="type"/> declares, overrides
     /// <paramref name="method"/>, one of a base class, in .NET if it has no slot of its own: that is the closest one with its name
-    /// and signature.
+    /// and signature. An accessor never overrides a method, nor a method an accessor (rule 4.10.7).
     /// </summary>
     private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
         => own is { IsVirtual: true, HasMoreSpecificReturnType: false }
             && own.Name == method.Name
+            && IsAccessor(own) == IsAccessor(method)
             && (own.Overridden is not { } overridden || own.Name == overridden.Name)
             && IsClosestLike(type, own, method);
 

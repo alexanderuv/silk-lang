@@ -166,6 +166,13 @@ internal sealed class ClassSymbol(
     public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
 
     /// <summary>
+    /// Gets the methods of base classes that another one, which has one of the <see cref="LeftOutBridges"/>, overrides with a more
+    /// specific type, each with that one. In .NET they do not follow it to the bridge, so the class gets a generated method for
+    /// each that calls it.
+    /// </summary>
+    public ImmutableArray<(FunctionSymbol Overridden, FunctionSymbol Overriding)> SlotBridges { get; set; } = [];
+
+    /// <summary>
     /// Gets the interfaces that only the .NET base class lists, and that this class must not list again in .NET although it
     /// implements some of their members: .NET would take another method of it for a member that the .NET base class implements.
     /// The members that this class implements are overrides of those that the base class leaves out.
@@ -219,12 +226,14 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether the class declares a virtual method that .NET takes for <paramref name="function"/>, one of another
     /// class: it has the same .NET name and signature. A method can be named like the accessor of a property, such as
-    /// <c>get_Name</c>.
+    /// <c>get_Name</c>. The <see cref="LeftOutMembers"/> count as well.
     /// </summary>
     public bool DeclaresVirtualMethodLike(FunctionSymbol function)
     {
-        var accessors = Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
+        var accessors = Properties.Concat(LeftOutMembers.OfType<PropertySymbol>())
+            .SelectMany(static property => new[] { property.Getter, property.Setter })
+            .OfType<AccessorSymbol>();
+        return Methods.Concat(LeftOutMembers.OfType<MethodSymbol>()).Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
     }
 
     /// <summary>

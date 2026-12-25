@@ -10,7 +10,8 @@ namespace Silk.Compiler.References;
 /// by name. It is read as data and never loaded for execution.
 /// </summary>
 /// <remarks>
-/// The metadata is copied into memory, so the file is closed again at once.
+/// The metadata is copied into memory, so the file is closed again at once. The code of a method is
+/// rarely needed, and is read from the file again (see <see cref="ReadBody"/>).
 /// </remarks>
 internal sealed class ReferenceAssembly
 {
@@ -169,6 +170,32 @@ internal sealed class ReferenceAssembly
         finally
         {
             GC.KeepAlive(_image);
+        }
+    }
+
+    /// <summary>
+    /// Reads the instructions of <paramref name="method"/>, one of this assembly, from its file.
+    /// </summary>
+    /// <returns>The instructions, or none if the method has no body.</returns>
+    /// <exception cref="UnreadableReferenceException">The file can no longer be read, or the body is malformed.</exception>
+    public byte[] ReadBody(MethodDefinitionHandle method)
+    {
+        var address = Read(reader => reader.GetMethodDefinition(method).RelativeVirtualAddress);
+        if (address == 0)
+            return [];
+
+        try
+        {
+            using var image = new PEReader(File.OpenRead(Path));
+            return image.GetMethodBody(address).GetILBytes() ?? [];
+        }
+        catch (Exception exception) when (IsMalformedMetadata(exception))
+        {
+            throw new UnreadableReferenceException(Path, NotAnAssembly, exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new UnreadableReferenceException(Path, exception.Message, exception);
         }
     }
 

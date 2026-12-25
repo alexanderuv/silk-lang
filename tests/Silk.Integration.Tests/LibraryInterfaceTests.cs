@@ -820,7 +820,7 @@ public sealed class LibraryInterfaceTests
     [InlineData("public open class C2 : C(), B { override func F() = \"C2\" }", "class E : C2(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
     [InlineData("public interface K : A { override func F(): String }; public open class C2 : C(), K { override func K.F() = \"C2\" }; public abstract class L : C2(), B { override func B.F() = \"L\" }", "class E : L(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
     [InlineData("public abstract class L : C(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
-    [InlineData("public abstract class L : C(), J", "class E : L() { override func F() = \"E\" }", "SILK2319 1:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly")]
+    [InlineData("public abstract class L : C(), J", "class E : L() { override func F() = \"E\" }", "SILK2198 1:7: 'E' does not implement 'J.F(): String'; list 'J' to implement it with 'E.F'")]
     public void ClassesOfTheLibraryThatImplementMembersApart_NeedOneImplementation(string classes, string program, string expected)
     {
         var library = $$"""
@@ -833,6 +833,63 @@ public sealed class LibraryInterfaceTests
         AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);
         using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
         AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// The error names an interface that the program can list, also where the library alone can use the one that joins the
+    /// members. The member then runs for all of them.
+    /// </summary>
+    [Theory]
+    [InlineData("public", "'J.F(): String'; list 'J' to implement it", "J")]
+    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A")]
+    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J2.F(): String' and 'J.F(): String'; list 'A' to implement them", "A", ", J2")]
+    public async Task MemberThatWouldImplementMembersOfTheLibrary_NeedsAnInterfaceThatTheProgramCanList(
+        string visibility, string error, string toList, string alsoListed = "")
+    {
+        var library = $$"""
+            public interface A { func F(): String }
+            public interface B { func F(): String }
+            {{visibility}} interface J : A, B { override func F(): String }
+            public open class C : A, B { override func A.F() = "A"; override func B.F() = "B" }
+            public abstract class L : C(), J{{alsoListed}}
+            """;
+        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
+        AssertDiagnostics(
+            compiled.Options,
+            "class D : L() { override func F() = \"D\" }; func Main() { }",
+            $"SILK2198 1:7: 'D' does not implement {error} with 'D.F'");
+        await AssertRunsAsync(
+            $$"""
+            class D : L(), {{toList}} { override func F() = "D" }
+            func Main() { let d = D(); Print("${(d as A).F()} ${(d as B).F()}") }
+            """,
+            "D D\n",
+            compiled.Options);
+    }
+
+    /// <summary>
+    /// Only an <c>override</c> that would implement the members changes the error. The type of the member has to fit, and the
+    /// class has to be able to use every interface that declares one of them first.
+    /// </summary>
+    [Theory]
+    [InlineData("internal interface J : A, B { override func F(): String }; public abstract class L : C(), J", "5")]
+    [InlineData("internal interface Z { func F(): String }; internal interface J : A, B, Z { override func F(): String }; public abstract class L : C(), J", "\"D\"")]
+    [InlineData("public interface J : A, B { override func F(): String }; internal interface Z { func F(): String }; internal interface J2 : J, Z { override func F(): String }; public abstract class L : C(), J, J2", "\"D\"")]
+    public void OverrideThatWouldNotImplementMembersOfTheLibrary_OverridesNothing(string joining, string value)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            $$"""
+            public interface A { func F(): String }
+            public interface B { func F(): String }
+            public open class C : A, B { override func A.F() = "A"; override func B.F() = "B" }
+            {{joining}}
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            $"class D : L() {{ override func F() = {value} }}; func Main() {{ }}",
+            "SILK2319 1:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly");
     }
 
     /// <summary>
@@ -1083,7 +1140,8 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A .NET base class can implement a member of its own interface explicitly, and a like one of an interface that only a
-    /// class of Silk lists with a public member. A class that joins the two must implement them again (rule 4.10.6).
+    /// class of Silk lists with a public member. A class that joins the two must implement them again, also if it is the first
+    /// to list that interface (rule 4.10.6).
     /// </summary>
     [Theory]
     [InlineData("public open class C : OpenWorker(), B", "class D : C(), J", "J.Work(Int): String")]
@@ -1094,9 +1152,26 @@ public sealed class LibraryInterfaceTests
     [InlineData("public open class C : OpenHost(), PB", "class D : C(), PJ", "PJ.Target: String")]
     [InlineData("public open class C : OpenWorker(), B; public abstract class E : C(), J", "class D : E()", "J.Work(Int): String")]
     [InlineData("public open class E : OpenWorker() { override func Work(hours: Int) = \"E\" }; public open class C : E(), IWorker, B { override func B.Work(hours: Int) = \"C\" }", "class D : C(), J", "J.Work(Int): String")]
-    public void DotNetBaseClassThatImplementsMembersApart_NeedsOneImplementation(string classes, string program, string member)
+    [InlineData("", "class D : OpenWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : Worker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : HidingWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : OpenWorker(), IWorker, B, J", "J.Work(Int): String")]
+    [InlineData("", "class D : OpenWorker(), Default", "Default.Work(Int): String")]
+    [InlineData("", "class D : OpenHost(), PJ", "PJ.Target: String")]
+    [InlineData("", "class D : OpenHost(), PDefault", "PDefault.Target: String")]
+    [InlineData("public interface G { let Greeting: String }; public interface GJ : IGreeter, G { override let Greeting: String }", "class D : Sleeper(), GJ", "GJ.Greeting: String")]
+    [InlineData("public interface BA { func Work(hours: Int): Any }; public interface JA : IWorker, BA { override func Work(hours: Int): String }", "class D : OpenWorker(), JA", "JA.Work(Int): String")]
+    [InlineData("", "class D : LoyalWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : Muffler(), VJ", "VJ.Volume: Int")]
+    [InlineData("", "class D : Muffler(), VDefault", "VDefault.Volume: Int")]
+    [InlineData("public abstract class C : Muffler(), VJ", "class D : C()", "VJ.Volume: Int")]
+    [InlineData("public interface CB { func Clone(): Any }; public interface CJ : System.ICloneable, CB { override func Clone(): Any }", "class D : System.Xml.XmlDocument(), CJ", "CJ.Clone(): Any")]
+    [InlineData("", "abstract class E : OpenWorker(), J; class D : E()", "J.Work(Int): String", "1:43")]
+    [InlineData("public abstract class C : OpenWorker(), J", "class D : C()", "J.Work(Int): String")]
+    [InlineData("public open class C : OpenWorker(), Again", "class D : C(), J", "J.Work(Int): String")]
+    public void DotNetBaseClassThatImplementsMembersApart_NeedsOneImplementation(string classes, string program, string member, string position = "1:7")
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
-            TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 1:7: 'D' does not implement '{member}'");
+            TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 {position}: 'D' does not implement '{member}'");
 
     /// <summary>
     /// A member of a class of Silk then implements them all, also where that class is a base class.
@@ -1107,6 +1182,9 @@ public sealed class LibraryInterfaceTests
     [InlineData("open class C : OpenWorker(), B { override func Work(hours: Int) = \"D\" }", "class D : C(), J")]
     [InlineData("open class C : OpenWorker(), B { override func B.Work(hours: Int) = \"D\" }", "class D : C(), J")]
     [InlineData("abstract class C : OpenWorker(), J", "class D : C() { override func Work(hours: Int) = \"D\" }")]
+    [InlineData("open class C : OpenWorker()", "class D : C(), J { override func J.Work(hours: Int) = \"D\" }")]
+    [InlineData("open class C : OpenWorker() { override func Work(hours: Int) = \"D\" }", "class D : C(), J")]
+    [InlineData("open class C : OpenWorker(), IWorker { override func IWorker.Work(hours: Int) = \"D\" }", "class D : C(), J")]
     public Task MethodOfSilk_ImplementsWhatADotNetBaseClassImplementsApart(string classes, string program) => AssertRunsWithLibraryAsync(
         $"{JoinsWithDotNet}\npublic {classes}",
         $$"""
@@ -1120,6 +1198,7 @@ public sealed class LibraryInterfaceTests
     /// The same goes for a property.
     /// </summary>
     [Theory]
+    [InlineData("open class C : OpenHost()", "class D : C(), PJ { override let Target = \"D\" }")]
     [InlineData("open class C : OpenHost(), PB", "class D : C(), PJ { override let Target = \"D\" }")]
     [InlineData("open class C : OpenHost(), PB { override let Target = \"D\" }", "class D : C(), PJ")]
     [InlineData("open class C : OpenHost(), PB { override let PB.Target = \"D\" }", "class D : C(), PJ")]
@@ -1131,6 +1210,115 @@ public sealed class LibraryInterfaceTests
         """,
         "D D D\n",
         TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A public member of the .NET base class that implements the member of its own interface implements the joined ones too, and
+    /// an interface that overrides the member without another one to join has nothing apart.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : BusyWorker(), J", "IWorker", "B", "busy 1 busy 1\n")]
+    [InlineData("class D : BusyWorker(), Default", "B", "Default", "busy 1 busy 1\n")]
+    [InlineData("class D : OpenWorker(), Again", "IWorker", "Again", "explicit 1 explicit 1\n")]
+    public Task DotNetBaseClassWithOneImplementation_KeepsIt(string program, string first, string second, string output) => AssertRunsWithLibraryAsync(
+        JoinsWithDotNet,
+        $$"""
+        {{program}}
+        func Main() { let d = D(); Print("${(d as {{first}}).Work(1)} ${(d as {{second}}).Work(1)}") }
+        """,
+        output,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The C# compiler emits an explicit implementation that only calls the public member where .NET would not match that one
+    /// itself. It is no second implementation, and neither is one written like it.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : FrankWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "frank 1 frank 1\n")]
+    [InlineData("", "class D : Loudspeaker(), VJ", "(d as IVolume).Volume", "(d as VB).Volume", "3 3\n")]
+    [InlineData("", "class D : RelistedOverloadedWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "overloaded 1 overloaded 1\n")]
+    [InlineData("", "class D : RelistedWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
+    [InlineData("public open class C : RelistedWorker(), B", "class D : C(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
+    [InlineData(
+        "public interface MB { func Add(a: Int, b: Int, c: Int, d: Int): Int }; public interface MJ : IAdder, MB { override func Add(a: Int, b: Int, c: Int, d: Int): Int }",
+        "class D : RelistedAdder(), MJ", "(d as IAdder).Add(1, 2, 3, 4)", "(d as MB).Add(1, 2, 3, 4)", "1234 1234\n")]
+    [InlineData(
+        "public interface CB { let IsRunning: Bool }; public interface CJ : IRunning, CB { override let IsRunning: Bool }",
+        "class D : Runner(), CJ", "(d as IRunning).IsRunning", "(d as CB).IsRunning", "false false\n")]
+    public Task ExplicitMemberOfDotNetThatCallsThePublicOne_IsNoSecondImplementation(string classes, string program, string first, string second, string output)
+        => AssertRunsWithLibraryAsync(
+            $"{JoinsWithDotNet}\n{classes}",
+            $$"""
+            {{program}}
+            func Main() { let d = D(); Print("${{{first}}} ${{{second}}}") }
+            """,
+            output,
+            TestReferences.WithLibrary);
+
+    /// <summary>
+    /// F# puts a <c>tail.</c> prefix before such a call in a release build.
+    /// </summary>
+    [Fact]
+    public async Task ExplicitMemberOfDotNetWithATailCallOfThePublicOne_IsNoSecondImplementation()
+    {
+        // Silk emits no such call, so it replaces the code of the explicit method, which is longer.
+        var assembly = CompileToBytes(
+            """
+            public open class K : IWorker {
+                override func IWorker.Work(hours: Int) = Work(hours + hours + hours + hours)
+                open func Work(hours: Int) = "work $hours"
+            }
+            func Main() { }
+            """,
+            "DotNet",
+            TestReferences.WithLibrary);
+        using (var peReader = new PEReader([.. assembly]))
+        {
+            var reader = peReader.GetMetadataReader();
+            var type = reader.TypeDefinitions.Select(reader.GetTypeDefinition).Single(type => reader.StringComparer.Equals(type.Name, "K"));
+            var called = type.GetMethods().Single(handle => reader.StringComparer.Equals(reader.GetMethodDefinition(handle).Name, "Work"));
+            var row = reader.GetMethodImplementation(Assert.Single(type.GetMethodImplementations()));
+            var address = reader.GetMethodDefinition((MethodDefinitionHandle)row.MethodBody).RelativeVirtualAddress;
+            var section = peReader.PEHeaders.SectionHeaders[peReader.PEHeaders.GetContainingSectionIndex(address)];
+            var body = assembly.AsSpan(address - section.VirtualAddress + section.PointerToRawData);
+
+            byte[] code = [0x02, 0x03, 0xFE, 0x14, 0x6F, 0, 0, 0, 0, 0x2A]; // ldarg.0, ldarg.1, tail. callvirt, ret
+            BinaryPrimitives.WriteInt32LittleEndian(code.AsSpan(5), MetadataTokens.GetToken(called));
+            // The header of a small method is one byte: the size, and 2 in the last two bits (ECMA-335 II.25.4.2).
+            Assert.Equal(2, body[0] & 3);
+            Assert.InRange(body[0] >> 2, code.Length, int.MaxValue);
+            body[0] = (byte)(code.Length << 2 | 2);
+            code.CopyTo(body[1..]);
+        }
+
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", assembly, TestReferences.WithLibrary);
+        await AssertRunsWithLibraryAsync(
+            JoinsWithDotNet,
+            """
+            class D : K(), J
+            func Main() { let d = D(); Print("${(d as IWorker).Work(1)} ${(d as B).Work(1)}") }
+            """,
+            "work 1 work 1\n",
+            dotNet.Options);
+    }
+
+    /// <summary>
+    /// An error in a joined member or in the override that joins them is the only one: what implements them is not known.
+    /// </summary>
+    [Theory]
+    [InlineData("OpenWorker", "interface B { func Work(hours: Int): String }; interface N : IWorker, B { override func Work(hours: Int) = Nope() }", "SILK2002 2:108: The function 'Nope' does not exist")]
+    [InlineData("OpenWorker", "interface B { func Work(hours: Int): Nope }; interface N : IWorker, B { override func Work(hours: Int): String }", "SILK2014 2:38: The type 'Nope' could not be found")]
+    [InlineData("Muffler", "interface B { let Volume: Int }; interface N : IVolume, B { override let Volume: Int }", "SILK2211 2:74: Property 'Volume' must have a setter because 'IVolume.Volume' has one")]
+    public void JoinedMemberWithAnError_IsNotReportedAsMissing(string baseClass, string interfaces, string error) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""
+        import System
+        {{interfaces}}
+        class D : {{baseClass}}(), N
+        open class C : {{baseClass}}(), B
+        class E : C(), N
+        func Main() { }
+        """,
+        error);
 
     /// <summary>
     /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
@@ -1563,6 +1751,11 @@ public sealed class LibraryInterfaceTests
         public interface Default : B, IWorker { override func Work(hours: Int): String = "Default" }
         public interface PB { let Target: String }
         public interface PJ : IGreeter, PB { override let Target: String }
+        public interface PDefault : PB, IGreeter { override var Target: String get() = "Default" }
+        public interface Again : IWorker { override func Work(hours: Int): String }
+        public interface VB { let Volume: Int }
+        public interface VJ : IVolume, VB { override var Volume: Int }
+        public interface VDefault : IVolume, VB { override var Volume: Int get() = 7 set(value) { } }
         """;
 
     private const string LibraryWithHiddenInterfaces = """
