@@ -45,6 +45,22 @@ public sealed class BinderMemberTests
         Assert.Equal($"Cannot change 'X' because {reason}", error.Message);
     }
 
+    /// <summary>
+    /// The default setter of a C# interface is never marked <c>readonly</c>, so the struct that it is used on says whether it
+    /// may change it (rule 4.4). A struct without a <c>mutating</c> member is <c>readonly</c> (rule 4.5).
+    /// </summary>
+    [Theory]
+    [InlineData("struct S(let N: Int) : System.IMixer")]
+    [InlineData("struct S(let N: Int) : System.IMixer { func F() { Gain = 1 } }")]
+    [InlineData("struct S(var N: Int) : System.IMixer", "Cannot change 'Gain' because 's' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("struct S(let N: Int) : System.IMixer { mutating func F() { Gain = 1 } }", "Cannot change 'Gain' because 's' is declared with 'let'; declare it with 'var' to allow changes")]
+    public void DefaultSetterOfAnInterface_ChangesOnlyAStructThatIsNotReadOnly(string declaration, params string[] errors)
+    {
+        var (program, _) = Bind($"{declaration}\nfunc Main() {{ let s = S(1); s.Gain = 5 }}", TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Equal(errors, program.Diagnostics.Select(static error => error.Message));
+    }
+
     [Fact]
     public void FieldRead_KeepsTheField()
     {
