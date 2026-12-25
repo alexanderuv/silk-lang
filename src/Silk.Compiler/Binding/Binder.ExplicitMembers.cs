@@ -20,8 +20,8 @@ internal sealed partial class Binder
     // The explicit implementations that each type declares, in source order, with the interface before their names. What they
     // implement is known only once every interface has its members.
     private readonly Dictionary<DeclaredTypeSymbol, List<(ValueSymbol Member, NamedTypeSymbol Interface)>> _explicitMembersToAdd = [];
-    // The members without 'override' that are like one which a base class or an interface implements explicitly, and which their
-    // type can implement again, with that type. The types of both tell whether 'override' is missing.
+    // The members that are like one which a base class or an interface implements explicitly, which their type can implement
+    // again and which they do not implement, with that type. The types of both tell whether that is right.
     private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
 
     /// <summary>
@@ -475,8 +475,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the interface members that <paramref name="member"/>, a method or property of <paramref name="type"/>, implements
     /// or overrides. If it is marked <c>override</c>, those that the type does not inherit, because they are implemented
-    /// explicitly, are among them if the type lists their interface again, unless the member is there for something else and
-    /// does not fit them. Where a type is inferred, it may fit, and is checked once it is known.
+    /// explicitly, are among them if the type can implement them again (see <see cref="FindMembersToImplementAgain"/>), unless the
+    /// member is there for something else and does not fit them. Where a type is inferred, it may fit, and is checked once it
+    /// is known.
     /// </summary>
     /// <param name="member">The method or property.</param>
     /// <param name="type">Its type.</param>
@@ -486,8 +487,8 @@ internal sealed partial class Binder
         ValueSymbol member, DeclaredTypeSymbol type, ValueSymbol? overridden = null, bool canBeAssigned = true)
     {
         ImmutableArray<ValueSymbol> inherited = [.. InterfaceMembersLike(member, type).Where(other => canBeAssigned || !HasSetter(other))];
-        var listedAgain = FindMembersListedAgain(member, type);
-        if (listedAgain.IsEmpty)
+        var again = FindMembersToImplementAgain(member, type);
+        if (again.IsEmpty)
             return inherited;
 
         if (!IsMarkedOverride(member))
@@ -497,13 +498,12 @@ internal sealed partial class Binder
         }
 
         var others = overridden is null ? inherited : inherited.Add(overridden);
-        var fitting = listedAgain.RemoveAll(shared => !shared.All(MayImplement));
+        var fitting = again.RemoveAll(shared => !shared.All(MayImplement));
         if (others.IsEmpty && fitting.IsEmpty)
-            return [.. inherited.Union(listedAgain.SelectMany(static shared => shared))];
+            return [.. inherited.Union(again.SelectMany(static shared => shared))];
 
-        // The body of one that Silk cannot declare stays, unless the runtime would take the member for it.
-        foreach (var undeclarable in listedAgain.SelectMany(static shared => shared).Where(static hidden => DeclarationObstacleOf(hidden) is not null))
-            _membersBesideUndeclarable.Add((member, undeclarable, type));
+        if (fitting.Length < again.Length)
+            _membersBesideExplicit.Add((member, type));
         return [.. inherited.Union(fitting.SelectMany(static shared => shared))];
 
         bool MayImplement(ValueSymbol hidden)
@@ -518,7 +518,7 @@ internal sealed partial class Binder
     /// class or an interface implements them explicitly, but can implement again, because it lists an interface of them or because
     /// it is a .NET interface that implements them. Those that .NET cannot implement apart from one another are together.
     /// </summary>
-    private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersListedAgain(ValueSymbol member, DeclaredTypeSymbol type)
+    private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersToImplementAgain(ValueSymbol member, DeclaredTypeSymbol type)
     {
         List<ValueSymbol> hidden =
         [
@@ -547,15 +547,20 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the members that have the parameters and the type of one that is implemented explicitly, and that their type
     /// would implement again if they were marked <c>override</c> (rule 4.10.6), once the types of all can be inferred. Where a
-    /// type has an error, the member may be meant to be apart.
+    /// type has an error, the member may be meant to be apart. Those that the runtime would take for another one are reported
+    /// too (see <see cref="ReportTakenForSettled"/>).
     /// </summary>
     private void CheckMembersBesideExplicit()
     {
         foreach (var (member, type) in _membersBesideExplicit.Where(beside => !_failedOverrides.Contains(beside.Member) && TypeOf(beside.Member) != TypeSymbol.Error))
         {
-            var fitting = FindMembersListedAgain(member, type).FirstOrDefault(shared => shared.All(other => TypeOf(other) != TypeSymbol.Error && Fits(member, other)));
-            if (!fitting.IsDefault)
+            var again = FindMembersToImplementAgain(member, type);
+            var fitting = again.FirstOrDefault(shared
+                => shared.All(other => DeclarationObstacleOf(other) is null && TypeOf(other) != TypeSymbol.Error && Fits(member, other)));
+            if (!fitting.IsDefault && !IsMarkedOverride(member))
                 ReportMissingOverride(member, fitting[0], type);
+            else
+                ReportTakenForSettled(member, type, again);
         }
     }
 

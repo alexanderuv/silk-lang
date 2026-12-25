@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
@@ -12,10 +13,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The members that are like one with such a body which Silk cannot declare, with that one and their type. Their types tell
-    // whether the runtime would take them for it.
-    private readonly List<(ValueSymbol Member, ValueSymbol Undeclarable, DeclaredTypeSymbol Type)> _membersBesideUndeclarable = [];
-
     /// <summary>
     /// Gets whether <paramref name="type"/> does not inherit <paramref name="member"/>, one of its interfaces, because it is
     /// implemented for that interface only: explicitly (see <see cref="FindExplicitImplementation"/>), or by a .NET interface
@@ -26,8 +23,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the .NET interface whose body runs for <paramref name="member"/>, one of an interface, in the objects of
-    /// <paramref name="type"/>, if the type also has another member like it. The body then settles the conflict of the two.
-    /// Without another one, the member stays one of the type.
+    /// <paramref name="type"/>, if the interfaces of the type also have another member like it, or one of the other kind with its
+    /// name. The body then settles the conflict of the two. Without another one, the member stays one of the type, and of its
+    /// subclasses.
     /// </summary>
     /// <param name="type">The type, which has the interface.</param>
     /// <param name="member">The method or property.</param>
@@ -50,26 +48,23 @@ internal sealed partial class Binder
             settling ??= declaring;
         }
 
+        if (settling is null)
+            return null;
+
         var shared = FindSharedMembers(member, type);
-        var others = InterfacesOfDotNetBase(type).Union(type.AllInterfaces)
+        var hasOther = InterfacesOfDotNetBase(type).Union(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
-            .Where(other => other.Name == member.Name && AreSameMember(other, member) && !shared.Contains(other));
-        if (settling is null || !others.Any())
+            .Any(other => other.Name == member.Name && (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other));
+        if (!hasOther)
+            return null;
+
+        // A class cannot hide what it inherits from its base class (rule 4.9.4).
+        if (BaseClassOf(type) is { } baseClass && baseClass.IsOrImplements(member.ContainingType!) && !IsOnlyInInterface(baseClass, member))
             return null;
 
         var (implementation, first) = FindClassImplementation(type, member, shared, includesOwn);
         return implementation is not null || ComesBeforeDefault(first, member, settling, MethodsOf(member)) ? null : settling;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/>, one of an interface that is a property if <paramref name="other"/> is a method,
-    /// or the reverse, has a body from a .NET interface, and <paramref name="type"/> also has an interface member that
-    /// <paramref name="other"/>, one of its own, implements. The two are then unrelated.
-    /// </summary>
-    private bool IsSettledBeside(DeclaredTypeSymbol type, ValueSymbol member, Symbol other)
-        => other is ValueSymbol own
-            && ImplementedBy(own).Any()
-            && MethodsOf(member).All(method => FindInterfaceWithBody(type, method) is not null);
 
     /// <summary>
     /// Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/>, a method or accessor of another
@@ -105,15 +100,30 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the members that the runtime would take for one that has a body from a .NET interface and that Silk cannot
-    /// declare (rule 10.5.4), once the types of all are known. Any other leaves the body as it is.
+    /// Reports <paramref name="member"/>, one of the class or struct <paramref name="type"/>, if it does not implement one of
+    /// <paramref name="again"/> (see <see cref="FindMembersToImplementAgain"/>), but the runtime would take a method or accessor
+    /// of it for one with a body from a .NET interface, which no bridge can call. That one has the same type, but also a setter,
+    /// or Silk cannot declare it (rule 10.5.4). In an interface, the runtime takes nothing by its name.
     /// </summary>
-    private void CheckMembersBesideUndeclarable()
+    private void ReportTakenForSettled(ValueSymbol member, DeclaredTypeSymbol type, ImmutableArray<ImmutableArray<ValueSymbol>> again)
     {
-        foreach (var (member, undeclarable, type) in _membersBesideUndeclarable.Where(beside => !_failedOverrides.Contains(beside.Member)))
-        {
-            if (MethodsToMatch(undeclarable, member).Any(pair => HasRuntimeSignatureOf(pair.Implementation, pair.Member)))
-                ReportUndeclarableDefault(undeclarable, [undeclarable], DeclaredAtOf(member)!.Value, type);
-        }
+        if (type is InterfaceSymbol || again.FirstOrDefault(shared => shared.Any(IsTaken)) is not { IsDefault: false } taken)
+            return;
+
+        var span = DeclaredAtOf(member)!.Value;
+        if (ReportUndeclarableDefault(member, taken, span, type))
+            return;
+
+        var other = taken.FirstOrDefault(hidden => !Fits(member, hidden)) ?? taken[0];
+        if (HasSetter(other))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(other, type), member.Name, OwnerNameOf(other, type));
+        else
+            CheckOverrideType(member, TypeOf(member), other, _diagnostics);
+
+        // Without 'override', a member that is not virtual is no match for the runtime, but Silk does not let it pass for one either.
+        bool IsTaken(ValueSymbol hidden)
+            => FindSettlingInterface(type, hidden) is not null
+                && MethodsToMatch(hidden, member).Any(pair => HasRuntimeSignatureOf(pair.Implementation, pair.Member)
+                    && (pair.Implementation.IsVirtual || DeclarationObstacleOf(hidden) is not null));
     }
 }

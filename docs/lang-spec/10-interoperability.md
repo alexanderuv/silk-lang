@@ -316,8 +316,9 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 >
 > A C# interface can give a member of an interface that it extends a body, or take its body away, by declaring it explicitly (`string IBase.F() => "";`). Rules 4.10.4 and 4.11 apply as if it were an override in Silk.
 >
-> - A type that inherits another member with the same name and parameters too, such as the one that hides the first in C# (`new int Id`), does not have to implement both with one member. The body settles the conflict, as an explicit implementation in an interface does ([rule 4.10.6](04-declarations.md#explicit-implementation)), and the first is then not a member of the type. A member of the type that fits it still implements it, also without listing the interface again.
-> - A body for a member that Silk cannot declare stays when the type implements the other member. It is an error if .NET would take that implementation for the first member, because it has the same type there (`string?` and `string`).
+> - **Alone.** The member stays one of the types that have the interface, unlike one that a Silk interface implements explicitly.
+> - **Beside another member.** Another interface of the type can have a member with the same name and parameters, such as the one that hides the first in C# (`new int Id`), or a property where the first is a method. The body then settles the conflict, as an explicit implementation in an interface does ([rule 4.10.6](04-declarations.md#explicit-implementation)): the first member is not one of the type and is used through its interface, also when the type implements the other explicitly. A member of the type that fits the first still implements it, also without listing the interface again. A subclass keeps what is a member of its base class, so there the conflict remains.
+> - **A match for .NET.** A member of a class or struct that does not implement the first leaves the body as it is. It is an error if .NET would take it, or its getter, for the first all the same. That is so for a type that Silk cannot declare yet (`string?` beside `string`), and for a property without the setter that the first has.
 
 ```silk
 class Resource(let Name: String) : System.IDisposable {

@@ -675,7 +675,6 @@ internal sealed partial class Binder
             TryCheckOverridesUpTo(member);
         CheckImplementationsOfInferred();
         CheckMembersBesideExplicit();
-        CheckMembersBesideUndeclarable();
     }
 
     /// <summary>

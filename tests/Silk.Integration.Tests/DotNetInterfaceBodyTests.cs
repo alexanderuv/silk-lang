@@ -113,8 +113,9 @@ public sealed class DotNetInterfaceBodyTests
             WithLibrary);
 
     /// <summary>
-    /// A member that Silk cannot declare keeps its body beside one with another type, whether that is written or inferred. A
-    /// property with a body does not keep a type from implementing a method of the same name.
+    /// A member keeps its body beside one with another type, whether that is written or inferred, also if Silk cannot declare it.
+    /// A property with a body does not keep a type from implementing a method of the same name, nor the reverse. In an
+    /// interface, and without <c>virtual</c>, a member of the same type is no match for .NET either.
     /// </summary>
     [Fact]
     public Task Body_StaysBesideAnUnrelatedMember()
@@ -123,13 +124,20 @@ public sealed class DotNetInterfaceBodyTests
             import System
             class Written : IFullRecord { override let Id: Int = 7; override let IFullRecord.Name: String = "w" }
             class Inferred : IFullRecord { override let Id = 8; override let IFullRecord.Name: String = "i" }
+            interface Named : IFullRecord { override var Name: String get() = "n" }
+            class OfNamed : Named { override let Id: Int = 9 }
             class Sized : ISizedSizer { override func Size(): Int = 3 }
+            class Sizer : ISizerOfSized { override let Size: Int = 4 }
+            class Text : IFixedCell { override let Value: String = "own" }
+            class Plain : INumberedCell { let Value: Any = "own" }
             func Main() {
-                Print("${(Written() as IFullRecord).Id} ${Inferred().Id}")
+                Print("${(Written() as IFullRecord).Id} ${Inferred().Id} ${OfNamed().Name}")
                 Print("${Sized().Size()} ${(Sized() as ISized).Size} ${(Sized() as ISizer).Size()}")
+                Print("${Sizer().Size} ${(Sizer() as ISized).Size} ${(Sizer() as ISizer).Size()}")
+                Print("${(Text() as ICell).Value} ${Text().Value}, ${(Plain() as ICell).Value} ${Plain().Value}")
             }
             """,
-            "7 8\n3 1 3\n",
+            "7 8 n\n3 1 3\n4 4 2\nbody own, body own\n",
             WithLibrary);
 
     /// <summary>
@@ -150,7 +158,6 @@ public sealed class DotNetInterfaceBodyTests
             interface G : IUserRecord, IOtherRecord
             open class Named { open func get_Id(): Any = "wrong" }
             class H : Named(), IUserRecord { override let Id: Int = 7 }
-            class I : IFullRecord { override let Id: Int = 1; override let Name = "i" }
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'IUserRecord.Id: Int'",
@@ -160,12 +167,54 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
             "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
             "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
-            "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'",
-            "SILK2226 11:64: 'I' cannot implement 'IOptionalRecord.Name' because its signature has a nullable type, which is not yet supported");
+            "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
+
+    /// <summary>
+    /// .NET matches an accessor or method of the same type by its name, and no bridge can call the body. So a member that does not
+    /// implement the settled one cannot be like that, marked <c>override</c> or not.
+    /// </summary>
+    [Fact]
+    public void MemberThatDotNetWouldTakeForASettledOne_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : IFixedCell { override let Value: Any = "own" }
+            struct B : IFixedCell { override let Value: Any = "own" }
+            abstract class Base : IFixedCell
+            class C : Base() { override let Value = "own" as Any }
+            open class D : INumberedCell { open let Value: Any = "own" }
+            class E : IFullRecord { override let Id: Int = 1; override let Name = "e" }
+            func Main() { }
+            """,
+            "SILK2211 2:37: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 3:38: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 5:33: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2211 6:41: Property 'Value' must have a setter because 'ICell.Value' has one",
+            "SILK2226 7:64: 'E' cannot implement 'IOptionalRecord.Name' because its signature has a nullable type, which is not yet supported");
+
+    /// <summary>
+    /// A member that a base class has, because its body is beside no other, stays one of the subclasses. They cannot hide it.
+    /// </summary>
+    [Fact]
+    public void SubclassOfAClassWithTheMember_KeepsTheConflict()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class Base : INumberReader { func Use(): Int = Read() }
+            class A : Base(), ITextSource
+            class B : Base(), ITextSource { override func ITextSource.Read(): String = "b"; func Read(): Bool = true }
+            class C : Base(), ITextSource { override func ITextSource.Read(): String = "c"; func Use2(): Int = Read() }
+            func Main() { }
+            """,
+            "SILK2225 3:19: 'A' cannot inherit both 'INumberSource.Read' and 'ITextSource.Read' because no return type fits both",
+            "SILK2223 4:86: 'Read' must be marked 'override' because it implements 'INumberSource.Read'");
 
     /// <summary>
     /// The settled members are used through their interfaces, as those that an interface of Silk implements explicitly, but not
-    /// on <c>super</c> yet. The type does not have their default values either.
+    /// on <c>super</c> yet, also where the type implements the other member explicitly. The type does not have their default
+    /// values either.
     /// </summary>
     [Fact]
     public void UseOfASettledMemberOnTheType_IsReported()
@@ -178,17 +227,23 @@ public sealed class DotNetInterfaceBodyTests
             interface C : IWrittenSource { func Use(): String = Read() }
             class D : INumberStepper { override func Next(by: Int): Int = by }
             struct E(var N: Int) : INumberStepper { override mutating func Next(by: Int): Int { N += by; return N } }
+            class F : ISizerOfSized { override let Size: Int = 1 }
+            class G : IUserRecord { override let IUserRecord.Id: Int = 1 }
             func Main() {
                 Print(A().Read())
                 Print(B().Read())
                 Print(D().Next())
                 Print(E(1).ShowNext())
+                Print(F().Size())
+                Print(G().Id)
             }
             """,
             "SILK2015 2:50: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
             "SILK2315 4:53: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
-            "SILK2315 8:15: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
-            "SILK2315 9:15: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
-            "SILK2050 10:20: No argument for parameter 'by' of 'D.Next'",
-            "SILK2285 11:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; call it on '(... as IStepper)'");
+            "SILK2315 10:15: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
+            "SILK2315 11:15: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
+            "SILK2050 12:20: No argument for parameter 'by' of 'D.Next'",
+            "SILK2285 13:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; call it on '(... as IStepper)'",
+            "SILK2058 14:15: 'Size' is a property of type 'Int' and cannot be called",
+            "SILK2315 15:15: 'G' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(... as IUserRecord)'");
 }

@@ -51,6 +51,30 @@ public interface INumberCell : ICell
     object ICell.Value { get => Value; set => Value = (int)value; }
 }
 
+/// <summary>An interface that hides the property with one that cannot be set.</summary>
+public interface IFixedCell : ICell
+{
+    /// <summary>Gets the value.</summary>
+    new object Value { get; }
+
+    object ICell.Value { get => "body"; set { } }
+}
+
+/// <summary>An interface with a property of another type.</summary>
+public interface INumbered
+{
+    /// <summary>Gets the value.</summary>
+    int Value { get; }
+}
+
+/// <summary>An interface that implements both properties.</summary>
+public interface INumberedCell : ICell, INumbered
+{
+    object ICell.Value { get => "body"; set { } }
+
+    int INumbered.Value => 2;
+}
+
 /// <summary>An interface whose method returns a number.</summary>
 public interface INumberSource
 {
@@ -86,6 +110,12 @@ public interface IWrittenSource : ITextSource, INoteSource
     string ITextSource.Read() => "text";
 
     string INoteSource.Read() => "note";
+}
+
+/// <summary>An interface that implements one member beside no other.</summary>
+public interface INumberReader : INumberSource
+{
+    int INumberSource.Read() => 1;
 }
 
 /// <summary>An interface that implements only one of two members, and leaves the other without a body.</summary>
@@ -157,4 +187,10 @@ public interface ISizer
 public interface ISizedSizer : ISized, ISizer
 {
     int ISized.Size => 1;
+}
+
+/// <summary>An interface that implements only the method.</summary>
+public interface ISizerOfSized : ISized, ISizer
+{
+    int ISizer.Size() => 2;
 }
