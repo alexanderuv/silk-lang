@@ -535,8 +535,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
     /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
-    /// an interface which only a class of Silk below it has, and with another that of an interface of its own. Without the first,
-    /// what it has for its own interfaces does not count (rule 4.10.6).
+    /// an interface which only <paramref name="type"/> or a class of Silk between the two has, and with another that of an
+    /// interface of its own. Without the first, what it has for its own interfaces does not count (rule 4.10.6).
     /// </summary>
     private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -545,12 +545,25 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembers(member, type);
         ImmutableArray<ValueSymbol> ofDotNet = [.. shared.Where(other => dotNet.Supertypes.Types.Contains(other.ContainingType))];
-        return !ofDotNet.IsEmpty
-            && ofDotNet.Length < shared.Length
-            && FindClassImplementations(type, shared, includesInherited: true)
-                .Where(own => !IsBelowDotNet(type, own))
-                .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
-                    .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+        // An interface that only overrides the member adds no slot, so it joins nothing.
+        if (ofDotNet.IsEmpty || !shared.Any(HasSlotOfSilk))
+            return false;
+
+        // One with an error is reported itself, and what implements it is not known.
+        if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error))
+            return false;
+
+        // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
+        // other interface, because the .NET class has one of the interfaces.
+        var implementing = FindClassImplementations(type, shared, includesInherited: true);
+        if (implementing.IsEmpty)
+            implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
+        return implementing
+            .Where(own => !IsBelowDotNet(type, own))
+            .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
+                .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+
+        bool HasSlotOfSilk(ValueSymbol other) => SlotsOf(other).Any(slot => !dotNet.Supertypes.Types.Contains(slot.ContainingType));
     }
 
     /// <summary>
