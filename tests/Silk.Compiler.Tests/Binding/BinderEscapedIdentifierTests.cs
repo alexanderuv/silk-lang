@@ -93,6 +93,9 @@ public sealed class BinderEscapedIdentifierTests
         "class `in` { let `init`: Int = 1 }; func F(value: Any) {\nlet n = value as `in`.`init` }",
         "SILK2279 2:23: 'in' has no nested type 'init'; use '(... as `in`).`init`' to read the member")]
     [InlineData(
+        "class `in` { let `init`: Int = 1 }; func F(value: Any) {\nlet n = value is `in`.`init` }",
+        "SILK2279 2:23: 'in' has no nested type 'init'; test for 'in' and use '(... as `in`).`init`' to read the member")]
+    [InlineData(
         "open class `object`\nclass C : `object`",
         "SILK2190 2:11: Base class 'object' must be called with parentheses: '`object`(...)'")]
     [InlineData(

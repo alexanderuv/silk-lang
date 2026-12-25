@@ -362,6 +362,10 @@ internal sealed partial class Binder
                 .AsEnumerable<FunctionSymbol>());
     }
 
+    // Why a member or class of Silk, also one of a library, cannot be overridden or extended.
+    private const string NotOpen = "it is not 'open'";
+    private const string MarkedFinal = "it is marked 'final'";
+
     /// <summary>
     /// Gets why no class can override <paramref name="inherited"/> (rules 4.8, 4.9.6 and 10.5.4), or <see langword="null"/>
     /// if one can.
@@ -369,13 +373,16 @@ internal sealed partial class Binder
     private static string? FindReasonNotToOverride(FunctionSymbol inherited) => inherited switch
     {
         MethodSymbol { CanBeOverridden: true } => null,
-        MethodSymbol { IsFinal: true } => "it is marked 'final'",
-        MethodSymbol => "it is not 'open'",
+        MethodSymbol { IsFinal: true } => MarkedFinal,
+        MethodSymbol => NotOpen,
         MetadataMethod { Name: "Finalize", Parameters: [], IsVirtual: true } => "Silk does not support finalizers",
         // A null other object is not the reason that 'Equals' of 'Any' cannot be overridden yet (see 'CanOverrideNow').
         MetadataMethod { Name: "Equals", IsVirtual: true, IsFinal: false, Parameters: [{ Type: var only }] } when only == TypeSymbol.Any => null,
         MetadataMethod { IsVirtual: true, IsFinal: false } method => method.DeclarationObstacle,
-        MetadataMethod { IsFinal: true, IsOverride: true } => "it is marked 'final'",
+        // A Silk compiler marks only overrides as final in a class that can be extended, and .NET knows one that only implements
+        // a member of an interface as no override.
+        MetadataMethod { IsFinal: true } method when method.IsOverride || method.DeclaringType.Assembly.IsSilk => MarkedFinal,
+        MetadataMethod { DeclaringType.Assembly.IsSilk: true } => NotOpen,
         _ => UndeclarableMember.NotVirtual,
     };
 

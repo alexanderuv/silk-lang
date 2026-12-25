@@ -226,9 +226,9 @@ internal sealed partial class Binder
     private static string? FindReasonNotToOverride(ValueMemberSymbol inherited) => inherited switch
     {
         PropertySymbol { CanBeOverridden: true } => null,
-        PropertySymbol { IsFinal: true } => "it is marked 'final'",
+        PropertySymbol { IsFinal: true } => MarkedFinal,
         MetadataProperty property => FindReasonNotToOverride(AccessorOf(property)) ?? property.DeclarationObstacle,
-        _ => "it is not 'open'",
+        _ => NotOpen,
     };
 
     private static bool CanBeOverridden(ValueMemberSymbol inherited)

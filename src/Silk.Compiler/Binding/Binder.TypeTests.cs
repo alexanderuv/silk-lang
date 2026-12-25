@@ -104,7 +104,7 @@ internal sealed partial class Binder
         if (NamesOf(syntax) is not { } names)
             return BindType(syntax, scope);
 
-        var types = FindNamedTypes(syntax, names, scope, isCast: @operator == "as");
+        var types = FindNamedTypes(syntax, names, scope, @operator);
         if (types is [.., var type] && IsWithoutValues(type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.TestedTypeHasNoValues, syntax.Span, type.Name, @operator);

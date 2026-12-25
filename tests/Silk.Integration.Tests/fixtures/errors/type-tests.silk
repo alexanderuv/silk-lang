@@ -36,4 +36,6 @@ func Tests(x: Any, a: Animal, dog: Dog, cat: Cat, shape: Shape, point: Point) {
 func Missing(dog: Dog): Int { if dog is Animal { return 1 } }
 func Unmatched(a: Animal): Int = when a { is Dog -> 1; is Cat -> 2 }
 
+func Members(a: Any): Bool = a is Dog.Name
+
 func Main() { }

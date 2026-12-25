@@ -1895,13 +1895,14 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// The name of a member after the type of an <c>as</c>, where only a nested type can be (rule 3.15.3). Arguments: the
-        /// type, as the program qualifies it, the name, and both in code.
+        /// The name of a member after the type of a test or cast, where only a nested type can be (rule 3.15.3). Arguments: the
+        /// type, as the program qualifies it, the name, what to do before the cast, which is empty when there is one already,
+        /// and both names in code.
         /// </summary>
-        public static readonly DiagnosticDescriptor CastTypeHasNoNestedType = new(
+        public static readonly DiagnosticDescriptor TestedTypeHasNoNestedType = new(
             id: "SILK2279",
-            title: "Member after the type of a cast",
-            messageFormat: "'{0}' has no nested type '{1}'; use '(... as {2}).{3}' to read the member",
+            title: "Member after the type of a test or cast",
+            messageFormat: "'{0}' has no nested type '{1}'; {2}use '(... as {3}).{4}' to read the member",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
