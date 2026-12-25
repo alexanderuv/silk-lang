@@ -514,8 +514,8 @@ internal sealed partial class Binder
         => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
 
     /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name, are two properties, or
-    /// two methods with the same parameters.
+    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
+    /// two properties, or two methods or indexers with the same parameters.
     /// </summary>
     private bool AreSameMember(ValueSymbol first, ValueSymbol second)
         => first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol;
