@@ -453,6 +453,7 @@ internal sealed partial class Binder
     {
         var baseClass = BaseClassOf(type);
         CheckBodiesOfDotNet(type, baseClass);
+        CheckHiddenByDotNet(type, baseClass);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
         var inherited = WithoutOverridden(type.AllInterfaces.SelectMany(PublicMembersOf)).OrderByDescending(ofBaseClass.Contains);
         foreach (var named in inherited.GroupBy(static member => member.Name))
@@ -477,6 +478,29 @@ internal sealed partial class Binder
                     ReportSeveralDefaults(first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Reports the members of .NET interfaces that have a body, but for which the runtime would run a member of the .NET base
+    /// class of <paramref name="type"/> that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
+    /// Those without a body have been reported (see <see cref="CheckRequiredDotNetMembers"/>), and so have those of
+    /// <paramref name="baseClass"/>.
+    /// </summary>
+    private void CheckHiddenByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
+            return;
+
+        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
+        {
+            var hidden = inherited.Methods
+                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
+                .Select(inherited.DescribeMemberOf)
+                .Where(static member => member.Obstacle is not null)
+                .DistinctBy(static member => member.Name);
+            foreach (var member in hidden)
+                ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle!, SpanOfListed(type, inherited));
         }
     }
 

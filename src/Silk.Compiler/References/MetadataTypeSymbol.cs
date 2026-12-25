@@ -316,6 +316,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public TypeIdentityProvider IdentityProvider => field ??= new TypeIdentityProvider(_references, Assembly);
 
     /// <summary>
+    /// Gets what does the same and also tells types with other custom modifiers apart, as the runtime does.
+    /// </summary>
+    public TypeIdentityProvider ModifiedIdentityProvider => field ??= new TypeIdentityProvider(_references, Assembly, keepsModifiers: true);
+
+    /// <summary>
     /// Gets the types that a value of this one converts to.
     /// </summary>
     /// <exception cref="UnreadableReferenceException">The type derives from itself.</exception>
@@ -492,6 +497,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .FirstOrDefault(static property => property.IsVisibleToDerivedTypes);
 
     /// <summary>
+    /// Finds the properties <paramref name="name"/> of this class and of those that it extends, the closest first, without
+    /// those that no type of another assembly can use.
+    /// </summary>
+    public IEnumerable<MetadataProperty> FindProperties(string name)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Select(type => type.FindValueMember(name))
+            .OfType<MetadataProperty>()
+            .Where(static property => property.IsVisibleToDerivedTypes);
+
+    /// <summary>
     /// Finds the method that a program calls to run <paramref name="method"/> on an object of this class: that one, or the
     /// closest one that it overrides if no program can use it.
     /// </summary>
@@ -500,10 +516,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataMethod? FindUsableMethod(MetadataMethod method) => WithOverridden(method).FirstOrDefault(static declared => declared.Obstacle is null);
 
     /// <summary>
-    /// Finds the method that the runtime runs for <paramref name="method"/>, a method or accessor of an interface that this
-    /// class does not have, on an object of a class that extends this one and has it: a public virtual one of exactly the same
-    /// signature. If a closer class hides it with a public member that is not virtual, or with a property without the accessor,
-    /// the hidden one does not count, though the runtime would take it (rule 4.10.3).
+    /// Finds the method that implements <paramref name="method"/>, a method or accessor of an interface that this class does
+    /// not have, on an object of a class that extends this one and has it, and that the runtime finds itself: a public virtual
+    /// one of exactly the same signature. The runtime also takes one that a closer class hides, with a public member that is
+    /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3).
     /// </summary>
     /// <returns>The method, or <see langword="null"/> if there is none.</returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
@@ -513,14 +529,24 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
             var matching = declaring.Methods.Where(own => own.HasSignatureOf(method, typeArguments)).ToList();
-            if (matching.Count > 0)
-                return matching.Find(static own => own.IsVirtual);
-            if (property is not null && declaring.HidesOthersLike(property, typeArguments))
+            if (matching.Find(static own => own.IsVirtual) is { } match)
+                return match;
+            // The runtime does not tell 'ref' from 'out', but C# does.
+            if (matching.Exists(own => own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Gets whether the runtime would run a method for <paramref name="method"/> that does not implement it, because another
+    /// hides it (see <see cref="FindMatchFor"/>).
+    /// </summary>
+    public bool HasHiddenMatchFor(MetadataMethod method)
+        => FindMatchFor(method) is null
+            && LookupLevels.Types.SelectMany(static level => level).Any(declaring
+                => declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))));
 
     /// <summary>
     /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of
@@ -557,9 +583,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
 
     /// <summary>
-    /// Gets whether this class declares a property or indexer that hides those further out which could implement
-    /// <paramref name="property"/>, one of an interface: it is public, has the same type and parameters, and overrides none. If
-    /// only subclasses can use the accessors that the interface needs, it hides nothing.
+    /// Gets whether this class declares a property or indexer of the same name, parameters and type as
+    /// <paramref name="property"/>, one of an interface, that hides those further out (see
+    /// <see cref="MetadataProperty.HidesOthersFor"/>) and overrides none.
     /// </summary>
     /// <param name="property">The property or indexer of the interface.</param>
     /// <param name="typeArguments">The type arguments of this class, or none.</param>
@@ -568,12 +594,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         IEnumerable<MetadataProperty> declared = property.IsIndexer ? Indexers.Select(static indexer => indexer.Property)
             : FindValueMember(property.Name) is MetadataProperty named ? [named]
             : [];
-        return declared.Any(own => own is { Overridden: null, Visibility: Visibility.Public }
+        return declared.Any(own => own.Overridden is null
+            && own.Name == property.Name
             && own.IsStatic == property.IsStatic
-            && (IsNeeded(property.GetMethod, own.GetMethod) || IsNeeded(property.SetMethod, own.SetMethod))
+            && own.HidesOthersFor(property)
             && own.IdentifySignature(typeArguments).SequenceEqual(property.IdentifySignature([])));
-
-        static bool IsNeeded(FunctionSymbol? accessor, FunctionSymbol? own) => accessor is not null && own is not { Visibility: Visibility.Protected };
     }
 
     /// <summary>

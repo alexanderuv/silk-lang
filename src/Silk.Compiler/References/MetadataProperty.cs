@@ -106,6 +106,18 @@ internal sealed class MetadataProperty : MetadataValueMember
     }
 
     /// <summary>
+    /// Gets whether this property hides those further out that could implement <paramref name="property"/>, one of an interface
+    /// with the same type: it is public, and not all the accessors that the interface needs are <c>protected</c>. One that is
+    /// missing, or that only the assembly of the property can use, hides another as well.
+    /// </summary>
+    public bool HidesOthersFor(ValueMemberSymbol property)
+    {
+        return Visibility == Visibility.Public && (HidesAccessor(property.GetMethod, GetMethod) || HidesAccessor(property.SetMethod, SetMethod));
+
+        static bool HidesAccessor(FunctionSymbol? needed, FunctionSymbol? own) => needed is not null && own is not { Visibility: Visibility.Protected };
+    }
+
+    /// <summary>
     /// Gets the types of the parameters, if this is an indexer, and then that of the property, as
     /// <see cref="MetadataFunction.IdentifyParameters"/> writes them.
     /// </summary>

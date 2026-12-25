@@ -133,6 +133,66 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
+    /// The hidden member does not have to be virtual, and may hide another itself. This holds for an interface of the program
+    /// too, and for default members.
+    /// </summary>
+    [Fact]
+    public Task MembersThatCannotImplementTheInterface_LeaveItToHiddenOnesThatAreNotVirtual()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Own { func Play(): String; var Title: String }
+            interface Loader { func Load(): Any = "default"; let Origin: Any }
+            class A : BoxedTape(), IPlayer, ILoader, IDefaultPlayer, Own, Loader
+            class B : SleevedVinyl(), IPlayer, Own
+            class C : CountedTape(), Own
+            func Show(player: IPlayer, own: Own) {
+                player.Title += "!"
+                own.Title += "?"
+                Print("${player.Play()} ${player.Title} ${own.Play()} ${own.Title}")
+            }
+            func Main() {
+                let a = A()
+                Show(a, a)
+                let loader: ILoader = a
+                Print("${loader.Load()} ${loader.Origin} ${(a as Loader).Load()} ${(a as Loader).Origin}")
+                Print((a as IDefaultPlayer).Play())
+                let b = B()
+                Show(b, b)
+                let c: Own = C()
+                Print("${c.Play()} ${c.Title}")
+            }
+            """,
+            """
+            CleanTape.Play CleanTape.Title!? CleanTape.Play CleanTape.Title!?
+            CleanTape.Load CleanTape.Origin CleanTape.Load CleanTape.Origin
+            CleanTape.Play
+            Vinyl.Play Vinyl.Title!? Vinyl.Play Vinyl.Title!?
+            Tape.Play Tape.Title
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A method that differs in how it passes or returns a reference, or whose type parameter stands for another type, is not
+    /// the one of the interface.
+    /// </summary>
+    [Fact]
+    public Task MethodsWithAnotherSignature_LeaveTheInterfaceToTheHiddenOnes()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : DoubleDeck(), ISeeker, ICounted
+            class B : IntSampler(), IPlayer
+            func Main() {
+                let b: IPlayer = B()
+                Print("${Decks.Seek(A())} ${Decks.Count(A())} ${b.Play()}")
+            }
+            """,
+            "Deck.Seek 5 Tape.Play\n",
+            WithLibrary);
+
+    /// <summary>
     /// A property that hides another implements the interface with all its accessors or not at all: no object has the getter of
     /// one and the setter of the other. One that fits as it is does implement it.
     /// </summary>
@@ -176,6 +236,9 @@ public sealed class HiddenDotNetMemberTests
             class M : RareTape(), ILoader
             interface Loader : ILoader { override func Load(): Any }
             class N : RareTape(), Loader
+            class O : WornTape(), IPlayer
+            class P : DoubleDeck(), ICopier
+            class Q : LockedDeck(), ICounted
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'IPlayer.Title: String'",
@@ -190,5 +253,30 @@ public sealed class HiddenDotNetMemberTests
             "SILK2068 11:23: 'Bootleg.Play' needs generic types, which is not yet supported by the compiler",
             "SILK2198 13:7: 'L' does not implement 'IPlayer.Title: String'",
             "SILK2068 14:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
-            "SILK2068 16:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler");
+            "SILK2068 16:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
+            "SILK2198 17:7: 'O' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'",
+            "SILK2226 18:25: 'P' cannot implement 'ICopier.Copy' because Silk cannot declare generic methods yet",
+            "SILK2226 19:25: 'Q' cannot implement 'ICounted.Count' because Silk cannot declare 'ref' returns yet");
+
+    /// <summary>
+    /// A member that Silk cannot declare need not be implemented if it has a body, but .NET would run the hidden one instead.
+    /// </summary>
+    [Fact]
+    public void DefaultMembersThatWouldRunAHiddenOne_AreReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Own : IDefaultExtras
+            open class A : SealedTape(), IDefaultExtras
+            class B : SealedTape(), Own
+            class C : DoubleDeck(), IDefaultExtras
+            class D : A()
+            class E : Tape(), IDefaultExtras
+            class F : ReadOnlyTape(), IDefaultExtras
+            func Main() { }
+            """,
+            "SILK2226 3:30: 'A' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
+            "SILK2226 4:25: 'B' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
+            "SILK2226 5:25: 'C' cannot implement 'IDefaultExtras.Copy' because Silk cannot declare generic methods yet");
 }

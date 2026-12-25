@@ -55,6 +55,54 @@ public interface ITracks
     string this[int index] { get; set; }
 }
 
+/// <summary>An interface with default members that Silk cannot declare.</summary>
+public interface IDefaultExtras
+{
+    /// <summary>Is raised at the end.</summary>
+    event Action? Ended { add { } remove { } }
+
+    /// <summary>Gets a track.</summary>
+    string this[int index] => "default";
+
+    /// <summary>Copies to a medium.</summary>
+    string Copy<T>() => "default";
+}
+
+/// <summary>An interface with a generic method.</summary>
+public interface ICopier
+{
+    /// <summary>Copies to a medium.</summary>
+    string Copy<T>();
+}
+
+/// <summary>An interface with a <c>ref</c> parameter.</summary>
+public interface ISeeker
+{
+    /// <summary>Moves to another position.</summary>
+    string Seek(ref int position);
+}
+
+/// <summary>An interface with a method that returns a reference.</summary>
+public interface ICounted
+{
+    /// <summary>Gets the count itself.</summary>
+    ref int Count();
+}
+
+/// <summary>Uses the interfaces that Silk cannot implement.</summary>
+public static class Decks
+{
+    /// <summary>Calls the method.</summary>
+    public static string Seek(ISeeker seeker)
+    {
+        var position = 1;
+        return seeker.Seek(ref position);
+    }
+
+    /// <summary>Calls the method.</summary>
+    public static int Count(ICounted counted) => counted.Count();
+}
+
 /// <summary>A class whose virtual members have the signatures of those of the interfaces, and are hidden.</summary>
 public class Tape
 {
@@ -302,3 +350,102 @@ public class Reissue : Album
     /// <inheritdoc cref="Album.Play"/>
     public new string Play() => "Reissue.Play";
 }
+
+/// <summary>Hides members again, with others that leave the interfaces to those of <see cref="CleanTape"/>.</summary>
+public class BoxedTape : CleanTape
+{
+    /// <inheritdoc cref="Tape.Title"/>
+    public new int Title { get; set; } = 1;
+
+    /// <inheritdoc cref="Tape.Origin"/>
+    protected new string Origin => "BoxedTape.Origin";
+
+    /// <inheritdoc cref="Tape.Play"/>
+    public static new string Play() => "BoxedTape.Play";
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new int Load() => 1;
+}
+
+/// <summary>Has members that are not virtual and are hidden.</summary>
+public class Vinyl
+{
+    /// <summary>Gets or sets the title.</summary>
+    public string Title { get; set; } = "Vinyl.Title";
+
+    /// <summary>Plays.</summary>
+    public string Play() => "Vinyl.Play";
+}
+
+/// <summary>Hides members with those of another kind, or that only subclasses can use.</summary>
+public class SleevedVinyl : Vinyl
+{
+    /// <summary>Hides the property.</summary>
+    public new string Title = "SleevedVinyl.Title";
+
+    /// <inheritdoc cref="Vinyl.Play"/>
+    protected new string Play() => "SleevedVinyl.Play";
+}
+
+/// <summary>Hides members with others that may be null.</summary>
+public class WornTape : Tape
+{
+    /// <inheritdoc cref="Tape.Title"/>
+    public new string? Title { get; set; }
+
+    /// <inheritdoc cref="Tape.Play"/>
+    public new string? Play() => null;
+}
+
+/// <summary>Has virtual members that Silk cannot declare.</summary>
+public class Deck
+{
+    /// <summary>The count.</summary>
+    protected int Total = 5;
+
+    /// <summary>Copies to a medium.</summary>
+    public virtual string Copy<T>() => "Deck.Copy";
+
+    /// <summary>Moves to another position.</summary>
+    public virtual string Seek(ref int position) => "Deck.Seek";
+
+    /// <summary>Gets the count itself.</summary>
+    public virtual ref int Count() => ref Total;
+}
+
+/// <summary>Hides a generic method, and others with methods that differ in how they pass references.</summary>
+public class DoubleDeck : Deck
+{
+    /// <inheritdoc cref="Deck.Copy"/>
+    public new string Copy<T>() => "DoubleDeck.Copy";
+
+    /// <inheritdoc cref="Deck.Seek"/>
+    public new string Seek(out int position)
+    {
+        position = 2;
+        return "DoubleDeck.Seek";
+    }
+
+    /// <inheritdoc cref="Deck.Count"/>
+    public new ref readonly int Count() => ref Total;
+}
+
+/// <summary>Returns a reference that cannot be assigned, and hides nothing.</summary>
+public class LockedDeck
+{
+    private readonly int _count = 6;
+
+    /// <summary>Gets the count itself.</summary>
+    public virtual ref readonly int Count() => ref _count;
+}
+
+/// <summary>A generic class that hides a method with one whose type is the type parameter.</summary>
+/// <typeparam name="T">The type of what is played.</typeparam>
+public class Sampler<T> : Tape
+{
+    /// <inheritdoc cref="Tape.Play"/>
+    public new T? Play() => default;
+}
+
+/// <summary>Inherits a method that does not have the type of the one that it hides.</summary>
+public class IntSampler : Sampler<int>;
