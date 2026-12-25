@@ -452,6 +452,9 @@ public class Cable<T> : Socket
 /// <summary>Inherits every member from a generic class.</summary>
 public class Wire : Cable<int>;
 
+/// <summary>Inherits a member that may be null, unlike with a value type.</summary>
+public class Rope : Cable<string>;
+
 /// <summary>A class with a method that a generic class hides.</summary>
 public class Tray
 {

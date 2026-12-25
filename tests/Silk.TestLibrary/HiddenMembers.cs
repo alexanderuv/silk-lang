@@ -430,6 +430,109 @@ public class WornTape : Tape
     public new string? Play() => null;
 }
 
+/// <summary>Has virtual members that may be null, in a class that has no interface.</summary>
+public class SilentTape
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    public virtual string? Title { get; set; }
+
+    /// <inheritdoc cref="IPlayer.Play"/>
+    public virtual string? Play() => null;
+}
+
+/// <summary>Says that members which may be null are not.</summary>
+public class LabelledTape : SilentTape
+{
+    /// <inheritdoc/>
+    [Diagnostics.CodeAnalysis.AllowNull]
+    public override string Title { get => base.Title ?? "LabelledTape.Title"; set => base.Title = value; }
+
+    /// <inheritdoc/>
+    public override string Play() => "LabelledTape.Play";
+}
+
+#nullable disable
+/// <summary>An interface that says nothing about null.</summary>
+public interface IUnmarkedPlayer
+{
+    /// <summary>Gets what is played.</summary>
+    string Track => "IUnmarkedPlayer.Track";
+
+    /// <summary>Plays.</summary>
+    string Play();
+}
+
+/// <summary>Implements the interface, and says nothing about null either.</summary>
+public class UnmarkedRadio : IUnmarkedPlayer
+{
+    /// <inheritdoc/>
+    public virtual string Track => "UnmarkedRadio.Track";
+
+    /// <inheritdoc/>
+    public virtual string Play() => "UnmarkedRadio.Play";
+}
+#nullable restore
+
+/// <summary>Overrides a method that says nothing about null with one that may return it.</summary>
+public class SilentRadio : UnmarkedRadio
+{
+    /// <inheritdoc/>
+    public override string? Play() => null;
+}
+
+/// <summary>Hides the members that implement the interface with others that may be null.</summary>
+public class HiddenRadio : UnmarkedRadio
+{
+    /// <inheritdoc cref="UnmarkedRadio.Track"/>
+    public new virtual string? Track => null;
+
+    /// <inheritdoc cref="UnmarkedRadio.Play"/>
+    public new virtual string? Play() => null;
+}
+
+/// <summary>An interface with a property that is only assigned.</summary>
+public interface IRetitled
+{
+    /// <summary>Sets the title.</summary>
+    string Title { set; }
+}
+
+/// <summary>An interface with members that may be null.</summary>
+public interface IQuietPlayer
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    string? Title { get; set; }
+
+    /// <inheritdoc cref="IPlayer.Play"/>
+    string? Play();
+}
+
+/// <summary>Has a method that may return null, which implements one that says nothing about it.</summary>
+public class UnmarkedPlayer : SilentTape, IUnmarkedPlayer;
+
+/// <summary>An interface with an indexer that has a body and is not null.</summary>
+public interface IIndexedTape
+{
+    /// <summary>Gets a part.</summary>
+    string this[int index] => $"IIndexedTape {index}";
+}
+
+/// <summary>Has an indexer that may be null.</summary>
+public class GappedTape
+{
+    /// <summary>Gets a part.</summary>
+    public virtual string? this[int index] => null;
+}
+
+/// <summary>Implements an interface with a method that does not return null, beside its own that may.</summary>
+public class SilentPlayer : SilentTape, IPlayer
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    public new string Title { get; set; } = "SilentPlayer.Title";
+
+    string IPlayer.Play() => "SilentPlayer.Play";
+}
+
 /// <summary>Has virtual members that Silk cannot declare.</summary>
 public class Deck
 {

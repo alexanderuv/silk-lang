@@ -735,6 +735,196 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
+    /// A member of C# that may be null does not implement one of Silk, which is never null (rule 4.10.3), also where .NET would
+    /// take it. It wins over a default all the same (rule 4.11).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : SilentTape(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
+    [InlineData("class C : SilentTape(), Titled", "SILK2198 1:22: 'C' does not implement 'Titled.Title: String'")]
+    [InlineData("class C : SilentTape(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : SilentTape(), Played", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
+    [InlineData("interface Own : Player { override func Play(): String }; class C : SilentTape(), Own",
+        "SILK2198 1:79: 'C' does not implement 'Own.Play(): String' and 'Player.Title: String'")]
+    [InlineData("abstract class B : SilentTape(), Playing; class C : B()", "SILK2198 1:64: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Wire(), Tagged", "SILK2198 1:22: 'C' does not implement 'Tagged.Tag(): String'")]
+    [InlineData("class C : Rope(), Cored", "SILK2068 1:34: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
+    // The interface overrides a member of C# that says nothing about null, which the C# base class may have too.
+    [InlineData("class C : SilentTape(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentTape(), StrictDefault", "SILK2198 1:22: 'C' does not implement 'StrictDefault.Play(): String'")]
+    [InlineData("class C : UnmarkedPlayer(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentRadio(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentRadio(), StrictDefault", "SILK2198 1:22: 'C' does not implement 'StrictDefault.Play(): String'")]
+    // Another interface implements the member explicitly.
+    [InlineData("class C : SilentTape(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedFor()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedFor(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    // An abstract class of the library leaves the member to its subclasses.
+    [InlineData("class C : MutedRadio()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : Muted()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
+    [InlineData("class C : MutedTwice()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedTitle()", "SILK2198 1:22: 'C' does not implement 'Titled.Title: String'")]
+    [InlineData("class C : MutedDefault()", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
+    [InlineData("class C : MutedOfDotNet()", "SILK2198 1:22: 'C' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'")]
+    [InlineData("class C : MutedStrict()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    // The C# base class has the interface, but leaves the member to its default.
+    [InlineData("class C : MutedGreeter()", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
+    [InlineData("class C : MutedGreeter(), Greeter", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
+    [InlineData("class C : MutedRope()", "SILK2068 1:22: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
+    public void MemberOfDotNetThatMayBeNull_DoesNotImplementOneOfTheLibrary(string program, string expected)
+    {
+        const string Library = """
+            public interface Playing { func Play(): String }
+            public interface Titled { let Title: String }
+            public interface Player : Playing { override func Play(): String; var Title: String }
+            public interface Played { func Play(): String = "default" }
+            public interface Tagged { func Tag(): String }
+            public interface Cored { let Core: String }
+            public interface Strict : IUnmarkedPlayer { override func Play(): String }
+            public interface StrictDefault : IUnmarkedPlayer { override func Play(): String = "default" }
+            public abstract class Muted : SilentTape(), Playing
+            public abstract class MutedTwice : Muted()
+            public abstract class MutedTitle : SilentTape(), Titled
+            public abstract class MutedDefault : SilentTape(), Played
+            public abstract class MutedOfDotNet : SilentTape(), IPlayer
+            public abstract class MutedStrict : SilentTape(), Strict
+            public abstract class MutedRope : Rope(), Cored
+            public interface Greeter : IGreeter { override let Greeting: String }
+            public abstract class MutedGreeter : Mute(), Greeter
+            public abstract class MutedRadio : SilentRadio(), Strict
+            public interface PlayingFor : Playing { override func Playing.Play() = "for" }
+            public abstract class MutedFor : SilentTape(), PlayingFor
+            """;
+        AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, $"import System; {program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// An abstract class of C# that extends one of the library leaves the member to its subclasses, too, also beside a default.
+    /// </summary>
+    [Theory]
+    [InlineData("func Play(): String")]
+    [InlineData("func Play(): String = \"default\"")]
+    public void MemberOfDotNetThatMayBeNull_IsLeftOutByAClassBetween(string member)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            $"import System; public interface Playing {{ {member} }}; public abstract class Muted : SilentTape(), Playing; func Main() {{ }}",
+            TestReferences.WithLibrary);
+        using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class Between : Muted(); func Main() { }", library.Options);
+        AssertDiagnostics(between.Options, "class C : Between(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'Playing.Play(): String'");
+    }
+
+    /// <summary>
+    /// A C# class that has the interface keeps its implementation where another hides that with a member that may be null, also
+    /// below an abstract class of the library that lists the interface again.
+    /// </summary>
+    [Fact]
+    public Task MemberOfDotNetThatMayBeNull_DoesNotReplaceTheOneThatItHides() => AssertRunsWithLibraryAsync(
+        """
+        public interface Strict : IUnmarkedPlayer { override func Play(): String; override let Track: String }
+        public abstract class Listed : HiddenRadio(), Strict
+        public abstract class Unmarked : HiddenRadio(), IUnmarkedPlayer
+        """,
+        """
+        class A : Listed()
+        class B : Listed(), Strict
+        class C : Unmarked(), Strict
+        func Show(s: Strict) = Print("${s.Play()} ${s.Track}")
+        func Main() {
+            Show(A() as Strict)
+            Show(B())
+            Show(C())
+        }
+        """,
+        """
+        UnmarkedRadio.Play UnmarkedRadio.Track
+        UnmarkedRadio.Play UnmarkedRadio.Track
+        UnmarkedRadio.Play UnmarkedRadio.Track
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A class can implement such a member explicitly. One that says it is not null implements it, and so does the .NET base
+    /// class that has the interface itself, whatever its other members say.
+    /// </summary>
+    [Fact]
+    public Task MemberOfDotNetThatMayBeNull_LeavesTheOneOfTheLibraryToTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface Player { func Play(): String; var Title: String }
+        public interface Played : IPlayer { override func Play(): String }
+        public interface Strict : IUnmarkedPlayer { override func Play(): String }
+        public abstract class Muted : SilentTape(), Player
+        """,
+        """
+        class A : SilentTape(), Player {
+            override func Player.Play() = "A.Play"
+            override var Player.Title: String = "A.Title"
+        }
+        abstract class B : SilentTape(), Player
+        class C : B(), Player {
+            override func Player.Play() = "C.Play"
+            override var Player.Title: String = "C.Title"
+        }
+        class D : LabelledTape(), Player
+        class E : SilentPlayer(), Played
+        class F : Muted(), Player {
+            override func Player.Play() = "F.Play"
+            override var Player.Title: String = "F.Title"
+        }
+        class G : UnmarkedPlayer(), Strict { override func Strict.Play() = "G.Play" }
+        func Show(p: Player) = Print("${p.Play()} ${p.Title}")
+        func Main() {
+            Show(A())
+            Show(C())
+            Show(D())
+            let e = E() as Played
+            Print("${e.Play()} ${e.Title} ${(e as IPlayer).Play()}")
+            Show(F())
+            Print("${(G() as Strict).Play()} ${(G() as IUnmarkedPlayer).Play()}")
+        }
+        """,
+        """
+        A.Play A.Title
+        C.Play C.Title
+        LabelledTape.Play LabelledTape.Title
+        SilentPlayer.Play SilentPlayer.Title SilentPlayer.Play
+        F.Play F.Title
+        G.Play G.Play
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A member of C# that may be null still implements one that may be null too, says nothing about it or is only assigned. A
+    /// <c>T?</c> is never null where <c>T</c> is a value type.
+    /// </summary>
+    [Fact]
+    public async Task MemberOfDotNetThatMayBeNull_ImplementsOneThatAllowsIt()
+    {
+        using var library = new SilkLibrary("Lib", "public interface Cored { let Core: Int }; func Main() { }", TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            import System
+            class A : SilentTape(), IUnmarkedPlayer
+            class B : Wire(), Cored
+            class C : SilentTape(), IQuietPlayer
+            class D : WornTape(), IUnmarkedPlayer
+            class E : WornTape(), IRetitled
+            func Main() {
+                let a: Any = A(); let c: Any = C(); let d: Any = D(); (E() as IRetitled).Title = "e"
+                Print("${a is IUnmarkedPlayer} ${(B() as Cored).Core} ${c is IQuietPlayer} ${d is IUnmarkedPlayer}")
+            }
+            """,
+            "true 0 true true\n",
+            library.Options);
+    }
+
+    /// <summary>
     /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
     /// (rule 4.9).
     /// </summary>

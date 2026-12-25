@@ -751,6 +751,13 @@ public class Quiet<T> : Shy
     public virtual string Greeting => "Quiet";
 }
 
+/// <summary>A class with a member like that of the interface that may be null.</summary>
+public class Mute : Shy
+{
+    /// <summary>Does not implement the interface.</summary>
+    public virtual string? Greeting => null;
+}
+
 /// <summary>Inherits the member of a generic class.</summary>
 public class Mouse : Quiet<int>;
 
