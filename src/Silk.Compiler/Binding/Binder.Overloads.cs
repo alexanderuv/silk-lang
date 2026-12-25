@@ -343,7 +343,9 @@ internal sealed partial class Binder
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
     /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
-    /// (rule 4.19.3). Among that level's applicable candidates, the call refers to the one
+    /// (rule 4.19.3). An erroneous argument fits a parameter of any type. Its <c>&amp;</c>, or
+    /// the absence of it, must fit too, unless that leaves no level with an applicable
+    /// candidate. Among that level's applicable candidates, the call refers to the one
     /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
@@ -377,20 +379,29 @@ internal sealed partial class Binder
         Func<int, TypeSymbol, bool> argumentConvertsTo,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
-        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument
-        // only the others. An erroneous one fits all alike.
+        var indices = Enumerable.Range(0, arguments.Count);
+
+        bool IsErroneous(int argument) => boundArguments[argument].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
+
+        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument only the others.
+        bool FitsByMarker(Fit fit, int argument) => arguments[argument].Ampersand is not null == fit.ParameterFor(argument).TakesVariable;
+
+        // An erroneous argument fits all parameters alike.
         bool Accepts(Fit fit, int argument)
         {
-            var parameter = fit.ParameterFor(argument);
-            var type = boundArguments[argument].Type;
-            var isMarked = arguments[argument].Ampersand is not null;
-            if (isMarked != parameter.TakesVariable)
-                return type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
+            if (!FitsByMarker(fit, argument))
+                return IsErroneous(argument);
 
-            return isMarked ? IsExactType(type, parameter.Type) : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
+            var parameter = fit.ParameterFor(argument);
+            return parameter.TakesVariable
+                ? IsExactType(boundArguments[argument].Type, parameter.Type)
+                : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
         }
 
-        bool AcceptsAll(Fit fit) => Enumerable.Range(0, arguments.Count).All(argument => Accepts(fit, argument));
+        bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
+
+        // An erroneous argument has no known type, but its '&', or the absence of it, still says what it fits.
+        bool AcceptsAllByMarker(Fit fit) => indices.All(argument => FitsByMarker(fit, argument) && Accepts(fit, argument));
 
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
@@ -406,19 +417,31 @@ internal sealed partial class Binder
         // have the same parameter types, so the arguments are tried against those of the hidden
         // one as the names and defaults of the other place them.
         MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
-            ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAll(fit with { Mapping = hiding.Mapping })))
+            ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
-        if (candidates.IsSuper)
-            applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
-        var innermostApplicable = applicableByLevel
-            .Select(applicable => WithoutExtended(applicable, candidates))
-            .FirstOrDefault(static applicable => applicable.Count > 0);
+        List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
+        {
+            var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null));
+            if (candidates.IsSuper)
+                applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
+            return applicableByLevel
+                .Select(applicable => WithoutExtended(applicable, candidates))
+                .FirstOrDefault(static applicable => applicable.Count > 0);
+        }
+
+        var innermostApplicable = InnermostApplicable(AcceptsAllByMarker);
+        var ignoresMarkers = innermostApplicable is null && indices.Any(IsErroneous);
+        if (ignoresMarkers)
+            innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
             var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
+
+            // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
+            if (ignoresMarkers && chosen.Function is null)
+                chosen = chosen with { FollowsFromErrors = true };
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
@@ -440,7 +463,7 @@ internal sealed partial class Binder
             return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
-            .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
+            .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
         {

@@ -878,6 +878,9 @@ public class Meter
 
     /// <summary>Is hidden by a static one whose parameters have other names.</summary>
     public string Scale(int first, int second) => $"Meter scale {first} {second}";
+
+    /// <summary>Is hidden by a static one that has the names of the parameters in the other order.</summary>
+    public string Adjust(ref int first, int second) => $"Meter adjust {first++} {second}";
 }
 
 /// <summary>Hides with members of the other kind.</summary>
@@ -891,6 +894,9 @@ public sealed class StaticMeter : Meter
 
     /// <summary>Hides one whose parameters have other names.</summary>
     public static new string Scale(int first, int other) => $"StaticMeter scale {first} {other}";
+
+    /// <summary>Hides one that has the names of the parameters in the other order.</summary>
+    public static new string Adjust(ref int second, int first) => $"StaticMeter adjust {second++} {first}";
 }
 
 /// <summary>Hides with a member that no program can use yet.</summary>
