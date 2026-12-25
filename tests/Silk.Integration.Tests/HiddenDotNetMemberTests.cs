@@ -327,6 +327,47 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 10:38: 'H' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet");
 
     /// <summary>
+    /// A member that the class implements explicitly (rule 4.10.6) runs instead of the hidden and the hiding one, also where an
+    /// interface overrides the member with a more specific type. An explicit one of an interface comes after both.
+    /// </summary>
+    [Fact]
+    public Task ExplicitMembers_ComeBeforeThoseOfTheDotNetBaseClass()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : CleanTape(), IPlayer, ILoader {
+                override func IPlayer.Play(): String = "A.Play"
+                override func ILoader.Load(): String = "A.Load"
+                override var ILoader.Origin: Any
+                    get() = "A.Origin"
+            }
+            open class B : CleanTape(), IPlayer { override func IPlayer.Play(): String = "B.Play" }
+            class C : B(), IPlayer
+            interface TextLoader : ILoader { override func Load(): String }
+            class D : CleanTape(), TextLoader { override func TextLoader.Load(): String = "D.Load" }
+            interface Given : IDefaultPlayer { override func IDefaultPlayer.Play(): String = "Given.Play" }
+            class E : CleanTape(), Given
+            func Main() {
+                let a = A()
+                Print("${(a as IPlayer).Play()} ${(a as IPlayer).Title} ${(a as ILoader).Load()} ${(a as ILoader).Origin} ${a.Play()}")
+                let c: IPlayer = C()
+                Print("${c.Play()} ${c.Title}")
+                let d: TextLoader = D()
+                Print("${d.Load()} ${(d as ILoader).Load()} ${d.Origin}")
+                let e: IDefaultPlayer = E()
+                Print(e.Play())
+            }
+            """,
+            """
+            A.Play CleanTape.Title A.Load A.Origin CleanTape.Play
+            B.Play CleanTape.Title
+            D.Load D.Load Tape.Origin
+            CleanTape.Play
+
+            """,
+            WithLibrary);
+
+    /// <summary>
     /// A property that a field hides still wins over the default members of the interfaces (rule 4.11).
     /// </summary>
     [Fact]

@@ -183,7 +183,7 @@ s.Twice()             // changes that object twice more
 c.Twice()             // ERROR: Twice may call Step on a copy of c (Rule 4.4.1.2)
 ```
 
-> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. The call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member:
+> **Rule 4.4.1.2:** A default interface member that is called on a struct runs on a copy of it. The call is an error when the default may call a `mutating` member of the struct, because the change would be lost. That is the case when the struct implements a member of one of these interfaces with a `mutating` member, explicitly (Rule 4.10.6) or not:
 >
 > - the interface of the default, and those that it extends
 > - an interface of the struct with a default that overrides a member of the interfaces in this list and runs for the struct, and those that this interface extends
@@ -268,7 +268,7 @@ struct Range(let Start: Int, let End: Int) {
 
 ### Generated Members
 
-> **Rule 4.4.5:** Every struct has a generated `Equals`, `GetHashCode`, `==` and `!=`. Two values of the same struct are equal when all their stored properties are equal: the `let` and `var` parameters of the primary constructor, then the properties in the body that have a backing field, in source order. A computed property does not count.
+> **Rule 4.4.5:** Every struct has a generated `Equals`, `GetHashCode`, `==` and `!=`. Two values of the same struct are equal when all their stored properties are equal: the `let` and `var` parameters of the primary constructor, then the properties in the body that have a backing field, in source order, explicit ones (Rule 4.10.6) included. A computed property does not count.
 >
 > The values in the backing fields are compared by `==`, with two exceptions: `Float` and `Double`, nullable or not, are compared by `Equals`, so that a `NaN` equals a `NaN`, and a type for which `==` is not defined is compared by `Equals`. A collection is therefore compared by contents (Rule 5.5.5.1), and the hash code is computed from its contents too. Equal values have equal hash codes.
 
@@ -582,9 +582,9 @@ class Cat : Animal {
 > - `Nothing` counts only as itself here (Rule 3.4.2).
 > - When the overridden or the overriding property has a setter, the types are the same.
 > - Where a .NET member has a platform type, `T` and `T?` both match.
-> - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member.
+> - An omitted return type is inferred or `Unit` as for any function (Rules 3.11 and 4.15), not taken from the overridden member. Only an explicit implementation can take it from there (Rule 4.10.6).
 >
-> One member may override or implement several members if it fits each of them. When their types allow no such member, it is an error for a class or struct to inherit them together, except as Rule 4.10.5 allows. When one is a method and another a property of the same name, a class may inherit both, and Rule 4.10 says when it must implement them.
+> One member may override or implement several members if it fits each of them. When their types allow no such member, it is an error for a class or struct to inherit them together, except as Rule 4.10.5 allows. When one is a method and another a property of the same name, a class may inherit both, and Rule 4.10 says when it must implement them. A type can always implement one of them explicitly (Rule 4.10.6). It then does not inherit that one, and its other members need to fit only the rest.
 >
 > An interface may extend interfaces with any of these members. A call through it takes the methods that fit, and any other use the property. Of several methods with the same parameters, or of several properties, it takes the one whose type fits all the others. When none does, the use is an error, and converting the value to one of the extended interfaces says which member is meant. The same holds for a call that omits an argument when several of these methods declare default values. A property with a setter fits only properties of the same type, so an assignment does not choose the property that has the setter when the types differ.
 
@@ -593,7 +593,7 @@ open class Animal { open func Clone(): Animal = Animal() }
 class Dog : Animal() { override func Clone(): Dog = Dog() }
 ```
 
-> **Rule 4.9.2:** An override has the visibility of the member it overrides. The modifier may be left out; a different one is an error. A member that implements an interface member must be `public`. An override of a .NET `protected internal` member is `protected`.
+> **Rule 4.9.2:** An override has the visibility of the member it overrides. The modifier may be left out; a different one is an error. A member that implements an interface member must be `public`, unless it does so explicitly (Rule 4.10.6). An override of a .NET `protected internal` member is `protected`.
 
 > **Rule 4.9.3:** An override may name its parameters differently; a named argument uses the names that Rule 4.17.6 gives. An override cannot declare default values. It has those of the member it overrides, and a call that omits an argument uses them whatever the receiver's static type is. For a .NET member they are the constants in its metadata. When one member overrides or implements several members, or an inherited member implements an interface member, only one of these declarations may have default values. Those of a member of a .NET base class come before those of the interfaces that this class has, since C# declares them in both places. A member of a .NET class that a `public` one hides does not get those of an interface member that it implements, so a call on the class cannot omit the argument.
 
@@ -644,7 +644,7 @@ circle.Draw()
 circle.GetColor()    // "black": the inherited default
 ```
 
-> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself or through an inherited member. A generated member of a struct, such as `Copy`, counts as one that it declares. An abstract class may leave them to its subclasses, and its own members can already call them.
+> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself, explicitly (Rule 4.10.6) or through an inherited member. A generated member of a struct, such as `Copy`, counts as one that it declares. An abstract class may leave them to its subclasses, and its own members can already call them.
 
 ### Interface Members
 
@@ -661,7 +661,7 @@ interface Named {
 
 > **Rule 4.10.2:** An interface contains functions, properties and subscripts. It has no constructors, `init` blocks, property initializers, backing fields or nested types, and cannot be created with a call. Its members are `public`. A function or computed property with a body may be `private`; only members of the same interface can use it. No other visibility modifier is allowed.
 
-> **Rule 4.10.3:** A class or struct inherits the members of its interfaces, so a default member can be called on it directly, and inside it without a receiver. In a call (Rule 4.17.6), the members inherited from interfaces come after those of the class and its base classes. A member that implements an interface member counts as declared by its own class or struct. Default members of .NET interfaces are inherited too. A member that a .NET class implements only explicitly is not a member of that class: convert the object to the interface to call it. If only the .NET base class of a class has an interface, a member of the class implements a member of that interface only when the class lists the interface too. The class may leave out what the base class implements, and keeps that implementation even where the base class has another public member of the same name. As in C#, a class or struct does not inherit the static members of its interfaces. They are used through the interface: `I.F()`, not `C.F()`. Those that are `static abstract` or `static virtual` are used only through a type parameter ([rule 10.4.3](10-interoperability.md#rules-for-net-members)).
+> **Rule 4.10.3:** A class or struct inherits the members of its interfaces, so a default member can be called on it directly, and inside it without a receiver. In a call (Rule 4.17.6), the members inherited from interfaces come after those of the class and its base classes. A member that implements an interface member counts as declared by its own class or struct. Default members of .NET interfaces are inherited too. A member that a class or struct implements only explicitly (Rule 4.10.6), also one of .NET, is not a member of it: convert the value to the interface to use it. If only the .NET base class of a class has an interface, a member of the class implements a member of that interface only when the class lists the interface too. The class may leave out what the base class implements, and keeps that implementation even where the base class has another public member of the same name. As in C#, a class or struct does not inherit the static members of its interfaces. They are used through the interface: `I.F()`, not `C.F()`. Those that are `static abstract` or `static virtual` are used only through a type parameter ([rule 10.4.3](10-interoperability.md#rules-for-net-members)).
 >
 > Several members of the .NET base class can have the name and parameters of an interface member, because one hides another (`new` in C#). If that class does not have the interface, they are considered from the closest base class out. Those that are not `public`, or are static, do not count. As in C#, the first one with exactly the type of the interface member implements it. If there is none, the first one with a more specific type does (Rule 4.9.1), which C# does not allow. So the member that implements the interface member can be another one than a call on the class uses.
 >
@@ -676,6 +676,51 @@ interface Left : Top { override func Name(): String = "left" }
 ```
 
 > **Rule 4.10.5:** When a type implements two interface members with the same name and parameters, and the type of one converts to the type of the other by boxing, the type declares only the more specific one. The compiler implements the other by calling it. So a class that implements `IEnumerator<Int>` declares only its `Current: Int`, and `IEnumerator.Current` returns the same value as an `Any`. The same holds for a type parameter `T` and `Any`.
+
+### Explicit Implementation
+
+> **Rule 4.10.6:** `override func A.F()` implements the member `F` of the interface `A` explicitly, which means for `A` only, as in C#. A class, struct or interface can implement a method or a property in this way, also one of a .NET interface such as `IDisposable`.
+>
+> - **The interface.** It is one that the type lists, or one that a listed interface extends. An interface that only the base class has must be listed again. The name may be qualified, as in `Shapes.A.F` for a nested interface. The member is one that the interface declares itself, with the same parameter types.
+> - **Use.** The member is not a member of the type. It has no visibility of its own and is used through the interface: `(c as A).F()`, and `(self as A).F()` inside the type. It runs when a default of the interface calls `F`, too. The type may have another member named `F`, of any kind, which is unrelated and needs no `override` for `A`.
+> - **Form.** It is marked `override`, and has a body. A property has an initializer or accessors with bodies, and a setter exactly when the interface property has one. The return type fits as in Rule 4.9.1. In a struct, the member may be `mutating` (Rule 4.4.1.1), and in an interface it is a default. It has no visibility modifier and none of `open`, `final` and `abstract`, because only the interface gives access to it, and no default values (Rule 4.9.3). A property in a primary constructor cannot be one, because the parameter would have no name that a call can use.
+> - **Omitted types.** With an expression body or an initializer, the type may be left out. It is then not inferred: it is the type of the member that the declaration names, and the value converts to it. So `override func A.F() = 1` returns an `Any` if `F` of `A` does. A block body without a return type returns `Unit` (Rule 4.15).
+> - **What it replaces.** A type does not inherit a member that it implements explicitly. This settles every conflict between two interfaces (Rules 4.9.1 and 4.11): it is enough to implement the member of one of them explicitly, when the type declares or inherits a member that fits the other. When an interface overrides the member of another, a call through either runs the same member, so an explicit implementation for one of the two is for both, and a type can have only one.
+> - **Subclasses.** They inherit the implementation through the interface and cannot override it. A subclass that lists the interface again, or one that extends it, may implement the member again, explicitly or with an `override` of the plain name, and that one then runs for its objects. An `override` that overrides or implements something else, and whose type does not fit the member of `A`, leaves the inherited implementation as it is. If its type is not written, or that of the member of `A` is not, the `override` implements the member again whenever the other types allow one member for all, and it is an error if its type then does not fit. A member and those that override it are only implemented again together, so the type has to fit all of them. A subclass that lists an interface whose override of the member the inherited implementation does not fit must implement it again. This point is about explicit implementations in Silk, not about those of a .NET base class.
+> - **In an interface.** `override func A.F()` in an interface `I` gives the types that list `I` a default for `F`, as `override func F()` does (Rule 4.10.4), but `F` is then not a member of `I` or of these types. They can still implement it.
+>
+> Without `override`, `func A.F()` in the body of a type is meant as an extension of `A` (Rule 4.20) and is an error. When `A` is an interface of the type, the error says that `override` is missing.
+
+```silk
+interface Reader {
+    func Next(): String
+    func Both(): String = Next() + Next()
+}
+
+interface Counter {
+    func Next(): Int
+    let Next2: Int
+}
+
+open class Lines : Reader, Counter {
+    var Count: Int = 0
+
+    override func Reader.Next(): String = "line ${(self as Counter).Next()}"
+    override func Counter.Next(): Int { Count++; return Count }
+    override let Counter.Next2: Int = 2
+}
+
+class Loud : Lines(), Reader {
+    override func Next(): String = "LINE"
+}
+
+let lines = Lines()
+(lines as Reader).Both()      // "line 1line 2"
+(lines as Counter).Next2      // 2
+lines.Next()                  // ERROR: Lines implements Reader.Next only for Reader
+(Loud() as Reader).Next()     // "LINE"
+(Loud() as Counter).Next()    // 1
+```
 
 ### Diamond Problem Resolution
 
@@ -695,7 +740,7 @@ class C : A, B {
 }
 ```
 
-> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member. An interface that extends the others must do so too.
+> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member, or implement it explicitly for one of the interfaces (Rule 4.10.6). An interface that extends the others must do so too. An explicit implementation in an interface counts as a default that overrides the member.
 
 ## 4.5 Objects
 
@@ -1200,7 +1245,7 @@ func List<T>.SecondOrNull<T : AnyObject>(): T? = Count >= 2 ? self[1] : null
 func String?.OrEmpty(): String = self ?? ""
 ```
 
-> **Rule 4.20:** Extension functions do not actually modify the extended class.
+> **Rule 4.20:** Extension functions do not actually modify the extended class. An extension function is not marked `override`. In the body of a type, `override func A.F()` is no extension, but implements a member of the interface `A` (Rule 4.10.6).
 
 > **Rule 4.21:** Extensions are resolved statically based on declared type, not runtime type.
 

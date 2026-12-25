@@ -97,7 +97,7 @@ internal sealed class EmittedProperties
 
         var getter = DefineAccessor(property.Getter);
         var setter = property.Setter is { } setterSymbol ? DefineAccessor(setterSymbol) : null;
-        var definition = getter is not null && property.Getter.CalledThrough.IsEmpty ? new EmittedProperty(property.Name, property.Type, getter, setter) : null;
+        var definition = getter is not null && property.Getter.CalledThrough.IsEmpty ? new EmittedProperty(property.MetadataName, property.Getter.MetadataReturnType, getter, setter) : null;
         return new DefinedProperty(property, field, definition, getter, setter);
     }
 
@@ -109,7 +109,7 @@ internal sealed class EmittedProperties
         var attributes = VisibilityAttributes.Of(accessor) | InheritanceAttributes.Of(accessor) | AccessorAttributes;
         if (accessor.Property.IsStatic)
             attributes |= MethodAttributes.Static;
-        return new EmittedMethod(accessor.Name, attributes, EmittedParameter.Of(accessor), accessor.ReturnType)
+        return new EmittedMethod(accessor.MetadataName, attributes, EmittedParameter.Of(accessor), accessor.MetadataReturnType)
         {
             IsReadOnly = accessor is { EnclosingType: StructSymbol, IsMutating: false },
         };

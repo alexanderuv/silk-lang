@@ -32,6 +32,13 @@ internal readonly partial record struct AbandonedDeclaration(
     TokenKind Keyword, ImmutableArray<AbandonedDeclaration.RowName> Names, bool IsAssignable)
 {
     /// <summary>
+    /// Gets the last name of a <c>func</c>, <c>let</c> or <c>var</c> with a dot before it, as the <c>F</c> in
+    /// <c>func A.F(</c>, and those of the variables listed after it, as in <c>let A.P, A.Q: Int</c>. In the body of a type, the
+    /// declaration then implements these members of the interface <c>A</c> explicitly and has none of the <see cref="Names"/>.
+    /// </summary>
+    public ImmutableArray<Token> NamesAfterDot { get; private init; } = [];
+
+    /// <summary>
     /// A name in the row of names where the declared one is due.
     /// </summary>
     /// <param name="Token">The name.</param>
@@ -86,10 +93,12 @@ internal readonly partial record struct AbandonedDeclaration(
         }
 
         var mayHaveTypeParameters = false;
+        ImmutableArray<Token> namesAfterDot = [];
         switch (tokens[keyword].Kind)
         {
             case TokenKind.LetKeyword or TokenKind.VarKeyword:
-                return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword));
+                return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword))
+                    with { NamesAfterDot = row.Count == 1 ? FindNamesAfterDot(tokens.AsSpan(), first.Name) : [] };
 
             case TokenKind.FuncKeyword:
                 // An extension function declares no name: the one before the dot is the type it extends, also
@@ -105,7 +114,10 @@ internal readonly partial record struct AbandonedDeclaration(
                 {
                     row.RemoveAt(row.Count - 1);
                     if (HasParameters(tokens.AsSpan(), member))
+                    {
                         row.Clear();
+                        namesAfterDot = FindNamesAfterDot(tokens.AsSpan(), first.Name);
+                    }
                 }
 
                 break;
@@ -120,7 +132,26 @@ internal readonly partial record struct AbandonedDeclaration(
                 break;
         }
 
-        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true);
+        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true) { NamesAfterDot = namesAfterDot };
+    }
+
+    private static ImmutableArray<Token> FindNamesAfterDot(ReadOnlySpan<Token> tokens, int first)
+    {
+        var last = LastOfDottedName(tokens, first);
+        if (last == first)
+            return [];
+
+        // A name too many, as one in the brackets of a value, only leaves out an error.
+        var names = ImmutableArray.CreateBuilder<Token>();
+        names.Add(NameToken(tokens[last]));
+        var line = tokens[..EndOfLine(tokens, last)];
+        for (var i = last + 1; i + 1 < line.Length; i++)
+        {
+            if (line[i].Kind == TokenKind.Comma && Parser.IsIdentifier(line[i + 1].Kind) && LastOfDottedName(line, i + 1) is var listed && listed != i + 1)
+                names.Add(NameToken(line[listed]));
+        }
+
+        return names.DrainToImmutable();
     }
 
     /// <summary>

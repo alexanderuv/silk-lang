@@ -12,6 +12,7 @@ namespace Silk.Compiler.Syntax.Nodes.Declarations;
 internal sealed class FunctionDeclaration(
     ImmutableArray<Modifier> modifiers,
     Token funcKeyword,
+    ExplicitInterface? explicitInterface,
     Token name,
     TypeParameterList? typeParameters,
     Token openParen,
@@ -24,6 +25,9 @@ internal sealed class FunctionDeclaration(
 {
     public ImmutableArray<Modifier> Modifiers { get; } = modifiers;
     public Token FuncKeyword { get; } = funcKeyword;
+
+    /// <summary>Gets the interface whose member this one implements explicitly, or <see langword="null"/> if the program names none.</summary>
+    public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public TypeParameterList? TypeParameters { get; } = typeParameters;
     public Token OpenParen { get; } = openParen;
