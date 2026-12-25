@@ -1123,8 +1123,7 @@ public sealed class DotNetInterfaceTests
             interface Taker { func Take(item: Int): Any }
             class G : Desk(), Taker
             interface Greeted { let Greeting: String }
-            interface Both : IGreeter, Greeted { override let Greeting: String }
-            class H : Sleeper(), Both
+            class H : Sleeper(), IGreeter, Greeted
             interface Counter { func Count(item: Int): Int }
             class I : IntTally(), Counter
             func Show(own: Own) { own.Width += 1; Print("${own.Test()} ${own.Width}") }
@@ -1147,7 +1146,7 @@ public sealed class DotNetInterfaceTests
                 Print("${f.Open()} ${f.Plug} ${(f as General).Open()} ${(f as General).Plug}")
                 let g: Taker = G()
                 Print(g.Take(4))
-                let h: Both = H()
+                let h = H()
                 Print("${(h as IGreeter).Greeting} ${(h as Greeted).Greeting}")
                 let i: Counter = I()
                 Print(i.Count(1))

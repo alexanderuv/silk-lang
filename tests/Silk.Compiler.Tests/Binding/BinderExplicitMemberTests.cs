@@ -663,6 +663,7 @@ public sealed class BinderExplicitMemberTests
     /// implements a joined member as well.
     /// </summary>
     [Theory]
+    [InlineData("open class C : OpenWorker()", "'D' does not implement 'J.Work(Int): String'")]
     [InlineData("open class C : OpenWorker(), B", "'D' does not implement 'J.Work(Int): String'")]
     [InlineData("open class C : OpenWorker(), B { override func Work(hours: Nope): String = \"C\" }", "The type 'Nope' could not be found")]
     [InlineData("open class C : OpenWorker(), B { override func Work(hours: Int) = \"C\" }")]

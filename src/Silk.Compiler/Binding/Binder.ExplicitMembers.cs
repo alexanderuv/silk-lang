@@ -535,8 +535,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
     /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
-    /// an interface which only a class of Silk below it has, and with another that of an interface of its own. Without the first,
-    /// what it has for its own interfaces does not count (rule 4.10.6).
+    /// an interface which only <paramref name="type"/> or a class of Silk between the two has, and with another that of an
+    /// interface of its own. Without the first, what it has for its own interfaces does not count (rule 4.10.6).
     /// </summary>
     private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -545,12 +545,18 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembers(member, type);
         ImmutableArray<ValueSymbol> ofDotNet = [.. shared.Where(other => dotNet.Supertypes.Types.Contains(other.ContainingType))];
-        return !ofDotNet.IsEmpty
-            && ofDotNet.Length < shared.Length
-            && FindClassImplementations(type, shared, includesInherited: true)
-                .Where(own => !IsBelowDotNet(type, own))
-                .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
-                    .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+        // An override in an interface of Silk is no method of its own to implement.
+        if (ofDotNet.IsEmpty || shared.SelectMany(SlotsOf).All(slot => dotNet.Supertypes.Types.Contains(slot.ContainingType)))
+            return false;
+
+        var implementing = FindClassImplementations(type, shared, includesInherited: true);
+        // No class above has the other interface where the type is the first to list it, together with that of the .NET class.
+        if (implementing.IsEmpty && FindMemberLike(type, member) is { } inherited && shared.All(other => CanImplement(inherited, other)))
+            implementing = [inherited];
+        return implementing
+            .Where(own => !IsBelowDotNet(type, own))
+            .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
+                .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
     }
 
     /// <summary>

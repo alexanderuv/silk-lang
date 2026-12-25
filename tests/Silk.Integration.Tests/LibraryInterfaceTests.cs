@@ -1083,7 +1083,8 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A .NET base class can implement a member of its own interface explicitly, and a like one of an interface that only a
-    /// class of Silk lists with a public member. A class that joins the two must implement them again (rule 4.10.6).
+    /// class of Silk lists with a public member. A class that joins the two must implement them again, also if it is the first
+    /// to list that interface (rule 4.10.6).
     /// </summary>
     [Theory]
     [InlineData("public open class C : OpenWorker(), B", "class D : C(), J", "J.Work(Int): String")]
@@ -1094,9 +1095,21 @@ public sealed class LibraryInterfaceTests
     [InlineData("public open class C : OpenHost(), PB", "class D : C(), PJ", "PJ.Target: String")]
     [InlineData("public open class C : OpenWorker(), B; public abstract class E : C(), J", "class D : E()", "J.Work(Int): String")]
     [InlineData("public open class E : OpenWorker() { override func Work(hours: Int) = \"E\" }; public open class C : E(), IWorker, B { override func B.Work(hours: Int) = \"C\" }", "class D : C(), J", "J.Work(Int): String")]
-    public void DotNetBaseClassThatImplementsMembersApart_NeedsOneImplementation(string classes, string program, string member)
+    [InlineData("", "class D : OpenWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : Worker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : HidingWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : OpenWorker(), IWorker, B, J", "J.Work(Int): String")]
+    [InlineData("", "class D : OpenWorker(), Default", "Default.Work(Int): String")]
+    [InlineData("", "class D : OpenHost(), PJ", "PJ.Target: String")]
+    [InlineData("", "class D : OpenHost(), PDefault", "PDefault.Target: String")]
+    [InlineData("public interface G { let Greeting: String }; public interface GJ : IGreeter, G { override let Greeting: String }", "class D : Sleeper(), GJ", "GJ.Greeting: String")]
+    [InlineData("public interface BA { func Work(hours: Int): Any }; public interface JA : IWorker, BA { override func Work(hours: Int): String }", "class D : OpenWorker(), JA", "JA.Work(Int): String")]
+    [InlineData("", "abstract class E : OpenWorker(), J; class D : E()", "J.Work(Int): String", "1:43")]
+    [InlineData("public abstract class C : OpenWorker(), J", "class D : C()", "J.Work(Int): String")]
+    [InlineData("public open class C : OpenWorker(), Again", "class D : C(), J", "J.Work(Int): String")]
+    public void DotNetBaseClassThatImplementsMembersApart_NeedsOneImplementation(string classes, string program, string member, string position = "1:7")
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
-            TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 1:7: 'D' does not implement '{member}'");
+            TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 {position}: 'D' does not implement '{member}'");
 
     /// <summary>
     /// A member of a class of Silk then implements them all, also where that class is a base class.
@@ -1107,6 +1120,9 @@ public sealed class LibraryInterfaceTests
     [InlineData("open class C : OpenWorker(), B { override func Work(hours: Int) = \"D\" }", "class D : C(), J")]
     [InlineData("open class C : OpenWorker(), B { override func B.Work(hours: Int) = \"D\" }", "class D : C(), J")]
     [InlineData("abstract class C : OpenWorker(), J", "class D : C() { override func Work(hours: Int) = \"D\" }")]
+    [InlineData("open class C : OpenWorker()", "class D : C(), J { override func J.Work(hours: Int) = \"D\" }")]
+    [InlineData("open class C : OpenWorker() { override func Work(hours: Int) = \"D\" }", "class D : C(), J")]
+    [InlineData("open class C : OpenWorker(), IWorker { override func IWorker.Work(hours: Int) = \"D\" }", "class D : C(), J")]
     public Task MethodOfSilk_ImplementsWhatADotNetBaseClassImplementsApart(string classes, string program) => AssertRunsWithLibraryAsync(
         $"{JoinsWithDotNet}\npublic {classes}",
         $$"""
@@ -1120,6 +1136,7 @@ public sealed class LibraryInterfaceTests
     /// The same goes for a property.
     /// </summary>
     [Theory]
+    [InlineData("open class C : OpenHost()", "class D : C(), PJ { override let Target = \"D\" }")]
     [InlineData("open class C : OpenHost(), PB", "class D : C(), PJ { override let Target = \"D\" }")]
     [InlineData("open class C : OpenHost(), PB { override let Target = \"D\" }", "class D : C(), PJ")]
     [InlineData("open class C : OpenHost(), PB { override let PB.Target = \"D\" }", "class D : C(), PJ")]
@@ -1130,6 +1147,23 @@ public sealed class LibraryInterfaceTests
         func Main() { let d = D(); Print("${(d as IGreeter).Target} ${(d as PB).Target} ${(d as PJ).Target}") }
         """,
         "D D D\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A public member of the .NET base class that implements the member of its own interface implements the joined ones too, and
+    /// an interface that overrides the member without another one to join has nothing apart.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : BusyWorker(), J", "IWorker", "B", "busy 1 busy 1\n")]
+    [InlineData("class D : BusyWorker(), Default", "B", "Default", "busy 1 busy 1\n")]
+    [InlineData("class D : OpenWorker(), Again", "IWorker", "Again", "explicit 1 explicit 1\n")]
+    public Task DotNetBaseClassWithOneImplementation_KeepsIt(string program, string first, string second, string output) => AssertRunsWithLibraryAsync(
+        JoinsWithDotNet,
+        $$"""
+        {{program}}
+        func Main() { let d = D(); Print("${(d as {{first}}).Work(1)} ${(d as {{second}}).Work(1)}") }
+        """,
+        output,
         TestReferences.WithLibrary);
 
     /// <summary>
@@ -1563,6 +1597,8 @@ public sealed class LibraryInterfaceTests
         public interface Default : B, IWorker { override func Work(hours: Int): String = "Default" }
         public interface PB { let Target: String }
         public interface PJ : IGreeter, PB { override let Target: String }
+        public interface PDefault : PB, IGreeter { override var Target: String get() = "Default" }
+        public interface Again : IWorker { override func Work(hours: Int): String }
         """;
 
     private const string LibraryWithHiddenInterfaces = """
