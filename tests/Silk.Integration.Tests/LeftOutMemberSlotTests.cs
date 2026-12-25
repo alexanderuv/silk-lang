@@ -134,7 +134,7 @@ public sealed class LeftOutMemberSlotTests
 
     /// <summary>
     /// A property used on the abstract class is one that no other interface of the class overrides, as in one program. An
-    /// interface can have nothing but the override.
+    /// interface can have nothing but the override, or declare nothing at all and extend that one.
     /// </summary>
     [Fact]
     public Task PropertyOnTheAbstractClass_IsNoOverriddenOne() => AssertRunsWithLibraryAsync(
@@ -146,27 +146,32 @@ public sealed class LeftOutMemberSlotTests
         public abstract class A0 : Z(), K, I
         public interface O : I { override let F: String }
         public abstract class B0 : K, O
+        public interface L { let F: Any }
+        public interface E : H
+        public abstract class D0 : L, E
         """,
         """
         abstract class M0 : A0(), I
         abstract class Q : M0(), I { override var I.F: String get() = "q" }
         class C : Q() { override var F: String get() = "c" }
         class D : B0(), O { override let F = "d"; override let I.F: String = "e" }
+        class D1 : D0(), H { override let F: Any = "f"; override let H.F: Any = "h" }
         func Ua(a: A0) { Print(a.F) }
         func Ub(m: M0) { Print(m.F) }
         func Uc(b: B0) { Print("${b.F} ${b.F.Length}") }
-        func Main() { Ua(C()); Ub(C()); Uc(D()) }
+        func Ud(d: D0) { Print(d.F) }
+        func Main() { Ua(C()); Ub(C()); Uc(D()); Ud(D1()) }
         """,
         """
         c
         c
         e 1
+        f
 
         """);
 
     /// <summary>
-    /// The same for a method, also where the interface with the override comes after another in the header, itself or by way of one
-    /// that declares nothing.
+    /// The same for a method, also where the interface with the override comes after another in the header.
     /// </summary>
     [Fact]
     public Task MethodOnTheAbstractClass_IsNoOverriddenOne() => AssertRunsWithLibraryAsync(
@@ -175,18 +180,14 @@ public sealed class LeftOutMemberSlotTests
         public interface K { func F(): Any }
         public interface H : A { override func F(): Any }
         public abstract class C0 : A, K, H
-        public interface L { func F(): Any }
-        public interface O : H
-        public abstract class D0 : L, O
         """,
         """
         class C1 : C0(), A { override func F(): Any = "c"; override func A.F(): Any = "a" }
-        class D1 : D0(), H { override func F(): Any = "d"; override func H.F(): Any = "h" }
-        func Use(c: C0, d: D0) { Print("${c.F()} ${d.F()}") }
-        func Main() { Use(C1(), D1()) }
+        func Use(c: C0) { Print(c.F()) }
+        func Main() { Use(C1()) }
         """,
         """
-        c d
+        c
 
         """);
 
@@ -386,6 +387,79 @@ public sealed class LeftOutMemberSlotTests
         """,
         """
         O K O OP KP OP
+
+        """);
+
+    /// <summary>
+    /// An interface takes the default away that a base class has for the abstract member, so a class leaves the member out again,
+    /// with a more specific type. .NET loads the classes further down.
+    /// </summary>
+    [Fact]
+    public Task DefaultThatAnInterfaceTakesAway_IsLeftOutAgain() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface H : A { override func F(): Any = "H"; override var P: Any get() = "HP" }
+        public interface O : H { override func F(): String; override let P: String }
+        public abstract class C0 : A
+        public abstract class C1 : C0(), H
+        public abstract class C2 : C1(), O
+        public abstract class C3 : C2() { override func F(): String = "c3"; override let P: String = "p3" }
+        """,
+        """
+        abstract class C4 : C3(), A
+        open class C5 : C4(), O { override func O.F(): String = "c5"; override let O.P: String = "p5" }
+        class C6 : C5()
+        func Main() { let c = C6(); Print("${(c as A).F()} ${(c as O).F()} ${(c as C3).F()} ${(c as A).P} ${(c as O).P} ${(c as C3).P}") }
+        """,
+        """
+        c5 c5 c3 p5 p5 p3
+
+        """);
+
+    /// <summary>
+    /// Two interfaces have the member with different types, and the library implements the one with the more specific type
+    /// explicitly. The member of the base class then leads to the abstract one for the other interface.
+    /// </summary>
+    [Fact]
+    public Task SecondAbstractMember_TakesTheMemberOfTheBaseClassOver() => AssertRunsWithLibraryAsync(
+        """
+        public open class X(let N: Int)
+        public open class Y(n: Int) : X(n)
+        public class Z(n: Int) : Y(n)
+        public interface A { func F(): Z; let P: Z }
+        public interface B { func F(): Y; let P: Y }
+        public open class C0 { open func F(): X = X(0); open let P: X = X(1) }
+        public abstract class C1 : C0(), A, B
+        public abstract class C2 : C1(), A { override func A.F(): Z = Z(2); override let A.P: Z = Z(3) }
+        """,
+        """
+        class C3 : C2(), A, B { override func F(): Z = Z(4); override let P: Z = Z(5); override func B.F(): Y = Y(6); override let B.P: Y = Y(7) }
+        func Main() { let c = C3(); Print("${(c as A).F().N} ${(c as B).F().N} ${(c as C0).F().N} ${(c as A).P.N} ${(c as B).P.N} ${(c as C0).P.N}") }
+        """,
+        """
+        4 6 4 5 7 5
+
+        """);
+
+    /// <summary>
+    /// One interface has a default, and another one overrides the same member without a body, so the class leaves it out and a
+    /// subclass can have two members.
+    /// </summary>
+    [Fact]
+    public Task DefaultBesideAnAbstractOverride_IsLeftOut() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface O : A { override func F(): String; override let P: String }
+        public interface J : A { override func F(): String = "J"; override var P: String get() = "JP" }
+        public open class C0 : A { override func F(): Any = "c0"; override let P: Any = "p0" }
+        public abstract class C1 : C0(), O, J
+        """,
+        """
+        class C3 : C1(), O { override func F(): Any = "c3"; override let P: Any = "p3"; override func O.F(): String = "o3"; override let O.P: String = "q3" }
+        func Main() { let c = C3(); Print("${(c as A).F()} ${(c as J).F()} ${(c as C0).F()} ${(c as A).P} ${(c as J).P} ${(c as C0).P}") }
+        """,
+        """
+        o3 o3 c3 q3 q3 p3
 
         """);
 }

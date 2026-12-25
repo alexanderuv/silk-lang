@@ -539,7 +539,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 continue;
             isListed |= declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return !(declaring.FindImplementationTypeOf(method) is { } type && IsTooGeneral(type, method)) && !MayReturnNullDespite(method);
+                return !MayReturnNullDespite(method);
             if (isListed && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
                 return !(declaring.Assembly.IsSilk && IsTooGeneral(match.ReturnType, method)) && !MayReturnNullDespite(method);
         }
@@ -648,24 +648,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private bool IsTooGeneral(TypeSymbol type, MetadataMethod method)
         => Supertypes.Types.Where(static type => type.IsSilkInterface)
             .SelectMany(static type => type.InstanceMembers)
-            .SelectMany(MethodsOf)
+            .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
+            .OfType<MetadataMethod>()
             .Any(other => other.CalledThrough.Contains(method)
                 && other.ReturnType != type
                 && (type == TypeSymbol.Any || other.ReturnType is MetadataTypeSymbol specific && type is MetadataTypeSymbol general && specific.Supertypes.Types.Contains(general)));
-
-    private static IEnumerable<MetadataMethod> MethodsOf(ValueSymbol member)
-        => member is MetadataProperty property
-            ? new[] { property.Getter?.Method, property.Setter?.Method }.OfType<MetadataMethod>()
-            : [(MetadataMethod)member];
-
-    /// <summary>
-    /// Finds the type of the member that runs for <paramref name="method"/>, one of an interface, because this class of a Silk
-    /// assembly has a method for it: an explicit implementation, or a bridge to a public member of it or of a base class.
-    /// </summary>
-    private TypeSymbol? FindImplementationTypeOf(MetadataMethod method)
-        => ExplicitMembers.SelectMany(MethodsOf).FirstOrDefault(own => own.ExplicitlyImplemented.Contains(method))?.ReturnType
-            ?? (Assembly.IsSilk ? SilkClasses.SelectMany(static declaring => declaring.Methods) : [])
-                .FirstOrDefault(own => !own.IsLeftOut && own.IsSpecialName == method.IsSpecialName && HaveSameParameters(own, method))?.ReturnType;
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that
