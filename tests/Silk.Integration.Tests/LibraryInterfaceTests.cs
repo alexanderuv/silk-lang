@@ -814,6 +814,36 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// A C# class that has the interface keeps its implementation where another hides that with a member that may be null, also
+    /// below an abstract class of the library that lists the interface again.
+    /// </summary>
+    [Fact]
+    public Task MemberOfDotNetThatMayBeNull_DoesNotReplaceTheOneThatItHides() => AssertRunsWithLibraryAsync(
+        """
+        public interface Strict : IUnmarkedPlayer { override func Play(): String; override let Track: String }
+        public abstract class Listed : HiddenRadio(), Strict
+        public abstract class Unmarked : HiddenRadio(), IUnmarkedPlayer
+        """,
+        """
+        class A : Listed()
+        class B : Listed(), Strict
+        class C : Unmarked(), Strict
+        func Show(s: Strict) = Print("${s.Play()} ${s.Track}")
+        func Main() {
+            Show(A() as Strict)
+            Show(B())
+            Show(C())
+        }
+        """,
+        """
+        UnmarkedRadio.Play UnmarkedRadio.Track
+        UnmarkedRadio.Play UnmarkedRadio.Track
+        UnmarkedRadio.Play UnmarkedRadio.Track
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// A class can implement such a member explicitly. One that says it is not null implements it, and so does the .NET base
     /// class that has the interface itself, whatever its other members say.
     /// </summary>

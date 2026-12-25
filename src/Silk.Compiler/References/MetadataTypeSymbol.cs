@@ -529,15 +529,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return false;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
-        // interface is, or extends, the declaring one.
+        // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
+        // Silk has for it.
         var isListed = !Supertypes.Types.Contains(method.DeclaringType);
-        foreach (var declaring in classes)
+        foreach (var (i, declaring) in classes.Index())
         {
-            isListed |= declaring.HasInterfaceOf(method);
+            var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return false;
-            if (isListed && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+            if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
                 return classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match)).MayReturnNullFor(method);
+
+            isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Supertypes.Types.Contains(method.DeclaringType)));
         }
 
         return false;

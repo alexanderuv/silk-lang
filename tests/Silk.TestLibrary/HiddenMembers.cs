@@ -455,6 +455,9 @@ public class LabelledTape : SilentTape
 /// <summary>An interface that says nothing about null.</summary>
 public interface IUnmarkedPlayer
 {
+    /// <summary>Gets what is played.</summary>
+    string Track => "IUnmarkedPlayer.Track";
+
     /// <summary>Plays.</summary>
     string Play();
 }
@@ -462,6 +465,9 @@ public interface IUnmarkedPlayer
 /// <summary>Implements the interface, and says nothing about null either.</summary>
 public class UnmarkedRadio : IUnmarkedPlayer
 {
+    /// <inheritdoc/>
+    public virtual string Track => "UnmarkedRadio.Track";
+
     /// <inheritdoc/>
     public virtual string Play() => "UnmarkedRadio.Play";
 }
@@ -472,6 +478,16 @@ public class SilentRadio : UnmarkedRadio
 {
     /// <inheritdoc/>
     public override string? Play() => null;
+}
+
+/// <summary>Hides the members that implement the interface with others that may be null.</summary>
+public class HiddenRadio : UnmarkedRadio
+{
+    /// <inheritdoc cref="UnmarkedRadio.Track"/>
+    public new virtual string? Track => null;
+
+    /// <inheritdoc cref="UnmarkedRadio.Play"/>
+    public new virtual string? Play() => null;
 }
 
 /// <summary>An interface with a property that is only assigned.</summary>
