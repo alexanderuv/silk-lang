@@ -190,7 +190,19 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckRunsOnSuper(MetadataMethod method, BoundSelfExpression super, TextSpan name)
     {
-        var isReplaced = super switch
+        var isReplaced = IsReplacedOnSuper(method, super);
+        if (isReplaced)
+            ReportUnsupported(name, "Using a member on 'super' that a .NET type implements explicitly");
+        return !isReplaced;
+    }
+
+    /// <summary>
+    /// Gets whether the .NET base class or another .NET interface has a body instead of <paramref name="method"/>, one of a .NET
+    /// interface, that no program can call on <paramref name="super"/>.
+    /// </summary>
+    private bool IsReplacedOnSuper(MetadataMethod method, BoundSelfExpression super)
+    {
+        return super switch
         {
             { InheritingType: { } inheriting }
                 => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod))
@@ -200,9 +212,6 @@ internal sealed partial class Binder
                 => listed.AllInterfaces.OfType<MetadataTypeSymbol>().Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
             _ => false,
         };
-        if (isReplaced)
-            ReportUnsupported(name, "Using a member on 'super' that a .NET type implements explicitly");
-        return !isReplaced;
 
         bool IsOfMethod((MetadataMethod Overridden, bool IsAbstract) other) => other.Overridden == method;
     }
@@ -233,6 +242,25 @@ internal sealed partial class Binder
         }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, type.Name, member.Name);
+        return false;
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="member"/>, assigned at <paramref name="name"/>, has a getter to run if it is a .NET property
+    /// without a setter and <paramref name="receiver"/> is <c>super</c>, or reports that it is <c>abstract</c>. That says more than
+    /// the missing setter, as for one of the program (see <see cref="CheckPropertyOfSuper"/>).
+    /// </summary>
+    private bool CheckSetterlessOfSuper(MetadataValueMember member, BoundExpression? receiver, TextSpan name)
+    {
+        if (receiver is not BoundSelfExpression { SuperType: not null } super
+            || member is not MetadataProperty { Setter: null, Getter.Method: { } getter }
+            || !(InterfacesOnSuperOf(super) is { } type ? BoundSelfExpression.FindRunning(getter, type) : getter).IsAbstract
+            || getter.DeclaringType.IsInterface && IsReplacedOnSuper(getter, super))
+        {
+            return true;
+        }
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, member.DeclaringType.SilkName, member.MemberName);
         return false;
     }
 

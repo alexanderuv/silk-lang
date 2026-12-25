@@ -929,7 +929,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
     /// overrides, the closest first.
     /// </summary>
-    private IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
+    public IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
     {
         var current = method;
         yield return current;

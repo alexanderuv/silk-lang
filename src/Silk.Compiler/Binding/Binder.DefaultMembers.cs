@@ -275,9 +275,14 @@ internal sealed partial class Binder
         if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
             return true;
 
-        // On 'super' the member itself runs, because a struct sees every interface that it lists.
+        // On 'super' the member itself runs, because a struct sees every interface that it lists. An abstract one is no default,
+        // which is reported where its accessors or the method are checked.
+        var isOnSuper = receiver is BoundSelfExpression { SuperType: not null };
+        if (isOnSuper && IsAbstract(member))
+            return true;
+
         var ofInterface = FindRunningDefault(type, member);
-        if ((receiver is BoundSelfExpression { SuperType: not null } ? member : ofInterface) is not { } running
+        if ((isOnSuper ? member : ofInterface) is not { } running
             || FindChangeFrom(type, running.ContainingType!) is not { } mutating)
         {
             return true;
@@ -468,7 +473,7 @@ internal sealed partial class Binder
             return;
         }
 
-        ReportSeveralDefaults(method.Name, first, second, DeclarationOf(method).Name.Span);
+        ReportSeveralDefaults(method.DeclaringType, method.Name, first, second, DeclarationOf(method).Name.Span);
     }
 
     /// <summary>
@@ -483,8 +488,39 @@ internal sealed partial class Binder
                 .Distinct()]
             : [];
 
-    private void ReportSeveralDefaults(string name, FunctionSymbol first, FunctionSymbol second, TextSpan span)
+    /// <summary>
+    /// Finds the method that a message names as the one that declares the default values of <paramref name="method"/>, which
+    /// <paramref name="type"/> has. In metadata, a method of a Silk class repeats those of what it overrides or implements, which
+    /// is where they are declared (rule 4.9.3). If that is in an interface that the type cannot use, the method stands for it.
+    /// </summary>
+    private FunctionSymbol FindDeclarationOfDefaults(DeclaredTypeSymbol type, FunctionSymbol method)
     {
+        if (method is not MetadataMethod { DeclaringType: { IsInterface: false, Assembly.IsSilk: true } closest } ofClass)
+            return method;
+
+        foreach (var overridden in closest.WithOverridden(ofClass).TakeWhile(static overridden => overridden.HasDefaults))
+        {
+            ofClass = overridden;
+
+            // A method of C# declares its own, whatever it overrides or implements.
+            if (!ofClass.DeclaringType.Assembly.IsSilk)
+                return ofClass;
+        }
+
+        // The class of the method says what it implements. A class below may implement the same member with another one.
+        return InterfaceMembersLike(ofClass, ofClass.DeclaringType)
+            .OfType<FunctionSymbol>()
+            .SelectMany(static implemented => implemented.DefaultsDeclarations)
+            .FirstOrDefault(declared => CanUse(type, declared.ContainingType), ofClass);
+    }
+
+    /// <summary>
+    /// Reports at <paramref name="span"/> that the member <paramref name="name"/> of <paramref name="type"/> has the default values
+    /// of both <paramref name="first"/> and <paramref name="second"/> (rule 4.9.3).
+    /// </summary>
+    private void ReportSeveralDefaults(DeclaredTypeSymbol type, string name, FunctionSymbol first, FunctionSymbol second, TextSpan span)
+    {
+        (first, second) = (FindDeclarationOfDefaults(type, first), FindDeclarationOfDefaults(type, second));
         var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
         _diagnostics.Report(
@@ -559,7 +595,7 @@ internal sealed partial class Binder
                     && !type.Methods.Contains(member)
                     && FindDefaultsTogether(type, method) is [var one, var other, ..])
                 {
-                    ReportSeveralDefaults(first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
+                    ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }
             }
         }

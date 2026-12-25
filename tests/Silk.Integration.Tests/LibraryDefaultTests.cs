@@ -285,9 +285,198 @@ public sealed class LibraryDefaultTests
             public interface Steps { func Up(); func Twice() { Up(); Up() }; var W: Int get() = 1 set(value) { Up() } }
             public struct Changes(var N: Int) : Steps { override mutating func Up() { N += 1 } }
             """;
-        AssertDiagnostics($"{program}; func Main() {{ }}\n{Library}", errors);
-        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
-        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+        AssertDiagnosticsAsInOneProgram(Library, program, errors);
+    }
+
+    /// <summary>
+    /// An abstract member of the library has nothing to run on <c>super</c>, whether the program reads or assigns it, and also if
+    /// it has no setter or the program uses it in a struct that changes itself (rule 5.5.9).
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class C : K() { override let P = 1; override var Q = 1; func T() { super.P = 2; super.P += 1; super.P++ } }",
+        "SILK2234 1:74: Cannot call 'I.P' with 'super' because it is abstract",
+        "SILK2234 1:87: Cannot call 'I.P' with 'super' because it is abstract",
+        "SILK2234 1:101: Cannot call 'I.P' with 'super' because it is abstract")]
+    [InlineData(
+        "class C : I { override let P = 1; override var Q = 1; func T() { super.P = 2; super<I>.P = 2 } }",
+        "SILK2234 1:72: Cannot call 'I.P' with 'super' because it is abstract",
+        "SILK2234 1:88: Cannot call 'I.P' with 'super' because it is abstract")]
+    [InlineData("interface X : I { func T() { super.P = 2 } }", "SILK2234 1:36: Cannot call 'I.P' with 'super' because it is abstract")]
+    [InlineData("class C : L() { override let P = 1; func T() { super.P = 2 } }", "SILK2234 1:54: Cannot call 'L.P' with 'super' because it is abstract")]
+    [InlineData(
+        "abstract class C : D() { func T() { super.P = 2; super.Q = 2 } }",
+        "SILK2085 1:43: Cannot assign to 'J.P' because it has no setter",
+        "SILK2234 1:56: Cannot call 'I.Q' with 'super' because it is abstract")]
+    [InlineData(
+        "struct S(var N: Int) : I { override let P = 1; override var Q: Int get() = super.Q mutating set(v) { N = super.P; super.Q = v; super.P = v } }",
+        "SILK2234 1:82: Cannot call 'I.Q' with 'super' because it is abstract",
+        "SILK2234 1:112: Cannot call 'I.P' with 'super' because it is abstract",
+        "SILK2234 1:121: Cannot call 'I.Q' with 'super' because it is abstract",
+        "SILK2234 1:134: Cannot call 'I.P' with 'super' because it is abstract")]
+    [InlineData(
+        "struct S(var N: Int) : J { override var Q: Int get() = super.P mutating set(v) { N = v } }",
+        "SILK2285 1:62: Calling the default 'J.P' would change a copy of 'S', because its 'Q' is 'mutating'; call it on '(... as J)'")]
+    public void AbstractPropertyOnSuper_IsReportedAsInOneProgram(string program, params string[] errors)
+        => AssertDiagnosticsAsInOneProgram(
+            """
+            public interface I { let P: Int; var Q: Int }
+            public interface J : I { override var P: Int get() = 1 }
+            public abstract class K : I
+            public abstract class L { abstract let P: Int }
+            public abstract class D : J
+            """,
+            program,
+            errors);
+
+    /// <summary>
+    /// An override does not declare the default values that it has, so the error names the member that does (rule 4.9.3).
+    /// </summary>
+    [Theory]
+    [InlineData("class E : D(), B", "1:16", "A")]
+    [InlineData("class E : D(), B { override func F(a: Int): Any = 1 }", "1:34", "A")]
+    [InlineData("open class M : D() { override func F(a: Int) = \"\" }; class E : M(), B", "1:69", "A")]
+    [InlineData("class E : Below(), A, B", "1:23", "A")]
+    [InlineData("class E : Abstract(), B { override func F(a: Int): Any = 1 }", "1:41", "A")]
+    [InlineData("class E : Later(), B", "1:20", "A")]
+    [InlineData("class E : Narrower(), B", "1:23", "Declares")]
+    [InlineData("class E : Apart(), B", "1:20", "Apart")]
+    [InlineData("class E : D(), A, B { override func A.F(a: Int): Any = 2 }", "1:19", "A")]
+    [InlineData("open class M : D(), A { override func A.F(a: Int): Any = 2 }; class E : M(), B", "1:78", "A")]
+    [InlineData("class E : Again(), B", "1:20", "A")]
+    [InlineData("class E : BelowAgain(), B", "1:25", "A")]
+    [InlineData("class O : Outer() { class E : Outer.Uses(), B }", "1:45", "N")]
+    public void DefaultValuesOfALibraryAndAnInterface_NameTheirDeclarations(string program, string position, string declaring)
+        => AssertDiagnosticsAsInOneProgram(
+            """
+            public interface A { func F(a: Int = 1): Any }
+            public interface Between : A { override func F(a: Int): Any }
+            public open class D : Between { override func F(a: Int): Any = 1 }
+            public open class Below : D() { override func F(a: Int): String = "" }
+            public abstract class Abstract : A { abstract override func F(a: Int): Any }
+            public open class Plain { open func F(a: Int): Any = 1 }
+            public open class Later : Plain(), A { override func F(a: Int): Any = 2 }
+            public open class Declares { open func F(a: Int = 1): Any = 1 }
+            public open class Narrower : Declares() { override func F(a: Int): String = "" }
+            public open class Apart : A { override func A.F(a: Int): Any = 1; open func F(a: Int = 3): Any = 1 }
+            public open class Again : D(), A { override func A.F(a: Int): Any = 2 }
+            public open class BelowAgain : Again() { override func F(a: Int): Any = 3 }
+            public open class Outer {
+                protected interface N { func F(a: Int = 1): Any }
+                public open class Uses : N { override func F(a: Int): Any = 1 }
+            }
+            """,
+            $"{program}; interface B {{ func F(a: Int = 2): Any }}",
+            $"SILK2268 {position}: 'F' takes default values from both '{declaring}.F' and 'B.F'; only one of them may declare defaults");
+
+    /// <summary>
+    /// The default values of a class of the library stay its own where a class of the program implements the interface again that
+    /// the library implements explicitly.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryClassWithTheInterfaceAgain_NameTheClass()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface A { func F(a: Int = 1): Int }
+            public open class D : A { override func A.F(a: Int): Int = 2; open func F(a: Int = 3): Int = 1 }
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            interface B { func F(a: Int = 2): Int }
+            open class M : D(), A { override func F(a: Int): Int = 9 }
+            class E : M(), B
+            func Main() { }
+            """,
+            "SILK2268 3:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults");
+    }
+
+    /// <summary>
+    /// A method of C# declares its own default values, also if it overrides or implements another one that has some.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryBelowACSharpClass_NameThatClass()
+    {
+        const string Library = """
+            public open class Overrides : Radio() { override func Stop(delay: Int): String = "" }
+            public open class Implements : Service() { override func Serve(count: Int): String = "" }
+            """;
+        const string Program = """
+            import System
+            class C : Overrides(), IStop
+            class D : Implements(), IServe
+            interface IStop { func Stop(delay: Int = 1): String }
+            interface IServe { func Serve(count: Int = 1): String }
+            func Main() { }
+            """;
+        string[] errors =
+        [
+            "SILK2268 2:24: 'Stop' takes default values from both 'Radio.Stop' and 'IStop.Stop'; only one of them may declare defaults",
+            "SILK2268 3:25: 'Serve' takes default values from both 'Service.Serve' and 'IServe.Serve'; only one of them may declare defaults",
+        ];
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Program}\n{Library}", errors);
+        using var library = new SilkLibrary("Lib", $"import System\n{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, Program, errors);
+    }
+
+    /// <summary>
+    /// A property whose body only a hidden interface of the library has is not abstract on <c>super</c>, and one whose body such
+    /// an interface takes away is (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public void SetterlessPropertyOfAHiddenInterfaceOnSuper_IsReported()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface I { let P: Any }
+            internal interface HasBody : I { override var P: Any get() = 1 }
+            public abstract class K : HasBody
+            public interface J { var P: Any get() = 1 }
+            internal interface HasNone : J { override let P: Any }
+            public abstract class L : HasNone
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            class C : K() { func T() { super.P = 2 } }
+            abstract class D : L() { func T() { super.P = 2 } }
+            func Main() { }
+            """,
+            "SILK2085 1:34: Cannot assign to 'I.P' because it has no setter",
+            "SILK2234 2:43: Cannot call 'J.P' with 'super' because it is abstract");
+    }
+
+    /// <summary>
+    /// A program cannot use an <c>internal</c> interface of the library, or a nested <c>protected</c> one outside of the subclasses
+    /// of the type around it, so for it the default values are those of the class.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfAHiddenInterface_NameTheClass()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            internal interface A { func F(a: Int = 1): Int }
+            public open class D : A { override func F(a: Int): Int = 1 }
+            public open class Plain { open func F(a: Int): Int = 1 }
+            public open class Later : Plain(), A { override func F(a: Int): Int = 2 }
+            public open class Outer {
+                protected interface N { func F(a: Int = 1): Int }
+                public open class Uses : N { override func F(a: Int): Int = 1 }
+            }
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            "class E : D(), B; class G : Later(), B; class H : Outer.Uses(), B; interface B { func F(a: Int = 2): Int }; func Main() { }",
+            "SILK2268 1:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults",
+            "SILK2268 1:38: 'F' takes default values from both 'Later.F' and 'B.F'; only one of them may declare defaults",
+            "SILK2268 1:65: 'F' takes default values from both 'Uses.F' and 'B.F'; only one of them may declare defaults");
     }
 
     /// <summary>
@@ -864,10 +1053,17 @@ public sealed class LibraryDefaultTests
         "interface J : I { override var P: Int get() = 3 set(v) { } }; class C : A(), J",
         "SILK2267 1:78: 'C' inherits 'P' from both 'H' and 'J'; override it to choose one")]
     public void HiddenMemberThatASubclassLeavesOut_IsReported(string library, string program, string expected)
+        => AssertDiagnosticsAsInOneProgram(library, program, expected);
+
+    /// <summary>
+    /// Asserts that <paramref name="program"/> has exactly <paramref name="errors"/>, whether <paramref name="library"/> is
+    /// part of it or a library that it uses.
+    /// </summary>
+    private static void AssertDiagnosticsAsInOneProgram(string library, string program, params string[] errors)
     {
-        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", errors);
         using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
-        AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", expected);
+        AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", errors);
     }
 
     private const string OnSuper = "Using a member on 'super' that an interface which the program cannot use overrides is not yet supported by the compiler";
