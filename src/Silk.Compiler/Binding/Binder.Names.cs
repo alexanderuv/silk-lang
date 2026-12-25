@@ -152,7 +152,7 @@ internal sealed partial class Binder
     /// program has (rule 4.10.3), whose order a call finds itself (see <see cref="WithoutExtended"/>), and those of
     /// <c>Any</c> are the last. The conversion members that the compiler supplies
     /// come before those of .NET. An override takes the place of the method that it overrides, at the level that first
-    /// declared it.
+    /// declared it, except as <see cref="IsAtLevelOfOverridden"/> says.
     /// </summary>
     /// <param name="type">The type of the value, or the type itself, that the methods are used through.</param>
     /// <param name="name">The name.</param>
@@ -168,8 +168,6 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> ofAny = [];
         var isDotNet = false;
         ImmutableArray<FunctionSymbol> leftOut = [];
-        // What a call names for those that a class of the program overrides.
-        List<FunctionSymbol> leftOutOverrides = [];
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
@@ -183,15 +181,8 @@ internal sealed partial class Binder
                     // on 'super' names the method that runs.
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
-                    {
                         overrides.Add(overridden, named);
-                        if (IsLeftOut(overridden))
-                            leftOutOverrides.Add(named);
-                    }
-                    // One of an interface is at the level of those that it extends.
-                    else if (IsOverrideInInterface(method))
-                        continue;
-                    else if (IsVisible(named, site))
+                    if (!IsAtLevelOfOverridden(method) && IsVisible(named, site))
                         level.Add(named);
                 }
 
@@ -213,14 +204,14 @@ internal sealed partial class Binder
             [
                 .. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name)
                     .OfType<FunctionSymbol>()
-                    .Where(method => !leftOutOverrides.Exists(other => AreSameMember(method, other))),
+                    .Where(method => !overrides.Keys.Any(overridden => IsLeftOut(overridden) && AreSameMember(method, overridden))),
             ];
         }
 
         var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
         // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
         ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
-        ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other))), .. leftOutOverrides];
+        ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
             levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
@@ -231,6 +222,14 @@ internal sealed partial class Binder
         FunctionSymbol OverrideOf(FunctionSymbol method)
             => method is MetadataMethod ? overrides.FirstOrDefault(pair => pair.Key is MetadataMethod && HaveSameSignature(pair.Key, method)).Value ?? method : method;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, one of a type of the program, is looked up at the level that first declared what it
+    /// overrides, and not at that of its own type (rule 4.17.6). One that implements a member of an interface counts as declared
+    /// by its own type (rule 4.10.3), also if the program knows that member only as an abstract one of a library's class.
+    /// </summary>
+    private static bool IsAtLevelOfOverridden(FunctionSymbol method)
+        => method is MethodSymbol { Overridden: { } overridden } && !IsLeftOut(overridden) || IsOverrideInInterface(method);
 
     /// <summary>
     /// Reports that <paramref name="name"/>, of which a type of the program has no member that can be

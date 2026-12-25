@@ -774,6 +774,27 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
+    /// The override counts as declared by its own class (rule 4.10.3), so a call takes it before an overload of the library's class
+    /// that fits too (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("func F(x: Any)")]
+    [InlineData("protected func F(x: Any)")]
+    [InlineData("func F(x: Any, y: Int = 2)")]
+    public Task OverrideForAHiddenInterface_ComesBeforeOverloadsOfTheLibrary(string overload) => AssertRunsWithLibraryAsync(
+        $$"""
+        internal interface N { func F(x: Int): String }
+        public abstract class A : N { func T() = (self as N).F(1); {{overload}} = "A" }
+        """,
+        """
+        abstract class M : A() { override func F(x: Int): String = "M"; open func F(x: Double) = "D"; func Own() = F(1) + self.F(1) + F(1.5) + F("") }
+        class C : M() { override func F(x: Int): String = "c" + super.F(x) + super.F(1.5) + super.F("") }
+        class D : M() { func Inherited() = F(1) + F(1.5) + F("") }
+        func Main() { Print("${C().T()} ${C().F(1)} ${C().Own()} ${D().F(1)} ${D().Own()} ${D().Inherited()}") }
+        """,
+        "cMDA cMDA cMDAcMDADA M MMDA MDA\n");
+
+    /// <summary>
     /// The program's own interface can have the same method, also with a more specific type than the library's class has.
     /// </summary>
     [Theory]
@@ -796,6 +817,22 @@ public sealed class LeftOutMemberTests
         func Main() { Print("${C().T()} ${(C() as I).F()} ${D().T()} ${D().F()} ${E().F()}") }
         """,
         "CM CM DL DL L\n");
+
+    [Fact]
+    public Task PropertyForAHiddenInterfaceAndAListedOne_IsOverridden() => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { let P: Any }
+        public abstract class A : N { func T() = "${(self as N).P}" }
+        """,
+        """
+        interface I { let P: String }
+        class C : A(), I { override let P: String = "C" }
+        abstract class Lists : A(), I { override let P: String = "L" }
+        class D : Lists() { override var P: String get() = "D" + super.P }
+        class E : Lists()
+        func Main() { Print("${C().T()} ${C().P.Length} ${(C() as I).P} ${D().T()} ${(D() as I).P} ${E().T()} ${E().P}") }
+        """,
+        "C 1 C DL DL L L\n");
 
     [Theory]
     [InlineData(
