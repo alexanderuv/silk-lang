@@ -114,7 +114,7 @@ internal sealed class PropertyCopies
         {
             case BoundCallExpression { Receiver: var receiver } property when Places.IsCopyOfProperty(property):
                 var setter = isStored ? Places.SetterOf(property) : null;
-                var owner = receiver is null ? null : Copy(receiver, index, setter is not null && Places.ChangesOwner(setter));
+                var owner = receiver is null ? null : Copy(receiver, index, setter is not null && Places.ChangesOwner(setter, receiver.Type));
                 var step = FindStep(property);
                 if (FindWhetherFirst(step.Readers, index, out var isFirst))
                 {
