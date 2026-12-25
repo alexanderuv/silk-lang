@@ -430,6 +430,45 @@ public class WornTape : Tape
     public new string? Play() => null;
 }
 
+/// <summary>Has virtual members that may be null, in a class that has no interface.</summary>
+public class SilentTape
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    public virtual string? Title { get; set; }
+
+    /// <inheritdoc cref="IPlayer.Play"/>
+    public virtual string? Play() => null;
+}
+
+/// <summary>Says that members which may be null are not.</summary>
+public class LabelledTape : SilentTape
+{
+    /// <inheritdoc/>
+    [Diagnostics.CodeAnalysis.AllowNull]
+    public override string Title { get => base.Title ?? "LabelledTape.Title"; set => base.Title = value; }
+
+    /// <inheritdoc/>
+    public override string Play() => "LabelledTape.Play";
+}
+
+#nullable disable
+/// <summary>An interface that says nothing about null.</summary>
+public interface IUnmarkedPlayer
+{
+    /// <summary>Plays.</summary>
+    string Play();
+}
+#nullable restore
+
+/// <summary>Implements an interface with a method that does not return null, beside its own that may.</summary>
+public class SilentPlayer : SilentTape, IPlayer
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    public new string Title { get; set; } = "SilentPlayer.Title";
+
+    string IPlayer.Play() => "SilentPlayer.Play";
+}
+
 /// <summary>Has virtual members that Silk cannot declare.</summary>
 public class Deck
 {

@@ -279,6 +279,7 @@ public sealed class HiddenDotNetMemberTests
             class Q : LockedDeck(), ICounted
             class R : StringSampler(), IPlayer
             class S : TornSticker(), IDefaultTitle
+            class T : SilentTape(), IPlayer
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'IPlayer.Title: String'",
@@ -298,7 +299,8 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 18:25: 'P' cannot implement 'ICopier.Copy' because Silk cannot declare generic methods yet",
             "SILK2226 19:25: 'Q' cannot implement 'ICounted.Count' because Silk cannot declare 'ref' returns yet",
             "SILK2068 20:28: 'Sampler.Play' needs generic types, which is not yet supported by the compiler",
-            "SILK2198 21:7: 'S' does not implement 'IDefaultTitle.Title: String'");
+            "SILK2198 21:7: 'S' does not implement 'IDefaultTitle.Title: String'",
+            "SILK2198 22:7: 'T' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'");
 
     /// <summary>
     /// A member that Silk cannot declare need not be implemented if it has a body, but .NET would run the hidden one instead.

@@ -735,6 +735,97 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
+    /// A member of C# that may be null does not implement one of Silk, which is never null (rule 4.10.3), also where .NET would
+    /// take it. It wins over a default all the same (rule 4.11).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : SilentTape(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
+    [InlineData("class C : SilentTape(), Titled", "SILK2198 1:22: 'C' does not implement 'Titled.Title: String'")]
+    [InlineData("class C : SilentTape(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : SilentTape(), Played", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
+    [InlineData("interface Own : Player { override func Play(): String }; class C : SilentTape(), Own",
+        "SILK2198 1:79: 'C' does not implement 'Own.Play(): String' and 'Player.Title: String'")]
+    [InlineData("abstract class B : SilentTape(), Playing; class C : B()", "SILK2198 1:64: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Wire(), Tagged", "SILK2198 1:22: 'C' does not implement 'Tagged.Tag(): String'")]
+    [InlineData("class C : Rope(), Cored", "SILK2068 1:34: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
+    public void MemberOfDotNetThatMayBeNull_DoesNotImplementOneOfTheLibrary(string program, string expected)
+    {
+        const string Library = """
+            public interface Playing { func Play(): String }
+            public interface Titled { let Title: String }
+            public interface Player : Playing { override func Play(): String; var Title: String }
+            public interface Played { func Play(): String = "default" }
+            public interface Tagged { func Tag(): String }
+            public interface Cored { let Core: String }
+            """;
+        AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, $"import System; {program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// A class can implement such a member explicitly. One that says it is not null implements it, and so does the .NET base
+    /// class that has the interface itself, whatever its other members say.
+    /// </summary>
+    [Fact]
+    public Task MemberOfDotNetThatMayBeNull_LeavesTheOneOfTheLibraryToTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface Player { func Play(): String; var Title: String }
+        public interface Played : IPlayer { override func Play(): String }
+        """,
+        """
+        class A : SilentTape(), Player {
+            override func Player.Play() = "A.Play"
+            override var Player.Title: String = "A.Title"
+        }
+        abstract class B : SilentTape(), Player
+        class C : B(), Player {
+            override func Player.Play() = "C.Play"
+            override var Player.Title: String = "C.Title"
+        }
+        class D : LabelledTape(), Player
+        class E : SilentPlayer(), Played
+        func Show(p: Player) = Print("${p.Play()} ${p.Title}")
+        func Main() {
+            Show(A())
+            Show(C())
+            Show(D())
+            let e = E() as Played
+            Print("${e.Play()} ${e.Title} ${(e as IPlayer).Play()}")
+        }
+        """,
+        """
+        A.Play A.Title
+        C.Play C.Title
+        LabelledTape.Play LabelledTape.Title
+        SilentPlayer.Play SilentPlayer.Title SilentPlayer.Play
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A member of C# that may be null still implements one that says nothing about null, and a <c>T?</c> is never null where
+    /// <c>T</c> is a value type.
+    /// </summary>
+    [Fact]
+    public async Task MemberOfDotNetThatMayBeNull_ImplementsOneThatAllowsIt()
+    {
+        using var library = new SilkLibrary("Lib", "public interface Cored { let Core: Int }; func Main() { }", TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            import System
+            class A : SilentTape(), IUnmarkedPlayer
+            class B : Wire(), Cored
+            func Main() {
+                let a = A() as Any
+                Print("${a is IUnmarkedPlayer} ${(B() as Cored).Core}")
+            }
+            """,
+            "true 0\n",
+            library.Options);
+    }
+
+    /// <summary>
     /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
     /// (rule 4.9).
     /// </summary>

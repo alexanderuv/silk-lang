@@ -287,13 +287,21 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
     /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
-    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>).
+    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if only
+    /// the interface says that the value is not null (rule 4.10.3).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
         => type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
                 ? baseClass.Implements(method)
-                : baseClass.FindMatchFor(method) is not null);
+                : baseClass.FindMatchFor(method) is { } match && !(match.MayReturnNullFor(method) && IsNeverNull(method)));
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/> says that what it returns is not null, so that one which may return null does not
+    /// fit it.
+    /// </summary>
+    private static bool IsNeverNull(MetadataMethod method)
+        => !method.MayReturnNull && !IsPlatformMember(method.ReturnNullability, method.DeclaringType);
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
