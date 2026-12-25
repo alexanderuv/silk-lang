@@ -112,6 +112,20 @@ public sealed class BinderInheritanceTests
             "SILK2066 4:12: 'Hidden' is private and cannot be used here");
 
     /// <summary>
+    /// A <c>private</c> member of a base class is reported as such also where its name stands alone (rule 4.5.7).
+    /// </summary>
+    [Theory]
+    [InlineData("Secret()")]
+    [InlineData("let a = Secret")]
+    [InlineData("Secret = 1")]
+    [InlineData("Value = 1", "Value")]
+    [InlineData("let a = Value", "Value")]
+    public void PrivateMemberOfABaseClass_CannotBeUsedByItsName(string use, string name = "Secret")
+        => AssertErrors(
+            $"open class A {{ private func Secret(): Int = 1; private var Value: Int = 1 }}\nclass B : A() {{ func F() {{\n{use} }} }}\nfunc Main() {{ }}",
+            $"SILK2066 3:{use.IndexOf(name, StringComparison.Ordinal) + 1}: '{name}' is private and cannot be used here");
+
+    /// <summary>
     /// What a class with a reported base type inherits is not known, so nothing that may come from it is reported,
     /// also in the classes that extend it.
     /// </summary>
