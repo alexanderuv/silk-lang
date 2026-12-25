@@ -343,7 +343,9 @@ internal sealed partial class Binder
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
     /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
-    /// (rule 4.19.3). Among that level's applicable candidates, the call refers to the one
+    /// (rule 4.19.3). An erroneous argument fits a parameter of any type, and also one that
+    /// its <c>&amp;</c>, or the absence of it, does not fit if no level has an applicable
+    /// candidate otherwise. Among that level's applicable candidates, the call refers to the one
     /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
@@ -377,20 +379,26 @@ internal sealed partial class Binder
         Func<int, TypeSymbol, bool> argumentConvertsTo,
         Func<int, bool> hasNoTypeOfItsOwn)
     {
-        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument
-        // only the others. An erroneous one fits all alike.
+        var indices = Enumerable.Range(0, arguments.Count);
+
+        bool IsErroneous(int argument) => boundArguments[argument].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
+
+        // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument only the others.
+        bool FitsByMarker(Fit fit, int argument) => arguments[argument].Ampersand is not null == fit.ParameterFor(argument).TakesVariable;
+
+        // An erroneous argument fits all parameters alike.
         bool Accepts(Fit fit, int argument)
         {
-            var parameter = fit.ParameterFor(argument);
-            var type = boundArguments[argument].Type;
-            var isMarked = arguments[argument].Ampersand is not null;
-            if (isMarked != parameter.TakesVariable)
-                return type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
+            if (!FitsByMarker(fit, argument))
+                return IsErroneous(argument);
 
-            return isMarked ? IsExactType(type, parameter.Type) : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
+            var parameter = fit.ParameterFor(argument);
+            return parameter.TakesVariable
+                ? IsExactType(boundArguments[argument].Type, parameter.Type)
+                : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
         }
 
-        bool AcceptsAll(Fit fit) => Enumerable.Range(0, arguments.Count).All(argument => Accepts(fit, argument));
+        bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
 
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
@@ -410,12 +418,21 @@ internal sealed partial class Binder
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
-        if (candidates.IsSuper)
-            applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
-        var innermostApplicable = applicableByLevel
-            .Select(applicable => WithoutExtended(applicable, candidates))
-            .FirstOrDefault(static applicable => applicable.Count > 0);
+        List<Fit>? InnermostApplicable(IEnumerable<List<Fit>> fitsByLevel)
+        {
+            var applicableByLevel = fitsByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
+            if (candidates.IsSuper)
+                applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
+            return applicableByLevel
+                .Select(applicable => WithoutExtended(applicable, candidates))
+                .FirstOrDefault(static applicable => applicable.Count > 0);
+        }
+
+        // The '&' of an erroneous argument, or its absence, still chooses among the candidates where it fits some.
+        var innermostApplicable = indices.Any(IsErroneous)
+            ? InnermostApplicable(fittingByLevel.Select(fits => fits.FindAll(fit => indices.All(argument => FitsByMarker(fit, argument)))))
+            : null;
+        innermostApplicable ??= InnermostApplicable(fittingByLevel);
         if (innermostApplicable is { } applicable)
         {
             var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
@@ -440,7 +457,7 @@ internal sealed partial class Binder
             return new(null, [], Unusable: hider.Obstacle is null ? null : hider, Hider: hider);
         var unusableFitting = FittingByArityAndNames(unusable, names);
         var unusableAccepting = unusableFitting
-            .Where(fit => Enumerable.Range(0, arguments.Count).All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
+            .Where(fit => indices.All(i => Accepts(fit, i) || IsArrayForParams(fit, i, boundArguments[i])))
             .ToList();
         if ((unusableAccepting.Count > 0 || fitting.Count > 0 ? unusableAccepting : unusableFitting) is { Count: > 0 } blocked)
         {
@@ -749,10 +766,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
     /// already reported: at some argument, the argument or a tied candidate's parameter
-    /// type failed to bind, and the tied candidates' parameter types there may differ.
-    /// Fixing that error could then make the argument match one of them exactly. An
-    /// argument without a type of its own is not an error: it fits each tied candidate.
-    /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
+    /// type failed to bind, and the tied candidates' parameters there may differ in their type
+    /// or in whether they take a variable. Fixing that error could then make the argument match
+    /// one of them exactly. An argument without a type of its own is not an error: it fits
+    /// each tied candidate. A tie between candidates whose <c>vararg</c> parameters differ also counts as
     /// following from an error: that modifier is reported as not yet supported, and could
     /// decide the call.
     /// </summary>
@@ -760,7 +777,7 @@ internal sealed partial class Binder
         => tied.Skip(1).Any(fit => !HaveSameVarargParameters(tied[0].Function, fit.Function))
         || Enumerable.Range(0, arguments.Count).Any(i =>
             ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
-            && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
+            && tied.Any(first => tied.Any(second => MayHaveDifferentParameters(first, second, i))));
 
     /// <summary>
     /// Gets whether two functions have the same <c>vararg</c> parameters: the same types at the
@@ -778,13 +795,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the parameters argument <paramref name="argument"/> fills in two
-    /// candidates may have different types. Two parameter types that both failed to bind
-    /// are the same only when they are written as the same name.
+    /// candidates may have different types, or only one of them takes a variable. Two parameter
+    /// types that both failed to bind are the same only when they are written as the same name.
     /// </summary>
-    private static bool MayHaveDifferentParameterTypes(Fit first, Fit second, int argument)
+    private static bool MayHaveDifferentParameters(Fit first, Fit second, int argument)
     {
         var firstType = first.ParameterTypeFor(argument);
-        if (firstType != second.ParameterTypeFor(argument))
+        if (firstType != second.ParameterTypeFor(argument) || first.ParameterFor(argument).TakesVariable != second.ParameterFor(argument).TakesVariable)
             return true;
 
         return firstType == TypeSymbol.Error
