@@ -408,8 +408,9 @@ internal sealed partial class Binder
         foreach (var member in alike)
         {
             // A member of a class for it is matched like any other. No bridge can call one of an interface that the type cannot use,
-            // so it is reported where .NET would need that (see 'FindHiddenRunWith').
-            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            // so it is reported where .NET would need that (see 'FindHiddenRunWith'), nor can one be for a member that Silk cannot
+            // declare (see 'CheckDefaultsLikeLeftOut').
+            if (DeclarationObstacleOf(member) is not null || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass

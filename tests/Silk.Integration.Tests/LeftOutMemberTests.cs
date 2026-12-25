@@ -975,6 +975,63 @@ public sealed class LeftOutMemberTests
         "VM C VM D\n");
 
     /// <summary>
+    /// The library gets the default of a member that it left out from an interface that the program cannot use.
+    /// </summary>
+    [Theory]
+    [InlineData("internal interface I { func F(): Any }", "override func F(): Any", "abstract")]
+    [InlineData("internal interface I { func F(): Any }", "override func I.F(): Any", "open")]
+    [InlineData("public interface I { func F(): Any }", "override func I.F(): Any", "abstract")]
+    public Task HiddenDefaultOfALeftOutMember_RunsInASubclass(string declaration, string member, string modifier) => AssertRunsWithLibraryAsync(
+        $$"""
+        {{declaration}}
+        internal interface O : I { {{member}} = "O" }
+        public abstract class A : I { func Show() { Print((self as I).F()) } }
+        public {{modifier}} class B : A(), O
+        """,
+        "class C : B(); func Main() { C().Show() }",
+        "O\n");
+
+    /// <summary>
+    /// No program can name the type of the C# default. .NET tells the two methods apart, so no bridge is needed.
+    /// </summary>
+    [Fact]
+    public async Task DefaultWithATypeThatSilkCannotName_NeedsNoBridge()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface Counted { func get_Rank(): Int }
+            public abstract class A : Counted
+            public abstract class B : A(), IMayRank, Counted { override func Counted.get_Rank(): Int = 2 }
+            func Main() { }
+            """,
+            TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            class C : B(), Counted { override func Counted.get_Rank(): Int = 3 }
+            func Main() { Print("${(C() as Counted).get_Rank()} ${Ranks.GetOrZero(C())}") }
+            """,
+            "3 9\n",
+            library.Options);
+    }
+
+    /// <summary>
+    /// The library has a bridge to the default of the C# interface because of the member that it leaves out. The accessor of the
+    /// subclass is an error all the same, as in one program (rule 4.10.7).
+    /// </summary>
+    [Fact]
+    public void AccessorBelowABridgedCSharpDefault_IsReportedAsInOneProgram()
+    {
+        const string Library = "public interface Ranked { let Rank: Int }; public abstract class A : AbstractDefaultRank(), Ranked";
+        const string Program = "class C : A() { override let Rank: Int = 3 }; func Main() { }";
+        const string Expected = "The getter of 'C.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'";
+        using var library = new SilkLibrary("Lib", $"{Library}; func Main() {{ }}", TestReferences.WithLibrary);
+
+        AssertDiagnostics(library.Options, Program, $"SILK2330 1:30: {Expected}");
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Library}\n{Program}", $"SILK2330 2:30: {Expected}");
+    }
+
+    /// <summary>
     /// The library has the bridge to its hidden default already, so nothing is reported.
     /// </summary>
     [Fact]

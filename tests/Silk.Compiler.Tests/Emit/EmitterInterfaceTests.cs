@@ -473,8 +473,7 @@ public sealed class EmitterInterfaceTests
     });
 
     /// <summary>
-    /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
-    /// has a public method that the runtime would take for the member.
+    /// Another assembly reads from the name whether the class leaves the member out, inherits its body, or lists the interface too.
     /// </summary>
     [Fact]
     public void BridgeOfAnAbstractClass_IsNamedForWhatItLeadsTo() => MetadataTestHelper.Inspect(
@@ -496,6 +495,10 @@ public sealed class EmitterInterfaceTests
             Assert.Equal(["V.get_W$left -> get_W"], ImplementationsOf(reader, "Inherited"));
         });
 
+    /// <summary>
+    /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
+    /// has a public method that the runtime would take for the member.
+    /// </summary>
     [Fact]
     public void ExplicitImplementation_HasOneMethodImplementation()
     {

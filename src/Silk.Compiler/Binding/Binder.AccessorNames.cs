@@ -125,12 +125,14 @@ internal sealed partial class Binder
     /// <returns>
     /// The member, or <see langword="null"/> if there is none, if it is of the same kind as <paramref name="slot"/>, or if the
     /// .NET base class implements that, or one of its interfaces does explicitly. A bridge then keeps the explicit
-    /// implementation (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
+    /// implementation (see <see cref="BridgesToDefaultsOfDotNetBase"/>). One that the base class has only because of a member
+    /// which it leaves out changes nothing, so that the class is an error as in one program.
     /// </returns>
     private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
-            || dotNetBase.HasBodyFor(slot)
+            || dotNetBase.Implements(slot)
+            || dotNetBase.HasBodyFor(slot) && dotNetBase.FindMatchFor(slot) is not null
             || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(InterfacesOfDotNetBase(type), member).Exists(IsExplicit))
         {
             return null;

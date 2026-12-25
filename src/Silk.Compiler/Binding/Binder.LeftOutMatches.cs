@@ -116,10 +116,12 @@ internal sealed partial class Binder
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
 
-        // The .NET base class can have a bridge to one that the program cannot use.
+        // A library has a bridge to a default in one of its interfaces, also if the program cannot use that. The bridge can be for
+        // the abstract member. An abstract class need not have one for a body in an interface of C#.
         bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
             => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
-                && !(HasDotNetInterface(current, body.Declaring) && dotNetBase.HasBodyFor((MetadataMethod)slot)));
+                && !(HasDotNetInterface(current, body.Declaring)
+                    && (body.Declaring is MetadataTypeSymbol { IsSilkInterface: true } || dotNetBase.HasBodyFor((MetadataMethod)slot))));
     }
 
     /// <summary>

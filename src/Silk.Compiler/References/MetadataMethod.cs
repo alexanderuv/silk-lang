@@ -220,6 +220,22 @@ internal sealed class MetadataMethod : MetadataFunction
     public bool MayReturnNull => ReturnNullability == ValueNullability.Nullable;
 
     /// <summary>
+    /// Gets whether what the method returns is never null, as far as it says. A C# method can also say nothing about null, but
+    /// an assembly of Silk has no annotations yet.
+    /// </summary>
+    public bool IsNeverNull => ReturnNullability == ValueNullability.NotNull || ReturnNullability == ValueNullability.Unannotated && DeclaringType.Assembly.IsSilk;
+
+    /// <summary>
+    /// Gets whether the method says that it may return null where it runs for <paramref name="member"/>, one of an interface with
+    /// the same signature. For a type parameter, that depends on the type that <paramref name="member"/> has instead.
+    /// </summary>
+    public bool MayReturnNullFor(MetadataMethod member)
+        => MayReturnNull
+            || ReturnType == TypeSymbol.Error
+                && member.ReturnType is { HasValue: true, IsValueType: false }
+                && DeclaringType.Assembly.Read(reader => NullableAnnotations.OfReturnValue(reader, Handle)) == ValueNullability.Nullable;
+
+    /// <summary>
     /// Gets whether the method says that it may store null in the variable passed for
     /// <paramref name="parameter"/>, a <c>ref</c> or <c>out</c> one (rules 10.1.1 and 10.1.3).
     /// </summary>

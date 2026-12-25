@@ -339,7 +339,7 @@ internal sealed partial class Binder
             && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true)
             ? InheritsMemberLike(declaring, member) || IsImplementedByDotNet(declaring, member)
             : methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
-                .Any(called => called is MetadataMethod dotNet && libraryClass!.Implements(dotNet));
+                .Any(called => called is MetadataMethod dotNet && (libraryClass!.Implements(dotNet) || libraryClass.MayReturnNullDespite(dotNet)));
     }
 
     /// <summary>
