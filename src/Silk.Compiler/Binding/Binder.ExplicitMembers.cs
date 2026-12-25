@@ -783,12 +783,13 @@ internal sealed partial class Binder
     /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
     /// </summary>
     private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
-        => type is not ClassSymbol { HasAbstractBaseClass: true }
+        => type is not ClassSymbol { HasAbstractBaseClass: true, DotNetBaseClass: var dotNetBase }
             ? []
             : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
                 && FindExplicitImplementation(type, member) is { } implementation
                 && implementation.ContainingType is { IsInterface: true }
-                && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null))));
+                && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null)
+                    && !(pair.Member is MetadataMethod slot && dotNetBase?.HasBodyFor(slot) is true))));
 
     /// <summary>
     /// Gets the bridges that <paramref name="type"/>, a class, needs because .NET would take its public methods for members of
@@ -834,7 +835,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in another Silk assembly, one before <paramref name="implementing"/>,
-    /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program.
+    /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program. An
+    /// abstract one that stands for members which the class leaves out is related if the class lists the interface again.
     /// </summary>
     private bool HasVirtualMethodInLibrary(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
         => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
@@ -843,7 +845,8 @@ internal sealed partial class Binder
                 .SelectMany(static level => level)
                 .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing)
                 .SelectMany(static declaring => declaring.Methods)
-                .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase));
+                .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
+                    && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them

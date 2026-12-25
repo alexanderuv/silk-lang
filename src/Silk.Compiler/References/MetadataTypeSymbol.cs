@@ -460,9 +460,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var isListed = false;
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
-            isListed |= declaring.HasInterfaceOf(method);
+            // The bridge needs a row for the interface, so that does not mean that the class lists it.
             if (declaring.LeavingBridges.Contains(method))
                 continue;
+            isListed |= declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method)
                 || isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
             {

@@ -744,6 +744,63 @@ public sealed class LibraryDefaultTests
             second.Options);
     }
 
+    /// <summary>A property that such an interface leaves to subclasses is overridden, also beside a more specific one that a class implements explicitly.</summary>
+    [Fact]
+    public Task HiddenMemberBesideAMoreSpecificExplicitOne_IsOverridden() => AssertRunsWithLibraryAsync(
+        """
+        public interface I { let P: Any }
+        internal interface N { let P: Any }
+        public interface H : I { override let P: String }
+        public abstract class A : H, N { override var I.P: String get() = "A" }
+        """,
+        """
+        class C : A() { override let P: Any = "C" }
+        func Main() { Print((C() as I).P); Print(C().P) }
+        """,
+        "A\nC\n");
+
+    /// <summary>
+    /// If a library class lists an interface again, a member of a subclass implements that again, also below a class of the program
+    /// that lists it too (rule 4.10.6).
+    /// </summary>
+    [Fact]
+    public Task InterfaceListedAgainInTheLibrary_IsImplementedAgain() => AssertRunsWithLibraryAsync(
+        """
+        public interface I { func F(): Any }
+        public interface K { func F(): Any }
+        public abstract class Explicit : I { override func I.F(): String = "Explicit" }
+        public abstract class Again : Explicit(), K, I
+        public abstract class Once : Explicit(), K
+        """,
+        """
+        abstract class M : Again(), I
+        class C : M() { override func F(): Any = "C" }
+        class D : Again() { override func F(): Any = "D" }
+        class E : Once() { override func F(): Any = "E" }
+        func Main() { Print((C() as I).F()); Print((D() as I).F()); Print((E() as I).F()) }
+        """,
+        "C\nD\nExplicit\n");
+
+    /// <summary>
+    /// An unrelated member below a library class with an explicit implementation from an interface leaves that as it is. The bridge
+    /// that the library has for it does not mean that a class there lists the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("public open class Base : H", "public abstract class Mid : Base() { open func F(): Any = 1 }; public open class A : Mid()")]
+    [InlineData("internal interface N : I { override func I.F(): String = \"H\" }; public abstract class Base : N", "public abstract class A : Base() { open func F(): Any = 1 }")]
+    public Task ExplicitImplementationThatALibraryBridges_StaysInASubclass(string first, string second) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface I { func F(): Any }
+        public interface H : I { override func I.F(): String = "H" }
+        {{first}}
+        {{second}}
+        """,
+        """
+        class C : A() { override func F(): Any = "C" }
+        func Main() { Print((C() as I).F()); Print(C().F()) }
+        """,
+        "H\nC\n");
+
     private const string LibraryWithHiddenOverrides = """
         public interface I { func F(): Any; let P: Any }
         internal interface H : I { override func F(): String; override let P: String }

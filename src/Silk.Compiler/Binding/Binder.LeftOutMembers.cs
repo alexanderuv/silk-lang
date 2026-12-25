@@ -41,7 +41,10 @@ internal sealed partial class Binder
             ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
                 ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
                     && (SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other)))
-                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
+                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
+                    && SaysAtLeast(other, member)
+                    && !SaysTheSame(other, member)
+                    && !IsOnlyInInterface(inheriting, other)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
                 .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
