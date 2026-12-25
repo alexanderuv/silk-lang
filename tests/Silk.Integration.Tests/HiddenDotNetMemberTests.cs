@@ -1157,14 +1157,13 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// If an abstract class of a library has an abstract member for what it leaves out, a subclass is reported for that member
-    /// only, and not for the one of the interface as well.
+    /// A subclass is reported once for what an abstract class of a library leaves out, by the name of the interface member, whether
+    /// or not the abstract class has an abstract member for it.
     /// </summary>
     [Fact]
     public void MemberThatAnAbstractClassOfALibraryLeavesOut_IsReportedOnce()
-    {
-        using var library = new SilkLibrary(
-            "Lib",
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            WithLibrary,
             """
             public interface Text : ILoader { override let Origin: String }
             public abstract class LeavesOut : Loader(), Text
@@ -1172,16 +1171,12 @@ public sealed class HiddenDotNetMemberTests
             public interface P2 : P { override let Origin: String }
             public open class Implements : Tape(), P
             public abstract class LeavesOutAgain : Implements(), P2
-            func Main() { }
+            public abstract class Hiding : CountedTape(), P2
             """,
-            WithLibrary);
-
-        AssertDiagnostics(
-            library.Options,
-            "class A : LeavesOut()\nclass B : LeavesOutAgain()\nfunc Main() { }",
-            "SILK2198 1:7: 'A' does not implement 'LeavesOut.Origin: String'",
-            "SILK2198 2:7: 'B' does not implement 'LeavesOutAgain.Origin: String'");
-    }
+            "class A : LeavesOut(); class B : LeavesOutAgain(); class C : Hiding()",
+            "SILK2198 1:7: 'A' does not implement 'Text.Origin: String'",
+            "SILK2198 1:30: 'B' does not implement 'P2.Origin: String'",
+            "SILK2198 1:58: 'C' does not implement 'P2.Origin: String'");
 
     /// <summary>
     /// A member of the subclass that has an error may be meant for an interface that the program cannot use, so nothing else is
@@ -1200,6 +1195,7 @@ public sealed class HiddenDotNetMemberTests
             internal interface Q2 : Q { override let Origin: String }
             public open class ImplementsProperty : RemixTape(), Q
             public abstract class LeavesOutProperty : ImplementsProperty(), Q2
+            public abstract class LeavesOutOther : RelabelledTape(), Q2
             """,
             """
             class A : LeavesOut() { override func Load(): Int = 1 }
@@ -1211,6 +1207,7 @@ public sealed class HiddenDotNetMemberTests
             class F : Middle()
             class G : LeavesOutProperty() { override let Origin: IComparable = "g" }
             class H : LeavesOut() { class Load }
+            class I : LeavesOutOther() { override let Origin: String = "i" }
             class J : LeavesOut() { override func Load(): }
             """,
             "SILK2126 1:47: 'Load' returns 'Int', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
@@ -1221,7 +1218,8 @@ public sealed class HiddenDotNetMemberTests
             "SILK2126 6:61: 'Load' returns 'Any', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2129 9:31: 'Load' would hide the inherited method 'RemixTape.Load'",
-            "SILK1003 10:47: Expected type, got '}'");
+            "SILK2211 10:43: Property 'Origin' must have a setter because 'RelabelledTape.Origin' has one",
+            "SILK1003 11:47: Expected type, got '}'");
 
     /// <summary>
     /// No bridge can call a method of a generic .NET class yet, also when it hides the one that a class keeps. The abstract class

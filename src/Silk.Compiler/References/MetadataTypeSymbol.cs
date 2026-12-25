@@ -568,7 +568,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring)))
                 && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method)))
             {
-                return !(declaring.Assembly.IsSilk && IsTooGeneral(method)) && !MayReturnNullDespite(method);
+                return !IsTooGeneral(method, declaring) && !MayReturnNullDespite(method);
             }
         }
 
@@ -699,6 +699,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
     /// to what it inherits. The runtime does not know what a method says about null.
     /// </summary>
+    /// <remarks>
+    /// A method that is too general (see <see cref="IsTooGeneral"/>) does not count, although the runtime keeps it. A subclass that
+    /// can be created must implement the member and its override anew, so it looks like one below a class without any method.
+    /// </remarks>
     public bool HasBodyFor(MetadataMethod method)
         => Implements(method)
             || MayReturnNullDespite(method)
@@ -720,7 +724,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
                 => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
-                    && !(declaring.Assembly.IsSilk ? IsTooGeneral(method) : HasSilkMemberFor(method))
+                    && !IsTooGeneral(method, declaring)
+                    && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method))
                     && !MayReturnNullDespite(method));
     }
 
@@ -744,12 +749,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether a public member of a class of Silk with the signature of <paramref name="method"/>, one of an interface, does
-    /// not implement that in this class: another interface overrides the method with a more specific type, and one member
-    /// implements both (rule 4.10.3).
+    /// Gets whether a public member of <paramref name="declaring"/>, this class or one that it extends, does not implement
+    /// <paramref name="method"/>, one of an interface, in this class although it has the signature: a Silk interface overrides the
+    /// method with a more specific type, and one member implements both (rule 4.10.3). One of a class that is not from Silk
+    /// implements both all the same if another compiler has checked that (see <see cref="IsCheckedOutsideSilk"/>).
     /// </summary>
-    private bool IsTooGeneral(MetadataMethod method)
-        => Supertypes.Types.Where(static type => type.IsSilkInterface)
+    private bool IsTooGeneral(MetadataMethod method, MetadataTypeSymbol declaring)
+        => Supertypes.Types.Where(type => type.IsSilkInterface && (declaring.Assembly.IsSilk || !IsCheckedOutsideSilk(type)))
             .SelectMany(static type => type.InstanceMembers)
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
@@ -794,10 +800,25 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // The runtime runs the closest override of the method.
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
-        // An abstract class that only inherits it from one of Silk may leave the member to its subclasses.
+        // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
+        // 'IsCheckedOutsideSilk', one that lists it again counts.
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
             => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
     }
+
+    /// <summary>
+    /// Gets whether this class is, or extends, one that is not from Silk and for which another compiler has checked that a member
+    /// implements each one of <paramref name="interface"/>. It has checked nothing for an abstract class below one of Silk that
+    /// has the interface too: the abstract members that this one leaves out (see <see cref="MetadataMethod.IsLeftOut"/>) are
+    /// enough for it, also if the class lists the interface again.
+    /// </summary>
+    private bool IsCheckedOutsideSilk(MetadataTypeSymbol @interface)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Any(declaring => !declaring.Assembly.IsSilk
+                && declaring.Supertypes.Types.Contains(@interface)
+                && (declaring.Kind != MetadataTypeKind.AbstractClass
+                    || !declaring.LookupLevels.Types.SelectMany(static level => level).Any(own => own.Assembly.IsSilk && own.Supertypes.Types.Contains(@interface))));
 
     /// <summary>
     /// Gets whether a class overrides the method that one of Silk which it extends has for <paramref name="method"/> (see
