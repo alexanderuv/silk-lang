@@ -937,7 +937,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
-    /// overrides, the closest first.
+    /// overrides, the closest first. An accessor overrides no method that is named like it, nor the reverse (rule 4.10.7).
     /// </summary>
     public IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
     {
@@ -948,7 +948,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) is { } overridden)
+            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method)) is { } overridden)
                 yield return current = overridden;
         }
     }

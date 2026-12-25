@@ -370,6 +370,20 @@ public sealed class LibraryDefaultTests
             $"SILK2268 {position}: 'F' takes default values from both '{declaring}.F' and 'B.F'; only one of them may declare defaults");
 
     /// <summary>
+    /// A setter between an override and the method that it overrides is not what declares the default values.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryMethodNamedLikeAnAccessor_NameItsDeclaration()
+        => AssertDiagnosticsAsInOneProgram(
+            """
+            public open class A { open func set_P(v: Int = 1) { } }
+            public open class B : A() { open var P: Int = 5 }
+            public open class C : B() { override func set_P(v: Int) { } }
+            """,
+            "class D : C(), J; interface J { func set_P(v: Int = 2) }",
+            "SILK2268 1:16: 'set_P' takes default values from both 'A.set_P' and 'J.set_P'; only one of them may declare defaults");
+
+    /// <summary>
     /// The default values of a class of the library stay its own where a class of the program implements the interface again that
     /// the library implements explicitly.
     /// </summary>

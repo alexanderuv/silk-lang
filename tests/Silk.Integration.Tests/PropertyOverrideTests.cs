@@ -293,12 +293,12 @@ public sealed class PropertyOverrideTests
     }
 
     /// <summary>
-    /// The method can be one that the program cannot call, but .NET would find it all the same.
+    /// The method can be one that is not public, but .NET would find it all the same.
     /// </summary>
     [Theory]
     [InlineData("protected")]
     [InlineData("internal")]
-    public async Task HiddenMethodNamedLikeAnAccessorInALibrary_IsNotMixedUpWithIt(string visibility)
+    public async Task NonPublicMethodNamedLikeAnAccessorInALibrary_IsNotMixedUpWithIt(string visibility)
     {
         using var library = new SilkLibrary(
             "Shapes",
