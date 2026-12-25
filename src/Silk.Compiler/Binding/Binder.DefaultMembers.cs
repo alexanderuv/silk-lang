@@ -100,14 +100,19 @@ internal sealed partial class Binder
     /// Whether they are used on <c>super</c>. Of several with the same parameters it is then all those with a body, or one
     /// without if none has any, and the methods that <paramref name="type"/> declares itself do not count.
     /// </param>
-    /// <param name="site">The use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
+    /// <param name="site">
+    /// The use. In an interface with a <c>private</c> method of the name, it can mean that one too. If it is through the type
+    /// itself, it cannot mean any of them, and those that the type implements or that are repeated are there as well.
+    /// </param>
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
         // These go first, because the types of the others are compared, and one of them may be being inferred from this use.
-        if (type is not InterfaceSymbol)
+        // A use through the type itself means none of the methods, so it takes no types to find out which of them there are.
+        var isStatic = !isSuper && site.Receiver is null;
+        if (type is not InterfaceSymbol && !isStatic)
             members.RemoveAll(IsImplementedByType);
-        var found = isSuper ? members.FindAll(CanRunOnSuper) : WithoutRepeated(members, AreDistinct);
+        var found = isSuper ? members.FindAll(CanRunOnSuper) : isStatic ? members : WithoutRepeated(members, AreDistinct);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
             .SelectMany(static inherited => inherited.Methods)
             .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));

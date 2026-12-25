@@ -490,6 +490,8 @@ public sealed class LibraryInterfaceTests
             override let P: String = "KP"
             override func H(): String = "KHH"
         }
+        public open class Echoes { public open func Echo(v: Int): String = "E$v" }
+        public open class L : Echoes() { override func Echo(v: Int): String = "L$v" }
         """,
         """
         func First() = D().F()
@@ -501,16 +503,16 @@ public sealed class LibraryInterfaceTests
             override func H() = D().H()
         }
         interface OfProperty : B { override func F() = E().P }
-        interface Explicit : B { override func B.F() = X().F() }
+        interface Defaults { func Echo(v: Int = 4) = Below().Echo(2) }
         class D : K(), J
         class E : K(), OfProperty
-        class X : K(), Explicit
+        class Below : L(), Defaults
         func Main() {
-            Print("${D().F()} ${D().G()} ${D().P} ${D().H().Length} ${(D() as J).F()} ${(D() as B).G(2)} ${E().F()} ${X().F()}")
+            Print("${D().F()} ${D().G()} ${D().P} ${D().H().Length} ${(D() as J).F()} ${(D() as B).G(2)} ${E().F()} ${Below().Echo()}")
         }
         """,
         """
-        K K1 KP 3 K K2 K K
+        K K1 KP 3 K K2 K L4
 
         """);
 
@@ -539,6 +541,30 @@ public sealed class LibraryInterfaceTests
         D DE G G
 
         """);
+
+    /// <summary>
+    /// The type of the default decides whether it says more than the member that the library's class leaves out for an interface
+    /// which the program cannot use. A use that needs to know that cannot give the type.
+    /// </summary>
+    [Fact]
+    public void DefaultInferredFromAMemberThatALibraryClassLeavesOut_NeedsAType()
+    {
+        using var library = new SilkLibrary("Lib", """
+            interface Hidden { func G(): String }
+            public abstract class L : Hidden
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            interface Own { func G() = Pick().G() }
+            abstract class Mid : L(), Own
+            class Last : Mid() { override func G() = "G" }
+            func Pick(): Mid = Last()
+            func Main() { }
+            """,
+            "SILK2028 1:22: The return type of 'Own.G' cannot be inferred because its body depends on it; add a return type annotation");
+    }
 
     /// <summary>
     /// Members whose types do depend on each other are still reported.

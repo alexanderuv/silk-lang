@@ -459,9 +459,15 @@ public sealed class HiddenDotNetMemberTests
             import System
             interface Own { func Play() = A().Play(); func Load() = A().Origin }
             class A : CleanTape(), Own
-            func Main() { Print("${A().Play()} ${(A() as Own).Play()} ${(A() as Own).Load()}") }
+            interface OfStatic { func Play(speed: Int = 1) = B.Play() }
+            interface OfHidden { func Play() = B.Play() }
+            class B : SharedTape(), OfStatic, OfHidden
+            func Main() {
+                Print("${A().Play()} ${(A() as Own).Play()} ${(A() as Own).Load()}")
+                Print("${(B() as OfStatic).Play()} ${(B() as OfHidden).Play()}")
+            }
             """,
-            "CleanTape.Play CleanTape.Play CleanTape.Load\n",
+            "CleanTape.Play CleanTape.Play CleanTape.Load\nSharedTape.Play Tape.Play\n",
             WithLibrary);
 
     /// <summary>

@@ -535,9 +535,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports each function and property found in a cycle of inference, at its name, with
-    /// a note at its first use, in source order, of one in the same cycle, if there is one: one
+    /// a note at its first use, in source order, of one in the same cycle: one
     /// that uses it back, directly or through others. All uses are known once every body
     /// is bound, so the report does not depend on where inference started.
+    /// There is no note if no use leads back to the symbol.
     /// The error blames the part of a function, its defaults or its body, the use is in.
     /// A function whose name is overloaded is named in the note by its parameter types.
     /// </summary>
@@ -549,8 +550,9 @@ internal sealed partial class Binder
         var usesByUser = _inferenceUses.Values.ToLookup(static use => use.User);
         foreach (var symbol in _inInferenceCycles.OrderBy(static symbol => NameSpanOf(symbol).Start))
         {
-            // There is none if what a use means depends on the type of a member that it does not mean, such as one of an
-            // interface, which decides which of the members of a .NET base class that hide each other implements it.
+            // There is none if what a use means depends on the type of a member that it does not mean. That can be one of an
+            // interface, whose type decides which of the members of a .NET base class that hide each other implements it, or
+            // whether it says more than a member that a class of a library leaves to its subclasses.
             var use = usesByUser[symbol]
                 .OrderBy(static use => use.Span.Start)
                 .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser));

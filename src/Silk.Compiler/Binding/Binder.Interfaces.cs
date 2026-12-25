@@ -583,8 +583,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol)"/> finds a member. If the closest one is public, that
-    /// takes no types, so the type of <paramref name="member"/> can be inferred from it.
+    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol)"/> finds a member. If the closest one is a public
+    /// instance member, that takes no types, so the type of <paramref name="member"/> can be inferred from it.
     /// </summary>
     private bool HasPublicMemberLike(NamedTypeSymbol type, ValueSymbol member)
         => type is DeclaredTypeSymbol declared && MembersLike(declared, member).FirstOrDefault() is { } closest && IsPublicInstanceMember(closest)
@@ -739,7 +739,7 @@ internal sealed partial class Binder
         if (!fits)
             return false;
 
-        // An error in either type has been reported.
+        // An error in either type has been reported, or will be once every body is bound.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
         return actual == expected
             || actual == TypeSymbol.Error
