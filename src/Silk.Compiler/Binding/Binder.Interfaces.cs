@@ -941,8 +941,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
-    /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of them. Of
-    /// several conflicts of one member, the first is reported that boxing would not solve, or else the first.
+    /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of
+    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {

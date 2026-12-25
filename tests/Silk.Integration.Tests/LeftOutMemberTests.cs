@@ -785,6 +785,10 @@ public sealed class LeftOutMemberTests
     [InlineData(
         "abstract class M : A() { open func F() = 7; override func H() = XY() }; class C : M()",
         "SILK2226 1:79: 'C' cannot implement 'I.H' because .NET would then run 'M.F' for 'I.F'")]
+    [InlineData(
+        "open class C : B() { open let P = 7; override let Q = XY() }",
+        "SILK2226 1:12: 'C' cannot implement 'J.Q' because .NET would then run 'C.P' for 'J.P'")]
+    [InlineData("open class C : A() { open func F() = 7 }", "SILK2198 1:12: 'C' does not implement 'I.H(): X' and 'K.H(): Y'")]
     public void MethodThatNetWouldRunForAKeptMember_IsReported(string program, string expected)
     {
         using var library = new SilkLibrary(
@@ -796,6 +800,9 @@ public sealed class LeftOutMemberTests
             public interface I { func F(): Int; func H(): X }
             public interface K { func H(): Y }
             public abstract class A : I, K { override func I.F() = 1 }
+            public interface J { let P: Int; let Q: X }
+            public interface L { let Q: Y }
+            public abstract class B : J, L { override let J.P = 1 }
             func Main() { }
             """);
         AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);

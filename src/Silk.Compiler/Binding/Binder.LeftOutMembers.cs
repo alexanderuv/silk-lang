@@ -88,8 +88,8 @@ internal sealed partial class Binder
             .Distinct();
 
     /// <summary>
-    /// Finds the method or accessor that <paramref name="type"/> or a base class in the program declares and that .NET would match
-    /// with <paramref name="slot"/>, one of an interface.
+    /// Finds the method or accessor that <paramref name="type"/> or a base class in the program declares and that .NET would
+    /// match with <paramref name="slot"/>, one of an interface.
     /// </summary>
     private FunctionSymbol? FindMethodLike(ClassSymbol type, MetadataMethod slot)
         => FunctionsLike(type, slot).FirstOrDefault(static own => own is { IsVirtual: true, EnclosingType: not null });
@@ -104,9 +104,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports each member that <paramref name="type"/> cannot implement because it would have to list the interface in .NET, which
-    /// would then take a method of the program for another member that the .NET base class implements. The base class has no
-    /// abstract member that could be overridden instead (rule 4.10.3).
+    /// Reports each member that <paramref name="type"/> implements but cannot, because it would have to list the interface in
+    /// .NET, which would then take a method of the program for another member that the .NET base class implements. The base
+    /// class has no abstract member that could be overridden instead (rule 4.10.3).
     /// </summary>
     private void ReportReplacedInLibrary(DeclaredTypeSymbol type)
     {
@@ -120,8 +120,14 @@ internal sealed partial class Binder
         HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(SlotsFor)];
         foreach (var slots in kept)
         {
-            if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false } && baseClass.LeavesToSubclasses(method) && !represented.Contains(method)) is not { } leftOut)
+            // One that the class does not implement either is reported for that.
+            if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false }
+                && baseClass.LeavesToSubclasses(method)
+                && !represented.Contains(method)
+                && !(FindNamedMember(slots.Key, method) is { } named && FindRunning(type, named) is null)) is not { } leftOut)
+            {
                 continue;
+            }
 
             var replaced = slots.First();
             var own = FindMethodLike(@class, replaced)!;
@@ -130,8 +136,10 @@ internal sealed partial class Binder
                 DiagnosticDescriptors.Binder.CannotImplement,
                 type.Declaration.Name.Span,
                 implementing,
-                $"{owner}.{(FindNamedMember(slots.Key, leftOut) ?? leftOut).Name}",
-                $".NET would then run '{own.EnclosingType!.Name}.{own.Name}' for '{owner}.{replaced.Name}'");
+                $"{owner}.{NameOf(leftOut)}",
+                $".NET would then run '{own.EnclosingType!.Name}.{(own is AccessorSymbol accessor ? accessor.Property.Name : own.Name)}' for '{owner}.{NameOf(replaced)}'");
+
+            string NameOf(MetadataMethod slot) => (FindNamedMember(slots.Key, slot) ?? slot).Name;
         }
     }
 
