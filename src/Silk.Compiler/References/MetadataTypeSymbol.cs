@@ -959,7 +959,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets <paramref name="method"/>, a method or accessor of this class or of one that it extends, and those that it
-    /// overrides, the closest first.
+    /// overrides, the closest first. An accessor overrides no method that is named like it, nor the reverse (rule 4.10.7).
     /// </summary>
     public IEnumerable<MetadataMethod> WithOverridden(MetadataMethod method)
     {
@@ -970,7 +970,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) is { } overridden)
+            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method)) is { } overridden)
                 yield return current = overridden;
         }
     }
@@ -1030,6 +1030,19 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && HaveSameParameters(other, method)
             && other.IdentifySignature(typeArguments).ReturnType == method.IdentifySignature(typeArguments).ReturnType);
     }
+
+    /// <summary>
+    /// Gets whether this class, or one between it and the one that declares <paramref name="method"/>, declares another virtual
+    /// method with the same name and signature. In a class that extends this one, the runtime takes that one for what an
+    /// override of <paramref name="method"/> overrides. No program may be able to use it.
+    /// </summary>
+    /// <param name="method">A method or accessor of this class or of one that it extends, which is not generic.</param>
+    public bool HasCloserVirtualMethodLike(MetadataMethod method)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .TakeWhile(declaring => declaring != method.DeclaringType)
+            .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods).Concat(declaring.InaccessibleMethods))
+            .Any(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(other.DeclaringType)));
 
     /// <summary>
     /// Gets whether two methods of this class or of those that it extends have the same name and parameters here.

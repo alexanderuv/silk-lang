@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
 namespace Silk.Integration.Tests;
@@ -237,6 +238,88 @@ public sealed class PropertyOverrideTests
             }
             """,
             "P 5\nmethod 8\n5 5 5 77 3 3 2 2\nD 5\nmethod 8\n6 6 6 77 3 3 2 2\n");
+
+    /// <summary>
+    /// The same where the two members are in a library, also when an override in it already leads past the other one.
+    /// </summary>
+    [Fact]
+    public async Task MethodNamedLikeAnAccessorInALibrary_IsNotMixedUpWithIt()
+    {
+        using var library = new SilkLibrary(
+            "Shapes",
+            """
+            namespace Shapes
+            public open class A { open var P: Int = 1
+                open func get_Q(): Int = 1 }
+            public open class B : A() {
+                open func get_P(): Int = 77
+                open func set_P(value: Int) { Print("method $value") }
+                open var Q: Int = 2
+            }
+            public open class Past : B() {
+                override var P: Int = 4
+                override func get_Q(): Int = 4
+            }
+            func Main() { }
+            """);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            open class C : B() {
+                override var P: Int = 5
+                    set(v) { Print("P $v"); field = v }
+                override func get_Q(): Int = 3
+            }
+            class D : C() {
+                override var P: Int get() = 6 set(v) { Print("D $v") }
+            }
+            class E : Past() {
+                override var P: Int get() = 7 set(v) { Print("E $v") }
+                override func get_Q(): Int = 7
+            }
+            func Show(a: A, b: B) {
+                a.P = 5
+                b.set_P(8)
+                Print("${a.P} ${b.P} ${b.get_P()} ${a.get_Q()} ${b.get_Q()} ${b.Q}")
+            }
+            func Main() {
+                Show(C(), C())
+                Show(D(), D())
+                Show(E(), E())
+            }
+            """,
+            "P 5\nmethod 8\n5 5 77 3 3 2\nD 5\nmethod 8\n6 6 77 3 3 2\nE 5\nmethod 8\n7 7 77 7 7 2\n",
+            library.Options);
+    }
+
+    /// <summary>
+    /// The method can be one that is not public, but .NET would find it all the same.
+    /// </summary>
+    [Theory]
+    [InlineData("protected")]
+    [InlineData("internal")]
+    public async Task NonPublicMethodNamedLikeAnAccessorInALibrary_IsNotMixedUpWithIt(string visibility)
+    {
+        using var library = new SilkLibrary(
+            "Shapes",
+            $$"""
+            namespace Shapes
+            public open class A { open let P: Int = 1 }
+            public open class B : A() {
+                {{visibility}} open func get_P(): Int = 7
+                func Show() { Print("${get_P()} $P") }
+            }
+            func Main() { }
+            """);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            class C : B() { override let P: Int = 2 }
+            func Main() { C().Show() }
+            """,
+            "7 2\n",
+            library.Options);
+    }
 
     /// <summary>
     /// The base class uses the setter that it declares, also on an object of the subclass, and the override runs.
