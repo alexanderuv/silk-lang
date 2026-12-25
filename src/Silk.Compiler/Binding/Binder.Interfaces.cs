@@ -1146,12 +1146,16 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
-    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>).
+    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>). For an override in a Silk
+    /// interface, that is so if it leaves what .NET calls it through, which another override can implement too.
     /// </summary>
     private static bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => HasDotNetInterface(type, member.ContainingType)
             && DeclarationObstacleOf(member) is null
-            && MethodsOf(member).OfType<MetadataMethod>().Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
+            && MethodsOf(member)
+                .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
+                .OfType<MetadataMethod>()
+                .Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it

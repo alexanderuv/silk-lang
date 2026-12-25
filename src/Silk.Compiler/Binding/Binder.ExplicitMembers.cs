@@ -304,14 +304,22 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
     /// it if the type is an interface of another assembly. Another one of its interfaces overrides or hides it, implements it
-    /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1).
+    /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1). One that
+    /// a program can use comes before any other.
     /// </summary>
     private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
         => type.IsInterface
             && property is MetadataProperty used
             && FindOwnProperty(used.DeclaringType, used.Name) == used
             && (FindPropertiesInInterfaces(type, used.Name) is not { Count: > 0 } remaining
-                || remaining.Aggregate((closest, other) => (other.HasSetter == closest.HasSetter ? HasMoreSpecificType(other, closest) : other.HasSetter) ? other : closest) != used);
+                || remaining.Aggregate((closest, other) => SaysMoreThan(other, closest) ? other : closest) != used);
+
+    private bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
+        => IsUsable(property) != IsUsable(other) ? IsUsable(property)
+            : property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other)
+            : property.HasSetter;
+
+    private static bool IsUsable(ValueMemberSymbol property) => property is not (MetadataProperty { Obstacle: not null } or MetadataProperty { MayBeNull: true });
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
@@ -334,9 +342,12 @@ internal sealed partial class Binder
     /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span)
     {
-        // The type of one that no program can use is not known.
-        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && OwnObstacleOf(other) is null && HaveAmbiguousTypes(property, other)) is not { } other)
+        // One that no program can use has another type, such as 'String?', which only a property without a setter can fit.
+        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property
+            && (IsUsable(other) ? HaveAmbiguousTypes(property, other) : property.HasSetter || other.HasSetter)) is not { } other)
+        {
             return false;
+        }
 
         ReportAmbiguousMember(property, other, span);
         return true;

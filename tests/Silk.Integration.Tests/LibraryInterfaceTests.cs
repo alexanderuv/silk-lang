@@ -580,6 +580,81 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
+    /// body overrides.
+    /// </summary>
+    [Fact]
+    public Task OverrideWithoutABody_IsImplementedFurtherDownInTheLibrary() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F(): Any = "T"; let P: Any }
+        public interface J : T { override func F(): String; override let P: String }
+        public interface K : J { override func F(): String = "K"; override var P: String get() = "KP" }
+        public interface L : J { override func J.F(): String = "L"; override var J.P: String get() = "LP" }
+        public interface J2 : T { override func F(): String; override let P: String }
+        public interface Joined : J, J2 { override func F(): String = "joined"; override var P: String get() = "joinedP" }
+        public interface Copied : ICloneable { override func Clone(): String }
+        public interface CopiedK : Copied { override func Clone() = "copy" }
+        public abstract class OfK : K, CopiedK
+        public abstract class OfL : L
+        public abstract class OfJoined : Joined
+        public abstract class Own : J { override func T.F(): String = "own"; override let P: String = "ownP" }
+        """,
+        """
+        class A : OfK()
+        class B : OfL()
+        class C : OfJoined()
+        class D : Own()
+        func Show(j: J) { Print("${j.F()} ${j.P}") }
+        func Main() { Show(A()); Show(B()); Show(C()); Show(D()); Print((A() as Copied).Clone()) }
+        """,
+        """
+        K KP
+        L LP
+        joined joinedP
+        own ownP
+        copy
+
+        """);
+
+    /// <summary>
+    /// The setter that an override adds is not left out either where a further interface has a default for it.
+    /// </summary>
+    [Fact]
+    public Task SetterWithoutABody_IsImplementedFurtherDownInTheLibrary() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { let P: Int }
+        public interface M : T { override var P: Int }
+        public interface K : M { override var P: Int get() = 1 set(v) { Print("K $v") } }
+        public interface L : M { override var M.P: Int get() = 2 set(v) { Print("L $v") } }
+        public abstract class OfK : K
+        public abstract class OfL : L
+        """,
+        """
+        class A : OfK()
+        class B : OfL()
+        func Set(m: M) { m.P = 5; Print(m.P) }
+        func Main() { Set(A()); Set(B()) }
+        """,
+        """
+        K 5
+        1
+        L 5
+        2
+
+        """);
+
+    /// <summary>
+    /// A property of C# that may be null has another type than one that is never null, so with a setter neither fits both
+    /// (rule 4.9.1). Without one, the one that is never null does.
+    /// </summary>
+    [Fact]
+    public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter()
+        => AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "import System; func F(label: IAnyLabel) = label.Note + label.Label; func Main() { }",
+            "SILK2227 1:62: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first");
+
+    /// <summary>
     /// A method of a class that does not list the interface implements neither the override nor the default that the override
     /// takes away (rule 4.10.3).
     /// </summary>
