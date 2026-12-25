@@ -73,6 +73,46 @@ public sealed class DeterminismTests
         func Main() { let a: Animal = Puppy("Rex"); Print("${a.Legs} ${a.Log} ${Dog.Bed().N}") }
         """;
 
+    /// <summary>
+    /// The done-when program of V7.
+    /// </summary>
+    private const string Shapes = """
+        interface Shape { func Area(): Double; func Name(): String = "shape" }
+
+        open class Rect(let W: Double, let H: Double) : Shape {
+            override func Area(): Double = W * H
+        }
+
+        class Square(S: Double) : Rect(S, S) {
+            override func Name(): String = "square"
+        }
+
+        func Main() {
+            let s: Shape = Square(2.0)
+            Print("${s.Name()} ${s.Area()} ${s is Rect}")
+        }
+        """;
+
+    // It has every kind of generated method: a bridge, an override and an explicit implementation in an interface, one with a
+    // more specific return type, and one that computes default values.
+    private const string Interfaces = """
+        interface Named { let Name: String; func Copy(times: Int = Name.Length): Named }
+        interface Loud : Named { override var Name: String get() = "LOUD"; func Shout(): String = Name + "!" }
+        interface Quiet { func Shout(): String }
+        interface Silent : Quiet { override func Quiet.Shout(): String = "..." }
+        open class Base { func Copy(times: Int): Item = Item(times); open func Self(): Base = self }
+        class Item(let N: Int) : Base(), Loud, Silent { override func Self(): Item = self }
+        struct Point(let X: Int) : Quiet, System.IDisposable {
+            override func Shout() = "$X"
+            override func System.IDisposable.Dispose() { }
+        }
+        func Main() {
+            let item = Item(1)
+            let named: Named = item
+            Print("${named.Copy().Name} ${item.Self().Shout()} ${(item as Quiet).Shout()} ${Point(1).Shout()}")
+        }
+        """;
+
     private const string Properties = """
         public let Version = "1.0"
         var Tills: Int = Shop.Till(3).Coins
@@ -125,6 +165,8 @@ public sealed class DeterminismTests
     [InlineData(Classes)]
     [InlineData(NestedClasses)]
     [InlineData(Inheritance)]
+    [InlineData(Shapes)]
+    [InlineData(Interfaces)]
     [InlineData(Properties)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {

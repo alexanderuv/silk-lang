@@ -18,17 +18,21 @@ class Point(let x: Int, let y: Int)
 class Circle(let center: Point, let radius: Double = 1.0)
 
 // Inheritance
-class Animal {
-    func Speak(): String = "..."
+open class Animal {
+    open func Speak(): String = "..."
 }
 
-class Dog : Animal() {
+open class Dog : Animal() {
     override func Speak(): String = "Woof!"
 }
 
-// Multiple interfaces
-class MyService : Service, Disposable {
-    func Dispose() { }
+class Puppy : Dog() {
+    final override func Speak(): String = super.Speak() + super<Dog>@Puppy.Speak() + super@Puppy.ToString()
+}
+
+// Base class and interfaces, in any order
+class MyService(name: String) : Disposable, Service(name), Shapes.Drawable {
+    override func Dispose() { }
 }
 
 // Generic class
@@ -44,6 +48,9 @@ class Container<T> where T: Comparable {
 // Modifiers
 abstract class Shape {
     abstract func Area(): Double
+    abstract var Scale: Int
+        protected set
+    abstract override func ToString(): String
 }
 
 sealed class Singleton {
@@ -65,7 +72,7 @@ class Account(let Owner: String, balance: Int) {
     }
 }
 
-class Range {
+open class Range {
     let Start: Int
     let End: Int
 
@@ -74,8 +81,8 @@ class Range {
         End = 0
     }
 
-    private init(start: Int, end: Int = 10) {
-        self.Start = start
+    protected init(start: Int, end: Int = 10) {
+        self@Range.Start = start
         self.End = end
     }
 

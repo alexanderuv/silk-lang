@@ -1,3 +1,4 @@
+using System.Reflection;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
@@ -118,6 +119,123 @@ public sealed class SilkLibraryTests : IDisposable
         await AssertRunsAsync($"import Signs\n{Main}", Output, library.Options);
         AssertDiagnostics(library.Options, "import Signs\nfunc F(c: C) { c.F(x: 1) }\nfunc Main() { }", "SILK2047 2:20: 'B.F' has no parameter named 'x'");
     }
+
+    // What V7 asks of a library: a class that is open, one that is abstract, and an interface with a default and a default value.
+    private const string Drawing = """
+        public interface Shape {
+            let Name: String
+            func Area(): Double
+            func Describe(prefix: String = "a"): String = "$prefix $Name of ${Area()}"
+        }
+
+        public abstract class Figure(override let Name: String) : Shape {
+            abstract func Scale(by: Double): Figure
+            abstract var Tag: String
+            override func Area(): Double = 0.0
+            func Twice(): Figure = Scale(2.0)
+        }
+
+        public open class Rect(let W: Double, let H: Double) : Figure("rect") {
+            override var Tag: String = "none"
+            override func Area(): Double = W * H
+            override func Scale(by: Double): Rect = Rect(W * by, H * by)
+            open func Label(text: String): String = "$text: $Tag"
+        }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// A program extends the classes of a library and implements its interface, and a call through each type of the library runs
+    /// the override of the program.
+    /// </summary>
+    [Fact]
+    public async Task ClassesAndInterfacesOfALibrary_AreExtendedAndImplemented()
+    {
+        using var library = new SilkLibrary("Drawing", $"namespace Drawing\n{Drawing}");
+
+        await AssertRunsAsync("""
+            import Drawing
+
+            class Square(side: Double) : Rect(side, side) {
+                override func Scale(by: Double): Square = Square(W * by)
+                override func Label(text: String): String = "[${super.Label(text)}]"
+            }
+            class Dot : Figure("dot") {
+                override var Tag: String
+                    get() = "tiny"
+                    set(value) { Print("no $value") }
+                override func Scale(by: Double): Dot = self
+            }
+            class Line(override let Name: String) : Shape {
+                override func Area(): Double = 0.5
+                override func Describe(before: String): String = "$before line, ${super.Describe(before)}"
+            }
+            struct Cell(override let Name: String) : Shape { override func Area(): Double = 1.0 }
+
+            func Show(shape: Shape) { Print("${shape.Describe("the")} ${shape is Figure}") }
+            func Change(figure: Figure) {
+                figure.Tag += "!"
+                Print("${figure.Tag} ${figure.Twice().Area()}")
+            }
+            func Main() {
+                let square = Square(2.0)
+                Show(square)
+                Change(square)
+                let rect: Rect = square
+                Print("${rect.Label("tag")} ${rect.Scale(3.0) is Square}")
+                let dot = Dot()
+                Show(dot)
+                Change(dot)
+                Show(Line("thin"))
+                Show(Cell("cell"))
+            }
+            """, """
+            the rect of 4 true
+            none! 16
+            [tag: none!] true
+            the dot of 0 true
+            no tiny!
+            tiny 0
+            the line, the thin of 0.5 false
+            the cell of 1 false
+
+            """, library.Options);
+    }
+
+    /// <summary>
+    /// The attributes, base types, members and interface maps of the library that C# sees (runtime semantics 10.13).
+    /// </summary>
+    [Fact]
+    public void ClassesAndInterfacesOfALibrary_AreThoseOfDotNet() => WithLoadedProgram(Drawing, static program =>
+    {
+        const BindingFlags Declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        const TypeAttributes Kind = TypeAttributes.VisibilityMask | TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed;
+        var assembly = program.Assembly;
+        var (shape, figure, rect) = (assembly.GetType("Shape")!, assembly.GetType("Figure")!, assembly.GetType("Rect")!);
+
+        Assert.Equal((TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract, null), (shape.Attributes & Kind, shape.BaseType));
+        Assert.Equal((TypeAttributes.Public | TypeAttributes.Abstract, typeof(object)), (figure.Attributes & Kind, figure.BaseType));
+        Assert.Equal((TypeAttributes.Public, figure), (rect.Attributes & Kind, rect.BaseType));
+
+        Assert.Equal(["Area", "Describe", "get_Name"], NamesOf(shape.GetMethods(Declared)));
+        Assert.Equal(["Area", "get_Name"], NamesOf(shape.GetMethods(Declared).Where(static method => method.IsAbstract)));
+        Assert.Equal("a", Assert.Single(shape.GetMethod("Describe")!.GetParameters()).DefaultValue);
+        Assert.Equal(["Scale", "get_Tag", "set_Tag"], NamesOf(figure.GetMethods(Declared).Where(static method => method.IsAbstract)));
+
+        // A class that declares none of the members has the map of its base class. The default stays in the interface.
+        Assert.Equal([("Area", "Rect.Area"), ("Describe", "Shape.Describe"), ("get_Name", "Figure.get_Name")], MapOf(rect));
+        Assert.Equal([("Area", "Figure.Area"), ("Describe", "Shape.Describe"), ("get_Name", "Figure.get_Name")], MapOf(figure));
+
+        static IEnumerable<string> NamesOf(IEnumerable<MethodInfo> methods) => methods.Select(static method => method.Name).Order(StringComparer.Ordinal);
+
+        IEnumerable<(string, string)> MapOf(Type type)
+        {
+            var map = type.GetInterfaceMap(shape);
+            return map.InterfaceMethods
+                .Zip(map.TargetMethods, static (member, target) => (member.Name, $"{target.DeclaringType!.Name}.{target.Name}"))
+                .OrderBy(static pair => pair.Name, StringComparer.Ordinal);
+        }
+    });
 
     [Fact]
     public Task MutatingMember_ChangesTheStructWhereItMayChange() => AssertRunsAsync("""

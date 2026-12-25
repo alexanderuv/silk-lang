@@ -10,7 +10,7 @@ interface Printable {
     func Description(): String
 
     func Print() {
-        print(self.Description())
+        Print(self.Description())
     }
 }
 
@@ -23,15 +23,40 @@ interface Container<T> {
 
 // Interface inheritance
 interface Collection<T> : Container<T>, Iterable<T> {
-    let count: Int
+    let Count: Int
 }
 
 // Interface with properties
 interface Named {
-    let name: String
+    let Name: String
+    var Nick: String
+
+    var Label: String
+        get() = Line(Name)
+
+    var Percent: Int
+        get() = Nick.Length * 10
+        set(value) { Nick = "$value%" }
+
+    private func Line(text: String): String = "<$text>"
 }
 
-// Interface with subscript
-interface Indexable<T> {
-    subscript(index: Int): T { get set }
+// Members on one line
+interface Shape { func Area(): Double; func Name(): String = "shape"; let Sides: Int }
+
+// Interface that overrides members of those it extends, one of them explicitly
+interface Labelled
+    : Named, Shapes.Drawable
+{
+    override var Label: String get() = "label of ${super<Named>.Label}"
+    override func Shapes.Drawable.Draw(times: Int) { Print(self@Labelled.Label) }
+}
+
+// Explicit implementations in a class
+class Page(override let Name: String) : Named, Shapes.Drawable {
+    override var Nick: String = ""
+    override var Named.Percent: Int
+        get() = 50
+        set(value) { }
+    override func Shapes.Drawable.Draw(times: Int) { Print((self as Named).Percent) }
 }
