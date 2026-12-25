@@ -1114,7 +1114,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
+            if (declaring.Methods.Concat(declaring.ProtectedMethods).FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
                 yield return current = overridden;
         }
 

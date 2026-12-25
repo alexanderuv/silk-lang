@@ -96,14 +96,15 @@ internal abstract class MetadataFunction(
     /// <summary>
     /// Gets the members of more derived types that hide this one, which have the same parameters.
     /// A call leaves this one out where one of them fits, also one that is static when this one is
-    /// not, or the reverse, and one that no program can use (rule 4.17.6).
+    /// not, or the reverse, and one that no program can use (rule 4.17.6). It can be the override of one of them in a class of
+    /// the program.
     /// </summary>
-    public ImmutableArray<MetadataFunction> Hiders { get; private set; } = [];
+    public ImmutableArray<FunctionSymbol> Hiders { get; private set; } = [];
 
     /// <summary>
     /// Gets this member as one that <paramref name="hiders"/> hide.
     /// </summary>
-    public MetadataFunction HiddenBy(ImmutableArray<MetadataFunction> hiders)
+    public MetadataFunction HiddenBy(ImmutableArray<FunctionSymbol> hiders)
     {
         var hidden = (MetadataFunction)MemberwiseClone();
         hidden.Hiders = hiders;
