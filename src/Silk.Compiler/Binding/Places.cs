@@ -137,7 +137,7 @@ internal static class Places
     public static bool ChangesOwner(FunctionSymbol setter, TypeSymbol type) => setter switch
     {
         MetadataMethod { DeclaringType: { IsInterface: true, Assembly.IsSilk: true } } => false,
-        MetadataMethod method => !method.IsReadOnly && type is not StructSymbol { IsReadOnly: true },
+        MetadataMethod method => !method.IsReadOnly && type is not (StructSymbol { IsReadOnly: true } or MetadataTypeSymbol { IsReadOnly: true }),
         _ => setter.IsMutating,
     };
 

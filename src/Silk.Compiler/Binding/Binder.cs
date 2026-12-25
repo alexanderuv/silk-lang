@@ -1541,7 +1541,7 @@ internal sealed partial class Binder
         var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver)
         {
             InheritedDefaults = call.InheritedDefaults,
-            HiddenOverride = hiddenOverride,
+            HiddenOverride = hiddenOverride as MethodSymbol,
         };
         if (!CheckChangedProperties(bound))
             return new BoundErrorExpression(syntax);

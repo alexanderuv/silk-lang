@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.References;
 
 namespace Silk.Compiler.Symbols;
 
@@ -17,6 +18,15 @@ internal static class InterfaceMembers
         ValueMemberSymbol property => property.Implemented,
         _ => [],
     };
+
+    /// <summary>
+    /// Gets the methods of another assembly that .NET matches for <paramref name="member"/>, a method or property of an
+    /// interface: it or its accessors, or for an override those that it overrides.
+    /// </summary>
+    public static IEnumerable<MetadataMethod> SlotsOf(ValueSymbol member)
+        => (member is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } ? new[] { getter, setter }.OfType<FunctionSymbol>() : [(FunctionSymbol)member])
+            .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
+            .OfType<MetadataMethod>();
 
     /// <summary>
     /// Gets <paramref name="member"/>, one of an interface, and all those among <paramref name="candidates"/>, members of the

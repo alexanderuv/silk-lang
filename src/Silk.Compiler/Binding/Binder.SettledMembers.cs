@@ -19,7 +19,7 @@ internal sealed partial class Binder
     /// implemented for that interface only: explicitly (see <see cref="FindExplicitImplementation"/>), or by a .NET interface
     /// that settles a conflict (see <see cref="FindSettlingInterface"/>).
     /// </summary>
-    private bool IsOnlyInInterface(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    private bool IsOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
         => FindExplicitImplementation(type, member, includesOwn) is not null || FindSettlingInterface(type, member, includesOwn) is not null;
 
     /// <summary>
@@ -35,17 +35,19 @@ internal sealed partial class Binder
     /// The interface, the first if there are several, which is reported (see <see cref="CheckBodiesOfDotNet"/>), or
     /// <see langword="null"/> if there is none, or if a class implements the member.
     /// </returns>
-    private NamedTypeSymbol? FindSettlingInterface(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    private NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
 
         // A class cannot hide what it inherits from its base class (rule 4.9.4).
-        if (BaseClassOf(type) is { } baseClass && baseClass.IsOrImplements(member.ContainingType!) && !IsOnlyInInterface(baseClass, member))
+        var baseClass = type is DeclaredTypeSymbol declared ? BaseClassOf(declared) ?? (NamedTypeSymbol?)(type as ClassSymbol)?.DotNetBaseClass : ((MetadataTypeSymbol)type).SilkBaseClass;
+        if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
             return null;
 
-        var (implementation, first) = FindClassImplementation(type, member, FindSharedMembers(member, type), includesOwn);
-        return implementation is not null || ComesBeforeDefault(first, member, settling, MethodsOf(member)) ? null : settling;
+        var shared = FindSharedMembers(member, type);
+        var (implementation, first) = FindClassImplementation(type, member, shared, includesOwn);
+        return implementation is not null || ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member)) ? null : settling;
     }
 
     /// <summary>
@@ -144,7 +146,7 @@ internal sealed partial class Binder
         if (!type.IsInterface)
             return false;
 
-        foreach (var indexer in ExtendedBy(type).SelectMany(IndexersOf))
+        foreach (var indexer in type.AllInterfaces.SelectMany(IndexersOf))
         {
             if (FindBodyBesideAnother(type, indexer) is not { } settling)
                 continue;
@@ -186,7 +188,7 @@ internal sealed partial class Binder
 
         // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.
         bool IsMatchedIn(NamedTypeSymbol @interface)
-            => type.ReimplementedInterfaces.Any(listed => listed == @interface || ExtendedBy(listed).Contains(@interface))
-                || type is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } };
+            => type.ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface))
+                || type is ClassSymbol { HasAbstractBaseClass: true };
     }
 }

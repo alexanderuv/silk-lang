@@ -53,7 +53,7 @@ internal sealed partial class Binder
         bool HasBridgeInBase(FunctionSymbol slot, InterfaceDefault @default)
             => BaseClassOf(type) is { } baseClass
                 ? (baseClass.IsOrImplements(slot.ContainingType!) || HasDotNetInterface(type, slot.ContainingType)) && FindDefault(baseClass, slot) == @default
-                : type.DotNetBaseClass!.Assembly.IsSilk && HasDotNetInterface(type, @default.Declaring);
+                : HasDotNetInterface(type, @default.Declaring) && type.DotNetBaseClass!.HasBodyFor((MetadataMethod)slot);
     }
 
     /// <summary>
@@ -116,7 +116,10 @@ internal sealed partial class Binder
                 && HasUnnamedBody(@class, member)
                 && !(checkedBase is not null && HasUnnamedBody(checkedBase, member)));
 
-        bool HasUnnamedBody(ClassSymbol current, ValueSymbol member) => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null });
+        // The .NET base class can have a bridge to one that the program cannot use.
+        bool HasUnnamedBody(ClassSymbol current, ValueSymbol member)
+            => MethodsOf(member).Any(slot => FindDefault(current, slot) is { Body: null } body
+                && !(HasDotNetInterface(current, body.Declaring) && dotNetBase.HasBodyFor((MetadataMethod)slot)));
     }
 
     /// <summary>
