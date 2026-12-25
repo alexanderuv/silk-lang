@@ -496,6 +496,31 @@ public sealed class EmitterInterfaceTests
         });
 
     /// <summary>
+    /// The abstract method and the member of the base class have a slot each. A subclass that runs something else for the first
+    /// has a bridge that gives the second back, and one that overrides both needs a bridge only where another one is in the way.
+    /// </summary>
+    [Fact]
+    public void AbstractMemberBesideOneOfABaseClass_HasASlotOfItsOwn() => MetadataTestHelper.Inspect(
+        """
+        public interface I { func F(): String }
+        public open class Base { open func F(): Any = "" }
+        public abstract class Leaves : Base(), I
+        public open class Overrides : Leaves() { override func F(): String = "" }
+        public open class Explicit : Leaves(), I { override func I.F(): String = "" }
+        public open class OverridesBase : Explicit() { override func F(): Any = "" }
+        public open class Below : Explicit(), I { override func F(): String = "" }
+        func Main() { }
+        """,
+        static reader =>
+        {
+            Assert.Equal(["Base.F -> F"], ImplementationsOf(reader, "Leaves"));
+            Assert.Empty(ImplementationsOf(reader, "Overrides"));
+            Assert.Equal(["Base.F -> F", "I.F -> F", "Leaves.F -> F"], ImplementationsOf(reader, "Explicit"));
+            Assert.Empty(ImplementationsOf(reader, "OverridesBase"));
+            Assert.Equal(["Base.F -> F"], ImplementationsOf(reader, "Below"));
+        });
+
+    /// <summary>
     /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
     /// has a public method that the runtime would take for the member.
     /// </summary>

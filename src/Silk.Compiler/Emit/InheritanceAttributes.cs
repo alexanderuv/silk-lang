@@ -40,7 +40,7 @@ internal static class InheritanceAttributes
             return OfExplicit(method);
 
         var onlyImplements = method.Overridden is null && !method.Implemented.IsEmpty;
-        return Create(method, method.IsOverride && !onlyImplements || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
+        return Create(method, method.IsOverride && !onlyImplements && !method.IsReachedByBridge || method.OverriddenLeftOut is not null, method.IsAbstract, method.IsFinal || onlyImplements && !CanBeExtended(method.DeclaringType));
     }
 
     /// <summary>

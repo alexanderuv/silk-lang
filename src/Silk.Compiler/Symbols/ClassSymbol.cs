@@ -166,6 +166,13 @@ internal sealed class ClassSymbol(
     public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
 
     /// <summary>
+    /// Gets the methods of base classes that another one, which has one of the <see cref="LeftOutBridges"/>, overrides with a more
+    /// specific type, each with that one. In .NET they do not follow it to the bridge, so the class gets a generated method for
+    /// each that calls it.
+    /// </summary>
+    public ImmutableArray<(FunctionSymbol Overridden, FunctionSymbol Overriding)> SlotBridges { get; set; } = [];
+
+    /// <summary>
     /// Gets the interfaces that only the .NET base class lists, and that this class must not list again in .NET although it
     /// implements some of their members: .NET would take another method of it for a member that the .NET base class implements.
     /// The members that this class implements are overrides of those that the base class leaves out.

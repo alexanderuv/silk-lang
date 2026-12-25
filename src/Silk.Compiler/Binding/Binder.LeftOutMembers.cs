@@ -279,7 +279,7 @@ internal sealed partial class Binder
             .. dotNet.LeftOutMembers.Select(member =>
             {
                 ImmutableHashSet<FunctionSymbol> slots = [.. SlotsFor(member)];
-                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots };
+                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots, Replaced = ReplacedInLibrary(dotNet, member), Earlier = EarlierInLibrary(dotNet, member) };
             }),
         ];
     }
@@ -292,7 +292,7 @@ internal sealed partial class Binder
     private ImmutableArray<LeftOutMember> DefineLeftOutMembers(ClassSymbol type, ImmutableArray<LeftOutMember> inherited, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges = [];
-        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders))];
+        List<LeftOutMember> members = [.. inherited.Select(member => LeadReplaced(type, OverrideLeftOut(type, member, bridges, forwarders), bridges))];
         if (inherited.Zip(members).Where(static pair => pair.First.Methods.Length > pair.Second.Methods.Length || pair.First.Running != pair.Second.Running)
             .Select(pair => FindHiddenRunWith(type, pair.First.Member))
             .FirstOrDefault(static hidden => hidden is not null) is { } hidden)
@@ -354,7 +354,8 @@ internal sealed partial class Binder
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
-        var running = main is null ? null : FindRunning(type, main);
+        // An explicit implementation may not be specific enough for an interface that a subclass adds, which leaves both out again.
+        var running = main is not null && FindRunning(type, main) is { } found && !HasMoreSpecificType(leftOut.Member, found) ? found : null;
         if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
         {
             // The .NET base class implements that one, but the class can have a default for another.
@@ -386,12 +387,13 @@ internal sealed partial class Binder
 
         return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew, alike, bridges, forwarders)) };
 
-        // A method has one 'MethodImpl' for a base class, and overrides the closest one with its name and signature without it.
+        // A method has one 'MethodImpl' for a base class, and overrides the closest one with its name and signature without it. A
+        // method with a more specific type cannot override one that already has a bridge: .NET would not load a class below it.
         bool CanOverride(FunctionSymbol implementation, FunctionSymbol method)
             => implementation.EnclosingType == type
                 && implementation.OverriddenLeftOut is null
-                && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden))
-                && (implementation.ReturnType != method.ReturnType || implementation.Name == method.Name && IsClosestLike(type, implementation, method));
+                && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden) || leftOut.Replaced.Any(replaced => replaced.Method == overridden && replaced.Abstract == method))
+                && (implementation.ReturnType != method.ReturnType ? !leftOut.HasBridge : implementation.Name == method.Name && IsClosestLike(type, implementation, method));
     }
 
     /// <summary>
@@ -435,7 +437,7 @@ internal sealed partial class Binder
             {
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
-                    || MethodsOf(leftOut.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+                    || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
                 if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
                 {
                     bridges.Add((method, CalledIn(type, implementation, forwarders)));
@@ -495,25 +497,28 @@ internal sealed partial class Binder
 
             var added = CreateLeftOut(type, main, alike);
             type.LeftOutMembers = type.LeftOutMembers.Add(added);
-            if ((known?.Member ?? overridden) is { } replaced)
+            var leftOut = new LeftOutMember(added, slots, [.. MethodsOf(added)])
             {
-                foreach (var (method, implementation) in MethodsToMatch(replaced, added).Where(pair => pair.Member.IsVirtual && known?.Methods.Contains(pair.Member) is not false))
-                    implementation.OverriddenLeftOut = method;
-            }
-
-            var leftOut = new LeftOutMember(added, slots, [.. MethodsOf(added)]) { IsOpen = true, Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)] };
+                IsOpen = true,
+                Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)],
+                Replaced = Replace(type, added, known, overridden, members, bridges),
+                Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
+            };
             if (known is not null)
                 members.Remove(known);
             // The closest one comes first, because a method overrides that if both have its signature.
             members.Insert(0, leftOut);
 
-            // .NET finds one with exactly the signature of the interface member itself, and the one that it replaces leads here.
+            // .NET finds one with exactly the signature of the interface member itself, and the one that it replaces leads here. An
+            // override in an interface is called through those that it overrides, also if a base class implements these.
             List<FunctionSymbol> BridgesToLeftOut(ValueSymbol target)
             {
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
+                        .Distinct()
+                        .Where(pair => CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
@@ -683,6 +688,15 @@ internal sealed partial class Binder
 
         /// <summary>Gets whether a class of another assembly has a member or a default that runs.</summary>
         public bool RunsInLibrary { get; init; }
+
+        /// <summary>Gets whether a bridge of a class leads from the abstract member to what runs.</summary>
+        public bool HasBridge => Running is not null || RunsInLibrary;
+
+        /// <summary>Gets the methods that base classes declare and that the abstract member takes the place of.</summary>
+        public ImmutableArray<ReplacedMethod> Replaced { get; init; } = [];
+
+        /// <summary>Gets the abstract methods of base classes, with other signatures, that this one overrides.</summary>
+        public ImmutableArray<FunctionSymbol> Earlier { get; init; } = [];
 
         /// <summary>
         /// Gets the methods of interfaces that .NET matches with this one although it has another signature, because of a bridge.
