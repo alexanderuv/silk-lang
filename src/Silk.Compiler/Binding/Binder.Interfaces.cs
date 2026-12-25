@@ -751,8 +751,18 @@ internal sealed partial class Binder
             || actual == TypeSymbol.Error
             || expected == TypeSymbol.Error
             || actual == SignatureType.Unrepresentable
-            || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected);
+            || !HasSetter(member) && IsSubtypeForOverride(actual, expected) && (!HasSetter(found) || OverridesImplementation(found, member));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="found"/>, a property of a class, overrides one that implements <paramref name="member"/>, one
+    /// of an interface that the base class has. It then runs for that also if it adds a setter, although no property with a
+    /// setter can implement one of another type itself (rule 4.9.1).
+    /// </summary>
+    private bool OverridesImplementation(ValueSymbol found, ValueSymbol member)
+        => (found is MetadataProperty dotNet ? dotNet.Overridden : OverriddenBy(found)) is { } overridden
+            && SilkBaseClassOf(found.ContainingType!)?.AllInterfaces.Contains(member.ContainingType) is true
+            && CanImplement(overridden, member);
 
     /// <summary>
     /// Finds the .NET method because of which <paramref name="found"/>, the member of <paramref name="type"/> that fits
@@ -1548,7 +1558,8 @@ internal sealed partial class Binder
 
         var (type, owner) = (DeclaringTypeOfMember(member)!, implemented.ContainingType!);
         return !type.Interfaces.Any(listed => _core.IsSubtype(listed, owner))
-            && SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner));
+            && (SelfAndSupertypesOf(type).OfType<ClassSymbol>().Skip(1).Any(inherited => !inherited.IsAbstract && inherited.IsOrImplements(owner))
+                || (type as ClassSymbol)?.DotNetBaseClass?.SilkClasses.Any(inherited => inherited.Kind != MetadataTypeKind.AbstractClass && inherited.AllInterfaces.Contains(owner)) is true);
     }
 
     private static bool HasFailedParameterType(ValueSymbol member)

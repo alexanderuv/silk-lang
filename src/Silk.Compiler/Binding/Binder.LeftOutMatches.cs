@@ -17,7 +17,7 @@ internal sealed partial class Binder
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastLeftOut(ClassSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(MethodsOf)];
-        List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMembers.SelectMany(MethodsOf) ?? []];
+        List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMethods ?? []];
         for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
             inherited.AddRange(current.LeftOutMembers.SelectMany(MethodsOf));
 
@@ -64,10 +64,13 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckDefaultsLikeLeftOut(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase } @class)
             return;
 
-        FunctionSymbol[] leftOut = [.. dotNetBase.LeftOutMembers.SelectMany(MethodsOf)];
+        FunctionSymbol[] leftOut = [.. dotNetBase.LeftOutMethods];
+        if (leftOut.Length == 0)
+            return;
+
         HashSet<FunctionSymbol> known = [.. BaseClassOf(type) is { } baseClass ? WithoutBridge(baseClass) : []];
         HashSet<(NamedTypeSymbol Interface, string Name)> reported = [];
         foreach (var slot in WithoutBridge(@class).Where(slot => !known.Contains(slot)))
@@ -83,9 +86,22 @@ internal sealed partial class Binder
             }
 
             if (member is not null)
-                ReportOtherKind(type, slot, Array.Find(leftOut, own => IsMatchedOfOtherKind(@class, own, slot))!, member);
+                ReportOtherKind(type, slot, FindOverrideOf(Array.Find(leftOut, own => IsMatchedOfOtherKind(@class, own, slot))!), member);
             else
                 ReportUndeclarableMember(type, @interface, described.Name, described.Obstacle ?? "it is not accessible", SpanOfListed(type, @interface));
+        }
+
+        // What overrides the abstract method runs, and is what the program can see. An explicit implementation is no override of it.
+        FunctionSymbol FindOverrideOf(FunctionSymbol abstractMethod)
+        {
+            var leftOutMember = MemberWith(abstractMethod);
+            var overriding = leftOutMember is FunctionSymbol method
+                ? type.Methods.Where(own => own.Name == method.Name)
+                    .Concat(InheritedMethodsOf(type, method.Name))
+                    .FirstOrDefault(own => !IsLeftOut(own) && HasParametersOf(own, method, type))
+                : (ValueSymbol?)type.FindProperty(leftOutMember.Name) ?? PropertiesToInheritOf(type, leftOutMember.Name).FirstOrDefault();
+            return overriding is null ? abstractMethod
+                : MethodsToMatch(leftOutMember, overriding).FirstOrDefault(pair => pair.Member == abstractMethod).Implementation ?? abstractMethod;
         }
 
         IEnumerable<MetadataMethod> WithoutBridge(ClassSymbol current)

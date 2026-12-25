@@ -205,6 +205,82 @@ public sealed class PropertyOverrideTests
             "name 9\nlong name 3\nlong name 3\n");
 
     /// <summary>
+    /// An override can add a setter although the interface member that the overridden property implements has a less specific
+    /// type. It runs for that member all the same, also where a subclass lists the interface again, or has or leaves out a method
+    /// named like the getter.
+    /// </summary>
+    [Fact]
+    public Task SetterBelowAMoreSpecificType_RunsForTheInterface()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { let W: Any }
+            public interface M { func get_W(): Any = "M" }
+            public open class A : P, M { override let W: String = "a" }
+            public open class B : A() { override var W: String = "b" }
+            public abstract class Abstract : P { override let W: String = "abstract" }
+            public open class Concrete : Abstract()
+            public open class Unlisted { open let W: String = "unlisted" }
+            public open class Listed : Unlisted(), P
+            public interface NeedsMethod { func get_W(): Any }
+            public interface Default { var W: Any get() = "default" }
+            public open class OfDefault : Default { override let W: String = "a" }
+            public open class SetterOfDefault : OfDefault() { override var W: String = "k" }
+            public abstract class LeavesMethod : SetterOfDefault(), NeedsMethod
+            """,
+            """
+            open class C : A() { override var W: String = "c" }
+            class C2 : C() { override var W: String = "c2" }
+            class K : LeavesMethod() { override func get_W(): String = "method" }
+            class D : Concrete() { override var W: String = "d" }
+            open class E : Listed() { override var W: String = "e" }
+            class F : E(), P
+            class G : B(), P
+            open class H : B(), P { override func get_W(): Any = "method" }
+            class I : H(), P
+            class J : B() { override func get_W(): Any = "method" }
+            func Show(p: P) { Print(p.W) }
+            func ShowBoth(p: P, m: M) { Print("${p.W} ${m.get_W()}") }
+            func Main() {
+                let c = C()
+                c.W = "assigned"
+                Show(c); Show(C2()); Show(D()); Show(E()); Show(F())
+                ShowBoth(G(), G()); ShowBoth(H(), H()); ShowBoth(I(), I()); ShowBoth(J(), J())
+                Print("${(K() as Default).W} ${(K() as NeedsMethod).get_W()}")
+            }
+            """,
+            "assigned\nc2\nd\ne\ne\nb M\nb method\nb method\nb method\nk method\n");
+
+    /// <summary>
+    /// A class that lists the interface itself, or whose base class cannot be created, must implement the member, so a property
+    /// with a setter needs its type, also below a class of a library.
+    /// </summary>
+    [Fact]
+    public void SetterWithAMoreSpecificTypeThanTheInterface_IsReported()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface P { let W: Any }
+            public open class A : P { override let W: String = "a" }
+            public abstract class B : P { override let W: String = "b" }
+            public open class Unlisted { open let W: String = "u" }
+            public open class WithSetter : Unlisted() { override var W: String = "w" }
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            class C : A(), P { override var W: String = "c" }
+            class D : B() { override var W: String = "d" }
+            class E : WithSetter(), P
+            func Main() { }
+            """,
+            "SILK2210 1:36: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
+            "SILK2210 2:33: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
+            "SILK2225 3:25: 'E' cannot inherit both 'WithSetter.W' and 'P.W' because no return type fits both");
+    }
+
+    /// <summary>
     /// A method can have the name that an accessor has in .NET. What each override overrides does not change by that, also
     /// further down.
     /// </summary>

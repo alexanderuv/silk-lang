@@ -319,6 +319,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets the methods and accessors of the <see cref="LeftOutMembers"/>, and of those like them that a class between overrides.
+    /// The runtime still finds these by their names and signatures, and the override can have a more specific type.
+    /// </summary>
+    public IEnumerable<MetadataMethod> LeftOutMethods => Kind == MetadataTypeKind.Interface ? []
+        : LookupLevels.Types.SelectMany(static level => level).SelectMany(static type => type.Methods).Where(static method => method.IsLeftOut);
+
+    /// <summary>
     /// Gets the interfaces with a member that this class, or one that it extends, of a Silk assembly leaves to its subclasses,
     /// and that every program can name which can name the class. A subclass has them as one in the assembly of the class does.
     /// </summary>
