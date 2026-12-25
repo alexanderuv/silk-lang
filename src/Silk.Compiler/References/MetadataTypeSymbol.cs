@@ -318,6 +318,32 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Finds the methods and accessors of the classes that this one extends whose place <paramref name="leftOut"/> takes, one of
+    /// the <see cref="LeftOutMembers"/> or its accessor: a class that has one like it has a bridge from there.
+    /// </summary>
+    /// <returns>Each with whether the bridge still counts, because no class further in runs something else.</returns>
+    public IEnumerable<(MetadataMethod Method, bool IsLed)> FindReplacedBy(MetadataMethod leftOut)
+    {
+        List<MetadataTypeSymbol> closer = [];
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            if (declaring.Methods.Any(own => own.IsLeftOut && IsLike(own)))
+            {
+                foreach (var (method, _) in declaring.ExplicitImplementations.Where(own => !own.Overridden.DeclaringType.IsInterface && !own.Overridden.IsLeftOut && IsLike(own.Overridden)))
+                    yield return (method, !closer.Exists(type => RunsAnother(type, method)));
+            }
+
+            closer.Add(declaring);
+        }
+
+        bool IsLike(MetadataMethod other) => other.IsSpecialName == leftOut.IsSpecialName && HaveSameParameters(other, leftOut);
+
+        bool RunsAnother(MetadataTypeSymbol type, MetadataMethod method)
+            => type.ExplicitImplementations.Any(own => own.Overridden == method)
+                || type.Methods.Any(own => own.IsOverride && IsLike(own) && IdentifyTypeOf(own) == IdentifyTypeOf(method));
+    }
+
+    /// <summary>
     /// Gets the interfaces with a member that this class, or one that it extends, of a Silk assembly leaves to its subclasses,
     /// and that every program can name which can name the class. A subclass has them as one in the assembly of the class does.
     /// </summary>

@@ -95,7 +95,11 @@ internal static class GeneratedMethods
         }
 
         foreach (var (member, implementation) in @class.LeftOutBridges)
-            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member, implementation), implementation, SuperFor(type, implementation));
+        {
+            // One that leads to a member of a base class itself runs that again, instead of what a class between has for it.
+            var super = member == implementation ? type : SuperFor(type, implementation);
+            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member, implementation), implementation, super);
+        }
     }
 
     /// <summary>

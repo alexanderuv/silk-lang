@@ -104,8 +104,15 @@ internal class FunctionSymbol(
     /// </summary>
     public FunctionSymbol? OverriddenLeftOut { get; set; }
 
+    /// <summary>
+    /// Gets whether .NET runs this for the <see cref="Overridden"/> function because of a bridge (see
+    /// <see cref="ClassSymbol.LeftOutBridges"/>), so that it overrides nothing itself there. The binder sets it with
+    /// <see cref="OverriddenLeftOut"/>.
+    /// </summary>
+    public bool IsReachedByBridge { get; set; }
+
     /// <summary>Gets the function of a base class that this overrides in .NET, or <see langword="null"/>.</summary>
-    public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? Overridden;
+    public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? (IsReachedByBridge ? null : Overridden);
 
     /// <summary>
     /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).
