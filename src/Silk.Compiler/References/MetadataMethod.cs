@@ -9,6 +9,8 @@ namespace Silk.Compiler.References;
 /// A public or <c>protected</c> method or constructor of a type declared in a referenced assembly.
 /// There is one instance per method, so methods are told apart by identity, apart from those that
 /// <see cref="WithParametersOf"/> makes, which have the <see cref="Handle"/> of the method.
+/// An override in an interface of a Silk assembly has the <see cref="Body"/> that .NET knows (see
+/// <see cref="InterfaceOverrides"/>).
 /// </summary>
 /// <remarks>
 /// A method that a program cannot use has an <see cref="MetadataFunction.Obstacle"/>. The types
@@ -74,7 +76,61 @@ internal sealed class MetadataMethod : MetadataFunction
         IsInitOnly = method.IsInitOnly;
         ParameterTypes = method.ParameterTypes;
         NamedBy = declaration;
+        Body = method.Body;
+        ExplicitName = method.ExplicitName;
+        Implemented = method.Implemented;
+        _slots = method._slots;
     }
+
+    private MetadataMethod(
+        MetadataMethod body, string name, ImmutableArray<FunctionSymbol> implemented, ImmutableArray<FunctionSymbol> slots, ExplicitName? explicitName, bool isAccessor)
+        : base(isAccessor ? name : explicitName?.Name ?? name, ParametersWithDefaults(body, implemented), body.ReturnType, body.DeclaringType, body.Obstacle)
+    {
+        OwnObstacle = body.OwnObstacle;
+        Handle = body.Handle;
+        Arity = body.Arity;
+        IsVirtual = true;
+        // The method of one without a body only has its signature.
+        IsAbstract = body.IsProtected;
+        IsOverride = explicitName is null;
+        IsSpecialName = isAccessor;
+        ParameterTypes = body.ParameterTypes;
+        Body = body;
+        ExplicitName = explicitName;
+        Implemented = implemented;
+        _slots = slots;
+    }
+
+    // The interface members that .NET knows this override of an interface by.
+    private readonly ImmutableArray<FunctionSymbol> _slots = [];
+
+    /// <summary>
+    /// Gets the method that has the body of this one, and its signature, if this overrides or explicitly implements a member of
+    /// another interface in an interface of a Silk assembly, and otherwise <see langword="null"/>. Calls on <c>super</c> run it.
+    /// </summary>
+    public MetadataMethod? Body { get; }
+
+    /// <inheritdoc/>
+    public override string MetadataName => Body?.Name ?? Name;
+
+    /// <summary>
+    /// Gets the name of a member that an interface of a Silk assembly declares to implement one of another interface explicitly
+    /// (rule 4.10.6), or <see langword="null"/> for any other. An accessor has that of its property.
+    /// </summary>
+    public ExplicitName? ExplicitName { get; }
+
+    /// <inheritdoc/>
+    public override ImmutableArray<FunctionSymbol> Implemented { get; } = [];
+
+    /// <inheritdoc/>
+    public override ImmutableArray<FunctionSymbol> CalledThrough => ExplicitName is null ? _slots : [];
+
+    /// <inheritdoc/>
+    public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented => ExplicitName is null ? [] : _slots;
+
+    /// <inheritdoc/>
+    public override IEnumerable<FunctionSymbol> DefaultsDeclarations
+        => Implemented.IsEmpty ? base.DefaultsDeclarations : Implemented.SelectMany(static method => method.DefaultsDeclarations).Distinct();
 
     /// <summary>Gets the method's definition in the assembly of <see cref="MetadataFunction.DeclaringType"/>.</summary>
     public MethodDefinitionHandle Handle { get; }
@@ -364,11 +420,41 @@ internal sealed class MetadataMethod : MetadataFunction
     public MethodSignature<string> IdentifySignature(ImmutableArray<string> typeArguments)
         => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments));
 
+    /// <summary>
+    /// Creates the member of an interface of a Silk assembly that overrides or explicitly implements others and has
+    /// <paramref name="body"/> as its <see cref="Body"/>.
+    /// </summary>
+    /// <param name="body">The method, which is not public if the member has no body.</param>
+    /// <param name="name">The name of the method, or of the accessor.</param>
+    /// <param name="implemented">The <see cref="Implemented"/>, which an accessor leaves to its property.</param>
+    /// <param name="slots">Those that override nothing themselves, of which an accessor has the accessors.</param>
+    /// <param name="explicitName">The <see cref="ExplicitName"/>.</param>
+    /// <param name="isAccessor">Whether it is an accessor.</param>
+    public static MetadataMethod CreateOverride(
+        MetadataMethod body,
+        string name,
+        ImmutableArray<FunctionSymbol> implemented,
+        ImmutableArray<FunctionSymbol> slots,
+        ExplicitName? explicitName,
+        bool isAccessor)
+        => new(body, name, implemented, slots, explicitName, isAccessor);
+
+    /// <summary>
+    /// Gets the parameters of <paramref name="body"/>, optional where a method that <paramref name="implemented"/> has its
+    /// default values from says so: the override does not repeat them (rule 4.9.3).
+    /// </summary>
+    private static ImmutableArray<ParameterSymbol> ParametersWithDefaults(MetadataMethod body, ImmutableArray<FunctionSymbol> implemented)
+    {
+        FunctionSymbol[] declarations = [.. implemented.SelectMany(static method => method.DefaultsDeclarations)];
+        return [.. body.Parameters.Select((parameter, i) => new ParameterSymbol(
+            parameter.Name, parameter.Type, i, declarations.Any(declaration => declaration.Parameters[i].HasDefault), referenceKind: parameter.ReferenceKind))];
+    }
+
     /// <inheritdoc/>
     public override MetadataFunction WithParametersOf(MetadataFunction declaration) => new MetadataMethod(this, (MetadataMethod)declaration);
 
     /// <inheritdoc/>
-    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => NamedBy?.ReadDefault(parameter) ?? DeclaringType.Assembly.Read(reader =>
+    public override ParameterDefault ReadDefault(ParameterSymbol parameter) => (NamedBy ?? DefaultsSourceOf(parameter))?.ReadDefault(parameter) ?? DeclaringType.Assembly.Read(reader =>
     {
         var row = reader.GetMethodDefinition(Handle).GetParameters()
             .Select(reader.GetParameter)
@@ -381,6 +467,10 @@ internal sealed class MetadataMethod : MetadataFunction
             row.GetDefaultValue() is { IsNil: false } constant ? MetadataConstant.Read(reader, constant) : null,
             MetadataAttributes.ReadConstructorArguments(reader, attributes, parameter.Type));
     });
+
+    // The method that an override in an interface has the default value from.
+    private MetadataFunction? DefaultsSourceOf(ParameterSymbol parameter)
+        => Body is null ? null : (MetadataFunction?)DefaultsDeclarations.FirstOrDefault(declaration => declaration.Parameters[parameter.Ordinal].HasDefault);
 
     /// <summary>
     /// Gets whether a method overrides one of a base type. A C# override that returns a more

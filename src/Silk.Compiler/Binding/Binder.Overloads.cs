@@ -476,9 +476,11 @@ internal sealed partial class Binder
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
         List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods
-                ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
-                : [function];
+            =>
+            [
+                .. (InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods ? methods : [function])
+                    .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method]),
+            ];
 
         bool IsExtended(FunctionSymbol declaration)
             => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));

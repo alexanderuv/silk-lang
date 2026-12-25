@@ -119,17 +119,56 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the type's public methods and constructors, in metadata order, including those that
-    /// a program cannot use (see <see cref="MetadataFunction.Obstacle"/>).
+    /// a program cannot use (see <see cref="MetadataFunction.Obstacle"/>). In an interface of a Silk assembly, those that
+    /// override others are the last (see <see cref="Overrides"/>).
     /// </summary>
     public ImmutableArray<MetadataMethod> Methods
     {
         get
         {
             if (_methods.IsDefault)
-                _methods = Assembly.Read(reader => ReadMethods(reader, IsPublic));
+                _methods = IsSilkInterface ? [.. DeclaredMethods.Where(static method => !InterfaceOverrides.IsBody(method)), .. Overrides.Methods] : DeclaredMethods;
             return _methods;
         }
     }
+
+    /// <summary>
+    /// Gets the public methods and constructors that the metadata has, whatever they are for.
+    /// </summary>
+    private ImmutableArray<MetadataMethod> DeclaredMethods
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Assembly.Read(reader => ReadMethods(reader, IsPublic));
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether this is an interface that Silk emitted, whose overrides and explicit implementations are members as those of
+    /// the program are. No program can name what an interface of another assembly declares explicitly.
+    /// </summary>
+    public bool IsSilkInterface => Kind == MetadataTypeKind.Interface && Assembly.IsSilk;
+
+    /// <summary>
+    /// Gets the members of an interface of a Silk assembly that override or explicitly implement those of others. A type of any
+    /// other kind has none.
+    /// </summary>
+    private InterfaceOverrides Overrides
+        => field ??= IsSilkInterface ? InterfaceOverrides.Find(this, [.. DeclaredMethods, .. InaccessibleMethods]) : InterfaceOverrides.None;
+
+    /// <summary>
+    /// Gets the methods and properties of an interface of a Silk assembly that implement those of others explicitly (rule
+    /// 4.10.6). They are not among its other members.
+    /// </summary>
+    public ImmutableArray<ValueSymbol> ExplicitMembers => Overrides.ExplicitMembers;
+
+    /// <summary>
+    /// Gets the public methods and properties that are used on an object of the type.
+    /// </summary>
+    public IEnumerable<ValueSymbol> InstanceMembers
+        => Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<ValueSymbol>(Properties);
 
     /// <summary>
     /// Gets the methods and constructors of the type that only the subclasses in another assembly can call:
@@ -203,7 +242,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 var names = Assembly.Read(reader => ImmutableArray.CreateRange(reader.GetTypeDefinition(_handle).GetProperties()
                     .Where(handle => !HasParameters(reader, handle) && AccessOf(reader, handle) == MethodAttributes.Public)
                     .Select(handle => reader.GetString(reader.GetPropertyDefinition(handle).Name))));
-                field = [.. names.Select(FindValueMember).OfType<MetadataProperty>().Where(static property => !property.IsStatic)];
+                field = [.. names.Union(Overrides.Properties.Select(static property => property.Name)).Select(FindValueMember).OfType<MetadataProperty>().Where(static property => !property.IsStatic)];
             }
 
             return field;
@@ -423,6 +462,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
     {
+        if (FindOverride(name) is not null)
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.PublicVisibility);
+
         var definition = reader.GetTypeDefinition(_handle);
         foreach (var handle in definition.GetEvents())
         {
@@ -467,7 +509,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         if (!_valueMembers.TryGetValue(name, out var member))
         {
-            member = Assembly.Read<MetadataValueMember?>(reader =>
+            member = FindOverride(name) ?? Assembly.Read<MetadataValueMember?>(reader =>
             {
                 var provider = new SignatureTypeProvider(_references, Assembly);
                 if (FindProperty(reader, name) is { IsNil: false } property)
@@ -479,6 +521,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         return member;
     }
+
+    /// <summary>
+    /// Finds the property <paramref name="name"/> of this type, an interface of a Silk assembly, that overrides others.
+    /// </summary>
+    private MetadataProperty? FindOverride(string name) => Overrides.Properties.FirstOrDefault(property => property.Name == name);
 
     /// <summary>
     /// Finds the property <paramref name="name"/> that one of this type's overrides: the innermost

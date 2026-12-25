@@ -296,7 +296,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
         {
             var handle = AddMemberReference(
                 method.DeclaringType,
-                method.Name,
+                method.MetadataName,
                 reader => reader.GetMethodDefinition(method.Handle).Signature,
                 SignatureCopier.CopyMethod);
             target = new CallTarget(

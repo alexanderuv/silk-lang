@@ -504,7 +504,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<NamedTypeSymbol> ofBase = [.. InterfacesOfDotNetBase(type), .. baseClass?.AllInterfaces ?? []];
         var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
-            .SelectMany(static inherited => inherited.ExplicitImplementations)
+            .SelectMany(inherited => UnnamedOverridesOf(type, inherited))
             .Select(static other => other.Overridden)
             .Distinct();
         foreach (var method in overridden)
@@ -513,7 +513,7 @@ internal sealed partial class Binder
             var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
             if (overrides is not [var (first, _), .., var (second, _)]
                 || overrides.TrueForAll(static other => other.IsAbstract)
-                || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol))
+                || !overrides.Exists(other => HasUnnamedOverrides(type, other.Interface)))
             {
                 continue;
             }

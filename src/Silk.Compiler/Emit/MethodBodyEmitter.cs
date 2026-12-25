@@ -58,16 +58,26 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
     }
 
     /// <summary>
-    /// Emits the body of <paramref name="function"/>, if it has one.
+    /// Emits the body of <paramref name="function"/>, if it has one. That of an <c>abstract</c> override in an interface
+    /// throws (see <see cref="InheritanceAttributes.DefineOverrideInInterface"/>).
     /// </summary>
-    /// <returns>The offset of the body in the IL stream, or -1 for an <c>abstract</c> method.</returns>
+    /// <returns>The offset of the body in the IL stream, or -1 for any other <c>abstract</c> method.</returns>
     public static int EmitFunction(MethodBodyContext context, BoundFunction function)
     {
-        if (function.Body is not { } body)
+        if (function is { Body: null, Symbol.CalledThrough.IsEmpty: true })
             return -1;
 
         var emitter = new MethodBodyEmitter(context, function.Symbol.ReturnType, function.Symbol.EnclosingType);
-        emitter.EmitBlockStatement(body);
+        if (function.Body is { } body)
+        {
+            emitter.EmitBlockStatement(body);
+        }
+        else
+        {
+            emitter._il.OpCode(ILOpCode.Ldnull);
+            emitter._il.OpCode(ILOpCode.Throw);
+        }
+
         return emitter.AddMethodBody();
     }
 
