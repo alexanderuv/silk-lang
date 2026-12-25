@@ -96,24 +96,23 @@ internal sealed partial class Binder
         {
             foreach (var slot in SlotsOf(inherited).Where(slot => !dotNetBase.Implements(slot)))
             {
-                if (FindTakenByDotNet(type, slot) is not { } found)
+                if (!DeclaresTaken(type, slot) || FindRunningOfOtherKind(type, slot) is not { } found)
                     continue;
 
-                // A subclass is not reported again.
-                var isReported = false;
-                for (var current = BaseClassOf(type); current is not null && !isReported; current = BaseClassOf(current))
-                    isReported = FindTakenByDotNet(current, slot) is not null;
-                if (!isReported)
+                // The runtime does not look again for one that it has found in a base class, which has been reported if it is of
+                // the other kind.
+                var isTaken = false;
+                for (var current = BaseClassOf(type); current is not null && !isTaken; current = BaseClassOf(current))
+                    isTaken = DeclaresTaken(current, slot);
+                if (!isTaken)
                     ReportOtherKind(type, slot, found, FindNamedMember(inherited, slot));
             }
         }
 
-        FunctionSymbol? FindTakenByDotNet(DeclaredTypeSymbol declaring, FunctionSymbol slot)
+        // Whether the runtime looks at the members of the class and finds one, of either kind.
+        bool DeclaresTaken(DeclaredTypeSymbol declaring, FunctionSymbol slot)
             => declaring is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } }
-                && FindRunningOfOtherKind(declaring, slot) is { } found
-                && found.EnclosingType == declaring
-                    ? found
-                    : null;
+                && FunctionsLike(declaring, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == declaring;
     }
 
     /// <summary>
@@ -278,10 +277,12 @@ internal sealed partial class Binder
         var isDeclaredHere = OwnerOf(own) == type;
         // Only a type that lists the interface can implement a member of it explicitly.
         var list = type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(ofInterface))) ? "" : $"list '{@interface}' and ";
+        // One that implements the property for several members has a setter if any of them has.
+        var keyword = member is ValueMemberSymbol && FindSharedMembers(member, type).Any(HasSetter) ? "var" : "let";
         var advice = member switch
         {
             FunctionSymbol => $"{list}implement it explicitly, as 'override func {@interface}.{member.Name}'",
-            ValueMemberSymbol => $"{list}implement the property explicitly, as 'override {(HasSetter(member) ? "var" : "let")} {@interface}.{member.Name}'",
+            ValueMemberSymbol => $"{list}implement the property explicitly, as 'override {keyword} {@interface}.{member.Name}'",
             _ => $"give the {(IsAccessor(found) ? "property" : "method")} another name",
         };
         _diagnostics.Report(

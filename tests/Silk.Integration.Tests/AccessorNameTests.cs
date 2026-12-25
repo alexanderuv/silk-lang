@@ -183,7 +183,8 @@ public sealed class AccessorNameTests
 
     /// <summary>
     /// Below an <c>abstract</c> class, .NET looks again for each member that no class implements, although the class of the
-    /// program does not list the interface. It takes only a virtual member that the class itself declares.
+    /// program does not list the interface. It takes only a virtual member that the class itself declares, and a method that it
+    /// did not take in a base class changes nothing.
     /// </summary>
     [Fact]
     public void MemberBelowAnAbstractClass_IsReportedOnce()
@@ -197,11 +198,14 @@ public sealed class AccessorNameTests
             class C : B() { override let Rank: Int = 2 }
             abstract class Declares : DefaultRank() { open let Rank: Int = 1 }
             class D : Declares() { override let Rank: Int = 2 }
+            abstract class NotTaken : DefaultRank() { open func get_Rank(): Int = 4 }
+            open class E : NotTaken() { open let Rank: Int = 1 }
             func Main() { }
             """,
             "SILK2330 2:49: The getter of 'A.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
             "SILK2330 4:41: The getter of 'B.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
-            "SILK2330 7:37: The getter of 'D.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
+            "SILK2330 7:37: The getter of 'D.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
+            "SILK2330 9:38: The getter of 'E.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
 
     [Fact]
     public Task MemberThatDotNetDoesNotTake_LeavesTheDefault()
@@ -212,9 +216,12 @@ public sealed class AccessorNameTests
             open class B : DefaultRank() { open let Rank: Int = 1 }
             abstract class Declares : DefaultRank() { open let Rank: Int = 1 }
             class C : Declares()
-            func Main() { Print("${Ranks.Get(A())} ${Ranks.Get(B())} ${Ranks.Get(C())}") }
+            abstract class Implements : AbstractDefaultRank() { open func get_Rank(): Int = 4 }
+            abstract class Between : Implements()
+            open class D : Between() { open let Rank: Int = 1 }
+            func Main() { Print("${Ranks.Get(A())} ${Ranks.Get(B())} ${Ranks.Get(C())} ${Ranks.Get(D())}") }
             """,
-            "9 9 9\n",
+            "9 9 9 4\n",
             WithLibrary);
 
     /// <summary>

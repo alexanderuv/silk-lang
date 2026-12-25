@@ -116,6 +116,20 @@ public sealed class BinderAccessorNameTests
                 + "\n1:20: 'A.get_X' is declared here");
 
     /// <summary>
+    /// The interface adds a setter to the property, so an explicit implementation needs one too.
+    /// </summary>
+    [Fact]
+    public void PropertyWithASetterFromAnOverride_IsAdvisedAsAVar()
+    {
+        const string Interfaces = "interface A { let X: Int }\ninterface I : A { override var X: Int get() = 9 set(v) { } }\n";
+        AssertErrors(
+            $"{Interfaces}class C : I {{ func get_X(): Int = 1 }}{Main}",
+            "SILK2330 3:20: The method 'C.get_X' cannot implement the getter of 'A.X'; implement the property explicitly, as 'override var A.X'"
+                + "\n1:19: 'A.X' is declared here");
+        AssertNoDiagnostics($"{Interfaces}class C : I {{ func get_X(): Int = 1; override var A.X: Int = 5 }}{Main}");
+    }
+
+    /// <summary>
     /// One explicit implementation is for all the members that one member overrides.
     /// </summary>
     [Theory]
