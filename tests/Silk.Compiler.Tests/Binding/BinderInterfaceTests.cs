@@ -595,6 +595,7 @@ public sealed class BinderInterfaceTests
     [Theory]
     [InlineData("func Copy(x: Int): S", "private let x: Int", "", "SILK2340 2:32: 'S.Copy' cannot implement 'I.Copy' because it is private; implement it explicitly, as 'override func I.Copy'")]
     [InlineData("func Copy(x: Int): S = S(1)", "internal let x: Int", "", "SILK2340 2:33: 'S.Copy' cannot implement 'I.Copy' because it is internal; implement it explicitly, as 'override func I.Copy'")]
+    [InlineData("func Copy(x: Int): S", "private let x: Int", " { func Copy(y: String): Int = 1 }", "SILK2340 2:32: 'S.Copy(Int)' cannot implement 'I.Copy(Int)' because it is private; implement it explicitly, as 'override func I.Copy'")]
     [InlineData("func Copy(x: Int): S", "private let x: Int", " { override func I.Copy(x: Int): S = S(x) }")]
     public void GeneratedCopyThatIsNotPublic_CannotImplementOneOfAnInterface(string member, string parameter, string body, params string[] errors)
         => AssertErrors($"interface I {{ {member} }}\nstruct S({parameter}) : I{body}{Main}", errors);
@@ -639,6 +640,17 @@ public sealed class BinderInterfaceTests
             errors);
 
     /// <summary>
+    /// The interface can have a longer name in the header than in the body of a class that inherits it as a nested type.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : D()", "SILK2340 4:7: 'B.F' cannot implement 'A.F' because it is protected; list 'O.A' and implement it explicitly, as 'override func A.F'\n2:42: 'B.F' is declared here")]
+    [InlineData("class C : D(), O.A { override func A.F() = 3 }")]
+    public void AdviceToListAnInterface_NamesItAsTheHeaderCan(string declaration, params string[] errors)
+        => AssertErrors(
+            $"open class O {{ interface A {{ func F(): Int = 1 }} }}\nopen class B : O() {{ protected open func F(): Int = 2 }}\nabstract class D : B(), O.A\n{declaration}{Main}",
+            errors);
+
+    /// <summary>
     /// Of the interfaces that override one member, the message names the one whose type an implementation of all must have.
     /// </summary>
     [Theory]
@@ -661,12 +673,23 @@ public sealed class BinderInterfaceTests
     /// <summary>
     /// An override with the wrong visibility is not called <c>protected</c> as well: the member that it overrides is.
     /// </summary>
-    [Fact]
-    public void OverrideWithAnotherVisibility_IsNotTheReason()
+    [Theory]
+    [InlineData(
+        "class C : B(), I { override public func F() { } }",
+        "SILK2163 3:29: 'F' must be 'protected' like 'B.F'\n2:36: 'B.F' is declared here",
+        "SILK2340 3:16: 'B.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n2:36: 'B.F' is declared here")]
+    [InlineData(
+        "class C : B(), J { override public let P: Int = 2 }",
+        "SILK2163 3:29: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
+        "SILK2340 3:16: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
+    [InlineData(
+        "class C(override public let P: Int) : B(), J",
+        "SILK2163 3:18: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
+        "SILK2340 3:44: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
+    public void OverrideWithAnotherVisibility_IsNotTheReason(string declaration, params string[] errors)
         => AssertErrors(
-            $"interface I {{ func F() {{ }} }}\nopen class B {{ protected open func F() {{ }} }}\nclass C : B(), I {{ override public func F() {{ }} }}{Main}",
-            "SILK2163 3:29: 'F' must be 'protected' like 'B.F'\n2:36: 'B.F' is declared here",
-            "SILK2340 3:16: 'B.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n2:36: 'B.F' is declared here");
+            $"interface I {{ func F() {{ }} }}; interface J {{ let P: Int }}\nopen class B {{ protected open func F() {{ }}; protected open let P: Int = 1 }}\n{declaration}{Main}",
+            errors);
 
     /// <summary>
     /// The error for a <c>protected</c> .NET member gives the same reason.

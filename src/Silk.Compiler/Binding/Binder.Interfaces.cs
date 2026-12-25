@@ -1210,27 +1210,25 @@ internal sealed partial class Binder
 
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
         var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        // The name alone is not enough where the type has several methods of the name.
+        var parameters = member is FunctionSymbol method
+            && type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Concat(type.Methods)
+                .Concat(InheritedMethodsOf(type, method.Name))
+                .OfType<FunctionSymbol>()
+                .Any(other => other.Name == method.Name && !HasParametersOf(other, method, type))
+            ? ParameterTypes(method, new TypeNames(TypesIn(method)))
+            : "";
         // The generated 'Copy' of a struct is declared nowhere.
         var declaredHere = OwnerOf(own) == type ? DeclaredAtOf(own) : null;
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImplementationNotPublic,
             declaredHere ?? SpanOfListed(type, OwnerOf(member)),
             declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
-            $"{owner}.{own.Name}{ParametersIfOverloaded(own)}",
-            $"{@interface}.{member.Name}{ParametersIfOverloaded(member)}",
+            $"{owner}.{own.Name}{parameters}",
+            $"{@interface}.{member.Name}{parameters}",
             VisibilityOf(own).Keyword,
             advice);
-
-        // The name alone is not enough where either type has several methods of the name.
-        string ParametersIfOverloaded(ValueSymbol shown)
-            => shown is FunctionSymbol method
-                && type.AllInterfaces.SelectMany(PublicMembersOf)
-                    .Concat(type.Methods)
-                    .Concat(InheritedMethodsOf(type, method.Name))
-                    .OfType<FunctionSymbol>()
-                    .Any(other => other.Name == method.Name && !HasParametersOf(other, (FunctionSymbol)member, type))
-                ? ParameterTypes(method, new TypeNames(TypesIn(method)))
-                : "";
     }
 
     private static Visibility VisibilityOf(ValueSymbol member) => member is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)member).Visibility;

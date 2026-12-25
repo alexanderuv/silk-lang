@@ -1033,6 +1033,16 @@ public sealed class DotNetInterfaceTests
             "SILK2198 3:7: 'C' does not implement 'I.Play(): Int'");
 
     /// <summary>
+    /// The parameter types are those of the interface member where Silk has no name for those of the generic base class.
+    /// </summary>
+    [Fact]
+    public void ProtectedOverloadOfAGenericClass_IsNamedWithTheTypesOfTheInterface()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Weigh(item: Int): Int = 1 }\nclass C : NumberScale(), I\nfunc Main() { }",
+            "SILK2340 3:26: 'Scale.Weigh(Int)' cannot implement 'I.Weigh(Int)' because it is protected; implement it explicitly, as 'override func I.Weigh'");
+
+    /// <summary>
     /// A property that cannot be read, or only by subclasses, does not implement one that can.
     /// </summary>
     [Fact]

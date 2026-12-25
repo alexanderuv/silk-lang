@@ -2054,8 +2054,9 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A class whose member wins over an interface member (rule 4.11) but is not <c>public</c>, so that it cannot implement it
-        /// (rule 4.9.2). Arguments: the member and the one of the interface, each after its type, the visibility, and what to do.
+        /// A class or struct whose member wins over an interface member (rule 4.11) but is not <c>public</c>, so that it cannot
+        /// implement it (rule 4.9.2). Arguments: the member and the one of the interface, each after its type and, where the name
+        /// is not enough, with its parameter types, the visibility, and what to do.
         /// </summary>
         public static readonly DiagnosticDescriptor ImplementationNotPublic = new(
             id: "SILK2340",
