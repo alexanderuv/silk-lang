@@ -171,6 +171,15 @@ public sealed class BinderDefaultMemberTests
             "SILK2028 1:20: The return type of 'A.F' cannot be inferred because its body depends on it; add a return type annotation\n1:26: 'A.F' calls 'A.G' here",
             "SILK2028 1:36: The return type of 'A.G' cannot be inferred because its body depends on it; add a return type annotation\n1:42: 'A.G' calls 'A.F' here");
 
+    /// <summary>
+    /// The class has its own method instead of those of both interfaces, whose types are then not compared.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A, B { override func F() = \"\" }")]
+    [InlineData("open class Base { public open func F() = \"\" }; class C : Base(), A, B")]
+    public void DefaultInferredFromTheMethodThatImplementsIt_HasItsType(string declarations)
+        => AssertErrors($"interface A {{ func F(): String }}\ninterface B {{ func F() = C().F() }}\n{declarations}{Main}");
+
     [Fact]
     public void OverrideInAnInterface_FitsTheAccessors()
         => AssertErrors(

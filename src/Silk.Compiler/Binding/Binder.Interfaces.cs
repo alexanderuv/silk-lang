@@ -311,13 +311,19 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is { } found && ComesBefore(found))
             return false;
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
             ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
+
+        // One of a class of a library does so too, unless the library has the interface and so settled what implements it.
+        bool ComesBefore(ValueSymbol own)
+            => own is MethodSymbol or PropertySymbol
+                || IsBelowDotNet(type, own)
+                    && SlotsOf(member).Any(slot => HasDotNetInterface(type, slot.ContainingType) && !baseClass.AllInterfaces.Contains(slot.ContainingType));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
@@ -583,6 +589,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol)"/> finds a member. If the closest one is a public
+    /// instance member, that takes no types, so the type of <paramref name="member"/> can be inferred from it.
+    /// </summary>
+    private bool HasPublicMemberLike(NamedTypeSymbol type, ValueSymbol member)
+        => type is DeclaredTypeSymbol declared && MembersLike(declared, member).FirstOrDefault() is { } closest && IsPublicInstanceMember(closest)
+            || FindMemberLike(type, member) is not null;
+
+    /// <summary>
     /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol)"/> passes over only because it is not <c>public</c>. It wins over the
     /// interface member <paramref name="member"/> (rule 4.11), but cannot implement it (rule 4.9.2).
     /// </summary>
@@ -637,21 +651,23 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol FindDotNetMemberLike(NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
     {
-        if (alike is [var only])
-            return only;
+        // A member that overrides all the others is the one whatever the types are. The type of 'member' may be being inferred from it.
+        var closest = alike[0];
+        if (alike.All(own => own == closest || IsOverriddenBy(own, closest)))
+            return closest;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(own => ImplementedBy(own).Contains(member))
-            .Aggregate(member, (closest, own) => HasMoreSpecificType(own, closest) ? own : closest);
+            .Aggregate(member, (most, own) => HasMoreSpecificType(own, most) ? own : most);
 
         // One that has the type but may be null, or lacks an accessor, does not leave the member to another.
         var found = alike.FirstOrDefault(own => IsPublicInstanceMember(own)
                 && HasTypeOf(own, typed, baseClass)
                 && (own is not MetadataProperty property || property.HidesOthersFor((ValueMemberSymbol)typed)))
             ?? alike.FirstOrDefault(own => IsPublicInstanceMember(own) && CanImplement(own, typed));
-        return found is null ? alike[0] : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
+        return found is null ? closest : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
 
         bool IsOverriddenBy(ValueSymbol other, ValueSymbol closer)
         {
@@ -729,10 +745,11 @@ internal sealed partial class Binder
         if (!fits)
             return false;
 
-        // An error in a type of its own has been reported.
+        // An error in either type has been reported, or will be once every body is bound.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
         return actual == expected
             || actual == TypeSymbol.Error
+            || expected == TypeSymbol.Error
             || actual == SignatureType.Unrepresentable
             || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected);
     }
@@ -1265,8 +1282,12 @@ internal sealed partial class Binder
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
                 // One with an error may be meant to implement it.
-                if (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member))
+                if (!HasMethodWithFailedParameterType(member)
+                    && (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member)))
+                {
                     missing.Add(member);
+                }
+
                 continue;
             }
 
@@ -1281,7 +1302,7 @@ internal sealed partial class Binder
                 || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
-                || InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method))
+                || HasMethodWithFailedParameterType(member)
                 || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             {
                 continue;
@@ -1323,6 +1344,9 @@ internal sealed partial class Binder
         }
 
         return missing;
+
+        bool HasMethodWithFailedParameterType(ValueSymbol member)
+            => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member));
 

@@ -36,8 +36,13 @@ internal sealed class SilkLibrary : IDisposable
     /// </summary>
     /// <inheritdoc cref="SilkLibrary(string, string, CompilationOptions)" path="/param"/>
     public static SilkLibrary OfAnotherLanguage(string name, string source, CompilationOptions? options = null)
+        => OfAnotherLanguage(name, ProgramRunner.CompileToBytes(source, name, options), options);
+
+    /// <summary>
+    /// Does the same with <paramref name="assembly"/>, which a Silk compiler emitted.
+    /// </summary>
+    public static SilkLibrary OfAnotherLanguage(string name, byte[] assembly, CompilationOptions? options = null)
     {
-        var assembly = ProgramRunner.CompileToBytes(source, name, options);
         var key = assembly.AsSpan().IndexOf("Silk.MetadataVersion"u8);
         Assert.NotEqual(-1, key);
         assembly[key] = (byte)'X';

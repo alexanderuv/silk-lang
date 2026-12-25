@@ -100,13 +100,18 @@ internal sealed partial class Binder
     /// Whether they are used on <c>super</c>. Of several with the same parameters it is then all those with a body, or one
     /// without if none has any, and the methods that <paramref name="type"/> declares itself do not count.
     /// </param>
-    /// <param name="site">The use. In an interface with a <c>private</c> method of the name, it can mean that one too.</param>
+    /// <param name="site">
+    /// The use. In an interface with a <c>private</c> method of the name, it can mean that one too. If it is through the type
+    /// itself, it cannot mean any of them, and those that the type implements or that are repeated are there as well.
+    /// </param>
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
-        var found = isSuper ? members.FindAll(CanRunOnSuper) : WithoutRepeated(members, AreDistinct);
-        if (type is not InterfaceSymbol && found.Count > 0)
-            found.RemoveAll(IsImplementedByType);
+        // These go first, because the types of the others are compared, and one of them may be being inferred from this use.
+        // A use through the type itself means none of the methods, so it takes no types to find out which of them there are.
+        if (type is not InterfaceSymbol && !site.IsThroughType)
+            members.RemoveAll(IsImplementedByType);
+        var found = isSuper ? members.FindAll(CanRunOnSuper) : site.IsThroughType ? members : WithoutRepeated(members, AreDistinct);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
             .SelectMany(static inherited => inherited.Methods)
             .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));
@@ -127,7 +132,7 @@ internal sealed partial class Binder
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper && type is DeclaredTypeSymbol declared
                 ? InheritedMethodsOf(declared, name).Any(inherited => HasParametersOf(inherited, method, declared))
-                : FindMemberLike(type, method) is not null;
+                : HasPublicMemberLike(type, method);
     }
 
     /// <summary>
@@ -444,7 +449,7 @@ internal sealed partial class Binder
     /// <param name="type">Its type.</param>
     /// <param name="implemented">What it implements.</param>
     /// <param name="compared">The method of the base class that it overrides, or <see langword="null"/>.</param>
-    private static void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
+    private void Implement(MethodSymbol method, DeclaredTypeSymbol type, IEnumerable<ValueSymbol> implemented, FunctionSymbol? compared)
     {
         ImmutableArray<FunctionSymbol> methods = [.. implemented.Cast<FunctionSymbol>()];
         method.Implement(methods, [.. DefaultsOf(type, methods, compared).Distinct()]);
@@ -452,12 +457,32 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the methods whose default values the member of <paramref name="type"/> that implements
-    /// <paramref name="implemented"/> has from them. When <paramref name="ofClass"/>, which that member is or overrides, has
-    /// some itself, those of the interfaces that the .NET base class has do not count (rule 4.9.3).
+    /// <paramref name="implemented"/> has from them, without those that a method of the .NET base class repeats which
+    /// <paramref name="ofClass"/> has its default values from (rule 4.9.3). That member is <paramref name="ofClass"/> or
+    /// overrides it.
     /// </summary>
-    private static IEnumerable<FunctionSymbol> DefaultsOf(DeclaredTypeSymbol type, IEnumerable<FunctionSymbol> implemented, FunctionSymbol? ofClass)
-        => implemented.SelectMany(static method => method.DefaultsDeclarations)
-            .Where(declared => ofClass is not { HasDefaults: true } || !HasDotNetInterface(type, declared.ContainingType));
+    private IEnumerable<FunctionSymbol> DefaultsOf(DeclaredTypeSymbol type, IEnumerable<FunctionSymbol> implemented, FunctionSymbol? ofClass)
+    {
+        ImmutableArray<MetadataMethod> ofDotNet = [.. ofClass?.DefaultsDeclarations.OfType<MetadataMethod>().Where(static method => !method.DeclaringType.IsInterface) ?? []];
+        return implemented.SelectMany(static method => method.DefaultsDeclarations)
+            .Where(declared => !ofDotNet.Any(method => RepeatsDefaultsOf(declared, method, type)));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, one with default values that <paramref name="type"/> inherits from its .NET base
+    /// class, stands for those of <paramref name="declared"/>, an interface method, too. One of a Silk class does if it has them
+    /// from there. C# declares them in both places, so one of a C# class does if the class has the interface.
+    /// </summary>
+    private bool RepeatsDefaultsOf(FunctionSymbol declared, MetadataMethod method, DeclaredTypeSymbol type)
+    {
+        var first = FindFirstWithDefaults(method);
+        if (first.DeclaringType.Assembly.IsSilk)
+            return DefaultsRepeatedBy(first).Contains(declared);
+
+        // A Silk class below the C# one can have the interface too, but does not repeat its default values.
+        return declared.ContainingType is MetadataTypeSymbol @interface
+            && (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk?.Supertypes.Types.Contains(@interface) is true;
+    }
 
     /// <summary>
     /// Checks that at most one of the methods that <paramref name="method"/> overrides and implements declares default values,
@@ -468,7 +493,7 @@ internal sealed partial class Binder
         if (method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
             || method.Overridden is { } overridden && overridden.DefaultsDeclarations.Skip(1).Any()
             || method.Implemented.Any(static implemented => implemented.DefaultsDeclarations.Skip(1).Any())
-            || BaseClassOf(method.DeclaringType) is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1)
+            || HasSeveralDefaultsInBaseClass(method.DeclaringType, method))
         {
             return;
         }
@@ -489,30 +514,52 @@ internal sealed partial class Binder
             : [];
 
     /// <summary>
+    /// Gets whether the member like <paramref name="method"/> that the base class of <paramref name="type"/> in the program has
+    /// takes default values from several declarations, which has been reported there.
+    /// </summary>
+    private bool HasSeveralDefaultsInBaseClass(DeclaredTypeSymbol type, FunctionSymbol method)
+        => BaseClassOf(type) is { } baseClass && FindDefaultsTogether(baseClass, method).Length > 1;
+
+    /// <summary>
     /// Finds the method that a message names as the one that declares the default values of <paramref name="method"/>, which
     /// <paramref name="type"/> has. In metadata, a method of a Silk class repeats those of what it overrides or implements, which
     /// is where they are declared (rule 4.9.3). If that is in an interface that the type cannot use, the method stands for it.
     /// </summary>
     private FunctionSymbol FindDeclarationOfDefaults(DeclaredTypeSymbol type, FunctionSymbol method)
     {
-        if (method is not MetadataMethod { DeclaringType: { IsInterface: false, Assembly.IsSilk: true } closest } ofClass)
+        if (method is not MetadataMethod { DeclaringType.IsInterface: false } ofClass)
             return method;
 
-        foreach (var overridden in closest.WithOverridden(ofClass).TakeWhile(static overridden => overridden.HasDefaults))
-        {
-            ofClass = overridden;
+        // The class of the method says what it implements. A class below may implement the same member with another one.
+        var first = FindFirstWithDefaults(ofClass);
+        return first.DeclaringType.Assembly.IsSilk
+            ? DefaultsRepeatedBy(first).FirstOrDefault(declared => CanUse(type, declared.ContainingType), first)
+            : first;
+    }
 
-            // A method of C# declares its own, whatever it overrides or implements.
-            if (!ofClass.DeclaringType.Assembly.IsSilk)
-                return ofClass;
+    /// <summary>
+    /// Finds the method that <paramref name="method"/>, one of a class of another assembly with default values, has them from:
+    /// the first one with any among those that it overrides, or itself. A method of C# declares its own, whatever it overrides.
+    /// </summary>
+    private static MetadataMethod FindFirstWithDefaults(MetadataMethod method)
+    {
+        var first = method;
+        foreach (var overridden in method.DeclaringType.WithOverridden(method).TakeWhile(static overridden => overridden.HasDefaults))
+        {
+            first = overridden;
+            if (!first.DeclaringType.Assembly.IsSilk)
+                break;
         }
 
-        // The class of the method says what it implements. A class below may implement the same member with another one.
-        return InterfaceMembersLike(ofClass, ofClass.DeclaringType)
-            .OfType<FunctionSymbol>()
-            .SelectMany(static implemented => implemented.DefaultsDeclarations)
-            .FirstOrDefault(declared => CanUse(type, declared.ContainingType), ofClass);
+        return first;
     }
+
+    /// <summary>
+    /// Gets the interface methods whose default values <paramref name="method"/> repeats in metadata because it implements them,
+    /// or none if it declares its own. It is one of a Silk class that overrides none with default values.
+    /// </summary>
+    private IEnumerable<FunctionSymbol> DefaultsRepeatedBy(MetadataMethod method)
+        => InterfaceMembersLike(method, method.DeclaringType).OfType<FunctionSymbol>().SelectMany(static implemented => implemented.DefaultsDeclarations);
 
     /// <summary>
     /// Reports at <paramref name="span"/> that the member <paramref name="name"/> of <paramref name="type"/> has the default values
@@ -593,7 +640,8 @@ internal sealed partial class Binder
                     && first is FunctionSymbol method
                     && FindMemberLike(type, method) is FunctionSymbol member
                     && !type.Methods.Contains(member)
-                    && FindDefaultsTogether(type, method) is [var one, var other, ..])
+                    && FindDefaultsTogether(type, method) is [var one, var other, ..]
+                    && !HasSeveralDefaultsInBaseClass(type, method))
                 {
                     ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }

@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -656,6 +657,29 @@ public sealed class BinderExplicitMemberTests
             {{type}}
             func Main() { }
             """);
+
+    /// <summary>
+    /// What a .NET base class has for its own interface is a second implementation only beside a public member of it that
+    /// implements a joined member as well.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C : OpenWorker(), B", "'D' does not implement 'J.Work(Int): String'")]
+    [InlineData("open class C : OpenWorker(), B { override func Work(hours: Nope): String = \"C\" }", "The type 'Nope' could not be found")]
+    [InlineData("open class C : OpenWorker(), B { override func Work(hours: Int) = \"C\" }")]
+    [InlineData("open class C : OpenWorker(), B { override func B.Work(hours: Int) = \"C\" }")]
+    public void DotNetBaseClass_CanImplementJoinedMembersApart(string baseClass, params string[] errors)
+    {
+        var (program, _) = Bind(
+            $$"""
+            interface B { func Work(hours: Int): String }
+            interface J : IWorker, B { override func Work(hours: Int): String }
+            {{baseClass}}
+            class D : C(), J
+            func Main() { }
+            """,
+            TestReferences.LoadCore(TestReferences.WithLibrary));
+        Assert.Equal(errors, program.Diagnostics.Select(static diagnostic => diagnostic.Message));
+    }
 
     /// <summary>
     /// A default that overrides the member which a base class implements explicitly is no member of the subclass either.

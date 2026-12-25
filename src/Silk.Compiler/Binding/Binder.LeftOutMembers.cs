@@ -29,18 +29,23 @@ internal sealed partial class Binder
     /// it, or that a class of the program inherits from it. For a value of the class itself they are those of the interface, as in
     /// the assembly of the class, unless the program cannot name that or the class implements them explicitly.
     /// </summary>
-    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name)
+    /// <param name="type">The .NET class.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="isOverridden">Gets whether the class of the program overrides a member, which is then left out of the result.</param>
+    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name, Func<ValueSymbol, bool>? isOverridden = null)
     {
         if (type.Definition is not { } dotNet)
             return [];
 
-        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member));
+        var leftOut = AllLeftOutMembersOf(type, name).Where(member => isOverridden?.Invoke(member) is not true);
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
             // The class can list another interface with a member that says more. If it has those of the member, only one that says
             // more than all that it can use is needed, unless it implements them explicitly.
             ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
-                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
-                    && (SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other)))
+                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Where(other => IsLike(other, member))
+                    // Another type may be being inferred from this use. It is not needed if one that is known says enough.
+                    .OrderByDescending(IsTypeKnown)
+                    .Any(other => SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
                     && SaysAtLeast(other, member)
                     && !SaysTheSame(other, member)
@@ -48,6 +53,13 @@ internal sealed partial class Binder
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
                 .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
+
+    /// <summary>
+    /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out, also those that are not
+    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf"/>).
+    /// </summary>
+    private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
+        => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
@@ -519,7 +531,7 @@ internal sealed partial class Binder
     /// Creates the abstract member of <paramref name="type"/> for <paramref name="alike"/>, members of its interfaces, with the
     /// signature of <paramref name="main"/>.
     /// </summary>
-    private static ValueSymbol CreateLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
+    private ValueSymbol CreateLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
     {
         if (main is ValueMemberSymbol ofInterface)
         {
