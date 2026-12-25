@@ -200,5 +200,45 @@ public sealed class JoinedDefaultTests
         await AssertRunsWithLibrariesAsync([Interfaces + classes[0], .. classes[1..^1]], program, Output, dotNet.Options);
     }
 
+    /// <summary>
+    /// One interface has a default for the member and another one takes it away, and the member of the base class does not fit. So
+    /// the abstract classes leave the member out, also where one lists an interface again, and what a subclass has runs for all.
+    /// The base class can be one of another language, and the last abstract class can be in a library of its own.
+    /// </summary>
+    [Theory]
+    [InlineData("open func F(): Any = 0", "public abstract class B : X(), O, D", "A")]
+    [InlineData("open func F(): Any = 0", "public abstract class B : X(), O, D", "D")]
+    [InlineData("open func F(): Any = 0", "public abstract class B : X(), O, D", "O")]
+    [InlineData("open func F(): Any = 0", "public abstract class B0 : X(), O; public abstract class B : B0(), D", "A")]
+    [InlineData("abstract func F(): Any", "public abstract class B : X(), O, D", "A")]
+    [InlineData("open let F: Any = 0", "public abstract class B : X(), O, D", "A")]
+    [InlineData("open let F: Any = 0", "public abstract class B : X(), O, D", "D")]
+    [InlineData("abstract let F: Any", "public abstract class B : X(), O, D", "A")]
+    public async Task DefaultThatAnotherInterfaceTakesAway_DoesNotRun(string member, string classes, string listed)
+    {
+        var (declared, @default, use) = member.Contains("func", StringComparison.Ordinal)
+            ? ("func F(): String", "func F() = \"D\"", "F()")
+            : ("let F: String", "var F: String get() = \"D\"", "F");
+        var interfaces = $$"""
+            public interface A { {{declared}} }
+            public interface O : A { override {{declared}} }
+            public interface D : A { override {{@default}} }
+
+            """;
+        var baseClass = $"public {(member.StartsWith("abstract", StringComparison.Ordinal) ? "abstract" : "open")} class X {{ {member} }}\n";
+        var last = $"public abstract class M : B(), {listed}";
+        var program = $$"""
+            class C : M() { override {{declared}} = "C" }
+            func Main() {
+                let c = C()
+                Print("${(c as A).{{use}}} ${(c as O).{{use}}} ${(c as D).{{use}}} ${(c as X).{{use}}} ${(c as B).{{use}}}")
+            }
+            """;
+        const string Output = "C C C C C\n";
+        await AssertRunsWithLibrariesAsync([$"{interfaces}{baseClass}{Lines(classes)}", last], program, Output);
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", $"{baseClass}func Main() {{ }}");
+        await AssertRunsWithLibraryAsync($"{interfaces}{Lines(classes)}\n{last}", program, Output, dotNet.Options);
+    }
+
     private static string Lines(string declarations) => declarations.Replace("; ", "\n", StringComparison.Ordinal);
 }

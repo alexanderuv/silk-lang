@@ -251,7 +251,7 @@ internal sealed partial class Binder
     private ValueSymbol? FindRunning(DeclaredTypeSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member)
             ?? FindImplementation(type, member)
-            ?? (FindClosestOverrides(type.AllInterfaces, member) is { Count: > 0 } overrides ? overrides.Find(static own => !IsAbstract(own)) : IsAbstract(member) ? null : member);
+            ?? FindDefaultAmong([.. type.AllInterfaces], member);
 
     /// <summary>
     /// Adds the <see cref="ClassSymbol.LeftOutMembers"/> to every abstract class of the program that one of another assembly can

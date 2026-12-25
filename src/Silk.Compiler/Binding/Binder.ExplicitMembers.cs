@@ -690,6 +690,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the default that runs for <paramref name="member"/>, one of an interface, in the objects of a type with
+    /// <paramref name="interfaces"/> if no class implements it. An override without a body takes the default away, also beside
+    /// another one with a body, and also if it overrides only what the member itself does: the type must then implement them all
+    /// (rule 4.11).
+    /// </summary>
+    /// <returns>The member itself or an override, or <see langword="null"/> if there is no default.</returns>
+    private static ValueSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, ValueSymbol member)
+    {
+        if (ImplementedBy(member).Any(overridden => FindClosestOverrides(interfaces, overridden).Exists(IsAbstract)))
+            return null;
+
+        var overrides = FindClosestOverrides(interfaces, member).DefaultIfEmpty(member);
+        return overrides.Any(IsAbstract) ? null : overrides.First();
+    }
+
+    /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the
     /// explicit implementations.
     /// </summary>
@@ -1077,17 +1093,13 @@ internal sealed partial class Binder
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
             .Where(member => !ImplementedBy(member).Any() && DeclarationObstacleOf(member) is null)
-            .SelectMany(member => FindRunning(member) is { } running ? MethodsToMatch(member, running) : [])
+            .SelectMany(member => FindDefaultAmong(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
                 && HasVirtualMethodLike(type, slot, until: null)
                 && !dotNetBase.HasBodyFor(slot)
                 // No program can name the other body that an interface of C# gives it.
                 && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && other is MetadataTypeSymbol { IsSilkInterface: false }));
-
-        // An override without a body takes the default away.
-        ValueSymbol? FindRunning(ValueSymbol member)
-            => FindClosestOverrides(interfaces, member) is { Count: > 0 } overrides ? overrides.Find(static own => !IsAbstract(own)) : member;
     }
 
     /// <summary>
