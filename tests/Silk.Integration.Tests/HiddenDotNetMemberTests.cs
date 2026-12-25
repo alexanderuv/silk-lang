@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 using static Silk.Testing.TestReferences;
@@ -801,24 +802,83 @@ public sealed class HiddenDotNetMemberTests
     }
 
     /// <summary>
+    /// A member of the subclass that has an error may be meant for an interface that the program cannot use, so nothing else is
+    /// reported for that. One that is unrelated does not implement it.
+    /// </summary>
+    [Fact]
+    public void MemberWithAnErrorBelowAnAbstractClassThatKeepsAHiddenMember_IsReportedOnce()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            WithLibrary,
+            """
+            internal interface P { func Load(): Any }
+            internal interface P2 : P { override func Load(): String }
+            public open class Implements : RemixTape(), P
+            public abstract class LeavesOut : Implements(), P2
+            internal interface Q { let Origin: Any }
+            internal interface Q2 : Q { override let Origin: String }
+            public open class ImplementsProperty : RemixTape(), Q
+            public abstract class LeavesOutProperty : ImplementsProperty(), Q2
+            """,
+            """
+            class A : LeavesOut() { override func Load(): Int = 1 }
+            class B : LeavesOut() { override func Load(a: Int): String = "b" }
+            class C : LeavesOut() { func Load(a: Nope): String = "c" }
+            class D : LeavesOut() { let Load: String = "d" }
+            class E : LeavesOut() { func Load(a: Int): String = "e" }
+            abstract class Middle : LeavesOut() { override func Load(): Any = "m" }
+            class F : Middle()
+            class G : LeavesOutProperty() { override let Origin: IComparable = "g" }
+            """,
+            "SILK2126 1:47: 'Load' returns 'Int', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+            "SILK2125 2:39: 'Load(Int)' overrides nothing; 'RemixTape' declares 'Load()'",
+            "SILK2014 3:38: The type 'Nope' could not be found",
+            "SILK2129 4:29: 'Load' would hide the inherited method 'RemixTape.Load'",
+            "SILK2198 5:7: 'E' does not implement 'P2.Load(): String'",
+            "SILK2126 6:61: 'Load' returns 'Any', but 'RemixTape.Load' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+            "SILK2126 8:54: 'Origin' returns 'IComparable', but 'RemixTape.Origin' returns 'String'; an override returns the same type or a reference type that is a subtype of it");
+
+    /// <summary>
+    /// No bridge can call a method of a generic .NET class yet, also when it hides the one that a class keeps. The abstract class
+    /// then has an abstract member.
+    /// </summary>
+    [Fact]
+    public Task MethodOfAGenericClassThatHidesAKeptOne_LeavesTheMemberToSubclasses()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { func Load(): Any }
+            public interface P2 : P { override func Load(): String }
+            public open class Implements : TextTape(), P
+            public abstract class LeavesOut : Implements(), P2
+            """,
+            """
+            class A : LeavesOut(), P2 { override func P2.Load(): String = "a" }
+            func Main() { Print("${(Implements() as P).Load()} ${(A() as P).Load()} ${(A() as P2).Load()}") }
+            """,
+            "Tape.Load a a\n",
+            WithLibrary);
+
+    /// <summary>
     /// What a class keeps is looked up once for each of its base classes and their interfaces, however deep they are.
     /// </summary>
     [Fact]
-    public Task KeptImplementationBelowManyClasses_IsFoundInAReasonableTime()
+    public async Task KeptImplementationBelowManyClasses_IsFoundInAReasonableTime()
     {
         const int Depth = 24;
         var types = Enumerable.Range(2, Depth - 1).Select(static i => $$"""
             interface P{{i}} : P{{i - 1}} { override let Origin: Any; override func Load(): Any }
             open class K{{i}} : K{{i - 1}}(), P{{i}}
             """);
-        return AssertRunsAsync(
+        var time = Stopwatch.StartNew();
+        var result = await RunAsync(
             $$"""
             interface P1 { let Origin: Any; func Load(): Any }
             open class K1 : RemixTape(), P1
             {{string.Join('\n', types)}}
             func Main() { let last: P1 = K{{Depth}}(); Print("${last.Origin} ${last.Load()}") }
             """,
-            "Tape.Origin Tape.Load\n",
-            WithLibrary);
+            inspectAssembly: _ => time.Stop(),
+            options: WithLibrary);
+        Assert.Equal("Tape.Origin Tape.Load\n", result.Output);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), $"It took {time.Elapsed}.");
     }
 }

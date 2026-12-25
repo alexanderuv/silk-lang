@@ -473,10 +473,7 @@ internal sealed partial class Binder
                 && IsAbstractIn(type, member)),
         ];
         foreach (var member in remaining.ToList())
-        {
-            if (remaining.Contains(member))
-                LeadOverriddenFrom(member);
-        }
+            LeadOverriddenFrom(member);
 
         while (remaining is [var first, ..])
         {
@@ -541,11 +538,11 @@ internal sealed partial class Binder
                 return;
 
             ImmutableArray<ValueSymbol> together = [.. FindSharedMembers(member, type).Where(remaining.Contains)];
-            ImmutableArray<ValueSymbol> overridden = [.. together.SelectMany(ImplementedBy).Where(static other => DeclarationObstacleOf(other) is null).Distinct()];
+            ImmutableArray<ValueSymbol> overridden = [.. together.SelectMany(ImplementedBy).Distinct()];
             if (together.All(other => CanImplement(hiding, other) && FindMethodThatNeedsGenericTypes(type, other, hiding) is null))
             {
                 remaining.RemoveAll(together.Contains);
-                bridges.AddRange(overridden.SelectMany(other => BridgesTo(type, other, hiding)).Where(bridge => CanUse(type, bridge.Member.ContainingType)));
+                bridges.AddRange(overridden.SelectMany(other => BridgesTo(type, other, hiding)));
             }
             else
             {

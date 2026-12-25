@@ -598,8 +598,9 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> finds a member. If the closest one is a public
-    /// instance member, that takes no types, so the type of <paramref name="member"/> can be inferred from it.
+    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> finds a member. If
+    /// the closest one is a public instance member, that takes no types, so the type of <paramref name="member"/> can be inferred
+    /// from it.
     /// </summary>
     private bool HasPublicMemberLike(NamedTypeSymbol type, ValueSymbol member)
         => type is DeclaredTypeSymbol declared && MembersLike(declared, member).FirstOrDefault() is { } closest && IsPublicInstanceMember(closest)
@@ -1354,15 +1355,21 @@ internal sealed partial class Binder
             if (!IsKnownTo(type, member))
             {
                 // Only a class of the library can list the interface.
-                if ((IsLeftToSubclasses(dotNetBase!, member) || IsLeftBesideKept(member)) && FindMatchOfOtherKind(type, member) is null)
+                if ((IsLeftToSubclasses(dotNetBase!, member) || IsLeftBesideKept(member) && !HasMemberWithError(member.Name))
+                    && FindMatchOfOtherKind(type, member) is null)
+                {
                     missing.Add(member);
+                }
+
                 continue;
             }
 
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
-                // One with an error may be meant to implement it. One that the .NET class leaves out is reported itself.
+                // One with an error may be meant to implement it, and so may one of the other kind (rule 4.10.7). One that the .NET
+                // class leaves out is reported itself.
                 if (!HasMethodWithFailedParameterType(member)
+                    && !HasMatchOfOtherKind(member)
                     && !IsReportedOfDotNetClass(member)
                     && (FindMemberLike(type, member) is not { } own
                         || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
@@ -1385,7 +1392,7 @@ internal sealed partial class Binder
                         || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member)
                         || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
-                || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
+                || HasMatchOfOtherKind(member)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || HasMethodWithFailedParameterType(member)
                 || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
@@ -1433,6 +1440,15 @@ internal sealed partial class Binder
         bool HasMethodWithFailedParameterType(ValueSymbol member)
             => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
+        // Whether a class of the program has a member of the name that is reported itself. It may be meant for an interface member
+        // that no program can name.
+        bool HasMemberWithError(string name)
+            => SelfAndSupertypesOf(type).OfType<ClassSymbol>()
+                .SelectMany(static declaring => declaring.Methods.Concat<ValueSymbol>(declaring.Properties))
+                .Any(own => own.Name == name && (_failedOverrides.Contains(own) || HasFailedParameterType(own)));
+
+        bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
+
         // Finds the property that is there for a member and its overrides if it fits only these. One that does not fit an override
         // either is reported for that. A .NET class that has the interface has settled what runs for the member. So has a base class
         // of Silk, but what it implements must fit the overrides that only the type has.
@@ -1452,7 +1468,7 @@ internal sealed partial class Binder
             if (!overrides.All(other => CanImplement(own, other)))
                 return null;
 
-            // Of these, the base class that was checked has none.
+            // The members that only the type has, and not the base class that was checked.
             ImmutableArray<ValueSymbol> added = [.. overrides.Append(member).Where(other => !checkedInterfaces.Contains(other.ContainingType))];
             var kept = FindKeptImplementations(type, member);
             var fits = kept.IsEmpty ? !added.Contains(member) : added.All(other => kept.All(implementing => CanImplement(implementing, other)));

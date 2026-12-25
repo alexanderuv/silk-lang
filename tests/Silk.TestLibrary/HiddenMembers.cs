@@ -259,6 +259,16 @@ public class SortableTape : Tape
     public new virtual IComparable Load() => 2;
 }
 
+/// <summary>Hides a method with one that returns a type parameter.</summary>
+public class MixedTape<T> : Tape
+{
+    /// <inheritdoc cref="Tape.Load"/>
+    public new virtual T Load() => default!;
+}
+
+/// <summary>Has such a method that returns text.</summary>
+public class TextTape : MixedTape<string>;
+
 /// <summary>Implements an interface.</summary>
 public class Loader : ILoader
 {
