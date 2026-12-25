@@ -223,6 +223,15 @@ public class RelabelledTape : Tape
     public new virtual string Origin { get; set; } = "RelabelledTape.Origin";
 }
 
+/// <summary>Implements a property explicitly, beside one with a setter and a more specific type.</summary>
+public class EditableOrigin : IOrigin
+{
+    /// <summary>Gets or sets the value as text.</summary>
+    public string Value { get; set; } = "EditableOrigin.Value";
+
+    object IOrigin.Value => 42;
+}
+
 /// <summary>Hides members with others that only subclasses can use.</summary>
 public class SecretTape : Tape
 {

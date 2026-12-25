@@ -362,8 +362,26 @@ public sealed class PropertyOverrideTests
             "SILK2198 2:7: 'C' does not implement 'P.Origin: Any'");
 
     /// <summary>
+    /// The C# class implements the property of its own interface apart from the inherited one with a setter. An interface that
+    /// joins it with another needs one member for both, so only the property of that interface is reported.
+    /// </summary>
+    [Fact]
+    public void InheritedSetterBesideAnExplicitImplementationInDotNet_IsReportedForTheOverride()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            """
+            public interface P { let Value: Any }
+            public interface Both : P, IOrigin { override let Value: String }
+            """,
+            """
+            class B : EditableOrigin(), Both
+            class C : EditableOrigin(), Both { override let Both.Value: String = "c" }
+            """,
+            "SILK2198 1:7: 'B' does not implement 'Both.Value: String'");
+
+    /// <summary>
     /// Such a class can implement the property of the interface explicitly. It needs nothing if a base class implements the
-    /// overridden property already.
+    /// overridden property already with one that the inherited property overrides.
     /// </summary>
     [Fact]
     public Task InheritedSetterWithTheTypeOfAnOverrideInAnInterface_RunsWhereTheOverriddenPropertyIsImplemented()
