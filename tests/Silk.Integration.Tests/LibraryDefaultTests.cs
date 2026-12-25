@@ -935,9 +935,6 @@ public sealed class LibraryDefaultTests
         "open class C : AbstractX() { open func F(): Any = 1 }",
         "SILK2015 1:12: Having 'F' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
     [InlineData(
-        "class C : Q() { override var Q: Int get() = 1 set(v) { } }",
-        "SILK2015 1:7: Having 'Q' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
-    [InlineData(
         "open class C : Bodies() { open func G(): String = \"C\" }",
         "SILK2015 1:12: Having 'G' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
     [InlineData(

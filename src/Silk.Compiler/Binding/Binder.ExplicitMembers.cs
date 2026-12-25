@@ -913,7 +913,7 @@ internal sealed partial class Binder
         var shared = FindSharedMembersWithBase(missing, type);
         return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
             // The type may need a bridge for a method that an interface which it cannot use declares first, and cannot have one (see
-            // 'CheckHiddenInterfaces'). Not every such method needs a bridge, but advice that may be wrong is worse than none.
+            // 'DefineHiddenBridges'). Not every such method needs a bridge, but advice that may be wrong is worse than none.
             && shared.SelectMany(SlotsOf).All(slot => type.CanUse(slot.ContainingType!))
             && FindInterfaceToList(type, missing, []) is not null
             && MembersLike(type, missing).FirstOrDefault() is { } own
@@ -1051,7 +1051,8 @@ internal sealed partial class Binder
             && implementing is not DeclaredTypeSymbol { IsInterface: false }
             && dotNetBase.LookupLevels.Types
                 .SelectMany(static level => level)
-                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing)
+                // One that has a bridge itself keeps that, also beside such a method.
+                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing && !(slot is MetadataMethod dotNet && declaring.FindBodyOf(dotNet) is not null))
                 .SelectMany(static declaring => declaring.Methods)
                 .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
                     && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
