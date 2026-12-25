@@ -644,5 +644,66 @@ public sealed class LibraryDefaultTests
         AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
     }
 
+    private const string LibraryWithHiddenOverrides = """
+        public interface I { func F(): Any; let P: Any }
+        internal interface H : I { override func F(): String; override let P: String }
+        public abstract class A : H { func Lengths() = "${(self as H).F().Length} ${(self as H).P.Length}" }
+        """;
+
+    /// <summary>
+    /// An abstract class leaves out the override in an interface that the program cannot use. Its subclasses override that, also
+    /// below another abstract class that can be extended outside, and a use has the more specific type (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public Task HiddenOverrideThatALibraryLeavesOut_IsOverriddenAndUsed() => AssertRunsWithLibraryAsync(
+        LibraryWithHiddenOverrides,
+        """
+        public abstract class M : A() { func Own() { Show(F()); Print(self.P.Length) } }
+        class C : M() { override func F(): String = "c"; override let P: String = "cp" }
+        class D : M(), I { override func F(): String = "ddd"; override let P: String = "dpdp" }
+        func Show(x: Any) { Print("Any") }
+        func Show(x: String) { Print("String") }
+        func Use(a: A) { Print(a.Lengths()); Show(a.F()); Show(a.P) }
+        func Main() { Use(C()); Use(D()); C().Own(); Print((D() as I).F()) }
+        """,
+        "1 2\nString\nString\n3 4\nString\nString\nString\n2\nddd\n");
+
+    /// <summary>
+    /// A class of the program can list a <c>protected</c> interface of the library that its subclasses elsewhere cannot use. They
+    /// have its members like those of any interface of their base class.
+    /// </summary>
+    [Fact]
+    public Task ProtectedInterfaceOfABaseClassInTheProgram_IsImplementedInASubclass() => AssertRunsWithLibraryAsync(
+        "public open class O { protected interface N { func F(): Any } }",
+        """
+        class X : O() {
+            internal abstract class P : O.N { override func F(): Any = 1 }
+            internal abstract class Q : O.N { func G() = (self as O.N).F() }
+        }
+        class Y : X.P()
+        class Z : X.Q() { override func F(): Any = 2 }
+        func Main() { Print(Y().F()); Print(Z().G()) }
+        """,
+        "1\n2\n");
+
+    /// <summary>A subclass that leaves out such a member is reported. .NET could not load it.</summary>
+    [Theory]
+    [InlineData(LibraryWithHiddenOverrides, "class C : A()", "SILK2198 1:7: 'C' does not implement 'H.F(): String' and 'H.P: String'")]
+    [InlineData(LibraryWithHiddenOverrides, "abstract class B : A(), I; class C : B()", "SILK2198 1:34: 'C' does not implement 'H.F(): String' and 'H.P: String'")]
+    [InlineData(
+        "public interface I { func F() = 1 }; internal interface H : I { override func F(): Int }; public abstract class A : H, I",
+        "class C : A()",
+        "SILK2198 1:7: 'C' does not implement 'H.F(): Int'")]
+    [InlineData(
+        "public open class O { protected interface N { func F(): Int } }",
+        "class X : O() { internal abstract class P : O.N }; class Y : X.P()",
+        "SILK2198 1:58: 'Y' does not implement 'N.F(): Int'")]
+    public void HiddenMemberThatASubclassLeavesOut_IsReported(string library, string program, string expected)
+    {
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);
+        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
+        AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
     private const string OnSuper = "Using a member on 'super' that an interface which the program cannot use overrides is not yet supported by the compiler";
 }

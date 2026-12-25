@@ -207,6 +207,8 @@ internal sealed partial class Binder
         }
 
         var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
+        // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
+        ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
         ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)

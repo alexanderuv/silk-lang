@@ -34,10 +34,13 @@ internal sealed partial class Binder
         if (type.Definition is not { } dotNet)
             return [];
 
-        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && IsInheritedIfLeftOut(type, member));
+        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member));
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
-            // The class can list another interface with a member that says more.
-            ? leftOut.Where(member => !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
+            // The class can list another interface with a member that says more. If it has those of the member, only one that says
+            // more than all that it can use is needed.
+            ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
+                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member))
+                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
                 .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other)) ?? member);
     }
@@ -297,7 +300,7 @@ internal sealed partial class Binder
         if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
             return result;
 
-        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.Where(type.CanUse).SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member))];
+        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member) && IsKnownTo(type, member))];
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
@@ -372,7 +375,7 @@ internal sealed partial class Binder
             if (isInherited && !isNew)
                 continue;
 
-            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(static pair => pair.Member.CalledThrough.IsEmpty))
+            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType)))
             {
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
@@ -407,7 +410,8 @@ internal sealed partial class Binder
     {
         List<ValueSymbol> remaining =
         [
-            .. type.AllInterfaces.Where(type.CanUse).SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+            .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+                && IsKnownTo(type, member)
                 && FindRunning(type, member) is null
                 && !IsImplementedByDotNet(type, member)
                 && IsAbstractIn(type, member)),
@@ -453,7 +457,7 @@ internal sealed partial class Binder
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);

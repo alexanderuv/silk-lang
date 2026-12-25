@@ -498,11 +498,12 @@ internal sealed partial class Binder
         => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> can use <paramref name="member"/>, one of an interface that it has, or one that the
-    /// member overrides.
+    /// Gets whether <paramref name="type"/>, or a base class of it in the program, can use <paramref name="member"/>, one of an
+    /// interface that the type has, or one that the member overrides.
     /// </summary>
     private static bool IsKnownTo(NamedTypeSymbol type, ValueSymbol member)
-        => CanUse(type, member.ContainingType) || ImplementedBy(member).Any(overridden => CanUse(type, overridden.ContainingType));
+        => ImplementedBy(member).Prepend(member).Any(known => CanUse(type, known.ContainingType))
+            || type is DeclaredTypeSymbol declared && BaseClassOf(declared) is { } baseClass && IsKnownTo(baseClass, member);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use <paramref name="other"/>, an interface that it has. For a type of a library,
@@ -808,6 +809,8 @@ internal sealed partial class Binder
                 _ = ForwarderTo(own, forwarders);
         }
 
+        // What a member with an error is meant for may not be known.
+        var hasErrors = _programDiagnostics.HasErrors;
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             if (type is ClassSymbol @class)
@@ -823,7 +826,8 @@ internal sealed partial class Binder
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
             type.Bridges = [.. bridges.Where(bridge => CanUse(type, bridge.Member.ContainingType) && CanUse(type, bridge.Implementation.ContainingType))];
-            CheckHiddenInterfaces(type, bridges.Except(type.Bridges));
+            if (!hasErrors)
+                CheckHiddenInterfaces(type, bridges.Except(type.Bridges));
         }
 
         DefineLeftOutMembers(forwarders);
@@ -835,7 +839,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckHiddenInterfaces(DeclaredTypeSymbol type, IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase, HasAbstractBaseClass: var hasAbstractBase })
+        if (type is not ClassSymbol { DotNetBaseClass: var dotNetBase, HasAbstractBaseClass: var hasAbstractBase })
             return;
 
         var needed = bridges.Select(static bridge => bridge.Member).Where(member => type.CanUse(member.ContainingType!))
@@ -851,7 +855,7 @@ internal sealed partial class Binder
         // named like an accessor, or the reverse, is reported apart (rule 4.10.7).
         bool IsTaken(MetadataMethod slot)
             => hasAbstractBase
-                && !dotNetBase.HasBodyFor(slot)
+                && dotNetBase?.HasBodyFor(slot) is not true
                 && FunctionsNamed(type, slot.Name).Any(own => own is { IsVirtual: true, Visibility: Visibility.Public } && IsAccessor(own) == IsAccessor(slot) && HasRuntimeSignatureOf(own, slot));
 
         bool RunsDefault(ValueSymbol member)
@@ -1210,12 +1214,13 @@ internal sealed partial class Binder
             .Where(member => !overridden.Contains(member)
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
-                && (type.CanUse(member.ContainingType!) || !IsOfDotNetClass(member)));
+                && (IsKnownTo(type, member) || !IsOfDotNetClass(member)));
         foreach (var member in members)
         {
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
+                // Only a class of the library can list the interface.
                 if (IsLeftToSubclasses(dotNetBase!, member) && FindMatchOfOtherKind(type, member) is null)
                     missing.Add(member);
                 continue;
