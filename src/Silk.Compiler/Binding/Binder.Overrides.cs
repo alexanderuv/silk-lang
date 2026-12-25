@@ -75,11 +75,11 @@ internal sealed partial class Binder
         var (closest, compared) = FindOverridden(method, type);
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
-        if (compared is null or { Visibility: Visibility.Public })
-            Implement(method, type, FindMembersToImplement(method, type, closest).Where(static other => DeclarationObstacleOf(other) is null), compared);
+        ImmutableArray<ValueSymbol> toImplement = compared is null or { Visibility: Visibility.Public } ? FindMembersToImplement(method, type, closest) : [];
+        Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared);
 
         var isValid = isNameFree
-            && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
+            && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverride(method, type, closest, compared);
         if (!isValid)
             _failedOverrides.Add(method);
@@ -103,10 +103,11 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
-        Implement(method, type, FindMembersToImplement(method, type).Where(static other => DeclarationObstacleOf(other) is null), compared: null);
+        var toImplement = FindMembersToImplement(method, type);
+        Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         var isValid = isNameFree
-            && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
+            && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         if (!isValid)
             _failedOverrides.Add(method);

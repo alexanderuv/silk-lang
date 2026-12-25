@@ -193,8 +193,8 @@ internal sealed partial class Binder
     /// <paramref name="member"/>, an abstract one of its .NET base class. That is so for every member that a Silk compiler did not
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
-    /// <item>If it does, it is reported for the members of these instead, unless one has a body only in an interface of C#, which
-    /// no method can call and so cannot override <paramref name="member"/>.</item>
+    /// <item>If it does, it is reported for the members of these instead, unless <paramref name="member"/> stands for one in .NET
+    /// that has a body only in an interface of C#, which no method can call and so cannot override it.</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
     /// </list>
     /// </summary>
@@ -204,7 +204,7 @@ internal sealed partial class Binder
             return true;
 
         return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && HasOnlyUnnamedBody(type, other))
+            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
             : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
@@ -214,6 +214,14 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasOnlyUnnamedBody(DeclaredTypeSymbol type, ValueSymbol member)
         => IsAbstract(member) && !IsAbstractIn(type, member) && FindRunning(type, member) is null;
+
+    /// <summary>
+    /// Gets whether .NET runs <paramref name="leftOut"/>, a member that a Silk compiler added to a class of another assembly, for
+    /// <paramref name="member"/>, one of an interface, unless a class overrides it: it was added for that, or it has the same
+    /// signature.
+    /// </summary>
+    private bool StandsInDotNetFor(ValueSymbol leftOut, ValueSymbol member)
+        => HasRuntimeMatch(leftOut, member) || MethodsOf(member).Intersect(SlotsFor(leftOut)).Any();
 
     /// <summary>
     /// Finds what runs for <paramref name="member"/>, one of an interface that <paramref name="type"/> has, on the objects of
@@ -532,9 +540,10 @@ internal sealed partial class Binder
             return false;
         }
 
-        // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call.
-        return !alike.Any(static member => member.ContainingType is MetadataTypeSymbol)
-            || !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type) && alike.Any(member => HasOnlyUnnamedBody(other, member)));
+        // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call. It
+        // also takes the abstract member for another one that has such a body, in the class or in a subclass.
+        return !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+            && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && HasOnlyUnnamedBody(other, member)) || IsTakenForSettled(other, main)));
 
         bool CanOverride(ValueSymbol inherited)
             => IsPublicInstanceMember(inherited)

@@ -70,11 +70,12 @@ internal sealed partial class Binder
         // another only for its setter implements none that has a setter (rule 4.9.5).
         if (inherited is not { Visibility: not Visibility.Public })
         {
-            if (ReportUndeclarableDefault(property, InterfaceMembersLike(property, type), span, type))
+            var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
+            var toImplement = FindMembersToImplement(property, type, closest, canBeAssigned);
+            if (ReportUndeclarableDefault(property, InterfaceMembersLike(property, type).Concat(toImplement), span, type))
                 return false;
 
-            var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
-            property.Implement([.. FindMembersToImplement(property, type, closest, canBeAssigned).Cast<ValueMemberSymbol>()]);
+            property.Implement([.. toImplement.Cast<ValueMemberSymbol>()]);
         }
 
         if (inherited is null && property.Implemented is [var implemented, ..])
