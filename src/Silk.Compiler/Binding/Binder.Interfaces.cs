@@ -568,10 +568,15 @@ internal sealed partial class Binder
         IEnumerable<ValueSymbol> named = member is FunctionSymbol method
             ? dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
-                .SelectMany(static declaring => declaring.Methods)
+                .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
                 .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, dotNet))
             : dotNet.FindProperties(member.Name);
-        ImmutableArray<ValueSymbol> alike = [.. named.Where(static own => IsPublicInstanceMember(own) && !IsLeftOut(own))];
+        ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
+        // One of a class of Silk comes first, also if it is not public and so implements nothing (rule 4.11).
+        if (all is [var closest, ..] && IsBelowDotNet(dotNet, closest) && !IsPublicInstanceMember(closest))
+            return null;
+
+        ImmutableArray<ValueSymbol> alike = [.. all.Where(IsPublicInstanceMember)];
         return alike.IsEmpty ? null : FindDotNetMemberLike(dotNet, member, alike, dotNet, kept);
     }
 

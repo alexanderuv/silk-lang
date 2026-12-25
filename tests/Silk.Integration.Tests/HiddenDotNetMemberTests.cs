@@ -850,6 +850,46 @@ public sealed class HiddenDotNetMemberTests
             """,
             WithLibrary);
 
+    /// <summary>
+    /// An explicit default in an interface runs beside an override that cannot implement the interface member (rule 4.11), and
+    /// not the hidden member, also below an abstract class of a library that has one of the interfaces.
+    /// </summary>
+    [Fact]
+    public Task ExplicitDefaultBesideAnOverrideThatCannotImplementTheInterface_Runs()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            LibraryWithOverridesThatDoNotImplement + """
+
+            public interface DefaultQ : Q { override func Q.Load(): Any = "Q" }
+            public interface DefaultR : R { override func R.Play(): String = "R" }
+            public interface DefaultPlayer : System.IDefaultPlayer { override func IDefaultPlayer.Play(): String = "player" }
+            public abstract class FixedWithDefault : Fixed(), DefaultQ
+            public abstract class SecretWithDefault : Secret(), DefaultR
+            public abstract class LeavesSecretWithDefault : LeavesSecret(), DefaultR
+            public abstract class PlayerWithDefault : Secret(), DefaultPlayer
+            """,
+            """
+            class A : LeavesFixed(), DefaultQ
+            class B : FixedWithDefault()
+            class C : LeavesSecret(), DefaultR
+            class D : SecretWithDefault()
+            class E : SecretWithDefault(), R
+            class F : LeavesSecretWithDefault()
+            class G : LeavesSecretDefault(), DefaultPlayer
+            class H : PlayerWithDefault()
+            func Main() {
+                Print("${(A() as Q).Load()} ${(B() as Q).Load()}")
+                Print("${(C() as R).Play()} ${(D() as R).Play()} ${(E() as R).Play()} ${(F() as R).Play()}")
+                Print("${(G() as IDefaultPlayer).Play()} ${(H() as IDefaultPlayer).Play()}")
+            }
+            """,
+            """
+            Q Q
+            R R R R
+            player player
+
+            """,
+            WithLibrary);
+
     private const string LibraryWithOverridesThatDoNotImplement = """
         public interface P { let Origin: Any }
         public interface Q { func Load(): Any }
