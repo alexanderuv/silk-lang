@@ -343,9 +343,9 @@ internal sealed partial class Binder
     /// call takes the first that has an applicable candidate: one whose parameters the
     /// arguments fill, by arity and argument names, and whose parameter types each
     /// argument converts to implicitly, or, if it is marked with <c>&amp;</c>, matches exactly
-    /// (rule 4.19.3). An erroneous argument fits a parameter of any type, and also one that
-    /// its <c>&amp;</c>, or the absence of it, does not fit if no level has an applicable
-    /// candidate otherwise. Among that level's applicable candidates, the call refers to the one
+    /// (rule 4.19.3). An erroneous argument fits a parameter of any type. Its <c>&amp;</c>, or
+    /// the absence of it, must fit too, unless that leaves no level with an applicable
+    /// candidate. Among that level's applicable candidates, the call refers to the one
     /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
@@ -400,6 +400,9 @@ internal sealed partial class Binder
 
         bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
 
+        // An erroneous argument has no known type, but its '&', or the absence of it, still says what it fits.
+        bool AcceptsAllByMarker(Fit fit) => indices.All(argument => FitsByMarker(fit, argument) && Accepts(fit, argument));
+
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
         List<List<Fit>> fittingByLevel =
@@ -414,13 +417,13 @@ internal sealed partial class Binder
         // have the same parameter types, so the arguments are tried against those of the hidden
         // one as the names and defaults of the other place them.
         MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
-            ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAll(fit with { Mapping = hiding.Mapping })))
+            ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAllByMarker(fit with { Mapping = hiding.Mapping })))
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        List<Fit>? InnermostApplicable(IEnumerable<List<Fit>> fitsByLevel)
+        List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
-            var applicableByLevel = fitsByLevel.Select(fits => fits.FindAll(fit => AcceptsAll(fit) && FittingHider(fit) is null));
+            var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null));
             if (candidates.IsSuper)
                 applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
             return applicableByLevel
@@ -428,14 +431,17 @@ internal sealed partial class Binder
                 .FirstOrDefault(static applicable => applicable.Count > 0);
         }
 
-        // The '&' of an erroneous argument, or its absence, still chooses among the candidates where it fits some.
-        var innermostApplicable = indices.Any(IsErroneous)
-            ? InnermostApplicable(fittingByLevel.Select(fits => fits.FindAll(fit => indices.All(argument => FitsByMarker(fit, argument)))))
-            : null;
-        innermostApplicable ??= InnermostApplicable(fittingByLevel);
+        var innermostApplicable = InnermostApplicable(AcceptsAllByMarker);
+        var ignoresMarkers = innermostApplicable is null && indices.Any(IsErroneous);
+        if (ignoresMarkers)
+            innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
             var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
+
+            // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
+            if (ignoresMarkers && chosen.Function is null)
+                chosen = chosen with { FollowsFromErrors = true };
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
@@ -766,10 +772,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
     /// already reported: at some argument, the argument or a tied candidate's parameter
-    /// type failed to bind, and the tied candidates' parameters there may differ in their type
-    /// or in whether they take a variable. Fixing that error could then make the argument match
-    /// one of them exactly. An argument without a type of its own is not an error: it fits
-    /// each tied candidate. A tie between candidates whose <c>vararg</c> parameters differ also counts as
+    /// type failed to bind, and the tied candidates' parameter types there may differ.
+    /// Fixing that error could then make the argument match one of them exactly. An
+    /// argument without a type of its own is not an error: it fits each tied candidate.
+    /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
     /// following from an error: that modifier is reported as not yet supported, and could
     /// decide the call.
     /// </summary>
@@ -777,7 +783,7 @@ internal sealed partial class Binder
         => tied.Skip(1).Any(fit => !HaveSameVarargParameters(tied[0].Function, fit.Function))
         || Enumerable.Range(0, arguments.Count).Any(i =>
             ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
-            && tied.Any(first => tied.Any(second => MayHaveDifferentParameters(first, second, i))));
+            && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
 
     /// <summary>
     /// Gets whether two functions have the same <c>vararg</c> parameters: the same types at the
@@ -795,13 +801,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the parameters argument <paramref name="argument"/> fills in two
-    /// candidates may have different types, or only one of them takes a variable. Two parameter
-    /// types that both failed to bind are the same only when they are written as the same name.
+    /// candidates may have different types. Two parameter types that both failed to bind
+    /// are the same only when they are written as the same name.
     /// </summary>
-    private static bool MayHaveDifferentParameters(Fit first, Fit second, int argument)
+    private static bool MayHaveDifferentParameterTypes(Fit first, Fit second, int argument)
     {
         var firstType = first.ParameterTypeFor(argument);
-        if (firstType != second.ParameterTypeFor(argument) || first.ParameterFor(argument).TakesVariable != second.ParameterFor(argument).TakesVariable)
+        if (firstType != second.ParameterTypeFor(argument))
             return true;
 
         return firstType == TypeSymbol.Error

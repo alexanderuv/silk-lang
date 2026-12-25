@@ -244,12 +244,17 @@ public sealed class ReferenceArgumentTests
     [InlineData("ByReference.Choose(&nope)", "SILK2001 2:21: The name 'nope' does not exist in the current context")]
     [InlineData("ByReference.Either(nope)", "SILK2001 2:20: The name 'nope' does not exist in the current context")]
     [InlineData("ByReference.Either(&nope)", "SILK2001 2:21: The name 'nope' does not exist in the current context")]
+    // The arguments of the first call fit only the hidden method by their '&', and those of the second neither.
+    [InlineData("StaticMeter().Adjust(first: &nope, second: nope)",
+        "SILK2001 2:30: The name 'nope' does not exist in the current context", "SILK2001 2:44: The name 'nope' does not exist in the current context")]
+    [InlineData("StaticMeter().Adjust(first: nope, second: nope)",
+        "SILK2001 2:29: The name 'nope' does not exist in the current context", "SILK2001 2:43: The name 'nope' does not exist in the current context")]
     [InlineData("var n = 1; Math.Max(&n, 1)", "SILK2055 2:17: No overload of 'Math.Max' accepts these arguments")]
     [InlineData("Math.Max(&nope, 1)", "SILK2001 2:11: The name 'nope' does not exist in the current context")]
     [InlineData("var n = 1; ByReference.FindNullable(&n)", "SILK2068 2:24: 'ByReference.FindNullable' needs Nullable<T>, which is not yet supported by the compiler")]
     [InlineData("var n = 1; ByReference.FindAny(&n)", "SILK2068 2:24: 'ByReference.FindAny' needs generic methods, which is not yet supported by the compiler")]
     [InlineData("ByReference.Optional()", "SILK2050 2:22: No argument for parameter 'value' of 'ByReference.Optional'")]
-    public void CallWithoutAMatchingOverload_IsAnError(string statement, string expected) => AssertErrors(statement, expected);
+    public void CallWithoutAMatchingOverload_IsAnError(string statement, params string[] expected) => AssertErrors(statement, expected);
 
     [Theory]
     // A missing '&', and one that does not belong.
