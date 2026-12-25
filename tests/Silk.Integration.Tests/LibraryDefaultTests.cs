@@ -488,6 +488,26 @@ public sealed class LibraryDefaultTests
         """);
 
     /// <summary>
+    /// A class that implements one of two members again leaves the other to the interface which implements that explicitly, also
+    /// if the library class between lists both interfaces (rule 4.10.6).
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInAnInterface_StaysBesideOneOfTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface VM
+        public interface ZI : VM { func G(): Int }
+        public interface ZQ { func G(): Int }
+        public interface ZD : ZI { override func ZI.G(): Int = 1 }
+        public abstract class Base : ZI, ZQ
+        public open class Mid : Base(), ZD, ZQ { override func ZQ.G(): Int = 3 }
+        """,
+        """
+        open class C : Mid(), ZQ { override func ZQ.G(): Int = 5 }
+        func Main() { Print("${(Mid() as ZI).G()} ${(Mid() as ZQ).G()} ${(C() as ZI).G()} ${(C() as ZQ).G()}") }
+        """,
+        "1 3 1 5\n");
+
+    /// <summary>
     /// A struct of the library that no member changes can use every default, also a setter on one that is in a <c>let</c>.
     /// </summary>
     [Fact]

@@ -477,11 +477,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
-    /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>). One of an interface of a
+    /// and those that are implemented explicitly (see <see cref="IsOnlyInInterface"/>). One of an interface of a
     /// library that the type cannot use is there only if it overrides one that it can use (rule 4.10.3).
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(NamedTypeSymbol type)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsKnownTo(type, member) && FindExplicitImplementation(type, member) is null && !IsKeptFromLibrary(type, member));
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsKnownTo(type, member) && !IsOnlyInInterface(type, member) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
@@ -495,7 +495,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/> cannot use. A default can call them.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersToRun(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null && !IsKeptFromLibrary(type, member));
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && !IsOnlyInInterface(type, member, includesOwn) && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use <paramref name="member"/>, one of an interface that it has, or one that the
@@ -1227,7 +1227,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || FindExplicitImplementation(type, member) is not null)
+            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || IsOnlyInInterface(type, member))
                 continue;
 
             // One whose own parameter types have an error may be meant to implement it.

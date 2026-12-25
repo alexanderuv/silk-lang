@@ -181,7 +181,9 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsImplementedByItsKind(DeclaredTypeSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member) is not null
-            || (IsImplementedByDotNet(type, member) ? !RunsOtherKind(type, member) || FindImplementation(type, member) is not null : FindMemberLike(type, member) is not null);
+            || (IsImplementedByDotNet(type, member) ? !RunsOtherKind(type, member) || FindImplementation(type, member) is not null
+                // The member does not have to fit one that a .NET interface gives a body.
+                : FindSettlingInterface(type, member) is null && FindMemberLike(type, member) is not null);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> leaves <paramref name="member"/>, one of an interface, to its .NET base class, which
