@@ -608,6 +608,10 @@ internal sealed partial class Binder
         if (members.Find(member => !IsAbstractIn(type, member)) is not { } @default || HasMemberLike(type, members[0]))
             return;
 
+        // One that is named like an accessor is reported, or an accessor that is named like it.
+        if (type is not InterfaceSymbol && members.Exists(member => FindMatchOfOtherKind(type, member) is not null))
+            return;
+
         var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);
         AddConflict(() =>
         {

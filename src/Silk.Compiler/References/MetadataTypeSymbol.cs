@@ -150,7 +150,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the methods that only the assembly of the type can call, or only the type itself. No program can use them, but one
     /// of an interface that is abstract needs an implementation.
     /// </summary>
-    private ImmutableArray<MetadataMethod> InaccessibleMethods
+    public ImmutableArray<MetadataMethod> InaccessibleMethods
     {
         get
         {
@@ -520,7 +520,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Finds the method that implements <paramref name="method"/>, a method or accessor of an interface that this class does
     /// not have, on an object of a class that extends this one and has it, and that the runtime finds itself: a public virtual
     /// one of exactly the same signature. The runtime also takes one that a closer class hides, with a public member that is
-    /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3).
+    /// not virtual or with a property that lacks the accessor, but that one does not implement it (rule 4.10.3). Neither does
+    /// a method that it takes for an accessor, or the reverse (rule 4.10.7).
     /// </summary>
     /// <returns>The method, or <see langword="null"/> if there is none.</returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
@@ -531,9 +532,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
             var matching = declaring.Methods.Where(own => own.HasSignatureOf(method, typeArguments)).ToList();
             if (matching.Find(static own => own.IsVirtual) is { } match)
-                return match;
+                return match.IsSpecialName == method.IsSpecialName ? match : null;
             // The runtime does not tell 'ref' from 'out', but C# does.
-            if (matching.Exists(own => own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
+            if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
 
@@ -542,7 +543,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether the runtime would run a method for <paramref name="method"/> that does not implement it, because another
-    /// hides it (see <see cref="FindMatchFor"/>).
+    /// hides it or only one of the two is an accessor (see <see cref="FindMatchFor"/>).
     /// </summary>
     public bool HasHiddenMatchFor(MetadataMethod method)
         => FindMatchFor(method) is null
@@ -597,7 +598,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Finds the public property or indexer of this type that <paramref name="method"/> is an accessor of.
     /// </summary>
-    private MetadataProperty? FindPropertyWith(MetadataMethod method)
+    public MetadataProperty? FindPropertyWith(MetadataMethod method)
         => Properties.Concat(Indexers.Select(static indexer => indexer.Property)).FirstOrDefault(property => property.GetMethod == method || property.SetMethod == method);
 
     /// <summary>

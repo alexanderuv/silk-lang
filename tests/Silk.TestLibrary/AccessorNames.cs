@@ -1,0 +1,135 @@
+namespace System;
+
+/// <summary>An interface with a default method that is named like a getter.</summary>
+public interface IGetsRank
+{
+    /// <summary>Gets the rank.</summary>
+    int get_Rank() => 9;
+}
+
+/// <summary>An interface with an abstract method that is named like a getter.</summary>
+public interface INeedsRank
+{
+    /// <summary>Gets the rank.</summary>
+    int get_Rank();
+}
+
+/// <summary>An interface with a default property.</summary>
+public interface IHasRank
+{
+    /// <summary>Gets the rank.</summary>
+    int Rank => 9;
+}
+
+/// <summary>An interface with default members that Silk cannot declare.</summary>
+public interface IRankExtras
+{
+    /// <summary>Gets a rank.</summary>
+    int this[int index] => 9;
+
+    /// <summary>Is raised when a rank changes.</summary>
+    event Action Changed
+    {
+        add => Console.WriteLine("IRankExtras.Changed");
+        remove { }
+    }
+}
+
+/// <summary>An interface with members that a program cannot use.</summary>
+public interface IHiddenRank
+{
+    /// <summary>Gets the rank.</summary>
+    protected int get_Rank() => 9;
+
+    /// <summary>Gets the level.</summary>
+    internal int get_Level() => 9;
+}
+
+/// <summary>An interface with a method whose type Silk does not have.</summary>
+public interface IMayRank
+{
+    /// <summary>Gets the rank, if there is one.</summary>
+    int? get_Rank() => 9;
+}
+
+/// <summary>A class with a virtual property.</summary>
+public class RankProperty
+{
+    /// <summary>Gets the rank.</summary>
+    public virtual int Rank => 1;
+}
+
+/// <summary>A class with a property that is not virtual.</summary>
+public class FixedRankProperty
+{
+    /// <summary>Gets the rank.</summary>
+    public int Rank => 1;
+}
+
+/// <summary>A class with a method that is named like a getter.</summary>
+public class RankMethod
+{
+    /// <summary>Gets the rank.</summary>
+    public virtual int get_Rank() => 1;
+}
+
+/// <summary>A class with both, the property closer.</summary>
+public class RankMethodAndProperty : RankMethod
+{
+    /// <summary>Gets another rank.</summary>
+    public virtual int Rank => 2;
+}
+
+/// <summary>A class with methods that are named like the accessors of members that Silk cannot declare.</summary>
+public class RankExtraMethods
+{
+    /// <summary>Gets a rank.</summary>
+    public virtual int get_Item(int index) => 1;
+
+    /// <summary>Does nothing.</summary>
+    public virtual void add_Changed(Action action)
+    {
+    }
+}
+
+/// <summary>A class that implements the method publicly.</summary>
+public class PublicRank : IGetsRank
+{
+    /// <summary>Gets the rank.</summary>
+    public int get_Rank() => 5;
+}
+
+/// <summary>A class whose property is named like the method that its base class implements.</summary>
+public class PublicRankAndProperty : PublicRank
+{
+    /// <summary>Gets another rank.</summary>
+    public virtual int Rank => 2;
+}
+
+/// <summary>A class that implements the method explicitly.</summary>
+public class ExplicitRank : INeedsRank
+{
+    int INeedsRank.get_Rank() => 5;
+}
+
+/// <summary>A class that leaves the method to its interface.</summary>
+public class DefaultRank : IGetsRank;
+
+/// <summary>An abstract class that leaves the method to its interface.</summary>
+public abstract class AbstractDefaultRank : IGetsRank;
+
+/// <summary>Uses of these interfaces.</summary>
+public static class Ranks
+{
+    /// <summary>Calls the default method.</summary>
+    public static int Get(IGetsRank value) => value.get_Rank();
+
+    /// <summary>Calls the abstract method.</summary>
+    public static int GetNeeded(INeedsRank value) => value.get_Rank();
+
+    /// <summary>Reads the property.</summary>
+    public static int Read(IHasRank value) => value.Rank;
+
+    /// <summary>Calls the method that may return null.</summary>
+    public static int GetOrZero(IMayRank value) => value.get_Rank() ?? 0;
+}

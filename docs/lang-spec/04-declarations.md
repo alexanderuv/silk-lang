@@ -644,7 +644,7 @@ circle.Draw()
 circle.GetColor()    // "black": the inherited default
 ```
 
-> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself, explicitly (Rule 4.10.6) or through an inherited member. A generated member of a struct, such as `Copy`, counts as one that it declares. An abstract class may leave them to its subclasses, and its own members can already call them.
+> **Rule 4.10:** A struct, and a class that is not `abstract`, must implement every abstract member of its interfaces, itself, explicitly (Rule 4.10.6) or through an inherited member. A generated member of a struct, such as `Copy`, counts as one that it declares. An accessor never implements a method, nor a method an accessor (Rule 4.10.7). An abstract class may leave them to its subclasses, and its own members can already call them.
 
 ### Interface Members
 
@@ -720,6 +720,25 @@ let lines = Lines()
 lines.Next()                  // ERROR: Lines implements Reader.Next only for Reader
 (Loud() as Reader).Next()     // "LINE"
 (Loud() as Counter).Next()    // 1
+```
+
+### Methods Named like Accessors
+
+> **Rule 4.10.7:** An accessor does not implement an interface method that has its .NET name, such as `get_X()` for the getter of `X`, and a method does not implement such an accessor. .NET matches the two by name and signature and would run the wrong one. So when a class or struct declares or inherits a `public` member of the one kind with the name, parameters and type of an interface member of the other kind, it is an error if nothing else implements the interface member, also when that has a default. As in C#, the class or struct can implement the interface member explicitly (Rule 4.10.6), and the two are then unrelated.
+>
+> - The error is at the member, or at the interface in the header if the member is inherited.
+> - It makes no difference whether the member is `open`, nor whether the type lists the interface or inherits it from a base class of the program. A member of a type counts for all of its interfaces in Rule 4.9, too. For an interface that only a .NET base class has, it is an error only where .NET would run the wrong member: when that class is `abstract`, leaves the interface member to its default, and the member of the subclass is virtual in .NET.
+> - An explicit implementation in a .NET base class counts only if the member is not virtual in .NET. A virtual one would take its place, and Silk cannot call it.
+> - An interface member that Silk cannot declare ([rule 10.5.4](10-interoperability.md#implementing-net-types)) cannot be implemented explicitly either, so the member needs another name. This too is an error only for a member that is virtual in .NET.
+
+```silk
+interface Reader { func get_Next(): Int = 0 }
+interface Counter { let Next: Int }
+
+class Lines : Reader, Counter {
+    override let Next: Int = 1                  // ERROR without the next line
+    override func Reader.get_Next(): Int = 2
+}
 ```
 
 ### Diamond Problem Resolution

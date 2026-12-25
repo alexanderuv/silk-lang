@@ -157,6 +157,27 @@ internal class FunctionSymbol(
     }
 
     /// <summary>
+    /// Gets whether the signature has the same types in .NET as that of <paramref name="other"/>, neither of which .NET
+    /// declares. A <c>vararg</c> parameter is an array there, and the elements of an array have no nullability. A type with an
+    /// error is the same as no other.
+    /// </summary>
+    public bool HasSameTypesAs(FunctionSymbol other)
+    {
+        return Parameters.Count == other.Parameters.Count
+            && AreSame(ReturnType, other.ReturnType)
+            && Parameters.Zip(other.Parameters).All(static pair => AreSame(TypeOf(pair.First), TypeOf(pair.Second))
+                && pair.First.ReferenceKind == pair.Second.ReferenceKind);
+
+        static TypeSymbol TypeOf(ParameterSymbol parameter) => parameter.IsVararg ? new ArrayTypeSymbol(parameter.Type) : parameter.Type;
+
+        static bool AreSame(TypeSymbol first, TypeSymbol second) => (first, second) switch
+        {
+            (ArrayTypeSymbol one, ArrayTypeSymbol two) => one.WithoutNullability == two.WithoutNullability,
+            _ => first != TypeSymbol.Error && first == second,
+        };
+    }
+
+    /// <summary>
     /// Gets the type of the program that this function is a member of, whose members have a
     /// meaning by their names alone in it, or <see langword="null"/> if there is none.
     /// </summary>
