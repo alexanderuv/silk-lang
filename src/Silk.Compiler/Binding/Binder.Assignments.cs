@@ -320,6 +320,9 @@ internal sealed partial class Binder
     private bool CheckCanAssign(
         TextSpan name, Expression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
     {
+        if (!CheckSetterlessOfSuper(member, receiver, name))
+            return false;
+
         if (FindReasonNotToAssign(member, receiver, context) is { } reason)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToMember, name, $"{member.DeclaringType.SilkName}.{member.MemberName}", reason);
