@@ -284,6 +284,127 @@ public class ByReadOnlyReference
     public static string Tied(in int value) => $"reference {value}";
 }
 
+/// <summary>Has overloads that differ in whether a parameter is a value or a reference that is only read.</summary>
+public class ValueOrReference
+{
+    /// <summary>Says which constructor ran.</summary>
+    public string Created { get; }
+
+    /// <summary>Takes a reference.</summary>
+    public ValueOrReference(in double value) => Created = $"in {value}";
+
+    /// <summary>Takes a value.</summary>
+    public ValueOrReference(double value) => Created = $"value {value}";
+
+    /// <summary>An indexer that takes a reference.</summary>
+    public string this[in double index]
+    {
+        get => $"in {index}";
+        set => Console.WriteLine($"in {index} = {value}");
+    }
+
+    /// <summary>An indexer that takes a value.</summary>
+    public string this[double index]
+    {
+        get => $"value {index}";
+        set => Console.WriteLine($"value {index} = {value}");
+    }
+
+    /// <summary>Takes a reference for which C# wants a variable.</summary>
+    public static string Variable(ref readonly double value) => $"ref readonly {value}";
+
+    /// <summary>Takes a value.</summary>
+    public static string Variable(double value) => $"value {value}";
+
+    /// <summary>Takes a reference and a value.</summary>
+    public static string Opposite(in int first, int second) => $"in {first}, value {second}";
+
+    /// <summary>Takes a value and a reference.</summary>
+    public static string Opposite(int first, in int second) => $"value {first}, in {second}";
+
+    /// <summary>Takes two references.</summary>
+    public static string Several(in int first, in int second) => $"in {first}, in {second}";
+
+    /// <summary>Takes a reference and a value.</summary>
+    public static string Several(in int first, int second) => $"in {first}, value {second}";
+
+    /// <summary>Takes a reference to a type that an <c>int</c> matches exactly.</summary>
+    public static string Exact(in int value) => $"in int {value}";
+
+    /// <summary>Takes a value of a type that an <c>int</c> converts to.</summary>
+    public static string Exact(long value) => $"long {value}";
+
+    /// <summary>Takes a reference, and has no other parameter.</summary>
+    public static string Default(in int value) => $"in {value}";
+
+    /// <summary>Takes a value, and has an optional parameter.</summary>
+    public static string Default(int value, int other = 0) => $"value {value} {other}";
+
+    /// <summary>Takes an optional reference.</summary>
+    public static string Omitted(int value, in int other = 1) => $"{value}, in {other}";
+
+    /// <summary>Takes an optional value.</summary>
+    public static string Omitted(int value, int other = 2) => $"{value}, value {other}";
+
+    /// <summary>Takes an optional value, and then an optional reference.</summary>
+    public static string Named(int first = 1, in int second = 2) => $"{first}, in {second}";
+
+    /// <summary>Takes two optional values.</summary>
+    public static string Named(int first = 1, int second = 2) => $"{first}, value {second}";
+
+    /// <summary>Takes a reference and an object of one interface.</summary>
+    public static string Unrelated(in int value, IComparable other) => $"in {value} {other}";
+
+    /// <summary>Takes a value and an object of an unrelated interface.</summary>
+    public static string Unrelated(int value, IConvertible other) => $"value {value} {other}";
+}
+
+/// <summary>Declares members that take a reference.</summary>
+public interface ITakesReference
+{
+    /// <summary>An indexer that takes a reference.</summary>
+    string this[in double index] => $"in {index}";
+
+    /// <summary>Takes a reference.</summary>
+    string Take(in double value) => $"in {value}";
+}
+
+/// <summary>Declares members that take a value.</summary>
+public interface ITakesValue
+{
+    /// <summary>An indexer that takes a value.</summary>
+    string this[double index] => $"value {index}";
+
+    /// <summary>Takes a value.</summary>
+    string Take(double value) => $"value {value}";
+}
+
+/// <summary>Inherits both from unrelated interfaces.</summary>
+public interface ITakesEither : ITakesReference, ITakesValue;
+
+/// <summary>Has only the bodies of the interfaces.</summary>
+public sealed class TakesEither : ITakesEither;
+
+/// <summary>Names the parameters of a method in one order.</summary>
+public interface IFirstByReference
+{
+    /// <summary>Takes a reference and a value.</summary>
+    string Swapped(in int first = 1, int second = 2) => $"by reference {first} {second}";
+}
+
+/// <summary>Names the parameters of the same method in the other order.</summary>
+public interface IFirstByValue
+{
+    /// <summary>Takes a reference and a value.</summary>
+    string Swapped(in int second = 3, int first = 4) => $"by value {first} {second}";
+}
+
+/// <summary>Inherits both declarations.</summary>
+public interface ISwappedNames : IFirstByReference, IFirstByValue;
+
+/// <summary>Has only the bodies of the interfaces.</summary>
+public sealed class SwappedNames : ISwappedNames;
+
 /// <summary>Methods whose overloads differ in types of the same name.</summary>
 public static class SameNames
 {

@@ -347,8 +347,9 @@ internal sealed partial class Binder
     /// more specific than every other (see <see cref="IsMoreSpecific"/>). Those of an interface come
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
-    /// preferred, and the call refers to the only one left, or is ambiguous between those
-    /// left, whatever outer levels hold.
+    /// preferred, and then those that take arguments by value and not through an <c>in</c> or
+    /// <c>ref readonly</c> parameter. The call refers to the only one left, or is ambiguous
+    /// between those left, whatever outer levels hold.
     /// </summary>
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
@@ -548,6 +549,9 @@ internal sealed partial class Binder
         // On a tie, the candidates that fill no parameter from a default win.
         if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
             best = withoutDefaults;
+
+        // Of those left, one that takes a value wins over one that takes a reference to a variable (rule 10.4.2).
+        best = best.FindAll(fit => !best.Exists(other => TakesMoreByValue(other, fit, boundArguments.Count)));
 
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
@@ -834,6 +838,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <paramref name="first"/> takes by value some of the <paramref name="argumentCount"/> arguments that
+    /// <paramref name="second"/> takes through an <c>in</c> or <c>ref readonly</c> parameter, and the reverse is so for none
+    /// (rule 10.4.2).
+    /// </summary>
+    private static bool TakesMoreByValue(Fit first, Fit second, int argumentCount)
+    {
+        var arguments = Enumerable.Range(0, argumentCount);
+        return arguments.Any(i => TakesOnlyFirstByValue(first, second, i)) && !arguments.Any(i => TakesOnlyFirstByValue(second, first, i));
+
+        static bool TakesOnlyFirstByValue(Fit first, Fit second, int argument)
+            => first.ParameterFor(argument).ReferenceKind == ReferenceKind.None && second.ParameterFor(argument).IsIn;
+    }
+
+    /// <summary>
     /// Gets whether an argument of type <paramref name="argument"/>, which converts to both
     /// parameter types, fits <paramref name="first"/> better than <paramref name="second"/>: it
     /// matches it exactly, or else <paramref name="first"/> converts implicitly to
@@ -1045,8 +1063,8 @@ internal sealed partial class Binder
     /// <param name="Best">
     /// When an overload is selected, just that overload; otherwise the candidates the call
     /// is ambiguous between (the applicable candidates no other is more specific than,
-    /// narrowed to those filling no parameter from a default when there are any), or none
-    /// when no candidate is applicable.
+    /// narrowed to those filling no parameter from a default when there are any, and then to
+    /// those that take arguments by value), or none when no candidate is applicable.
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
