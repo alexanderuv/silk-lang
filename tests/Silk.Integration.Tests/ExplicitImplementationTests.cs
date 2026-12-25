@@ -432,6 +432,52 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// Where base classes implement members apart that a subclass joins, one member of the subclass runs for all of them. If
+    /// the subclass is <c>abstract</c>, it may leave that to its own subclasses, whose plain <c>override</c> is for all, too.
+    /// </summary>
+    [Fact]
+    public Task MembersThatBaseClassesImplementApart_GetOneImplementationWhereTheyAreJoined() => AssertRunsAsync(
+        """
+        interface A { func F(): String; let P: Int }
+        interface B { func F(): String = "B"; let P: Int }
+        interface J : A, B { override func F(): String; override let P: Int }
+        open class C : A { override func A.F() = "C"; override let A.P = 1 }
+        open class Plain : C(), B { override func F() = "Plain"; override let P = 2 }
+        open class Explicit : C(), B { override func B.F() = "Explicit"; override let B.P = 3 }
+        open class Both : A, B { override func A.F() = "a"; override let A.P = 4; override func F() = "b"; override let P = 5 }
+        class D1 : Plain(), J { override func J.F() = "D1"; override let J.P = 11 }
+        class D2 : Explicit(), J { override func F() = "D2"; override let P = 12 }
+        abstract class L1 : Plain(), J
+        class D3 : L1() { override func F() = "D3"; override let P = 13 }
+        abstract class L2 : Explicit(), J { func Use() = "uses ${F()} $P" }
+        class D4 : L2() { override func F() = "D4"; override let P = 14 }
+        abstract class L3 : Both(), J
+        class D5 : L3() { override func F() = "D5"; override let P = 15 }
+        class D6 : L1(), A { override func A.F() = "D6"; override let A.P = 16 }
+        open class Replaced : A { override func F() = "Replaced"; override let P = 6 }
+        open class Replaces : Replaced(), B { override func F() = "Replaces"; override let P = 17 }
+        class D7 : Replaces(), J
+        class D8 : C(), J
+        func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${j.P} ${(j as A).P} ${(j as B).P}") }
+        func Main() {
+            Show(D1()); Show(D2()); Show(D3()); Show(D4()); Show(D5()); Show(D6()); Show(D7()); Show(D8())
+            Print("${D4().Use()} ${D6().F()} ${D6().P}")
+        }
+        """,
+        """
+        D1 D1 D1 11 11 11
+        D2 D2 D2 12 12 12
+        D3 D3 D3 13 13 13
+        D4 D4 D4 14 14 14
+        D5 D5 D5 15 15 15
+        D6 D6 D6 16 16 16
+        Replaces Replaces Replaces 17 17 17
+        C C C 1 1 1
+        uses D4 14 Plain 2
+
+        """);
+
+    /// <summary>
     /// The implementation in .NET has the type of one of the interface members, and the others get its more specific result.
     /// </summary>
     [Fact]

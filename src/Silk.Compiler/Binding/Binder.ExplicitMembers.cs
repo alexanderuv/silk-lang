@@ -266,7 +266,7 @@ internal sealed partial class Binder
     /// <paramref name="type"/>, which then does not have <paramref name="member"/> among its own members: the one that the type
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and
     /// otherwise the most specific one of an interface, unless the type has a member of its own that comes before every
-    /// default (rule 4.11).
+    /// default (rule 4.11). Where the base classes implement members apart that the type has together, it is none of theirs.
     /// </summary>
     /// <param name="type">The type, which has the interface.</param>
     /// <param name="member">The method or property.</param>
@@ -277,20 +277,15 @@ internal sealed partial class Binder
         if (!HasExplicitMember(type, member.Name))
             return null;
 
+        // Where the classes implement the members apart that only a subclass has together, none is for the subclass.
+        if (FindClassImplementations(type, member, includesOwn, includesUnmarked: false) is { IsEmpty: false } implementing)
+            return implementing is [var found] && IsExplicit(found) ? found : null;
+
         // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
         var shared = FindSharedMembers(member, type);
         var first = type;
-        for (var current = type; current is not null && shared.Any(other => current.IsOrImplements(other.ContainingType!)); current = BaseClassOf(current))
-        {
-            first = current;
-            if (!includesOwn && current == type)
-                continue;
-
-            // The one for the member itself comes first. The class may lack the interface that joins two others.
-            ValueSymbol[] implementing = [.. MembersOf(current).Where(own => ImplementedBy(own).Any(shared.Contains))];
-            if ((Array.Find(implementing, own => ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
-                return IsExplicit(found) ? found : null;
-        }
+        while (BaseClassOf(first) is { } baseClass && shared.Any(other => baseClass.IsOrImplements(other.ContainingType!)))
+            first = baseClass;
 
         // One that it declares itself is linked to the member if it implements it.
         if (FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is not { } implementation)
@@ -303,6 +298,48 @@ internal sealed partial class Binder
                 .Any(called => called is MetadataMethod dotNet && ((ClassSymbol)first).DotNetBaseClass!.Implements(dotNet)))
             : InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member);
         return isImplemented ? null : implementation;
+    }
+
+    /// <summary>
+    /// Finds the members of <paramref name="type"/> and its base classes that implement <paramref name="member"/>, one of an
+    /// interface that the type has, or one that .NET cannot implement apart from it. There are several where the base classes
+    /// lack the interface that joins two others and implement those apart. The type then has none for them, because it can have
+    /// only one (rule 4.10.6).
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="member">The method or property.</param>
+    /// <param name="includesOwn">Whether one that <paramref name="type"/> declares itself counts.</param>
+    /// <param name="includesUnmarked">
+    /// Whether a member counts that a class inherits, so that no <c>override</c> says that it implements one of an interface
+    /// which the class lists. That depends on its type, so the types of all members must be known, or it must be possible to
+    /// infer them.
+    /// </param>
+    private ImmutableArray<ValueSymbol> FindClassImplementations(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn, bool includesUnmarked)
+    {
+        var shared = FindSharedMembers(member, type);
+        if (includesOwn)
+        {
+            // The one for the member itself comes first.
+            ValueSymbol[] own = [.. MembersOf(type).Where(own => ImplementedBy(own).Any(shared.Contains))];
+            if ((Array.Find(own, own => ImplementedBy(own).Contains(member)) ?? own.FirstOrDefault()) is { } found)
+                return [found];
+        }
+
+        var baseClass = BaseClassOf(type);
+        List<ValueSymbol> remaining = [.. shared.Where(other => baseClass?.IsOrImplements(other.ContainingType!) is true)];
+        // Only the class that has the interface first can implement it with a member that it inherits.
+        if (remaining.Count == 0)
+            return includesUnmarked && FindImplementation(type, member) is { } unmarked && unmarked.ContainingType != type ? [unmarked] : [];
+
+        List<ValueSymbol> inherited = [];
+        while (remaining is [var next, ..])
+        {
+            inherited.AddRange(FindClassImplementations(baseClass!, next, includesOwn: true, includesUnmarked));
+            var together = FindSharedMembers(next, baseClass!);
+            remaining.RemoveAll(together.Contains);
+        }
+
+        return [.. inherited.Distinct()];
     }
 
     /// <summary>
@@ -404,14 +441,13 @@ internal sealed partial class Binder
     /// other members that .NET cannot implement apart from it have another implementation.
     /// </summary>
     private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
-    {
-        if (!HasExplicitMember(type, member.Name))
-            return false;
-
-        ValueSymbol?[] running = [.. FindSharedMembers(member, type).Select(other => FindExplicitImplementation(type, other)).Distinct()];
-        return running.OfType<ValueSymbol>().Any(implementation => DeclaringTypeOfMember(implementation) is ClassSymbol declaring && declaring != type)
-            && (running.Length > 1 || !Fits(running[0]!, member));
-    }
+        => HasExplicitMember(type, member.Name)
+            && FindClassImplementations(type, member, includesOwn: true, includesUnmarked: true) switch
+            {
+                [] => false,
+                [var only] => IsExplicit(only) && DeclaringTypeOfMember(only) != type && !Fits(only, member),
+                _ => true,
+            };
 
     /// <summary>
     /// Gets the overrides of <paramref name="member"/>, one of an interface, that the others of <paramref name="interfaces"/>,

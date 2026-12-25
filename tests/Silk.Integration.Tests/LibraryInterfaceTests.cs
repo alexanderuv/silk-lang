@@ -593,6 +593,41 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// A class whose base classes implement members apart must implement them again if it lists an interface of the library
+    /// that joins them (rule 4.10.6).
+    /// </summary>
+    [Theory]
+    [InlineData("override func F() = \"C2\"; override let P = 2", "J")]
+    [InlineData("override func F() = \"C2\"; override let P = 2", "Default")]
+    [InlineData("override func B.F() = \"C2\"; override let B.P = 2", "J")]
+    [InlineData("override func B.F() = \"C2\"; override let B.P = 2", "Default")]
+    public async Task InterfaceOfTheLibraryThatJoinsMembers_NeedsOneImplementation(string members, string joining)
+    {
+        const string Library = """
+            public interface A { func F(): String; let P: Int }
+            public interface B { func F(): String = "B"; let P: Int }
+            public interface J : A, B { override func F(): String; override let P: Int }
+            public interface Default : A, B { override func F() = "Default"; override var P: Int get() = 0 }
+            """;
+        var classes = $$"""
+            open class C : A { override func A.F() = "C"; override let A.P = 1 }; open class C2 : C(), B { {{members}} }
+            """;
+        var wrong = $"{classes}\nclass D : C2(), {joining}; func Main() {{ }}";
+        var expected = $"SILK2198 2:7: 'D' does not implement '{joining}.F(): String' and '{joining}.P: Int'";
+        AssertDiagnostics($"{wrong}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, wrong, expected);
+        await AssertRunsAsync(
+            $$"""
+            {{classes}}
+            class D : C2(), {{joining}} { override func {{joining}}.F() = "D"; override let {{joining}}.P = 3 }
+            func Main() { let d = D(); Print("${(d as {{joining}}).F()} ${(d as A).F()} ${(d as B).F()} ${(d as A).P} ${(d as B).P}") }
+            """,
+            "D D D 3 3\n",
+            library.Options);
+    }
+
+    /// <summary>
     /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
     /// body overrides.
     /// </summary>

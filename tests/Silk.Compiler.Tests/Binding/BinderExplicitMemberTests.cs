@@ -453,6 +453,77 @@ public sealed class BinderExplicitMemberTests
             error);
 
     /// <summary>
+    /// A type has one implementation of the members that an interface joins, so it must implement them again where its base
+    /// classes do so apart, in one class or in several.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\"; override let P = 2 }")]
+    [InlineData("open class C2 : C(), B { override func B.F() = \"C2\"; override let B.P = 2 }")]
+    [InlineData("open class C1 : C(), B { override func F() = \"C1\"; override let P = 1 }; open class C2 : C1() { override func F() = \"C2\"; override let P = 2 }")]
+    [InlineData("open class C0 : B { override func F() = \"C0\"; override let P = 0 }; open class C2 : C0(), A { override func A.F() = \"C2\"; override let A.P = 2 }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    [InlineData("open class C2 : Plain(), A, B { override func A.F() = \"C2\"; override let A.P = 2 }")]
+    [InlineData("open class C2 : A, B { override func A.F() = \"A\"; override let A.P = 1; override func B.F() = \"B\"; override let B.P = 2 }")]
+    public void MembersThatBaseClassesImplementApart_MustBeImplementedAgainWhereTheyAreJoined(string classes)
+    {
+        foreach (var bodies in new[] { "func F(): String; let P: Int", "func F(): String = \"\"; var P: Int get() = 0" })
+        {
+            foreach (var joined in new[] { "override func F(): String; override let P: Int", "override func F(): String = \"\"; override var P: Int get() = 0" })
+            {
+                AssertErrors(
+                    $$"""
+                    interface A { func F(): String; let P: Int }
+                    interface B { {{bodies}} }
+                    interface J : A, B { {{joined}} }
+                    open class C : A { override func A.F() = "C"; override let A.P = 1 }
+                    open class Unrelated : A { override func A.F() = "C"; override let A.P = 1; func F() = "U"; let P = 3 }
+                    open class Plain { func F() = "P"; let P = 4 }
+                    {{classes}}
+                    open class D : C2(), J
+                    abstract class Leaves : C2(), J
+                    class E : Leaves()
+                    class Below : D()
+                    class Solved : C2(), J { override func J.F() = "D"; override let J.P = 5 }
+                    class SolvedBelow : Leaves(), J { override func A.F() = "E"; override let B.P = 5 }
+                    func Main() { }
+                    """,
+                    "SILK2198 8:12: 'D' does not implement 'J.F(): String' and 'J.P: Int'",
+                    "SILK2198 10:7: 'E' does not implement 'J.F(): String' and 'J.P: Int'");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The implementation of a base class is for all joined members if the others have none, or only a default.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C(), J")]
+    [InlineData("class D : C2(), J")]
+    [InlineData("class D : Replaces(), J")]
+    [InlineData("class D : Again(), J")]
+    [InlineData("class D : Unrelated(), J")]
+    [InlineData("class D : BesideDefault(), J")]
+    public void OneImplementationInTheBaseClasses_IsForAllJoinedMembers(string type)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String = "B" }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C" }
+            open class C2 : C(), B
+            open class C3 : A { override func F() = "C3" }
+            open class Replaces : C3(), B { override func F() = "R" }
+            open class Again : C(), A, B { override func F() = "Again" }
+            open class Unrelated : A { override func A.F() = "C"; func F() = 5 }
+            interface I : A { override func A.F() = "I" }
+            open class HasDefault : I
+            open class NoOverride : HasDefault() { func F() = "N" }
+            open class BesideDefault : NoOverride(), B { override func B.F() = "B" }
+            {{type}}
+            func Main() { }
+            """);
+
+    /// <summary>
     /// A default that overrides the member which a base class implements explicitly is no member of the subclass either.
     /// </summary>
     [Fact]
