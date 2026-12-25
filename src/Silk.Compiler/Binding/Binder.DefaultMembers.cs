@@ -109,10 +109,9 @@ internal sealed partial class Binder
         List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
         // These go first, because the types of the others are compared, and one of them may be being inferred from this use.
         // A use through the type itself means none of the methods, so it takes no types to find out which of them there are.
-        var isStatic = !isSuper && site.Receiver is null;
-        if (type is not InterfaceSymbol && !isStatic)
+        if (type is not InterfaceSymbol && !site.IsThroughType)
             members.RemoveAll(IsImplementedByType);
-        var found = isSuper ? members.FindAll(CanRunOnSuper) : isStatic ? members : WithoutRepeated(members, AreDistinct);
+        var found = isSuper ? members.FindAll(CanRunOnSuper) : site.IsThroughType ? members : WithoutRepeated(members, AreDistinct);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
             .SelectMany(static inherited => inherited.Methods)
             .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));

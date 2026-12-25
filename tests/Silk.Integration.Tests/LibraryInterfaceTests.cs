@@ -586,7 +586,12 @@ public sealed class LibraryInterfaceTests
             library.Options);
         AssertDiagnostics(
             library.Options,
-            "interface Own { func G() = Mid.G() }; abstract class Mid : L(), Own; func Main() { }",
+            "interface Own { func G() = Mid.G(); func Play(x: Int) = Mid.G }; abstract class Mid : L(), Own; func Main() { }",
+            "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'",
+            "SILK2067 1:61: 'Mid.G' is not static; use it through a value of type 'Mid'");
+        AssertDiagnostics(
+            library.Options,
+            "interface Own { func G() = Mid.G }; abstract class Mid : L(), Own; func Main() { }",
             "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'");
     }
 
