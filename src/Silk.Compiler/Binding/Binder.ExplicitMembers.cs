@@ -963,9 +963,6 @@ internal sealed partial class Binder
 
         var shared = FindSharedMembersWithBase(missing, type);
         return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
-            // The type may need a bridge for a method that an interface which it cannot use declares first, and cannot have one (see
-            // 'CheckHiddenInterfaces'). Not every such method needs a bridge, but advice that may be wrong is worse than none.
-            && shared.SelectMany(SlotsOf).All(slot => type.CanUse(slot.ContainingType!))
             && FindInterfaceToList(type, missing, []) is not null
             && MembersLike(type, missing).FirstOrDefault() is { } own
             && own.ContainingType == type
@@ -1114,14 +1111,21 @@ internal sealed partial class Binder
     /// the class with an abstract one that stands for members which it leaves out lists the interface again, it has the bridge.
     /// </summary>
     private bool HasVirtualMethodInDotNet(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
-        => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
+    {
+        return type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
             && implementing is not DeclaredTypeSymbol { IsInterface: false }
             && dotNetBase.LookupLevels.Types
                 .SelectMany(static level => level)
-                .TakeWhile(declaring => declaring != implementing)
+                .TakeWhile(declaring => declaring != implementing && !HasBridgeToSame(declaring))
                 .SelectMany(static declaring => declaring.Methods)
                 .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
                     && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
+
+        // .NET prefers the bridge of a class of Silk to its public method, also for a subclass that lists the interface again. It
+        // leads to an interface that the class has, not to one that only the subclass has.
+        bool HasBridgeToSame(MetadataTypeSymbol declaring)
+            => declaring.Assembly.IsSilk && slot is MetadataMethod method && declaring.FindBodyOf(method) is not null && HasDotNetInterface(type, implementing);
+    }
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them

@@ -591,7 +591,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             isListed |= declaring.HasInterfaceOf(method);
             if (declaring.FindBodyOf(method) is { } body)
-                return RunTheSame(body, own) || OnlyCalls(body, own);
+            {
+                return RunTheSame(body, own)
+                    || FindOnlyCalled(body) is var (called, isVirtual)
+                        && (isVirtual ? RunTheSame(called, own) : called.DeclaringType == own.DeclaringType && called.Handle == own.Handle);
+            }
 
             if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
                 return RunTheSame(match, own);
@@ -601,11 +605,63 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether <paramref name="body"/>, a method of this class or of one that it extends, does nothing but call
-    /// <paramref name="own"/>, another one, with its own parameters. The C# compiler emits such a method where .NET would not
-    /// match the inherited method that implements one of an interface. A method of a reference assembly has no code to tell.
+    /// Finds what the runtime runs for <paramref name="method"/>, a method or accessor of an interface that this class has: the
+    /// method that it finds, the one that this only calls if it is a bridge, and so on. Each stands for what overrides it.
     /// </summary>
-    private bool OnlyCalls(MetadataMethod body, MetadataMethod own)
+    /// <returns>
+    /// The methods in the order of their calls. There is none if no class has any, so that the runtime looks again in a subclass
+    /// of an abstract one.
+    /// </returns>
+    public ImmutableArray<MetadataMethod> FindRunFor(MetadataMethod method)
+    {
+        ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
+        List<MetadataMethod> run = [];
+        for (var i = classes.Length - 1; i >= 0; i--)
+        {
+            var declaring = classes[i];
+            if (declaring.FindBodyOf(method) is { } body)
+            {
+                run.Clear();
+                Add(body);
+            }
+            else if ((declaring.HasInterfaceOf(method) ? classes.Skip(i).TakeWhile(type => type.FindBodyOf(method) is null) : run.Count == 0 && IsBelowAbstract(i) ? [declaring] : [])
+                    .SelectMany(static type => type.Methods)
+                    .FirstOrDefault(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType))) is { } match)
+            {
+                run = [match];
+            }
+            else if (run.FindIndex(called => FindBodyLike(declaring, called) is not null) is >= 0 and var index)
+            {
+                run.RemoveRange(index + 1, run.Count - index - 1);
+                Add(FindBodyLike(declaring, run[index])!);
+            }
+        }
+
+        return [.. run];
+
+        bool IsBelowAbstract(int index)
+            => index + 1 < classes.Length && classes[index + 1] is { Kind: MetadataTypeKind.AbstractClass } baseClass && baseClass.Supertypes.Types.Contains(method.DeclaringType);
+
+        MetadataMethod? FindBodyLike(MetadataTypeSymbol declaring, MetadataMethod called)
+            => declaring.ExplicitImplementations.Select(static own => own.Overridden)
+                .FirstOrDefault(overridden => !overridden.DeclaringType.IsInterface && RunTheSame(overridden, called)) is { } overridden
+                    ? declaring.FindBodyOf(overridden)
+                    : null;
+
+        void Add(MetadataMethod body)
+        {
+            run.Add(body);
+            if (FindOnlyCalled(body) is (var called, IsVirtual: true) && !called.DeclaringType.IsInterface)
+                run.Add(called);
+        }
+    }
+
+    /// <summary>
+    /// Finds the method that <paramref name="body"/>, a method of this class or of one that it extends, only calls with its own
+    /// parameters, and whether that call runs what overrides it. The C# compiler emits such a method where .NET would not match
+    /// the inherited method that implements one of an interface. A method of a reference assembly has no code to tell.
+    /// </summary>
+    private static (MetadataMethod Method, bool IsVirtual)? FindOnlyCalled(MetadataMethod body)
     {
         var assembly = body.DeclaringType.Assembly;
         // A debug build adds instructions that do nothing, and returns the result by way of a local.
@@ -615,7 +671,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             ReadOnlySpan<byte> load = i < 4 ? [(byte)((byte)ILOpCode.Ldarg_0 + i)] : [(byte)ILOpCode.Ldarg_s, (byte)i];
             if (!code.StartsWith(load))
-                return false;
+                return null;
             code = code[load.Length..];
         }
 
@@ -626,17 +682,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         if (code is not [(byte)ILOpCode.Call or (byte)ILOpCode.Callvirt, _, _, _, _, .. var rest]
             || rest.TrimStart((byte)ILOpCode.Nop) is not ([(byte)ILOpCode.Ret] or [(byte)ILOpCode.Stloc_0, (byte)ILOpCode.Br_s, 0, (byte)ILOpCode.Ldloc_0, (byte)ILOpCode.Ret]))
         {
-            return false;
+            return null;
         }
 
         var token = BinaryPrimitives.ReadInt32LittleEndian(code[1..]);
         if ((TableIndex)(token >>> 24) is not (TableIndex.MethodDef or TableIndex.MemberRef))
-            return false;
+            return null;
 
-        var called = assembly.Read(reader => body.DeclaringType.FindDeclaration(reader, MetadataTokens.EntityHandle(token)));
         // Without 'callvirt', it is the method itself and none that overrides it, as in 'base.F()'.
-        return called is not null
-            && (code[0] == (byte)ILOpCode.Callvirt ? RunTheSame(called, own) : called.DeclaringType == own.DeclaringType && called.Handle == own.Handle);
+        var isVirtual = code[0] == (byte)ILOpCode.Callvirt;
+        return assembly.Read(reader => body.DeclaringType.FindDeclaration(reader, MetadataTokens.EntityHandle(token))) is { } called ? (called, isVirtual) : null;
     }
 
     /// <summary>
@@ -1615,10 +1670,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface. In
-    /// Visual Basic it can be a public one, of any name.
+    /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface
+    /// or of a base class. In Visual Basic it can be a public one, of any name.
     /// </summary>
-    private MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
+    public MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
         .Select(reader.GetMethodImplementation)
         .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
         .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
@@ -1627,7 +1682,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.
     /// </summary>
-    private MetadataMethod FindMethod(MethodDefinitionHandle handle) => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods).First(method => method.Handle == handle);
+    private MetadataMethod FindMethod(MethodDefinitionHandle handle)
+        => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods).Concat(DeclaredMethods).First(method => method.Handle == handle);
 
     /// <summary>
     /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row or a method of this type, refers to,
@@ -1642,7 +1698,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         var member = reader.GetMemberReference((MemberReferenceHandle)declaration);
-        if (Resolve(reader, member.Parent).Type is not { } type)
+        if (_references.ResolveType(Assembly, reader, member.Parent, includesInternal: true) is not { } type)
             return null;
 
         var name = reader.GetString(member.Name);

@@ -173,8 +173,12 @@ internal sealed class ReferenceSet
     /// <param name="assembly">The assembly whose metadata holds the handle.</param>
     /// <param name="reader">The metadata of <paramref name="assembly"/>.</param>
     /// <param name="type">The handle. For a constructed type, the result is its generic definition.</param>
+    /// <param name="includesInternal">
+    /// Whether the result can be a type of another assembly that is not public, which no signature of a public member has. A class
+    /// can still implement a member of such an interface (runtime semantics 10.13).
+    /// </param>
     /// <returns>The type, or <see langword="null"/> if the references do not have it.</returns>
-    public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type)
+    public MetadataTypeSymbol? ResolveType(ReferenceAssembly assembly, MetadataReader reader, EntityHandle type, bool includesInternal = false)
     {
         type = DefinitionOf(reader, type);
         if (type.Kind == HandleKind.TypeDefinition)
@@ -185,7 +189,14 @@ internal sealed class ReferenceSet
             return null;
 
         var scope = reader.GetAssemblyReference((AssemblyReferenceHandle)outermost.ResolutionScope);
-        var symbol = FindType(reader.GetString(scope.Name), reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        var (@namespace, outermostName) = (reader.GetString(outermost.Namespace), reader.GetString(outermost.Name));
+        var symbol = FindType(reader.GetString(scope.Name), @namespace, outermostName, out var lastAssembly);
+        if (symbol is null && includesInternal
+            && _assembliesByName.TryGetValue(lastAssembly, out var declaring) && declaring.TryGetInternalType(@namespace, outermostName, out var handle))
+        {
+            symbol = GetSymbol(declaring, handle);
+        }
+
         foreach (var name in nestedNames)
             symbol = symbol?.FindNestedType(name);
         return symbol;

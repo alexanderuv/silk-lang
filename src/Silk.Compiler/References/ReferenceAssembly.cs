@@ -119,6 +119,19 @@ internal sealed class ReferenceAssembly
         => _types.TryGetValue((@namespace, name), out type);
 
     /// <summary>
+    /// Finds the type that is not public and that this assembly declares as <paramref name="name"/> in
+    /// <paramref name="namespace"/>, as <see cref="TryGetType"/> does a public one. No program can use it.
+    /// </summary>
+    public bool TryGetInternalType(string @namespace, string name, out TypeDefinitionHandle type)
+    {
+        type = Read(reader => reader.TypeDefinitions.FirstOrDefault(handle => reader.GetTypeDefinition(handle) is var definition
+            && (definition.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic
+            && reader.StringComparer.Equals(definition.Name, name)
+            && reader.StringComparer.Equals(definition.Namespace, @namespace)));
+        return !type.IsNil;
+    }
+
+    /// <summary>
     /// Gets whether this assembly declares a public type in <paramref name="namespace"/>, or in
     /// a namespace inside it.
     /// </summary>
