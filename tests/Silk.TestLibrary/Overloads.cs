@@ -346,6 +346,12 @@ public class ValueOrReference
     /// <summary>Takes an optional value.</summary>
     public static string Omitted(int value, int other = 2) => $"{value}, value {other}";
 
+    /// <summary>Takes an optional value, and then an optional reference.</summary>
+    public static string Named(int first = 1, in int second = 2) => $"{first}, in {second}";
+
+    /// <summary>Takes two optional values.</summary>
+    public static string Named(int first = 1, int second = 2) => $"{first}, value {second}";
+
     /// <summary>Takes a reference and an object of one interface.</summary>
     public static string Unrelated(in int value, IComparable other) => $"in {value} {other}";
 
@@ -378,6 +384,26 @@ public interface ITakesEither : ITakesReference, ITakesValue;
 
 /// <summary>Has only the bodies of the interfaces.</summary>
 public sealed class TakesEither : ITakesEither;
+
+/// <summary>Names the parameters of a method in one order.</summary>
+public interface IFirstByReference
+{
+    /// <summary>Takes a reference and a value.</summary>
+    string Swapped(in int first = 1, int second = 2) => $"by reference {first} {second}";
+}
+
+/// <summary>Names the parameters of the same method in the other order.</summary>
+public interface IFirstByValue
+{
+    /// <summary>Takes a reference and a value.</summary>
+    string Swapped(in int second = 3, int first = 4) => $"by value {first} {second}";
+}
+
+/// <summary>Inherits both declarations.</summary>
+public interface ISwappedNames : IFirstByReference, IFirstByValue;
+
+/// <summary>Has only the bodies of the interfaces.</summary>
+public sealed class SwappedNames : ISwappedNames;
 
 /// <summary>Methods whose overloads differ in types of the same name.</summary>
 public static class SameNames
