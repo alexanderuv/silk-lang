@@ -510,7 +510,7 @@ internal sealed partial class Binder
         {
             var hidden = inherited.Methods.Concat(inherited.ProtectedMethods)
                 .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
-                .Where(method => PublicMembersOf(inherited).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } named || !IsInConflict(type, named))
+                .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
                 .DistinctBy(static member => member.Name);
