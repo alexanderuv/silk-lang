@@ -432,6 +432,172 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// Where base classes implement members apart that a subclass joins, one member of the subclass runs for all of them. If
+    /// the subclass is <c>abstract</c>, it may leave that to its own subclasses, which then list the interface again.
+    /// </summary>
+    [Fact]
+    public Task MembersThatBaseClassesImplementApart_GetOneImplementationWhereTheyAreJoined() => AssertRunsAsync(
+        """
+        interface A { func F(): String; let P: Int }
+        interface B { func F(): String = "B"; let P: Int }
+        interface J : A, B { override func F(): String; override let P: Int }
+        open class C : A { override func A.F() = "C"; override let A.P = 1 }
+        open class Plain : C(), B { override func F() = "Plain"; override let P = 2 }
+        open class Explicit : C(), B { override func B.F() = "Explicit"; override let B.P = 3 }
+        open class Both : A, B { override func A.F() = "a"; override let A.P = 4; override func F() = "b"; override let P = 5 }
+        class D1 : Plain(), J { override func J.F() = "D1"; override let J.P = 11 }
+        class D2 : Explicit(), J { override func F() = "D2"; override let P = 12 }
+        abstract class L1 : Plain(), J
+        class D3 : L1(), J { override func F() = "D3"; override let P = 13 }
+        abstract class L2 : Explicit(), J { func Use() = "uses ${(self as J).F()} ${(self as B).P}" }
+        class D4 : L2(), J { override func F() = "D4"; override let P = 14 }
+        abstract class L3 : Both(), J
+        class D5 : L3(), J { override func F() = "D5"; override let P = 15 }
+        class D6 : L1(), A { override func A.F() = "D6"; override let A.P = 16 }
+        open class Replaced : A { override func F() = "Replaced"; override let P = 6 }
+        open class Replaces : Replaced(), B { override func F() = "Replaces"; override let P = 17 }
+        class D7 : Replaces(), J
+        class D8 : C(), J
+        open class Named : A { override func A.F() = "Named"; override let A.P = 7; open func F() = "own"; open let P = 8 }
+        open class Inherits : Named(), B
+        abstract class L4 : Inherits(), J
+        class D9 : L4(), J { override func F() = "D9"; override let P = 18 }
+        interface Default : A { override func F() = "Default"; override var P: Int get() = 9 }
+        open class OfDefault : Default, B { override func A.F() = "a"; override let A.P = 4; override func B.F() = "b"; override let B.P = 5 }
+        abstract class L5 : OfDefault(), J
+        class D10 : L5(), J { override func F() = "D10"; override let P = 19 }
+        open class Other : A { override func A.F() = "A"; override let A.P = 7; open func F() = 5; open let P = "other" }
+        open class OtherToo : Other(), B { override func B.F() = "B"; override let B.P = 8 }
+        abstract class L6 : OtherToo(), J { override func F(): Int = 6; override let P: String = "L6" }
+        class D11 : L6(), J { override func J.F() = "D11"; override let J.P = 20 }
+        abstract class L7 : Other(), J
+        class D12 : L7() { override func F() = 7; override let P = "D12" }
+        func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${j.P} ${(j as A).P} ${(j as B).P}") }
+        func Main() {
+            Show(D1()); Show(D2()); Show(D3()); Show(D4()); Show(D5()); Show(D6()); Show(D7()); Show(D8()); Show(D9()); Show(D10()); Show(D11()); Show(D12())
+            Print("${D4().Use()} ${D6().F()} ${D6().P}")
+            Print("${D11().F()} ${D11().P} ${D12().F()} ${D12().P}")
+        }
+        """,
+        """
+        D1 D1 D1 11 11 11
+        D2 D2 D2 12 12 12
+        D3 D3 D3 13 13 13
+        D4 D4 D4 14 14 14
+        D5 D5 D5 15 15 15
+        D6 D6 D6 16 16 16
+        Replaces Replaces Replaces 17 17 17
+        C C C 1 1 1
+        D9 D9 D9 18 18 18
+        D10 D10 D10 19 19 19
+        D11 D11 D11 20 20 20
+        A A A 7 7 7
+        uses D4 14 Plain 2
+        6 L6 7 D12
+
+        """);
+
+    /// <summary>
+    /// An <c>abstract</c> class gets no bridge to an implementation whose type does not fit the member that it leaves out.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), Y { override func F(): String = \"C2\"; override let P: String = \"C2\" }")]
+    [InlineData("open class C2 : C(), Y { override func Y.F() = \"C2\"; override let Y.P = \"C2\" }")]
+    [InlineData("open class C2 : X, Y { override func X.F() = 5; override let X.P = 5; override func F(): String = \"C2\"; override let P: String = \"C2\" }")]
+    [InlineData("open class C2 : C()")]
+    public Task AbstractClassThatLeavesOutAMoreSpecificMember_HasNoBridgeForIt(string classes) => AssertRunsAsync(
+        $$"""
+        interface X { func F(): Any; let P: Any }
+        interface Y { func F(): String; let P: String }
+        interface Z : X, Y { override func F(): String; override let P: String }
+        open class C : X { override func X.F() = 5; override let X.P = 5 }
+        {{classes}}
+        abstract class Leaves : C2(), Z
+        class E : Leaves(), Z { override func F(): String = "E"; override let P: String = "P" }
+        func Main() {
+            let z: Z = E()
+            Print("${z.F()} ${(z as X).F()} ${(z as Y).F()} ${z.P} ${(z as X).P} ${(z as Y).P}")
+        }
+        """,
+        "E E E P P P\n");
+
+    /// <summary>
+    /// An unrelated member, one without the setter that the interface needs, and one that does not fit a default whose type is
+    /// inferred leave the joined members as they are, through several overrides of it.
+    /// </summary>
+    [Fact]
+    public Task UnrelatedMembersOfBaseClasses_LeaveTheJoinedMembersAsTheyAre() => AssertRunsAsync(
+        """
+        interface A { func F(): String }
+        interface B { func F(): String }
+        interface J : A, B { override func F(): String }
+        interface PA { var P: String }
+        interface PB { let P: String }
+        interface PJ : PA, PB { override var P: String }
+        interface Default : A { override func F() = "Default" }
+        open class U : A { override func A.F() = "U"; open func F() = 5 }
+        open class U2 : U(), B { override func B.F() = "U2" }
+        abstract class Leaves : U2(), J
+        abstract class Overrides : Leaves() { override func F() = 6 }
+        abstract class Again : Overrides() { override func F() = 7 }
+        class E : Again(), J { override func J.F() = "E" }
+        open class V : PA { override var PA.P = "V"; open let P: String = "own" }
+        open class V2 : V(), PB
+        abstract class LeavesP : V2(), PJ
+        abstract class OverridesP : LeavesP() { override let P = "override" }
+        class G : OverridesP(), PJ { override var PJ.P = "G" }
+        open class K : B { open func F(): Int = 5; override func B.F() = "K" }
+        abstract class K2 : K(), Default
+        class H : K2(), J
+        func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()}") }
+        func Main() {
+            Show(E())
+            Show(H())
+            Print("${E().F()} ${H().F()} ${G().P} ${(G() as PJ).P} ${(G() as PA).P} ${(G() as PB).P}")
+        }
+        """,
+        """
+        E E E
+        K K K
+        7 5 override G G G
+
+        """);
+
+    /// <summary>
+    /// The public member of a base class comes before the explicit default of an interface where the subclass joins the two
+    /// (rule 4.11), although .NET runs the default for the base class.
+    /// </summary>
+    [Fact]
+    public Task MemberOfABaseClass_RunsInsteadOfAnExplicitDefaultThatASubclassJoinsWithIt() => AssertRunsAsync(
+        """
+        interface A { func F(): String; let P: Int }
+        interface B { func F(): String; let P: Int }
+        interface I : A { override func A.F() = "I"; override var A.P: Int get() = 1 }
+        interface J : A, B { override func F(): String; override let P: Int }
+        abstract class Abstract : I, B
+        open class BelowAbstract : Abstract() { override func F() = "C1"; override let P = 2 }
+        open class Open : I
+        open class BelowOpen : Open(), B { override func F() = "C2"; override let P = 3 }
+        class D1 : BelowAbstract(), J
+        class D2 : BelowOpen(), J
+        func Show(j: J) { Print("${j.F()} ${(j as A).F()} ${(j as B).F()} ${j.P} ${(j as A).P} ${(j as B).P}") }
+        func ShowA(a: A) { Print("${a.F()} ${a.P}") }
+        func Main() {
+            Show(D1())
+            Show(D2())
+            ShowA(BelowAbstract())
+            ShowA(BelowOpen())
+        }
+        """,
+        """
+        C1 C1 C1 2 2 2
+        C2 C2 C2 3 3 3
+        I 1
+        I 1
+
+        """);
+
+    /// <summary>
     /// The implementation in .NET has the type of one of the interface members, and the others get its more specific result.
     /// </summary>
     [Fact]

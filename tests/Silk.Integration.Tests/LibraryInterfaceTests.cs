@@ -599,6 +599,165 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// A class whose base classes implement members apart must implement them again if it lists an interface of the library
+    /// that joins them (rule 4.10.6).
+    /// </summary>
+    [Theory]
+    [InlineData("override func F() = \"C2\"; override let P = 2", "J")]
+    [InlineData("override func F() = \"C2\"; override let P = 2", "Default")]
+    [InlineData("override func B.F() = \"C2\"; override let B.P = 2", "J")]
+    [InlineData("override func B.F() = \"C2\"; override let B.P = 2", "Default")]
+    public async Task InterfaceOfTheLibraryThatJoinsMembers_NeedsOneImplementation(string members, string joining)
+    {
+        const string Library = """
+            public interface A { func F(): String; let P: Int }
+            public interface B { func F(): String = "B"; let P: Int }
+            public interface J : A, B { override func F(): String; override let P: Int }
+            public interface Default : A, B { override func F() = "Default"; override var P: Int get() = 0 }
+            """;
+        var classes = $$"""
+            open class C : A { override func A.F() = "C"; override let A.P = 1 }; open class C2 : C(), B { {{members}} }
+            """;
+        var wrong = $"{classes}\nclass D : C2(), {joining}; func Main() {{ }}";
+        var expected = $"SILK2198 2:7: 'D' does not implement '{joining}.F(): String' and '{joining}.P: Int'";
+        AssertDiagnostics($"{wrong}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, wrong, expected);
+        await AssertRunsAsync(
+            $$"""
+            {{classes}}
+            class D : C2(), {{joining}} { override func {{joining}}.F() = "D"; override let {{joining}}.P = 3 }
+            func Main() { let d = D(); Print("${(d as {{joining}}).F()} ${(d as A).F()} ${(d as B).F()} ${(d as A).P} ${(d as B).P}") }
+            """,
+            "D D D 3 3\n",
+            library.Options);
+    }
+
+    /// <summary>
+    /// The same goes where the base classes are in the library, with and without an interface that the abstract one lists.
+    /// </summary>
+    [Theory]
+    [InlineData("public open class C2 : C(), B { override func F() = \"C2\" }; public abstract class L : C2(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public open class C2 : C(), B { override func B.F() = \"C2\" }; public abstract class L : C2(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public open class C2 : C(), B { override func F() = \"C2\" }", "class E : C2(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public interface K : A { override func F(): String }; public open class C2 : C(), K { override func K.F() = \"C2\" }; public abstract class L : C2(), B { override func B.F() = \"L\" }", "class E : L(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public abstract class L : C(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public abstract class L : C(), J", "class E : L() { override func F() = \"E\" }", "SILK2319 1:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly")]
+    public void ClassesOfTheLibraryThatImplementMembersApart_NeedOneImplementation(string classes, string program, string expected)
+    {
+        var library = $$"""
+            public interface A { func F(): Any }
+            public interface B { func F(): String }
+            public interface J : A, B { override func F(): String }
+            public open class C : A { override func A.F(): Any = "C" }
+            {{classes}}
+            """;
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);
+        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
+        AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// A public member of a base class that is not from Silk is no second implementation: that class has the interface itself
+    /// (rule 4.10.3).
+    /// </summary>
+    [Theory]
+    [InlineData("public open class C : MemoryStream(), IDisposable, B { override func B.Dispose() { Print(\"B\") } }", "class D : C(), J")]
+    [InlineData("public open class C : MemoryStream(), IDisposable", "open class C2 : C(), B { override func B.Dispose() { Print(\"B\") } }; class D : C2(), J")]
+    [InlineData("public open class C : MemoryStream(), IDisposable, B { override func B.Dispose() { Print(\"B\") } }; public abstract class L : C(), J", "class D : L()")]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementation(string classes, string program) => AssertRunsWithLibraryAsync(
+        $$"""
+        import System.IO
+        public interface B { func Dispose() }
+        public interface J : IDisposable, B { override func Dispose() }
+        {{classes}}
+        """,
+        $$"""
+        {{program}}
+        func Main() { let d = D(); (d as J).Dispose(); (d as IDisposable).Dispose(); (d as B).Dispose() }
+        """,
+        "B\nB\nB\n");
+
+    /// <summary>
+    /// The same goes where an interface overrides the member of the .NET one, in whatever order the interfaces are listed.
+    /// </summary>
+    [Theory]
+    [InlineData("O, B")]
+    [InlineData("B, O")]
+    [InlineData("IDisposable, O, B")]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementationOfAnOverride(string joined) => AssertRunsWithLibraryAsync(
+        """
+        import System.IO
+        public interface B { func Dispose() }
+        public interface O : IDisposable { override func Dispose() }
+        public open class C : MemoryStream(), O, B { override func B.Dispose() { Print("B") } }
+        """,
+        $$"""
+        interface J : {{joined}} { override func Dispose() }
+        class D : C(), J
+        func Main() { let d = D(); (d as J).Dispose(); (d as IDisposable).Dispose(); (d as O).Dispose(); (d as B).Dispose() }
+        """,
+        "B\nB\nB\nB\n");
+
+    /// <summary>
+    /// Nor is a public member that an abstract class of the library inherits and that fits only a part of the members.
+    /// </summary>
+    [Theory]
+    [InlineData("O, B")]
+    [InlineData("A, O, B")]
+    public Task MemberOfTheLibraryThatDoesNotFit_IsNoSecondImplementation(string joined) => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any }
+        public interface B { func F(): String }
+        public interface O : A { override func F(): String }
+        public open class C { func F(): Any = "C" }
+        public abstract class C1 : C(), O
+        public abstract class C2 : C1(), B { override func B.F(): String = "C2" }
+        """,
+        $$"""
+        interface J : {{joined}} { override func F(): String }
+        class D : C2(), J
+        func Main() { let d = D(); Print("${(d as J).F()} ${(d as A).F()} ${(d as B).F()} ${d.F()}") }
+        """,
+        "C2 C2 C2 C\n");
+
+    /// <summary>
+    /// The same goes for a property.
+    /// </summary>
+    [Fact]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementationOfAProperty() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { let Id: Int }
+        public open class C : UserRecord(), IUserRecord, B { override let B.Id: Int = 9 }
+        """,
+        """
+        interface J : IUserRecord, B { override let Id: Int }
+        class D : C(), J
+        func Main() { let d = D(); Print("${(d as IUserRecord).Id} ${(d as B).Id} ${(d as J).Id} ${d.Id}") }
+        """,
+        "9 9 9 3\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The public member of a class of the library comes before the explicit default for a part of the joined member (rule 4.11).
+    /// </summary>
+    [Fact]
+    public Task PublicMemberOfTheLibraryForAPartOfAJoinedMember_ComesBeforeAnExplicitDefault() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): String }
+        public interface B { func F(): String }
+        public interface J : A, B { override func F(): String }
+        public interface I : A { override func A.F() = "I" }
+        public abstract class C : I, B
+        public open class C2 : C() { override func F() = "C2" }
+        """,
+        """
+        class D : C2(), J
+        func Main() { let d = D(); Print("${d.F()} ${(d as J).F()} ${(d as A).F()} ${(d as B).F()} ${(C2() as A).F()}") }
+        """,
+        "C2 C2 C2 C2 I\n");
+
+    /// <summary>
     /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
     /// body overrides.
     /// </summary>
