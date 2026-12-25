@@ -41,13 +41,14 @@ internal sealed partial class Binder
             return null;
 
         // A class cannot hide what it inherits from its base class (rule 4.9.4).
-        var baseClass = type is DeclaredTypeSymbol declared ? BaseClassOf(declared) ?? (NamedTypeSymbol?)(type as ClassSymbol)?.DotNetBaseClass : ((MetadataTypeSymbol)type).SilkBaseClass;
+        var baseClass = SilkBaseClassOf(type);
         if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
             return null;
 
         var shared = FindSharedMembers(member, type);
-        var (implementation, first) = FindClassImplementation(type, member, shared, includesOwn);
-        return implementation is not null || ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member)) ? null : settling;
+        return FindClassImplementations(type, shared, includesOwn).IsEmpty && !ComesBeforeDefault(type, FindFirstWith(shared, type), member, shared, settling, MethodsOf(member))
+            ? settling
+            : null;
     }
 
     /// <summary>

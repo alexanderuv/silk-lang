@@ -90,6 +90,94 @@ public sealed class DotNetInterfaceBodyTests
             """,
             WithLibrary);
 
+    private const string JoinedAgain = """
+        import System
+        interface Joins : ITextSource, INoteSource { override func Read(): String }
+        interface JoinsBodies : IWrittenSource { override func Read() = "default" }
+        interface IText { func Read(): String }
+        interface JoinsText : ITextSource, IText { override func Read(): String }
+        open class Written : IWrittenSource
+        open class One : Written(), ITextSource { override func ITextSource.Read() = "one" }
+        open class Two : One(), INoteSource { override func INoteSource.Read() = "two" }
+        open class Apart : ITextSource, IText { override func ITextSource.Read() = "text"; override func IText.Read() = "own" }
+        """;
+
+    /// <summary>
+    /// Where an interface of the program joins the members again, the body is a default like any other: one implementation in a
+    /// base class is for all of them, and several must be replaced by one, which leaves the body of another member as it is.
+    /// </summary>
+    [Fact]
+    public Task MembersWithABody_HaveOneImplementationWhereTheProgramJoinsThem()
+        => AssertRunsAsync(
+            $$"""
+            {{JoinedAgain}}
+            class Default : Written(), JoinsBodies
+            class KeepsOne : One(), Joins
+            class KeepsOneOfBodies : One(), JoinsBodies
+            class Again : Two(), Joins { override func Joins.Read() = "again" }
+            abstract class Leaves : Two(), JoinsBodies
+            class Below : Leaves(), JoinsBodies { override func Read() = "below" }
+            class Mixed : Apart(), JoinsText, IMixedSource { override func Read(): String = "mixed" }
+            abstract class ForNumber : Apart(), JoinsText, IMixedSource { override func Read(): Int = 6 }
+            class BelowNumber : ForNumber(), JoinsText { override func JoinsText.Read() = "joined" }
+            func Read(source: ITextSource, note: INoteSource) { Print("${source.Read()} ${note.Read()}") }
+            func Main() {
+                Read(Default(), Default())
+                Read(KeepsOne(), KeepsOne())
+                Read(KeepsOneOfBodies(), KeepsOneOfBodies())
+                Read(Again(), Again())
+                Read(Below(), Below())
+                Print("${(Mixed() as ITextSource).Read()} ${(Mixed() as IText).Read()} ${(Mixed() as INumberSource).Read()}")
+                let number = BelowNumber()
+                Print("${(number as ITextSource).Read()} ${(number as IText).Read()} ${(number as INumberSource).Read()} ${number.Read()}")
+            }
+            """,
+            """
+            default default
+            one one
+            one one
+            again again
+            below below
+            mixed mixed 1
+            joined joined 6 6
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// Base classes that implement the members apart leave the joined one to the class, whatever bodies there are.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Two(), Joins", "Joins")]
+    [InlineData("class C : Two(), JoinsBodies", "JoinsBodies")]
+    [InlineData("class C : Apart(), JoinsText, IMixedSource", "JoinsText")]
+    public void MembersWithABodyThatBaseClassesImplementApart_MustBeImplementedAgain(string type, string joining)
+        => AssertDiagnostics(
+            WithLibrary, $"{JoinedAgain}\n{type}\nfunc Main() {{ }}", $"SILK2198 10:7: 'C' does not implement '{joining}.Read(): String'");
+
+    /// <summary>
+    /// Several bodies are no conflict for a member that base classes implement apart, because the subclass that joins them must
+    /// implement it anyway.
+    /// </summary>
+    [Fact]
+    public Task SeveralBodiesForAMemberThatBaseClassesImplementApart_AreNoConflict()
+        => AssertRunsAsync(
+            """
+            import System
+            interface IKeyed { let Id: Any }
+            interface Joins : IRecord, IKeyed { override let Id: Any }
+            open class First : IRecord { override let IRecord.Id: Any = "first" }
+            open class Second : First(), IKeyed { override let IKeyed.Id: Any = "second" }
+            abstract class Leaves : Second(), Joins, IUserRecord, IOtherRecord
+            class C : Leaves(), Joins, IUserRecord, IOtherRecord {
+                override let Joins.Id: Any = "joined"
+                override let Id: Int = 1
+            }
+            func Main() { let c = C(); Print("${(c as IRecord).Id} ${(c as IKeyed).Id} ${(c as IUserRecord).Id} ${c.Show()}") }
+            """,
+            "joined joined 1 row joined\n",
+            WithLibrary);
+
     /// <summary>
     /// Subclasses keep the body, also below an <c>abstract</c> class and a class of .NET.
     /// </summary>

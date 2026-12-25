@@ -844,7 +844,9 @@ internal sealed partial class Binder
                 .. type.ReimplementedInterfaces
                     .Union(InterfacesMatchedAgain(type))
                     .SelectMany(PublicMembersOf)
-                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
+                    .SelectMany(member => FindExplicitImplementation(type, member) is { } known
+                        // An abstract class can leave a member to its subclasses because the implementation does not fit.
+                        ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : []),
                 .. BridgesToDefaultsOfDotNetBase(type),
@@ -898,11 +900,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
-    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface.
+    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface. Where a base class runs an
+    /// implementation for that interface only, .NET would keep that one unless the type declares the public member itself.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
         => MethodsToMatch(member, implementation)
-            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
+            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation)
+                || pair.Member.CalledThrough.IsEmpty
+                && implementation.ContainingType != type
+                && BaseClassOf(type) is { } baseClass
+                && baseClass.IsOrImplements(member.ContainingType!)
+                && IsOnlyInInterface(baseClass, member))
             .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
                 ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
 
@@ -1231,9 +1239,10 @@ internal sealed partial class Binder
         ];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedInterfaces = checkedBase is not null ? checkedBase.AllInterfaces
-            : dotNetBase is { Kind: not MetadataTypeKind.AbstractClass } ? dotNetBase.AllInterfaces
-            : [];
+        var checkedDotNetBase = dotNetBase;
+        while (checkedDotNetBase is { Kind: MetadataTypeKind.AbstractClass })
+            checkedDotNetBase = checkedDotNetBase.SilkBaseClass;
+        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
         // An abstract member of the .NET base class is reported itself.
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces.Except(checkedInterfaces)
@@ -1255,7 +1264,9 @@ internal sealed partial class Binder
 
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
-                missing.Add(member);
+                // One with an error may be meant to implement it.
+                if (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member))
+                    missing.Add(member);
                 continue;
             }
 
@@ -1319,6 +1330,18 @@ internal sealed partial class Binder
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+
+        // Those whose types were inferred are compared only later.
+        bool FitsTypeOfOverridden(ValueSymbol own)
+            => OverriddenBy(own) is not { } overriddenByOwn
+                || TypeOf(own) == TypeOf(overriddenByOwn)
+                || IsSubtypeForOverride(TypeOf(own), TypeOf(overriddenByOwn));
+
+        // Reported by 'CheckMembersBesideExplicit'.
+        bool LacksOverride(ValueSymbol own, ValueSymbol member)
+            => DeclaringTypeOfMember(own) is { } declaring
+                && !IsMarkedOverride(own)
+                && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
