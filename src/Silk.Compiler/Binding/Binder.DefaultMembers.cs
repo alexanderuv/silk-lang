@@ -476,7 +476,7 @@ internal sealed partial class Binder
 
         // A Silk class below the C# one can have the interface too, but does not repeat its default values.
         return declared.ContainingType is MetadataTypeSymbol @interface
-            && (type as ClassSymbol)?.DotNetBaseClass?.ClosestClassOfOtherLanguage?.Supertypes.Types.Contains(@interface) is true;
+            && (type as ClassSymbol)?.DotNetBaseClass?.ClosestOutsideSilk?.Supertypes.Types.Contains(@interface) is true;
     }
 
     /// <summary>

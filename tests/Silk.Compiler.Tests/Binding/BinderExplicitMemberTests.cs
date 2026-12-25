@@ -453,6 +453,211 @@ public sealed class BinderExplicitMemberTests
             error);
 
     /// <summary>
+    /// A type has one implementation of the members that an interface joins, so it must implement them again where its base
+    /// classes do so apart, in one class or in several.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\"; override let P = 2 }")]
+    [InlineData("open class C2 : C(), B { override func B.F() = \"C2\"; override let B.P = 2 }")]
+    [InlineData("open class C1 : C(), B { override func F() = \"C1\"; override let P = 1 }; open class C2 : C1() { override func F() = \"C2\"; override let P = 2 }")]
+    [InlineData("open class C0 : B { override func F() = \"C0\"; override let P = 0 }; open class C2 : C0(), A { override func A.F() = \"C2\"; override let A.P = 2 }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    [InlineData("open class C2 : Plain(), A, B { override func A.F() = \"C2\"; override let A.P = 2 }")]
+    [InlineData("open class C2 : A, B { override func A.F() = \"A\"; override let A.P = 1; override func B.F() = \"B\"; override let B.P = 2 }")]
+    public void MembersThatBaseClassesImplementApart_MustBeImplementedAgainWhereTheyAreJoined(string classes)
+    {
+        foreach (var bodies in new[] { "func F(): String; let P: Int", "func F(): String = \"\"; var P: Int get() = 0" })
+        {
+            foreach (var joined in new[] { "override func F(): String; override let P: Int", "override func F(): String = \"\"; override var P: Int get() = 0" })
+            {
+                AssertErrors(
+                    $$"""
+                    interface A { func F(): String; let P: Int }
+                    interface B { {{bodies}} }
+                    interface J : A, B { {{joined}} }
+                    open class C : A { override func A.F() = "C"; override let A.P = 1 }
+                    open class Unrelated : A { override func A.F() = "C"; override let A.P = 1; func F() = "U"; let P = 3 }
+                    open class Plain { func F() = "P"; let P = 4 }
+                    {{classes}}
+                    open class D : C2(), J
+                    abstract class Leaves : C2(), J
+                    class E : Leaves()
+                    class Below : D()
+                    class Solved : C2(), J { override func J.F() = "D"; override let J.P = 5 }
+                    class SolvedBelow : Leaves(), J { override func A.F() = "E"; override let B.P = 5 }
+                    func Main() { }
+                    """,
+                    "SILK2198 8:12: 'D' does not implement 'J.F(): String' and 'J.P: Int'",
+                    "SILK2198 10:7: 'E' does not implement 'J.F(): String' and 'J.P: Int'");
+            }
+        }
+    }
+
+    /// <summary>
+    /// What the interfaces have for the members that base classes implement apart does not matter: neither a default nor a type
+    /// that fits another interface is in conflict with the interface that joins them.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func B.F() = \"C2\" }")]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\" }")]
+    [InlineData("open class C2 : Default, B { override func A.F() = \"A\"; override func B.F() = \"B\" }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    public void DefaultsForMembersThatBaseClassesImplementApart_AreInNoConflict(string classes)
+    {
+        foreach (var joined in new[] { "func F(): String", "func F() = \"\"" })
+        {
+            AssertErrors(
+                $$"""
+                interface A { func F(): String }
+                interface B { func F(): String }
+                interface Default : A { override func F() = "" }
+                interface J : A, B { override {{joined}} }
+                interface Other { func F(): Int }
+                open class C : Default { override func A.F() = "C" }
+                open class Unrelated : Default { override func A.F() = "C"; open func F() = "U" }
+                {{classes}}
+                class D : C2(), J
+                abstract class Leaves : C2(), J
+                class E : Leaves(), J { override func F() = "E" }
+                abstract class LeavesTwo : C(), B, Other { override func B.F() = "L" }
+                abstract class JoinsTwo : LeavesTwo(), J
+                class Solved : JoinsTwo(), J, Other { override func J.F() = "S"; override func F() = 5 }
+                func Main() { }
+                """,
+                "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
+        }
+    }
+
+    /// <summary>
+    /// A member that does not fit has nothing to do with the members that base classes implement apart, or with one
+    /// implementation for all of them, whether it is new or overrides one of a base class.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): Int = 5; open let P: Int = 5", "func F(): Int = 6; override let P: Int = 6")]
+    [InlineData("func F() = 5; open let P = 5", "func F(): Int = 6; override let P: Int = 6")]
+    [InlineData("func F() = 5; open let P = 5", "func F() = 6; override let P = 6")]
+    [InlineData("func F(): Int = 5; open let P: Int = 5", "func F() = 6; override let P = 6")]
+    public void UnrelatedMember_IsApartFromTheMembersThatBaseClassesImplementApart(string unrelated, string overrides)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String; let P: String }
+            interface B { func F(): String; let P: String }
+            interface J : A, B { override func F(): String; override let P: String }
+            open class C : A { override func A.F() = "C"; override let A.P = "C"; open {{unrelated}} }
+            open class C2 : C(), B { override func B.F() = "C2"; override let B.P = "C2" }
+            abstract class Leaves : C2(), J
+            abstract class Overrides : Leaves() { override {{overrides}} }
+            abstract class Again : Overrides() { override {{overrides}} }
+            class Below : Again(), J { override func J.F() = "E"; override let J.P = "E" }
+            abstract class OnlyOne : C(), B
+            abstract class JoinsOne : OnlyOne(), J
+            class OfOne : JoinsOne() { override {{overrides}} }
+            open class Apart : A { override func A.F() = "A"; override let A.P = "A" }
+            open class ApartToo : Apart(), B { override func B.F() = "B"; override let B.P = "B" }
+            abstract class Declares : ApartToo(), J { func F(): Int = 6; let P: Int = 6 }
+            abstract class Hides : ApartToo(), J { let F: Int = 6 }
+            class BelowHides : Hides(), J { override func J.F() = "H"; override let J.P = "H" }
+            class D : C2(), J { override func F(): Int = 6; override let P: Int = 6 }
+            func Main() { }
+            """,
+            "SILK2198 18:7: 'D' does not implement 'J.F(): String' and 'J.P: String'");
+
+    /// <summary>
+    /// Below a class that leaves the joined members out, an <c>override</c> of the plain name implements them only where the
+    /// class lists the interface again, as for any inherited explicit implementation.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\" }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    [InlineData("open class C2 : A, B { override func A.F() = \"A\"; override func F() = \"B\" }")]
+    public void OverrideBelowAClassThatLeavesTheJoinedMemberOut_MustListTheInterfaceAgain(string classes)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C" }
+            open class Unrelated : A { override func A.F() = "C"; open func F() = "U" }
+            {{classes}}
+            abstract class Leaves : C2(), J
+            class Lists : Leaves(), J { override func F() = "E" }
+            class D : Leaves() { override func F() = "E" }
+            func Main() { }
+            """,
+            "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
+
+    /// <summary>
+    /// A missing <c>override</c> is the only error, in the class that joins the members and in one below it.
+    /// </summary>
+    [Fact]
+    public void MissingOverrideOfTheJoinedMember_IsReportedOnce()
+        => AssertErrors(
+            """
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "a" }
+            open class C2 : C(), B { override func B.F() = "b" }
+            abstract class L : C2(), J { func F() = "L" }
+            class D : L()
+            class E : C2(), J { func F() = "E" }
+            func Main() { }
+            """,
+            "SILK2223 6:35: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here",
+            "SILK2223 8:26: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here");
+
+    /// <summary>
+    /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
+    /// it may be meant to implement, whether the type of the one that it overrides is written or inferred.
+    /// </summary>
+    [Theory]
+    [InlineData("(): String")]
+    [InlineData("()")]
+    public void OverrideThatDoesNotFit_IsNotReportedForTheJoinedMemberToo(string signature)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C"; open func F{{signature}} = "own" }
+            open class C2 : C(), B
+            abstract class Leaves : C2(), J
+            class D : Leaves(), J { override func F(): Int = 6 }
+            func Main() { }
+            """,
+            "SILK2126 7:44: 'F' returns 'Int', but 'C.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n4:57: 'C.F' is declared here");
+
+    /// <summary>
+    /// The implementation of a base class is for all joined members if the others have none, or only a default.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : C(), J")]
+    [InlineData("class D : C2(), J")]
+    [InlineData("class D : Replaces(), J")]
+    [InlineData("class D : Again(), J")]
+    [InlineData("class D : Unrelated(), J")]
+    [InlineData("class D : BesideDefault(), J")]
+    public void OneImplementationInTheBaseClasses_IsForAllJoinedMembers(string type)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String = "B" }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C" }
+            open class C2 : C(), B
+            open class C3 : A { override func F() = "C3" }
+            open class Replaces : C3(), B { override func F() = "R" }
+            open class Again : C(), A, B { override func F() = "Again" }
+            open class Unrelated : A { override func A.F() = "C"; func F() = 5 }
+            interface I : A { override func A.F() = "I" }
+            open class HasDefault : I
+            open class NoOverride : HasDefault() { func F() = "N" }
+            open class BesideDefault : NoOverride(), B { override func B.F() = "B" }
+            {{type}}
+            func Main() { }
+            """);
+
+    /// <summary>
     /// A default that overrides the member which a base class implements explicitly is no member of the subclass either.
     /// </summary>
     [Fact]

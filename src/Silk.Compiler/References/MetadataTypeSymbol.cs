@@ -209,12 +209,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             var implementing = declaring.ExplicitMembers.Where(own => InterfaceMembers.ImplementedBy(own).Any(shared.Contains)).ToList();
             if ((implementing.Find(own => InterfaceMembers.ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
                 return found;
-            if (shared.SelectMany(InterfaceMembers.SlotsOf).Any(declaring.HasPublicMemberFor))
+            if (declaring.HasPublicMemberFor(shared))
                 return null;
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Gets whether .NET takes a public member of this class itself for one of <paramref name="members"/>, those of interfaces.
+    /// </summary>
+    public bool HasPublicMemberFor(ImmutableArray<ValueSymbol> members) => members.SelectMany(InterfaceMembers.SlotsOf).Any(HasPublicMemberFor);
 
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for <paramref name="slot"/>, a method or accessor of an
@@ -371,7 +376,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         get
         {
-            var outside = ClosestClassOfOtherLanguage;
+            var outside = ClosestOutsideSilk;
             return Assembly.Read(ResolveInterfaces)
                 .Select(static listed => listed.Type)
                 .OfType<MetadataTypeSymbol>()
@@ -382,15 +387,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets the closest of this class and those that it extends that is not from Silk, or <see langword="null"/> if there is none.
+    /// </summary>
+    public MetadataTypeSymbol? ClosestOutsideSilk => LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
+
+    /// <summary>
     /// Gets the class that this one extends, if both are from Silk, and otherwise <see langword="null"/>.
     /// </summary>
     public MetadataTypeSymbol? SilkBaseClass => SilkClasses.Skip(1).FirstOrDefault();
-
-    /// <summary>
-    /// Gets the closest class that is not from Silk among this class or struct and those that it extends.
-    /// </summary>
-    public MetadataTypeSymbol? ClosestClassOfOtherLanguage
-        => LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
 
     /// <summary>
     /// Gets this class or struct and the classes that it extends, innermost first, up to the first that is not from Silk.
