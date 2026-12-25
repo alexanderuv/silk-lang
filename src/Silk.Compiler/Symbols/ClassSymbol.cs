@@ -189,10 +189,7 @@ internal sealed class ClassSymbol(
     public bool DeclaresVirtualMethodLike(FunctionSymbol function)
     {
         var accessors = Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name
-            && other.ReturnType == function.ReturnType
-            && other.Parameters.Select(static parameter => parameter.Type).SequenceEqual(function.Parameters.Select(static parameter => parameter.Type))
-            && other.IsVirtual);
+        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
     }
 
     /// <summary>

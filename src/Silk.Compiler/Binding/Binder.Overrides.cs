@@ -329,8 +329,12 @@ internal sealed partial class Binder
     /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
     /// declares it, since it is not the type of a .NET member then.
     /// </summary>
-    private string? IdentityOf(TypeSymbol type)
-        => type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(type).Definition is { } definition ? TypeIdentityProvider.IdentityOf(definition) : null;
+    private string? IdentityOf(TypeSymbol type) => type switch
+    {
+        ArrayTypeSymbol array => IdentityOf(array.ElementType) is { } element ? $"{element}[]" : null,
+        PrimitiveTypeSymbol or MetadataTypeSymbol when NamedTypeOf(type).Definition is { } definition => TypeIdentityProvider.IdentityOf(definition),
+        _ => null,
+    };
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,

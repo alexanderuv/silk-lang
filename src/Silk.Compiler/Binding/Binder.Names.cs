@@ -822,6 +822,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the shortest name that code in <paramref name="scope"/> can write for <paramref name="type"/>, such as <c>A</c>,
+    /// <c>Outer.A</c> or the full name.
+    /// </summary>
+    private string NameIn(NamedTypeSymbol type, Scope scope)
+    {
+        var names = type.FullName.Split('.');
+        for (var first = names.Length - 1; first > 0; first--)
+        {
+            var shorter = names[first..];
+            if (FindTypeByName(shorter, LookUpType(shorter[0], scope), scope) is var (found, next) && next == shorter.Length && found is [.., { Type: var named }] && named == type)
+                return string.Join('.', shorter);
+        }
+
+        return type.FullName;
+    }
+
+    /// <summary>
     /// Gets the names that <paramref name="syntax"/> consists of, outermost first, or
     /// <see langword="null"/> if it is not only names separated by dots.
     /// </summary>

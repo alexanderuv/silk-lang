@@ -526,6 +526,9 @@ public sealed class LibraryInterfaceTests
     // A member that only the interface of the base class implements explicitly.
     [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
         "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    // One error for both of the methods that an interface overrides together (rule 4.10.7).
+    [InlineData("class C : Gets { let X: Int = 1 }",
+        "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
     // No property or method fits the others (rule 4.9.1).
     [InlineData("func G(v: Vs, w: Ws) { v.V.Length; v.V = 1; w.V; w.F() }",
         "SILK2227 1:26: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
@@ -548,6 +551,9 @@ public sealed class LibraryInterfaceTests
             public interface E : D { override func D.F() = "E" }
             public abstract class B : M
             public open class Bound : E
+            public interface Get1 { func get_X(): Int }
+            public interface Get2 { func get_X(): Int }
+            public interface Gets : Get1, Get2 { override func get_X(): Int }
             public interface V1 { let V: String }
             public interface V2 { var V: Any }
             public interface Vs : V1, V2
@@ -613,6 +619,30 @@ public sealed class LibraryInterfaceTests
         joined joinedP
         own ownP
         copy
+
+        """);
+
+    /// <summary>
+    /// .NET does not match the accessors of a class with an override in an interface, only with what it overrides, whose type is
+    /// another one here (rule 4.10.7).
+    /// </summary>
+    [Fact]
+    public Task AccessorNamedLikeAnOverrideOfTheLibrary_IsApartFromIt() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func get_X(): Any = "A" }
+        public interface I : A { override func get_X(): String = "I" }
+        public abstract class B : I
+        """,
+        """
+        open class C : B() { open let X: String = "C" }
+        class D : B(), A { override func get_X() = "D" }
+        func Show(a: A, i: I) { Print("${a.get_X()} ${i.get_X().Length}") }
+        func Main() { let c = C(); Show(c, c); Print(c.X); let d = D(); Show(d, d) }
+        """,
+        """
+        I 1
+        C
+        D 1
 
         """);
 
