@@ -972,6 +972,49 @@ public interface IBothDecksReversed : ISecondDeck, IFirstDeck;
 /// <summary>An interface that has the methods of the same two and an overload of one of them.</summary>
 public interface IWideDecks : IWideDeck, ISecondDeck;
 
+/// <summary>An interface whose methods <see cref="IHidingDeck"/> hides.</summary>
+public interface IHiddenDeck
+{
+    /// <summary>Is hidden by a static method.</summary>
+    string Tune(int band) => $"IHiddenDeck {band}";
+
+    /// <summary>Is hidden by a method that no program can use.</summary>
+    string Mix(int[] bands) => $"IHiddenDeck {bands.Length}";
+}
+
+/// <summary>An interface that hides the methods of the one that it extends.</summary>
+public interface IHidingDeck : IHiddenDeck
+{
+    /// <summary>Hides one that is not static.</summary>
+    static new string Tune(int band) => $"IHidingDeck {band}";
+
+    /// <summary>Hides one without <c>params</c>.</summary>
+    new string Mix(params int[] bands) => $"IHidingDeck {bands.Length}";
+}
+
+/// <summary>An unrelated interface with the same methods.</summary>
+public interface IThirdDeck
+{
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Tune(int channel) => $"IThirdDeck {channel}";
+
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Mix(int[] channels) => $"IThirdDeck {channels.Length}";
+}
+
+/// <summary>Another unrelated interface with the same methods.</summary>
+public interface IFourthDeck
+{
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Tune(int frequency) => $"IFourthDeck {frequency}";
+
+    /// <summary>Has another parameter name in the other interfaces.</summary>
+    string Mix(int[] frequencies) => $"IFourthDeck {frequencies.Length}";
+}
+
+/// <summary>An interface with methods that another one hides, and with the same ones of two unrelated interfaces.</summary>
+public interface IHidingDecks : IHidingDeck, IThirdDeck, IFourthDeck;
+
 /// <summary>An interface with a static method.</summary>
 public interface IStaticDeck
 {
@@ -1074,6 +1117,8 @@ public static class DeckMaker
         object ISecondDeck.Mark(int position) => $"ISecondDeck {position}";
     }
 
+    private sealed class HidingDeck : IHidingDecks;
+
     private sealed class Rack : IBothRacks, IAllRacks, IAllRacksReversed
     {
         private string _held = "";
@@ -1123,6 +1168,12 @@ public static class DeckMaker
 
     /// <summary>Makes one whose first interface is <see cref="ISecondDeck"/>.</summary>
     public static IBothDecksReversed MakeReversed() => new Deck();
+
+    /// <summary>Makes an argument for <see cref="IHiddenDeck.Mix"/>.</summary>
+    public static int[] MakeBands() => [1, 2];
+
+    /// <summary>Makes one with methods that another interface hides.</summary>
+    public static IHidingDecks MakeHiding() => new HidingDeck();
 
     /// <summary>Makes one with an overload in an interface that extends one of the two.</summary>
     public static IWideDecks MakeWide() => new Deck();

@@ -679,11 +679,13 @@ internal sealed partial class Binder
     /// Gets the declarations that several interfaces have for the method that <paramref name="function"/>, one of
     /// <paramref name="candidates"/>, declares, in the order in which the interfaces are listed, or only the function itself if
     /// there are no others (rule 4.17.6). A call on <c>super</c> uses only the function, and so does one of declarations that
-    /// are separate candidates because the type of none fits all: the names can then say which one is meant.
+    /// are separate candidates because the type of none fits all: the names can then say which one is meant. A member that hides
+    /// a method and is no candidate, because it is static or no program can use it, is not one of the declarations.
     /// </summary>
     private List<FunctionSymbol> SameMethodDeclarations(FunctionSymbol function, Candidates candidates)
         => !candidates.IsSuper
             && InterfaceMethodsFor(function, candidates) is { Count: > 1 } all
+            && all.Contains(function)
             && !(FindMostSpecific(all) is null && all.Exists(other => other != function && IsCandidate(other, candidates)))
                 ? all
                 : [function];

@@ -476,6 +476,24 @@ public sealed class DotNetOverloadTests
     [InlineData("DeckMaker.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:38: 'IFirstDeck.Load' has no parameter named 'tape'")]
     public void WrongUseOfAMemberOfUnrelatedInterfaces_IsAnError(string use, string expected) => AssertErrors(use, expected);
 
+    /// <summary>
+    /// Where only a hidden method has the parameter name, the call is an error about the member that hides it, also beside the
+    /// declarations of unrelated interfaces (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("Tune(band: 1)", "SILK2072 2:24: 'IHidingDeck.Tune' is static; use it through the type 'IHidingDeck'")]
+    [InlineData("Mix(bands: DeckMaker.MakeBands())", "SILK2068 2:24: 'IHidingDeck.Mix' needs separate arguments for 'params', which is not yet supported by the compiler")]
+    public void HiddenMethodBesideUnrelatedInterfaces_IsNotCalled(string call, string expected) => AssertErrors($"DeckMaker.MakeHiding().{call}", expected);
+
+    /// <summary>
+    /// The other declarations are still one method beside one that is hidden (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task UnrelatedInterfacesBesideAHiddenMethod_AreOneMethod() => AssertBodyRunsAsync("""
+        let decks = DeckMaker.MakeHiding()
+        Print("${decks.Tune(1)}, ${decks.Tune(channel: 2)}, ${decks.Tune(frequency: 3)}")
+        """, "IThirdDeck 1, IThirdDeck 2, IFourthDeck 3\n");
+
     [Theory]
     [InlineData("Count(1)", "SILK2227 2:22: 'Count' is ambiguous between 'IFirstDeck.Count' and 'ISecondDeck.Count'; convert the value to one of these interfaces first")]
     [InlineData("Wind(1)", "SILK2227 2:22: 'Wind' is ambiguous between 'IFirstDeck.Wind' and 'ISecondDeck.Wind'; convert the value to one of these interfaces first")]
