@@ -295,7 +295,7 @@ internal sealed partial class Binder
             => implementation.EnclosingType == type
                 && implementation.OverriddenLeftOut is null
                 && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden))
-                && (implementation.ReturnType != method.ReturnType || OverridesInDotNet(type, implementation, method));
+                && (implementation.ReturnType != method.ReturnType || implementation.Name == method.Name && IsClosestLike(type, implementation, method));
     }
 
     /// <summary>
@@ -525,10 +525,17 @@ internal sealed partial class Binder
     /// and signature.
     /// </summary>
     private bool OverridesInDotNet(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
-    {
-        if (own is not { IsVirtual: true, HasMoreSpecificReturnType: false } || own.Name != method.Name || own.Overridden is { } overridden && own.Name != overridden.Name)
-            return false;
+        => own is { IsVirtual: true, HasMoreSpecificReturnType: false }
+            && own.Name == method.Name
+            && (own.Overridden is not { } overridden || own.Name == overridden.Name)
+            && IsClosestLike(type, own, method);
 
+    /// <summary>
+    /// Gets whether <paramref name="method"/> is the closest virtual one with the name and signature of <paramref name="own"/> in
+    /// the base classes of <paramref name="type"/>.
+    /// </summary>
+    private bool IsClosestLike(ClassSymbol type, FunctionSymbol own, FunctionSymbol method)
+    {
         for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
         {
             if (current.LeftOutMembers.SelectMany(MethodsOf).Concat(FunctionsNamed(current, own.Name).Where(static other => other.IsVirtual)).FirstOrDefault(IsMatched) is { } closest)

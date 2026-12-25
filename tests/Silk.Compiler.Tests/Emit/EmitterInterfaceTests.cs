@@ -104,6 +104,9 @@ public sealed class EmitterInterfaceTests
             override var Size: Int
                 get() = 2
         }
+        public open class Old { open func Read(): Any = 1 }
+        public abstract class Over : Old(), Narrow
+        public abstract class Done : Over() { override func Read(): String = "a" }
         abstract class NotPublic : Wide
         public abstract class Outer { private abstract class Inner : Wide; protected abstract class Shown : Wide }
         func Main() { }
@@ -148,6 +151,17 @@ public sealed class EmitterInterfaceTests
         Assert.Equal(
             [("First.Read", NewVirtual | MethodAttributes.Final), ("First.get_Size", NewVirtual | MethodAttributes.Final), ("Hidden.Show", NewVirtual | MethodAttributes.Final)],
             InheritanceOf(type("Default")));
+    });
+
+    /// <summary>
+    /// The abstract member can be more specific than one of a base class. What overrides that one in the program overrides the
+    /// abstract one, too, so that C# code does not have to.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAMemberThatALeftOutOneNarrows_OverridesBoth() => WithTypes(LeavesOut, static type =>
+    {
+        Assert.Contains(("Read", NewVirtual | MethodAttributes.Abstract), InheritanceOf(type("Over")));
+        Assert.Equal([("Read", MethodAttributes.Virtual)], InheritanceOf(type("Done")));
     });
 
     /// <summary>
