@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 using static Silk.Testing.ProgramRunner;
@@ -1060,9 +1061,15 @@ public sealed class LibraryDefaultTests
     /// part of it or a library that it uses.
     /// </summary>
     private static void AssertDiagnosticsAsInOneProgram(string library, string program, params string[] errors)
+        => AssertDiagnosticsAsInOneProgram(CompilationOptions.Default, library, program, errors);
+
+    /// <summary>
+    /// Does what the other overload does with <paramref name="options"/> for the library and the program.
+    /// </summary>
+    internal static void AssertDiagnosticsAsInOneProgram(CompilationOptions options, string library, string program, params string[] errors)
     {
-        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", errors);
-        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
+        AssertDiagnostics(options, $"{program}; func Main() {{ }}\n{library}", errors);
+        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}", options);
         AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", errors);
     }
 

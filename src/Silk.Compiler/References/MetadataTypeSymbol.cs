@@ -399,7 +399,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets this class or struct and the classes that it extends, innermost first, up to the first that is not from Silk.
     /// </summary>
-    private IEnumerable<MetadataTypeSymbol> SilkClasses
+    public IEnumerable<MetadataTypeSymbol> SilkClasses
         => Kind == MetadataTypeKind.Interface ? [] : LookupLevels.Types.SelectMany(static level => level).TakeWhile(static type => type.Assembly.IsSilk);
 
     /// <summary>
@@ -504,6 +504,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && !LeavesOut(method)
             && !Supertypes.Types.Any(type
                 => type.Kind == MetadataTypeKind.Interface && type.ExplicitImplementations.Any(own => own.Overridden == method && !own.IsAbstract));
+    }
+
+    /// <summary>
+    /// Gets whether this class, one that is not from Silk, runs <paramref name="own"/>, a public method or accessor of it, for
+    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly.
+    /// </summary>
+    public bool Runs(MetadataMethod own, MetadataMethod method)
+    {
+        var isListed = false;
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
+        {
+            isListed |= declaring.HasInterfaceOf(method);
+            if (declaring.FindBodyOf(method) is { } body)
+                return RunTheSame(body, own);
+
+            if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
+                return RunTheSame(match, own);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1395,6 +1415,16 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         return overridden.DrainToImmutable();
     }
+
+    /// <summary>
+    /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface. In
+    /// Visual Basic it can be a public one, of any name.
+    /// </summary>
+    private MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
+        .Select(reader.GetMethodImplementation)
+        .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
+        .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
+        .FirstOrDefault());
 
     /// <summary>
     /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.
