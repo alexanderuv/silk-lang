@@ -540,7 +540,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
                 return classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match)).MayReturnNullFor(method);
 
-            isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Supertypes.Types.Contains(method.DeclaringType)));
+            isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
 
         return false;

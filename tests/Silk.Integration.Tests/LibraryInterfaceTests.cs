@@ -769,6 +769,9 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : MutedDefault()", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
     [InlineData("class C : MutedOfDotNet()", "SILK2198 1:22: 'C' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'")]
     [InlineData("class C : MutedStrict()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    // The C# base class has the interface, but leaves the member to its default.
+    [InlineData("class C : MutedGreeter()", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
+    [InlineData("class C : MutedGreeter(), Greeter", "SILK2198 1:22: 'C' does not implement 'Greeter.Greeting: String'")]
     [InlineData("class C : MutedRope()", "SILK2068 1:22: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
     public void MemberOfDotNetThatMayBeNull_DoesNotImplementOneOfTheLibrary(string program, string expected)
     {
@@ -788,6 +791,8 @@ public sealed class LibraryInterfaceTests
             public abstract class MutedOfDotNet : SilentTape(), IPlayer
             public abstract class MutedStrict : SilentTape(), Strict
             public abstract class MutedRope : Rope(), Cored
+            public interface Greeter : IGreeter { override let Greeting: String }
+            public abstract class MutedGreeter : Mute(), Greeter
             public abstract class MutedRadio : SilentRadio(), Strict
             public interface PlayingFor : Playing { override func Playing.Play() = "for" }
             public abstract class MutedFor : SilentTape(), PlayingFor
