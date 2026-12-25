@@ -117,8 +117,8 @@ internal sealed class ClassSymbol(
 
     /// <summary>
     /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
-    /// that this class or one of its base classes lists, or has because the .NET base class leaves members of it out. .NET has one implementation for a member and its overrides, so the
-    /// class has these interfaces as well.
+    /// that this class or one of its base classes lists, or has because the .NET base class leaves members of it out. .NET has
+    /// one implementation for a member and its overrides, so the class has these interfaces as well.
     /// </summary>
     private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
     {
@@ -168,8 +168,9 @@ internal sealed class ClassSymbol(
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them, except for the <see cref="InterfacesLeftToLibrary"/> and for those of another assembly that are not visible there. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>
-    /// and the <see cref="LeftOutBridges"/>.
+    /// implements a member of, also when a base class already lists them. So are those of the
+    /// <see cref="DeclaredTypeSymbol.Bridges"/> and the <see cref="LeftOutBridges"/>. The <see cref="InterfacesLeftToLibrary"/>
+    /// are not among them, nor are those of another assembly that are not visible in this one.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
