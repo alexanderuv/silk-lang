@@ -775,9 +775,8 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// If an abstract class of a library has an abstract member for what it leaves out, a subclass is reported for the member of
-    /// the interface only, as in one program, and not for that one as well. So it is where the abstract class has none, because
-    /// the member of the C# class that hides the others does not fit.
+    /// A subclass is reported once for what an abstract class of a library leaves out, by the name of the interface member, whether
+    /// or not the abstract class has an abstract member for it.
     /// </summary>
     [Fact]
     public void MemberThatAnAbstractClassOfALibraryLeavesOut_IsReportedOnce()

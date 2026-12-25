@@ -621,6 +621,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
     /// to what it inherits. The runtime does not know what a method says about null.
     /// </summary>
+    /// <remarks>
+    /// A method that is too general (see <see cref="IsTooGeneral"/>) does not count, although the runtime keeps it. A subclass that
+    /// can be created must implement the member and its override anew, so it looks like one below a class without any method.
+    /// </remarks>
     public bool HasBodyFor(MetadataMethod method)
         => Implements(method)
             || MayReturnNullDespite(method)
@@ -647,11 +651,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether a public member with the signature of <paramref name="method"/>, one of an interface, does not implement that
-    /// in this class, also if a class of C# has it: a Silk interface overrides the method with a more specific type, and one
-    /// member implements both (rule 4.10.3).
+    /// in this class, whichever class declares it: a Silk interface overrides the method with a more specific type, and one member
+    /// implements both (rule 4.10.3). A class that is not from Silk and has that interface itself implements both all the same.
     /// </summary>
     private bool IsTooGeneral(MetadataMethod method)
-        => Supertypes.Types.Where(static type => type.IsSilkInterface)
+        => Supertypes.Types.Where(type => type.IsSilkInterface && !IsImplementedOutsideSilk(type))
             .SelectMany(static type => type.InstanceMembers)
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
@@ -673,7 +677,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool MayReturnNullFor(MetadataMethod method, NamedTypeSymbol promising)
     {
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
-        if (promising is MetadataTypeSymbol dotNet && classes.Any(declaring => !declaring.Assembly.IsSilk && IsImplementedIn(declaring, dotNet)))
+        if (promising is MetadataTypeSymbol dotNet && IsImplementedOutsideSilk(dotNet))
             return false;
 
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
@@ -695,11 +699,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // The runtime runs the closest override of the method.
         bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
-
-        // An abstract class that only inherits it from one of Silk may leave the member to its subclasses.
-        static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)
-            => declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface);
     }
+
+    /// <summary>
+    /// Gets whether this class is, or extends, one that is not from Silk and that implements every member of
+    /// <paramref name="interface"/>, as its own compiler has checked. An abstract class that only inherits the interface from one
+    /// of Silk may leave members to its subclasses.
+    /// </summary>
+    private bool IsImplementedOutsideSilk(MetadataTypeSymbol @interface)
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .Any(declaring => !declaring.Assembly.IsSilk
+                && (declaring.Lists(@interface) || declaring.Kind != MetadataTypeKind.AbstractClass && declaring.Supertypes.Types.Contains(@interface)));
 
     /// <summary>
     /// Gets whether a class overrides the method that one of Silk which it extends has for <paramref name="method"/> (see
