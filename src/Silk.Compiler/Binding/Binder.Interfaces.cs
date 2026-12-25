@@ -479,14 +479,14 @@ internal sealed partial class Binder
     /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>).
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null);
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
     /// does not count unless <paramref name="includesOwn"/>.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name, bool includesOwn = true)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null);
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null && !IsKeptFromLibrary(type, member));
 
     private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type)
     {
@@ -545,18 +545,26 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
     /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
-    /// methods of a struct count as declared.
+    /// methods of a struct count as declared. Those of the program are not there if the type keeps the implementation of its
+    /// .NET base class (see <see cref="IsKeptFromLibrary"/>).
     /// </summary>
     private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (member is not FunctionSymbol method)
-            return type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+        IEnumerable<ValueSymbol> alike;
+        if (member is FunctionSymbol method)
+        {
+            // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+            alike = type.Methods.Where(own => own.Name == method.Name)
+                .Concat(GeneratedMethodsOf(type, method.Name))
+                .Concat(InheritedMethodsOf(type, method.Name))
+                .Where(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type));
+        }
+        else
+        {
+            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+        }
 
-        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-        return type.Methods.Where(own => own.Name == method.Name)
-            .Concat(GeneratedMethodsOf(type, method.Name))
-            .Concat(InheritedMethodsOf(type, method.Name))
-            .Where(inherited => HasParametersOf(inherited, method, type));
+        return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;
     }
 
     /// <summary>
@@ -566,7 +574,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
         => InheritedPropertiesOf(type, name).OfType<PropertySymbol>()
-            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name) : []);
+            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name).Where(static property => !property.IsLeftOut) : []);
 
     /// <summary>
     /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
@@ -758,6 +766,8 @@ internal sealed partial class Binder
 
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
+            if (type is ClassSymbol @class)
+                @class.InterfacesLeftToLibrary = FindInterfacesLeftToLibrary(@class);
             type.Bridges =
             [
                 .. type.ReimplementedInterfaces
@@ -769,6 +779,8 @@ internal sealed partial class Binder
                 .. BridgesToDefaultsOfDotNetBase(type),
             ];
         }
+
+        DefineLeftOutMembers(forwarders);
     }
 
     /// <summary>
@@ -929,8 +941,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
-    /// base class inherits together have been checked there. An interface may extend the interfaces of all of them. Of
-    /// several conflicts of one member, the first is reported that boxing would not solve, or else the first.
+    /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of
+    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
@@ -946,7 +958,7 @@ internal sealed partial class Binder
                 if (!IsNotComparable(member))
                 {
                     conflicts.AddRange(inherited
-                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member))
+                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
                         .Select(other => (other, member, listed)));
                 }
 
@@ -963,6 +975,13 @@ internal sealed partial class Binder
             ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has the interfaces of both <paramref name="member"/> and <paramref name="other"/>
+    /// from its .NET base class, which then has an implementation for one of them, or leaves both to one member.
+    /// </summary>
+    private static bool AreOfDotNetBase(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
+        => InterfacesOfDotNetBase(type).Contains(member.ContainingType) && InterfacesOfDotNetBase(type).Contains(other.ContainingType);
 
     /// <summary>
     /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: the member has
@@ -1153,12 +1172,16 @@ internal sealed partial class Binder
 
         if (checkedBase is null)
         {
+            // An abstract member of the .NET base class is reported itself.
+            var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
+            List<ValueSymbol> dotNetMembers = [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []];
             List<ValueSymbol> leftOut =
             [
                 .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
-                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member)),
+                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member) && !dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member))),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
+            ReportReplacedInLibrary(type);
         }
 
         return missing;

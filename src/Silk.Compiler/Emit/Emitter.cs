@@ -94,7 +94,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         {
             var method = methods[function.Symbol];
             bodyOffsets[method] = MethodBodyEmitter.EmitFunction(context, function);
-            if (function.Symbol is MethodSymbol { IsGenerated: true })
+            if (function.Symbol is MethodSymbol { IsGenerated: true } or AccessorSymbol { Property.IsLeftOut: true })
                 MarkAsGenerated(layout.GetHandle(method));
             if (stubs.TryGetValue(function.Symbol, out var stub))
             {
@@ -152,7 +152,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                 var definition = layout.GetHandle(methods[method]);
                 if (method.ExplicitlyImplemented is [var implemented, ..])
                     metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(implemented));
-                if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
+                if (method.OverriddenInDotNet is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
                     continue;
 
                 metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(overridden));

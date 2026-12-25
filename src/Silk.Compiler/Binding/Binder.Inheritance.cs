@@ -294,7 +294,7 @@ internal sealed partial class Binder
         var current = type.Type as ClassSymbol;
         while (current is not null && BaseTypeOf(current) is NamedTypeSymbol baseType)
         {
-            yield return NamedTypeOf(baseType);
+            yield return NamedTypeOf(baseType) with { InheritedBy = (ClassSymbol)type.Type };
             current = baseType as ClassSymbol;
         }
     }

@@ -357,7 +357,7 @@ public sealed class AccessorNameTests
             "SILK2330 2:57: The method 'A.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
             "SILK2330 3:42: The getter of 'B.X' cannot implement the method 'Sized.get_X'; implement it explicitly, as 'override func Sized.get_X'",
             "SILK2330 3:64: The method 'B.get_Y' cannot implement the getter of 'Sized.Y'; implement the property explicitly, as 'override let Sized.Y'",
-            "SILK2198 4:12: 'C' does not implement 'Sized.get_X(): Int'",
+            "SILK2330 4:30: The getter of 'C.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
             "SILK2330 4:52: The method 'C.get_Y' cannot implement the getter of 'Sized.Y'; list 'Sized' and implement the property explicitly, as 'override let Sized.Y'",
             "SILK2330 5:39: The getter of 'D.X' cannot implement the method 'Sized.get_X'; list 'Sized' and implement it explicitly, as 'override func Sized.get_X'",
             "SILK2198 6:7: 'E' does not implement 'Sized.Y: Int'",

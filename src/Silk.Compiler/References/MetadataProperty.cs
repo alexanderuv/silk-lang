@@ -93,6 +93,9 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// <inheritdoc/>
     public override bool IsAbstract => Getter?.Method is { IsAbstract: true } || Setter?.Method is { IsAbstract: true };
 
+    /// <inheritdoc cref="MetadataMethod.IsLeftOut"/>
+    public bool IsLeftOut => (Getter ?? Setter)?.Method is { IsLeftOut: true } accessor && accessor.DeclaringType == DeclaringType;
+
     /// <summary>
     /// Gets why no property of Silk can override or implement this one, or <see langword="null"/> if one can (see
     /// <see cref="UndeclarableMember"/>).

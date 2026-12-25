@@ -154,8 +154,8 @@ internal sealed partial class Binder
     /// the type has only one of the other kind, with that one.
     /// </summary>
     /// <returns>
-    /// The two, or <see langword="null"/> if there are none, if the type implements <paramref name="member"/>, or if something
-    /// has been reported about it.
+    /// The two, or <see langword="null"/> if there are none, if the type implements <paramref name="member"/> or keeps what its
+    /// .NET base class has for it (see <see cref="IsKeptFromLibrary"/>), or if something has been reported about it.
     /// </returns>
     private (FunctionSymbol Slot, FunctionSymbol Found)? FindMatchOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -163,7 +163,7 @@ internal sealed partial class Binder
         foreach (var slot in MethodsOf(member).Where(static slot => slot.CalledThrough.IsEmpty))
         {
             if (FindClosestOfOtherKind(type, slot) is { } found)
-                return IsImplementedByItsKind(type, member) || IsReported() ? null : (slot, found);
+                return IsKeptFromLibrary(type, member) || IsImplementedByItsKind(type, member) || IsReported() ? null : (slot, found);
         }
 
         return null;
@@ -237,7 +237,7 @@ internal sealed partial class Binder
 
         foreach (var own in dotNet.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own.Name == slot.Name && !own.IsStatic && HasRuntimeSignatureOf(own, slot, dotNet))
+            if (own.Name == slot.Name && own is { IsStatic: false, IsLeftOut: false } && HasRuntimeSignatureOf(own, slot, dotNet))
                 yield return own;
         }
     }

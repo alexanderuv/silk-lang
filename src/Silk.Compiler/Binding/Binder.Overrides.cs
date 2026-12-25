@@ -354,7 +354,7 @@ internal sealed partial class Binder
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => IsNamed(method, name))
+                .Where(method => IsNamed(method, name) && IsInheritedIfLeftOut(declaring, method))
                 .AsEnumerable<FunctionSymbol>());
     }
 
@@ -485,8 +485,9 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }
-        else if (InterfacesOfDotNetBase(type).Except(type.AllInterfaces)
-            .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true } && PublicMembersOf(inherited).Any(other => other.Name == name)) is { } unlisted)
+        else if (InterfacesOfDotNetBase(type)
+            .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
+                && PublicMembersOf(inherited).Any(other => other.Name == name && (!type.IsOrImplements(inherited) || IsKeptFromLibrary(type, other)))) is { } unlisted)
         {
             // Only a class that lists the interface itself implements its members (rule 4.10.3). It can list no hidden one.
             var (implementing, owner) = TypeNames.Of(type, unlisted);
@@ -738,10 +739,11 @@ internal sealed partial class Binder
             }
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member))]);
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member))]);
         }
 
-        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member))])];
+        // No member of the class can be meant for one of an interface that it cannot list.
+        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member) || !type.IsOrImplements(member.ContainingType!))])];
         if (symbols.Length == 0)
             return;
 

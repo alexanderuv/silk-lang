@@ -729,17 +729,18 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
-    /// A method of a class that does not list the interface implements neither the override nor the default that the override
-    /// takes away (rule 4.10.3).
+    /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
+    /// (rule 4.9).
     /// </summary>
     [Fact]
-    public void MethodBesideAnOverrideThatTheLibraryLeavesOut_DoesNotImplementIt()
+    public void MethodForAnOverrideThatTheLibraryLeavesOut_MustBeMarkedOverride()
     {
         using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
         AssertDiagnostics(
             library.Options,
             "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
-            "SILK2198 1:12: 'C' does not implement 'M.F(): String' and 'M.G(): String'");
+            "SILK2223 1:37: 'F' must be marked 'override' because it implements 'M.F'",
+            "SILK2223 1:66: 'G' must be marked 'override' because it implements 'M.G'");
     }
 
     /// <summary>
@@ -792,13 +793,13 @@ public sealed class LibraryInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("class C : OfHidden()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int'")]
-    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int' and 'K.F(): Int'")]
+    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'K.F(): Int' and 'Hidden.F(): Int'")]
     [InlineData(
         "class C : O() { class E : B(), O.Nested }",
         "SILK2340 1:32: 'B.F' cannot implement 'Nested.F' because it is protected; implement it explicitly, as 'override func Nested.F'")]
     [InlineData(
         "class C : OfProperties()",
-        "SILK2340 1:7: 'B.P' cannot implement 'Again.P' because it is protected; list 'Again' and implement it explicitly, as 'override var Again.P'")]
+        "SILK2340 1:7: 'B.P' cannot implement 'Write.P' because it is protected; list 'Write' and implement it explicitly, as 'override var Write.P'")]
     public void InterfaceThatTheProgramCannotUse_IsNotAdvised(string program, params string[] errors)
     {
         using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
@@ -815,7 +816,7 @@ public sealed class LibraryInterfaceTests
         await AssertRunsAsync(
             """
             class C : O() { class E : B(), O.Nested { override func Nested.F() = 3; func Call(): Int { let n: Nested = self; return n.F() } } }
-            class D : OfProperties(), Again { override var Again.P: Int = 4 }
+            class D : OfProperties(), Write { override var Write.P: Int = 4 }
             func Main() {
                 let d = D()
                 (d as Write).P = 5

@@ -107,6 +107,9 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
+            foreach (var leftOut in DotNetBaseClass?.LeftOutInterfaces ?? [])
+                yield return leftOut;
+
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
         }
@@ -114,8 +117,8 @@ internal sealed class ClassSymbol(
 
     /// <summary>
     /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
-    /// that this class or one of its base classes lists. .NET has one implementation for a member and its overrides, so the
-    /// class has these interfaces as well.
+    /// that this class or one of its base classes lists, or has because the .NET base class leaves members of it out. .NET has
+    /// one implementation for a member and its overrides, so the class has these interfaces as well.
     /// </summary>
     private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
     {
@@ -127,7 +130,7 @@ internal sealed class ClassSymbol(
         if (overriding.Count == 0)
             return found;
 
-        List<NamedTypeSymbol> listed = [];
+        List<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces];
         for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
             listed.AddRange(type.Interfaces);
         HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];
@@ -141,18 +144,43 @@ internal sealed class ClassSymbol(
         return found;
     }
 
+    /// <summary>
+    /// Gets the abstract methods and properties that the compiler adds to the class, one for each member of its interfaces that
+    /// it leaves to its subclasses and that one of another assembly can override (runtime semantics 10.13). They are no members
+    /// of the class in the program. The binder sets them once the type of every member is known.
+    /// </summary>
+    public ImmutableArray<ValueSymbol> LeftOutMembers { get; set; } = [];
+
+    /// <summary>
+    /// Gets what the <see cref="LeftOutMembers"/> of the class and its base classes need besides them, each with what it runs:
+    /// those of a base class that the class implements with another method, and the interface members that .NET would match with
+    /// one that is not for them. The class gets a generated method for each.
+    /// </summary>
+    public ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> LeftOutBridges { get; set; } = [];
+
+    /// <summary>
+    /// Gets the interfaces that only the .NET base class lists, and that this class must not list again in .NET although it
+    /// implements some of their members: .NET would take another method of it for a member that the .NET base class implements.
+    /// The members that this class implements are overrides of those that the base class leaves out.
+    /// </summary>
+    public ImmutableArray<NamedTypeSymbol> InterfacesLeftToLibrary { get; set; } = [];
+
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>.
+    /// implements a member of, also when a base class already lists them. So are those of the
+    /// <see cref="DeclaredTypeSymbol.Bridges"/> and the <see cref="LeftOutBridges"/>. The <see cref="InterfacesLeftToLibrary"/>
+    /// are not among them, nor are those of another assembly that are not visible in this one.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
             .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
                 .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
-                .Concat(Bridges.Select(static bridge => bridge.Member))
+                .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
-                .OfType<NamedTypeSymbol>())
+                .OfType<NamedTypeSymbol>()
+                .Where(static type => type.IsInterface && type is not MetadataTypeSymbol { IsVisibleToSubclasses: false }))
+            .Except(InterfacesLeftToLibrary)
             .Distinct();
 
     /// <summary>
