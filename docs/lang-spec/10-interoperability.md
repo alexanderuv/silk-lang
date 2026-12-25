@@ -318,7 +318,7 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 >
 > - **Alone.** The member stays one of the types that have the interface, unlike one that a Silk interface implements explicitly.
 > - **Beside another member.** Another interface of the type can have a member with the same name and parameters, such as the one that hides the first in C# (`new int Id`), or a property where the first is a method. The body then settles the conflict, as an explicit implementation in an interface does ([rule 4.10.6](04-declarations.md#explicit-implementation)): the first member is not one of the type and is used through its interface, also when the type implements the other explicitly. A member of the type that fits the first still implements it, also without listing the interface again. A subclass keeps what is a member of its base class, so there the conflict remains.
-> - **A match for .NET.** A member of a class or struct that does not implement the first leaves the body as it is. It is an error if .NET would take it, or its getter, for the first all the same. That is so for a type that Silk cannot declare yet (`string?` beside `string`), and for a property without the setter that the first has.
+> - **A match for .NET.** A member of a class or struct that does not implement the first leaves the body as it is. It is an error if .NET would take it, or its getter, for the first all the same, or would if it were an `override`, for a type that Silk cannot declare yet. That is so for `string` beside `string?`, and for a property without the setter that the first has.
 
 ```silk
 class Resource(let Name: String) : System.IDisposable {

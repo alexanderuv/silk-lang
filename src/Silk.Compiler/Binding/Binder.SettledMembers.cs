@@ -76,29 +76,19 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
-    /// Gets whether an interface of the .NET base class of <paramref name="type"/> gives <paramref name="member"/>, one of an
-    /// interface, a body. That class then has no abstract member for it (see <see cref="AddLeftOutMembers"/>).
+    /// Gets whether the runtime would take <paramref name="own"/>, a virtual member of <paramref name="type"/> or of a base class,
+    /// for one that <see cref="FindSettlingInterface"/> finds a body for.
     /// </summary>
-    private static bool HasBodyInDotNetBase(DeclaredTypeSymbol type, ValueSymbol member)
-    {
-        return MethodsOf(member).OfType<MetadataMethod>().Any(HasBody);
-
-        bool HasBody(MetadataMethod slot)
-        {
-            List<MetadataTypeSymbol> overriding = [.. InterfacesOfDotNetBase(type).Cast<MetadataTypeSymbol>().Where(other => other.ExplicitImplementations.Any(own => own.Overridden == slot))];
-            return overriding.Exists(other => !overriding.Exists(closer => closer.ExtendedInterfaces.Contains(other)) && other.ExplicitImplementations.Contains((slot, false)));
-        }
-    }
+    private bool IsTakenForSettled(DeclaredTypeSymbol type, ValueSymbol own)
+        => type.AllInterfaces.SelectMany(PublicMembersOf)
+            .Any(member => member.Name == own.Name && HasRuntimeMatch(own, member) && FindSettlingInterface(type, member) is not null);
 
     /// <summary>
-    /// Gets whether the runtime would take <paramref name="method"/>, a virtual one that a class has under its .NET name, for a
-    /// member that <see cref="FindSettlingInterface"/> finds a body for in <paramref name="type"/>.
+    /// Gets whether <paramref name="own"/>, a member of a class, has a method or accessor with the .NET name and signature of one
+    /// of <paramref name="member"/>, one of an interface.
     /// </summary>
-    private bool IsTakenForSettled(DeclaredTypeSymbol type, FunctionSymbol method)
-        => type.AllInterfaces.SelectMany(PublicMembersOf)
-            .Where(member => FindSettlingInterface(type, member) is not null)
-            .SelectMany(MethodsOf)
-            .Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+    private bool HasRuntimeMatch(ValueSymbol own, ValueSymbol member)
+        => MethodsToMatch(own, member).Any(pair => pair.Member.Name == pair.Implementation.Name && HasRuntimeSignatureOf(pair.Member, pair.Implementation));
 
     /// <summary>
     /// Reports the use at <paramref name="span"/>, in <paramref name="scope"/>, of <paramref name="member"/> on a type that has it
@@ -145,10 +135,16 @@ internal sealed partial class Binder
         else
             CheckOverrideType(member, TypeOf(member), other, _diagnostics);
 
-        // Without 'override', a member that is not virtual is no match for the runtime, but Silk does not let it pass for one either.
+        // One that is not virtual is no match for the runtime. It is still reported beside a member that Silk cannot declare,
+        // because it looks like an implementation.
         bool IsTaken(ValueSymbol hidden)
             => FindSettlingInterface(type, hidden) is not null
                 && MethodsToMatch(hidden, member).Any(pair => HasRuntimeSignatureOf(pair.Implementation, pair.Member)
-                    && (pair.Implementation.IsVirtual || DeclarationObstacleOf(hidden) is not null));
+                    && (DeclarationObstacleOf(hidden) is not null || pair.Implementation.IsVirtual && IsMatchedIn(hidden.ContainingType!)));
+
+        // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.
+        bool IsMatchedIn(NamedTypeSymbol @interface)
+            => type.ReimplementedInterfaces.Any(listed => listed == @interface || ExtendedBy(listed).Contains(@interface))
+                || type is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } };
     }
 }

@@ -125,6 +125,10 @@ public sealed class DotNetInterfaceBodyTests
             public abstract class Cell : IFixedCell
             public abstract class Row : IUserRecord
             public abstract class Half : IHalfSource
+            public abstract class Texts : ITextSource
+            public interface IAnyValue { let Value: Any }
+            public abstract class Valued : IAnyValue
+            public abstract class Numbered : Valued(), INumberedCell
             """;
         const string Program = """
             import System
@@ -132,15 +136,19 @@ public sealed class DotNetInterfaceBodyTests
             class Written : Row() { override let Id: Int = 5 }
             class Explicit : Row(), IUserRecord { override let IUserRecord.Id: Int = 6 }
             class Text : Half(), IHalfSource { override func Read(): String = "text" }
+            class Added : Texts(), IHalfSource { override func Read(): String = "added" }
+            class OfNumbered : Numbered() { override let Value: String = "value" }
             func Main() {
                 let cell: ICell = OwnCell()
                 cell.Value = 1
                 Print("${cell.Value} ${(OwnCell() as IFixedCell).Value}")
                 Print("${(Written() as IRecord).Id} ${Written().Id} ${(Explicit() as IRecord).Id}")
                 Print("${(Text() as INumberSource).Read()} ${(Text() as ITextSource).Read()}")
+                Print("${(Added() as INumberSource).Read()} ${(Added() as ITextSource).Read()}")
+                Print("${(OfNumbered() as ICell).Value} ${OfNumbered().Value}")
             }
             """;
-        const string Expected = "body own\n5 5 6\n1 text\n";
+        const string Expected = "body own\n5 5 6\n1 text\n1 added\nbody value\n";
         if (!isLibrary)
         {
             await AssertRunsAsync($"{Program}\n{Bases}", Expected, WithLibrary);
@@ -152,9 +160,32 @@ public sealed class DotNetInterfaceBodyTests
     }
 
     /// <summary>
+    /// A subclass can add the interface with the body to a <c>public abstract</c> class of the program that leaves out a member
+    /// which .NET would take for the settled one. In a library, that class has an abstract member for it, so it is an error.
+    /// </summary>
+    [Fact]
+    public async Task Body_ThatASubclassAdds_IsKept()
+    {
+        const string Bases = """
+            public interface IAnyValue { let Value: Any }
+            public abstract class Valued : IAnyValue
+            """;
+        const string Program = """
+            import System
+            class C : Valued(), INumberedCell { override let Value: String = "value" }
+            func Main() { Print("${(C() as ICell).Value} ${C().Value}") }
+            """;
+        await AssertRunsAsync($"{Program}\n{Bases}", "body value\n", WithLibrary);
+
+        using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
+        AssertDiagnostics(library.Options, Program, "SILK2198 2:7: 'C' does not implement 'Valued.Value: Any'");
+    }
+
+    /// <summary>
     /// A member keeps its body beside one with another type, whether that is written or inferred, also if Silk cannot declare it.
     /// A property with a body does not keep a type from implementing a method of the same name, nor the reverse. In an
-    /// interface, and without <c>virtual</c>, a member of the same type is no match for .NET either.
+    /// interface, a member that is not virtual or a class that does not list the interface, one of the same type is no match for
+    /// .NET either.
     /// </summary>
     [Fact]
     public Task Body_StaysBesideAnUnrelatedMember()
@@ -169,14 +200,17 @@ public sealed class DotNetInterfaceBodyTests
             class Sizer : ISizerOfSized { override let Size: Int = 4 }
             class Text : IFixedCell { override let Value: String = "own" }
             class Plain : INumberedCell { let Value: Any = "own" }
+            open class Numbered : INumberedCell
+            open class Unlisted : Numbered() { open let Value: Any = "own" }
             func Main() {
                 Print("${(Written() as IFullRecord).Id} ${Inferred().Id} ${OfNamed().Name}")
                 Print("${Sized().Size()} ${(Sized() as ISized).Size} ${(Sized() as ISizer).Size()}")
                 Print("${Sizer().Size} ${(Sizer() as ISized).Size} ${(Sizer() as ISizer).Size()}")
                 Print("${(Text() as ICell).Value} ${Text().Value}, ${(Plain() as ICell).Value} ${Plain().Value}")
+                Print("${(Unlisted() as ICell).Value} ${Unlisted().Value}")
             }
             """,
-            "7 8 n\n3 1 3\n4 4 2\nbody own, body own\n",
+            "7 8 n\n3 1 3\n4 4 2\nbody own, body own\nbody own\n",
             WithLibrary);
 
     /// <summary>
