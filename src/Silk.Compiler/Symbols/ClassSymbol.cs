@@ -179,15 +179,15 @@ internal sealed class ClassSymbol(
     /// <inheritdoc/>
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
-    /// implements a member of, also when a base class already lists them. So are those of the
-    /// <see cref="DeclaredTypeSymbol.Bridges"/> and the <see cref="LeftOutBridges"/>. The <see cref="InterfacesLeftToLibrary"/>
-    /// are not among them, nor are those of another assembly that the class cannot use: the runtime does not load such a type.
+    /// implements a member of, also when a base class already lists them. The <see cref="InterfacesLeftToLibrary"/> are not among
+    /// them, nor are those of another assembly that the class cannot use: the runtime does not load such a type. Nor are those
+    /// for which the class only has <see cref="DeclaredTypeSymbol.Bridges"/> or <see cref="LeftOutBridges"/>: the runtime would
+    /// match its methods with the other members of the interface, too, which a base class can implement.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => OwnInterfaces
             .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
                 .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
-                .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>()
                 .Where(type => type.IsInterface && CanUse(type)))
