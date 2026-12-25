@@ -129,6 +129,20 @@ public class RankMethodAndProperty : RankMethod
     public virtual int Rank => 2;
 }
 
+/// <summary>A class with both, the method closer and of the type of a type argument.</summary>
+public class RankPropertyAndMethodOf<T>(T rank) : RankProperty
+{
+    /// <summary>Gets another rank.</summary>
+    public virtual T get_Rank() => rank;
+}
+
+/// <summary>A class with both, the method closer, in a generic base class.</summary>
+public class RankPropertyAndMethod() : RankPropertyAndMethodOf<int>(3)
+{
+    /// <summary>Gets what the method returns.</summary>
+    public int Other => get_Rank();
+}
+
 /// <summary>A class with methods that are named like the accessors of members that Silk cannot declare.</summary>
 public class RankExtraMethods
 {

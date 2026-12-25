@@ -219,12 +219,14 @@ internal sealed class ClassSymbol(
     /// <summary>
     /// Gets whether the class declares a virtual method that .NET takes for <paramref name="function"/>, one of another
     /// class: it has the same .NET name and signature. A method can be named like the accessor of a property, such as
-    /// <c>get_Name</c>.
+    /// <c>get_Name</c>. The <see cref="LeftOutMembers"/> count as well.
     /// </summary>
     public bool DeclaresVirtualMethodLike(FunctionSymbol function)
     {
-        var accessors = Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
+        var accessors = Properties.Concat(LeftOutMembers.OfType<PropertySymbol>())
+            .SelectMany(static property => new[] { property.Getter, property.Setter })
+            .OfType<AccessorSymbol>();
+        return Methods.Concat(LeftOutMembers.OfType<MethodSymbol>()).Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
     }
 
     /// <summary>

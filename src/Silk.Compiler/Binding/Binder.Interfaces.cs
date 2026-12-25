@@ -1283,7 +1283,10 @@ internal sealed partial class Binder
             {
                 // One with an error may be meant to implement it.
                 if (!HasMethodWithFailedParameterType(member)
-                    && (FindMemberLike(type, member) is not { } own || !_failedOverrides.Contains(own) && FitsTypeOfOverridden(own) && !LacksOverride(own, member)))
+                    && (FindMemberLike(type, member) is not { } own
+                        || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
+                            && FitsTypeOfOverridden(own)
+                            && !LacksOverride(own, member)))
                 {
                     missing.Add(member);
                 }

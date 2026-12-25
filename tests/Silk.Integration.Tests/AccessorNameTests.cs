@@ -106,6 +106,54 @@ public sealed class AccessorNameTests
             "9 0\n9 0\n9 3\n8 0\n8 0\n8 3\n7 0\n");
 
     /// <summary>
+    /// An overridden property is unrelated to the method of a library's class that implements the interface, too.
+    /// </summary>
+    [Fact]
+    public async Task OverriddenPropertyBelowALibrary_DoesNotRunForTheMethod()
+    {
+        using var library = new SilkLibrary(
+            "Shapes",
+            """
+            namespace Shapes
+            public interface G { func get_W(): Any }
+            public open class A { open let W: Any = "a" }
+            public open class B : A(), G { override func get_W(): Any = "b" }
+            func Main() { }
+            """);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            class C : B() { override let W: Any = "c" }
+            class D : B(), G { override let W: Any = "d" }
+            func Show(g: G, a: A) { Print("${g.get_W()} ${a.W}") }
+            func Main() { let c = C(); Show(c, c); let d = D(); Show(d, d) }
+            """,
+            "b c\nb d\n",
+            library.Options);
+    }
+
+    /// <summary>
+    /// An override replaces the member of its own kind of a .NET class, not a closer one of the other kind.
+    /// </summary>
+    [Fact]
+    public Task OverrideOfADotNetClass_LeavesTheOtherKindAlone()
+        => AssertRunsAsync(
+            """
+            import System
+            class A : RankMethodAndProperty() { override func get_Rank(): Int = 5 }
+            class B : RankMethodAndProperty() { override let Rank: Int = 6 }
+            class C : RankPropertyAndMethod() { override let Rank: Int = 7 }
+            func Show(method: RankMethod, property: RankMethodAndProperty) { Print("${method.get_Rank()} ${property.Rank}") }
+            func Main() {
+                let a = A(); Show(a, a)
+                let b = B(); Show(b, b)
+                let c = C(); Print("${c.Other} ${(c as RankProperty).Rank}")
+            }
+            """,
+            "5 2\n1 6\n3 7\n",
+            WithLibrary);
+
+    /// <summary>
     /// A .NET base class implements the method although the class or a closer .NET class has a property named like it. .NET would
     /// take the getter.
     /// </summary>

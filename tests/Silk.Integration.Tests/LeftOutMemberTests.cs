@@ -992,24 +992,50 @@ public sealed class LeftOutMemberTests
         "O\n");
 
     /// <summary>
-    /// A class leaves out a member of the other kind below one that leaves out a hidden member. .NET takes a public override for the
-    /// closest of the two, so the hidden member would have none.
+    /// A class leaves out a member of the other kind below one that leaves out a hidden member. .NET would take a public override
+    /// for the closest of the two.
     /// </summary>
     [Theory]
-    [InlineData("internal interface I { func get_W(): Any }", "P", "override let P.W: Any = 1; override func get_W(): Any = 1", "get_W")]
-    [InlineData("internal interface I { let W: Any }", "M", "override func M.get_W(): Any = 1; override let W: Any = 1", "W")]
-    public void HiddenMemberAboveOneOfTheOtherKind_IsReported(string hidden, string other, string members, string name)
+    [InlineData("internal interface I { func get_W(): Any }", "get_W()", "P", "override let P.W: Any = 1; override func get_W(): Any = 2", "W")]
+    [InlineData("internal interface I { let W: Any }", "W", "M", "override func M.get_W(): Any = 1; override let W: Any = 2", "get_W()")]
+    public async Task HiddenMemberAboveOneOfTheOtherKind_IsOverridden(string hidden, string hiddenUse, string other, string members, string otherUse)
     {
-        const string Interfaces = "public interface P { let W: Any }; public interface M { func get_W(): Any }";
+        var above = $$"""
+            public interface P { let W: Any }; public interface M { func get_W(): Any }; {{hidden}}
+            public abstract class A : I { func Show() { Print((self as I).{{hiddenUse}}) } }
+            """;
         var between = $"public abstract class B : A(), {other}";
-        var program = $"class C : B(), {other} {{ {members} }}; func Main() {{ }}";
-        var expected = $"Having '{name}' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler";
-        using var whole = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; {between}; func Main() {{ }}");
-        using var first = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; func Main() {{ }}");
+        var program = $"class C : B(), {other} {{ {members} }}; func Main() {{ C().Show(); Print((C() as {other}).{otherUse}) }}";
+        using var whole = new SilkLibrary("Lib", $"{above}\n{between}\nfunc Main() {{ }}");
+        using var first = new SilkLibrary("Lib", $"{above}\nfunc Main() {{ }}");
 
-        AssertDiagnostics(whole.Options, program, $"SILK2015 1:7: {expected}");
-        AssertDiagnostics(first.Options, $"{between}\n{program}", $"SILK2015 2:7: {expected}");
+        await AssertRunsAsync(program, "2\n1\n", whole.Options);
+        await AssertRunsAsync($"{between}\n{program}", "2\n1\n", first.Options);
     }
+
+    /// <summary>
+    /// The class that leaves out a member has a <c>protected</c> one of the other kind from its base class.
+    /// </summary>
+    [Theory]
+    [InlineData("func get_W(): Int", "func G.get_W(): Int", "let W: Int", "get_W()", "W")]
+    [InlineData("let W: Int", "let G.W: Int", "func get_W(): Int", "W", "get_W()")]
+    public Task ProtectedMemberAboveOneOfTheOtherKind_IsOverridden(string leftOut, string implementation, string own, string leftOutUse, string ownUse) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface G { {{leftOut}} }
+        public open class A {
+            protected open {{own}} = 1
+            func Show() { Print({{ownUse}}) }
+        }
+        public abstract class B : A(), G
+        """,
+        $$"""
+        class C : B(), G {
+            override protected {{own}} = 2
+            override {{implementation}} = 3
+        }
+        func Main() { C().Show(); Print((C() as G).{{leftOutUse}}) }
+        """,
+        "2\n3\n");
 
     /// <summary>
     /// No program can name the type of the C# default. .NET tells the two methods apart, so no bridge is needed.
