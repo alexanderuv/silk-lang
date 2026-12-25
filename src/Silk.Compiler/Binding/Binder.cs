@@ -1531,7 +1531,7 @@ internal sealed partial class Binder
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)
-                || !CheckDefaultOnStruct(call.Function, receiver, name))
+                || !CheckDefaultOnStruct(call.Function, receiver, name, context.Scope))
             {
                 return new BoundErrorExpression(syntax);
             }

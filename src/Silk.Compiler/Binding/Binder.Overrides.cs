@@ -643,7 +643,7 @@ internal sealed partial class Binder
             names.Of(owner),
             names.Of(expected),
             // Only the first message shows the annotation to write.
-            TokenSpelling.InCode(names.Of(expected)));
+            TokenSpelling.InCode(expected is NamedTypeSymbol named ? NameIn(named, BodyScopeOf(type)) : names.Of(expected)));
         return false;
     }
 

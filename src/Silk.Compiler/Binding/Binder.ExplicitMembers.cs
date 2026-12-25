@@ -570,15 +570,14 @@ internal sealed partial class Binder
             // Which implementation it has may have been reported.
             if (!IsInConflict(type, member))
             {
-                var @interface = ExplicitNameOf(found)!.Interface;
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
                     span,
                     NotesAt(found, type),
                     OwnerNameOf(found, type),
                     found.Name,
-                    @interface,
-                    TokenSpelling.InCode(@interface));
+                    ExplicitNameOf(found)!.Interface,
+                    InterfaceInCode(found, type.AllInterfaces, site.Scope));
             }
 
             return true;
@@ -589,9 +588,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
-    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly.
+    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly. The use is in <paramref name="scope"/>.
     /// </summary>
-    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, TextSpan span)
+    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, TextSpan span, Scope scope)
     {
         if (!type.IsInterface
             || ExtendedBy(type)
@@ -603,10 +602,24 @@ internal sealed partial class Binder
             return false;
         }
 
-        var @interface = ExplicitNameOf(found)!.Interface;
         _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, @interface, TokenSpelling.InCode(@interface));
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+            span,
+            OwnerOf(found).Name,
+            found.Name,
+            ExplicitNameOf(found)!.Interface,
+            InterfaceInCode(found, ExtendedBy(type), scope));
         return true;
+    }
+
+    /// <summary>
+    /// Gets the interface that <paramref name="implementation"/>, an explicit one, is for, as code in <paramref name="scope"/>
+    /// writes it. It is one of <paramref name="interfaces"/>.
+    /// </summary>
+    private string InterfaceInCode(ValueSymbol implementation, IEnumerable<NamedTypeSymbol> interfaces, Scope scope)
+    {
+        var name = ExplicitNameOf(implementation)!.FullInterface;
+        return TokenSpelling.InCode(NameIn(interfaces.First(@interface => @interface.FullName == name), scope));
     }
 
     /// <summary>
