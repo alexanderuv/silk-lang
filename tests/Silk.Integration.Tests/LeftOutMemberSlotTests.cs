@@ -68,33 +68,55 @@ public sealed class LeftOutMemberSlotTests
         """);
 
     /// <summary>
-    /// A use on the abstract class means a member that no other interface of the class overrides, as in one program.
+    /// A property used on the abstract class is one that no other interface of the class overrides, as in one program. An
+    /// interface can have nothing but the override.
     /// </summary>
     [Fact]
-    public Task UseOnTheAbstractClass_MeansNoOverriddenMember() => AssertRunsWithLibraryAsync(
+    public Task PropertyOnTheAbstractClass_IsNoOverriddenOne() => AssertRunsWithLibraryAsync(
         """
-        public interface I { func F(): Any; let P: Any }
-        public interface K { func F(): Any; let P: Any }
-        public interface H : I { override func F(): Any; override let P: Any }
+        public interface I { let F: Any }
+        public interface K { let F: Any }
+        public interface H : I { override let F: Any }
         public abstract class Z : H
         public abstract class A0 : Z(), K, I
-        public interface O : I { override func F(): String; override let P: String }
+        public interface O : I { override let F: String }
         public abstract class B0 : K, O
         """,
         """
         abstract class M0 : A0(), I
-        abstract class Q : M0(), I { override func I.F() = "q"; override var I.P: String get() = "qp" }
-        class C : Q() { override func F() = "c"; override var P: String get() = "cp" }
-        class D : B0(), O { override func F() = "d"; override let P = "dp"; override func I.F() = "e"; override let I.P = "ep" }
-        func UseA(a: A0) = "${a.F()} ${a.P}"
-        func UseM(m: M0) = "${m.F()} ${m.P}"
-        func UseB(b: B0) = "${b.F().Length} ${b.F()} ${b.P}"
-        func Main() { Print(UseA(C())); Print(UseM(C())); Print(UseB(D())) }
+        abstract class Q : M0(), I { override var I.F: String get() = "q" }
+        class C : Q() { override var F: String get() = "c" }
+        class D : B0(), O { override let F = "d"; override let I.F: String = "e" }
+        func Ua(a: A0) { Print(a.F) }
+        func Ub(m: M0) { Print(m.F) }
+        func Uc(b: B0) { Print("${b.F} ${b.F.Length}") }
+        func Main() { Ua(C()); Ub(C()); Uc(D()) }
         """,
         """
-        c cp
-        c cp
-        1 e ep
+        c
+        c
+        e 1
+
+        """);
+
+    /// <summary>
+    /// The same for a method, also where the interface with the override comes after another in the header.
+    /// </summary>
+    [Fact]
+    public Task MethodOnTheAbstractClass_IsNoOverriddenOne() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any }
+        public interface K { func F(): Any }
+        public interface H : A { override func F(): Any }
+        public abstract class C0 : A, K, H
+        """,
+        """
+        class C1 : C0(), A { override func F(): Any = "c"; override func A.F(): Any = "a" }
+        func Use(c: C0) { Print(c.F()) }
+        func Main() { Use(C1()) }
+        """,
+        """
+        c
 
         """);
 }

@@ -405,11 +405,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             var outside = ClosestOutsideSilk;
-            return Assembly.Read(ResolveInterfaces)
-                .Select(static listed => listed.Type)
-                .OfType<MetadataTypeSymbol>()
-                .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && LeavingBridges.Any(slot => slot.DeclaringType == listed)))
-                .OrderByDescending(static listed => listed.ExtendedInterfaces.Length)
+            return BeforeExtended(
+                [
+                    .. Assembly.Read(ResolveInterfaces)
+                        .Select(static listed => listed.Type)
+                        .OfType<MetadataTypeSymbol>()
+                        .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && LeavingBridges.Any(slot => slot.DeclaringType == listed))),
+                ])
                 .SelectMany(static listed => listed.ExtendedInterfaces.Prepend(listed));
         }
     }
@@ -1275,9 +1277,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 .Distinct(),
         ];
         var found = ofSilkClasses.RemoveAll(type => !IsVisibleWithThis(type)
-            || !type.Methods.Any(method => method is { IsVirtual: true, IsStatic: false } && LeavesToSubclasses(method)));
-        // One that extends another comes before it, as where a class lists the first.
-        return [.. found.OrderBy(type => found.Count(other => other.ExtendedInterfaces.Contains(type)))];
+            // The accessors of a property that only overrides others are none of its methods.
+            || !type.Methods.Concat(type.Overrides.Properties.SelectMany(InterfaceMembers.SlotsOf))
+                .Any(method => method is { IsVirtual: true, IsStatic: false } && LeavesToSubclasses(method)));
+        return [.. BeforeExtended(found)];
 
         // One that is 'protected' is visible in the subclasses of the class around it, like this class beside it.
         bool IsVisibleWithThis(MetadataTypeSymbol type)
@@ -1305,6 +1308,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return false;
         }
     }
+
+    /// <summary>
+    /// Gets <paramref name="interfaces"/> in the same order, but with each before those that it extends, as where a class lists
+    /// only the first.
+    /// </summary>
+    private static IEnumerable<MetadataTypeSymbol> BeforeExtended(ImmutableArray<MetadataTypeSymbol> interfaces)
+        => interfaces.OrderBy(type => interfaces.Count(other => other.ExtendedInterfaces.Contains(type)));
 
     /// <summary>
     /// Gets whether this class has neither an implementation nor a default for <paramref name="method"/>, a method or accessor
