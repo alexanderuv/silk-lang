@@ -442,13 +442,13 @@ internal sealed class AccessorSymbol(
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
         => Property.ExplicitName is null ? [] : FindImplementedSlots();
 
-    // Those of them that override nothing themselves.
+    // Those of them that override nothing themselves. Finding the slots of each would take twice as long for every interface.
     private ImmutableArray<FunctionSymbol> FindImplementedSlots() =>
     [
         .. Property.Implemented
             .Select(implemented => this == Property.Getter ? implemented.GetMethod : implemented.SetMethod)
             .OfType<FunctionSymbol>()
-            .Where(static accessor => accessor.CalledThrough.IsEmpty),
+            .Where(static accessor => accessor is AccessorSymbol declared ? !declared.ImplementsAnother : accessor.CalledThrough.IsEmpty),
     ];
 
     /// <inheritdoc/>

@@ -1176,7 +1176,7 @@ public sealed class LibraryDefaultTests
     /// Asserts that <paramref name="program"/> has exactly <paramref name="errors"/>, whether <paramref name="library"/> is
     /// part of it or a library that it uses.
     /// </summary>
-    private static void AssertDiagnosticsAsInOneProgram(string library, string program, params string[] errors)
+    internal static void AssertDiagnosticsAsInOneProgram(string library, string program, params string[] errors)
         => AssertDiagnosticsAsInOneProgram(CompilationOptions.Default, library, program, errors);
 
     /// <summary>

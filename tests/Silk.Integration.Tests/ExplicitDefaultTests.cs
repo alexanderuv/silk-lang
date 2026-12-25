@@ -282,9 +282,9 @@ public sealed class ExplicitDefaultTests
         $"{Interfaces}\npublic open class X {{ open func Work(hours: Int) = 5; open let P = 6 }}\npublic abstract class C : X(), B",
         """
         class D : C(), J
-        func Main() { let d: B = D(); d.P = 9; Print("${d.Work(1)} ${d.P}") }
+        func Main() { let d: B = D(); d.P = 9; Print("${d.Work(1)} ${d.P} ${D().Work(1)} ${D().P}") }
         """,
-        "J set\nJ 1\n");
+        "J set\nJ 1 5 6\n");
 
     /// <summary>
     /// A property with a setter needs exactly the type of each member that it implements (rule 4.9.1). One that fits only the

@@ -89,7 +89,7 @@ internal class FunctionSymbol(
     /// Gets the return type of the method in .NET. One that implements an interface member explicitly has that of the member,
     /// also where its own is more specific, because no code can call it for its own.
     /// </summary>
-    public TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
+    public virtual TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
 
     /// <summary>
     /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or
@@ -104,8 +104,15 @@ internal class FunctionSymbol(
     /// </summary>
     public FunctionSymbol? OverriddenLeftOut { get; set; }
 
+    /// <summary>
+    /// Gets whether .NET runs this for the <see cref="Overridden"/> function because of a bridge (see
+    /// <see cref="ClassSymbol.LeftOutBridges"/>), so that it overrides nothing itself there. The binder sets it with
+    /// <see cref="OverriddenLeftOut"/>.
+    /// </summary>
+    public bool IsReachedByBridge { get; set; }
+
     /// <summary>Gets the function of a base class that this overrides in .NET, or <see langword="null"/>.</summary>
-    public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? Overridden;
+    public FunctionSymbol? OverriddenInDotNet => OverriddenLeftOut ?? (IsReachedByBridge ? null : Overridden);
 
     /// <summary>
     /// Gets whether this overrides a function that returns another type, of which its own is a subtype (rule 4.9.1).

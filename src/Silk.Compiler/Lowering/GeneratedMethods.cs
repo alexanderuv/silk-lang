@@ -71,7 +71,8 @@ internal static class GeneratedMethods
     /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
     /// itself, and has no body if that has none. One in a class that keeps the default of an interface runs that. The
     /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first. After them are the abstract methods and accessors of the
-    /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>.
+    /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>
+    /// and <see cref="ClassSymbol.SlotBridges"/>.
     /// </summary>
     public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
@@ -95,7 +96,14 @@ internal static class GeneratedMethods
         }
 
         foreach (var (member, implementation) in @class.LeftOutBridges)
-            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member, implementation), implementation, SuperFor(type, implementation));
+        {
+            // One that leads to a member of a base class itself runs that again, instead of what a class between has for it.
+            var super = member == implementation ? type : SuperFor(type, implementation);
+            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member, implementation), implementation, super);
+        }
+
+        foreach (var (overridden, overriding) in @class.SlotBridges)
+            yield return CreateCall(MethodSymbol.CreateSlotBridge(@class, overridden, overriding), overriding, super: null);
     }
 
     /// <summary>

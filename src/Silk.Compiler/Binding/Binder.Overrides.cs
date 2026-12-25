@@ -769,10 +769,12 @@ internal sealed partial class Binder
             }
 
             var ofDotNet = dotNet.AbstractMembers.Select(static member => member.Symbol).OfType<ValueSymbol>();
-            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member))]);
+            // What overrides the member that a library's class adds for an interface also overrides the one that this replaces.
+            missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member)
+                && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
         }
 
-        // No member of the class can be meant for one of an interface that it cannot use.
+        // One of an interface that the class cannot use is there only if no member with an error can be meant for it.
         ValueSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),
