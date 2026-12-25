@@ -188,8 +188,7 @@ internal sealed partial class Binder
                 isValid = false;
             }
 
-            if (property is { HasSetter: true, IsSetterUnknown: false }
-                && property.Implemented.All(static other => other is { HasSetter: false } and not PropertySymbol { IsSetterUnknown: true }))
+            if (property is { HasSetter: true, IsSetterUnknown: false } && property.Implemented.All(static other => !other.HasSetter))
             {
                 var setter = property.Declaration?.Accessors?.Setter?.Keyword.Span ?? span;
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithSetter, setter, NotesAt(target, type), name.Name);
