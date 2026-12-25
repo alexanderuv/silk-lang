@@ -508,8 +508,8 @@ internal sealed partial class Binder
 
         foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
         {
-            var hidden = inherited.Methods.Concat(inherited.ProtectedMethods)
-                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
+            var hidden = SlotsOf(inherited)
+                .Where(dotNetBase.HasHiddenMatchFor)
                 .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))

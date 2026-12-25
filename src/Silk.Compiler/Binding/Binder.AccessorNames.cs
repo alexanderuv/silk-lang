@@ -22,19 +22,29 @@ internal sealed partial class Binder
             return;
 
         var baseClass = BaseClassOf(type);
+        HashSet<ValueSymbol> reported = [];
         foreach (var inherited in type.AllInterfaces)
         {
             foreach (var member in PublicMembersOf(inherited))
             {
-                if (FindMatchOfOtherKind(type, member) is { } match && (baseClass is null || !baseClass.IsOrImplements(inherited) || FindMatchOfOtherKind(baseClass, member) is null))
+                if (FindMatchOfOtherKind(type, member) is not { } match)
+                    continue;
+
+                // One explicit implementation is for all that .NET cannot implement apart.
+                var shared = FindSharedMembers(member, type);
+                if (!shared.Any(reported.Contains) && !shared.Any(IsReportedInBaseClass))
                     ReportOtherKind(type, match.Slot, match.Found, member);
+                reported.UnionWith(shared);
             }
 
             if (inherited is MetadataTypeSymbol dotNet)
                 CheckUnnamedOfOtherKind(type, dotNet);
         }
 
-        CheckInterfacesOfAbstractDotNetBase(type);
+        CheckInterfacesOfDotNetBase(type);
+
+        bool IsReportedInBaseClass(ValueSymbol member)
+            => baseClass is not null && baseClass.IsOrImplements(member.ContainingType!) && FindMatchOfOtherKind(baseClass, member) is not null;
     }
 
     /// <summary>
@@ -44,10 +54,12 @@ internal sealed partial class Binder
     private void CheckUnnamedOfOtherKind(DeclaredTypeSymbol type, MetadataTypeSymbol @interface)
     {
         var baseClass = BaseClassOf(type);
+        var hiding = InterfacesOfDotNetBase(type).Contains(@interface) ? null : (type as ClassSymbol)?.DotNetBaseClass;
         foreach (var slot in SlotsOf(@interface))
         {
-            // Those of a .NET base class are reported with the others that would need a bridge (see 'CheckHiddenByDotNet').
+            // Where a .NET base class has one, it is reported with the others that would need a bridge (see 'CheckHiddenByDotNet').
             if (FindNamedMember(@interface, slot) is null
+                && hiding?.HasHiddenMatchFor(slot) is not true
                 && FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
                 && (baseClass is null || !baseClass.IsOrImplements(@interface) || FindRunningOfOtherKind(baseClass, slot) is not { EnclosingType: not null }))
             {
@@ -71,22 +83,37 @@ internal sealed partial class Binder
         => PublicMembersOf(@interface).FirstOrDefault(member => DeclarationObstacleOf(member) is null && IsOrHasAccessor(member, slot));
 
     /// <summary>
-    /// Reports the members of <paramref name="type"/> that .NET would take for those of the interfaces which only its base class
-    /// has, an <c>abstract</c> one of .NET. The runtime looks again for each member that no class implements.
+    /// Reports the members that <paramref name="type"/> declares and that .NET would take for those of the interfaces which only
+    /// its .NET base class has. If the direct base class is <c>abstract</c>, the runtime looks again for each member that no
+    /// class implements.
     /// </summary>
-    private void CheckInterfacesOfAbstractDotNetBase(DeclaredTypeSymbol type)
+    private void CheckInterfacesOfDotNetBase(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { BaseType: MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } baseClass })
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
             return;
 
         foreach (var inherited in InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
         {
-            foreach (var slot in SlotsOf(inherited).Where(slot => !baseClass.Implements(slot)))
+            foreach (var slot in SlotsOf(inherited).Where(slot => !dotNetBase.Implements(slot)))
             {
-                if (FindRunningOfOtherKind(type, slot) is { } found && found.EnclosingType == type)
+                if (FindTakenByDotNet(type, slot) is not { } found)
+                    continue;
+
+                // A subclass is not reported again.
+                var isReported = false;
+                for (var current = BaseClassOf(type); current is not null && !isReported; current = BaseClassOf(current))
+                    isReported = FindTakenByDotNet(current, slot) is not null;
+                if (!isReported)
                     ReportOtherKind(type, slot, found, FindNamedMember(inherited, slot));
             }
         }
+
+        FunctionSymbol? FindTakenByDotNet(DeclaredTypeSymbol declaring, FunctionSymbol slot)
+            => declaring is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } }
+                && FindRunningOfOtherKind(declaring, slot) is { } found
+                && found.EnclosingType == declaring
+                    ? found
+                    : null;
     }
 
     /// <summary>
@@ -140,7 +167,15 @@ internal sealed partial class Binder
     /// <paramref name="type"/> has, if only one of the two is an accessor.
     /// </summary>
     private FunctionSymbol? FindRunningOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
-        => FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is { } running && IsAccessor(running) != IsAccessor(slot) ? running : null;
+    {
+        if (FunctionsLike(type, slot).FirstOrDefault(static own => own.IsVirtual) is not { } running || IsAccessor(running) == IsAccessor(slot))
+            return null;
+
+        // A type of the program cannot have both, which has been reported.
+        return running.EnclosingType is { } declaring && FunctionsNamed(declaring, slot.Name).Any(own => IsAccessor(own) == IsAccessor(slot) && HasRuntimeSignatureOf(own, slot))
+            ? null
+            : running;
+    }
 
     /// <summary>
     /// Finds the closest function that <paramref name="type"/> declares or inherits and that .NET could match with
@@ -238,8 +273,8 @@ internal sealed partial class Binder
     private void ReportOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot, FunctionSymbol found, ValueSymbol? member)
     {
         var (own, ofInterface) = (MemberWith(found), MemberWith(slot));
-        var names = new TypeNames([OwnerOf(own), OwnerOf(ofInterface)]);
-        var (owner, @interface) = (names.Of(OwnerOf(own)), names.Of(OwnerOf(ofInterface)));
+        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
+        var @interface = NameIn(slot.ContainingType!, _bodyScopes[type]);
         var isDeclaredHere = OwnerOf(own) == type;
         // Only a type that lists the interface can implement a member of it explicitly.
         var list = type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(ofInterface))) ? "" : $"list '{@interface}' and ";

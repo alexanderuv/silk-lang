@@ -182,19 +182,94 @@ public sealed class AccessorNameTests
             "SILK2226 7:31: 'E' cannot implement 'IRankExtras.Changed' because Silk cannot declare events yet");
 
     /// <summary>
-    /// Below an <c>abstract</c> .NET class, .NET looks again for each member that no class implements, although the class of the
-    /// program does not list the interface. A property that is not virtual does not count.
+    /// Below an <c>abstract</c> class, .NET looks again for each member that no class implements, although the class of the
+    /// program does not list the interface. It takes only a virtual member that the class itself declares.
     /// </summary>
     [Fact]
-    public void MemberBelowAnAbstractDotNetClass_IsReported()
+    public void MemberBelowAnAbstractClass_IsReportedOnce()
         => AssertDiagnostics(
             WithLibrary,
             """
             import System
             open class A : AbstractDefaultRank() { open let Rank: Int = 1 }
-            open class B : AbstractDefaultRank() { let Rank: Int = 1 }
-            open class C : DefaultRank() { open let Rank: Int = 1 }
+            abstract class Between : DefaultRank()
+            abstract class B : Between() { open let Rank: Int = 1 }
+            class C : B() { override let Rank: Int = 2 }
+            abstract class Declares : DefaultRank() { open let Rank: Int = 1 }
+            class D : Declares() { override let Rank: Int = 2 }
             func Main() { }
             """,
-            "SILK2330 2:49: The getter of 'A.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
+            "SILK2330 2:49: The getter of 'A.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
+            "SILK2330 4:41: The getter of 'B.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
+            "SILK2330 7:37: The getter of 'D.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
+
+    [Fact]
+    public Task MemberThatDotNetDoesNotTake_LeavesTheDefault()
+        => AssertRunsAsync(
+            """
+            import System
+            open class A : AbstractDefaultRank() { let Rank: Int = 1 }
+            open class B : DefaultRank() { open let Rank: Int = 1 }
+            abstract class Declares : DefaultRank() { open let Rank: Int = 1 }
+            class C : Declares()
+            func Main() { Print("${Ranks.Get(A())} ${Ranks.Get(B())} ${Ranks.Get(C())}") }
+            """,
+            "9 9 9\n",
+            WithLibrary);
+
+    /// <summary>
+    /// The first class cannot have both members, and the second overrides a property of .NET that has been reported.
+    /// </summary>
+    [Fact]
+    public void MemberThatHasBeenReported_IsNotReportedAgain()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class A : AbstractDefaultProperty() { open let Rank: Int = 1; open func get_Rank(): Int = 2 }
+            class B : RankProperty(), IHiddenRank { override let Rank: Int = 7 }
+            func Main() { }
+            """,
+            "SILK2103 2:78: Method 'get_Rank' has the same signature as an accessor of property 'Rank'",
+            "SILK2226 3:27: 'B' cannot implement 'IHiddenRank.get_Rank' because it is not accessible");
+
+    /// <summary>
+    /// .NET does not tell arrays apart by whether their elements may be null.
+    /// </summary>
+    [Fact]
+    public void ArrayTypes_AreComparedAsDotNetDoes()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Own { func get_Names() = Ranks.Names }
+            class A : IListsRanks { let Names = Ranks.Names }
+            class B : IListsRanks { let Names = Ranks.NamesOrNull }
+            class C : Own { let Names = Ranks.NamesOrNull }
+            class D : Own { let Names = "text" }
+            func Main() { }
+            """,
+            "SILK2330 3:29: The getter of 'A.Names' cannot implement the method 'IListsRanks.get_Names'; implement it explicitly, as 'override func IListsRanks.get_Names'",
+            "SILK2330 4:29: The getter of 'B.Names' cannot implement the method 'IListsRanks.get_Names'; implement it explicitly, as 'override func IListsRanks.get_Names'",
+            "SILK2330 5:21: The getter of 'C.Names' cannot implement the method 'Own.get_Names'; implement it explicitly, as 'override func Own.get_Names'");
+
+    /// <summary>
+    /// The advice names the interface as the class can write it.
+    /// </summary>
+    [Fact]
+    public void Interface_IsNamedAsTheProgramCanWriteIt()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            class Outer {
+                interface A { func get_Rank(): Int }
+                class Inner : A { let Rank: Int = 1 }
+            }
+            interface IGetsRank
+            class C : Outer.A, System.IGetsRank, IGetsRank { let Rank: Int = 1 }
+            func Main() { }
+            """,
+            "SILK2330 3:27: The getter of 'Inner.Rank' cannot implement the method 'A.get_Rank'; implement it explicitly, as 'override func A.get_Rank'",
+            "SILK2330 6:54: The getter of 'C.Rank' cannot implement the method 'Outer.A.get_Rank'; implement it explicitly, as 'override func Outer.A.get_Rank'",
+            "SILK2330 6:54: The getter of 'C.Rank' cannot implement the method 'System.IGetsRank.get_Rank'; implement it explicitly, as 'override func System.IGetsRank.get_Rank'");
 }

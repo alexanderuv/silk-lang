@@ -52,6 +52,13 @@ public interface IMayRank
     int? get_Rank() => 9;
 }
 
+/// <summary>An interface with a method that returns an array.</summary>
+public interface IListsRanks
+{
+    /// <summary>Gets the names of the ranks.</summary>
+    string[] get_Names() => ["interface"];
+}
+
 /// <summary>A class with a virtual property.</summary>
 public class RankProperty
 {
@@ -118,9 +125,18 @@ public class DefaultRank : IGetsRank;
 /// <summary>An abstract class that leaves the method to its interface.</summary>
 public abstract class AbstractDefaultRank : IGetsRank;
 
+/// <summary>An abstract class that leaves the property to its interface.</summary>
+public abstract class AbstractDefaultProperty : IHasRank;
+
 /// <summary>Uses of these interfaces.</summary>
 public static class Ranks
 {
+    /// <summary>Gets names.</summary>
+    public static string[] Names => ["one"];
+
+    /// <summary>Gets names, some of which may be null.</summary>
+    public static string?[] NamesOrNull => [null];
+
     /// <summary>Calls the default method.</summary>
     public static int Get(IGetsRank value) => value.get_Rank();
 

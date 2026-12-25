@@ -158,17 +158,13 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether the signature has the same types in .NET as that of <paramref name="other"/>, neither of which .NET
-    /// declares. A <c>vararg</c> parameter is an array there, and the elements of an array have no nullability. A type with an
-    /// error is the same as no other.
+    /// declares. The elements of an array have no nullability there. A type with an error is the same as no other.
     /// </summary>
     public bool HasSameTypesAs(FunctionSymbol other)
     {
         return Parameters.Count == other.Parameters.Count
             && AreSame(ReturnType, other.ReturnType)
-            && Parameters.Zip(other.Parameters).All(static pair => AreSame(TypeOf(pair.First), TypeOf(pair.Second))
-                && pair.First.ReferenceKind == pair.Second.ReferenceKind);
-
-        static TypeSymbol TypeOf(ParameterSymbol parameter) => parameter.IsVararg ? new ArrayTypeSymbol(parameter.Type) : parameter.Type;
+            && Parameters.Zip(other.Parameters).All(static pair => AreSame(pair.First.Type, pair.Second.Type) && pair.First.ReferenceKind == pair.Second.ReferenceKind);
 
         static bool AreSame(TypeSymbol first, TypeSymbol second) => (first, second) switch
         {

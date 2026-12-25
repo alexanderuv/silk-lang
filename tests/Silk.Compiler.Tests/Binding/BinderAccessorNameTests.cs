@@ -115,6 +115,18 @@ public sealed class BinderAccessorNameTests
             "SILK2330 3:19: The getter of 'C.X' cannot implement the method 'A.get_X'; implement it explicitly, as 'override func A.get_X'"
                 + "\n1:20: 'A.get_X' is declared here");
 
+    /// <summary>
+    /// One explicit implementation is for all the members that one member overrides.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : I { let X: Int = 1 }", 19)]
+    [InlineData("open class Base : A { open let X: Int = 1 }\nclass C : Base(), I", 32)]
+    public void MethodsThatOneOverrides_AreReportedOnce(string types, int column)
+        => AssertErrors(
+            $"interface A {{ func get_X(): Int }}\ninterface B {{ func get_X(): Int = 2 }}\ninterface I : A, B {{ override func get_X(): Int = 3 }}\n{types}{Main}",
+            $"SILK2330 4:{column}: The getter of '{(types.StartsWith("open", StringComparison.Ordinal) ? "Base" : "C")}.X' cannot implement the method 'A.get_X';"
+                + " implement it explicitly, as 'override func A.get_X'\n1:20: 'A.get_X' is declared here");
+
     [Theory]
     [InlineData("class C : A, B { override let X: Int = 1; override func A.get_X(): Int = 9 }")]
     [InlineData("struct C : A, B { override let X: Int = 1; override func A.get_X(): Int = 9 }")]
