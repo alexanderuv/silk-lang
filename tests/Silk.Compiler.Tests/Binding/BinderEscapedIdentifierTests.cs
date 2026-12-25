@@ -112,8 +112,11 @@ public sealed class BinderEscapedIdentifierTests
     /// </summary>
     [Theory]
     [InlineData("interface A { func `class`(): Int }; open class B { protected func `class`(): Int = 2 }; class C : B(), A { override func A.`class`(): Int = 3 }")]
+    [InlineData("interface `in` { let F: Int }; open class B { protected let F: Int = 2 }; class C : B(), `in` { override let `in`.F: Int = 1 }")]
+    [InlineData("interface `in` { func F() }; open class B { protected func F() { } }; abstract class L : B(), `in`; class C : L(), `in` { override func `in`.F() { } }")]
     [InlineData("class Outer { interface `in` { let `class`: Int } }; class C : Outer.`in` { func get_class(): Int = 2; override let Outer.`in`.`class`: Int = 3 }")]
     [InlineData("interface `in` { func F() }; class C : `in` { override func `in`.F() { } }; func G(c: C) { (c as `in`).F() }")]
+    [InlineData("interface `in` { func F(); func G() { F() } }; struct S : `in` { var n = 0; override mutating func F() { n = 1 } }; func H() { var s = S(); (s as `in`).G() }")]
     [InlineData("class `in` { let `init`: Int = 1 }; func F(value: Any) { let n = (value as `in`).`init` }")]
     [InlineData("open class `object`; class C : `object`()")]
     [InlineData("open class `object`; class C : `object` { init() : super() { } }")]

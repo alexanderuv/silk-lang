@@ -10,6 +10,7 @@ namespace Silk.Compiler.Syntax;
 /// category, such as <c>identifier</c> or <c>end of file</c>. A token found in the
 /// source is quoted as written, such as <c>'count'</c>, except where
 /// <see cref="Of(Token, SourceText)"/> spells it by its kind instead.
+/// <see cref="InCode"/> spells the names in code that a message shows for the user to write.
 /// </summary>
 internal static partial class TokenSpelling
 {
