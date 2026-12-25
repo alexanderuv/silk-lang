@@ -118,7 +118,7 @@ internal sealed partial class Binder
         List<FunctionSymbol> found = [];
         for (var current = method; current is not null; current = NextOf(current))
         {
-            if (current.ReturnType != (found.LastOrDefault() ?? method).ReturnType && current is not MetadataMethod { Obstacle: not null })
+            if (current.ReturnType != (found.LastOrDefault() ?? method).ReturnType)
                 found.Add(current);
         }
 

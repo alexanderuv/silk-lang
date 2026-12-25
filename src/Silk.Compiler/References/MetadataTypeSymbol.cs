@@ -330,7 +330,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <see cref="LeftOutMembers"/> or its accessor: the class of that, or of one that it overrides, has a bridge from there.
     /// </summary>
     /// <returns>
-    /// The method, with whether the bridge still counts because no class further in runs something else, or
+    /// The method, with whether the bridge still counts because no class further in has another one, or
     /// <see langword="null"/> if there is none, or if it has a closer bridge to another one of the <see cref="LeftOutMembers"/>.
     /// </returns>
     public (MetadataMethod Method, bool IsLed)? FindReplacedBy(MetadataMethod leftOut)
@@ -349,7 +349,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             ImmutableArray<MetadataTypeSymbol> closer = [.. classes.TakeWhile(type => type != declaring)];
             if (closer.Any(type => HasBridge(type) && type.Methods.Any(own => own.IsLeftOut && IsLike(own))))
                 return null;
-            return (replaced, !closer.Any(type => HasBridge(type) || type.Methods.Any(own => own.IsOverride && IsLike(own) && IdentifyTypeOf(own) == IdentifyTypeOf(replaced))));
+            return (replaced, !closer.Any(HasBridge));
 
             bool HasBridge(MetadataTypeSymbol type) => type.ExplicitImplementations.Any(own => own.Overridden == replaced);
         }
@@ -531,17 +531,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return false;
 
         // A public method implements it only for a class that lists the interface and is, or extends, the declaring one.
-        var isListed = false;
+        var (isListed, isLeft) = (false, false);
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             // The bridge needs a row for the interface, so that does not mean that the class lists it.
             if (declaring.LeavingBridges.Contains(method))
+            {
+                isLeft = true;
                 continue;
+            }
+
             isListed |= declaring.HasInterfaceOf(method);
+            // A class further in does not leave out what a public member implements, unless that is not specific enough for it.
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return !MayReturnNullDespite(method);
-            if (isListed && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return !(declaring.Assembly.IsSilk && IsTooGeneral(match.ReturnType, method)) && !MayReturnNullDespite(method);
+                return !(isLeft && declaring.HasBridgeToPublic(method)) && !MayReturnNullDespite(method);
+            if (isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
+                return !(declaring.Assembly.IsSilk && IsTooGeneral(method)) && !MayReturnNullDespite(method);
         }
 
         // Otherwise it must, unless one of its interfaces has a body.
@@ -636,23 +641,22 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !(declaring.Assembly.IsSilk && IsTooGeneral(own.ReturnType, method)))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !(declaring.Assembly.IsSilk && IsTooGeneral(method)))
                     && !MayReturnNullDespite(method));
     }
 
     /// <summary>
-    /// Gets whether a member of the type <paramref name="type"/>, one of a class of Silk like <paramref name="method"/> of an
-    /// interface, does not implement that in this class: another interface overrides the method with a more specific type, and one
-    /// member implements both (rule 4.10.3).
+    /// Gets whether a public member of a class of Silk with the signature of <paramref name="method"/>, one of an interface, does
+    /// not implement that in this class: another interface overrides the method with a more specific type, and one member
+    /// implements both (rule 4.10.3).
     /// </summary>
-    private bool IsTooGeneral(TypeSymbol type, MetadataMethod method)
+    private bool IsTooGeneral(MetadataMethod method)
         => Supertypes.Types.Where(static type => type.IsSilkInterface)
             .SelectMany(static type => type.InstanceMembers)
             .SelectMany(static member => member is MetadataProperty property ? new[] { property.Getter?.Method, property.Setter?.Method } : [(MetadataMethod)member])
             .OfType<MetadataMethod>()
             .Any(other => other.CalledThrough.Contains(method)
-                && other.ReturnType != type
-                && (type == TypeSymbol.Any || other.ReturnType is MetadataTypeSymbol specific && type is MetadataTypeSymbol general && specific.Supertypes.Types.Contains(general)));
+                && other.ReturnType != method.ReturnType);
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the public method that
@@ -1546,6 +1550,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         .Where(row => row.MethodBody.Kind == HandleKind.MethodDefinition && FindDeclaration(reader, row.MethodDeclaration) == method)
         .Select(row => FindMethod((MethodDefinitionHandle)row.MethodBody))
         .FirstOrDefault());
+
+    /// <summary>
+    /// Gets whether the body that this class of a Silk assembly gives <paramref name="method"/>, one of an interface, is a bridge
+    /// to a public member (see <see cref="MethodSymbol.BridgeSuffix"/>), and no explicit implementation.
+    /// </summary>
+    private bool HasBridgeToPublic(MetadataMethod method)
+        => Assembly.IsSilk && FindBodyOf(method)?.Name.EndsWith(MethodSymbol.BridgeSuffix, StringComparison.Ordinal) is true;
 
     /// <summary>
     /// Gets the method <paramref name="handle"/> of this type, whatever its visibility is.

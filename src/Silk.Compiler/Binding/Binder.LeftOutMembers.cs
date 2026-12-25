@@ -515,9 +515,7 @@ internal sealed partial class Binder
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
-                        .Distinct()
-                        .Where(pair => CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
