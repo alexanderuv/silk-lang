@@ -327,6 +327,33 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 10:38: 'H' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet");
 
     /// <summary>
+    /// The default of a member that Silk cannot declare would also run instead of a public member of the base class that is not
+    /// virtual and hides nothing, although a member of the class wins over it (rule 4.11). One that C# does not match either
+    /// leaves the default alone.
+    /// </summary>
+    [Fact]
+    public void DefaultMembersThatWouldRunInsteadOfOneThatIsNotVirtual_AreReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Own : IDefaultExtras
+            open class A : NumberedReel(), IDefaultExtras
+            class B : A()
+            class C : EndingReel(), Own
+            class D : CopiedReel(), IDefaultExtras
+            class E : PlayedReel(), IHiddenPlayer
+            class F : SoughtReel(), IDefaultSeeker
+            class G : ForeignReel(), IDefaultExtras, IHiddenPlayer, IDefaultSeeker
+            func Main() { }
+            """,
+            "SILK2226 3:32: 'A' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet",
+            "SILK2226 5:25: 'C' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
+            "SILK2226 6:25: 'D' cannot implement 'IDefaultExtras.Copy' because Silk cannot declare generic methods yet",
+            "SILK2226 7:25: 'E' cannot implement 'IHiddenPlayer.Play' because it is not accessible",
+            "SILK2226 8:25: 'F' cannot implement 'IDefaultSeeker.Seek' because Silk cannot declare 'ref' parameters yet");
+
+    /// <summary>
     /// A member that the class implements explicitly (rule 4.10.6) runs instead of the hidden and the hiding one, also where an
     /// interface overrides the member with a more specific type. An explicit one of an interface comes after both.
     /// </summary>

@@ -1378,4 +1378,142 @@ public sealed class DotNetInterfaceTests
         "SILK2068 2:50: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
         "SILK2068 4:22: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
         "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
+
+    /// <summary>
+    /// Unlike C#, Silk does not declare the interface members that an abstract class leaves out. A subclass in another assembly
+    /// that can be created must still implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
+    /// </summary>
+    [Fact]
+    public void MembersThatAnAbstractClassOfALibraryLeavesOut_AreReported()
+    {
+        using var library = new SilkLibrary("Shapes", AbstractShapes);
+        AssertDiagnostics(
+            library.Options,
+            """
+            import Shapes
+            class A : Shape()
+            class B : Shape(), Sized
+            class C : Handle()
+            abstract class Base : Shape()
+            class D : Base()
+            open class E : Named()
+            class F : E()
+            class G : Shape(), Sized { override func Area(): Int = 1 }
+            class H : Shape() { func Area(): Int = 1 }
+            class I : Both()
+            class J : Shape(), System.IDisposable
+            func Main() { }
+            """,
+            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 3:7: 'B' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 4:7: 'C' does not implement 'IDisposable.Dispose()'",
+            "SILK2198 6:7: 'D' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 7:12: 'E' does not implement 'Sized.Area(): Int' and 'Sized.Width: Int'",
+            "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 10:7: 'H' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'");
+    }
+
+    /// <summary>
+    /// The subclass implements them itself, explicitly, through an inherited member or with a default of another interface, and
+    /// need not implement those that a class of the library implements in one of these ways.
+    /// </summary>
+    [Fact]
+    public async Task MembersThatAnAbstractClassOfALibraryLeavesOut_AreImplementedInEveryWay()
+    {
+        using var library = new SilkLibrary("Shapes", AbstractShapes);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            class A : Shape(), Sized {
+                override func Area(): Int = 1
+                override let Name: String = "A"
+                override var Width: Int = 10
+            }
+            class B : Named(), Sized {
+                override func Sized.Area(): Int = 2
+                override var Sized.Width: Int = 20
+            }
+            abstract class Base : Shape() {
+                func Area(): Int = 3
+                let Name: String = "Base"
+                var Width: Int = 30
+            }
+            class C : Base(), Sized
+            interface Own : Sized {
+                override func Area(): Int = 4
+                override var Name: String
+                    get() = "Own"
+                override var Width: Int
+                    get() = 40
+                    set(value) { }
+            }
+            class D : Shape(), Own
+            class E : Lent()
+            class F : Defaulted()
+            class G : Finished()
+            class H : Lent(), Sized
+            class I : Finished(), Sized
+            func Main() {
+                Print(A().Show())
+                Print(B().Show())
+                Print(C().Show())
+                Print(D().Show())
+                Print(E().Show())
+                Print(F().Show())
+                Print(G().Show())
+                Print(H().Show())
+                Print(I().Show())
+            }
+            """,
+            """
+            A 1 10
+            Named 2 20
+            Base 3 30
+            Own 4 40
+            Parts 5 50
+            Given 6 60
+            Explicit 7 70
+            Parts 5 50
+            Explicit 7 70
+
+            """,
+            library.Options);
+    }
+
+    private const string AbstractShapes = """
+        namespace Shapes
+
+        public interface Sized {
+            func Area(): Int
+            let Name: String
+            var Width: Int
+            func Text(): String = "$Name ${Area()} $Width"
+        }
+        public abstract class Shape : Sized {
+            func Show(): String = (self as Sized).Text()
+        }
+        public abstract class Handle : System.IDisposable
+        public abstract class Named : Shape(), Sized { override let Name: String = "Named" }
+        public abstract class Both : Shape(), System.IDisposable { abstract func Own() }
+        public open class Parts { func Area(): Int = 5; open let Name: String = "Parts"; var Width: Int = 50 }
+        public abstract class Lent : Parts(), Sized { func Show(): String = (self as Sized).Text() }
+        public interface Given : Sized {
+            override func Area(): Int = 6
+            override var Name: String
+                get() = "Given"
+            override var Width: Int
+                get() = 60
+                set(value) { }
+        }
+        public abstract class Defaulted : Shape(), Given
+        public abstract class Explicit : Shape(), Sized {
+            override func Sized.Area(): Int = 7
+            override let Sized.Name: String = "Explicit"
+            override var Sized.Width: Int = 70
+        }
+        public abstract class Finished : Explicit()
+        func Main() { }
+        """;
 }

@@ -115,6 +115,13 @@ public interface IDefaultTitle
     string Title { get => "IDefaultTitle.Title"; set { } }
 }
 
+/// <summary>An interface with a default member that has a <c>ref</c> parameter.</summary>
+public interface IDefaultSeeker
+{
+    /// <summary>Moves to another position.</summary>
+    string Seek(ref int position) => "IDefaultSeeker.Seek";
+}
+
 /// <summary>Uses the interfaces that Silk cannot implement.</summary>
 public static class Decks
 {
@@ -550,4 +557,59 @@ public class MuteLoop : ShortLoop
 {
     /// <inheritdoc cref="Loop{T}.Echo"/>
     public new int Echo(int value) => value;
+}
+
+/// <summary>Has an indexer that is not virtual.</summary>
+public class NumberedReel
+{
+    /// <inheritdoc cref="Tape.this"/>
+    public string this[int index] => $"NumberedReel {index}";
+}
+
+/// <summary>Has an event that is not virtual.</summary>
+public class EndingReel
+{
+    /// <inheritdoc cref="Tape.Ended"/>
+    public event Action? Ended { add { } remove { } }
+}
+
+/// <summary>Has a generic method that is not virtual.</summary>
+public class CopiedReel
+{
+    /// <inheritdoc cref="Deck.Copy"/>
+    public string Copy<T>() => "CopiedReel.Copy";
+}
+
+/// <summary>Has a method that is not virtual.</summary>
+public class PlayedReel
+{
+    /// <inheritdoc cref="Tape.Play"/>
+    public string Play() => "PlayedReel.Play";
+}
+
+/// <summary>Has a method with a <c>ref</c> parameter that is not virtual.</summary>
+public class SoughtReel
+{
+    /// <inheritdoc cref="Deck.Seek"/>
+    public string Seek(ref int position) => "SoughtReel.Seek";
+}
+
+/// <summary>Has members with the names of others that differ in their kind, their types or how they are called.</summary>
+public class ForeignReel
+{
+    /// <summary>Gets a number.</summary>
+    public int this[int index] => index;
+
+    /// <summary>Is not generic.</summary>
+    public string Copy() => "ForeignReel.Copy";
+
+    /// <inheritdoc cref="Tape.Play"/>
+    public static string Play() => "ForeignReel.Play";
+
+    /// <summary>Sets a position.</summary>
+    public string Seek(out int position)
+    {
+        position = 3;
+        return "ForeignReel.Seek";
+    }
 }

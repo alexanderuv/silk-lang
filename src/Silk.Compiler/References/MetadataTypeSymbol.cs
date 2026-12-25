@@ -228,7 +228,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
-    /// interface, itself. It may also leave one with a body to the interface.
+    /// interface, itself. It may also leave one with a body to the interface, and an abstract class one without to its
+    /// subclasses (see <see cref="LeavesOut"/>).
     /// </summary>
     public bool Implements(MetadataMethod method)
     {
@@ -248,9 +249,29 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             }
         }
 
-        // It must, unless one of its interfaces has a body.
-        return method.IsAbstract && !Supertypes.Types.Any(type
-            => type.Kind == MetadataTypeKind.Interface && type.ExplicitImplementations.Any(own => own.Overridden == method && !own.IsAbstract));
+        // Otherwise it must, unless one of its interfaces has a body.
+        return method.IsAbstract
+            && !LeavesOut(method)
+            && !Supertypes.Types.Any(type
+                => type.Kind == MetadataTypeKind.Interface && type.ExplicitImplementations.Any(own => own.Overridden == method && !own.IsAbstract));
+    }
+
+    /// <summary>
+    /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
+    /// one has and for which no class has an explicit implementation. C# makes an abstract class declare such a member, but
+    /// Silk does not (rule 4.10).
+    /// </summary>
+    private bool LeavesOut(MetadataMethod method)
+    {
+        // A class of Silk cannot have an interface that requires a member which Silk cannot declare (rule 10.5.4).
+        if (method.DeclarationObstacle is not null || LookupLevels.Missing is not null)
+            return false;
+
+        // The runtime also takes a public virtual method of a class that does not list the interface, if it is below an abstract
+        // one, but none whose signature needs the type arguments of its class.
+        return LookupLevels.Types.SelectMany(static level => level).All(declaring
+            => (declaring.Kind == MetadataTypeKind.AbstractClass || !declaring.Supertypes.Types.Contains(method.DeclaringType))
+                && !declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, [])));
     }
 
     /// <summary>
@@ -541,13 +562,15 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether the runtime would run a method for <paramref name="method"/> that does not implement it, because another
-    /// hides it (see <see cref="FindMatchFor"/>).
+    /// Gets whether the runtime would run the wrong method for <paramref name="method"/>, one of an interface that this class
+    /// does not have, although this class has a public one of the same signature: one that another hides (see
+    /// <see cref="FindMatchFor"/>), or the default of the interface, because that of the class is not virtual.
     /// </summary>
-    public bool HasHiddenMatchFor(MetadataMethod method)
+    public bool HasUnmatchedMethodFor(MetadataMethod method)
         => FindMatchFor(method) is null
             && LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))));
+                => declaring.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))
+                    && (own.IsVirtual || own.HasReferenceKindsOf(method))));
 
     /// <summary>
     /// Gets whether calls of <paramref name="first"/> and <paramref name="second"/>, methods or accessors of this class or of

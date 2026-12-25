@@ -1018,6 +1018,10 @@ internal sealed partial class Binder
     /// (rule 4.11), does not fit. One that an inherited member could implement but for its type is reported here, if no
     /// member could, and so is one whose implementation needs generic types.
     /// </summary>
+    /// <remarks>
+    /// Those of an interface that only the .NET base class has are there if that class leaves them out, as an abstract class
+    /// of a Silk library can. A member of the program does not implement them (rule 4.10.3).
+    /// </remarks>
     private List<ValueSymbol> FindMissingInterfaceMembers(DeclaredTypeSymbol type)
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
@@ -1094,6 +1098,14 @@ internal sealed partial class Binder
             {
                 missing.Add(member);
             }
+        }
+
+        if (checkedBase is null)
+        {
+            missing.AddRange(InterfacesOfDotNetBase(type).Except(type.AllInterfaces)
+                .SelectMany(PublicMembersOf)
+                .Where(member => DeclarationObstacleOf(member) is null
+                    && MethodsOf(member).OfType<MetadataMethod>().Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method))));
         }
 
         return missing;
