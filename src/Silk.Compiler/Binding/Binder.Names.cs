@@ -168,6 +168,8 @@ internal sealed partial class Binder
         ImmutableArray<FunctionSymbol> ofAny = [];
         var isDotNet = false;
         ImmutableArray<FunctionSymbol> leftOut = [];
+        // What a call names for those that a class of the program overrides.
+        List<FunctionSymbol> leftOutOverrides = [];
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
@@ -181,7 +183,11 @@ internal sealed partial class Binder
                     // on 'super' names the method that runs.
                     var named = overrides.GetValueOrDefault(method) is { } overriding && (type.IsSuper || IsVisible(overriding, site) || !IsVisible(method, site)) ? overriding : method;
                     if (method is MethodSymbol { Overridden: { } overridden })
+                    {
                         overrides.Add(overridden, named);
+                        if (IsLeftOut(overridden))
+                            leftOutOverrides.Add(named);
+                    }
                     // One of an interface is at the level of those that it extends.
                     else if (IsOverrideInInterface(method))
                         continue;
@@ -203,13 +209,18 @@ internal sealed partial class Binder
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
-            leftOut = [.. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name).OfType<FunctionSymbol>()];
+            leftOut =
+            [
+                .. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name)
+                    .OfType<FunctionSymbol>()
+                    .Where(method => !leftOutOverrides.Exists(other => AreSameMember(method, other))),
+            ];
         }
 
         var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
         // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
         ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
-        ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
+        ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other))), .. leftOutOverrides];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
             levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
