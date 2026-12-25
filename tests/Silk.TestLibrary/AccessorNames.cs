@@ -39,6 +39,19 @@ public interface IGetsRankAgain : IGetsRank
     int IGetsRank.get_Rank() => 8;
 }
 
+/// <summary>An interface with an abstract method that is named like a getter and returns an object.</summary>
+public interface INeedsLabel
+{
+    /// <summary>Gets the label.</summary>
+    object get_Label();
+}
+
+/// <summary>An interface that gives the method of another that returns an object a body.</summary>
+public interface ISettlesLabel : INeedsLabel
+{
+    object INeedsLabel.get_Label() => "ISettlesLabel";
+}
+
 /// <summary>An interface with a method that can return null.</summary>
 public interface IMayTag
 {

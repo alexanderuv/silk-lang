@@ -17,7 +17,7 @@ internal sealed partial class Binder
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesPastLeftOut(ClassSymbol type, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         FunctionSymbol[] own = [.. type.LeftOutMembers.SelectMany(MethodsOf)];
-        List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMembers.SelectMany(MethodsOf) ?? []];
+        List<FunctionSymbol> inherited = [.. type.DotNetBaseClass?.LeftOutMethods ?? []];
         for (var current = BaseClassOf(type); current is not null; current = BaseClassOf(current))
             inherited.AddRange(current.LeftOutMembers.SelectMany(MethodsOf));
 
@@ -64,10 +64,13 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckDefaultsLikeLeftOut(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase } @class)
             return;
 
-        FunctionSymbol[] leftOut = [.. dotNetBase.LeftOutMembers.SelectMany(MethodsOf)];
+        FunctionSymbol[] leftOut = [.. dotNetBase.LeftOutMethods];
+        if (leftOut.Length == 0)
+            return;
+
         HashSet<FunctionSymbol> known = [.. BaseClassOf(type) is { } baseClass ? WithoutBridge(baseClass) : []];
         HashSet<(NamedTypeSymbol Interface, string Name)> reported = [];
         foreach (var slot in WithoutBridge(@class).Where(slot => !known.Contains(slot)))
