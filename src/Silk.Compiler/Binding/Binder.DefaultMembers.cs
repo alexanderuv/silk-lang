@@ -463,7 +463,7 @@ internal sealed partial class Binder
         var baseClass = BaseClassOf(type);
         CheckInheritedExplicitMembers(type);
         CheckBodiesOfDotNet(type, baseClass);
-        CheckHiddenByDotNet(type, baseClass);
+        CheckUnmatchedByDotNet(type, baseClass);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
@@ -497,25 +497,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the members of .NET interfaces that have a body, but for which the runtime would run a member of the .NET base
-    /// class of <paramref name="type"/> that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
+    /// Reports the members of .NET interfaces that have a body and that a member of the .NET base class of
+    /// <paramref name="type"/> implements (rule 4.11), but for which the runtime would run the body, or a member of the base
+    /// class that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
     /// Those without a body have been reported (see <see cref="CheckRequiredDotNetMembers"/>), and so have those with several
     /// (see <see cref="CheckBodiesOfDotNet"/>) and those of <paramref name="baseClass"/>.
     /// </summary>
-    private void CheckHiddenByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
+    private void CheckUnmatchedByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
             return;
 
-        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
+        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).OfType<MetadataTypeSymbol>())
         {
-            var hidden = inherited.Methods.Concat(inherited.ProtectedMethods)
-                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
+            var unmatched = inherited.Methods.Concat(inherited.ProtectedMethods)
+                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasUnmatchedMethodFor(method))
                 .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
                 .DistinctBy(static member => member.Name);
-            foreach (var member in hidden)
+            foreach (var member in unmatched)
                 ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle ?? "it is not accessible", SpanOfListed(type, inherited));
         }
     }

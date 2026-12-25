@@ -64,7 +64,7 @@ internal sealed partial class Binder
         if (!named.IsInterface)
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceExpected, span, written);
         else if (!type.HasUnknownSupertypes)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitInterfaceNotListed, span, type.Name, written, explicitName.Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, type.Name, written, explicitName.Name);
         return new ExplicitTarget(explicitName, Interface: null);
     }
 
