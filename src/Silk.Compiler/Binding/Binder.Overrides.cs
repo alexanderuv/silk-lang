@@ -32,6 +32,9 @@ internal sealed partial class Binder
     // that only such a one could be compared with. The overrides below them are not compared with them. Those outside a
     // class have no overrides, so it does not matter which of them are here.
     private readonly HashSet<ValueSymbol> _failedOverrides = [];
+    // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
+    // which of the members their class could use to implement what it leaves out. The error for that then replaces them.
+    private readonly OrderedDictionary<ValueSymbol, DiagnosticBag> _overridesOfNothing = [];
 
     /// <summary>
     /// Finds what the properties and methods of every class and struct override, and adds the methods to their types, once
@@ -431,7 +434,7 @@ internal sealed partial class Binder
         if (!alike[true].Any()
             && alike[false].FirstOrDefault(static other => other is MetadataMethod { IsVirtual: true, IsFinal: false, IsStatic: false }) is { } undeclarable)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(undeclarable, type), method.Name, DeclarationObstacleOf(undeclarable)!);
+            HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.CannotOverride, span, OwnerNameOf(undeclarable, type), method.Name, DeclarationObstacleOf(undeclarable)!);
             return;
         }
 
@@ -441,9 +444,9 @@ internal sealed partial class Binder
             var signature = SignatureInItsType(method);
             var owner = OwnerNameOf(closest, type);
             if (HasSilkSignature(closest))
-                _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoSignature, span, NotesAt(closest, type), signature, owner, SignatureInItsType(closest));
+                HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.OverridesNoSignature, span, NotesAt(closest, type), signature, owner, SignatureInItsType(closest));
             else
-                _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesOtherParameters, span, signature, owner, method.Name);
+                HeldErrorsOf(method).Report(DiagnosticDescriptors.Binder.OverridesOtherParameters, span, signature, owner, method.Name);
         }
         else
         {
@@ -476,7 +479,7 @@ internal sealed partial class Binder
         if (type.AllInterfaces.OfType<MetadataTypeSymbol>().FirstOrDefault(
             inherited => inherited.Methods.Any(method => method is { IsStatic: true, IsVirtual: true } && method.Name == name)) is { } @static)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.CannotOverride, span, TypeNames.Of(type, @static).Second, name, UndeclarableMember.StaticAbstract);
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.CannotOverride, span, TypeNames.Of(type, @static).Second, name, UndeclarableMember.StaticAbstract);
             return;
         }
 
@@ -484,7 +487,7 @@ internal sealed partial class Binder
             .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
             .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }
         else if (InterfacesOfDotNetBase(type)
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }
@@ -492,12 +495,23 @@ internal sealed partial class Binder
         {
             // Only a class that lists the interface itself implements its members (rule 4.10.3). It can list no hidden one.
             var (implementing, owner) = TypeNames.Of(type, unlisted);
-            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, implementing, owner, $"{owner}.{name}");
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, implementing, owner, $"{owner}.{name}");
         }
-        else if (!IsOverrideOfExplicit(member, type))
+        else if (!ReportOverrideOfExplicit(member, type, span))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);
         }
+    }
+
+    /// <summary>
+    /// Gets the errors for <paramref name="member"/>, which is marked <c>override</c> and overrides nothing, to report later
+    /// (see <see cref="_overridesOfNothing"/>).
+    /// </summary>
+    private DiagnosticBag HeldErrorsOf(ValueSymbol member)
+    {
+        if (!_overridesOfNothing.TryGetValue(member, out var errors))
+            _overridesOfNothing.Add(member, errors = []);
+        return errors;
     }
 
     /// <summary>
@@ -718,6 +732,14 @@ internal sealed partial class Binder
             return;
 
         var ofInterfaces = FindMissingInterfaceMembers(type);
+        // Those that a member of the type would implement if the type listed an interface, with that member and the interface.
+        Dictionary<ValueSymbol, (ValueSymbol Own, string Interface)> unlisted = [];
+        foreach (var member in ofInterfaces)
+        {
+            if (FindImplementationIfListed(type, member) is { } own)
+                unlisted.Add(member, (own, FindInterfaceToList(type, member, ofInterfaces)!));
+        }
+
         HashSet<ValueSymbol> overridden = [.. MembersOverriddenBy(type)];
         List<DeclaredTypeSymbol> subclasses = [type];
         Stack<IEnumerable<ValueSymbol>> missing = [];
@@ -743,19 +765,15 @@ internal sealed partial class Binder
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member) && LacksDotNetMember(type, member))]);
         }
 
-        // A member of the class that would implement one if the class listed the interface is not an error itself.
-        var advised = ofInterfaces.ToDictionary(static member => member, member => FindImplementationIfListed(type, member, ofInterfaces));
-
         // No member of the class can be meant for one of an interface that it cannot use.
         ValueSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),
             .. FindMissingLikeLeftOut(type).Where(member => !IsFailed(member)),
-            .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member) || !type.IsOrImplements(member.ContainingType!) || !type.CanUse(member.ContainingType!)
-                || advised[member] is { Member: var own } && _overridesOfExplicit.ContainsKey(own))]),
+            .. ReportNotPublic(type, [.. ofInterfaces.Where(member => unlisted.ContainsKey(member) || !IsFailed(member) || !type.IsOrImplements(member.ContainingType!) || !type.CanUse(member.ContainingType!))]),
         ];
-        foreach (var together in symbols.GroupBy(member => advised.GetValueOrDefault(member)?.Interface))
-            ReportNotImplemented(type, [.. together], together.Key, [.. together.Select(member => advised.GetValueOrDefault(member)?.Member).OfType<ValueSymbol>().Distinct()]);
+        foreach (var together in symbols.ToLookup(member => unlisted.GetValueOrDefault(member).Interface))
+            ReportNotImplemented(type, [.. together], together.Key, [.. unlisted.Where(other => together.Contains(other.Key)).Select(static other => other.Value.Own).Distinct()]);
 
         bool IsFailed(ValueSymbol member) => subclasses.Exists(subclass => HasFailedOverride(subclass, member.Name));
 
@@ -767,7 +785,7 @@ internal sealed partial class Binder
         // Whether a member of the class was meant to override one of the name, or hides it, which has been reported.
         bool HasFailedOverride(DeclaredTypeSymbol declaring, string name)
             => HasFailedMember(declaring, name)
-                || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && method.Name == name)
+                || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && method.Name == name && unlisted.Values.All(other => other.Own != method))
                 || declaring.Properties.Any(property => property is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && property.Name == name)
                 // It lacks 'let' or 'var', which has been reported.
                 || declaring.Declaration.PrimaryConstructor?.Parameters.Any(parameter => !parameter.IsProperty
@@ -781,7 +799,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="type"/> does not implement <paramref name="missing"/>, and if <paramref name="toList"/> is
     /// not <see langword="null"/>, that <paramref name="implementing"/>, members of the type, would do so if it listed that
-    /// interface. What is wrong with these is not reported apart then.
+    /// interface. That these override nothing is not reported apart then.
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, string? toList, ValueSymbol[] implementing)
     {
@@ -801,7 +819,7 @@ internal sealed partial class Binder
             Enumerate(missing.Select(member => $"{SignatureOf(member)}{(TypeOf(member) == TypeSymbol.Unit ? "" : $": {names.Of(TypeOf(member))}")}")),
             advice);
         foreach (var member in implementing)
-            _overridesOfExplicit.Remove(member);
+            _overridesOfNothing.Remove(member);
 
         string SignatureOf(ValueSymbol member)
             => $"{names.Of(OwnerOf(member))}.{member.Name}{(member is FunctionSymbol method ? ParameterTypes(method, names) : "")}";

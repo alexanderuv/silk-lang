@@ -840,22 +840,24 @@ public sealed class LibraryInterfaceTests
     /// members. The member then runs for all of them.
     /// </summary>
     [Theory]
-    [InlineData("public", "J")]
-    [InlineData("internal", "A")]
-    public async Task MemberThatWouldImplementMembersOfTheLibrary_NeedsAnInterfaceThatTheProgramCanList(string visibility, string toList)
+    [InlineData("public", "'J.F(): String'; list 'J' to implement it", "J")]
+    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A")]
+    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J2.F(): String' and 'J.F(): String'; list 'A' to implement them", "A", ", J2")]
+    public async Task MemberThatWouldImplementMembersOfTheLibrary_NeedsAnInterfaceThatTheProgramCanList(
+        string visibility, string error, string toList, string alsoListed = "")
     {
         var library = $$"""
             public interface A { func F(): String }
             public interface B { func F(): String }
             {{visibility}} interface J : A, B { override func F(): String }
             public open class C : A, B { override func A.F() = "A"; override func B.F() = "B" }
-            public abstract class L : C(), J
+            public abstract class L : C(), J{{alsoListed}}
             """;
         using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
         AssertDiagnostics(
             compiled.Options,
             "class D : L() { override func F() = \"D\" }; func Main() { }",
-            $"SILK2198 1:7: 'D' does not implement 'J.F(): String'; list '{toList}' to implement it with 'D.F'");
+            $"SILK2198 1:7: 'D' does not implement {error} with 'D.F'");
         await AssertRunsAsync(
             $$"""
             class D : L(), {{toList}} { override func F() = "D" }
@@ -863,6 +865,31 @@ public sealed class LibraryInterfaceTests
             """,
             "D D\n",
             compiled.Options);
+    }
+
+    /// <summary>
+    /// Only an <c>override</c> that would implement the members changes the error. The type of the member has to fit, and the
+    /// class has to be able to use every interface that declares one of them first.
+    /// </summary>
+    [Theory]
+    [InlineData("internal interface J : A, B { override func F(): String }; public abstract class L : C(), J", "5")]
+    [InlineData("internal interface Z { func F(): String }; internal interface J : A, B, Z { override func F(): String }; public abstract class L : C(), J", "\"D\"")]
+    [InlineData("public interface J : A, B { override func F(): String }; internal interface Z { func F(): String }; internal interface J2 : J, Z { override func F(): String }; public abstract class L : C(), J, J2", "\"D\"")]
+    public void OverrideThatWouldNotImplementMembersOfTheLibrary_OverridesNothing(string joining, string value)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            $$"""
+            public interface A { func F(): String }
+            public interface B { func F(): String }
+            public open class C : A, B { override func A.F() = "A"; override func B.F() = "B" }
+            {{joining}}
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            $"class D : L() {{ override func F() = {value} }}; func Main() {{ }}",
+            "SILK2319 1:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly");
     }
 
     /// <summary>

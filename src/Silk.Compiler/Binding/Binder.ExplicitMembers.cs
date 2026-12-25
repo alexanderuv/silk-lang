@@ -23,9 +23,6 @@ internal sealed partial class Binder
     // The members that are like one which a base class or an interface implements explicitly, which their type can implement
     // again and which they do not implement, with that type. The types of both tell whether that is right.
     private readonly List<(ValueSymbol Member, DeclaredTypeSymbol Type)> _membersBesideExplicit = [];
-    // The overrides that override nothing because the interface member of the name is implemented explicitly, with that
-    // implementation. They are reported only once it is known which of them their class can use to implement what it leaves out.
-    private readonly OrderedDictionary<ValueSymbol, (DeclaredTypeSymbol Type, ValueSymbol Implementation)> _overridesOfExplicit = [];
 
     /// <summary>
     /// Binds <paramref name="syntax"/>, the interface before <paramref name="name"/>, that of a member of
@@ -812,10 +809,11 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="member"/>, an <c>override</c> of <paramref name="type"/>, overrides nothing because the
-    /// interface member of the name is implemented explicitly. <see cref="ReportOverridesOfExplicit"/> then reports it.
+    /// Reports that <paramref name="member"/>, an <c>override</c> of <paramref name="type"/> named at <paramref name="span"/>,
+    /// overrides nothing because the interface member of the name is implemented explicitly.
     /// </summary>
-    private bool IsOverrideOfExplicit(ValueSymbol member, DeclaredTypeSymbol type)
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportOverrideOfExplicit(ValueSymbol member, DeclaredTypeSymbol type, TextSpan span)
     {
         var found = type.AllInterfaces
             .SelectMany(PublicMembersOf)
@@ -825,21 +823,9 @@ internal sealed partial class Binder
         if (found is null)
             return false;
 
-        _overridesOfExplicit.Add(member, (type, found));
+        HeldErrorsOf(member).Report(
+            DiagnosticDescriptors.Binder.OverridesExplicitImplementation, span, NotesAt(found, type), member.Name, OwnerNameOf(found, type), found.Name);
         return true;
-    }
-
-    /// <summary>
-    /// Reports the overrides that override nothing because the interface member of the name is implemented explicitly, except
-    /// those that the error for a member which their class leaves out names (see <see cref="CheckAbstractMembers"/>).
-    /// </summary>
-    private void ReportOverridesOfExplicit()
-    {
-        foreach (var (member, (type, found)) in _overridesOfExplicit)
-        {
-            _diagnostics.Report(
-                DiagnosticDescriptors.Binder.OverridesExplicitImplementation, DeclaredAtOf(member)!.Value, NotesAt(found, type), member.Name, OwnerNameOf(found, type), found.Name);
-        }
     }
 
     /// <summary>
@@ -848,29 +834,36 @@ internal sealed partial class Binder
     /// has to fit the members that .NET cannot implement apart from that one. One that lacks <c>override</c> counts, because the
     /// error for that says what is left to do once the interface is listed.
     /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="missing">The interface member.</param>
-    /// <param name="others">All that the type leaves out. If one interface is enough for several, it is found for each.</param>
-    /// <returns>The member, and the name of the interface in the header of the type, or <see langword="null"/> if there is none.</returns>
-    private (ValueSymbol Member, string Interface)? FindImplementationIfListed(DeclaredTypeSymbol type, ValueSymbol missing, List<ValueSymbol> others)
+    /// <returns>The member, or <see langword="null"/> if there is none or if listing an interface would not be enough.</returns>
+    private ValueSymbol? FindImplementationIfListed(DeclaredTypeSymbol type, ValueSymbol missing)
     {
-        if (missing.ContainingType is not { IsInterface: true })
+        // The type may be meant to implement one with an error explicitly.
+        if (missing.ContainingType is not { IsInterface: true } || HasFailedMember(type, missing.Name))
             return null;
 
         var shared = FindSharedMembersWithBase(missing, type);
-        if (shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
-            || MembersLike(type, missing).FirstOrDefault() is not { } own
-            || own.ContainingType != type
-            || VisibilityOf(own) != Visibility.Public
-            || !shared.All(other => CanImplement(own, other)))
-        {
-            return null;
-        }
+        return !shared.Any(other => type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(other))))
+            // The bridge that the type needs would have to name each interface with a method of its own (see 'CheckHiddenInterfaces').
+            && shared.SelectMany(SlotsOf).All(slot => type.CanUse(slot.ContainingType!))
+            && FindInterfaceToList(type, missing, []) is not null
+            && MembersLike(type, missing).FirstOrDefault() is { } own
+            && own.ContainingType == type
+            && VisibilityOf(own) == Visibility.Public
+            && shared.All(other => CanImplement(own, other))
+                ? own
+                : null;
+    }
 
+    /// <summary>
+    /// Finds the interface that <paramref name="type"/> can list to implement <paramref name="member"/>, one that it leaves out,
+    /// by its name in the header. It is the same for all members that .NET cannot implement apart from that one, and if possible
+    /// it declares one of <paramref name="missing"/>, all that the type leaves out.
+    /// </summary>
+    private string? FindInterfaceToList(DeclaredTypeSymbol type, ValueSymbol member, List<ValueSymbol> missing)
+    {
+        var shared = FindSharedMembersWithBase(member, type);
         var header = BodyScopeOf(type.DeclaringType);
-        return others.Where(shared.Contains).Concat(shared).Select(other => FindNameIn(other.ContainingType!, header)).FirstOrDefault(static name => name is not null) is { } toList
-            ? (own, toList)
-            : null;
+        return missing.Where(shared.Contains).Concat(shared).Select(other => FindNameIn(other.ContainingType!, header)).FirstOrDefault(static name => name is not null);
     }
 
     /// <summary>
