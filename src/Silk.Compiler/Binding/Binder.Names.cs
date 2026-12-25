@@ -81,7 +81,7 @@ internal sealed partial class Binder
         FoundMember? hidden = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type.Definition, method) is null && !method.IsLeftOut) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+            if (declaring.Methods.Any(method => IsNamed(method, name) && !IsOnlyInInterfaceOfLibrary(type.Definition, method) && !method.IsLeftOut) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
                 return new FoundMember(declaring, Member: null, IsUsable: true);
 
             if (declaring.FindOtherMember(name) is not { } member
@@ -185,7 +185,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && !IsOnlyInInterfaceOfLibrary(declaring.Definition, method) && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
