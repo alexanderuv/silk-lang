@@ -969,7 +969,7 @@ public interface IOtherStaticDeck
 /// <summary>An interface that extends two with the same static method.</summary>
 public interface IStaticDecks : IStaticDeck, IOtherStaticDeck;
 
-/// <summary>An interface with indexers that <see cref="ISecondRack"/> has too.</summary>
+/// <summary>An interface with members that <see cref="ISecondRack"/> has too.</summary>
 public interface IFirstRack
 {
     /// <summary>Has a setter in the other interface.</summary>
@@ -977,6 +977,12 @@ public interface IFirstRack
 
     /// <summary>Has a type in the other interface that does not fit this one, because this one has a setter.</summary>
     object this[string title] { get; set; }
+
+    /// <summary>Has only a setter in the other interface.</summary>
+    string this[char key] { get; }
+
+    /// <summary>Has an <c>out</c> parameter in the other interface.</summary>
+    string Measure(ref int length);
 }
 
 /// <summary>An interface that is not related to <see cref="IFirstRack"/>.</summary>
@@ -987,9 +993,15 @@ public interface ISecondRack
 
     /// <summary>Has a type in the other interface that does not fit this one.</summary>
     string this[string name] { get; }
+
+    /// <summary>Has only a getter in the other interface.</summary>
+    string this[char key] { set; }
+
+    /// <summary>Has a <c>ref</c> parameter in the other interface.</summary>
+    string Measure(out int size);
 }
 
-/// <summary>An interface that extends two with the same indexers.</summary>
+/// <summary>An interface that extends two with the same members.</summary>
 public interface IBothRacks : IFirstRack, ISecondRack;
 
 /// <summary>Makes values known by their interfaces.</summary>
@@ -1044,9 +1056,17 @@ public static class Decks
         }
 
         string ISecondRack.this[string name] => name;
+
+        string IFirstRack.this[char key] => _held;
+
+        string ISecondRack.this[char key] { set => _held = value; }
+
+        string IFirstRack.Measure(ref int length) => $"IFirstRack {length++}";
+
+        string ISecondRack.Measure(out int size) => $"ISecondRack {size = 7}";
     }
 
-    /// <summary>Makes one with indexers.</summary>
+    /// <summary>Makes one with members that no program can declare.</summary>
     public static IBothRacks MakeRacks() => new Rack();
 
     /// <summary>Makes one whose first interface is <see cref="IFirstDeck"/>.</summary>

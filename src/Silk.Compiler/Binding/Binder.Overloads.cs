@@ -148,7 +148,8 @@ internal sealed partial class Binder
     /// the expected type, <c>.Monday</c>. It is bound against the type of the parameter it fills,
     /// so the branches of a conditional unify to it and its literals adapt to it, except that of
     /// <c>Print</c>, which takes its own type (see <see cref="ArgumentUses"/>). With a single
-    /// candidate, that parameter is known before the arguments are bound. Otherwise the overload is
+    /// candidate, whose parameters have only the names of one declaration (see
+    /// <see cref="NamingDeclarationsOf"/>), that parameter is known before the arguments are bound. Otherwise the overload is
     /// chosen from trial bindings whose diagnostics are discarded, a flexible argument being tested
     /// against each candidate by a trial against its parameter's type, and then every argument is
     /// bound against the chosen overload. A call ambiguous between several overloads binds its
@@ -175,7 +176,8 @@ internal sealed partial class Binder
         }
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
-        // the name of a type whose constructors are not known, or may be that of another function.
+        // the name of a type whose constructors are not known, or may be that of another function,
+        // or the arguments can have the parameter names of another declaration of the candidate.
         var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
             && only is not MetadataFunction { Hiders.IsEmpty: false }
             && NamingDeclarationsOf(only, ArgumentNames(arguments), candidates).Count == 1
@@ -511,7 +513,7 @@ internal sealed partial class Binder
 
         List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
-            : [.. candidates.InterfaceMembers.Where(member => HaveSameParameters(member, function))];
+            : [.. candidates.InterfaceMembers.Where(member => AreOneMethod(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
             methods.RemoveAll(static member => member.IsAbstract);
         return methods.Count > 0 ? methods : [function];
@@ -620,13 +622,19 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the declarations whose parameter names a call of <paramref name="function"/>, one of
     /// <paramref name="candidates"/>, with arguments named <paramref name="names"/> can use: the function itself first, and then
-    /// the others that several interfaces have for the same method (rule 4.17.6). Those whose type does not fit that of the
-    /// function are not among them, since the names can then say which of the two is meant, and neither are any on <c>super</c>.
+    /// the others that several interfaces have for the same method (rule 4.17.6). There are no others on <c>super</c>, nor where
+    /// the declarations are separate candidates because the type of none fits all: the names can then say which one is meant.
     /// </summary>
     private List<FunctionSymbol> NamingDeclarationsOf(FunctionSymbol function, string?[] names, Candidates candidates)
-        => candidates.IsSuper || names.All(static name => name is null)
+    {
+        if (candidates.IsSuper || names.All(static name => name is null))
+            return [function];
+
+        var others = InterfaceMethodsFor(function, candidates).FindAll(other => other != function);
+        return others.Exists(other => candidates.Levels.Any(level => level.Contains(other))) && FindMostSpecific([function, .. others]) is null
             ? [function]
-            : [function, .. InterfaceMethodsFor(function, candidates).Where(other => other != function && !HaveAmbiguousTypes(function, other))];
+            : [function, .. others];
+    }
 
     /// <summary>
     /// Gets how arguments named <paramref name="names"/> fill the parameters of <paramref name="function"/>, which they do not
@@ -816,7 +824,13 @@ internal sealed partial class Binder
             if (candidates.IsSuper)
                 ReportAmbiguousSuper(best[0].Name, best, name);
             else
-                ReportAmbiguousMember(best[0], best[1], name);
+            {
+                // The type of one of them can fit that of another, but not that of a third.
+                var (first, second) = best
+                    .SelectMany(one => best.Select(other => (First: one, Second: other)))
+                    .FirstOrDefault(pair => HaveAmbiguousTypes(pair.First, pair.Second), (First: best[0], Second: best[1]));
+                ReportAmbiguousMember(first, second, name);
+            }
         }
         else
             _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousCall, name, CandidateNotes(best, name), displayName, best.Length);

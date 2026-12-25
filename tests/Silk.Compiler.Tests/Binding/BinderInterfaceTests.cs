@@ -1307,6 +1307,58 @@ public sealed class BinderInterfaceTests
             errors);
 
     /// <summary>
+    /// Where the type of no declaration fits all the others, the name of a parameter says which one is meant, also when the type
+    /// of another declaration would fit that one (rules 4.9.1 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B, C")]
+    [InlineData("C, B, A")]
+    public void ParameterName_ChoosesAmongDeclarationsOfWhichNoneFitsAll(string interfaces)
+        => AssertErrors(
+            $$"""
+            open class Animal; class Dog : Animal(); class Cat : Animal()
+            interface A { func F(p: Int): Animal }
+            interface B { func F(q: Int): Dog }
+            interface C { func F(r: Int): Cat }
+            interface K : {{interfaces}}
+            func Use(k: K) {
+                let a: Bool = k.F(p: 1)
+                let b: Bool = k.F(q: 1)
+                let c: Bool = k.F(r: 1)
+            }
+            func Main() { }
+            """,
+            "SILK2009 7:19: Cannot convert type 'Animal' to 'Bool'",
+            "SILK2009 8:19: Cannot convert type 'Dog' to 'Bool'",
+            "SILK2009 9:19: Cannot convert type 'Cat' to 'Bool'");
+
+    /// <summary>
+    /// An ambiguous call names two declarations whose types do not fit each other.
+    /// </summary>
+    [Fact]
+    public void AmbiguousCallOfThreeDeclarations_NamesTheTwoThatDoNotFit()
+        => AssertErrors(
+            $$"""
+            open class Animal; class Dog : Animal(); class Cat : Animal()
+            interface A { func F(p: Int): Animal }
+            interface B { func F(q: Int): Dog }
+            interface C { func F(r: Int): Cat }
+            interface K : A, B, C
+            func Use(k: K) { k.F(1) }{{Main}}
+            """,
+            "SILK2227 6:20: 'F' is ambiguous between 'B.F' and 'C.F'; convert the value to one of these interfaces first\n3:20: 'B.F' is declared here\n4:20: 'C.F' is declared here");
+
+    /// <summary>
+    /// A class that has been reported for two methods that it cannot inherit together is not reported again at a call that uses the
+    /// parameter name of either.
+    /// </summary>
+    [Fact]
+    public void ParameterNamesOfMethodsInConflict_AreNotReported()
+        => AssertErrors(
+            $"interface A {{ func F(x: Int): Int }}\ninterface B {{ func F(y: Int): String }}\nabstract class C : A, B\nfunc Use(c: C) {{ c.F(x: 1); c.F(y: 1) }}{Main}",
+            "SILK2225 3:23: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
+    /// <summary>
     /// A name that the declarations have in different places does not say which parameter is meant, unless only one of the places
     /// fits the call (rule 4.17.6).
     /// </summary>

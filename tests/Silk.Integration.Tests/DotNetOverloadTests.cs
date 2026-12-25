@@ -418,6 +418,18 @@ public sealed class DotNetOverloadTests
         """, "IFirstDeck 1, IFirstDeck 2, 3\n");
 
     /// <summary>
+    /// Methods whose parameters differ by <c>ref</c> and <c>out</c> are separate ones, which a call tells apart by name
+    /// (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodsThatDifferByOut_AreNotOneMethod() => AssertBodyRunsAsync("""
+        let racks = Decks.MakeRacks()
+        var size: Int
+        Print(racks.Measure(size: &size))
+        Print("${racks.Measure(length: &size)}, $size")
+        """, "ISecondRack 7\nIFirstRack 7, 8\n");
+
+    /// <summary>
     /// An indexer that several interfaces declare is one indexer too, and the one with a setter comes first where the types are
     /// the same (rules 4.9.1 and 4.17.6).
     /// </summary>
@@ -431,6 +443,8 @@ public sealed class DotNetOverloadTests
 
     [Theory]
     [InlineData("Decks.MakeRacks()[\"a\"]", "SILK2227 2:18: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("Decks.MakeRacks()['a']", "SILK2227 2:18: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("var n = 1; Decks.MakeRacks().Measure(&n)", "SILK2056 2:30: The call to 'IFirstRack.Measure' is ambiguous between 2 overloads")]
     [InlineData("IStaticDecks.Name(1)", "SILK2056 2:14: The call to 'IStaticDeck.Name' is ambiguous between 2 overloads")]
     [InlineData("Decks.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:34: 'IFirstDeck.Load' has no parameter named 'tape'")]
     public void WrongUseOfAMemberOfUnrelatedInterfaces_IsAnError(string use, string expected) => AssertErrors(use, expected);

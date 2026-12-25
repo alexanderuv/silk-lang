@@ -79,9 +79,9 @@ public sealed class SilkLibraryTests : IDisposable
 
             func Main() {
                 let c: C = K()
-                Print("${c.F(1)} ${c.F(x: 2)} ${c.F(y: 3)} ${c.Make().Bark()}")
+                Print("${c.F(1)} ${c.F(x: 2)} ${c.F(y: 3)} ${c.Make().Bark()} ${c.G(1, 2)}")
             }
-            """, "1 2 3 woof\n", library.Options);
+            """, "1 2 3 woof C 1 2\n", library.Options);
     }
 
     [Fact]
