@@ -333,8 +333,9 @@ internal sealed partial class Binder
     {
         var methods = leftOut.Methods.RemoveAll(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden is not null && (own.Overridden == method || OverridesInDotNet(type, own, method))));
         // If a class in between leaves out one of the other kind, .NET takes the override for that (rule 4.10.7).
-        bridges.AddRange(leftOut.Methods.Except(methods)
-            .SelectMany(method => FunctionsNamed(type, method.Name).Where(own => own.Overridden == method && !own.HasMoreSpecificReturnType && !OverridesInDotNet(type, own, method)).Select(own => (method, own))));
+        if (leftOut.Methods.FirstOrDefault(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden == method && !own.HasMoreSpecificReturnType && !OverridesInDotNet(type, own, method))) is { } hidden)
+            ReportNeedForHidden(type, hidden);
+
         var result = leftOut with { Methods = methods };
 
         // One of another assembly is a member of a class that lacks the interfaces, which overrides it like any other.

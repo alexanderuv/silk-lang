@@ -992,30 +992,24 @@ public sealed class LeftOutMemberTests
         "O\n");
 
     /// <summary>
-    /// The library leaves out both kinds in two classes, the first for an interface that the program cannot use. .NET takes a public
-    /// override for the closest of the two.
+    /// A class leaves out a member of the other kind below one that leaves out a hidden member. .NET takes a public override for the
+    /// closest of the two, so the hidden member would have none.
     /// </summary>
-    [Fact]
-    public Task HiddenMemberAboveOneOfTheOtherKind_IsOverridden() => AssertRunsWithLibraryAsync(
-        """
-        internal interface M { func get_W(): Any }
-        internal interface P { let V: Any }
-        public interface PublicP { let W: Any }
-        public interface PublicM { func get_V(): Any }
-        public abstract class A : M, P { func Show() { Print("${(self as M).get_W()} ${(self as P).V}") } }
-        public abstract class B : A(), PublicP, PublicM
-        """,
-        """
-        open class C : B(), PublicP, PublicM {
-            override let PublicP.W: Any = "p"
-            override func PublicM.get_V(): Any = "m"
-            override func get_W(): Any = "c"
-            override let V: Any = "cv"
-        }
-        class D : C() { override func get_W(): Any = "d"; override let V: Any = "dv" }
-        func Main() { C().Show(); D().Show(); Print("${(D() as PublicP).W} ${(D() as PublicM).get_V()}") }
-        """,
-        "c cv\nd dv\np m\n");
+    [Theory]
+    [InlineData("internal interface I { func get_W(): Any }", "P", "override let P.W: Any = 1; override func get_W(): Any = 1", "get_W")]
+    [InlineData("internal interface I { let W: Any }", "M", "override func M.get_W(): Any = 1; override let W: Any = 1", "W")]
+    public void HiddenMemberAboveOneOfTheOtherKind_IsReported(string hidden, string other, string members, string name)
+    {
+        const string Interfaces = "public interface P { let W: Any }; public interface M { func get_W(): Any }";
+        var between = $"public abstract class B : A(), {other}";
+        var program = $"class C : B(), {other} {{ {members} }}; func Main() {{ }}";
+        var expected = $"Having '{name}' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler";
+        using var whole = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; {between}; func Main() {{ }}");
+        using var first = new SilkLibrary("Lib", $"{Interfaces}; {hidden}; public abstract class A : I; func Main() {{ }}");
+
+        AssertDiagnostics(whole.Options, program, $"SILK2015 1:7: {expected}");
+        AssertDiagnostics(first.Options, $"{between}\n{program}", $"SILK2015 2:7: {expected}");
+    }
 
     /// <summary>
     /// No program can name the type of the C# default. .NET tells the two methods apart, so no bridge is needed.
