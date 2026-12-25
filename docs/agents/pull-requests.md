@@ -4,9 +4,15 @@
 
 A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge.
 
+## At most 1,000 lines
+
+A pull request changes at most 1,000 lines: added and deleted lines together, with tests and documentation. Estimate the size before you build, and split work that will not fit into a stack.
+
+The limit holds through review as well. When fixing a finding would take the pull request over it, fix what the pull request breaks, and move the rest to an issue of its own.
+
 ## Big features are stacked
 
-Split a feature too large to review as one pull request into a stack of pull requests, each building on the one below it and each reviewable on its own. Every pull request in a stack meets the merge rule above.
+Split a feature that does not fit into one pull request into a stack of pull requests, each building on the one below it and each reviewable on its own. Every pull request in a stack meets the size limit and the merge rule above.
 
 ## Stacks are managed only with `gh stack`
 
