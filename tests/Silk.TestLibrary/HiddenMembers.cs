@@ -460,6 +460,33 @@ public interface IUnmarkedPlayer
 }
 #nullable restore
 
+/// <summary>An interface with members that may be null.</summary>
+public interface IQuietPlayer
+{
+    /// <inheritdoc cref="IPlayer.Title"/>
+    string? Title { get; set; }
+
+    /// <inheritdoc cref="IPlayer.Play"/>
+    string? Play();
+}
+
+/// <summary>Has a method that may return null, which implements one that says nothing about it.</summary>
+public class UnmarkedPlayer : SilentTape, IUnmarkedPlayer;
+
+/// <summary>An interface with an indexer that has a body and is not null.</summary>
+public interface IIndexedTape
+{
+    /// <summary>Gets a part.</summary>
+    string this[int index] => $"IIndexedTape {index}";
+}
+
+/// <summary>Has an indexer that may be null.</summary>
+public class GappedTape
+{
+    /// <summary>Gets a part.</summary>
+    public virtual string? this[int index] => null;
+}
+
 /// <summary>Implements an interface with a method that does not return null, beside its own that may.</summary>
 public class SilentPlayer : SilentTape, IPlayer
 {

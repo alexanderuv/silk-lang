@@ -748,6 +748,20 @@ public sealed class LibraryInterfaceTests
     [InlineData("abstract class B : SilentTape(), Playing; class C : B()", "SILK2198 1:64: 'C' does not implement 'Playing.Play(): String'")]
     [InlineData("class C : Wire(), Tagged", "SILK2198 1:22: 'C' does not implement 'Tagged.Tag(): String'")]
     [InlineData("class C : Rope(), Cored", "SILK2068 1:34: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
+    // The interface overrides a member of C# that says nothing about null, which the C# base class may have too.
+    [InlineData("class C : SilentTape(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentTape(), StrictDefault", "SILK2198 1:22: 'C' does not implement 'StrictDefault.Play(): String'")]
+    [InlineData("class C : UnmarkedPlayer(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    // An abstract class of the library leaves the member to its subclasses.
+    [InlineData("class C : Muted()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
+    [InlineData("class C : MutedTwice()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedTitle()", "SILK2198 1:22: 'C' does not implement 'Titled.Title: String'")]
+    [InlineData("class C : MutedDefault()", "SILK2198 1:22: 'C' does not implement 'Played.Play(): String'")]
+    [InlineData("class C : MutedOfDotNet()", "SILK2198 1:22: 'C' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'")]
+    [InlineData("class C : MutedStrict()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : MutedRope()", "SILK2068 1:22: 'Cable.Core' needs generic types, which is not yet supported by the compiler")]
     public void MemberOfDotNetThatMayBeNull_DoesNotImplementOneOfTheLibrary(string program, string expected)
     {
         const string Library = """
@@ -757,6 +771,15 @@ public sealed class LibraryInterfaceTests
             public interface Played { func Play(): String = "default" }
             public interface Tagged { func Tag(): String }
             public interface Cored { let Core: String }
+            public interface Strict : IUnmarkedPlayer { override func Play(): String }
+            public interface StrictDefault : IUnmarkedPlayer { override func Play(): String = "default" }
+            public abstract class Muted : SilentTape(), Playing
+            public abstract class MutedTwice : Muted()
+            public abstract class MutedTitle : SilentTape(), Titled
+            public abstract class MutedDefault : SilentTape(), Played
+            public abstract class MutedOfDotNet : SilentTape(), IPlayer
+            public abstract class MutedStrict : SilentTape(), Strict
+            public abstract class MutedRope : Rope(), Cored
             """;
         AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}\n{Library}", expected);
         using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
@@ -772,6 +795,8 @@ public sealed class LibraryInterfaceTests
         """
         public interface Player { func Play(): String; var Title: String }
         public interface Played : IPlayer { override func Play(): String }
+        public interface Strict : IUnmarkedPlayer { override func Play(): String }
+        public abstract class Muted : SilentTape(), Player
         """,
         """
         class A : SilentTape(), Player {
@@ -785,6 +810,11 @@ public sealed class LibraryInterfaceTests
         }
         class D : LabelledTape(), Player
         class E : SilentPlayer(), Played
+        class F : Muted(), Player {
+            override func Player.Play() = "F.Play"
+            override var Player.Title: String = "F.Title"
+        }
+        class G : UnmarkedPlayer(), Strict { override func Strict.Play() = "G.Play" }
         func Show(p: Player) = Print("${p.Play()} ${p.Title}")
         func Main() {
             Show(A())
@@ -792,6 +822,8 @@ public sealed class LibraryInterfaceTests
             Show(D())
             let e = E() as Played
             Print("${e.Play()} ${e.Title} ${(e as IPlayer).Play()}")
+            Show(F())
+            Print("${(G() as Strict).Play()} ${(G() as IUnmarkedPlayer).Play()}")
         }
         """,
         """
@@ -799,12 +831,14 @@ public sealed class LibraryInterfaceTests
         C.Play C.Title
         LabelledTape.Play LabelledTape.Title
         SilentPlayer.Play SilentPlayer.Title SilentPlayer.Play
+        F.Play F.Title
+        G.Play G.Play
 
         """,
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// A member of C# that may be null still implements one that says nothing about null, and a <c>T?</c> is never null where
+    /// A member of C# that may be null still implements one that may be null too or says nothing about it, and a <c>T?</c> is never null where
     /// <c>T</c> is a value type.
     /// </summary>
     [Fact]
@@ -816,12 +850,14 @@ public sealed class LibraryInterfaceTests
             import System
             class A : SilentTape(), IUnmarkedPlayer
             class B : Wire(), Cored
+            class C : SilentTape(), IQuietPlayer
+            class D : WornTape(), IUnmarkedPlayer
             func Main() {
-                let a = A() as Any
-                Print("${a is IUnmarkedPlayer} ${(B() as Cored).Core}")
+                let a: Any = A(); let c: Any = C(); let d: Any = D()
+                Print("${a is IUnmarkedPlayer} ${(B() as Cored).Core} ${c is IQuietPlayer} ${d is IUnmarkedPlayer}")
             }
             """,
-            "true 0\n",
+            "true 0 true true\n",
             library.Options);
     }
 

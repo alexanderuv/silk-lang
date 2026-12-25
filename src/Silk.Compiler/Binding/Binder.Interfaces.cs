@@ -287,21 +287,14 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, a method or accessor
     /// of an interface, whatever types its signature has: as a member of an interface of its own, which can be with a method
     /// that no program can name, or for any other interface with a public virtual method of exactly the same signature that no
-    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if only
-    /// the interface says that the value is not null (rule 4.10.3).
+    /// closer class hides (see <see cref="MetadataTypeSymbol.FindMatchFor"/>). That one does not implement the method if it says
+    /// that it may return null and the interface says that the value is not null (rule 4.10.3).
     /// </summary>
     private static bool IsImplementedByDotNet(DeclaredTypeSymbol type, MetadataMethod method)
         => type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && (baseClass.Supertypes.Types.Contains(method.DeclaringType)
                 ? baseClass.Implements(method)
-                : baseClass.FindMatchFor(method) is { } match && !(match.MayReturnNullFor(method) && IsNeverNull(method)));
-
-    /// <summary>
-    /// Gets whether <paramref name="method"/> says that what it returns is not null, so that one which may return null does not
-    /// fit it.
-    /// </summary>
-    private static bool IsNeverNull(MetadataMethod method)
-        => !method.MayReturnNull && !IsPlatformMember(method.ReturnNullability, method.DeclaringType);
+                : baseClass.FindMatchFor(method) is not null && !baseClass.MayReturnNullDespite(method));
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="method"/>, which belongs to
@@ -313,11 +306,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
     /// and no class of the program between them has a member for it. One that overrides .NET members in another interface is
-    /// implemented with them, unless it says more than they do and the .NET base class does not have that interface.
+    /// implemented with them, unless it says more than they do, also about null, and the .NET base class does not have that
+    /// interface.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: not null } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
             return false;
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
@@ -326,7 +320,9 @@ internal sealed partial class Binder
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
-            => IsImplementedByDotNet(type, called) && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
+            => IsImplementedByDotNet(type, called)
+                && !(IsNeverNull(method) && baseClass.MayReturnNullFor(called, member.ContainingType!))
+                && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
 
         FunctionSymbol? FindImplementationOf(FunctionSymbol method)
             => FindFittingMember(type, member) is { } found ? MethodsToMatch(member, found).FirstOrDefault(pair => pair.Member == method).Implementation : null;
@@ -682,6 +678,16 @@ internal sealed partial class Binder
             ? TypeOf(own) == TypeOf(member)
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
+    /// <summary>
+    /// Gets whether <paramref name="member"/> says that its value is not null, so that one that may be null does not implement it.
+    /// </summary>
+    private static bool IsNeverNull(ValueSymbol member) => member switch
+    {
+        MetadataMethod method => method.IsNeverNull,
+        MetadataProperty property => property.GetMethod is not MetadataMethod getter || getter.IsNeverNull,
+        _ => true,
+    };
+
     private static bool IsPublicInstanceMember(ValueSymbol member)
         => member is FunctionSymbol { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
 
@@ -713,7 +719,7 @@ internal sealed partial class Binder
         {
             _ when DeclarationObstacleOf(member) is not null => false,
             _ when !CanImplement(found) => false,
-            (MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true }, _) => false,
+            (MetadataMethod { MayReturnNull: true } or MetadataProperty { MayBeNull: true }, _) when IsNeverNull(member) => false,
             (MetadataProperty { GetMethod: null or { Visibility: not Visibility.Public } }, ValueMemberSymbol { GetMethod: not null }) => false,
             (PropertySymbol own, ValueMemberSymbol { HasSetter: true }) => own is { HasSetter: true, SetterVisibility: Visibility.Public },
             (MetadataProperty dotNet, ValueMemberSymbol { HasSetter: true }) => dotNet.Setter?.Method is { IsProtected: false, IsInitOnly: false } setter && CanImplement(setter),
