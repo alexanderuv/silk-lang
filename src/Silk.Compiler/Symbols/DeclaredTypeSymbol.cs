@@ -102,6 +102,12 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
     /// <summary>
+    /// Gets the interfaces that the type itself lists and those that they extend, each once. They are the first of
+    /// <see cref="AllInterfaces"/>.
+    /// </summary>
+    public IEnumerable<NamedTypeSymbol> OwnInterfaces => WithInherited(Interfaces);
+
+    /// <summary>
     /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own (runtime semantics
     /// 10.13): every one that it has, except that a class leaves out what only its base class lists.
     /// </summary>

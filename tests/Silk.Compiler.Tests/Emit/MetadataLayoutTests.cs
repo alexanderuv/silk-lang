@@ -172,26 +172,28 @@ public sealed class MetadataLayoutTests
             => [.. reader.GetTypeDefinition(layout.GetHandle(type)).GetProperties().Select(reader.GetPropertyDefinition)];
     }
 
+    /// <summary>
+    /// The rows of a type keep the order that they are given in, and those that the source does not list are marked.
+    /// </summary>
     [Fact]
-    public void Write_AddsTheInterfacesOfEachType_InTableOrder()
+    public void Write_AddsTheInterfacesOfEachType_InTheGivenOrder()
     {
         var layout = MetadataLayout.Create([_first, _second]);
 
-        // The table is sorted by the row of the interface, and these are given in the opposite order.
         using var pe = Write(layout, (references, type) =>
         {
-            EntityHandle[] rows = [references.GetType(TestReferences.Core.FormatProvider), references.GetType(TestReferences.Core.Formattable)];
-            return type == _first ? rows.Reverse() : [layout.GetHandle(_first)];
+            // The rows of the references are in the opposite order.
+            var provider = references.GetType(TestReferences.Core.FormatProvider);
+            return type == _first ? [(references.GetType(TestReferences.Core.Formattable), true), (provider, false)] : [(layout.GetHandle(_first), true)];
         });
         var reader = pe.GetMetadataReader();
 
-        Assert.Equal(["IFormatProvider", "IFormattable"], InterfacesOf(_first)
-            .Select(type => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name)));
-        Assert.Equal([layout.GetHandle(_first)], InterfacesOf(_second));
+        Assert.Equal([("IFormattable", 0), ("IFormatProvider", 1)], InterfacesOf(_first)
+            .Select(row => (reader.GetString(reader.GetTypeReference((TypeReferenceHandle)row.Interface).Name), row.GetCustomAttributes().Count)));
+        Assert.Equal(layout.GetHandle(_first), Assert.Single(InterfacesOf(_second)).Interface);
 
-        IEnumerable<EntityHandle> InterfacesOf(EmittedType type)
-            => reader.GetTypeDefinition(layout.GetHandle(type)).GetInterfaceImplementations()
-                .Select(handle => reader.GetInterfaceImplementation(handle).Interface);
+        IEnumerable<InterfaceImplementation> InterfacesOf(EmittedType type)
+            => reader.GetTypeDefinition(layout.GetHandle(type)).GetInterfaceImplementations().Select(reader.GetInterfaceImplementation);
     }
 
     [Fact]
@@ -226,7 +228,7 @@ public sealed class MetadataLayoutTests
     /// Writes <paramref name="layout"/>, with methods without bodies and the
     /// <paramref name="interfaces"/> of each type, if given, into an image.
     /// </summary>
-    private static PEReader Write(MetadataLayout layout, Func<MetadataReferences, EmittedType, IEnumerable<EntityHandle>>? interfaces = null)
+    private static PEReader Write(MetadataLayout layout, Func<MetadataReferences, EmittedType, IEnumerable<(EntityHandle Type, bool IsListed)>>? interfaces = null)
     {
         var metadata = new MetadataBuilder();
         metadata.AddModule(0, metadata.GetOrAddString("test.dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);

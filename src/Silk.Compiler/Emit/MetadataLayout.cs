@@ -109,15 +109,16 @@ internal sealed class MetadataLayout
     /// <param name="metadata">The builder, which must have no TypeDef, Field, MethodDef or Param rows yet.</param>
     /// <param name="references">The module's references, to which the base types and the types in signatures are added.</param>
     /// <param name="interfaces">
-    /// The interfaces that a type implements, each once and in any order. They can be constructed from
-    /// the types of the layout, so they are known only once those have handles.
+    /// The interfaces that a type implements, each once and in the order of their rows, and whether the source lists
+    /// them. The row of another one is marked <c>[CompilerGenerated]</c> (runtime semantics 10.13). They can be constructed
+    /// from the types of the layout, so they are known only once those have handles.
     /// </param>
     /// <param name="bodyOffset">The offset of a method's body in the IL stream, or -1 for a method without one.</param>
     /// <exception cref="InvalidOperationException"><paramref name="metadata"/> already has definition rows.</exception>
     public void Write(
         MetadataBuilder metadata,
         MetadataReferences references,
-        Func<EmittedType, IEnumerable<EntityHandle>> interfaces,
+        Func<EmittedType, IEnumerable<(EntityHandle Type, bool IsListed)>> interfaces,
         Func<EmittedMethod, int> bodyOffset)
     {
         if (metadata.GetRowCount(TableIndex.TypeDef) != 0
@@ -153,9 +154,14 @@ internal sealed class MetadataLayout
             foreach (var field in type.Fields)
                 WriteField(metadata, references, field);
 
-            // The table is sorted by the type and then by the interface (II.22.23).
-            foreach (var @interface in interfaces(type).OrderBy(CodedIndex.TypeDefOrRefOrSpec))
-                metadata.AddInterfaceImplementation(handle, @interface);
+            // The table is sorted by the type. ECMA-335 II.22.23 also asks for the rows of a type to be sorted by the interface,
+            // but no reader needs that, and the order of the source would be lost.
+            foreach (var (@interface, isListed) in interfaces(type))
+            {
+                var row = metadata.AddInterfaceImplementation(handle, @interface);
+                if (!isListed)
+                    references.Mark(row, references.GetCompilerGeneratedConstructor());
+            }
 
             WriteProperties(metadata, references, type);
         }

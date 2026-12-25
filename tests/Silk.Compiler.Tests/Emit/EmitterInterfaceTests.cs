@@ -181,6 +181,36 @@ public sealed class EmitterInterfaceTests
         int CountOf(string name) => MetadataTestHelper.FindType(reader, name).GetInterfaceImplementations().Count;
     });
 
+    /// <summary>
+    /// The rows are in the order of the source, each interface followed by those that it extends, and not in that of the
+    /// declarations. Those that the source does not list are marked and come last.
+    /// </summary>
+    [Fact]
+    public void Interfaces_AreInTheOrderOfTheSource() => MetadataTestHelper.Inspect(
+        """
+        interface Top { func T() { } }
+        interface C { func F() }
+        interface B : Top { func G() }
+        interface A
+        interface All : B, A, C
+        open class Base : A, C, B { override func F() { }; override func G() { } }
+        class Sub : Base(), A { override func G() { }; override func F() { } }
+        struct S(let N: Int) : C, A { override func F() { } }
+        func Main() { }
+        """,
+        static reader =>
+        {
+            Assert.Equal(["B", "Top", "A", "C"], RowsOf("All"));
+            Assert.Equal(["A", "C", "B", "Top"], RowsOf("Base"));
+            Assert.Equal(["A", "C (generated)", "B (generated)"], RowsOf("Sub"));
+            Assert.Equal(["C", "A", "Equatable (generated)"], RowsOf("S"));
+
+            IEnumerable<string> RowsOf(string name) => MetadataTestHelper.FindType(reader, name).GetInterfaceImplementations()
+                .Select(reader.GetInterfaceImplementation)
+                .Select(row => (row.Interface.Kind == HandleKind.TypeDefinition ? reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)row.Interface).Name) : "Equatable")
+                    + (row.GetCustomAttributes().Count == 0 ? "" : " (generated)"));
+        });
+
     private const string Bridged = """
         interface Source { func Read(): Any; let Last: Any; var Count: Int }
         open class Reader { func Read(): Any = 1; let Last: Any = 2; var Count: Int = 3 }
