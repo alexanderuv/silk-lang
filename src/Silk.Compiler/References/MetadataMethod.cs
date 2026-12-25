@@ -25,6 +25,7 @@ internal sealed class MetadataMethod : MetadataFunction
 
     private ValueNullability? _returnNullability;
     private bool _isDeclarationObstacleKnown;
+    private bool? _isLeftOut;
 
     // What IdentifyParameters returns when the declaring type has no type arguments.
     private ImmutableArray<string> _parameterIdentities;
@@ -165,6 +166,14 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>Gets whether the method has no body, so that only a call of an override can run.</summary>
     public override bool IsAbstract { get; }
+
+    /// <summary>
+    /// Gets whether this is a method or accessor that the compiler adds to an abstract class of a Silk assembly, for a member
+    /// of an interface that the class leaves to its subclasses (runtime semantics 10.13).
+    /// </summary>
+    public bool IsLeftOut => _isLeftOut ??= IsAbstract
+        && DeclaringType is { Kind: MetadataTypeKind.AbstractClass, Assembly.IsSilk: true }
+        && DeclaringType.Assembly.Read(reader => MetadataAttributes.HasCompilerGenerated(reader, reader.GetMethodDefinition(Handle).GetCustomAttributes()));
 
     /// <summary>
     /// Gets whether no derived type can override the method though it <see cref="IsVirtual"/>: an override that is

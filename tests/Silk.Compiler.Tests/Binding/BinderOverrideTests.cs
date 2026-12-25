@@ -142,6 +142,17 @@ public sealed class BinderOverrideTests
             $"{types}\nabstract class A {{ abstract func F()\nabstract func G(n: Int, a: A): Double\nabstract func H(): String }}\nfunc Main() {{ B() }}",
             $"SILK2198 1:7: 'B' does not implement {members}");
 
+    /// <summary>
+    /// An abstract member of a .NET class is left out only where neither the class nor one between overrides it.
+    /// </summary>
+    [Theory]
+    [InlineData("System.IO.TextWriter()", "override var Encoding: System.Text.Encoding get() = System.Text.Encoding.UTF8", "TextWriter.Encoding: Encoding")]
+    [InlineData("Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid(true)", "override func ReleaseHandle(): Bool = true", "SafeHandle.ReleaseHandle(): Bool")]
+    public void ClassThatLeavesOutAnAbstractDotNetMember_IsReportedAtItsName(string baseClass, string member, string signature)
+        => AssertErrors(
+            $"class A : {baseClass}\nclass B : {baseClass} {{ {member} }}\nabstract class C : {baseClass} {{ {member} }}\nclass D : C(){Main}",
+            $"SILK2198 1:7: 'A' does not implement '{signature}'");
+
     [Fact]
     public void AbstractOverride_MakesTheMethodAbstractAgain()
         => AssertErrors(

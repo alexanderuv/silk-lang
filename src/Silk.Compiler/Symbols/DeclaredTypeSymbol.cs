@@ -146,7 +146,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
                 return false;
         }
 
-        return dotNet.IsVisibleOutside;
+        return dotNet.IsVisibleToSubclasses;
 
         bool IsInSubclassOf(MetadataTypeSymbol outer)
         {

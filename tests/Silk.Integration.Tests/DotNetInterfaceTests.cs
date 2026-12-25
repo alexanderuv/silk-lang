@@ -1461,6 +1461,29 @@ public sealed class DotNetInterfaceTests
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
 
     /// <summary>
+    /// A type does not inherit the static members of its interfaces, which are used through the interface (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public void StaticMembersOfAnInterface_AreNotInherited() => AssertDiagnostics(
+        WithLibrary,
+        """
+        class C : IStaticDeck { func T() { self.Count; self.Name(1) } }
+        struct S(let N: Int) : IStaticDeck
+        func Main() {
+            Print(IStaticDeck.Count + IStaticDeck.Name(1).Length)
+            C.Count; C().Count; S(1).Count
+            C.Name(1); S(1).Name(1)
+        }
+        """,
+        "SILK2065 1:41: The type 'C' has no member named 'Count'",
+        "SILK2065 1:53: The type 'C' has no member named 'Name'",
+        "SILK2065 5:7: The type 'C' has no member named 'Count'",
+        "SILK2065 5:18: The type 'C' has no member named 'Count'",
+        "SILK2065 5:30: The type 'S' has no member named 'Count'",
+        "SILK2065 6:7: The type 'C' has no member named 'Name'",
+        "SILK2065 6:21: The type 'S' has no member named 'Name'");
+
+    /// <summary>
     /// An event of a .NET interface is found on the types that inherit it, so the error says why it cannot be used.
     /// </summary>
     [Fact]
@@ -1479,9 +1502,9 @@ public sealed class DotNetInterfaceTests
         "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// Unlike C#, Silk does not declare the interface members that an abstract class leaves out. A subclass in another assembly
-    /// that can be created must still implement them (rules 4.10 and 4.24), also where a class between the two is abstract.
-    /// The error for an override says to list the interface, unless the program cannot use it.
+    /// A subclass in another assembly that can be created must implement the interface members that an abstract class leaves out
+    /// (rules 4.10 and 4.24), also where a class between the two is abstract. Those of an interface that the program cannot use
+    /// are members of the class.
     /// </summary>
     [Fact]
     public void MembersThatAnAbstractClassOfALibraryLeavesOut_AreReported()
@@ -1503,9 +1526,8 @@ public sealed class DotNetInterfaceTests
             class I : Both()
             class J : Shape(), System.IDisposable
             class K : E(), Sized
-            class L : Handle() { override func Dispose() { } }
-            class M : Shape() { override let Name: String = "M"; override func Area(size: Int): Int = size }
-            class N : Quiet() { override func Hush(): Int = 1; override func Whisper(): Int = 1 }
+            class L : Shape() { override let Name: String = "L"; override func Area(size: Int): Int = size }
+            class M : Quiet() { override func Hush(): Int = 1 }
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
@@ -1518,14 +1540,14 @@ public sealed class DotNetInterfaceTests
             "SILK2223 10:26: 'Area' must be marked 'override' because it implements 'Sized.Area'",
             "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 15:7: 'M' does not implement 'Sized.Width: Int'",
-            "SILK2125 15:68: 'Area(Int)' overrides nothing; 'Sized' declares 'Area()'",
-            "SILK2124 16:35: 'Hush' overrides nothing; no base type of 'N' has a member named 'Hush'",
-            "SILK2124 16:66: 'Whisper' overrides nothing; no base type of 'N' has a member named 'Whisper'");
+            "SILK2198 14:7: 'L' does not implement 'Sized.Width: Int'",
+            "SILK2125 14:68: 'Area(Int)' overrides nothing; 'Sized' declares 'Area()'",
+            "SILK2198 15:7: 'M' does not implement 'Quiet.Whisper(): Int'");
     }
 
     /// <summary>
-    /// A class of a second library implements them for its subclasses, whether these list the interface again or not.
+    /// A class of a second library implements a member that one of the first leaves out, whether a subclass can override that
+    /// further or not.
     /// </summary>
     [Fact]
     public async Task MembersThatAnAbstractClassOfALibraryLeavesOut_CanBeImplementedByOneOfAnother()
@@ -1558,9 +1580,10 @@ public sealed class DotNetInterfaceTests
             class B : Box(), Sized
             class C : Crate(), Sized
             class D : Crate()
-            func Main() { Print(A().Show()); Print(B().Show()); Print(C().Show()); Print(D().Show()) }
+            class E : Box() { override func Area(): Int = 1 }
+            func Main() { Print(A().Show()); Print(B().Show()); Print(C().Show()); Print(D().Show()); Print(E().Show()) }
             """,
-            "Box 8 80\nBox 8 80\nCrate 9 90\nCrate 9 90\n",
+            "Box 8 80\nBox 8 80\nCrate 9 90\nCrate 9 90\nBox 1 80\n",
             second.Options);
     }
 

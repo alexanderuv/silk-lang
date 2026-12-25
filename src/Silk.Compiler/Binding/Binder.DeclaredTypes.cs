@@ -906,10 +906,8 @@ internal sealed partial class Binder
                     not (ModifierTarget.PlainParameter or ModifierTarget.Getter or ModifierTarget.InitializerBlock)):
                 case (ModifierKind.Mutating, ModifierTarget.Method) when type is StructSymbol:
                 case (ModifierKind.Override, ModifierTarget.Method):
-                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter) when type is not null:
+                case (ModifierKind.Override, ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript) when type is not null:
                 case (ModifierKind.Mutating, ModifierTarget.Setter) when type is StructSymbol:
-                // The subscript has been reported.
-                case (ModifierKind.Override, ModifierTarget.Subscript) when type is StructSymbol:
                 // It is the default (rules 4.7 and 4.8).
                 case (ModifierKind.Final, _) when isInClass && (isInheritable || target == ModifierTarget.Type):
                     break;
@@ -917,12 +915,11 @@ internal sealed partial class Binder
                 case (ModifierKind.Mutating, ModifierTarget.Type):
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MutatingOutsideStruct, modifier.Span);
                     break;
-                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method or ModifierTarget.Property) when isInClass:
+                case (ModifierKind.Open or ModifierKind.Abstract, ModifierTarget.Type or ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.Subscript) when isInClass:
                 case (ModifierKind.Open, ModifierTarget.PropertyParameter) when isInClass:
                     break;
                 case (ModifierKind.Sealed, ModifierTarget.Type) when isInClass || isInInterface:
                 case (ModifierKind.Const, ModifierTarget.Property):
-                case (ModifierKind.Open or ModifierKind.Override or ModifierKind.Abstract, ModifierTarget.Subscript) when isInClass:
                     ReportUnsupported(modifier.Span, $"The modifier '{text}'");
                     break;
                 case (ModifierKind.Local, ModifierTarget.Type) when type is StructSymbol:

@@ -70,7 +70,8 @@ internal static class GeneratedMethods
     /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
     /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
     /// itself, and has no body if that has none. One in a class that keeps the default of an interface runs that. The
-    /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first.
+    /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first. After them are the abstract methods and accessors of the
+    /// <see cref="ClassSymbol.LeftOutMembers"/> of a class, and the methods for its <see cref="ClassSymbol.LeftOutBridges"/>.
     /// </summary>
     public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
@@ -80,12 +81,32 @@ internal static class GeneratedMethods
         foreach (var (member, implementation) in type.Bridges)
         {
             var method = MethodSymbol.CreateBridge(type, member, implementation);
-            if (method.IsAbstract)
-                yield return new BoundFunction(method, method.Parameters, body: null, NoDefaults(method), new ConstantValue?[method.Parameters.Count]);
-            else
-                yield return CreateCall(method, implementation, isInterface || implementation is { IsVirtual: true, ContainingType.IsInterface: true } ? type : null);
+            yield return method.IsAbstract ? WithoutBody(method) : CreateCall(method, implementation, SuperFor(type, implementation));
         }
+
+        if (type is not ClassSymbol @class)
+            yield break;
+
+        foreach (var member in @class.LeftOutMembers)
+        {
+            IEnumerable<FunctionSymbol?> methods = member is PropertySymbol property ? [property.Getter, property.Setter] : [(MethodSymbol)member];
+            foreach (var method in methods.OfType<FunctionSymbol>())
+                yield return WithoutBody(method);
+        }
+
+        foreach (var (member, implementation) in @class.LeftOutBridges)
+            yield return CreateCall(MethodSymbol.CreateLeftOutBridge(@class, member), implementation, SuperFor(type, implementation));
     }
+
+    /// <summary>
+    /// Gets the type whose <c>super</c> a bridge of <paramref name="type"/> calls <paramref name="implementation"/> on, or
+    /// <see langword="null"/> if it calls that on the object: a member of an interface would run what implements it.
+    /// </summary>
+    private static DeclaredTypeSymbol? SuperFor(DeclaredTypeSymbol type, FunctionSymbol implementation)
+        => type is InterfaceSymbol || implementation is { IsVirtual: true, ContainingType.IsInterface: true } ? type : null;
+
+    private static BoundFunction WithoutBody(FunctionSymbol method)
+        => new(method, method.Parameters, body: null, NoDefaults(method), new ConstantValue?[method.Parameters.Count]);
 
     /// <summary>
     /// Creates <paramref name="method"/> with a call of <paramref name="implementation"/>, which has the same parameters. It
@@ -105,7 +126,7 @@ internal static class GeneratedMethods
         return Create(method, syntax, call, NoDefaults(method));
     }
 
-    private static BoundExpression?[] NoDefaults(MethodSymbol method) => new BoundExpression?[method.Parameters.Count];
+    private static BoundExpression?[] NoDefaults(FunctionSymbol method) => new BoundExpression?[method.Parameters.Count];
 
     private static BoundFunction Create(MethodSymbol method, SyntaxNode syntax, BoundExpression result, IReadOnlyList<BoundExpression?> defaults)
         => new(

@@ -85,7 +85,7 @@ internal sealed partial class Binder
                 return false;
         }
 
-        return type.IsVisibleOutside;
+        return type.IsVisibleToSubclasses;
     }
 
     /// <summary>

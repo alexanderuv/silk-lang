@@ -42,10 +42,11 @@ internal sealed class MethodSymbol(
     public const string BridgeSuffix = "$bridge";
 
     /// <summary>
-    /// The suffix of the name of a bridge in a class that runs an explicit implementation or a default which the class
-    /// inherits. No member of the class implements the interface member then.
+    /// The suffix of the name of a bridge for an interface member that its class does not implement, but leaves to its
+    /// subclasses, or to an explicit implementation or a default that it inherits. Another assembly reads from it that the
+    /// class has no implementation.
     /// </summary>
-    public const string InheritedBridgeSuffix = "$inherited";
+    public const string LeavingSuffix = "$left";
 
     /// <summary>Gets the type that has the method.</summary>
     public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
@@ -179,11 +180,30 @@ internal sealed class MethodSymbol(
     {
         var isInterface = declaringType is InterfaceSymbol;
         var suffix = isInterface ? ""
-            : implementation.ContainingType is { IsInterface: true } || implementation.MetadataName.EndsWith(ForwarderSuffix, StringComparison.Ordinal) ? InheritedBridgeSuffix
+            : implementation.ContainingType is { IsInterface: true } || implementation.MetadataName.EndsWith(ForwarderSuffix, StringComparison.Ordinal) ? LeavingSuffix
             : BridgeSuffix;
         // The full name of the interface tells apart those of two that have the same name.
         return new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}{suffix}", member, isInterface && implementation.IsAbstract, implementation.IsMutating);
     }
+
+    /// <summary>
+    /// Creates one of the <see cref="ClassSymbol.LeftOutBridges"/> of <paramref name="declaringType"/>, for
+    /// <paramref name="member"/>, one of an interface or of a base class.
+    /// </summary>
+    public static MethodSymbol CreateLeftOutBridge(ClassSymbol declaringType, FunctionSymbol member)
+        => new(
+            declaringType,
+            $"{member.ContainingType?.FullName}.{member.Name}{(member.ContainingType is { IsInterface: true } ? LeavingSuffix : "")}",
+            member,
+            isAbstract: false,
+            isMutating: false);
+
+    /// <summary>
+    /// Creates the abstract method of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that
+    /// the class leaves to its subclasses (see <see cref="ClassSymbol.LeftOutMembers"/>).
+    /// </summary>
+    public static MethodSymbol CreateLeftOut(ClassSymbol declaringType, FunctionSymbol member)
+        => new(declaringType, member.Name, CopyParameters(member), member.ReturnType, isAbstract: true) { IsOverride = true };
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
@@ -193,7 +213,7 @@ internal sealed class MethodSymbol(
         => new(
             implementation.EnclosingType!,
             implementation.MetadataName + ForwarderSuffix,
-            [.. implementation.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
+            CopyParameters(implementation),
             implementation.ReturnType)
         {
             IsForwarder = true,
@@ -203,12 +223,15 @@ internal sealed class MethodSymbol(
         : this(
             declaringType,
             name,
-            [.. member.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
+            CopyParameters(member),
             member.ReturnType,
             visibility: Visibility.Private,
             isAbstract: isAbstract,
             isMutating: isMutating)
         => _implementedByBridge = member;
+
+    private static ParameterSymbol[] CopyParameters(FunctionSymbol function)
+        => [.. function.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))];
 
     /// <summary>
     /// Gets whether the compiler generates the method and the program does not declare it.

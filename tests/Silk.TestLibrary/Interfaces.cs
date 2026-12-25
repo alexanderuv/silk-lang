@@ -1015,9 +1015,12 @@ public interface IFourthDeck
 /// <summary>An interface with methods that another one hides, and with the same ones of two unrelated interfaces.</summary>
 public interface IHidingDecks : IHidingDeck, IThirdDeck, IFourthDeck;
 
-/// <summary>An interface with a static method.</summary>
+/// <summary>An interface with static members.</summary>
 public interface IStaticDeck
 {
+    /// <summary>Is static.</summary>
+    static int Count => 52;
+
     /// <summary>Is another method than that of <see cref="IOtherStaticDeck"/>.</summary>
     static string Name(int value) => $"IStaticDeck {value}";
 }

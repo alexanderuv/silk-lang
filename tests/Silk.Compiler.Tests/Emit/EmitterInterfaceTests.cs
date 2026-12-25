@@ -85,6 +85,85 @@ public sealed class EmitterInterfaceTests
         Assert.Equal([("Own", default)], InheritanceOf(type("Later")));
     });
 
+    private const string LeavesOut = """
+        public interface Wide { func Read(): Any; let Size: Int }
+        public interface Narrow { func Read(): String; var Size: Int }
+        class Secret
+        interface Hidden { func Show(): Secret }
+        public abstract class First : Wide, Hidden
+        public abstract class Second : First(), Narrow
+        public open class Third : Second(), Hidden {
+            override func Read(): String = "a"
+            override var Size: Int = 1
+            override func Hidden.Show(): Secret = Secret()
+        }
+        class Fourth : Third() { override func Read(): String = "b" }
+        public open class Default : First(), Given, Hidden { override func Hidden.Show(): Secret = Secret() }
+        public interface Given : Wide {
+            override func Read(): Any = 1
+            override var Size: Int
+                get() = 2
+        }
+        public open class Old { open func Read(): Any = 1 }
+        public abstract class Over : Old(), Narrow
+        public abstract class Done : Over() { override func Read(): String = "a" }
+        abstract class NotPublic : Wide
+        public abstract class Outer { private abstract class Inner : Wide; protected abstract class Shown : Wide }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// A class that another assembly can extend has an abstract member for each one that it leaves to its subclasses, unless
+    /// these may not see a type in the signature. One with a more specific type overrides the other, as in C#.
+    /// </summary>
+    [Fact]
+    public void AbstractClass_DeclaresTheMembersThatItLeavesOut() => WithTypes(LeavesOut, static type =>
+    {
+        const MethodAttributes Abstract = NewVirtual | MethodAttributes.Abstract;
+        Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type("First")));
+        Assert.Equal(["Size"], type("First").GetProperties(Declared).Select(static property => property.Name));
+        Assert.Equal(
+            [("Read", Abstract), ("get_Size", MethodAttributes.Virtual | MethodAttributes.Abstract), ("set_Size", Abstract)],
+            InheritanceOf(type("Second")));
+        Assert.Equal(typeof(string), type("Second").GetMethod("Read", Declared)!.ReturnType);
+        Assert.Empty(InheritanceOf(type("NotPublic")));
+        Assert.Empty(InheritanceOf(type("Outer").GetNestedType("Inner", BindingFlags.NonPublic)!));
+        Assert.Equal([("Read", Abstract), ("get_Size", Abstract)], InheritanceOf(type("Outer").GetNestedType("Shown", BindingFlags.NonPublic)!));
+        Assert.All(type("Second").GetMethods(Declared), static method =>
+        {
+            Assert.True(method.IsPublic);
+            Assert.Contains(method.CustomAttributes, static attribute => attribute.AttributeType.Name == "CompilerGeneratedAttribute");
+        });
+    });
+
+    /// <summary>
+    /// A member that implements the interface one overrides the abstract one of the base class. A default of an interface
+    /// does so with a bridge.
+    /// </summary>
+    [Fact]
+    public void SubclassOfAnAbstractClass_OverridesTheMembersThatItLeavesOut() => WithTypes(LeavesOut, static type =>
+    {
+        Assert.Equal(
+            [("Hidden.Show", NewVirtual | MethodAttributes.Final), ("Hidden.Show$super", default), ("Read", MethodAttributes.Virtual), ("Wide.Read$bridge", NewVirtual | MethodAttributes.Final), ("get_Size", MethodAttributes.Virtual), ("set_Size", MethodAttributes.Virtual)],
+            InheritanceOf(type("Third")));
+        Assert.Equal([("Read", MethodAttributes.Virtual), ("Wide.Read$bridge", NewVirtual | MethodAttributes.Final)], InheritanceOf(type("Fourth")));
+        Assert.Equal(type("First"), type("Fourth").GetMethod("Read")!.GetBaseDefinition().DeclaringType!.BaseType);
+        Assert.Equal(
+            [("First.Read", NewVirtual | MethodAttributes.Final), ("First.get_Size", NewVirtual | MethodAttributes.Final), ("Hidden.Show", NewVirtual | MethodAttributes.Final), ("Hidden.Show$super", default)],
+            InheritanceOf(type("Default")));
+    });
+
+    /// <summary>
+    /// The abstract member can be more specific than one of a base class. What overrides that one in the program overrides the
+    /// abstract one, too, so that C# code does not have to.
+    /// </summary>
+    [Fact]
+    public void OverrideOfAMemberThatALeftOutOneNarrows_OverridesBoth() => WithTypes(LeavesOut, static type =>
+    {
+        Assert.Contains(("Read", NewVirtual | MethodAttributes.Abstract), InheritanceOf(type("Over")));
+        Assert.Equal([("Read", MethodAttributes.Virtual)], InheritanceOf(type("Done")));
+    });
+
     /// <summary>
     /// A class has its own row for an interface that it lists or declares an implementation for, also when its base class
     /// has one, and none for one that it only inherits.
@@ -429,14 +508,14 @@ public sealed class EmitterInterfaceTests
             static reader =>
             {
                 Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "C"));
-                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfC"));
-                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfD"));
+                Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfC"));
+                Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfD"));
                 Assert.Empty(ImplementationsOf(reader, "Other"));
 
                 // It lists the interface, as C# requires, exactly if it implements a member of it.
                 Assert.Empty(ImplementationsOf(reader, "OfWhole"));
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
-                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfOfW"));
+                Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfOfW"));
                 Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
                 // Below a class that is not abstract, the runtime does not look again.
                 Assert.Empty(ImplementationsOf(reader, "OfOfI"));

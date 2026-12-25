@@ -369,7 +369,7 @@ internal sealed class PropertyCopies
             ClassSymbol declared => declared.FindProperty(name) is { Visibility: Visibility.Public } || HasPublicProperty(declared.BaseType),
             MetadataTypeSymbol dotNet => dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
-                .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, Getter.Method.IsProtected: false }),
+                .Any(level => level.FindValueMember(name) is MetadataProperty { IsStatic: false, IsLeftOut: false, Getter.Method.IsProtected: false }),
             _ => false,
         };
     }

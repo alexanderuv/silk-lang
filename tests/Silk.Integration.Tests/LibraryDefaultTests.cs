@@ -518,6 +518,9 @@ public sealed class LibraryDefaultTests
         public struct S(var N: Int) : Hidden { override mutating func Changes() { N += 1 } }
         public open class X : Explicit
         public abstract class AbstractX : Explicit
+        internal interface Declares { func G(): String; let N: Int }
+        internal interface Gives : Declares { override func Declares.G() = "G"; override var N: Int get() = 1 }
+        public abstract class Bodies : Gives { func CallG() = "${(self as Declares).G()} ${(self as Declares).N}" }
         public open class Q : Both
         public open class Stores : Both { override var Q: Int = 2; func Set(value: Int) { (self as Sets).Q = value } }
         public open class Outer {
@@ -543,12 +546,14 @@ public sealed class LibraryDefaultTests
             class H : Outer() { class In : Outer.Shown(), A { func Super() = super.F() } }
             open class I : X() { open func F(): Any = "I" }
             class J : X(), A { override func F(): Any = "J" }
+            open class M : Bodies() { protected open func G(): String = "M" }
             class L : Stores() { override var Q: Int get() = 3 set(v) { Print("L.Q=$v") } }
             func Show(a: A) { a.P = "x"; Print("${a.F()} ${a.P}") }
             func Main() {
                 Show(K()); Show(C()); Show(D()); Show(E()); Show(G()); Show(I()); Show(J())
                 Print("${K().F()} ${K().Length()} ${C().Length()} ${H.In().Super()} ${I().F()} ${E().CallOwn()}")
                 L().Set(7)
+                Print(M().CallG())
             }
             """,
             """
@@ -568,6 +573,7 @@ public sealed class LibraryDefaultTests
             J AP
             H 1 4 N I own
             L.Q=7
+            G 1
 
             """,
             library.Options);
@@ -605,6 +611,13 @@ public sealed class LibraryDefaultTests
     [InlineData(
         "class C : Q() { override var Q: Int get() = 1 set(v) { } }",
         "SILK2015 1:7: Having 'Q' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    [InlineData(
+        "open class C : Bodies() { open func G(): String = \"C\" }",
+        "SILK2015 1:12: Having 'G' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    [InlineData(
+        "abstract class M : Bodies(); open class C : M() { open let N: Int = 2 }",
+        "SILK2015 1:41: Having 'N' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    [InlineData("class C : K(), A; func Use() { C().F().Length }", "SILK2065 1:40: The type 'Any' has no member named 'Length'")]
     public void HiddenInterface_CannotBeUsed(string program, params string[] errors)
     {
         using var library = new SilkLibrary("Lib", $"{LibraryWithHiddenInterfaces}\nfunc Main() {{ }}");

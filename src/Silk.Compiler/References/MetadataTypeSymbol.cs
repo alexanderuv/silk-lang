@@ -92,14 +92,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public bool IsProtected { get; private init; }
 
     /// <summary>
+    /// Gets whether the type, and every type around it, is public or visible in the subclasses of the one around it.
+    /// </summary>
+    public bool IsVisibleToSubclasses { get; private init; }
+
+    /// <summary>
     /// Gets whether every program can use the type: it is <c>public</c>, and so are the types that it is nested in.
     /// </summary>
     public bool IsPublicType { get; private init; }
-
-    /// <summary>
-    /// Gets whether code of another assembly can use the type, everywhere or in subclasses of the types that it is nested in.
-    /// </summary>
-    public bool IsVisibleOutside { get; private init; }
 
     /// <summary>
     /// Gets whether this is a struct none of whose members changes it, a <c>readonly</c> one in C#.
@@ -221,9 +221,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// interface.
     /// </summary>
     private bool HasPublicMemberFor(MetadataMethod slot)
-        => !InheritedByBridges.Contains(slot)
+        => !LeavingBridges.Contains(slot)
             && (ExplicitImplementations.Any(own => own.Overridden == slot)
-                || HasInterfaceOf(slot) && Methods.Any(own => own.IsVirtual && own.HasSignatureOf(slot, LookupLevels.TypeArgumentsOf(this))));
+                || HasInterfaceOf(slot) && Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(slot, LookupLevels.TypeArgumentsOf(this))));
 
     /// <summary>
     /// Gets whether the metadata of this class or struct itself lists the interface of <paramref name="slot"/>, or one that extends it.
@@ -291,6 +291,42 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets the methods and properties that the compiler added to this class and to those that it extends for the members of
+    /// interfaces that they leave out (see <see cref="MetadataMethod.IsLeftOut"/>), the closest first, as far as no class between
+    /// overrides them with a member that a program can name.
+    /// </summary>
+    public ImmutableArray<ValueSymbol> LeftOutMembers
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Kind != MetadataTypeKind.Interface ? FindLeftOutMembers() : [];
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets the interfaces with a member that this class, or one that it extends, of a Silk assembly leaves to its subclasses,
+    /// and that every program can name which can name the class. A subclass has them as one in the assembly of the class does.
+    /// </summary>
+    public ImmutableArray<MetadataTypeSymbol> LeftOutInterfaces
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = Kind == MetadataTypeKind.AbstractClass ? FindLeftOutInterfaces() : [];
+            return field;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/>, one of the <see cref="LeftOutMembers"/>, is still abstract in this class, so that
+    /// a class which extends it overrides that. A class can also have a default of an interface for it, or an explicit
+    /// implementation, and then the member is none of the class.
+    /// </summary>
+    public bool StillLeavesOut(ValueSymbol member) => AbstractMembers.Any(own => own.Symbol == member);
+
+    /// <summary>
     /// Gets the interfaces that this one, an interface, extends, directly or not. A constructed one is there as its generic
     /// definition.
     /// </summary>
@@ -300,7 +336,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <remarks>
     /// Those of a class or struct are the ones that it and its base classes list, with all that these extend, up to the first
     /// class that is not from Silk, because C# lets no type inherit the members (rule 4.10.3). Those that other assemblies
-    /// cannot use are there too (see <see cref="IsVisibleOutside"/>), because they can override members of the others.
+    /// cannot use are there too (see <see cref="IsVisibleToSubclasses"/>), because they can override members of the others.
     /// <see cref="Supertypes"/> has all.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => IsInterface ? ExtendedInterfaces : InheritedInterfaces;
@@ -334,7 +370,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return Assembly.Read(ResolveInterfaces)
             .Select(static listed => listed.Type)
             .OfType<MetadataTypeSymbol>()
-            .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && InheritedByBridges.Any(slot => slot.DeclaringType == listed)))
+            .Where(listed => !(outside is not null && outside.Supertypes.Types.Contains(listed) && LeavingBridges.Any(slot => slot.DeclaringType == listed)))
             .OrderByDescending(static listed => listed.ExtendedInterfaces.Length);
     }
 
@@ -367,31 +403,35 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets the methods and accessors of interfaces that the type itself declares explicitly, as C# does in
     /// <c>string IBase.F() => "";</c>, and that no program can name. A class implements them. An interface that extends the
-    /// other gives them another body, or takes their body away.
+    /// other gives them another body, or takes their body away. In a class they can also be methods and accessors of a base
+    /// class, which it overrides with a method of another name.
     /// </summary>
+    /// <remarks>
+    /// The methods that a class of Silk has for a member that it leaves to its subclasses or to a default are not among them
+    /// (see <see cref="MethodSymbol.LeavingSuffix"/>).
+    /// </remarks>
     public ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ExplicitImplementations
     {
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(reader => ReadMethodImplementations(reader, static _ => true));
+                field = Assembly.Read(reader => ReadMethodImplementations(reader, body => !IsLeaving(reader, body)));
             return field;
         }
     }
 
     /// <summary>
-    /// Gets those of <see cref="ExplicitImplementations"/> for which this class of a Silk assembly only has a bridge to what it
-    /// inherits, because .NET would take a public method of a class for the interface member (runtime semantics 10.13).
+    /// Gets the methods and accessors of interfaces for which this class of a Silk assembly only has a bridge to what it leaves
+    /// to its subclasses, or to what it inherits (see <see cref="MethodSymbol.LeavingSuffix"/>).
     /// </summary>
-    private ImmutableArray<MetadataMethod> InheritedByBridges
+    private ImmutableArray<MetadataMethod> LeavingBridges
     {
         get
         {
             if (field.IsDefault)
             {
                 field = Assembly.IsSilk
-                    ? [.. Assembly.Read(reader => ReadMethodImplementations(
-                        reader, body => reader.GetString(body.Name).EndsWith(MethodSymbol.InheritedBridgeSuffix, StringComparison.Ordinal))).Select(static own => own.Overridden)]
+                    ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => IsLeaving(reader, body))).Select(static own => own.Overridden)]
                     : [];
             }
 
@@ -414,10 +454,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             isListed |= declaring.HasInterfaceOf(method);
-            if (declaring.InheritedByBridges.Contains(method))
+            if (declaring.LeavingBridges.Contains(method))
                 continue;
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method)
-                || isListed && declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
+                || isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
             {
                 return true;
             }
@@ -435,12 +475,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
     /// to what it inherits.
     /// </summary>
-    public bool HasBodyFor(MetadataMethod method) => Implements(method) || SilkClasses.Any(declaring => declaring.InheritedByBridges.Contains(method));
+    public bool HasBodyFor(MetadataMethod method) => Implements(method) || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method));
 
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
-    /// one has and for which no class has an explicit implementation. C# makes an abstract class declare such a member, but
-    /// Silk does not (rule 4.10).
+    /// one has and for which no class has an explicit implementation. C# makes an abstract class declare such a member. Silk
+    /// does not (rule 4.10), but adds one itself where it can (see <see cref="MetadataMethod.IsLeftOut"/>).
     /// </summary>
     private bool LeavesOut(MetadataMethod method)
     {
@@ -450,8 +490,29 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return Kind == MetadataTypeKind.AbstractClass
             && method.DeclarationObstacle is null
             && LookupLevels.Missing is null
+            && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own.IsVirtual && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, [])));
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, [])));
+    }
+
+    /// <summary>
+    /// Gets whether a class overrides the method that one of Silk which it extends has for <paramref name="method"/> (see
+    /// <see cref="MetadataMethod.IsLeftOut"/>). A class of C# does so without listing the interface.
+    /// </summary>
+    private bool OverridesLeftOut(MetadataMethod method)
+    {
+        var isOverridden = false;
+        foreach (var own in LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
+        {
+            if (own.Name != method.Name || !HaveSameParameters(own, method))
+                continue;
+            if (own.IsLeftOut)
+                return isOverridden;
+
+            isOverridden |= own.IsOverride;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -570,9 +631,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 IsProtected = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem,
                 IsPublicType = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic
                     && declaringType is null or { IsPublicType: true },
-                IsVisibleOutside = (definition.Attributes & TypeAttributes.VisibilityMask)
-                        is TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem
-                    && declaringType is null or { IsVisibleOutside: true },
+                IsVisibleToSubclasses = (definition.Attributes & TypeAttributes.VisibilityMask) is TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem
+                    && declaringType is null or { IsVisibleToSubclasses: true },
                 IsReadOnly = MetadataAttributes.HasReadOnly(reader, attributes),
                 HasRequiredMembers = MetadataAttributes.HasRequiredMembers(reader, attributes),
                 UnknownFeatureObstacle = unknownFeature,
@@ -744,7 +804,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
-            var matching = declaring.Methods.Where(own => own.HasSignatureOf(method, typeArguments)).ToList();
+            var matching = declaring.Methods.Where(own => !own.IsLeftOut && own.HasSignatureOf(method, typeArguments)).ToList();
             if (matching.Find(static own => own.IsVirtual) is { } match)
                 return match.IsSpecialName == method.IsSpecialName ? match : null;
             // The runtime does not tell 'ref' from 'out', but C# does.
@@ -772,7 +832,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // or if the class that declares the method is below an abstract one that has the interface.
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
         return classes.Index().Any(level
-            => level.Item.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(level.Item))
+            => level.Item.Methods.Any(own => !own.IsLeftOut && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(level.Item))
                 && (own.IsVirtual && (!hasInterface || IsBelowAbstract(level.Index)) || own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method))));
 
         bool IsBelowAbstract(int index)
@@ -844,7 +904,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         IEnumerable<MetadataProperty> declared = property.IsIndexer ? Indexers.Select(static indexer => indexer.Property)
             : FindValueMember(property.Name) is MetadataProperty named ? [named]
             : [];
-        return declared.Any(own => own.Overridden is null
+        return declared.Any(own => own is { Overridden: null, IsLeftOut: false }
             && own.Name == property.Name
             && own.IsStatic == property.IsStatic
             && own.HidesOthersFor(property)
@@ -1025,8 +1085,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private ImmutableArray<AbstractMember> FindAbstractMembers()
     {
         var members = ImmutableArray.CreateBuilder<AbstractMember>();
-        // The signatures that a class further in overrides.
+        // The signatures that a class further in overrides, and the methods that one of Silk does with another name.
         HashSet<(string Name, int Arity, string Parameters)> overridden = [];
+        HashSet<(MetadataTypeSymbol Type, MethodDefinitionHandle Method)> explicitlyOverridden = [];
         foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(type);
@@ -1050,7 +1111,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                     var name = reader.GetString(method.Name);
                     var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
                     var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
-                    if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key))
+                    if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key) && !explicitlyOverridden.Contains((type, handle)))
                         remaining.Add(handle);
 
                     // A new method of the signature hides those further out, which the overrides of it leave alone.
@@ -1063,6 +1124,93 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 members.AddRange(type.DescribeAbstractMembers(reader, remaining));
                 return true;
             });
+            if (type.Kind != MetadataTypeKind.Interface && type.Assembly.IsSilk)
+                explicitlyOverridden.UnionWith(type.ExplicitImplementations.Select(static own => (own.Overridden.DeclaringType, own.Overridden.Handle)));
+        }
+
+        return members.DrainToImmutable();
+    }
+
+    private ImmutableArray<MetadataTypeSymbol> FindLeftOutInterfaces()
+    {
+        ImmutableArray<MetadataTypeSymbol> ofSilkClasses =
+        [
+            .. LookupLevels.Types
+                .SelectMany(static level => level)
+                .Where(static type => type.Assembly.IsSilk)
+                .SelectMany(static type => type.Supertypes.Types)
+                .Where(static type => type is { Kind: MetadataTypeKind.Interface, Arity: 0 })
+                .Distinct(),
+        ];
+        var found = ofSilkClasses.RemoveAll(type => !IsVisibleWithThis(type)
+            || !type.Methods.Any(method => method is { IsVirtual: true, IsStatic: false } && LeavesToSubclasses(method)));
+        // One that extends another comes before it, as where a class lists the first.
+        return [.. found.OrderBy(type => found.Count(other => other.ExtendedInterfaces.Contains(type)))];
+
+        // One that is 'protected' is visible in the subclasses of the class around it, like this class beside it.
+        bool IsVisibleWithThis(MetadataTypeSymbol type)
+        {
+            if (!type.IsVisibleToSubclasses)
+                return false;
+
+            for (var around = type; around is not null; around = around.DeclaringType)
+            {
+                if (around.IsProtected && !IsBeside(around))
+                    return false;
+            }
+
+            return true;
+        }
+
+        bool IsBeside(MetadataTypeSymbol type)
+        {
+            for (var around = this; around is not null; around = around.DeclaringType)
+            {
+                if (around.IsProtected && around.DeclaringType == type.DeclaringType)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether this class has neither an implementation nor a default for <paramref name="method"/>, a method or accessor
+    /// of one of its interfaces, so that a subclass must implement it.
+    /// </summary>
+    public bool LeavesToSubclasses(MetadataMethod method)
+    {
+        if (Implements(method))
+            return false;
+
+        // An override without a body takes the default away.
+        List<(MetadataTypeSymbol Type, bool IsAbstract)> overriding =
+        [
+            .. Supertypes.Types
+                .Where(static type => type.Kind == MetadataTypeKind.Interface)
+                .SelectMany(type => type.ExplicitImplementations.Where(own => own.Overridden == method).Select(own => (type, own.IsAbstract))),
+        ];
+        overriding.RemoveAll(own => overriding.Exists(other => other.Type.ExtendedInterfaces.Contains(own.Type)));
+        return overriding.Count == 0 ? method.IsAbstract : overriding.TrueForAll(static own => own.IsAbstract);
+    }
+
+    private ImmutableArray<ValueSymbol> FindLeftOutMembers()
+    {
+        var members = ImmutableArray.CreateBuilder<ValueSymbol>();
+        List<MetadataMethod> closer = [];
+        foreach (var type in LookupLevels.Types.SelectMany(static level => level))
+        {
+            foreach (var member in type.Assembly.IsSilk ? type.InstanceMembers : [])
+            {
+                MetadataMethod?[] methods = member is MetadataProperty property ? [property.Getter?.Method, property.Setter?.Method] : [(MetadataMethod)member];
+                if (member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true }
+                    && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => HaveSameParameters(own, method))))
+                {
+                    members.Add(member);
+                }
+            }
+
+            closer.AddRange(type.Methods.Where(static method => method.IsOverride));
         }
 
         return members.DrainToImmutable();
@@ -1135,6 +1283,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             return (name, property, property?.DeclarationObstacle);
         }
     }
+
+    private bool IsLeaving(MetadataReader reader, MethodDefinition body)
+        => Assembly.IsSilk && reader.GetString(body.Name).EndsWith(MethodSymbol.LeavingSuffix, StringComparison.Ordinal);
 
     /// <summary>
     /// Finds the methods that the <c>MethodImpl</c> rows of this type give another body, or none, with a body that

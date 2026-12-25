@@ -153,7 +153,7 @@ internal sealed partial class Binder
             }
             else if (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
             {
-                var similar = named.Length > 0 ? named : (@interface).AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
+                var similar = named.Length > 0 ? named : @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name);
             }

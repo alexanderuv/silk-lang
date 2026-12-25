@@ -667,7 +667,7 @@ internal sealed partial class Binder
         // CheckInheritedInterfaceMembers).
         foreach (var (i, member) in members.Index())
         {
-            if (members.Take(i).FirstOrDefault(other => !CanHaveOneImplementation(other, member)) is not { } other)
+            if (members.Take(i).FirstOrDefault(other => !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
                 continue;
 
             if (type is not InterfaceSymbol)
@@ -740,7 +740,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
-            ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => HasParametersOf(inherited, method, type))
+            ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type))
             : PropertiesToInheritOf(type, member.Name).Any();
 
     /// <summary>

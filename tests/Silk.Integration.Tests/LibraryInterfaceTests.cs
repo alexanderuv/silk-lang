@@ -728,11 +728,11 @@ public sealed class LibraryInterfaceTests
         => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
-    /// A method of a class below an abstract one of the library implements the override that this one leaves out, so it needs
-    /// <c>override</c> (rules 4.9 and 4.10.3).
+    /// A method of a class that does not list the interface must be marked <c>override</c> like one of a class of the library
+    /// (rule 4.9).
     /// </summary>
     [Fact]
-    public void MethodForAnOverrideThatTheLibraryLeavesOut_NeedsOverride()
+    public void MethodForAnOverrideThatTheLibraryLeavesOut_MustBeMarkedOverride()
     {
         using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
         AssertDiagnostics(
@@ -815,7 +815,7 @@ public sealed class LibraryInterfaceTests
         await AssertRunsAsync(
             """
             class C : O() { class E : B(), O.Nested { override func Nested.F() = 3; func Call(): Int { let n: Nested = self; return n.F() } } }
-            class D : OfProperties(), Again { override var Again.P: Int = 4 }
+            class D : OfProperties(), Write { override var Write.P: Int = 4 }
             func Main() {
                 let d = D()
                 (d as Write).P = 5

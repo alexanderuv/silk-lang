@@ -24,7 +24,7 @@ When a slice replaces the broken code, the slice blocks the bug, and its issue s
 
 ## 3. Split it into slices
 
-Cut the vertical into **slices**. A slice is a behavior that works from source to running program, small enough for one pull request to be reviewed properly. Cut against the code as it is now, and put the slices that others build on first.
+Cut the vertical into **slices**. A slice is a behavior that works from source to running program, small enough for one pull request within the repo's size limit. Cut against the code as it is now, and put the slices that others build on first.
 
 A slice's issue points at its content and repeats none of it:
 

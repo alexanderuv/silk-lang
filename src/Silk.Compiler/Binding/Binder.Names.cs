@@ -92,7 +92,9 @@ internal sealed partial class Binder
             }
 
             if (declaring.FindOtherMember(name) is not { } member
-                || member.Kind == MetadataMemberKind.PropertyOrField && IsReplacedInInterfaces(type.Definition!, declaring.FindValueMember(name)))
+                || member.Kind == MetadataMemberKind.PropertyOrField
+                    && declaring.FindValueMember(name) is var value
+                    && (IsReplacedInInterfaces(type.Definition!, value) || IsLeftOut(value)))
             {
                 continue;
             }
@@ -104,7 +106,13 @@ internal sealed partial class Binder
                 hidden = found;
         }
 
-        return ofMethods ?? hidden;
+        // Those of interfaces come after the members of every class (rule 4.10.3).
+        return ofMethods ?? LeftOutMembersOf(type, name).FirstOrDefault() switch
+        {
+            MetadataMethod method => new FoundMember(method.DeclaringType, Member: null, IsUsable: true),
+            MetadataProperty property => new FoundMember(property.DeclaringType, property.DeclaringType.FindOtherMember(name), IsUsable: true),
+            _ => hidden,
+        };
     }
 
     /// <summary>
@@ -112,7 +120,7 @@ internal sealed partial class Binder
     /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
     /// </summary>
     private static bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
-        => declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type, method) is null);
+        => declaring.Methods.Any(method => IsNamed(method, name) && !method.IsLeftOut && FindExplicitInLibrary(type, method) is null);
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
@@ -159,6 +167,7 @@ internal sealed partial class Binder
         List<ImmutableArray<FunctionSymbol>> levels = [];
         ImmutableArray<FunctionSymbol> ofAny = [];
         var isDotNet = false;
+        ImmutableArray<FunctionSymbol> leftOut = [];
         // For each overridden method, the override of it that a call names.
         Dictionary<FunctionSymbol, FunctionSymbol> overrides = [];
         foreach (var declaring in HierarchyOf(type))
@@ -190,15 +199,18 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
+            leftOut = [.. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name).OfType<FunctionSymbol>()];
         }
 
+        var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
+        ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
         // The last level of a .NET class is that of `Any`.
-        if (InheritingTypeOf(type) is { } inheriting)
-            levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, InterfaceMethodsOf(inheriting, name, type.IsSuper, site));
+        if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
+            levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
         levels.Add(ofAny);
         return levels;
 
@@ -1024,6 +1036,12 @@ internal sealed partial class Binder
         /// <see langword="null"/> for any other type.
         /// </summary>
         public DeclaredTypeSymbol? PlainSuperOf { get; init; }
+
+        /// <summary>
+        /// Gets the class of the program whose members are used, if the type is one that it extends (see <see cref="HierarchyOf"/>),
+        /// and otherwise <see langword="null"/>.
+        /// </summary>
+        public ClassSymbol? InheritedBy { get; init; }
 
         /// <summary>
         /// Gets what the value whose members are used hides (see <see cref="ValueMeaning.Hidden"/>), or

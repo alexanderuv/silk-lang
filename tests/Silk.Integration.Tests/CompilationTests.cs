@@ -397,6 +397,8 @@ public sealed class CompilationTests
         { "raw-string-interpolation.silk", "3\n" },
         { "returns.silk", "7\nhello\ntrue\n5\n9\n" },
         { "separators.silk", "3 6\n2\n12\nfalse\ntea 250\nend\n" },
+        // The done-when program of V7: a call through an interface reaches an override below the class that implements it.
+        { "shapes.silk", "square 4 true\n" },
         { "shared-names.silk", "true Monday\nfalse Friday\n4\nleaf of tree\n41\n42\ntrue\n4\n7\n" },
         // Each soft keyword names something outside its own context.
         { "soft-keywords.silk", "14\n8 8\n7\n3\n5\n1\n" },
@@ -971,6 +973,23 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 53:5: A local function declaration is not yet supported by the compiler",
             ]
         },
+        // What .NET allows a base type or an override to have, and Silk cannot declare or extend.
+        {
+            "errors/dotnet-base-types.silk",
+            [
+                $"{Binder.CannotImplement.Id} 1:16: 'Events' cannot implement 'INotifyPropertyChanged.PropertyChanged' because Silk cannot declare events yet",
+                $"{Binder.CannotImplement.Id} 2:17: 'Indexed' cannot implement 'ITuple.subscript' because Silk cannot declare indexers yet",
+                $"{Binder.CannotImplement.Id} 3:23: 'GenericMethod' cannot implement 'IQueryProvider.CreateQuery' because Silk cannot declare generic methods yet",
+                $"{Binder.CannotImplement.Id} 4:22: 'OutParameter' cannot implement 'ISpanFormattable.TryFormat' because Silk cannot declare 'out' parameters yet",
+                $"{Binder.CannotImplement.Id} 5:22: 'NullableType' cannot implement 'IComparable.CompareTo' because its signature has a nullable type, which is not yet supported",
+                $"{Binder.CannotExtendType.Id} 6:23: Cannot extend 'Group' because it has no accessible constructor",
+                $"{Binder.HidesInheritedMember.Id} 7:60: 'Disposed' would hide the inherited event 'Component.Disposed'",
+                $"{Binder.CannotOverride.Id} 9:19: Cannot override 'TextWriter.Write' because its signature has a nullable type, which is not yet supported",
+                $"{Binder.OverridesNoSignature.Id} 10:19: 'Close(Bool)' overrides nothing; 'StringWriter' declares 'Close()'",
+                $"{Binder.OverrideReturnTypeMismatch.Id} 11:31: 'ToString' returns 'Int', but 'StringWriter.ToString' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+                $"{Binder.CannotOverride.Id} 12:19: Cannot override 'MarshalByRefObject.GetLifetimeService' because it is not virtual in .NET",
+            ]
+        },
         {
             "errors/dotnet-conversions.silk",
             [
@@ -1127,6 +1146,41 @@ public sealed class CompilationTests
                 $"{Parser.ImportAfterDeclaration.Id} 15:1: An import must come before every other declaration",
                 $"{Binder.ImportedNameTaken.Id} 15:48: The name 'Path' is already imported for 'System.IO.Path'; use 'as' to give one of them another name",
                 $"{Parser.SecondNamespace.Id} 16:1: A file can have only one 'namespace'",
+            ]
+        },
+        // Each form of a base type, an interface or a type test that comes later is reported once. Other fixtures have the rest.
+        {
+            "errors/inheritance-unsupported-forms.silk",
+            [
+                $"{Binder.UnsupportedConstruct.Id} 1:1: The modifier 'sealed' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:16: A generic interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 3:17: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 4:24: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 5:21: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 6:28: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:30: A generic interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 13:19: Overriding 'Equals' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 19:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 20:11: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 21:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:11: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 26:12: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 27:12: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 28:13: A function type is not yet supported by the compiler",
+            ]
+        },
+        // Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
+        {
+            "errors/interface-conflicts.silk",
+            [
+                $"{Binder.AccessorForMethod.Id} 9:18: The getter of 'Lines.Next' cannot implement the method 'Reader.get_Next'; implement it explicitly, as 'override func Reader.get_Next'",
+                $"{Binder.AccessorForMethod.Id} 11:31: The method 'Method.get_Next' cannot implement the getter of 'Counter.Next'; implement the property explicitly, as 'override let Counter.Next'",
+                $"{Binder.ImplementationNotPublic.Id} 15:26: 'Hidden.Run' cannot implement 'Runs.Run' because it is internal; implement it explicitly, as 'override func Runs.Run'",
+                $"{Binder.AmbiguousInterfaceMember.Id} 18:29: 'Get' is ambiguous between 'Text.Get' and 'Number.Get'; convert the value to one of these interfaces first",
             ]
         },
         {
@@ -2324,7 +2378,10 @@ public sealed class CompilationTests
         Assert.Empty(ParameterNames(program, "Main"));
     });
 
-    private static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
+    /// <summary>
+    /// Reads <paramref name="fixture"/>, a path relative to <c>fixtures/</c>.
+    /// </summary>
+    internal static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
 
     private static IEnumerable<string?> ParameterNames(Type program, string method)
         => program.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!.GetParameters().Select(parameter => parameter.Name);

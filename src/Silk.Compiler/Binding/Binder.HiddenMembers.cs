@@ -117,7 +117,7 @@ internal sealed partial class Binder
 
             foreach (var owner in declaring.Levels.SelectMany(static level => level))
             {
-                if (owner.Methods.Concat(owner.ProtectedMethods).Any(method => IsNamed(method, name) && Hides(method)))
+                if (owner.Methods.Concat(owner.ProtectedMethods).Any(method => IsNamed(method, name) && Hides(method) && IsInheritedIfLeftOut(declaring, method)))
                     return (owner.SilkType, null, Method, null);
                 if (owner.FindOtherMember(name) is not { Kind: not MetadataMemberKind.Method } other || !other.IsPublic && other.Visibility != Visibility.Protected.Keyword)
                     continue;
@@ -126,7 +126,7 @@ internal sealed partial class Binder
                 {
                     case MetadataMemberKind.Event:
                         return (owner.SilkType, null, EventKindName, null);
-                    case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value:
+                    case MetadataMemberKind.PropertyOrField when owner.FindValueMember(name) is { } value && IsInheritedIfLeftOut(declaring, value):
                         return member is PropertySymbol && CanBeOverridden(value) ? null : (owner.SilkType, value, value.KindName, null);
                     case MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType when member is not TypeSymbol:
                         return (owner.SilkType, null, Type, null);
