@@ -580,12 +580,15 @@ internal sealed partial class Binder
     /// The generated methods of a struct count as declared. Of those of the .NET base class, it can be one that another hides
     /// (see <see cref="FindDotNetMemberLike"/>).
     /// </summary>
-    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
+    /// <param name="type">The type.</param>
+    /// <param name="member">The interface member.</param>
+    /// <param name="includesKept">Whether what a base class implements comes first (see <see cref="FindKeptImplementations"/>).</param>
+    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member, bool includesKept = true)
     {
         var alike = MembersLike(type, member);
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            ? FindDotNetMemberLike(type, member, [.. alike], baseClass)
+            ? FindDotNetMemberLike(type, member, [.. alike], baseClass, includesKept)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
     }
@@ -649,14 +652,19 @@ internal sealed partial class Binder
     /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
     /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it (rule
     /// 4.10.3): the closest with exactly its type, as in C#, or else the closest with a more specific one. If there is none, it
-    /// is the closest.
+    /// is the closest. If <paramref name="includesKept"/>, the one that a base class of Silk implements the member with, or one
+    /// that <paramref name="member"/> overrides, comes first, whether it fits or not.
     /// </summary>
-    private ValueSymbol FindDotNetMemberLike(NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
+    private ValueSymbol FindDotNetMemberLike(
+        NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass, bool includesKept = true)
     {
         // A member that overrides all the others is the one whatever the types are. The type of 'member' may be being inferred from it.
         var closest = alike[0];
         if (alike.All(own => own == closest || IsOverriddenBy(own, closest)))
             return closest;
+
+        if (includesKept && !IsBelowDotNet(type, closest) && FindKeptImplementations(type, member) is [var first, ..] kept)
+            return kept.FirstOrDefault(own => !CanImplement(own, member)) ?? first;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
@@ -683,6 +691,36 @@ internal sealed partial class Binder
             }
 
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Finds the members with which the base classes of <paramref name="type"/> that are from Silk implement
+    /// <paramref name="member"/>, one of an interface, and those that .NET cannot implement apart from it, as far as the base
+    /// classes have their interfaces. The type keeps them unless it implements the members again, also where another member
+    /// fits an interface that only the type has better (rule 4.10.3). Explicit implementations are not among them, and neither
+    /// is what a class that is not from Silk has for its own interfaces (see <see cref="KeepsWrongImplementationOfDotNet"/>).
+    /// </summary>
+    private ImmutableArray<ValueSymbol> FindKeptImplementations(NamedTypeSymbol type, ValueSymbol member)
+    {
+        if (SilkBaseClassOf(type) is null)
+            return [];
+
+        var dotNet = (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk;
+        return [.. FindSharedMembers(member, type).Where(shared => !IsOfDotNet(shared)).Select(FindKept).OfType<ValueSymbol>().Distinct()];
+
+        bool IsOfDotNet(ValueSymbol shared) => SlotsOf(shared).Any(slot => dotNet?.Supertypes.Types.Contains(slot.ContainingType) is true);
+
+        // One of a class below the first that has the interface may not fit, and then implements nothing.
+        ValueSymbol? FindKept(ValueSymbol shared)
+        {
+            for (var current = SilkBaseClassOf(type); current?.AllInterfaces.Contains(shared.ContainingType) is true; current = SilkBaseClassOf(current))
+            {
+                if (FindMemberLike(current, shared) is { } own && CanImplement(own, shared))
+                    return own;
+            }
+
+            return null;
         }
     }
 
@@ -1274,12 +1312,19 @@ internal sealed partial class Binder
         var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
         // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
         // But a property with a setter needs the type of each (rule 4.9.1).
-        HashSet<ValueSymbol> unfitting = [.. overridden.Where(member => !checkedInterfaces.Contains(member.ContainingType) && FitsOnlyOverridesOf(member))];
+        Dictionary<ValueSymbol, ValueSymbol> unfitting = [];
+        foreach (var member in overridden)
+        {
+            if (FindFittingOnlyOverridesOf(member) is { } own)
+                unfitting.Add(member, own);
+        }
+
         // An abstract member of the .NET base class is reported itself.
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
-        var members = type.AllInterfaces.Except(checkedInterfaces)
+        var members = type.AllInterfaces
             .SelectMany(KnownMembersOf)
-            .Where(member => (!overridden.Contains(member) || unfitting.Contains(member))
+            .Where(member => (unfitting.ContainsKey(member)
+                    || !checkedInterfaces.Contains(member.ContainingType) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member)));
@@ -1288,16 +1333,17 @@ internal sealed partial class Binder
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
-                // Only a class of the library can list the interface. Of a member and its overrides, one is reported.
-                if (!ImplementedBy(member).Any(unfitting.Contains) && IsLeftToSubclasses(dotNetBase!, member) && FindMatchOfOtherKind(type, member) is null)
+                // Only a class of the library can list the interface.
+                if ((IsLeftToSubclasses(dotNetBase!, member) || IsLeftBesideKept(member)) && FindMatchOfOtherKind(type, member) is null)
                     missing.Add(member);
                 continue;
             }
 
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
-                // One with an error may be meant to implement it.
+                // One with an error may be meant to implement it. One that the .NET class leaves out is reported itself.
                 if (!HasMethodWithFailedParameterType(member)
+                    && !IsReportedOfDotNetClass(member)
                     && (FindMemberLike(type, member) is not { } own
                         || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
                             && FitsTypeOfOverridden(own)
@@ -1314,12 +1360,12 @@ internal sealed partial class Binder
 
             // One whose own parameter types have an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
-                || implemented.Contains(member)
+                || implemented.Contains(member) && !IsKeptDespite(member)
                 || IsInConflict(type, member)
-                || IsImplementedByDotNet(type, member) && !unfitting.Contains(member)
+                || IsImplementedByDotNet(type, member) && !unfitting.ContainsKey(member) && !IsLeftBesideKept(member)
                 || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
-                || FindImplementation(type, member) is not null
+                || FindImplementation(type, member) is not null && !unfitting.ContainsKey(member)
                 || HasMethodWithFailedParameterType(member)
                 || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             {
@@ -1327,7 +1373,7 @@ internal sealed partial class Binder
             }
 
             // One that has failed may be meant to implement it too.
-            var inherited = FindMemberLike(type, member);
+            var inherited = unfitting.GetValueOrDefault(member) ?? FindMemberLike(type, member);
             if (inherited is not null && _failedOverrides.Contains(inherited))
                 continue;
 
@@ -1366,18 +1412,46 @@ internal sealed partial class Binder
         bool HasMethodWithFailedParameterType(ValueSymbol member)
             => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
-        // Whether the property that is there for a member and its overrides fits only these. One that does not fit an override either
-        // is reported for that. A .NET class that has the interface has settled what runs for the member.
-        bool FitsOnlyOverridesOf(ValueSymbol member)
-            => FindMemberLike(type, member) is { } own
-                && HasSetter(own)
-                && !CanImplement(own, member)
-                && !IsOnlyInInterface(type, member)
-                && !IsImplementedApartByDotNet(type, member)
-                && !(dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
-                && type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member)).All(other => CanImplement(own, other));
+        // Finds the property that is there for a member and its overrides if it fits only these. One that does not fit an override
+        // either is reported for that. A .NET class that has the interface has settled what runs for the member. So has a base class
+        // of Silk, but what it implements must fit the overrides that only the type has.
+        ValueSymbol? FindFittingOnlyOverridesOf(ValueSymbol member)
+        {
+            if (FindMemberLike(type, member, includesKept: false) is not { } own
+                || !HasSetter(own)
+                || CanImplement(own, member)
+                || IsOnlyInInterface(type, member)
+                || IsImplementedApartByDotNet(type, member)
+                || dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
+            {
+                return null;
+            }
 
-        bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member));
+            ImmutableArray<ValueSymbol> overrides = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member))];
+            if (!overrides.All(other => CanImplement(own, other)))
+                return null;
+
+            ImmutableArray<ValueSymbol> added = [.. overrides.Append(member).Where(other => !checkedInterfaces.Contains(other.ContainingType))];
+            var kept = FindKeptImplementations(type, member);
+            return (kept.IsEmpty ? added.Contains(member) : added.Any(other => !kept.All(implementing => CanImplement(implementing, other)))) ? own : null;
+        }
+
+        // An 'override' in a base class does not implement a member that it does not fit if the class has an implementation already.
+        bool IsKeptDespite(ValueSymbol member)
+            => unfitting.TryGetValue(member, out var own) && own.ContainingType != type && checkedInterfaces.Contains(member.ContainingType);
+
+        bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member));
+
+        bool IsReportedOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => StandsFor(leftOut, member) && LacksDotNetMember(type, leftOut));
+
+        bool StandsFor(ValueSymbol leftOut, ValueSymbol member) => IsLike(member, leftOut) && SaysAtLeast(leftOut, member);
+
+        // An abstract class of a library can leave a member out because what its own base class implements does not fit. .NET runs that.
+        bool IsLeftBesideKept(ValueSymbol member)
+            => dotNetBase is { Kind: MetadataTypeKind.AbstractClass }
+                && ImplementedBy(member).Any()
+                && FindKeptImplementations(type, member).Any(own => !CanImplement(own, member))
+                && !IsReportedOfDotNetClass(member);
 
         // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
         // runs instead of a default.

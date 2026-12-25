@@ -470,7 +470,8 @@ internal sealed partial class Binder
                 && IsKnownTo(type, member)
                 && FindRunning(type, member) is null
                 && !IsImplementedByDotNet(type, member)
-                && IsAbstractIn(type, member)),
+                && IsAbstractIn(type, member)
+                && !HasUnusedMemberFor(member)),
         ];
         while (remaining is [var first, ..])
         {
@@ -525,6 +526,9 @@ internal sealed partial class Binder
                         && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method))))
                     || known?.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)) is true;
         }
+
+        // The class keeps another implementation, but this member of its .NET base class remains one of the class (rule 4.10.3).
+        bool HasUnusedMemberFor(ValueSymbol member) => FindMemberLike(type, member, includesKept: false) is { } own && CanImplement(own, member);
     }
 
     /// <summary>

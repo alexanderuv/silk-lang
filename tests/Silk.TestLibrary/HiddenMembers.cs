@@ -232,6 +232,101 @@ public class EditableOrigin : IOrigin
     object IOrigin.Value => 42;
 }
 
+/// <summary>Hides members with others of the same types, where the hidden ones have a more specific type than the interface.</summary>
+public class RedubbedTape : DubbedTape
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new virtual string Origin => "RedubbedTape.Origin";
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new string Load() => "RedubbedTape.Load";
+}
+
+/// <summary>Does so with a property that has a setter.</summary>
+public class RelabelledDub : DubbedTape
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new virtual string Origin { get; set; } = "RelabelledDub.Origin";
+}
+
+/// <summary>Implements an interface.</summary>
+public class Loader : ILoader
+{
+    /// <inheritdoc/>
+    public virtual object Origin => 42;
+
+    /// <inheritdoc/>
+    public virtual object Load() => 43;
+}
+
+/// <summary>Hides what implements the interface.</summary>
+public class NewLoader : Loader
+{
+    /// <inheritdoc cref="Loader.Origin"/>
+    public new string Origin => "NewLoader.Origin";
+
+    /// <inheritdoc cref="Loader.Load"/>
+    public new virtual string Load() => "NewLoader.Load";
+}
+
+/// <summary>Does so in an abstract class.</summary>
+public abstract class AbstractLoader : Loader
+{
+    /// <inheritdoc cref="Loader.Origin"/>
+    public new virtual string Origin => "AbstractLoader.Origin";
+
+    /// <inheritdoc cref="Loader.Load"/>
+    public new string Load() => "AbstractLoader.Load";
+}
+
+/// <summary>Hides the property with one that has a setter, and overrides the method with a more specific type.</summary>
+public class SettableLoader : Loader
+{
+    /// <inheritdoc cref="Loader.Origin"/>
+    public new string Origin { get; set; } = "SettableLoader.Origin";
+
+    /// <inheritdoc/>
+    public override string Load() => "SettableLoader.Load";
+}
+
+/// <summary>Implements an interface explicitly, beside public members of its names.</summary>
+public class SeparateLoader : ILoader
+{
+    /// <summary>Gets the origin as text.</summary>
+    public string Origin => "SeparateLoader.Origin";
+
+    object ILoader.Origin => 42;
+
+    /// <summary>Loads some text.</summary>
+    public string Load() => "SeparateLoader.Load";
+
+    object ILoader.Load() => 43;
+}
+
+/// <summary>Implements an interface explicitly with the public members of its names.</summary>
+public class ForwardingLoader : ILoader
+{
+    /// <summary>Gets the origin as text.</summary>
+    public string Origin => "ForwardingLoader.Origin";
+
+    object ILoader.Origin => Origin;
+
+    /// <summary>Loads some text.</summary>
+    public string Load() => "ForwardingLoader.Load";
+
+    object ILoader.Load() => Load();
+}
+
+/// <summary>Hides members that the interface runs and that have a more specific type.</summary>
+public class HiddenForwardingLoader : ForwardingLoader
+{
+    /// <inheritdoc cref="ForwardingLoader.Origin"/>
+    public new string Origin => "HiddenForwardingLoader.Origin";
+
+    /// <inheritdoc cref="ForwardingLoader.Load"/>
+    public new string Load() => "HiddenForwardingLoader.Load";
+}
+
 /// <summary>Hides members with others that only subclasses can use.</summary>
 public class SecretTape : Tape
 {

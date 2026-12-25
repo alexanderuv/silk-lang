@@ -482,4 +482,239 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary,
             $"import System; {program}; func Main() {{ }}",
             $"SILK2028 1:37: The return type of 'Own.{name}' cannot be inferred because its body depends on it; add a return type annotation");
+
+    /// <summary>
+    /// A class keeps what its .NET base class implements, even where that has another public member that fits an interface of Silk
+    /// which overrides the member with a more specific type (rule 4.10.3). What does not fit must be implemented again.
+    /// </summary>
+    [Fact]
+    public void ImplementationOfTheDotNetClassThatDoesNotFitAnOverride_IsReported()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            WithLibrary,
+            """
+            public interface Text : ILoader { override func Load(): String; override let Origin: String }
+            public interface Same : Text { override let Origin: String }
+            public interface Default : ILoader { override func Load(): String = "default" }
+            public open class Plain : NewLoader()
+            public open class Lists : NewLoader(), ILoader
+            public abstract class LeavesOut : AbstractLoader(), Text
+            internal interface Hidden : ILoader { override func Load(): String }
+            public abstract class LeavesOutHidden : NewLoader(), Hidden
+            """,
+            """
+            class A : NewLoader(), Text
+            class B : AbstractLoader(), Text
+            class C : SettableLoader(), Text
+            class D : SeparateLoader(), Text
+            class E : Plain(), Text
+            class F : Lists(), Text
+            class G : LeavesOut()
+            class H : NewLoader(), Same
+            class I : NewLoader(), Default
+            class J : LeavesOutHidden()
+            open class K : NewLoader(), Default
+            class L : K(), Default
+            """,
+            "SILK2198 1:7: 'A' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 2:7: 'B' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 3:7: 'C' does not implement 'Text.Origin: String'",
+            "SILK2198 4:7: 'D' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 5:7: 'E' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 6:7: 'F' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 7:7: 'G' does not implement 'Text.Load(): String' and 'Text.Origin: String'",
+            "SILK2198 8:7: 'H' does not implement 'Same.Origin: String' and 'Text.Load(): String'",
+            "SILK2198 9:7: 'I' does not implement 'Default.Load(): String'",
+            "SILK2198 10:7: 'J' does not implement 'Hidden.Load(): String'",
+            "SILK2198 11:12: 'K' does not implement 'Default.Load(): String'");
+
+    /// <summary>
+    /// The same holds for what a class of Silk implements with a member of its .NET base class. If the other public member is a
+    /// property with a setter, it does not fit the overridden one either, and that is reported.
+    /// </summary>
+    [Fact]
+    public void ImplementationWithAHiddenMemberThatDoesNotFitAnOverride_IsReported()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            WithLibrary,
+            """
+            public interface P { func Load(): Any; let Origin: Any }
+            public interface P2 : P { override func Load(): String; override let Origin: String }
+            public interface Middle : P { override let Origin: System.IComparable }
+            public interface Q { let Origin: String }
+            public interface Both : P, Q { override let Origin: String }
+            public interface Default : P { override func Load(): String = "default" }
+            public interface O { let Origin: Any }
+            public interface O2 : O { override let Origin: String }
+            public open class Virtual : RemixTape(), P
+            public abstract class NotVirtual : CleanTape(), P
+            public open class Setter : RelabelledTape(), O
+            public open class OverridesSetter : Setter() { override var Origin: String = "o" }
+            public abstract class LeavesOut : NotVirtual(), P2
+            public abstract class LeavesOutSetter : Setter(), O2
+            public open class Apart : RedubbedTape(), P
+            public open class Apart2 : Apart(), Q
+            internal interface Hidden { let Origin: Any }
+            internal interface Hidden2 : Hidden { override let Origin: String }
+            public open class ListsHidden : RemixTape(), Hidden
+            public abstract class LeavesOutHidden : ListsHidden(), Hidden2
+            """,
+            """
+            class A : Virtual(), P2
+            class B : NotVirtual(), P2
+            class C : Setter(), O2
+            class D : OverridesSetter(), O2
+            class E : LeavesOut()
+            class F : LeavesOutSetter()
+            class G : Virtual(), Middle
+            class H : Virtual(), Both
+            class I : Apart2(), Both
+            class J : Virtual(), Default
+            open class K : Setter(), O2
+            class L : K(), O2
+            class M : LeavesOutHidden()
+            """,
+            "SILK2198 1:7: 'A' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
+            "SILK2198 2:7: 'B' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
+            "SILK2225 3:21: 'C' cannot inherit both 'RelabelledTape.Origin' and 'O.Origin' because no return type fits both",
+            "SILK2225 4:30: 'D' cannot inherit both 'OverridesSetter.Origin' and 'O.Origin' because no return type fits both",
+            "SILK2198 5:7: 'E' does not implement 'P2.Load(): String' and 'P2.Origin: String'",
+            "SILK2198 6:7: 'F' does not implement 'O.Origin: Any'",
+            "SILK2198 7:7: 'G' does not implement 'Middle.Origin: IComparable'",
+            "SILK2198 8:7: 'H' does not implement 'Both.Origin: String'",
+            "SILK2198 9:7: 'I' does not implement 'Both.Origin: String'",
+            "SILK2198 10:7: 'J' does not implement 'Default.Load(): String'",
+            "SILK2225 11:26: 'K' cannot inherit both 'RelabelledTape.Origin' and 'O.Origin' because no return type fits both",
+            "SILK2198 13:7: 'M' does not implement 'Hidden2.Origin: String'");
+
+    /// <summary>
+    /// If what the .NET base class implements fits, the class keeps it, although a call on the class uses the other member.
+    /// Otherwise a member of the class itself is for both interfaces.
+    /// </summary>
+    [Fact]
+    public Task ImplementationOfTheDotNetClassBesideAnOverride_RunsForBothInterfaces()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface Text : ILoader { override func Load(): String; override let Origin: String }
+            public interface TextOrigin : ILoader { override let Origin: String }
+            public interface Same : ILoader { override let Origin: Any; override func Load(): Any }
+            public abstract class LeavesOut : AbstractLoader(), Text
+            public open class Overrides : NewLoader() { override func Load(): String = "o" }
+            """,
+            """
+            interface TextLoad : ILoader { override func Load(): String }
+            class A : ForwardingLoader(), Text
+            class B : HiddenForwardingLoader(), Text
+            class C : SettableLoader(), TextLoad
+            class D : SeparateLoader(), Same
+            class E : AbstractLoader(), Text { override let Origin: String = "e"; override func Text.Load(): String = "E" }
+            class F : SeparateLoader(), Text { override let Text.Origin: String = "f"; override func Text.Load(): String = "F" }
+            class G : SettableLoader(), TextOrigin { override let ILoader.Origin: String = "g" }
+            class H : LeavesOut(), Text { override let Origin: String = "h"; override func Text.Load(): String = "H" }
+            class I : Overrides(), TextLoad
+            func Show(a: ILoader) { Print("${a.Origin} ${a.Load()}") }
+            func ShowText(a: Text) { Show(a); Print("${a.Origin} ${a.Load()}") }
+            func ShowLoad(a: TextLoad) { Show(a); Print(a.Load()) }
+            func Main() {
+                ShowText(A())
+                ShowText(B())
+                Print("${B().Origin} ${B().Load()}")
+                ShowLoad(C())
+                Show(D())
+                ShowText(E())
+                Print("${E().Origin} ${E().Load()}")
+                ShowText(F())
+                Show(G())
+                Print((G() as TextOrigin).Origin)
+                ShowText(H())
+                ShowLoad(I())
+            }
+            """,
+            """
+            ForwardingLoader.Origin ForwardingLoader.Load
+            ForwardingLoader.Origin ForwardingLoader.Load
+            ForwardingLoader.Origin ForwardingLoader.Load
+            ForwardingLoader.Origin ForwardingLoader.Load
+            HiddenForwardingLoader.Origin HiddenForwardingLoader.Load
+            42 SettableLoader.Load
+            SettableLoader.Load
+            42 43
+            e E
+            e E
+            e AbstractLoader.Load
+            f F
+            f F
+            g SettableLoader.Load
+            g
+            h H
+            h H
+            42 o
+            o
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// The same holds for what a class of Silk implements with a member of its .NET base class.
+    /// </summary>
+    [Fact]
+    public Task ImplementationWithAHiddenMemberBesideAnOverride_RunsForBothInterfaces()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { let Origin: Any }
+            public interface P2 : P { override let Origin: String }
+            public interface Q { func Load(): Any }
+            public interface Q2 : Q { override func Load(): String }
+            public open class Fits : RedubbedTape(), P, Q
+            public open class FitsBesideSetter : RelabelledDub(), P
+            public abstract class AbstractFits : RelabelledDub(), P
+            public open class DoesNotFit : RemixTape(), P, Q
+            public open class Setter : RelabelledTape(), P
+            public abstract class LeavesOut : DoesNotFit(), P2, Q2
+            """,
+            """
+            class A : Fits(), P2, Q2
+            class B : FitsBesideSetter(), P2
+            class C : AbstractFits(), P2
+            class D : DoesNotFit(), P2, Q2 { override let Origin: String = "d"; override func Q2.Load(): String = "D" }
+            class E : Setter(), P2 { override let P2.Origin: String = "e" }
+            class F : LeavesOut() { override let Origin: String = "f"; override func Load(): String = "F" }
+            class G : LeavesOut(), P2, Q2 { override let P2.Origin: String = "g"; override func Q2.Load(): String = "G" }
+            func Show(a: P2) { Print("${(a as P).Origin} ${a.Origin}") }
+            func ShowLoad(a: Q2) { Print("${(a as Q).Load()} ${a.Load()}") }
+            func Main() {
+                Show(A())
+                ShowLoad(A())
+                Print("${A().Origin} ${A().Load()}")
+                Show(B())
+                Show(C())
+                Show(D())
+                ShowLoad(D())
+                Print("${D().Origin} ${D().Load()}")
+                Show(E())
+                Print(E().Origin)
+                Show(F())
+                ShowLoad(F())
+                Show(G())
+                ShowLoad(G())
+                Print("${G().Origin} ${G().Load()}")
+            }
+            """,
+            """
+            DubbedTape.Origin DubbedTape.Origin
+            DubbedTape.Load DubbedTape.Load
+            RedubbedTape.Origin RedubbedTape.Load
+            DubbedTape.Origin DubbedTape.Origin
+            DubbedTape.Origin DubbedTape.Origin
+            d d
+            D D
+            d RemixTape.Load
+            e e
+            RelabelledTape.Origin
+            f f
+            F F
+            g g
+            G G
+            RemixTape.Origin RemixTape.Load
+
+            """,
+            WithLibrary);
 }
