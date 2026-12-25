@@ -645,7 +645,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !(declaring.Assembly.IsSilk ? IsTooGeneral(method) : HasSilkMemberFor(method)))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
+                    && !(declaring.Assembly.IsSilk ? IsTooGeneral(method) : HasSilkMemberFor(method))
                     && !MayReturnNullDespite(method));
     }
 
@@ -654,7 +655,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <paramref name="method"/>, or the property that it is an accessor of, or inherits one from another class of Silk. That
     /// comes before those of the classes that are not from Silk, also if it does not implement the interface member (rule 4.11).
     /// </summary>
-    private bool HasSilkMemberFor(MetadataMethod method)
+    public bool HasSilkMemberFor(MetadataMethod method)
     {
         var property = method.DeclaringType.FindPropertyWith(method);
         // Its subclasses keep what it implements the interface member with. A bridge needs a row for the interface, too.

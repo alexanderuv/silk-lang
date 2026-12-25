@@ -807,7 +807,8 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// An abstract class that lists the interface leaves the member to its subclasses then, whether they list the interface or
-    /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>.
+    /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>. An explicit default in an
+    /// interface does not come before the member of the class, also if that hides nothing.
     /// </summary>
     [Theory]
     [InlineData("class A : LeavesSecret()", "SILK2340 1:7: 'Secret.Play' cannot implement 'R.Play' because it is protected; list 'R' and implement it explicitly, as 'override func R.Play'")]
@@ -816,6 +817,9 @@ public sealed class HiddenDotNetMemberTests
     [InlineData("class A : LeavesSecretDefault(), System.IDefaultPlayer", "SILK2340 1:34: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
     [InlineData("class A : LeavesFixed()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
     [InlineData("class A : LeavesFixedOfDotNet()", "SILK2198 1:7: 'A' does not implement 'ILoader.Load(): Any'")]
+    [InlineData("class A : LeavesFixed(), ExplicitDefault", "SILK2225 1:26: 'A' cannot inherit both 'Fixed.Load' and 'Q.Load' because no return type fits both")]
+    [InlineData("class A : LeavesFixedDespiteDefault()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
+    [InlineData("class A : LeavesUnrelated()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
     [InlineData("class A : LeavesReadOnly()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
     [InlineData("class A : LeavesProtectedSetter()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
     public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReportedInASubclass(string program, string error)
@@ -865,6 +869,10 @@ public sealed class HiddenDotNetMemberTests
         public abstract class LeavesSecret : Secret(), R
         public abstract class LeavesSecretDefault : System.SecretTape(), System.IDefaultPlayer { protected override func Play(): String = "secret" }
         public abstract class LeavesFixed : Fixed(), Q
+        public interface ExplicitDefault : Q { override func Q.Load(): Any = "default" }
+        public abstract class LeavesFixedDespiteDefault : Fixed(), ExplicitDefault
+        public open class Unrelated { open func Load(): Int = 3 }
+        public abstract class LeavesUnrelated : Unrelated(), ExplicitDefault
         public abstract class LeavesFixedOfDotNet : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }
         public interface V { var Title: String }
         public open class ReadOnly : System.SealedTape() { override let Title: String = "r" }
