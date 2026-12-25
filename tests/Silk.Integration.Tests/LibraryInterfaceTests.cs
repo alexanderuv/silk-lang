@@ -840,13 +840,13 @@ public sealed class LibraryInterfaceTests
     /// members. The member then runs for all of them.
     /// </summary>
     [Theory]
-    [InlineData("public", "'J.F(): String'; list 'J' to implement it", "J")]
-    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A")]
-    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J2.F(): String' and 'J.F(): String'; list 'A' to implement them", "A", ", J2")]
-    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A", "", ", Z")]
-    [InlineData("internal interface J2 : A, B, Z { override func F(): String }; public", "'J2.F(): String' and 'J.F(): String'; list 'J' to implement them", "J", ", J2")]
+    [InlineData("public", "'J.F(): String'; list 'J' to implement it", "J", "none")]
+    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A", "none")]
+    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J2.F(): String' and 'J.F(): String'; list 'A' to implement them", "A", "none", ", J2")]
+    [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A", "D", "", ", Z")]
+    [InlineData("internal interface J2 : A, B, Z { override func F(): String }; public", "'J2.F(): String' and 'J.F(): String'; list 'J' to implement them", "J", "D", ", J2")]
     public async Task MemberThatWouldImplementMembersOfTheLibrary_NeedsAnInterfaceThatTheProgramCanList(
-        string visibility, string error, string toList, string alsoListed = "", string alsoJoined = "")
+        string visibility, string error, string toList, string hidden, string alsoListed = "", string alsoJoined = "")
     {
         var library = $$"""
             public interface A { func F(): String }
@@ -866,7 +866,7 @@ public sealed class LibraryInterfaceTests
             class D : L(), {{toList}} { override func F() = "D" }
             func Main() { let d = D(); Print("${(d as A).F()} ${(d as B).F()} ${d.Hidden()}") }
             """,
-            library.Contains(", Z {", StringComparison.Ordinal) ? "D D D\n" : "D D none\n",
+            $"D D {hidden}\n",
             compiled.Options);
     }
 
