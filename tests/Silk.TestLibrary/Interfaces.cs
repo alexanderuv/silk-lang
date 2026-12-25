@@ -516,6 +516,20 @@ public interface ILabeled
     sealed string Label => $"<{Name()}>";
 }
 
+/// <summary>A generic class with overloads that only subclasses can use.</summary>
+/// <typeparam name="T">The type of the items.</typeparam>
+public class Scale<T>
+{
+    /// <summary>Weighs nothing.</summary>
+    protected virtual int Weigh() => 0;
+
+    /// <summary>Weighs an item.</summary>
+    protected virtual int Weigh(T item) => 2;
+}
+
+/// <summary>A class that is not generic, with the members of one that is.</summary>
+public class NumberScale : Scale<int>;
+
 /// <summary>An interface with a property like that of <see cref="Mailbox"/>, which can also be read.</summary>
 public interface ILetter
 {

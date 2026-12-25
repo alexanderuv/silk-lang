@@ -309,16 +309,8 @@ internal sealed partial class Binder
         var owner = TypeNames.Of(OwnerOf(own), OwnerOf(ofInterface)).First;
         var @interface = NameIn(slot.ContainingType!, _bodyScopes[type]);
         var isDeclaredHere = OwnerOf(own) == type;
-        // Only a type that lists the interface can implement a member of it explicitly.
-        var list = type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(ofInterface))) ? "" : $"list '{@interface}' and ";
-        // One that implements the property for several members has a setter if any of them has.
-        var keyword = member is ValueMemberSymbol && FindSharedMembers(member, type).Any(HasSetter) ? "var" : "let";
-        var advice = member switch
-        {
-            FunctionSymbol => $"{list}implement it explicitly, as 'override func {@interface}.{member.Name}'",
-            ValueMemberSymbol => $"{list}implement the property explicitly, as 'override {keyword} {@interface}.{member.Name}'",
-            _ => $"give the {(IsAccessor(found) ? "property" : "method")} another name",
-        };
+        var advice = (member is null ? null : AdviceToImplementExplicitly(type, member, member is FunctionSymbol ? "it" : "the property"))
+            ?? $"give the {(IsAccessor(found) ? "property" : "method")} another name";
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.AccessorForMethod,
             isDeclaredHere && DeclaredAtOf(own) is { } declaredAt ? declaredAt : SpanOfListed(type, OwnerOf(ofInterface)),

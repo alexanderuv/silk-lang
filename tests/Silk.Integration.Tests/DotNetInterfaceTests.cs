@@ -1043,6 +1043,26 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// Where a <c>protected</c> member hides a <c>public</c> one that does not fit, its visibility is not the only reason.
+    /// </summary>
+    [Fact]
+    public void ProtectedMemberThatHidesAPublicOne_IsNotNamedAsTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Play(): Int = 1 }\nclass C : SecretTape(), I\nfunc Main() { }",
+            "SILK2198 3:7: 'C' does not implement 'I.Play(): Int'");
+
+    /// <summary>
+    /// The parameter types are those of the interface member where Silk has no name for those of the generic base class.
+    /// </summary>
+    [Fact]
+    public void ProtectedOverloadOfAGenericClass_IsNamedWithTheTypesOfTheInterface()
+        => AssertDiagnostics(
+            WithLibrary,
+            "import System\ninterface I { func Weigh(item: Int): Int = 1 }\nclass C : NumberScale(), I\nfunc Main() { }",
+            "SILK2340 3:26: 'Scale.Weigh(Int)' cannot implement 'I.Weigh(Int)' because it is protected; implement it explicitly, as 'override func I.Weigh'");
+
+    /// <summary>
     /// A property that cannot be read, or only by subclasses, does not implement one that can.
     /// </summary>
     [Fact]
@@ -1428,7 +1448,7 @@ public sealed class DotNetInterfaceTests
     /// A member that implements a .NET one follows the same rules as for a Silk interface (rules 4.9.1 to 4.10.5).
     /// </summary>
     [Theory]
-    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2198 2:7: 'C' does not implement 'IDisposable.Dispose()'")]
+    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2340 2:21: 'Hidden.Dispose' cannot implement 'IDisposable.Dispose' because it is protected; implement it explicitly, as 'override func IDisposable.Dispose'")]
     [InlineData("class C : Wrong(), IDisposable; open class Wrong { func Dispose(): Int = 1 }", "SILK2225 2:20: 'C' cannot inherit both 'Wrong.Dispose' and 'IDisposable.Dispose' because no return type fits both")]
     [InlineData("class C : IDisposable { override protected func Dispose() { } }", "SILK2163 2:34: 'Dispose' must be 'public' like 'IDisposable.Dispose'")]
     [InlineData("class C : IDisposable { override func Dispose(x: Int) { } }", "SILK2125 2:39: 'Dispose(Int)' overrides nothing; 'IDisposable' declares 'Dispose()'")]

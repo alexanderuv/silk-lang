@@ -738,7 +738,7 @@ internal sealed partial class Binder
             missing.Push([.. ofDotNet.Where(member => !overridden.Contains(member) && !IsFailed(member))]);
         }
 
-        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ofInterfaces.Where(member => !IsFailed(member))];
+        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member))])];
         if (symbols.Length == 0)
             return;
 

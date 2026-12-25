@@ -735,6 +735,111 @@ public sealed class LibraryInterfaceTests
             "SILK2198 1:12: 'C' does not implement 'M.F(): String' and 'M.G(): String'");
     }
 
+    /// <summary>
+    /// A member that is not <c>public</c> wins over a default, but only an explicit implementation makes the class compile
+    /// (rule 4.11). An <c>internal</c> one of a library is not there for the class, so the default runs.
+    /// </summary>
+    [Fact]
+    public async Task MemberThatIsNotPublic_NeedsAnExplicitImplementationBesideIt()
+    {
+        await AssertRunsWithLibraryAsync(
+            LibraryWithProtectedMembers,
+            """
+            class C : B(), A { override func A.F() = super.F() + 10; override let A.P: Int = 30 }
+            class D : Leaves(), A { override func F() = 4; override func A.F() = self.F() + 10; override let A.P: Int = 40 }
+            func Show(a: A) { Print("${a.F()} ${a.P}") }
+            func Main() { Show(C()); Show(D()) }
+            """,
+            """
+            12 30
+            14 40
+
+            """);
+
+        using var library = new SilkLibrary("Lib", "public interface A { func F(): Int = 1 }; public open class B { internal func F(): Int = 2 }; func Main() { }");
+        await AssertRunsAsync("class C : B(), A; func Main() { Print(C().F()) }", "1\n", library.Options);
+    }
+
+    /// <summary>
+    /// A class that inherits such a member is reported, also if only the abstract class of the library has the interface.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class C : B(), A",
+        "SILK2340 1:16: 'B.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'",
+        "SILK2340 1:16: 'B.P' cannot implement 'A.P' because it is protected; implement it explicitly, as 'override let A.P'")]
+    [InlineData(
+        "class C : Leaves()",
+        "SILK2340 1:7: 'B.F' cannot implement 'A.F' because it is protected; list 'A' and implement it explicitly, as 'override func A.F'",
+        "SILK2340 1:7: 'B.P' cannot implement 'A.P' because it is protected; list 'A' and implement it explicitly, as 'override let A.P'")]
+    public void MemberThatIsNotPublicInTheLibrary_IsReported(string program, params string[] errors)
+    {
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryWithProtectedMembers}", errors);
+        using var library = new SilkLibrary("Lib", $"{LibraryWithProtectedMembers}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// No advice is given to implement an interface that the program cannot use, nor another one whose member .NET cannot
+    /// implement apart from that. A <c>protected</c> interface can be used in a subclass.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : OfHidden()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int'")]
+    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int' and 'K.F(): Int'")]
+    [InlineData(
+        "class C : O() { class E : B(), O.Nested }",
+        "SILK2340 1:32: 'B.F' cannot implement 'Nested.F' because it is protected; implement it explicitly, as 'override func Nested.F'")]
+    [InlineData(
+        "class C : OfProperties()",
+        "SILK2340 1:7: 'B.P' cannot implement 'Again.P' because it is protected; list 'Again' and implement it explicitly, as 'override var Again.P'")]
+    public void InterfaceThatTheProgramCannotUse_IsNotAdvised(string program, params string[] errors)
+    {
+        using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// What the messages of <see cref="InterfaceThatTheProgramCannotUse_IsNotAdvised"/> advise compiles and runs.
+    /// </summary>
+    [Fact]
+    public async Task AdviceForTheInterfacesOfALibrary_Works()
+    {
+        using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
+        await AssertRunsAsync(
+            """
+            class C : O() { class E : B(), O.Nested { override func Nested.F() = 3; func Call(): Int { let n: Nested = self; return n.F() } } }
+            class D : OfProperties(), Again { override var Again.P: Int = 4 }
+            func Main() {
+                let d = D()
+                (d as Write).P = 5
+                Print("${C.E().Call()} ${(d as Again).P} ${(d as Read).P}")
+            }
+            """,
+            "3 5 5\n",
+            library.Options);
+    }
+
+    private const string LibraryWithHiddenInterfaces = """
+        public interface A { func F(): Int = 1 }
+        internal interface Hidden : A { override func F(): Int }
+        public interface K : A { override func F(): Int }
+        public open class O { protected interface Nested { func F(): Int } }
+        public interface Read { let P: Int }
+        public interface Again : Read { override let P: Int }
+        public interface Write : Read { override var P: Int }
+        public open class B { protected open func F(): Int = 2; protected var P: Int = 2 }
+        public abstract class OfHidden : B(), Hidden
+        public abstract class OfBoth : B(), Hidden, K
+        public abstract class OfProperties : B(), Again, Write
+        func Main() { }
+        """;
+
+    private const string LibraryWithProtectedMembers = """
+        public interface A { func F(): Int; let P: Int }
+        public open class B { protected open func F(): Int = 2; protected let P: Int = 3 }
+        public abstract class Leaves : B(), A
+        """;
+
     private const string LibraryThatLeavesOut = """
         public interface T { func F(): Any; func G(): Any = 5 }
         public interface M : T { override func F(): String; override func G(): String }
