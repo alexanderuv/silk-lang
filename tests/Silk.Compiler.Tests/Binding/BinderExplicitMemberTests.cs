@@ -518,7 +518,7 @@ public sealed class BinderExplicitMemberTests
                 {{classes}}
                 class D : C2(), J
                 abstract class Leaves : C2(), J
-                class E : Leaves() { override func F() = "E" }
+                class E : Leaves(), J { override func F() = "E" }
                 abstract class LeavesTwo : C(), B, Other { override func B.F() = "L" }
                 abstract class JoinsTwo : LeavesTwo(), J
                 class Solved : JoinsTwo(), J, Other { override func J.F() = "S"; override func F() = 5 }
@@ -529,15 +529,15 @@ public sealed class BinderExplicitMemberTests
     }
 
     /// <summary>
-    /// An <c>override</c> of an unrelated member of a base class leaves the members that base classes implement apart as they
-    /// are, whether its type is written or not.
+    /// A member that does not fit has nothing to do with the members that base classes implement apart, or with one
+    /// implementation for all of them, whether it is new or overrides one of a base class.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int = 5; open let P: Int = 5", "func F(): Int = 6; override let P: Int = 6")]
     [InlineData("func F() = 5; open let P = 5", "func F(): Int = 6; override let P: Int = 6")]
     [InlineData("func F() = 5; open let P = 5", "func F() = 6; override let P = 6")]
     [InlineData("func F(): Int = 5; open let P: Int = 5", "func F() = 6; override let P = 6")]
-    public void OverrideOfAnUnrelatedMember_DoesNotImplementTheMembersThatBaseClassesImplementApart(string unrelated, string overrides)
+    public void UnrelatedMember_IsApartFromTheMembersThatBaseClassesImplementApart(string unrelated, string overrides)
         => AssertErrors(
             $$"""
             interface A { func F(): String; let P: String }
@@ -545,61 +545,67 @@ public sealed class BinderExplicitMemberTests
             interface J : A, B { override func F(): String; override let P: String }
             open class C : A { override func A.F() = "C"; override let A.P = "C"; open {{unrelated}} }
             open class C2 : C(), B { override func B.F() = "C2"; override let B.P = "C2" }
-            abstract class Overrides : C2(), J { override {{overrides}} }
-            class Below : Overrides(), J { override func J.F() = "E"; override let J.P = "E" }
             abstract class Leaves : C2(), J
-            abstract class OverridesBelow : Leaves() { override {{overrides}} }
-            class Last : OverridesBelow(), J { override func J.F() = "E"; override let J.P = "E" }
+            abstract class Overrides : Leaves() { override {{overrides}} }
+            abstract class Again : Overrides() { override {{overrides}} }
+            class Below : Again(), J { override func J.F() = "E"; override let J.P = "E" }
             abstract class OnlyOne : C(), B
             abstract class JoinsOne : OnlyOne(), J
             class OfOne : JoinsOne() { override {{overrides}} }
-            open class Cyclic : A { override func A.F() = "C"; override let A.P = "C"; open func F() = OfCyclic().F(); open let P = 5 }
-            abstract class CyclicToo : Cyclic(), B
-            abstract class JoinsCyclic : CyclicToo(), J
-            class OfCyclic : JoinsCyclic() { override {{overrides}} }
-            class D : C2(), J { override {{overrides}} }
+            open class Apart : A { override func A.F() = "A"; override let A.P = "A" }
+            open class ApartToo : Apart(), B { override func B.F() = "B"; override let B.P = "B" }
+            abstract class Declares : ApartToo(), J { func F(): Int = 6; let P: Int = 6 }
+            abstract class Hides : ApartToo(), J { let F: Int = 6 }
+            class BelowHides : Hides(), J { override func J.F() = "H"; override let J.P = "H" }
+            class D : C2(), J { override func F(): Int = 6; override let P: Int = 6 }
             func Main() { }
             """,
             "SILK2198 18:7: 'D' does not implement 'J.F(): String' and 'J.P: String'");
 
     /// <summary>
-    /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
-    /// it may be meant to implement.
+    /// Below a class that leaves the joined members out, an <c>override</c> of the plain name implements them only where the
+    /// class lists the interface again, as for any inherited explicit implementation.
     /// </summary>
-    [Fact]
-    public void OverrideThatDoesNotFit_IsNotReportedForTheJoinedMemberToo()
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\" }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    [InlineData("open class C2 : A, B { override func A.F() = \"A\"; override func F() = \"B\" }")]
+    public void OverrideBelowAClassThatLeavesTheJoinedMemberOut_MustListTheInterfaceAgain(string classes)
         => AssertErrors(
-            """
-            interface A { func F(): String }
-            interface B { func F(): String }
-            interface J : A, B { override func F(): String }
-            open class C : A { override func A.F() = "C"; open func F(): String = "own" }
-            open class C2 : C(), B
-            abstract class Leaves : C2(), J
-            class D : Leaves() { override func F(): Int = 6 }
-            func Main() { }
-            """,
-            "SILK2126 7:41: 'F' returns 'Int', but 'C.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n4:57: 'C.F' is declared here");
-
-    /// <summary>
-    /// The joined member is an abstract one of an <c>abstract</c> class that leaves it out, so an unrelated member needs an
-    /// explicit implementation beside it.
-    /// </summary>
-    [Fact]
-    public void UnrelatedMemberOfAClassThatLeavesOutTheJoinedMember_IsAnError()
-        => AssertErrors(
-            """
+            $$"""
             interface A { func F(): String }
             interface B { func F(): String }
             interface J : A, B { override func F(): String }
             open class C : A { override func A.F() = "C" }
-            open class C2 : C(), B { override func B.F() = "C2" }
-            abstract class Hides : C2(), J { let F: Int = 6 }
-            abstract class Beside : C2(), J { override func J.F() = "L"; let F: Int = 6 }
-            class E : Beside()
+            open class Unrelated : A { override func A.F() = "C"; open func F() = "U" }
+            {{classes}}
+            abstract class Leaves : C2(), J
+            class Lists : Leaves(), J { override func F() = "E" }
+            class D : Leaves() { override func F() = "E" }
             func Main() { }
             """,
-            "SILK2129 6:38: 'F' would hide the inherited method 'J.F'\n3:36: 'J.F' is declared here");
+            "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
+
+    /// <summary>
+    /// An <c>override</c> that does not fit the member of its base class is only reported for that, not for the joined member that
+    /// it may be meant to implement, whether the type of the one that it overrides is written or inferred.
+    /// </summary>
+    [Theory]
+    [InlineData("(): String")]
+    [InlineData("()")]
+    public void OverrideThatDoesNotFit_IsNotReportedForTheJoinedMemberToo(string signature)
+        => AssertErrors(
+            $$"""
+            interface A { func F(): String }
+            interface B { func F(): String }
+            interface J : A, B { override func F(): String }
+            open class C : A { override func A.F() = "C"; open func F{{signature}} = "own" }
+            open class C2 : C(), B
+            abstract class Leaves : C2(), J
+            class D : Leaves(), J { override func F(): Int = 6 }
+            func Main() { }
+            """,
+            "SILK2126 7:44: 'F' returns 'Int', but 'C.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n4:57: 'C.F' is declared here");
 
     /// <summary>
     /// The implementation of a base class is for all joined members if the others have none, or only a default.

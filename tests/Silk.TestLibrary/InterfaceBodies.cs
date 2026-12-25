@@ -200,3 +200,27 @@ public interface ISizerOfSized : ISized, ISizer
 {
     int ISizer.Size() => 2;
 }
+
+/// <summary>An interface that extends one with bodies for two members.</summary>
+public interface IMixedReader : IMixedSource
+{
+    /// <summary>Reads both.</summary>
+    string ReadBoth() => $"{((INumberSource)this).Read()} {((ITextSource)this).Read()}";
+}
+
+/// <summary>A class with the bodies of another interface.</summary>
+public class MixedReader : IMixedReader;
+
+/// <summary>An interface that gives only one of two members a body.</summary>
+public interface ITextOfNote : ITextSource, INoteSource
+{
+    string ITextSource.Read() => "text";
+}
+
+/// <summary>An interface that implements a property and a method of the same name.</summary>
+public interface ISizes : ISized, ISizer
+{
+    int ISized.Size => 1;
+
+    int ISizer.Size() => 2;
+}

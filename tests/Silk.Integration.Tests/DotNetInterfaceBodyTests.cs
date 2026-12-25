@@ -116,8 +116,10 @@ public sealed class DotNetInterfaceBodyTests
             class KeepsOneOfBodies : One(), JoinsBodies
             class Again : Two(), Joins { override func Joins.Read() = "again" }
             abstract class Leaves : Two(), JoinsBodies
-            class Below : Leaves() { override func Read() = "below" }
-            class Mixed : Apart(), JoinsText, IMixedSource { override func Read() = "mixed" }
+            class Below : Leaves(), JoinsBodies { override func Read() = "below" }
+            class Mixed : Apart(), JoinsText, IMixedSource { override func Read(): String = "mixed" }
+            abstract class ForNumber : Apart(), JoinsText, IMixedSource { override func Read(): Int = 6 }
+            class BelowNumber : ForNumber(), JoinsText { override func JoinsText.Read() = "joined" }
             func Read(source: ITextSource, note: INoteSource) { Print("${source.Read()} ${note.Read()}") }
             func Main() {
                 Read(Default(), Default())
@@ -126,6 +128,8 @@ public sealed class DotNetInterfaceBodyTests
                 Read(Again(), Again())
                 Read(Below(), Below())
                 Print("${(Mixed() as ITextSource).Read()} ${(Mixed() as IText).Read()} ${(Mixed() as INumberSource).Read()}")
+                let number = BelowNumber()
+                Print("${(number as ITextSource).Read()} ${(number as IText).Read()} ${(number as INumberSource).Read()} ${number.Read()}")
             }
             """,
             """
@@ -135,6 +139,7 @@ public sealed class DotNetInterfaceBodyTests
             again again
             below below
             mixed mixed 1
+            joined joined 6 6
 
             """,
             WithLibrary);
@@ -447,4 +452,106 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2285 13:16: Calling the default 'IStepper.ShowNext' would change a copy of 'E', because its 'Next' is 'mutating'; call it on '(... as IStepper)'",
             "SILK2058 14:15: 'Size' is a property of type 'Int' and cannot be called",
             "SILK2315 15:15: 'G' implements 'IUserRecord.Id' only for 'IUserRecord'; use it on '(... as IUserRecord)'");
+
+    /// <summary>
+    /// A value of the C# interface itself, or of one that extends it, does not have the settled members either.
+    /// </summary>
+    [Fact]
+    public void UseOfASettledMemberOnAValueOfTheInterface_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Extends : IMixedSource
+            func OfTwo(source: IWrittenSource): String = source.Read()
+            func OfTwoTypes(source: IMixedSource): Int = source.Read()
+            func OfExtending(source: IMixedReader): Int = source.Read()
+            func OfSilk(source: Extends): Int = source.Read()
+            func Get(cell: INumberedCell): Any = cell.Value
+            func Set(cell: INumberedCell) { cell.Value = 1 }
+            func OfKind(sizes: ISizes): Int = sizes.Size
+            func OfOtherKind(sizes: ISizes): Int = sizes.Size()
+            func OfMethod(sized: ISizedSizer): Int = sized.Size
+            func OfProperty(sizer: ISizerOfSized): Int = sizer.Size()
+            func OfType(): String = IWrittenSource.Read()
+            class Super : IWrittenSource { func Use(): String = super<IWrittenSource>.Read() }
+            func Main() { }
+            """,
+            "SILK2315 3:53: 'IWrittenSource' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'",
+            "SILK2315 4:53: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
+            "SILK2315 5:54: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
+            "SILK2315 6:44: 'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'",
+            "SILK2315 7:43: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(... as ICell)'",
+            "SILK2315 8:38: 'INumberedCell' implements 'ICell.Value' only for 'ICell'; use it on '(... as ICell)'",
+            "SILK2315 9:41: 'ISizes' implements 'ISized.Size' only for 'ISized'; use it on '(... as ISized)'",
+            "SILK2315 10:46: 'ISizes' implements 'ISizer.Size' only for 'ISizer'; use it on '(... as ISizer)'",
+            "SILK2084 11:48: 'ISizer.Size' is a method and must be called",
+            "SILK2058 12:52: 'Size' is a property of type 'Int' and cannot be called",
+            "SILK2065 13:40: The type 'IWrittenSource' has no member named 'Read'",
+            "SILK2015 14:75: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler");
+
+    /// <summary>
+    /// An interface of a Silk assembly that extends the C# interface is as one of the program. It can override the members or
+    /// implement them again.
+    /// </summary>
+    [Fact]
+    public void UseOfASettledMemberOnAnInterfaceOfASilkLibrary_IsReported()
+    {
+        const string Interfaces = """
+            import System
+            public interface Extends : IMixedSource
+            public interface Overrides : IMixedSource { override func Read(): Int = 9 }
+            public interface Implements : IWrittenSource { override func ITextSource.Read(): String = "own" }
+            public interface Adds : ITextOfNote, INumberReader
+
+            """;
+        const string Uses = """
+            func OfExtending(source: Extends): Int = source.Read()
+            func OfOverriding(source: Overrides): Int = source.Read()
+            func OfImplementing(source: Implements): String = source.Read()
+            func OfOther(source: Adds): String = source.Read()
+            func Main() { }
+            """;
+        const string First = "'IMixedSource' implements 'INumberSource.Read' only for 'INumberSource'; use it on '(... as INumberSource)'";
+        const string Second = "'Implements' implements 'ITextSource.Read' only for 'ITextSource'; use it on '(... as ITextSource)'";
+        using var library = new SilkLibrary("Sources", $"{Interfaces}func Main() {{ }}", WithLibrary);
+
+        AssertDiagnostics(WithLibrary, Interfaces + Uses, $"SILK2315 6:49: {First}", $"SILK2315 8:58: {Second}");
+        AssertDiagnostics(library.Options, $"import System\n{Uses}", $"SILK2315 2:49: {First}", $"SILK2315 4:58: {Second}");
+    }
+
+    /// <summary>
+    /// A member without a body is still one of the interface, and so is one with a body beside no other. The settled ones are
+    /// used through their interfaces.
+    /// </summary>
+    [Fact]
+    public Task OtherMembersOfTheInterface_AreUsedOnItsValues()
+        => AssertRunsAsync(
+            """
+            import System
+            class Row : IUserRecord { override let Id: Int = 7 }
+            class Cell : INumberCell { override var Value: Int = 1 }
+            class Half : IHalfSource { override func Read(): String = "half" }
+            class Note : ITextOfNote { override func INoteSource.Read(): String = "note" }
+            class Number : INumberReader
+            class Sized : ISizedSizer { override func Size(): Int = 3 }
+            class Sizer : ISizerOfSized { override let Size: Int = 4 }
+            func Id(row: IUserRecord): Int = row.Id + 1
+            func Set(cell: INumberCell): Int { cell.Value = 5; return cell.Value }
+            func OfHalf(source: IHalfSource): String = source.Read()
+            func OfNote(source: ITextOfNote): String = source.Read()
+            func OfNumber(source: INumberReader): Int = source.Read()
+            func OfSizes(sized: ISizedSizer, sizer: ISizerOfSized): String = "${sized.Size()} ${sizer.Size}"
+            func OfMixed(source: IMixedReader): String = "${(source as INumberSource).Read()} ${(source as ITextSource).Read()} ${source.ReadBoth()}"
+            func Main() {
+                Print("${Id(Row())} ${Set(Cell())} ${OfHalf(Half())} ${OfNote(Note())} ${OfNumber(Number())} ${OfSizes(Sized(), Sizer())}")
+                Print(OfMixed(MixedReader()))
+            }
+            """,
+            """
+            8 5 half note 1 3 4
+            1 text 1 text
+
+            """,
+            WithLibrary);
 }

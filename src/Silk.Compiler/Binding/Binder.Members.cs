@@ -600,22 +600,23 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else if (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, isCall, name, site) && !ReportHiddenMember(inheriting, memberName, name, site))
-            ReportUnknownMember(type, memberName, name, site.Scope);
+        // An interface of another assembly may have it only through one that it extends.
+        else if ((isStatic || type.Definition is not { } dotNet || !ReportExplicitInLibrary(dotNet, memberName, type.IsSuper, isCall, name, site.Scope))
+            && (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, isCall, name, site) && !ReportHiddenMember(inheriting, memberName, name, site)))
+        {
+            ReportUnknownMember(type, memberName, name);
+        }
+
         return null;
     }
 
     /// <summary>
-    /// Reports that <paramref name="type"/> has no member <paramref name="name"/> for the code in <paramref name="scope"/>,
-    /// and, where the type or namespace that has it is hidden by the value before the dot, that the name there means the value
-    /// (rule 6.26.3). A type that shares its simple name with the value has its full name in that message. An interface of
-    /// another assembly may have it only through one that it extends.
+    /// Reports that <paramref name="type"/> has no member <paramref name="name"/> for the code at <paramref name="span"/>, and,
+    /// where the type or namespace that has it is hidden by the value before the dot, that the name there means the value (rule
+    /// 6.26.3). A type that shares its simple name with the value has its full name in that message.
     /// </summary>
-    private void ReportUnknownMember(NamedType type, string name, TextSpan span, Scope scope)
+    private void ReportUnknownMember(NamedType type, string name, TextSpan span)
     {
-        if (type.Definition is { } dotNet && ReportExplicitInLibrary(dotNet, name, span, scope))
-            return;
-
         if (type.HiddenByValue is var (hiddenName, kind))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
         else
