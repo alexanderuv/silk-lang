@@ -1,0 +1,14 @@
+interface Shape { func Area(): Double; func Name(): String = "shape" }
+
+open class Rect(let W: Double, let H: Double) : Shape {
+    override func Area(): Double = W * H
+}
+
+class Square(S: Double) : Rect(S, S) {
+    override func Name(): String = "square"
+}
+
+func Main() {
+    let s: Shape = Square(2.0)
+    Print("${s.Name()} ${s.Area()} ${s is Rect}")
+}

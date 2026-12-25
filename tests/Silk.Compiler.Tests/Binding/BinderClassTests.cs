@@ -70,14 +70,16 @@ public sealed class BinderClassTests
             $"sealed class C(let P: Int)\n{subclass}\nfunc Main() {{ C(1).P }}", "SILK2015 1:1: The modifier 'sealed' is not yet supported by the compiler");
 
     [Theory]
-    [InlineData("open")]
-    [InlineData("override")]
-    [InlineData("abstract")]
-    public void ModifierOfASubscriptThatIsNotYetSupported_IsReported(string modifier)
+    [InlineData("abstract class", "open")]
+    [InlineData("abstract class", "override")]
+    [InlineData("abstract class", "abstract")]
+    [InlineData("abstract class", "final override")]
+    [InlineData("interface", "override")]
+    [InlineData("struct", "override")]
+    public void SubscriptWithAModifierThatApplies_IsReportedOnce(string type, string modifiers)
         => AssertErrors(
-            $"abstract class C {{\n{modifier} subscript(i: Int): Int {{ get() = i }} }}\nfunc Main() {{ }}",
-            $"SILK2015 2:1: The modifier '{modifier}' is not yet supported by the compiler",
-            $"SILK2015 2:1: A subscript is not yet supported by the compiler");
+            $"{type} C {{\n{modifiers} subscript(i: Int): Int {{ get() = i }} }}\nfunc Main() {{ }}",
+            "SILK2015 2:1: A subscript is not yet supported by the compiler");
 
     [Fact]
     public void Final_IsTheDefault_AndPublicToo()

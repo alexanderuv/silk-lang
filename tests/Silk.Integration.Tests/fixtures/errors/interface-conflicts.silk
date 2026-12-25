@@ -1,0 +1,18 @@
+// Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
+interface Text { func Get(): String }
+interface Number { func Get(): Int }
+interface Both : Text, Number
+
+interface Reader { func get_Next(): Int }
+interface Counter { let Next: Int }
+class Lines : Reader, Counter {
+    override let Next: Int = 1
+}
+class Method : Counter { func get_Next(): Int = 1 }
+
+interface Runs { func Run() }
+open class Hidden { internal func Run() { } }
+class Runner : Hidden(), Runs
+
+func Main() { }
+func Use(both: Both) { both.Get() }

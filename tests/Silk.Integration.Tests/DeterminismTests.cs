@@ -73,6 +73,26 @@ public sealed class DeterminismTests
         func Main() { let a: Animal = Puppy("Rex"); Print("${a.Legs} ${a.Log} ${Dog.Bed().N}") }
         """;
 
+    // It has these generated methods: a bridge in a class, those of an override and an explicit implementation in an interface,
+    // and one that computes default values. An override has a more specific return type.
+    private const string Interfaces = """
+        interface Named { let Name: String; func Copy(times: Int = Name.Length): Named }
+        interface Loud : Named { override var Name: String get() = "LOUD"; func Shout(): String = Name + "!" }
+        interface Quiet { func Shout(): String }
+        interface Silent : Quiet { override func Quiet.Shout(): String = "..." }
+        open class Base { func Copy(times: Int): Item = Item(times); open func Self(): Base = self }
+        class Item(let N: Int) : Base(), Loud, Silent { override func Self(): Item = self }
+        struct Point(let X: Int) : Quiet, System.IDisposable {
+            override func Shout() = "$X"
+            override func System.IDisposable.Dispose() { }
+        }
+        func Main() {
+            let item = Item(1)
+            let named: Named = item
+            Print("${named.Copy().Name} ${item.Self().Shout()} ${(item as Quiet).Shout()} ${Point(1).Shout()}")
+        }
+        """;
+
     private const string Properties = """
         public let Version = "1.0"
         var Tills: Int = Shop.Till(3).Coins
@@ -125,6 +145,7 @@ public sealed class DeterminismTests
     [InlineData(Classes)]
     [InlineData(NestedClasses)]
     [InlineData(Inheritance)]
+    [InlineData(Interfaces)]
     [InlineData(Properties)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
     {
@@ -133,6 +154,13 @@ public sealed class DeterminismTests
 
         Assert.Equal(first, second);
     }
+
+    /// <summary>
+    /// The done-when program of V7.
+    /// </summary>
+    [Fact]
+    public void Shapes_ProduceByteIdenticalAssemblies()
+        => SameSource_ProducesByteIdenticalAssemblies(CompilationTests.ReadFixture("shapes.silk"));
 
     [Fact]
     public void DifferentSources_HaveDifferentMvids()

@@ -43,7 +43,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
 | Subscript return-type syntax | V15 |
 | `stackalloc` syntax | V18 |
 
-## Current State (2026-12-22)
+## Current State (2026-12-24)
 
 - **Lexer and parser:** broad coverage of the grammar. Each parse gap is listed in the vertical that needs it.
 - **Binder and emitter:** V1 (core primitives, operators and functions) and V2 (control flow) are complete:
@@ -108,7 +108,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `===` compares references, and `==` calls `Equals`. An object converts to `Any`, and its text is the full .NET name of its class.
   - A class is a .NET class with .NET properties, and it is sealed unless it is `open` or `abstract`. Constructor defaults that are literals are optional to C#.
   - A modifier that does not apply is an error everywhere, on functions and locals too. Generic classes, generic functions, operators, subscripts, and classes in functions are reported once as not yet supported.
-- **V7 (inheritance and interfaces)** is in progress.
+- **V7 (inheritance and interfaces)** is complete; its done-when program runs.
   - `class Dog(name: String) : Animal(name)` extends an `open` or `abstract` class, or a .NET class that is not sealed, and calls its constructor in the header. The object has the members of all its base classes and converts to each of them. Every other type is an error with the reason, and so is a class that extends itself.
   - In a class that has only `init(...)` constructors, each of them has `: super(...)` or `: self(...)` in its header: `class Dog : Animal { init(n: String) : super(n) { } }`. `: super(...)` may be left out when the base class has a constructor that needs no arguments. It is an error in a class with a primary constructor and in one without a base class, and `super.init(...)` as a statement is one everywhere.
   - The arguments of the base constructor run first, then it runs, then the initializers of the class, which can read inherited properties, and then the body of an `init(...)` constructor. A use on `self` of a member that a subclass can override is a warning meanwhile, because the override runs before the subclass has its own properties.
@@ -129,7 +129,7 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - Classes and structs implement .NET interfaces such as `IDisposable`, interfaces extend them, and classes override the methods and properties of .NET classes: `class MyError(message: String, let Code: Int) : Exception(message) { override var Message: String get() = "${super.Message} ($Code)" }`. All the rules for Silk members apply. A call of an override may omit what the .NET method has a default value for, and the default members of a C# interface are inherited. A .NET member that Silk cannot declare yet, such as an event, an indexer, a generic method, or one with an `out` parameter or a nullable type, cannot be overridden, and a type cannot have an interface or an abstract base class that requires one. The error names the member and the reason.
   - Overriding `Equals` is reported once as not yet supported. So are generic interfaces, in a class a member of `Any` on `super<I>` for an interface `I`, and on `super` a member of a .NET interface that another .NET interface gives a body. A member inherited from a generic .NET class implements an interface member, unless its signature uses a generic type or the class needs a bridge that would have to name the generic class.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** the rest of V7. Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

@@ -1,0 +1,31 @@
+sealed interface Closed
+interface Boxed<T>
+interface Row { subscript(i: Int): Int { get } }
+interface Rows : Row { override subscript(i: Int): Int { get() = i } }
+interface Extends : System.Collections.Generic.IEnumerable<Int>
+struct Lists(let N: Int) : System.Collections.Generic.IEnumerable<Int>
+class Outer { interface Inner<T> }
+abstract class Table : Row {
+    abstract subscript(i: Int): Int { get }
+    open subscript(i: Long): Int { get() = 1 }
+}
+class Same(let N: Int) {
+    override func Equals(other: Any?): Bool = true
+    override func GetHashCode(): Int = N
+}
+
+func Main() {
+    let x: Any = 1
+    x is () -> Int
+    x !is () -> Int
+    x as () -> Int
+    x is System.Collections.Generic.List<Int>
+    x as System.Collections.Generic.List<Int>
+    x !is Int?
+    when x {
+        is Int? -> Print("nullable")
+        is System.Collections.Generic.List<Int> -> Print("generic")
+        !is () -> Int -> Print("function")
+        else -> Print("else")
+    }
+}
