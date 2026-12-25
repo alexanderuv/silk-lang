@@ -140,6 +140,20 @@ public sealed class BinderPropertyOverrideTests
             $"open class A {{\nopen var P: Int = 1\nprivate set\n}}\nclass B : A() {{\n{member}\n}}\nfunc Main() {{ {use} }}",
             "SILK2212 3:1: 'open' property 'P' cannot have a 'private' setter");
 
+    /// <summary>
+    /// An abstract property has no backing field that construction code could assign (rule 4.10.1).
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class A {\nabstract let P: Int; init {\nP = 1 } }", 1)]
+    [InlineData("abstract class A {\nabstract let P: Int; init {\nself.P = 1 } }", 6)]
+    [InlineData("abstract class A {\nabstract let P: Int; init() {\nP = 1 } }", 1)]
+    [InlineData("abstract class A : B() {\nabstract override let P: Int; init {\nP = 1 } }", 1)]
+    [InlineData("class A {\nabstract let P: Int; init {\nP = 1 } }", 1, "SILK2193 2:1: 'P' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
+    public void AssignmentOfAnAbstractLetInConstructionCode_IsAnError(string type, int column, params string[] others)
+        => AssertErrors(
+            $"{type}\nopen class B {{ open let P: Int = 1 }}{Main}",
+            [$"SILK2022 3:{column}: Cannot assign to 'P' because it is declared with 'let'; declare it with 'var' to allow changes", .. others]);
+
     [Fact]
     public void AbstractProperty_HasAccessorsWithoutBodies_AndNoBackingField()
     {
