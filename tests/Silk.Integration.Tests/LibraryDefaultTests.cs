@@ -371,29 +371,101 @@ public sealed class LibraryDefaultTests
             $"SILK2268 {position}: 'F' takes default values from both '{declaring}.F' and 'B.F'; only one of them may declare defaults");
 
     /// <summary>
-    /// The default values of a class of the library stay its own where a class of the program implements the interface again that
-    /// the library implements explicitly.
+    /// A class of the library that implements the interface explicitly does not repeat its default values, so those of a member of
+    /// the class are others, also where a class of the program is between them (rule 4.9.3).
     /// </summary>
-    [Fact]
-    public void DefaultValuesOfALibraryClassWithTheInterfaceAgain_NameTheClass()
-    {
-        using var library = new SilkLibrary(
-            "Lib",
+    [Theory]
+    [InlineData("class E : D(), A { override func F(a: Int): Int = a }", "1:34", "D")]
+    [InlineData("class E : Below(), A { override func F(a: Int): Int = a }", "1:38", "D")]
+    [InlineData("class E : Later(), A { override func F(a: Int): Int = a }", "1:38", "Declares")]
+    [InlineData("open class M : D(); class E : M(), A { override func F(a: Int): Int = a }", "1:54", "D")]
+    [InlineData("open class M : Bare() { open func F(a: Int = 3): Int = 1 }; class E : M(), A { override func F(a: Int): Int = a }", "1:94", "M")]
+    public void DefaultValuesBesideAnExplicitImplementationOfALibrary_AreAnError(string program, string position, string declaring)
+        => AssertDiagnosticsAsInOneProgram(
             """
             public interface A { func F(a: Int = 1): Int }
             public open class D : A { override func A.F(a: Int): Int = 2; open func F(a: Int = 3): Int = 1 }
-            func Main() { }
-            """);
-        AssertDiagnostics(
-            library.Options,
-            """
-            interface B { func F(a: Int = 2): Int }
-            open class M : D(), A { override func F(a: Int): Int = 9 }
-            class E : M(), B
-            func Main() { }
+            public open class Below : D() { override func F(a: Int): Int = 4 }
+            public open class Declares { open func F(a: Int = 3): Int = 1 }
+            public open class Later : Declares(), A { override func A.F(a: Int): Int = 2 }
+            public open class Bare : A { override func A.F(a: Int): Int = 2 }
             """,
-            "SILK2268 3:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults");
-    }
+            program,
+            $"SILK2268 {position}: 'F' takes default values from both '{declaring}.F' and 'A.F'; only one of them may declare defaults");
+
+    /// <summary>
+    /// The default values that a class of the library has from the interface are the same ones, also if it implements the
+    /// interface explicitly somewhere.
+    /// </summary>
+    [Fact]
+    public Task DefaultValuesThatALibraryClassHasFromTheInterface_AreThoseOfTheInterface() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(a: Int = 1): Int }
+        public open class D : A { override func F(a: Int): Int = 0 }
+        public open class Below : D() { override func F(a: Int): Int = 0 }
+        public open class Explicit : D(), A { override func A.F(a: Int): Int = 0 }
+        public open class Bare : A { override func A.F(a: Int): Int = 0; open func F(a: Int): Int = 0 }
+        public open class Again : Bare(), A { override func F(a: Int): Int = 0 }
+        """,
+        """
+        class V : D(), A { override func F(a: Int): Int = a }
+        class W : Below(), A { override func F(a: Int): Int = a }
+        class X : Explicit(), A { override func F(a: Int): Int = a }
+        class Y : Bare(), A { override func F(a: Int): Int = a }
+        class Z : Again(), A { override func F(a: Int): Int = a }
+        func Main() {
+            Print("${V().F()} ${W().F()} ${X().F()} ${Y().F()} ${Z().F()}")
+            Print("${(V() as A).F()} ${(W() as A).F()} ${(X() as A).F()} ${(Y() as A).F()} ${(Z() as A).F()}")
+        }
+        """,
+        "1 1 1 1 1\n1 1 1 1 1\n");
+
+    // 'L' overrides 'X.F' only, so the explicit implementation of 'A.F' in 'K' stays.
+    private const string LibraryThatKeepsAnExplicitImplementation = """
+        public interface A { func F(a: Int = 1): Int }
+        public interface X : A { override func A.F(a: Int): Int = 3; func F(a: Int = 9): Int }
+        public open class K : A, X { override func F(a: Int): Int = 2; override func A.F(a: Int): Int = 52 }
+        public open class L : K() { override func F(a: Int): Int = 4 }
+        """;
+
+    /// <summary>
+    /// A class of the library that overrides a method of one interface does not implement again what its base class implements
+    /// explicitly for an interface that this one extends (rule 4.10.6). Neither does a class of the program below it.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInALibrary_StaysBelowAnOverrideForAnotherInterface() => AssertRunsWithLibraryAsync(
+        LibraryThatKeepsAnExplicitImplementation,
+        """
+        class P : L() { override func F(a: Int): Int = a }
+        func Main() { Print("${L().F()} ${(L() as A).F()} ${P().F()} ${(P() as A).F()}") }
+        """,
+        "4 52 9 52\n");
+
+    /// <summary>
+    /// The default values of the two interfaces are not together in a class of the program below that library, so those of a
+    /// third one are reported (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public void DefaultValuesBelowAnExplicitImplementationOfALibrary_AreReportedWithThoseOfAnotherInterface()
+        => AssertDiagnosticsAsInOneProgram(
+            LibraryThatKeepsAnExplicitImplementation,
+            "open class P : L(), A; class R : P(), Q { override func F(a: Int): Int = 7 }; class S : P(), Q; interface Q { func F(a: Int = 8): Int }",
+            "SILK2268 1:57: 'F' takes default values from both 'X.F' and 'Q.F'; only one of them may declare defaults",
+            "SILK2268 1:94: 'F' takes default values from both 'X.F' and 'Q.F'; only one of them may declare defaults");
+
+    /// <summary>
+    /// The default values of a class of the library stay its own where a class of the program implements the interface again that
+    /// the library implements explicitly. A class below is not reported again.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryClassWithTheInterfaceAgain_NameTheClass()
+        => AssertDiagnosticsAsInOneProgram(
+            """
+            public interface A { func F(a: Int = 1): Int }
+            public open class D : A { override func A.F(a: Int): Int = 2; open func F(a: Int = 3): Int = 1 }
+            """,
+            "open class M : D(), A { override func F(a: Int): Int = 9 }; class E : M(), B; interface B { func F(a: Int = 2): Int }",
+            "SILK2268 1:39: 'F' takes default values from both 'D.F' and 'A.F'; only one of them may declare defaults");
 
     /// <summary>
     /// A method of C# declares its own default values, also if it overrides or implements another one that has some.
@@ -417,6 +489,36 @@ public sealed class LibraryDefaultTests
         [
             "SILK2268 2:24: 'Stop' takes default values from both 'Radio.Stop' and 'IStop.Stop'; only one of them may declare defaults",
             "SILK2268 3:25: 'Serve' takes default values from both 'Service.Serve' and 'IServe.Serve'; only one of them may declare defaults",
+        ];
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Program}\n{Library}", errors);
+        using var library = new SilkLibrary("Lib", $"import System\n{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, Program, errors);
+    }
+
+    /// <summary>
+    /// The default values of a C# class come before those of the interfaces that it has, not of one that only a class of the
+    /// library below it has (rule 4.9.3). Those of an interface never do.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfALibraryBelowACSharpClassAndOfAnInterface_AreAnErrorUnlessThatClassHasIt()
+    {
+        const string Library = """
+            public open class Has : Service()
+            public open class Lacks : Server(), IService { override func IService.Serve(count: Int): String = "" }
+            """;
+        const string Program = """
+            import System
+            class C : Has(), IService { override func Serve(count: Int): String = "" }
+            class D : Lacks(), IService { override func Serve(count: Int): String = "" }
+            interface IServing { func Serve(count: Int = 4): String }
+            open class M : PlainService(), IServing { override func Serve(count: Int): String = "" }
+            class E : M(), IService { override func Serve(count: Int): String = "" }
+            func Main() { }
+            """;
+        string[] errors =
+        [
+            "SILK2268 3:45: 'Serve' takes default values from both 'Server.Serve' and 'IService.Serve'; only one of them may declare defaults",
+            "SILK2268 6:41: 'Serve' takes default values from both 'IServing.Serve' and 'IService.Serve'; only one of them may declare defaults",
         ];
         AssertDiagnostics(TestReferences.WithLibrary, $"{Program}\n{Library}", errors);
         using var library = new SilkLibrary("Lib", $"import System\n{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);

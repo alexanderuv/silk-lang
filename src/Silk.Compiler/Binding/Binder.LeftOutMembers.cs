@@ -523,7 +523,7 @@ internal sealed partial class Binder
     /// Creates the abstract member of <paramref name="type"/> for <paramref name="alike"/>, members of its interfaces, with the
     /// signature of <paramref name="main"/>.
     /// </summary>
-    private static ValueSymbol CreateLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
+    private ValueSymbol CreateLeftOut(ClassSymbol type, ValueSymbol main, ImmutableArray<ValueSymbol> alike)
     {
         if (main is ValueMemberSymbol ofInterface)
         {
