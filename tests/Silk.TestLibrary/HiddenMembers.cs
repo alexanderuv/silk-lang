@@ -190,6 +190,16 @@ public class RemixTape : Tape
     public new virtual string Load() => "RemixTape.Load";
 }
 
+/// <summary>Hides members with virtual ones whose types are not reference types.</summary>
+public class NumberedRemix : Tape
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new virtual int Origin => 0;
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new virtual int Load() => 0;
+}
+
 /// <summary>Overrides the members that hide others, of <c>Title</c> only the getter.</summary>
 public class LiveTape : RemixTape
 {
