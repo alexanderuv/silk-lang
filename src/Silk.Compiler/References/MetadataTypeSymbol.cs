@@ -223,12 +223,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether .NET takes a public member of this class itself for <paramref name="slot"/>, a method or accessor of an
-    /// interface.
+    /// interface. The metadata of a Silk class lists every interface that it implements again. One that only another listed
+    /// interface extends keeps what the base class has for it.
     /// </summary>
     private bool HasPublicMemberFor(MetadataMethod slot)
         => !LeavingBridges.Contains(slot)
             && (ExplicitImplementations.Any(own => own.Overridden == slot)
-                || HasInterfaceOf(slot) && Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(slot, LookupLevels.TypeArgumentsOf(this))));
+                || Assembly.Read(ResolveInterfaces).Any(listed => listed.Type == slot.DeclaringType)
+                    && Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(slot, LookupLevels.TypeArgumentsOf(this))));
 
     /// <summary>
     /// Gets whether the metadata of this class or struct itself lists the interface of <paramref name="slot"/>, or one that extends it.

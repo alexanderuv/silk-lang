@@ -419,6 +419,39 @@ public sealed class LibraryDefaultTests
         """,
         "1 1 1 1 1\n1 1 1 1 1\n");
 
+    // 'L' overrides 'X.F' only, so the explicit implementation of 'A.F' in 'K' stays.
+    private const string LibraryThatKeepsAnExplicitImplementation = """
+        public interface A { func F(a: Int = 1): Int }
+        public interface X : A { override func A.F(a: Int): Int = 3; func F(a: Int = 9): Int }
+        public open class K : A, X { override func F(a: Int): Int = 2; override func A.F(a: Int): Int = 52 }
+        public open class L : K() { override func F(a: Int): Int = 4 }
+        """;
+
+    /// <summary>
+    /// A class of the library that overrides a method of one interface does not implement again what its base class implements
+    /// explicitly for an interface that this one extends (rule 4.10.6). Neither does a class of the program below it.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInALibrary_StaysBelowAnOverrideForAnotherInterface() => AssertRunsWithLibraryAsync(
+        LibraryThatKeepsAnExplicitImplementation,
+        """
+        class P : L() { override func F(a: Int): Int = a }
+        func Main() { Print("${L().F()} ${(L() as A).F()} ${P().F()} ${(P() as A).F()}") }
+        """,
+        "4 52 9 52\n");
+
+    /// <summary>
+    /// The default values of the two interfaces are not together in a class of the program below that library, so those of a
+    /// third one are reported (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public void DefaultValuesBelowAnExplicitImplementationOfALibrary_AreReportedWithThoseOfAnotherInterface()
+        => AssertDiagnosticsAsInOneProgram(
+            LibraryThatKeepsAnExplicitImplementation,
+            "open class P : L(), A; class R : P(), Q { override func F(a: Int): Int = 7 }; class S : P(), Q; interface Q { func F(a: Int = 8): Int }",
+            "SILK2268 1:57: 'F' takes default values from both 'X.F' and 'Q.F'; only one of them may declare defaults",
+            "SILK2268 1:94: 'F' takes default values from both 'X.F' and 'Q.F'; only one of them may declare defaults");
+
     /// <summary>
     /// The default values of a class of the library stay its own where a class of the program implements the interface again that
     /// the library implements explicitly. A class below is not reported again.
