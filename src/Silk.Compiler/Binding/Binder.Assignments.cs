@@ -212,7 +212,12 @@ internal sealed partial class Binder
     private MemberTarget? BindPropertyTarget(
         TextSpan name, Expression syntax, PropertySymbol property, BoundExpression? receiver, bool isRead, BindingContext context)
     {
-        var isInitialized = !property.IsMutable && !isRead && receiver is BoundSelfExpression && context.IsConstruction && property.DeclaringType == context.EnclosingType;
+        // An abstract 'let' has no backing field (rule 4.10.1).
+        var isInitialized = property is { IsMutable: false, HasBackingField: true }
+            && !isRead
+            && receiver is BoundSelfExpression
+            && context.IsConstruction
+            && property.DeclaringType == context.EnclosingType;
         if (!property.IsMutable && !isInitialized)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToLet, name, property.Name);
