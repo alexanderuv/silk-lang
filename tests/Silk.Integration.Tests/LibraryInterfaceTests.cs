@@ -658,6 +658,44 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// A public member of a base class that is not from Silk is no second implementation: that class has the interface itself
+    /// (rule 4.10.3).
+    /// </summary>
+    [Theory]
+    [InlineData("public open class C : MemoryStream(), IDisposable, B { override func B.Dispose() { Print(\"B\") } }", "class D : C(), J")]
+    [InlineData("public open class C : MemoryStream(), IDisposable", "open class C2 : C(), B { override func B.Dispose() { Print(\"B\") } }; class D : C2(), J")]
+    [InlineData("public open class C : MemoryStream(), IDisposable, B { override func B.Dispose() { Print(\"B\") } }; public abstract class L : C(), J", "class D : L()")]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementation(string classes, string program) => AssertRunsWithLibraryAsync(
+        $$"""
+        import System.IO
+        public interface B { func Dispose() }
+        public interface J : IDisposable, B { override func Dispose() }
+        {{classes}}
+        """,
+        $$"""
+        {{program}}
+        func Main() { let d = D(); (d as J).Dispose(); (d as IDisposable).Dispose(); (d as B).Dispose() }
+        """,
+        "B\nB\nB\n");
+
+    /// <summary>
+    /// The same goes for a property.
+    /// </summary>
+    [Fact]
+    public Task DotNetBaseClassOfTheLibrary_HasNoSecondImplementationOfAProperty() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { let Id: Int }
+        public open class C : UserRecord(), IUserRecord, B { override let B.Id: Int = 9 }
+        """,
+        """
+        interface J : IUserRecord, B { override let Id: Int }
+        class D : C(), J
+        func Main() { let d = D(); Print("${(d as IUserRecord).Id} ${(d as B).Id} ${(d as J).Id} ${d.Id}") }
+        """,
+        "9 9 9 3\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// The public member of a class of the library comes before the explicit default for a part of the joined member (rule 4.11).
     /// </summary>
     [Fact]

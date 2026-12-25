@@ -340,6 +340,7 @@ internal sealed partial class Binder
             if (includesInherited
                 && ofBase.Count == 0
                 && !HasDotNetInterface(current, members[0].ContainingType)
+                && (current as MetadataTypeSymbol)?.ClosestOutsideSilk?.Supertypes.Types.Contains(members[0].ContainingType) is not true
                 && (inLibrary ?? FindMemberLike(current, members[0])) is { } inherited
                 && inherited.ContainingType != current
                 && CanImplement(inherited, members[0]))
