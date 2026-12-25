@@ -992,6 +992,32 @@ public sealed class LeftOutMemberTests
         "O\n");
 
     /// <summary>
+    /// The library leaves out both kinds in two classes, the first for an interface that the program cannot use. .NET takes a public
+    /// override for the closest of the two.
+    /// </summary>
+    [Fact]
+    public Task HiddenMemberAboveOneOfTheOtherKind_IsOverridden() => AssertRunsWithLibraryAsync(
+        """
+        internal interface M { func get_W(): Any }
+        internal interface P { let V: Any }
+        public interface PublicP { let W: Any }
+        public interface PublicM { func get_V(): Any }
+        public abstract class A : M, P { func Show() { Print("${(self as M).get_W()} ${(self as P).V}") } }
+        public abstract class B : A(), PublicP, PublicM
+        """,
+        """
+        open class C : B(), PublicP, PublicM {
+            override let PublicP.W: Any = "p"
+            override func PublicM.get_V(): Any = "m"
+            override func get_W(): Any = "c"
+            override let V: Any = "cv"
+        }
+        class D : C() { override func get_W(): Any = "d"; override let V: Any = "dv" }
+        func Main() { C().Show(); D().Show(); Print("${(D() as PublicP).W} ${(D() as PublicM).get_V()}") }
+        """,
+        "c cv\nd dv\np m\n");
+
+    /// <summary>
     /// No program can name the type of the C# default. .NET tells the two methods apart, so no bridge is needed.
     /// </summary>
     [Fact]
