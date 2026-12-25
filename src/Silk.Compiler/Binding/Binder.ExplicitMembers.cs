@@ -312,14 +312,22 @@ internal sealed partial class Binder
             && property is MetadataProperty used
             && FindOwnProperty(used.DeclaringType, used.Name) == used
             && (FindPropertiesInInterfaces(type, used.Name) is not { Count: > 0 } remaining
-                || remaining.Aggregate((closest, other) => SaysMoreThan(other, closest) ? other : closest) != used);
+                || remaining.Aggregate((closest, other) => IsPreferredInLibrary(other, closest) ? other : closest) != used);
 
-    private bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
-        => IsUsable(property) != IsUsable(other) ? IsUsable(property)
-            : property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other)
-            : property.HasSetter;
+    /// <summary>
+    /// Gets whether a use on a value of an interface of another assembly means <paramref name="property"/> rather than
+    /// <paramref name="other"/>, a property of the same name: only that one can be read, or else it says more.
+    /// </summary>
+    private bool IsPreferredInLibrary(ValueMemberSymbol property, ValueMemberSymbol other)
+        => CanBeRead(property) == CanBeRead(other) ? HasSetterOrMoreSpecificType(property, other) : CanBeRead(property);
 
-    private static bool IsUsable(ValueMemberSymbol property) => property is not (MetadataProperty { Obstacle: not null } or MetadataProperty { MayBeNull: true });
+    /// <summary>
+    /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
+    /// type, and it is never null.
+    /// </summary>
+    private static bool CanBeRead(ValueMemberSymbol property) => property is not MetadataProperty { Obstacle: not null } && !MayBeNull(property);
+
+    private static bool MayBeNull(ValueMemberSymbol property) => property is MetadataProperty { MayBeNull: true };
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
@@ -342,15 +350,20 @@ internal sealed partial class Binder
     /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousPropertyInLibrary(MetadataTypeSymbol type, ValueMemberSymbol property, TextSpan span)
     {
-        // One that no program can use has another type, such as 'String?', which only a property without a setter can fit.
-        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property
-            && (IsUsable(other) ? HaveAmbiguousTypes(property, other) : property.HasSetter || other.HasSetter)) is not { } other)
-        {
+        if (FindPropertiesInInterfaces(type, property.Name).Find(other => other != property && IsAmbiguousWith(other)) is not { } other)
             return false;
-        }
 
         ReportAmbiguousMember(property, other, span);
         return true;
+
+        // With a setter, the types must be the same, and 'String?' is not 'String'. A type that Silk does not support yet cannot
+        // be compared. It is certainly another one, but without a setter the property that can be used is taken.
+        bool IsAmbiguousWith(ValueMemberSymbol other)
+        {
+            var hasSetter = property.HasSetter || other.HasSetter;
+            return other is MetadataProperty { Obstacle: not null } ? hasSetter
+                : hasSetter && MayBeNull(property) != MayBeNull(other) || HaveAmbiguousTypes(property, other);
+        }
     }
 
     /// <summary>

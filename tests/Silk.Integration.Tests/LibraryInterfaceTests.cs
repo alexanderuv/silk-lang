@@ -645,14 +645,18 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// A property of C# that may be null has another type than one that is never null, so with a setter neither fits both
-    /// (rule 4.9.1). Without one, the one that is never null does.
+    /// (rule 4.9.1). Without one, the one that is never null does. Two that may be null have the same type.
     /// </summary>
-    [Fact]
-    public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter()
-        => AssertDiagnostics(
-            TestReferences.WithLibrary,
-            "import System; func F(label: IAnyLabel) = label.Note + label.Label; func Main() { }",
-            "SILK2227 1:62: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first");
+    [Theory]
+    [InlineData("func F(label: IAnyLabel) = label.Note + label.Label",
+        "SILK2227 1:62: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
+    [InlineData("func F(label: IAnyLabel) { label.Label = \"a\" }",
+        "SILK2227 1:49: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
+    // Only the read is wrong.
+    [InlineData("func F(labels: IOptionalLabels) { labels.Label = \"a\"; Print(labels.Label) }",
+        "SILK2089 1:83: 'IOptionalLabel.Label' may return null, and nullable values are not yet supported by the compiler")]
+    public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter(string program, params string[] expected)
+        => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
 
     /// <summary>
     /// A method of a class that does not list the interface implements neither the override nor the default that the override

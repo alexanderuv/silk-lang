@@ -374,8 +374,15 @@ internal sealed partial class Binder
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
-                : property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
+                : HasSetterOrMoreSpecificType(property, other);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="property"/> says more about the member that implements it than <paramref name="other"/>, a
+    /// property of the same name: only it has a setter, or else it has a more specific type.
+    /// </summary>
+    private bool HasSetterOrMoreSpecificType(ValueMemberSymbol property, ValueMemberSymbol other)
+        => property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
 
     /// <summary>
     /// Finds the property <paramref name="name"/> that <paramref name="type"/>, an interface, declares itself. The indexers and

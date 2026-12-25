@@ -922,6 +922,16 @@ public interface IFixedLabel
 /// <summary>An interface that has the properties of both.</summary>
 public interface IAnyLabel : IOptionalLabel, IFixedLabel;
 
+/// <summary>An interface with a label that may be null and cannot be set.</summary>
+public interface IReadableLabel
+{
+    /// <summary>Gets the label.</summary>
+    string? Label { get; }
+}
+
+/// <summary>An interface that has two labels that may be null.</summary>
+public interface IOptionalLabels : IReadableLabel, IOptionalLabel;
+
 /// <summary>An interface with an array property.</summary>
 public interface IShelf
 {
