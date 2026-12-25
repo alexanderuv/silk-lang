@@ -759,7 +759,7 @@ class C : A, B {
 }
 ```
 
-> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member, or implement it explicitly for one of the interfaces (Rule 4.10.6). An interface that extends the others must do so too. An explicit implementation in an interface counts as a default that overrides the member.
+> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. If that member is not `public`, it cannot implement the interface member (Rule 4.9.2), so a class that is not `abstract` must implement the interface member explicitly, even one with a default. The same goes for the generated `Copy` of a struct. A member that the class cannot use, such as a `private` one, does not count. Which of several members of a .NET base class counts is in Rule 4.10.3, and an interface that only the .NET base class has keeps its default. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member, or implement it explicitly for one of the interfaces (Rule 4.10.6). An interface that extends the others must do so too. An explicit implementation in an interface counts as a default that overrides the member.
 
 ## 4.5 Objects
 

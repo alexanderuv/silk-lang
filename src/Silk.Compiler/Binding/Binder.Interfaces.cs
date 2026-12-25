@@ -520,25 +520,42 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        IEnumerable<ValueSymbol> alike;
-        if (member is FunctionSymbol method)
-        {
-            // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-            alike = type.Methods.Where(own => own.Name == method.Name)
-                .Concat(GeneratedMethodsOf(type, method.Name))
-                .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => HasParametersOf(inherited, method, type));
-        }
-        else
-        {
-            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
-        }
-
+        var alike = MembersLike(type, member);
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
             ? FindDotNetMemberLike(type, member, [.. alike], baseClass)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
+    }
+
+    /// <summary>
+    /// Finds the member that <see cref="FindMemberLike"/> passes over only because it is not <c>public</c>. It wins over the
+    /// interface member <paramref name="member"/> (rule 4.11), but cannot implement it (rule 4.9.2).
+    /// </summary>
+    /// <returns>
+    /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
+    /// </returns>
+    private ValueSymbol? FindMemberLikeThatIsNotPublic(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        ImmutableArray<ValueSymbol> alike = [.. MembersLike(type, member)];
+        return alike is [var closest, ..] && VisibilityOf(closest) != Visibility.Public && !alike.Any(IsPublicInstanceMember) ? closest : null;
+    }
+
+    /// <summary>
+    /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
+    /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
+    /// methods of a struct count as declared.
+    /// </summary>
+    private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (member is not FunctionSymbol method)
+            return type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+
+        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+        return type.Methods.Where(own => own.Name == method.Name)
+            .Concat(GeneratedMethodsOf(type, method.Name))
+            .Concat(InheritedMethodsOf(type, method.Name))
+            .Where(inherited => HasParametersOf(inherited, method, type));
     }
 
     /// <summary>
@@ -1152,6 +1169,85 @@ internal sealed partial class Binder
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
+    }
+
+    /// <summary>
+    /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
+    /// which it has a member that is not <c>public</c> (rule 4.9.2). Of those that one explicit implementation is for, only
+    /// the one with the most specific type is reported, because that is the type which the implementation needs.
+    /// </summary>
+    /// <returns>The members that nothing is reported about.</returns>
+    private List<ValueSymbol> ReportNotPublic(DeclaredTypeSymbol type, ImmutableArray<ValueSymbol> missing)
+    {
+        List<ValueSymbol> others = [];
+        HashSet<ValueSymbol> reported = [];
+        foreach (var member in missing.Where(member => !reported.Contains(member)))
+        {
+            ImmutableArray<ValueSymbol> shared = [.. missing.Intersect(FindSharedMembersWithBase(member, type))];
+            var named = shared.Aggregate(member, (closest, other) => HasMoreSpecificType(other, closest) ? other : closest);
+            // The type may be unable to use an interface that its base class lists. Then it can implement none of them.
+            if (InheritsWrongImplementation(type, member)
+                || FindMemberLikeThatIsNotPublic(type, member) is not { } own
+                || shared.Any(other => FindNameIn(other.ContainingType!, _bodyScopes[type]) is null)
+                || AdviceToImplementExplicitly(type, named, "it") is not { } advice)
+            {
+                others.Add(member);
+                continue;
+            }
+
+            ReportNotPublic(type, own, named, advice);
+            reported.UnionWith(shared);
+        }
+
+        return others;
+    }
+
+    private void ReportNotPublic(DeclaredTypeSymbol type, ValueSymbol own, ValueSymbol member, string advice)
+    {
+        // An override marked 'public' has been reported, and the member that it overrides is the reason.
+        while (HasOtherVisibilityThanWritten(own) && OverriddenBy(own) is { } overridden)
+            own = overridden;
+
+        var owner = TypeNames.Of(OwnerOf(own), OwnerOf(member)).First;
+        var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        // The name alone is not enough where the type has several methods of the name.
+        var parameters = member is FunctionSymbol method
+            && type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Concat(type.Methods)
+                .Concat(InheritedMethodsOf(type, method.Name))
+                .OfType<FunctionSymbol>()
+                .Any(other => other.Name == method.Name && !HasParametersOf(other, method, type))
+            ? ParameterTypes(method, new TypeNames(TypesIn(method)))
+            : "";
+        // The generated 'Copy' of a struct is declared nowhere.
+        var declaredHere = OwnerOf(own) == type ? DeclaredAtOf(own) : null;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ImplementationNotPublic,
+            declaredHere ?? SpanOfListed(type, OwnerOf(member)),
+            declaredHere is null ? NotesAt(DeclaredAtOf(own), owner, own.Name) : [],
+            $"{owner}.{own.Name}{parameters}",
+            $"{@interface}.{member.Name}{parameters}",
+            VisibilityOf(own).Keyword,
+            advice);
+    }
+
+    private static Visibility VisibilityOf(ValueSymbol member) => member is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)member).Visibility;
+
+    /// <summary>
+    /// Gets whether the declaration of <paramref name="member"/> has another visibility modifier than that of the member it
+    /// overrides, which is reported (see <see cref="CheckOverrideVisibility"/>).
+    /// </summary>
+    private static bool HasOtherVisibilityThanWritten(ValueSymbol member)
+    {
+        var modifiers = member switch
+        {
+            MethodSymbol method => method.Declaration?.Modifiers,
+            PropertySymbol property => property.Modifiers,
+            _ => null,
+        };
+        return modifiers is not null
+            && Visibility.FindModifier(modifiers, DeclaringTypeOfMember(member)) is { Kind.Visibility: var written }
+            && written != VisibilityOf(member);
     }
 
     /// <summary>
