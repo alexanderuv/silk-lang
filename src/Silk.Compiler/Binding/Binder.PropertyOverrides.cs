@@ -205,16 +205,16 @@ internal sealed partial class Binder
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                     yield return property;
             }
+            // A use means the property of an interface or a base class instead, but the override is one of both.
+            else if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
+            {
+                yield return leftOut;
+            }
             else if (FindMember(declaring, name, new UseSite(_memberScopes[type], type)) is { Declaring: var owner, Member.Kind: MetadataMemberKind.PropertyOrField }
                 && owner.FindValueMember(name) is MetadataProperty { IsVisibleToDerivedTypes: true } dotNet)
             {
                 yield return dotNet;
                 yield break;
-            }
-            // A use means the property of an interface instead if that says more, but the override is one of both.
-            else if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
-            {
-                yield return leftOut;
             }
         }
     }

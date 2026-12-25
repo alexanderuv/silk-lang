@@ -178,4 +178,60 @@ public sealed class LeftOutMemberSlotTests
         D3 D3 Q3 Q3
 
         """);
+
+    /// <summary>
+    /// The program cannot use the interface, so the override is one of the abstract member, and of the one that a base class
+    /// declares.
+    /// </summary>
+    [Fact]
+    public Task MemberOfAHiddenInterface_IsOverriddenWithThatOfTheBaseClass() => AssertRunsWithLibraryAsync(
+        """
+        internal interface I { func F(): String; let P: String }
+        public open class C0 { open func F(): Any = "c0"; open let P: Any = "p0" }
+        public abstract class C2 : C0(), I { func G() = "${(self as I).F()} ${(self as I).P}" }
+        """,
+        """
+        open class C3 : C2() { override func F(): String = "c3 ${super.F()}"; override var P: String get() = "p3 ${super.P}" }
+        class C4 : C3() { override func F(): String = "c4 ${super.F()}"; override var P: String get() = "p4 ${super.P}" }
+        func Show(c: C2, b: C0) { Print("${c.G()} ${b.F()} ${b.P}") }
+        func Main() { Show(C3(), C3()); Show(C4(), C4()) }
+        """,
+        """
+        c3 c0 p3 p0 c3 c0 p3 p0
+        c4 c3 c0 p4 p3 p0 c4 c3 c0 p4 p3 p0
+
+        """);
+
+    /// <summary>
+    /// A subclass can implement an <c>abstract</c> member of the base class and the interface member with two others. With a third
+    /// type, .NET loads the classes below, and an accessor that the property of the base class lacks changes nothing.
+    /// </summary>
+    [Fact]
+    public Task AbstractMemberOfTheBaseClass_IsImplementedApart() => AssertRunsWithLibraryAsync(
+        """
+        public open class X(let N: Int)
+        public open class Y(n: Int) : X(n)
+        public class Z(n: Int) : Y(n)
+        public interface I { func F(): Y; var Q: Int }
+        public abstract class C0 { abstract func F(): X; open let Q: Int = 1 }
+        public abstract class C2 : C0(), I
+        """,
+        """
+        open class C3 : C2(), I { override func F(): X = X(3); override func I.F(): Y = Y(30); override var I.Q: Int = 300 }
+        open class C4 : C3(), I { override func F(): Z = Z(4); override let Q: Int = 40 }
+        open class C5 : C4()
+        class C6 : C5()
+        class C7 : C5(), I { override func I.F(): Z = Z(7) }
+        class C8 : C2() { override func F(): Z = Z(8); override var Q: Int = 80 }
+        func Show(c: C0) { let i = c as I; i.Q += 5; Print("${i.F().N} ${c.F().N} ${i.Q} ${c.Q}") }
+        func Main() { Show(C3()); Show(C4()); Show(C6()); Show(C7()); Show(C8()) }
+        """,
+        """
+        30 3 305 1
+        4 4 305 40
+        4 4 305 40
+        7 4 305 40
+        8 8 85 85
+
+        """);
 }
