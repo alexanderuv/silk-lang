@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Symbols;
 
 namespace Silk.Compiler.References;
 
@@ -23,6 +24,11 @@ internal sealed record LookupLevels(
     MemberObstacle? Missing)
 {
     /// <summary>
+    /// The level of the interfaces that an interface extends, which first declare what an override in an interface overrides.
+    /// </summary>
+    public const int ExtendedInterfaces = 1;
+
+    /// <summary>
     /// Gets the type arguments of <paramref name="type"/>, one of <see cref="Types"/>, or none if
     /// it is not a constructed base class.
     /// </summary>
@@ -35,18 +41,24 @@ internal sealed record LookupLevels(
     /// does. A member with overrides counts at the level that first declared it, and is there once:
     /// as the most derived declaration that a program can use, or as the most derived one if it can
     /// use none. Its parameter names and defaults are always those of the most derived one (rule 4.17.6).
+    /// An override in an interface of a Silk assembly says itself what it overrides, so the interfaces of a level can be
+    /// in any order. Two that override the same member, but not each other, are both there.
     /// </summary>
     /// <param name="declaredBy">Gets the public members of the name that a type declares.</param>
     public ImmutableArray<ImmutableArray<TMember>> FindMembers<TMember>(Func<MetadataTypeSymbol, IEnumerable<TMember>> declaredBy)
         where TMember : MetadataFunction
     {
+        ImmutableArray<ImmutableArray<TMember>> members = [.. Types.Select(level => level.SelectMany(declaredBy).ToImmutableArray())];
+        HashSet<FunctionSymbol> overriddenInInterfaces = [.. members.SelectMany(static level => level).SelectMany(static member => member.Implemented)];
+
         // From the outermost level in, so that what a member overrides is already there.
         List<Entry<TMember>> found = [];
         for (var level = Types.Length - 1; level >= 0; level--)
         {
-            var declared = Types[level]
-                .SelectMany(declaredBy)
-                .Select(member => new Entry<TMember>(level, member, member, member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))));
+            var declared = members[level]
+                .Where(member => !overriddenInInterfaces.Contains(member))
+                .Select(member => new Entry<TMember>(
+                    member.Implemented.IsEmpty ? level : ExtendedInterfaces, member, member, member.IdentifyParameters(TypeArgumentsOf(member.DeclaringType))));
             foreach (var entry in declared)
             {
                 // The innermost one, since a member that another hides stays before it.
@@ -60,23 +72,23 @@ internal sealed record LookupLevels(
                 {
                     // A call of either runs the override, so one that a program cannot use, such as one
                     // in a generic class, leaves the other as the member that the call names.
-                    var named = found[overridden];
-                    found[overridden] = entry.Member.Obstacle is null || named.Member.Obstacle is not null
-                        ? entry with { Level = named.Level }
-                        : named with { Declaration = entry.Member };
+                    var known = found[overridden];
+                    found[overridden] = entry.Member.Obstacle is null || known.Member.Obstacle is not null
+                        ? entry with { Level = known.Level }
+                        : known with { Declaration = entry.Member };
                 }
             }
         }
 
         // Two members with the same parameters are one that hides another, unless neither is more
         // derived, as with those of two interfaces that a third extends.
-        var members = found.ConvertAll(static entry => entry.Member == entry.Declaration ? entry.Member : (TMember)entry.Member.WithParametersOf(entry.Declaration));
+        var named = found.ConvertAll(static entry => entry.Member == entry.Declaration ? entry.Member : (TMember)entry.Member.WithParametersOf(entry.Declaration));
         var levels = found
             .Select((entry, i) => (entry.Level, Member: found
-                .Select((other, j) => (Other: other, Member: members[j]))
+                .Select((other, j) => (Other: other, Member: named[j]))
                 .Where(hiding => HaveSameSignature(hiding.Other, entry) && IsMoreDerived(hiding.Other, entry))
                 .Select(static hiding => (MetadataFunction)hiding.Member)
-                .ToImmutableArray() is { IsEmpty: false } hiders ? (TMember)members[i].HiddenBy(hiders) : members[i]))
+                .ToImmutableArray() is { IsEmpty: false } hiders ? (TMember)named[i].HiddenBy(hiders) : named[i]))
             .ToLookup(static entry => entry.Level, static entry => entry.Member);
         return [.. Enumerable.Range(0, Types.Length).Select(level => levels[level].ToImmutableArray())];
 

@@ -256,6 +256,10 @@ public sealed class AccessorNameTests
             WithLibrary);
     }
 
+    /// <summary>
+    /// The method of <c>Implements</c> does not replace the default either, because no class of the program lists the interface
+    /// (rule 4.10.3).
+    /// </summary>
     [Fact]
     public Task MemberThatDotNetDoesNotTake_LeavesTheDefault()
         => AssertRunsAsync(
@@ -270,7 +274,7 @@ public sealed class AccessorNameTests
             open class D : Between() { open let Rank: Int = 1 }
             func Main() { Print("${Ranks.Get(A())} ${Ranks.Get(B())} ${Ranks.Get(C())} ${Ranks.Get(D())}") }
             """,
-            "9 9 9 4\n",
+            "9 9 9 9\n",
             WithLibrary);
 
     /// <summary>

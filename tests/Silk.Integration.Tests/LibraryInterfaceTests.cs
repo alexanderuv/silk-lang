@@ -1,0 +1,774 @@
+using Silk.Compiler;
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Interfaces of another Silk assembly that override members of the interfaces they extend, or implement them explicitly. A
+/// program that uses them does the same as one that declares them itself.
+/// </summary>
+public sealed class LibraryInterfaceTests
+{
+    /// <summary>
+    /// The compiler's own methods for the bodies of the overrides are no members that a type has to implement.
+    /// </summary>
+    [Fact]
+    public Task DefaultsOfTwoInterfaces_AreOverriddenByOneMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F() = "T"; var P: String get() = "t" }
+        public interface L : T { override func F() = "L"; override var P: String get() = "l" }
+        public interface R : T { override func F() = "R"; override var P: String get() = "r" }
+        """,
+        """
+        class D : L, R { override func F() = "D"; override let P: String = "d" }
+        struct S : L, R { override func F() = "S"; override let P: String = "s" }
+        func Main() {
+            Print("${D().F()} ${D().P} ${S().F()} ${S().P}")
+            let t: T = S()
+            Print("${t.F()} ${t.P} ${(D() as R).F()} ${(D() as L).P}")
+        }
+        """,
+        """
+        D d S s
+        S s D d
+
+        """);
+
+    /// <summary>
+    /// A member has the more specific type of an override, with or without a body, and the setter that an override adds.
+    /// </summary>
+    [Fact]
+    public Task Override_GivesTheMemberItsTypeAndItsSetter() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { let P: Any; func F(): Any; var Q: Any get() = 0; let N: Int }
+        public interface M : T { override let P: String; override func F(): String; override var Q: String get() = "quiet"; override var N: Int }
+        """,
+        """
+        class C : M {
+            override let P: String = "text"
+            override func F() = "four"
+            override var N: Int = 1
+        }
+        class Default : M { override let P = "x"; override func F() = super.Q + "!"; override var N: Int get() = 5 set(v) { Print("set $v") } }
+        func Read(m: M) = m.P.Length + m.F().Length + m.Q.Length
+        func Put(m: M) { m.N = 7; m.N += 2 }
+        func Main() {
+            let c = C()
+            Put(c)
+            Put(Default())
+            Print("${Read(c)} ${c.N} ${c.Q.Length} ${Default().F()} ${(c as T).N} ${(c as T).Q}")
+        }
+        """,
+        """
+        set 7
+        set 7
+        13 9 5 quiet! 9 quiet
+
+        """);
+
+    /// <summary>
+    /// An interface that extends two with the same default decides which one runs, on <c>super</c> too.
+    /// </summary>
+    [Fact]
+    public Task Override_DecidesBetweenTheDefaultsOfTwoInterfaces() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F() = "A"; var P: Int get() = 1 }
+        public interface B { func F() = "B"; var P: Int get() = 2 }
+        public interface J : A, B { override func F() = "J"; override var P: Int get() = 3 }
+        public interface K : J { override func F() = "K" + super.F() }
+        """,
+        """
+        class C : J
+        struct S : K
+        interface Own : K { override func F() = "own " + super.F() }
+        class D : Own { override var P: Int get() = super.P + 10 }
+        func Main() {
+            let k: K = D()
+            Print("${C().F()} ${C().P} ${S().F()} ${S().P} ${D().F()} ${D().P}")
+            Print("${k.F()} ${k.P} ${(k as A).F()} ${(k as B).P} ${(C() as B).F()}")
+        }
+        """,
+        """
+        J 3 KJ 3 own KJ 13
+        own KJ 13 own KJ 13 J
+
+        """);
+
+    /// <summary>
+    /// An interface of the library implements a member explicitly: only a call through the interface of that one runs it, and
+    /// the member of the same name in another interface stays one of the type.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementation_RunsOnlyThroughItsInterface() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F() = "A"; let P: Any; let Q: Any; func Twice() = F() + F() }
+        public interface B { func F() = "B"; let P: Any }
+        public interface J : A, B { override func A.F() = "J"; override var A.Q: String get() = "q" }
+        public interface K : J { override func A.F() = "K" }
+        """,
+        """
+        class C : J { override let P: Any = 1 }
+        struct S(override let P: Any) : K
+        class Again : J, A { override func F() = "again"; override let P: Any = 2 }
+        func Both(j: J) = "${j.F()} ${j.P}"
+        func Main() {
+            let c = C()
+            Print("${c.F()} ${(c as A).F()} ${(c as B).F()} ${c.P} ${(c as A).Q} ${(c as B).P} ${c.Twice()}")
+            let s = S(3)
+            Print("${s.F()} ${(s as A).F()} ${(s as A).Q} ${s.P} ${Both(s)} ${Both(c)}")
+            let again = Again()
+            Print("${again.F()} ${(again as A).F()} ${(again as B).F()} ${(again as A).P}")
+        }
+        """,
+        """
+        B J B 1 q 1 JJ
+        B K q 3 B 3 B 1
+        again again again 2
+
+        """);
+
+    /// <summary>
+    /// .NET would take a public method of a class for the interface member below an abstract class. The method that runs the
+    /// explicit implementation instead can be called in another assembly.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementation_KeepsRunningBesideAMethodOfTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): String; var P: Int }
+        public interface J : A { override func A.F() = "J"; override var A.P: Int get() = 1 set(v) { Print("set $v") } }
+        """,
+        """
+        abstract class Base : J
+        open class C : Base() { open func F(): String = "C"; open var P: Int = 5 }
+        func Main() {
+            let a: A = C()
+            a.P = 4
+            Print("${C().F()} ${a.F()} ${C().P} ${a.P}")
+        }
+        """,
+        """
+        set 4
+        C J 5 1
+
+        """);
+
+    /// <summary>
+    /// An override has the default values of what it overrides, and its own parameter names. An overload of the overridden
+    /// method is as close as the override is.
+    /// </summary>
+    [Fact]
+    public Task Override_HasTheDefaultValuesAndTheLevelOfWhatItOverrides() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F(n: Int = 3, m: Int = 4): Any = n + m; func G(x: Any) = "any"; func G(x: String) = "string" }
+        public interface M : T { override func F(first: Int, second: Int): String = "$first,$second"; override func G(x: Any) = "M" }
+        public interface Both : T, M
+        """,
+        """
+        class C : M
+        class D : Both { override func F(a: Int, b: Int) = super.F(b, a) + "!" }
+        func Lengths(m: M, both: Both) = "${m.F().Length} ${m.F(second: 1).Length} ${both.F(10).Length} ${both.G("x")} ${m.G(1)}"
+        func Main() {
+            Print("${C().F()} ${C().F(1)} ${C().F(second: 5)} ${D().F(1)} ${C().G("x")} ${C().G(2)}")
+            Print(Lengths(C(), D()))
+        }
+        """,
+        """
+        3,4 1,4 3,5 4,1! string M
+        3 3 5 string M
+
+        """);
+
+    /// <summary>
+    /// Code of the program that runs an override of the library on <c>super</c>, and an override of the library that does.
+    /// </summary>
+    [Fact]
+    public Task Override_RunsOnSuper() => AssertRunsWithLibraryAsync(
+        """
+        public interface T {
+            func F(n: Int): Any = "T$n"
+            func F(s: String): String = "T$s"
+            var P: Any
+                get() = "tp"
+                set(v) { Print("T set $v") }
+        }
+        public interface M : T {
+            override func F(n: Int): String = "M" + super.F(n)
+            override var P: Any
+                get() = "mp"
+                set(v) { Print("M set $v") }
+        }
+        public interface N : M { override func F(s: String): String = "N" + super.F(s) }
+        """,
+        """
+        class C : N {
+            override func F(n: Int): String = super.F(n).ToUpper() + super<N>.F(n)
+            override func F(s: String) = super<N>.F(s)
+            override var P: Any
+                get() = super.P
+                set(v) { super<N>.P = v }
+        }
+        struct S(var N: Int) : N { mutating func Set() { P = N; self.P = 2; N = 3 } }
+        interface I : N {
+            override var P: Any
+                get() = super.P
+                set(v) { super.P = v }
+        }
+        class Use : I
+        func Main() {
+            let c = C()
+            c.P = 5
+            Print("${c.F(1)} ${c.F("x")} ${c.P}")
+            var s = S(1)
+            s.Set()
+            Print("$s ${s.F(3)} ${s.F("q")}")
+            (Use() as T).P = 9
+        }
+        """,
+        """
+        M set 5
+        MT1MT1 NTx mp
+        M set 1
+        M set 2
+        S(N=3) MT3 NTq
+        M set 9
+
+        """);
+
+    /// <summary>
+    /// The setter of an override in a Silk interface changes no struct, also when it overrides the default one of a C#
+    /// interface, which can (rule 4.4). So it can be used on any struct, and no copy of the struct is stored back.
+    /// </summary>
+    [Fact]
+    public Task SetterThatOverridesOneOfACSharpInterface_CanBeUsedOnAnyStruct() => AssertRunsWithLibraryAsync(
+        """
+        public interface J : IMixer {
+            override var Gain: Int
+                get() = 7
+                set(v) { Print("J $v") }
+        }
+        """,
+        """
+        struct M(var Z: Int) : J { func Use() { Gain = 1; self.Gain += 1 } }
+        class Box {
+            var It: M = M(1)
+                set(value) { Print("It"); field = value }
+        }
+        func Main() {
+            let m = M(1)
+            m.Gain = 5
+            m.Use()
+            M(2).Gain = 6
+            Box().It.Gain = 3
+            let mixer: IMixer = m
+            mixer.Gain = 4
+            Print("${m.Gain} ${mixer.Gain}")
+        }
+        """,
+        """
+        J 5
+        J 1
+        J 8
+        J 6
+        J 3
+        J 4
+        7 7
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The override that runs, and that names the parameters and has the type, is the most derived one, whatever the order of
+    /// the interfaces in metadata is. That follows the order of the declarations, and differs again between libraries.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 0, 1, 2, 3 })]
+    [InlineData(new[] { 3, 2, 1, 0 })]
+    [InlineData(new[] { 0, 1 }, new[] { 2, 3 })]
+    [InlineData(new[] { 0, 1 }, new[] { 3, 2 })]
+    [InlineData(new[] { 0 }, new[] { 1 }, new[] { 2 }, new[] { 3 })]
+    public Task MostDerivedOverride_IsUsedWhateverTheOrderIs(params int[][] libraries)
+    {
+        string[] interfaces =
+        [
+            "public interface T { func F(): Any = \"T\"; func Sub(p: Int, q: Int): Int; let P: Any }",
+            "public interface M : T { override func F(): Any = \"M\"; override func Sub(a: Int, b: Int) = a - b; override let P: Any }",
+            "public interface X : M { override func F(): String = \"X\"; override func Sub(b: Int, a: Int) = b - a; override var P: String get() = \"XP\" }",
+            "public interface Y : X",
+        ];
+        return AssertRunsWithLibrariesAsync(
+            [.. libraries.Select(library => string.Join('\n', library.Select(i => interfaces[i])))],
+            """
+            class C : Y
+            class D : Y { override func F() = super<Y>.F() + super.F() }
+            func Show(value: Any) = "any $value"
+            func Show(value: String) = "string $value"
+            func Main() {
+                let y: Y = C()
+                Print("${y.Sub(a: 1, b: 10)} ${Show(y.F())} ${y.P.Length} ${D().F()}")
+            }
+            """,
+            """
+            9 string X 2 XX
+
+            """);
+    }
+
+    /// <summary>
+    /// Of two overrides that do not override each other, a use names the one that says the most (rule 4.9.1).
+    /// </summary>
+    [Theory]
+    [InlineData("M, N")]
+    [InlineData("N, M")]
+    public Task OverridesOfTheSameMember_AreUsedAsTheOneThatSaysTheMost(string extended) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface T { func F(): Any; let P: Any; let Q: Int }
+        public interface M : T { override func F(): String; override let P: String; override var Q: Int }
+        public interface N : T { override func F(): Any; override let P: Any; override let Q: Int }
+        public interface K : {{extended}}
+        """,
+        """
+        class C : K { override func F() = "text"; override let P = "p"; override var Q: Int = 1 }
+        func Use(k: K) { k.Q = 5; Print("${k.F().Length} ${k.P.Length} ${k.Q}") }
+        func Main() { Use(C()) }
+        """,
+        """
+        4 1 5
+
+        """);
+
+    /// <summary>
+    /// A class that lists an interface of its library base class again also has the overrides of that in other interfaces of
+    /// the base class, because .NET has one implementation for all of them.
+    /// </summary>
+    [Fact]
+    public Task InterfaceListedAgain_KeepsTheOverridesThatTheBaseClassHas() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F(): Any = "T"; let P: Int }
+        public interface M : T { override func F(): String = "M"; override var P: Int }
+        public open class B : M { override var P: Int = 1 }
+        public class Reader { public func Read(m: M) = m.F().Length }
+        """,
+        """
+        class Same : B(), T
+        class Own : B(), T { override func F() = "own"; override var P: Int = 3 }
+        class Explicit : B(), T { override func T.F(): String = "explicit"; override var T.P: Int = 4 }
+        func Set(m: M) { m.P = 9; let t: T = m; Print("${m.F()} ${Reader().Read(m)} ${m.P} ${t.P}") }
+        func Main() {
+            Set(Same())
+            Set(Own())
+            let own = Own()
+            own.P = 6
+            Print((own as M).P)
+            Set(Explicit())
+        }
+        """,
+        """
+        M 1 9 9
+        own 3 9 9
+        6
+        explicit 8 9 9
+
+        """);
+
+    /// <summary>
+    /// An explicit implementation in an interface that only the library base class lists keeps running, also where a method of
+    /// a class in between has the name (rules 4.10.3 and 4.10.6). No type here lists that interface.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationThatABaseClassHas_KeepsRunningWhereTheInterfaceIsListedAgain() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; func G(): Any = "A"; var P: Int get() = 1 }
+        public interface J : A { override func A.F() = "J"; override func A.G() = "JG"; override var A.P: Int get() = 2 }
+        public open class B : J
+        public abstract class AB : J
+        """,
+        """
+        class Again : B(), A
+        class Own : B(), A { override func F(): Any = "own" }
+        open class Between : AB() { open func F(): Any = "between"; open func G(): Any = "between"; open let P: Int = 3 }
+        class Below : Between(), A
+        class BelowOwn : Between(), A { override func G() = "own" }
+        func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
+        func Main() {
+            Show(Again())
+            Show(Own())
+            Show(Between())
+            Show(Below())
+            Show(BelowOwn())
+            Print("${Below().F()} ${Below().P}")
+        }
+        """,
+        """
+        J JG 2
+        own JG 2
+        J JG 2
+        J JG 2
+        J own 2
+        between 3
+
+        """);
+
+    /// <summary>
+    /// A class of the program implements a member of an interface that only its library base class has with no member of its own
+    /// (rule 4.10.3). Below an abstract class .NET would take a public method of it.
+    /// </summary>
+    [Fact]
+    public async Task MethodBelowAnAbstractClassOfALibrary_ReplacesNoMemberOfItsInterfaces()
+    {
+        using var library = new SilkLibrary("Lib", """
+            public interface A { func F(): String = "A"; func G(): String = "G"; var P: Int get() = 1 }
+            public interface J : A { override func A.F() = "J"; override var P: Int get() = 2 }
+            public abstract class B : J
+            public abstract class Plain : A
+            func Main() { }
+            """);
+        await AssertRunsAsync("""
+            open class C : B() { open func F(): String = "C"; open func G(): String = "CG"; open let P: Int = 3 }
+            abstract class Between : B() { open func F(): String = "Between" }
+            class Below : Between()
+            class Late : Between() { func G(): String = "Late"; override func F() = "LateF" }
+            open class D : Plain() { open func F(): String = "D" }
+            class Again : B(), A { override func F() = "Again" }
+            func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
+            func Main() {
+                Show(C())
+                Show(Below())
+                Show(Late())
+                Show(D())
+                Show(Again())
+                Print("${C().F()} ${C().G()} ${C().P} ${Late().F()}")
+            }
+            """, """
+            J G 2
+            J G 2
+            J G 2
+            A G 1
+            Again G 2
+            C CG 3 LateF
+
+            """, library.Options);
+    }
+
+    /// <summary>
+    /// The same holds for an abstract class of C#: the default of the interface keeps running.
+    /// </summary>
+    [Fact]
+    public Task MethodBelowAnAbstractClassOfCSharp_ReplacesNoDefaultOfItsInterfaces() => AssertRunsAsync(
+        """
+        import System
+        open class Own : UnmixedBase() { open var Gain: Int = 5 }
+        class Listed : UnmixedBase(), IMixer { override var Gain: Int = 6 }
+        func Show(mixer: IMixer) { mixer.Gain = 3; Print(mixer.Gain) }
+        func Main() { let own = Own(); Show(own); Print(own.Gain); Show(Listed()) }
+        """,
+        """
+        gain 3
+        1
+        5
+        3
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
+    /// </summary>
+    [Fact]
+    public async Task Override_IsFoundThroughClassesAndOtherLibraries()
+    {
+        using var first = new SilkLibrary("First", """
+            import System
+            public interface T { func F(): Any; let P: Any }
+            public interface M : T, ICloneable { override func F(): String; override var P: String get() = "M"; override func Clone(): Any = "clone" }
+            public open class Page : M { override func F() = "page" }
+            func Main() { }
+            """);
+        using var second = new SilkLibrary("Second", """
+            public interface N : M { override func F(): String = "N" }
+            func Main() { }
+            """, first.Options);
+        await AssertRunsAsync("""
+            import System
+            class C : N
+            class Own : Page(), M
+            class Other : Page(), N { override func F() = "other" }
+            func Main() {
+                Print("${C().F().Length} ${C().P.Length} ${C().Clone()} ${(C() as ICloneable).Clone()} ${(C() as T).F()}")
+                Print("${Own().F()} ${(Own() as M).F().Length} ${(Own() as T).P} ${Other().F()} ${(Other() as T).F()}")
+            }
+            """, """
+            1 1 clone clone N
+            page 4 M other other
+
+            """, second.Options);
+    }
+
+    [Theory]
+    // Overrides that do not fit the more specific type or the setter of the library's override.
+    [InlineData("class C : M { override let P: Any = 5; override let N: Int = 1 }",
+        "SILK2126 1:31: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+        "SILK2211 1:53: Property 'N' must have a setter because 'M.N' has one")]
+    [InlineData("class C : M { }", "SILK2198 1:7: 'C' does not implement 'M.P: String' and 'M.N: Int'")]
+    // The explicit implementation is no member.
+    [InlineData("class C : E; func G(e: E, c: C) { e.F(); c.F() }",
+        "SILK2315 1:37: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'",
+        "SILK2315 1:44: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    // Neither default comes before the other.
+    [InlineData("class C : L, R",
+        "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'R'; override it to choose one")]
+    // The override that the base class has.
+    [InlineData("class C : B(), T { override let P: Any = 5; override var N: Int = 1 }",
+        "SILK2126 1:36: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class C : B(), T { override let T.P: Any = 5; override let T.N: Int = 1 }",
+        "SILK2126 1:38: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+        "SILK2211 1:62: Property 'N' must have a setter because 'M.N' has one")]
+    // A member that only the interface of the base class implements explicitly.
+    [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
+        "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    // One error for both of the methods that an interface overrides together (rule 4.10.7).
+    [InlineData("class C : Gets { let X: Int = 1 }",
+        "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
+    // No property or method fits the others (rule 4.9.1).
+    [InlineData("func G(v: Vs, w: Ws) { v.V.Length; v.V = 1; w.V; w.F() }",
+        "SILK2227 1:26: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:38: 'V' is ambiguous between 'V2.V' and 'V1.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:47: 'V' is ambiguous between 'W1.V' and 'W2.V'; convert the value to one of these interfaces first",
+        "SILK2227 1:52: 'F' is ambiguous between 'W1.F' and 'W2.F'; convert the value to one of these interfaces first")]
+    // The .NET base class implements 'ICloneable.Clone', so the default of the library would not run, and an 'Any' fits no 'String'.
+    [InlineData("class C : System.Net.Http.Headers.MediaTypeHeaderValue(\"a/b\"), Copied",
+        "SILK2198 1:7: 'C' does not implement 'Copied.Clone(): String'")]
+    [InlineData("class C : L, E",
+        "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'E'; override it to choose one")]
+    public void WhatTheOverridesOfTheLibraryDoNotAllow_IsAnError(string program, params string[] expected)
+    {
+        const string Library = """
+            public interface T { let P: Any; let N: Int }
+            public interface M : T { override let P: String; override var N: Int }
+            public interface D { func F() = "D" }
+            public interface L : D { override func F() = "L" }
+            public interface R : D { override func F() = "R" }
+            public interface E : D { override func D.F() = "E" }
+            public abstract class B : M
+            public open class Bound : E
+            public interface Get1 { func get_X(): Int }
+            public interface Get2 { func get_X(): Int }
+            public interface Gets : Get1, Get2 { override func get_X(): Int }
+            public interface V1 { let V: String }
+            public interface V2 { var V: Any }
+            public interface Vs : V1, V2
+            public interface W { let V: Any; func F(): Any }
+            public interface W1 : W { override let V: String; override func F(): String }
+            public interface W2 : W { override let V: System.Version; override func F(): System.Version }
+            public interface Ws : W1, W2
+            public interface Copied : System.ICloneable { override func Clone(): String = "copy" }
+            """;
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// A member that an abstract class of a library leaves out, and that another interface of the library overrides, is
+    /// reported once, as the override. The first override has no default to override, and the second takes one away.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Leaves()", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("class C : Leaves(), T", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("class C : Leaves(), M", "SILK2198 1:7: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("abstract class B : Leaves(); class C : B()", "SILK2198 1:36: 'C' does not implement 'M.F(): String' and 'M.G(): String'")]
+    [InlineData("class C : Leaves(), T { override func F() = \"f\" }", "SILK2198 1:7: 'C' does not implement 'M.G(): String'")]
+    public void OverrideThatAnAbstractClassOfTheLibraryLeavesOut_IsReportedOnce(string program, string expected)
+    {
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{LibraryThatLeavesOut}", expected);
+        using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
+    /// body overrides.
+    /// </summary>
+    [Fact]
+    public Task OverrideWithoutABody_IsImplementedFurtherDownInTheLibrary() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F(): Any = "T"; let P: Any }
+        public interface J : T { override func F(): String; override let P: String }
+        public interface K : J { override func F(): String = "K"; override var P: String get() = "KP" }
+        public interface L : J { override func J.F(): String = "L"; override var J.P: String get() = "LP" }
+        public interface J2 : T { override func F(): String; override let P: String }
+        public interface Joined : J, J2 { override func F(): String = "joined"; override var P: String get() = "joinedP" }
+        public interface Copied : ICloneable { override func Clone(): String }
+        public interface CopiedK : Copied { override func Clone() = "copy" }
+        public abstract class OfK : K, CopiedK
+        public abstract class OfL : L
+        public abstract class OfJoined : Joined
+        public abstract class Own : J { override func T.F(): String = "own"; override let P: String = "ownP" }
+        """,
+        """
+        class A : OfK()
+        class B : OfL()
+        class C : OfJoined()
+        class D : Own()
+        func Show(j: J) { Print("${j.F()} ${j.P}") }
+        func Main() { Show(A()); Show(B()); Show(C()); Show(D()); Print((A() as Copied).Clone()) }
+        """,
+        """
+        K KP
+        L LP
+        joined joinedP
+        own ownP
+        copy
+
+        """);
+
+    /// <summary>
+    /// .NET does not match the accessors of a class with an override in an interface, only with what it overrides, whose type is
+    /// another one here (rule 4.10.7).
+    /// </summary>
+    [Fact]
+    public Task AccessorNamedLikeAnOverrideOfTheLibrary_IsApartFromIt() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func get_X(): Any = "A" }
+        public interface I : A { override func get_X(): String = "I" }
+        public abstract class B : I
+        """,
+        """
+        open class C : B() { open let X: String = "C" }
+        class D : B(), A { override func get_X() = "D" }
+        func Show(a: A, i: I) { Print("${a.get_X()} ${i.get_X().Length}") }
+        func Main() { let c = C(); Show(c, c); Print(c.X); let d = D(); Show(d, d) }
+        """,
+        """
+        I 1
+        C
+        D 1
+
+        """);
+
+    /// <summary>
+    /// An explicit implementation in an interface of the library keeps running beside a member of the other kind below an
+    /// abstract class (rule 4.10.7), whether that is an accessor or a method.
+    /// </summary>
+    [Fact]
+    public Task MemberOfTheOtherKindBelowAnAbstractClass_LeavesTheExplicitImplementation() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func get_X(): Int = 1 }
+        public interface J : A { override func A.get_X(): Int = 3 }
+        public abstract class OfJ : J
+        public interface P { var Y: Int get() = 1 set(v) { Print("P $v") } }
+        public interface Q : P { override var P.Y: Int get() = 4 set(v) { Print("Q $v") } }
+        public abstract class OfQ : Q
+        """,
+        """
+        open class C : OfJ() { open let X: Int = 9 }
+        class Below : C() { override let X: Int = 10 }
+        class Again : C(), A
+        open class D : OfQ() { open func get_Y(): Int = 9; open func set_Y(value: Int) { Print("D $value") } }
+        func Main() {
+            Print("${(C() as A).get_X()} ${(Below() as A).get_X()} ${(Again() as A).get_X()} ${Below().X}")
+            let p: P = D()
+            p.Y = 5
+            Print("${p.Y} ${D().get_Y()}")
+        }
+        """,
+        """
+        3 3 3 10
+        Q 5
+        4 9
+
+        """);
+
+    /// <summary>
+    /// The setter that an override adds is not left out either where a further interface has a default for it.
+    /// </summary>
+    [Fact]
+    public Task SetterWithoutABody_IsImplementedFurtherDownInTheLibrary() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { let P: Int }
+        public interface M : T { override var P: Int }
+        public interface K : M { override var P: Int get() = 1 set(v) { Print("K $v") } }
+        public interface L : M { override var M.P: Int get() = 2 set(v) { Print("L $v") } }
+        public abstract class OfK : K
+        public abstract class OfL : L
+        """,
+        """
+        class A : OfK()
+        class B : OfL()
+        func Set(m: M) { m.P = 5; Print(m.P) }
+        func Main() { Set(A()); Set(B()) }
+        """,
+        """
+        K 5
+        1
+        L 5
+        2
+
+        """);
+
+    /// <summary>
+    /// A property of C# that may be null has another type than one that is never null, so with a setter neither fits both
+    /// (rule 4.9.1). Without one, the one that is never null does. Two that may be null have the same type.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(label: IAnyLabel) = label.Note + label.Label",
+        "SILK2227 1:62: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
+    [InlineData("func F(label: IAnyLabel) { label.Label = \"a\" }",
+        "SILK2227 1:49: 'Label' is ambiguous between 'IFixedLabel.Label' and 'IOptionalLabel.Label'; convert the value to one of these interfaces first")]
+    // Only the read is wrong.
+    [InlineData("func F(labels: IOptionalLabels) { labels.Label = \"a\"; Print(labels.Label) }",
+        "SILK2089 1:83: 'IOptionalLabel.Label' may return null, and nullable values are not yet supported by the compiler")]
+    public void PropertyThatMayBeNullInAnotherInterface_IsAmbiguousWithASetter(string program, params string[] expected)
+        => AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}", expected);
+
+    /// <summary>
+    /// A method of a class that does not list the interface implements neither the override nor the default that the override
+    /// takes away (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public void MethodBesideAnOverrideThatTheLibraryLeavesOut_DoesNotImplementIt()
+    {
+        using var library = new SilkLibrary("Lib", $"{LibraryThatLeavesOut}\nfunc Main() {{ }}");
+        AssertDiagnostics(
+            library.Options,
+            "open class C : Leaves() { open func F(): String = \"f\"; open func G(): Any = 1 }; func Main() { }",
+            "SILK2198 1:12: 'C' does not implement 'M.F(): String' and 'M.G(): String'");
+    }
+
+    private const string LibraryThatLeavesOut = """
+        public interface T { func F(): Any; func G(): Any = 5 }
+        public interface M : T { override func F(): String; override func G(): String }
+        public abstract class Leaves : M
+        """;
+
+    /// <summary>
+    /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references
+    /// <paramref name="library"/>, compiled as an assembly, and in one program with it.
+    /// </summary>
+    private static Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
+        => AssertRunsWithLibrariesAsync([library], program, expectedOutput, options);
+
+    /// <summary>
+    /// Does what <see cref="AssertRunsWithLibraryAsync"/> does with several libraries, each of which references those before it.
+    /// </summary>
+    private static async Task AssertRunsWithLibrariesAsync(string[] libraries, string program, string expectedOutput, CompilationOptions? options = null)
+    {
+        const string Import = "import System\n";
+        await AssertRunsAsync($"{Import}{string.Join('\n', libraries)}\n{program}", expectedOutput, options);
+        List<SilkLibrary> compiled = [];
+        try
+        {
+            foreach (var (i, library) in libraries.Index())
+            {
+                compiled.Add(new SilkLibrary($"Lib{i}", $"{Import}{library}\nfunc Main() {{ }}", options));
+                options = compiled[^1].Options;
+            }
+
+            await AssertRunsAsync(Import + program, expectedOutput, options);
+        }
+        finally
+        {
+            compiled.ForEach(static library => library.Dispose());
+        }
+    }
+}

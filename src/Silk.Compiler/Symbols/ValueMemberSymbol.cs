@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Silk.Compiler.Symbols;
 
 /// <summary>
@@ -43,4 +45,10 @@ internal abstract class ValueMemberSymbol : ValueSymbol
     /// Gets whether the member is a property without a body, which subclasses or implementing types supply.
     /// </summary>
     public virtual bool IsAbstract => false;
+
+    /// <summary>
+    /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
+    /// in those that its interface extends. One of a class may also override one of a base class.
+    /// </summary>
+    public virtual ImmutableArray<ValueMemberSymbol> Implemented => [];
 }

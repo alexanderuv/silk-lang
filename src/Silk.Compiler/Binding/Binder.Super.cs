@@ -187,16 +187,17 @@ internal sealed partial class Binder
         var isReplaced = super switch
         {
             { InheritingType: { } inheriting }
-                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(IsReplacedIn) || IsImplementedByDotNet(inheriting, method),
-            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed).Any(IsReplacedIn),
+                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod))
+                    || IsImplementedByDotNet(inheriting, method),
+            // The overrides in an interface of a Silk assembly are members that the program names itself.
+            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
             _ => false,
         };
         if (isReplaced)
             ReportUnsupported(name, "Using a member on 'super' that a .NET type implements explicitly");
         return !isReplaced;
 
-        bool IsReplacedIn(NamedTypeSymbol type)
-            => type is MetadataTypeSymbol dotNet && dotNet.ExplicitImplementations.Any(other => other.Overridden == method);
+        bool IsOfMethod((MetadataMethod Overridden, bool IsAbstract) other) => other.Overridden == method;
     }
 
     /// <summary>

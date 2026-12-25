@@ -183,7 +183,7 @@ public sealed class EmitterInterfaceTests
         Assert.Equal([("F", NewVirtual), ("Own", default), ("Own$default", default), ("Quiet", NewVirtual), ("get_P", NewVirtual)], InheritanceOf(type("Top")));
         Assert.Equal(
             [
-                ("F$super", default), ("Top.F", Fills), ("Top.Quiet", Fills | MethodAttributes.Abstract), ("Top.get_P", Fills),
+                ("F$super", default), ("Quiet$super", default), ("Top.F", Fills), ("Top.Quiet", Fills | MethodAttributes.Abstract), ("Top.get_P", Fills),
                 ("get_P$super", default), ("set_P", NewVirtual),
             ],
             InheritanceOf(type("Left")));
@@ -193,6 +193,9 @@ public sealed class EmitterInterfaceTests
 
         Assert.True(type("Top").GetMethod("Own", Declared)!.IsPrivate);
         Assert.True(type("Left").GetMethod("F$super", Declared)!.IsPublic);
+        // Nothing calls the one of an override without a body, which tells another assembly what the signature is.
+        Assert.True(type("Left").GetMethod("Quiet$super", Declared)!.IsPrivate);
+        Assert.Equal(typeof(int), type("Left").GetMethod("Quiet$super", Declared)!.ReturnType);
         var fills = type("Left").GetMethod("Top.F", Declared)!;
         Assert.True(fills.IsPrivate);
         Assert.Equal(typeof(object), fills.ReturnType);
@@ -371,7 +374,13 @@ public sealed class EmitterInterfaceTests
         Assert.Equal(("n", false), (parameter.Name, parameter.IsOptional));
 
         const MethodAttributes Fills = MethodAttributes.Virtual | MethodAttributes.Final;
-        Assert.Equal([("Low.F", Fills), ("Low.get_Q", Fills), ("Low.set_Q", Fills)], InheritanceOf(type("I")));
+        Assert.Equal(
+            [("Low.F", Fills), ("Low.F$super", default), ("Low.get_Q", Fills), ("Low.get_Q$super", default), ("Low.set_Q", Fills), ("Low.set_Q$super", default)],
+            InheritanceOf(type("I")));
+        // A type in another assembly may have to call it, and it has the type that the program says.
+        var forwarder = type("I").GetMethod("Low.F$super", Declared)!;
+        Assert.Equal((true, typeof(string)), (forwarder.IsPublic, forwarder.ReturnType));
+        Assert.Equal(["CompilerGeneratedAttribute"], forwarder.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
         Assert.Equal(["Low.Q"], type("I").GetProperties(Declared).Select(static property => property.Name));
 
         Assert.Equal(["IsReadOnlyAttribute"], type("S").GetMethod("Outer.A.F", Declared)!.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
@@ -481,7 +490,9 @@ public sealed class EmitterInterfaceTests
         Assert.Contains(("Dispose", Bridge), InheritanceOf(type("Value")));
         Assert.Contains(("Clone", Bridge), InheritanceOf(type("Value")));
         Assert.Equal([("Dispose$super", default), ("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final)], InheritanceOf(type("Quiet")));
-        Assert.Equal([("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.Abstract)], InheritanceOf(type("Loud")));
+        Assert.Equal(
+            [("Dispose$super", default), ("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.Abstract)],
+            InheritanceOf(type("Loud")));
         Assert.Equal([("get_Message", MethodAttributes.Virtual)], InheritanceOf(type("Error")));
 
         var bridge = type("Narrow").GetMethod("System.ICloneable.Clone", Declared)!;

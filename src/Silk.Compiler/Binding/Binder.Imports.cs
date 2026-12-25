@@ -207,7 +207,7 @@ internal sealed partial class Binder
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ImportNotFound, parts[known].Span, import.Name.FullName, string.Join('.', names[..(known + 1)]));
 
-        static bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
+        bool HasMember(NamedType declaring, string name) => declaring.Type is DeclaredTypeSymbol declared
             ? NamesOfMembers(declared.Declaration, static _ => false).Contains(name)
             : FindMember(declaring, name) is { IsUsable: true };
     }

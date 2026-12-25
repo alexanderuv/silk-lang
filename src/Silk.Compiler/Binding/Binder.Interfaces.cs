@@ -204,7 +204,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="member"/>, one of an interface that <paramref name="type"/> has, has no body in its
     /// interfaces. For a .NET one, another .NET interface that the type has can give it one, or take it away (see
-    /// <see cref="MetadataTypeSymbol.ExplicitImplementations"/>).
+    /// <see cref="UnnamedOverridesOf"/>).
     /// </summary>
     private static bool IsAbstractIn(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -214,7 +214,7 @@ internal sealed partial class Binder
             return IsAbstract(member);
 
         // Several bodies are reported (see 'CheckBodiesOfDotNet').
-        var overrides = OverridesInInterfacesOf(type, method).FindAll(static other => other.Interface is MetadataTypeSymbol);
+        var overrides = OverridesInInterfacesOf(type, method).FindAll(other => HasUnnamedOverrides(type, other.Interface));
         return overrides.Count == 0 ? method.IsAbstract : overrides.TrueForAll(static other => other.IsAbstract);
     }
 
@@ -228,11 +228,11 @@ internal sealed partial class Binder
         List<(NamedTypeSymbol Interface, bool IsAbstract)> overrides = [];
         foreach (var inherited in InterfacesOfDotNetBase(type).Union(type.AllInterfaces))
         {
-            if (inherited is MetadataTypeSymbol dotNet)
+            if (HasUnnamedOverrides(type, inherited))
             {
-                overrides.AddRange(dotNet.ExplicitImplementations.Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
+                overrides.AddRange(UnnamedOverridesOf(type, inherited).Where(other => other.Overridden == method).Select(other => (inherited, other.IsAbstract)));
             }
-            else if (MembersOf((InterfaceSymbol)inherited).FirstOrDefault(own => ImplementedBy(own).Any(other => IsOrHasAccessor(other, method))) is { } declared)
+            else if (MembersOf(inherited).FirstOrDefault(own => ImplementedBy(own).Any(other => IsOrHasAccessor(other, method))) is { } declared)
             {
                 overrides.Add((inherited, IsAbstract(declared)));
             }
@@ -241,6 +241,21 @@ internal sealed partial class Binder
         overrides.RemoveAll(own => overrides.Exists(other => ExtendedBy(other.Interface).Contains(own.Interface)));
         return overrides;
     }
+
+    /// <summary>
+    /// Gets whether no program can name the overrides of <paramref name="inherited"/>, an interface that
+    /// <paramref name="type"/> has. In an interface of a Silk assembly they are members, but a type does not inherit those of an
+    /// interface that only its .NET base class has.
+    /// </summary>
+    private static bool HasUnnamedOverrides(DeclaredTypeSymbol type, NamedTypeSymbol inherited)
+        => inherited is MetadataTypeSymbol dotNet && !(dotNet.IsSilkInterface && type.AllInterfaces.Contains(dotNet));
+
+    /// <summary>
+    /// Gets the members of other interfaces to which <paramref name="inherited"/> gives another body, or none, if it
+    /// <see cref="HasUnnamedOverrides"/> in <paramref name="type"/>.
+    /// </summary>
+    private static ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> UnnamedOverridesOf(DeclaredTypeSymbol type, NamedTypeSymbol inherited)
+        => HasUnnamedOverrides(type, inherited) ? ((MetadataTypeSymbol)inherited).ExplicitImplementations : [];
 
     /// <summary>
     /// Gets every interface that <paramref name="type"/>, an interface, extends.
@@ -281,17 +296,18 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
-    /// and no class of the program between them has a member for it. One that overrides .NET members in an interface of the
-    /// program is implemented with them, unless it says more than they do.
+    /// and no class of the program between them has a member for it. One that overrides .NET members in another interface is
+    /// implemented with them, unless it says more than they do and the .NET base class does not have that interface.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: not null } || FindMemberLike(type, member) is MethodSymbol or PropertySymbol)
             return false;
 
-        return MethodsOf(member).All(method => method is MetadataMethod dotNet ? IsRunByDotNet(dotNet, method)
-            : method.CalledThrough is { IsEmpty: false } overridden
-                && overridden.All(other => other is MetadataMethod dotNet && other.ReturnType == method.ReturnType && IsRunByDotNet(dotNet, method)));
+        var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
+        return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
+            : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called) && !(FindImplementationOf(method) is { } implementation && HidesMatch(type, called, implementation));
@@ -358,8 +374,15 @@ internal sealed partial class Binder
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
-                : property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
+                : HasSetterOrMoreSpecificType(property, other);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="property"/> says more about the member that implements it than <paramref name="other"/>, a
+    /// property of the same name: only it has a setter, or else it has a more specific type.
+    /// </summary>
+    private bool HasSetterOrMoreSpecificType(ValueMemberSymbol property, ValueMemberSymbol other)
+        => property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
 
     /// <summary>
     /// Finds the property <paramref name="name"/> that <paramref name="type"/>, an interface, declares itself. The indexers and
@@ -467,7 +490,7 @@ internal sealed partial class Binder
     private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type)
     {
         if (type is MetadataTypeSymbol dotNet)
-            return dotNet.Methods.Where(static method => method is { IsStatic: false, IsSpecialName: false }).Concat<ValueSymbol>(dotNet.Properties);
+            return dotNet.InstanceMembers;
 
         var declared = (InterfaceSymbol)type;
         return declared.Methods.Where(static method => method.Visibility != Visibility.Private)
@@ -539,7 +562,7 @@ internal sealed partial class Binder
             return only;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
-        var typed = type.AllInterfaces.OfType<InterfaceSymbol>()
+        var typed = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(own => ImplementedBy(own).Contains(member))
             .Aggregate(member, (closest, own) => HasMoreSpecificType(own, closest) ? own : closest);
@@ -695,10 +718,12 @@ internal sealed partial class Binder
     /// Finds the interface members that .NET would not match with the members of each class or struct that implement them,
     /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
     /// closest class that has one, and none in a base class for an interface that the .NET base class has too (runtime
-    /// semantics 10.13). In an interface, it has a method apart for everything that is overridden.
+    /// semantics 10.13). In an interface, it has a method apart for everything that is overridden. Others keep .NET from
+    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
     /// </summary>
     private void DefineBridges()
     {
+        Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
         foreach (var type in _typesInOrder.OfType<InterfaceSymbol>())
         {
             var accessors = type.AllProperties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
@@ -707,9 +732,12 @@ internal sealed partial class Binder
                 .. type.Methods.Concat(type.ExplicitMethods).Concat<FunctionSymbol>(accessors)
                     .SelectMany(static own => own.CalledThrough.Concat(own.ExplicitlyImplemented.Skip(1)).Select(overridden => (overridden, own))),
             ];
+
+            // Another assembly may need one, and finds the explicit implementations by them.
+            foreach (var own in type.ExplicitMembers.SelectMany(MethodsOf).Where(static own => !own.ExplicitlyImplemented.IsEmpty))
+                _ = ForwarderTo(own, forwarders);
         }
 
-        Dictionary<FunctionSymbol, MethodSymbol> forwarders = [];
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             type.Bridges =
@@ -720,6 +748,7 @@ internal sealed partial class Binder
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
                         : !IsLeftToDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : []),
+                .. BridgesToDefaultsOfDotNetBase(type),
             ];
         }
     }
@@ -1063,7 +1092,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) || FindExplicitImplementation(type, member) is not null)
+            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || FindExplicitImplementation(type, member) is not null)
                 continue;
 
             // One whose own parameter types have an error may be meant to implement it.
@@ -1116,18 +1145,27 @@ internal sealed partial class Binder
 
         return missing;
 
+        // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
+        // runs instead of a default.
+        bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
+            => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
     }
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
-    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>).
+    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>). For an override in a Silk
+    /// interface, that is so if it leaves what .NET calls it through, which another override can implement too.
     /// </summary>
     private static bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => HasDotNetInterface(type, member.ContainingType)
             && DeclarationObstacleOf(member) is null
-            && MethodsOf(member).OfType<MetadataMethod>().Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
+            && MethodsOf(member)
+                .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
+                .OfType<MetadataMethod>()
+                .Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it
@@ -1216,12 +1254,7 @@ internal sealed partial class Binder
     private static bool HasFailedParameterType(ValueSymbol member)
         => member is FunctionSymbol method && method.Parameters.Any(static parameter => parameter.Type == TypeSymbol.Error);
 
-    private static IEnumerable<ValueSymbol> ImplementedBy(ValueSymbol member) => member switch
-    {
-        MethodSymbol method => method.Implemented,
-        PropertySymbol property => property.Implemented,
-        _ => [],
-    };
+    private static IEnumerable<ValueSymbol> ImplementedBy(ValueSymbol member) => InterfaceMembers.ImplementedBy(member);
 
     private static DeclaredTypeSymbol? DeclaringTypeOfMember(ValueSymbol member) => member.ContainingType as DeclaredTypeSymbol;
 }

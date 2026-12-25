@@ -67,6 +67,12 @@ internal class FunctionSymbol(
     public virtual bool IsAbstract => false;
 
     /// <summary>
+    /// Gets the interface methods that this one, a method, implements in the interfaces that its class or struct has, or
+    /// overrides in those that its interface extends. One of a class may also override one of a base class.
+    /// </summary>
+    public virtual ImmutableArray<FunctionSymbol> Implemented => [];
+
+    /// <summary>
     /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
     /// this one extends which it overrides and which override nothing themselves. In .NET, an override in an interface only
     /// gives them another body, so a call of it names one of them (runtime semantics 10.13). It is empty for every other function.

@@ -72,10 +72,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods and accessors of <paramref name="interface"/> that the runtime matches with those of a class, whatever
-    /// their visibility is.
+    /// their visibility is. An override in an interface of a Silk assembly is none, because it is called through what it overrides.
     /// </summary>
     private static IEnumerable<MetadataMethod> SlotsOf(MetadataTypeSymbol @interface)
-        => @interface.Methods.Concat(@interface.ProtectedMethods).Concat(@interface.InaccessibleMethods).Where(static method => method is { IsVirtual: true, IsStatic: false });
+        => @interface.Methods.Concat(@interface.ProtectedMethods).Concat(@interface.InaccessibleMethods)
+            .Where(static method => method is { IsVirtual: true, IsStatic: false, CalledThrough.IsEmpty: true });
 
     /// <summary>
     /// Finds the member of <paramref name="interface"/> that <paramref name="slot"/> is or belongs to, or returns
@@ -123,12 +124,17 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>
     /// The member, or <see langword="null"/> if there is none, if it is of the same kind as <paramref name="slot"/>, or if the
-    /// .NET base class implements that.
+    /// .NET base class implements that, or one of its interfaces does explicitly. A bridge then keeps the explicit
+    /// implementation (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
     /// </returns>
     private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase } || dotNetBase.Implements(slot))
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
+            || dotNetBase.Implements(slot)
+            || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(InterfacesOfDotNetBase(type), member).Exists(IsExplicit))
+        {
             return null;
+        }
 
         ClassSymbol? taking = null;
         for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))

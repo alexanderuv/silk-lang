@@ -10,23 +10,21 @@ internal static class InheritanceAttributes
 {
     /// <summary>
     /// The suffix of the name of an override in an interface. A program calls it only on <c>super</c>. Any other call names
-    /// what it overrides.
+    /// what it overrides. Another assembly also finds the override by it (see <see cref="References.InterfaceOverrides"/>).
     /// </summary>
     public const string OverrideInInterfaceSuffix = MethodSymbol.ForwarderSuffix;
 
     /// <summary>
     /// Defines the method that has the body of <paramref name="function"/>, an override in an interface (see
-    /// <see cref="FunctionSymbol.CalledThrough"/>). The methods with a <c>MethodImpl</c> that call it are generated apart.
+    /// <see cref="FunctionSymbol.CalledThrough"/>). The methods with a <c>MethodImpl</c> that call it are generated apart. The
+    /// method of an abstract one is <c>private</c> and only throws: nothing calls it, but it says what the signature is.
     /// </summary>
-    /// <returns>The method, or <see langword="null"/> for an abstract one, which has no body.</returns>
-    public static EmittedMethod? DefineOverrideInInterface(FunctionSymbol function)
-        => function.IsAbstract
-            ? null
-            : new EmittedMethod(
-                function.Name + OverrideInInterfaceSuffix,
-                MethodAttributes.Public | MethodAttributes.HideBySig,
-                EmittedParameter.Of(function),
-                function.ReturnType);
+    public static EmittedMethod DefineOverrideInInterface(FunctionSymbol function)
+        => new(
+            function.Name + OverrideInInterfaceSuffix,
+            (function.IsAbstract ? MethodAttributes.Private : MethodAttributes.Public) | MethodAttributes.HideBySig,
+            EmittedParameter.Of(function),
+            function.ReturnType);
 
     /// <summary>
     /// Gets the attributes of <paramref name="method"/>. No subclass overrides one that only implements interface members

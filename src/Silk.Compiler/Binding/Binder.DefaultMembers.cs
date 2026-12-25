@@ -469,7 +469,8 @@ internal sealed partial class Binder
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
         var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
-            .OrderByDescending(ofBaseClass.Contains);
+            .OrderByDescending(ofBaseClass.Contains)
+            .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
         {
             List<ValueSymbol> remaining = [.. named];
@@ -537,7 +538,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<NamedTypeSymbol> ofBase = [.. InterfacesOfDotNetBase(type), .. baseClass?.AllInterfaces ?? []];
         var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
-            .SelectMany(static inherited => inherited.ExplicitImplementations)
+            .SelectMany(inherited => UnnamedOverridesOf(type, inherited))
             .Select(static other => other.Overridden)
             .Distinct();
         foreach (var method in overridden)
@@ -546,7 +547,7 @@ internal sealed partial class Binder
             var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
             if (overrides is not [var (first, _), .., var (second, _)]
                 || overrides.TrueForAll(static other => other.IsAbstract)
-                || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol))
+                || !overrides.Exists(other => HasUnnamedOverrides(type, other.Interface)))
             {
                 continue;
             }

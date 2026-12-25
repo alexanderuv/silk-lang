@@ -581,11 +581,12 @@ internal sealed partial class Binder
             var member = FindUsableMember(declaring, found.Name, type.IsSuper);
             if (member.Obstacle is not { } obstacle)
             {
-                // A type of the program may have the property from several interfaces.
+                // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
                     && !isStatic
                     && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
-                        : type.Type is DeclaredTypeSymbol inheriting && ReportAmbiguousProperty(inheriting, member, name, site));
+                        : type.Type is DeclaredTypeSymbol inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
+                        : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
                 return isAmbiguous ? null : member;
             }
 
@@ -604,10 +605,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports that <paramref name="type"/> has no member <paramref name="name"/>, and, where the type or namespace that
     /// has it is hidden by the value before the dot, that the name there means the value (rule 6.26.3). A type that shares
-    /// its simple name with the value has its full name in that message.
+    /// its simple name with the value has its full name in that message. An interface of another assembly may have it only
+    /// through one that it extends.
     /// </summary>
     private void ReportUnknownMember(NamedType type, string name, TextSpan span)
     {
+        if (type.Definition is { } dotNet && ReportExplicitInLibrary(dotNet, name, span))
+            return;
+
         if (type.HiddenByValue is var (hiddenName, kind))
             _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownMemberOfHidingValue, span, type.Name == hiddenName ? type.FullName : type.Name, name, hiddenName, kind);
         else

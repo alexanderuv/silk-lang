@@ -476,9 +476,11 @@ internal sealed partial class Binder
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
         List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods
-                ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
-                : [function];
+            =>
+            [
+                .. (InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods ? methods : [function])
+                    .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method]),
+            ];
 
         bool IsExtended(FunctionSymbol declaration)
             => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
@@ -758,7 +760,7 @@ internal sealed partial class Binder
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
-        else if ((candidates.IsSuper || !candidates.IsOnDotNetType)
+        else if ((candidates.IsSuper || !candidates.IsOnDotNetType || best.All(static method => !method.CalledThrough.IsEmpty))
             && best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0])))
         {
             if (candidates.IsSuper)
