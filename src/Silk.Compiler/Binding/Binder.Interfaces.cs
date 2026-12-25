@@ -727,10 +727,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
     /// </summary>
-    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member)
-        => member is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter }
-            ? new[] { getter, setter }.OfType<FunctionSymbol>()
-            : [(FunctionSymbol)member];
+    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member) => member switch
+    {
+        MetadataIndexer { Property: var property } => MethodsOf(property),
+        ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } => new[] { getter, setter }.OfType<FunctionSymbol>(),
+        _ => [(FunctionSymbol)member],
+    };
 
     /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the
