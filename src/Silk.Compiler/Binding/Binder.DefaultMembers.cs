@@ -507,7 +507,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
             return;
 
-        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
+        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).OfType<MetadataTypeSymbol>())
         {
             var unmatched = inherited.Methods.Concat(inherited.ProtectedMethods)
                 .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasUnmatchedMethodFor(method))

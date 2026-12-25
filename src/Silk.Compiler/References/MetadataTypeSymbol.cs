@@ -263,15 +263,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     private bool LeavesOut(MetadataMethod method)
     {
-        // A class of Silk cannot have an interface that requires a member which Silk cannot declare (rule 10.5.4).
-        if (method.DeclarationObstacle is not null || LookupLevels.Missing is not null)
-            return false;
-
-        // The runtime also takes a public virtual method of a class that does not list the interface, if it is below an abstract
-        // one, but none whose signature needs the type arguments of its class.
-        return LookupLevels.Types.SelectMany(static level => level).All(declaring
-            => (declaring.Kind == MetadataTypeKind.AbstractClass || !declaring.Supertypes.Types.Contains(method.DeclaringType))
-                && !declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, [])));
+        // A class of Silk cannot have an interface that requires a member which Silk cannot declare (rule 10.5.4). The runtime
+        // also takes a public virtual method of a class that does not list the interface, if it is below an abstract one, but
+        // none whose signature needs the type arguments of its class.
+        return Kind == MetadataTypeKind.AbstractClass
+            && method.DeclarationObstacle is null
+            && LookupLevels.Missing is null
+            && !LookupLevels.Types.SelectMany(static level => level).Any(declaring => declaring.Methods.Any(own => own.IsVirtual && own.HasSignatureOf(method, [])));
     }
 
     /// <summary>
@@ -562,12 +560,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether the runtime would run the wrong method for <paramref name="method"/>, one of an interface that this class
-    /// does not have, although this class has a public one of the same signature: one that another hides (see
-    /// <see cref="FindMatchFor"/>), or the default of the interface, because that of the class is not virtual.
+    /// Gets whether the runtime would run the wrong method for <paramref name="method"/>, one of an interface, on an object of
+    /// a class that extends this one and lists the interface, although this class has a public one of the same signature: one
+    /// that another hides (see <see cref="FindMatchFor"/>), or the default of the interface, because the one of this class is
+    /// not virtual or because this class has the interface and leaves the method to it.
     /// </summary>
     public bool HasUnmatchedMethodFor(MetadataMethod method)
-        => FindMatchFor(method) is null
+        => !(Supertypes.Types.Contains(method.DeclaringType) ? Implements(method) : FindMatchFor(method) is not null)
             && LookupLevels.Types.SelectMany(static level => level).Any(declaring
                 => declaring.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))
                     && (own.IsVirtual || own.HasReferenceKindsOf(method))));

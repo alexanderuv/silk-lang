@@ -328,11 +328,12 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// The default of a member that Silk cannot declare would also run instead of a public member of the base class that is not
-    /// virtual and hides nothing, although a member of the class wins over it (rule 4.11). One that C# does not match either
-    /// leaves the default alone.
+    /// virtual and hides nothing, or whose base class has the interface already, although a member of the class wins over it
+    /// (rule 4.11). One that C# does not match either leaves the default alone, and so does a class that does not list the
+    /// interface again.
     /// </summary>
     [Fact]
-    public void DefaultMembersThatWouldRunInsteadOfOneThatIsNotVirtual_AreReported()
+    public void DefaultMembersThatWouldRunInsteadOfOneOfTheBaseClass_AreReported()
         => AssertDiagnostics(
             WithLibrary,
             """
@@ -345,13 +346,17 @@ public sealed class HiddenDotNetMemberTests
             class E : PlayedReel(), IHiddenPlayer
             class F : SoughtReel(), IDefaultSeeker
             class G : ForeignReel(), IDefaultExtras, IHiddenPlayer, IDefaultSeeker
+            class H : LabelledReel(), IDefaultExtras
+            class I : LabelledReel()
+            class J : BareReel(), IDefaultExtras
             func Main() { }
             """,
             "SILK2226 3:32: 'A' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet",
             "SILK2226 5:25: 'C' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
             "SILK2226 6:25: 'D' cannot implement 'IDefaultExtras.Copy' because Silk cannot declare generic methods yet",
             "SILK2226 7:25: 'E' cannot implement 'IHiddenPlayer.Play' because it is not accessible",
-            "SILK2226 8:25: 'F' cannot implement 'IDefaultSeeker.Seek' because Silk cannot declare 'ref' parameters yet");
+            "SILK2226 8:25: 'F' cannot implement 'IDefaultSeeker.Seek' because Silk cannot declare 'ref' parameters yet",
+            "SILK2226 10:27: 'H' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet");
 
     /// <summary>
     /// A member that the class implements explicitly (rule 4.10.6) runs instead of the hidden and the hiding one, also where an

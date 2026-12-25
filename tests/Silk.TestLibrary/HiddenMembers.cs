@@ -566,6 +566,16 @@ public class NumberedReel
     public string this[int index] => $"NumberedReel {index}";
 }
 
+/// <summary>Leaves the default members to the interface.</summary>
+public class BareReel : IDefaultExtras;
+
+/// <summary>Has a virtual indexer, which does not implement the interface of the base class.</summary>
+public class LabelledReel : BareReel
+{
+    /// <inheritdoc cref="Tape.this"/>
+    public virtual string this[int index] => $"LabelledReel {index}";
+}
+
 /// <summary>Has an event that is not virtual.</summary>
 public class EndingReel
 {

@@ -1461,6 +1461,9 @@ public sealed class DotNetInterfaceTests
             class H : Shape() { func Area(): Int = 1 }
             class I : Both()
             class J : Shape(), System.IDisposable
+            class K : E(), Sized
+            class L : Handle() { override func Dispose() { } }
+            class M : Shape() { override let Name: String = "M"; override func Area(size: Int): Int = size }
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
@@ -1471,7 +1474,59 @@ public sealed class DotNetInterfaceTests
             "SILK2198 9:7: 'G' does not implement 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 10:7: 'H' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
             "SILK2198 11:7: 'I' does not implement 'Both.Own()', 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
-            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'");
+            "SILK2198 12:7: 'J' does not implement 'IDisposable.Dispose()', 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'",
+            "SILK2311 14:36: 'L' does not list 'IDisposable', so it cannot implement 'IDisposable.Dispose'",
+            "SILK2198 15:7: 'M' does not implement 'Sized.Width: Int'",
+            "SILK2311 15:34: 'M' does not list 'Sized', so it cannot implement 'Sized.Name'",
+            "SILK2311 15:68: 'M' does not list 'Sized', so it cannot implement 'Sized.Area'");
+    }
+
+    /// <summary>
+    /// A class of a second library implements a member with a public method that can be overridden, because .NET takes it below
+    /// an abstract class. One that cannot be overridden implements the member only for a class that lists the interface.
+    /// </summary>
+    [Fact]
+    public async Task MembersThatAnAbstractClassOfALibraryLeavesOut_CanBeImplementedByOneOfAnother()
+    {
+        using var library = new SilkLibrary("Shapes", AbstractShapes);
+        using var second = new SilkLibrary(
+            "Boxes",
+            """
+            namespace Boxes
+            import Shapes
+
+            public abstract class Box : Shape() {
+                open func Area(): Int = 8
+                open let Name: String = "Box"
+                open var Width: Int = 80
+            }
+            public abstract class Crate : Shape() {
+                func Area(): Int = 9
+                let Name: String = "Crate"
+                var Width: Int = 90
+            }
+            func Main() { }
+            """,
+            library.Options);
+        await AssertRunsAsync(
+            """
+            import Shapes
+            import Boxes
+            class A : Box()
+            class B : Box(), Sized
+            class C : Crate(), Sized
+            func Main() { Print(A().Show()); Print(B().Show()); Print(C().Show()) }
+            """,
+            "Box 8 80\nBox 8 80\nCrate 9 90\n",
+            second.Options);
+        AssertDiagnostics(
+            second.Options,
+            """
+            import Boxes
+            class A : Crate()
+            func Main() { }
+            """,
+            "SILK2198 2:7: 'A' does not implement 'Sized.Area(): Int', 'Sized.Name: String' and 'Sized.Width: Int'");
     }
 
     /// <summary>
