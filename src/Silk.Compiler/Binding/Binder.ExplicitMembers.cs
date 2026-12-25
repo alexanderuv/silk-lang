@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Types;
@@ -252,12 +253,12 @@ internal sealed partial class Binder
         {
             if (FindNameIn(member.ContainingType!, BodyScopeOf(type.DeclaringType)) is not { } nameInHeader)
                 return null;
-            list = $"list '{nameInHeader}' and ";
+            list = $"list '{TokenSpelling.InCode(nameInHeader)}' and ";
         }
 
         // One that implements the property for several members has a setter if any of them has.
         var keyword = member is FunctionSymbol ? "func" : FindSharedMembersWithBase(member, type).Any(HasSetter) ? "var" : "let";
-        return $"{list}implement {name} explicitly, as 'override {keyword} {@interface}.{member.Name}'";
+        return $"{list}implement {name} explicitly, as 'override {keyword} {TokenSpelling.InCode($"{@interface}.{member.Name}")}'";
     }
 
     /// <summary>
@@ -569,8 +570,15 @@ internal sealed partial class Binder
             // Which implementation it has may have been reported.
             if (!IsInConflict(type, member))
             {
+                var @interface = ExplicitNameOf(found)!.Interface;
                 _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, NotesAt(found, type), OwnerNameOf(found, type), found.Name, ExplicitNameOf(found)!.Interface);
+                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+                    span,
+                    NotesAt(found, type),
+                    OwnerNameOf(found, type),
+                    found.Name,
+                    @interface,
+                    TokenSpelling.InCode(@interface));
             }
 
             return true;
@@ -595,7 +603,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, ExplicitNameOf(found)!.Interface);
+        var @interface = ExplicitNameOf(found)!.Interface;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, @interface, TokenSpelling.InCode(@interface));
         return true;
     }
 

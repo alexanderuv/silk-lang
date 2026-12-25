@@ -96,4 +96,15 @@ public sealed class TokenSpellingTests
         Assert.Equal("'}'", TokenSpelling.Of(written, source));
         Assert.Equal("end of string", TokenSpelling.Of(supplied, source));
     }
+
+    [Theory]
+    [InlineData("count", "count")]
+    [InlineData("class", "`class`")]
+    [InlineData("classes", "classes")]
+    [InlineData("get_class", "get_class")]
+    [InlineData("by", "by")]
+    [InlineData("Outer.in.F", "Outer.`in`.F")]
+    [InlineData("Array<object?>", "Array<`object`?>")]
+    public void NameInCode_HasItsHardKeywordsInBackticks(string name, string expected)
+        => Assert.Equal(expected, TokenSpelling.InCode(name));
 }

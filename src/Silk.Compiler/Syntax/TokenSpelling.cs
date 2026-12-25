@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Text;
 
@@ -9,9 +10,13 @@ namespace Silk.Compiler.Syntax;
 /// category, such as <c>identifier</c> or <c>end of file</c>. A token found in the
 /// source is quoted as written, such as <c>'count'</c>, except where
 /// <see cref="Of(Token, SourceText)"/> spells it by its kind instead.
+/// <see cref="InCode"/> spells the names in code that a message shows for the user to write.
 /// </summary>
-internal static class TokenSpelling
+internal static partial class TokenSpelling
 {
+    [GeneratedRegex(@"\w+")]
+    private static partial Regex Word { get; }
+
     /// <summary>
     /// Gets the spelling of what a token of <paramref name="kind"/> is, as used when
     /// a diagnostic says which token was expected.
@@ -156,4 +161,12 @@ internal static class TokenSpelling
             ? Of(token.Kind)
             : $"'{source.GetText(token.Span)}'";
     }
+
+    /// <summary>
+    /// Gets <paramref name="name"/>, that of a member or a type, as a program writes it, with each hard keyword in
+    /// backticks: <c>Outer.`class`</c>. A message uses it in code that it shows for the user to write, and gives the name
+    /// itself everywhere else.
+    /// </summary>
+    public static string InCode(string name)
+        => Word.Replace(name, static word => Lexer.Lexer.IsHardKeyword(word.Value) ? $"`{word.Value}`" : word.Value);
 }
