@@ -736,8 +736,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private bool HasSilkMemberFor(MetadataMethod method)
     {
         var property = method.DeclaringType.FindPropertyWith(method);
-        // Its subclasses keep what it implements the interface member with. One that only has a bridge for it implements nothing.
-        var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method) && !declaring.LeavingBridges.Contains(method));
+        // Its subclasses keep what it implements the interface member with.
+        var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method));
         return first?.SilkClasses.Any(HasMemberLike) is true;
 
         bool HasMemberLike(MetadataTypeSymbol declaring)

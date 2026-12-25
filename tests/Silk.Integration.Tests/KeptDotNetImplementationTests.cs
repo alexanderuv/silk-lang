@@ -68,6 +68,51 @@ public sealed class KeptDotNetImplementationTests
     }
 
     /// <summary>
+    /// The class can list the C# interface again, and implement only its other members.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class C : Hermit(), E", "J, IGreeter", "", "J")]
+    [InlineData("public abstract class C : Hermit(), E", "IGreeter, J", "", "J")]
+    [InlineData("public abstract class C : Hermit(), E", "IGreeter, E", "override let E.Target: String = \"D\"", "D")]
+    [InlineData("public abstract class B : Hermit(), E; public abstract class C : B()", "J, IGreeter", "", "J")]
+    public Task ExplicitImplementation_IsNotReplacedInAClassThatListsTheInterface(string classes, string listed, string member, string output) => AssertRunsWithLibraryAsync(
+        $"{Interfaces}\n{Lines(classes)}",
+        $$"""
+        class D : C(), {{listed}} {
+            override let Greeting: String = "DG"
+            override func Greet(times: Int): String = "D$times"
+            {{member}}
+        }
+        {{Main}}
+        """,
+        $"hermit DG D1\n{output} DG D1\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The C# class can also implement a member that has a default, as <c>Grump</c> does <c>Greeting</c>. The subclass has no
+    /// bridge to that default.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class C : Grump(), E", "class D : C(), J", "J")]
+    [InlineData("public abstract class C : Grump(), E", "class D : C(), J, IGreeter", "J")]
+    [InlineData("public abstract class C : Grump(), E", "class D : C(), IGreeter, J", "J")]
+    [InlineData("public abstract class C : Grump(), E", "abstract class M : C(), J, IGreeter; class D : M()", "J")]
+    [InlineData("public abstract class C : Grump(), E", "class D : C(), E, IGreeter { override let E.Greeting: String = \"D\" }", "D")]
+    [InlineData("public abstract class B : Grump(), E; public abstract class C : B()", "class D : C(), J, IGreeter", "J")]
+    public Task ExplicitImplementationOfADefault_IsNotReplaced(string classes, string program, string output) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface E { let Greeting: String }
+        public interface J : E { override var Greeting: String get() = "J" }
+        {{Lines(classes)}}
+        """,
+        $$"""
+        {{Lines(program)}}
+        func Main() { let d = D(); Print("${(d as IGreeter).Greeting} ${(d as E).Greeting}") }
+        """,
+        $"Grr {output}\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// The same goes below a class of another language between the two of Silk.
     /// </summary>
     [Theory]
