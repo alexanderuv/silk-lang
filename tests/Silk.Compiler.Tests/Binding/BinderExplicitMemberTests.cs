@@ -334,6 +334,29 @@ public sealed class BinderExplicitMemberTests
             "SILK2267 7:23: 'D' inherits 'F' from both 'I' and 'K'; override it to choose one\n2:35: 'I.A.F' is declared here\n4:33: 'K.F' is declared here");
 
     /// <summary>
+    /// A member of a base class that does not fit is unrelated to an explicit default, also for a call that needs the default
+    /// values of the interface. Beside a plain default it is a conflict (rule 4.11).
+    /// </summary>
+    [Fact]
+    public void UnrelatedMemberOfABaseClass_ConflictsOnlyWithAPlainDefault()
+        => AssertErrors(
+            """
+            interface A { func F(n: Int = 1): String }
+            interface Explicit : A { override func A.F(n: Int) = "" }
+            interface Plain : A { override func F(n: Int) = "" }
+            open class X { func F(n: Int) = n }
+            open class Fits { func F(n: Int) = "" }
+            class C : X(), Explicit { func T() { F(2); F() } }
+            abstract class D0 : X(), Explicit
+            class D : D0(), A
+            class E : X(), Plain
+            class G : Fits(), Explicit { func T() { F() } }
+            func Main() { }
+            """,
+            "SILK2225 9:16: 'E' cannot inherit both 'X.F' and 'Plain.F' because no return type fits both\n4:21: 'X.F' is declared here\n3:37: 'Plain.F' is declared here",
+            "SILK2050 6:46: No argument for parameter 'n' of 'X.F'");
+
+    /// <summary>
     /// A subclass cannot override the member. If it lists the interface again, a member with the name and parameters
     /// implements it, unless the type of the member does not fit and nothing marks it.
     /// </summary>
