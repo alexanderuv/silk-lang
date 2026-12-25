@@ -612,12 +612,17 @@ internal sealed partial class Binder
     /// cannot implement it (rule 4.9.2).
     /// </summary>
     /// <returns>
-    /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
+    /// The member, or <see langword="null"/> if there is none, or if it is not from Silk and the .NET base class also has a
+    /// public one, which does not fit.
     /// </returns>
     private ValueSymbol? FindMemberLikeThatIsNotPublic(DeclaredTypeSymbol type, ValueSymbol member)
     {
         ImmutableArray<ValueSymbol> alike = [.. MembersLike(type, member)];
-        return alike is [var closest, ..] && VisibilityOf(closest) != Visibility.Public && !alike.Any(IsPublicInstanceMember) ? closest : null;
+        return alike is [var closest, ..]
+            && VisibilityOf(closest) != Visibility.Public
+            && (IsBelowDotNet(type, closest) || !alike.Any(IsPublicInstanceMember))
+            ? closest
+            : null;
     }
 
     /// <summary>

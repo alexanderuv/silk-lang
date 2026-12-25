@@ -794,17 +794,36 @@ public sealed class HiddenDotNetMemberTests
     [Theory]
     [InlineData("class A : Fixed(), P", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Origin' and 'P.Origin' because no return type fits both")]
     [InlineData("class A : Fixed(), Q", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Load' and 'Q.Load' because no return type fits both")]
+    [InlineData("class A : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Load' and 'ILoader.Load' because no return type fits both")]
     [InlineData("class A : Settable(), P", "SILK2225 1:23: 'A' cannot inherit both 'Settable.Origin' and 'P.Origin' because no return type fits both")]
-    [InlineData("class A : Secret(), R", "SILK2198 1:7: 'A' does not implement 'R.Play(): String'")]
-    [InlineData("class A : BelowSecret(), R", "SILK2198 1:7: 'A' does not implement 'R.Play(): String'")]
-    [InlineData("class A : Secret(), WithDefault", "SILK2198 1:7: 'A' does not implement 'WithDefault.Play(): String'")]
-    [InlineData("class A : Secret(), System.IPlayer", "SILK2198 1:7: 'A' does not implement 'IPlayer.Play(): String'")]
-    [InlineData("class A : Secret(), System.IDefaultPlayer", "SILK2198 1:7: 'A' does not implement 'IDefaultPlayer.Play(): String'")]
+    [InlineData("class A : Secret(), R", "SILK2340 1:21: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : BelowSecret(), R", "SILK2340 1:26: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : Secret(), WithDefault", "SILK2340 1:21: 'Secret.Play' cannot implement 'WithDefault.Play' because it is protected; implement it explicitly, as 'override func WithDefault.Play'")]
+    [InlineData("class A : Secret(), System.IPlayer", "SILK2340 1:21: 'Secret.Play' cannot implement 'IPlayer.Play' because it is protected; implement it explicitly, as 'override func IPlayer.Play'")]
+    [InlineData("class A : Secret(), System.IDefaultPlayer", "SILK2340 1:21: 'Secret.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : KeepsHidden(), R, R2", "SILK2340 1:29: 'KeepsHidden.Play' cannot implement 'R2.Play' because it is protected; implement it explicitly, as 'override func R2.Play'")]
     public void OverrideThatCannotImplementTheInterfaceOfASubclass_IsReportedAlthoughAHiddenMemberCould(string program, string error)
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
 
     /// <summary>
-    /// With an explicit implementation there is no error. An abstract class can also leave the member to its subclasses.
+    /// An abstract class that lists the interface leaves the member to its subclasses then, whether they list the interface or
+    /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : LeavesSecret()", "SILK2340 1:7: 'Secret.Play' cannot implement 'R.Play' because it is protected; list 'R' and implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : LeavesSecret(), R", "SILK2340 1:27: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : LeavesSecretDefault()", "SILK2340 1:7: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; list 'IDefaultPlayer' and implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : LeavesSecretDefault(), System.IDefaultPlayer", "SILK2340 1:34: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : LeavesFixed()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
+    [InlineData("class A : LeavesFixedOfDotNet()", "SILK2198 1:7: 'A' does not implement 'ILoader.Load(): Any'")]
+    [InlineData("class A : LeavesReadOnly()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
+    [InlineData("class A : LeavesProtectedSetter()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
+    public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReportedInASubclass(string program, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
+
+    /// <summary>
+    /// With an explicit implementation there is no error. An abstract class can also leave the member to its subclasses. A
+    /// class whose base class implements the interface with a hidden member keeps that.
     /// </summary>
     [Fact]
     public Task ExplicitImplementationBesideAnOverrideThatCannotImplementTheInterface_Runs()
@@ -815,15 +834,18 @@ public sealed class HiddenDotNetMemberTests
             class B : Secret(), R { override func R.Play(): String = "B" }
             abstract class Leaves : Secret(), R
             class C : Leaves(), R { override func R.Play(): String = "C" }
+            class D : LeavesSecret(), R { override func R.Play(): String = "D" }
+            class E : LeavesFixed(), Q { override func Q.Load(): Any = "E" }
+            class F : KeepsHidden(), R
             func Main() {
                 let a = A()
                 Print("${(a as P).Origin} ${(a as Q).Load()} ${a.Origin} ${a.Load()}")
-                Print("${(B() as R).Play()} ${(C() as R).Play()}")
+                Print("${(B() as R).Play()} ${(C() as R).Play()} ${(D() as R).Play()} ${(E() as Q).Load()} ${(F() as R).Play()}")
             }
             """,
             """
             a A 1 2
-            B C
+            B C D E Tape.Play
 
             """,
             WithLibrary);
@@ -837,6 +859,18 @@ public sealed class HiddenDotNetMemberTests
         public open class Settable : System.RelabelledTape() { override var Origin: String = "s" }
         public open class Secret : System.SecretTape() { protected override func Play(): String = "secret" }
         public open class BelowSecret : Secret()
+        public interface R2 { func Play(): String }
+        public open class Hidden : System.SecretTape(), R
+        public open class KeepsHidden : Hidden() { protected override func Play(): String = "secret" }
+        public abstract class LeavesSecret : Secret(), R
+        public abstract class LeavesSecretDefault : System.SecretTape(), System.IDefaultPlayer { protected override func Play(): String = "secret" }
+        public abstract class LeavesFixed : Fixed(), Q
+        public abstract class LeavesFixedOfDotNet : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }
+        public interface V { var Title: String }
+        public open class ReadOnly : System.SealedTape() { override let Title: String = "r" }
+        public abstract class LeavesReadOnly : ReadOnly(), V
+        public open class ProtectedSetter : System.MasterTape() { override var Title: String = "p" }
+        public abstract class LeavesProtectedSetter : ProtectedSetter(), V
         """;
 
     /// <summary>
