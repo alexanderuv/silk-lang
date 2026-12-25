@@ -585,7 +585,78 @@ public sealed class BinderExplicitMemberTests
             class D : Leaves() { override func F() = "E" }
             func Main() { }
             """,
-            "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
+            "SILK2198 9:7: 'D' does not implement 'J.F(): String'; list 'J' to implement it with 'D.F'");
+
+    /// <summary>
+    /// The error for the joined members that a class leaves out says which interface to list if members of the class would
+    /// implement them then. An <c>override</c> among these has no error of its own, and the class compiles once it lists the
+    /// interface.
+    /// </summary>
+    [Theory]
+    [InlineData("class G : L()", "override func F() = \"G\"", "'J.F(): String'; list 'J' to implement it with 'G.F'", "'J.P: Int'")]
+    [InlineData("class G : L()", "override func F() = \"G\"; override let P = 3", "'J.F(): String' and 'J.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'")]
+    [InlineData("class G(override let P: Int) : L()", "override func F() = \"G\"", "'J.F(): String' and 'J.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'")]
+    [InlineData("class G : M()", "override func F() = \"G\"; override let P = 3", "'J.F(): String' and 'J.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'")]
+    [InlineData("class G : L2()", "override func F() = \"G\"; override let P = 3", "'J.F(): String', 'J.P: Int', 'J2.F(): String' and 'J2.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'")]
+    [InlineData("class G : N()", "override func F() = \"G\"; override let P = 3", "'I.F(): String' and 'I.P: Int'; list 'Outer.I' to implement them with 'G.F' and 'G.P'")]
+    public void MembersThatWouldImplementTheJoinedOnes_AreInTheErrorWithTheInterfaceToList(string header, string members, params string[] missing)
+    {
+        AssertErrors(Joined($"{header} {{ {members} }}"), [.. missing.Select(static members => $"SILK2198 13:7: 'G' does not implement {members}")]);
+
+        var toList = missing[0].Split("; list '")[^1].Split('\'')[0];
+        AssertErrors(Joined($"{header}, {toList} {{ {members} }}"), [.. missing.Skip(1).Select(static members => $"SILK2198 13:7: 'G' does not implement {members}")]);
+    }
+
+    /// <summary>
+    /// A member without <c>override</c> is meant for the interface as well. The class that lists it is told to mark the member.
+    /// </summary>
+    [Fact]
+    public void MemberWithoutOverrideThatWouldImplementTheJoinedOne_IsInTheErrorWithTheInterfaceToList()
+    {
+        AssertErrors(
+            Joined("class G : L() { func F() = \"G\"; override let P = 3 }"),
+            "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'; list 'J' to implement them with 'G.F' and 'G.P'");
+        AssertErrors(
+            Joined("class G : L(), J { func F() = \"G\"; override let P = 3 }"),
+            "SILK2223 13:25: 'F' must be marked 'override' because it implements 'J.F'\n3:36: 'J.F' is declared here");
+    }
+
+    /// <summary>
+    /// The error stays as it is if listing the interface would not help: the class declares no such member, or one that does not
+    /// fit all that it would have to implement. Then an <c>override</c> has its own error.
+    /// </summary>
+    [Theory]
+    [InlineData("class G : L()", "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'")]
+    [InlineData("class G : M()", "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'")]
+    [InlineData("class G : L(), J", "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'")]
+    [InlineData("class G : L() { protected func F() = \"G\"; func P() = 3 }", "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'")]
+    [InlineData("class G : L() { func F() = 5; func F(n: Int) = \"G\"; let P = \"G\" }", "SILK2198 13:7: 'G' does not implement 'J.F(): String' and 'J.P: Int'")]
+    [InlineData(
+        "class G : L() { override func F() = 5; let P = 3 }",
+        "SILK2198 13:7: 'G' does not implement 'J.P: Int'; list 'J' to implement it with 'G.P'",
+        "SILK2319 13:31: 'F' overrides nothing; 'C2' implements 'B.F' explicitly\n6:42: 'C2.B.F' is declared here")]
+    [InlineData(
+        "abstract class G : L() { override func F() = \"G\" }",
+        "SILK2319 13:40: 'F' overrides nothing; 'C2' implements 'B.F' explicitly\n6:42: 'C2.B.F' is declared here")]
+    public void MembersThatWouldNotImplementTheJoinedOnes_AreNotInTheError(string type, params string[] errors)
+        => AssertErrors(Joined(type), errors);
+
+    private static string Joined(string type)
+        => $$"""
+            interface A { func F(): String; let P: Int }
+            interface B { func F(): String; let P: Int }
+            interface J : A, B { override func F(): String; override let P: Int }
+            interface J2 : A, B { override func F(): String; override let P: Int }
+            open class C : A { override func A.F() = "a"; override let A.P = 1 }
+            open class C2 : C(), B { override func B.F() = "b"; override let B.P = 2 }
+            abstract class L : C2(), J
+            abstract class M : L() { open func F() = "M"; open let P = 5 }
+            abstract class L2 : C2(), J, J2
+            class Outer { interface I : A, B { override func F(): String; override let P: Int } }
+            abstract class N : C2(), Outer.I
+            func Main() { }
+            {{type}}
+            """;
 
     /// <summary>
     /// A missing <c>override</c> is the only error, in the class that joins the members and in one below it.

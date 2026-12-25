@@ -155,6 +155,7 @@ internal sealed partial class Binder
             CheckAbstractMembers(type);
         }
 
+        ReportOverridesOfExplicit();
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
         {
