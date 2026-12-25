@@ -36,7 +36,8 @@ internal sealed class MethodSymbol(
     public const string ForwarderSuffix = "$super";
 
     /// <summary>
-    /// The suffix of the name of a bridge in a class or struct that runs one of its public members.
+    /// The suffix of the name of a bridge in a class or struct that runs one of its members: a public one, or an explicit
+    /// implementation that it declares for another interface.
     /// </summary>
     public const string BridgeSuffix = "$bridge";
 

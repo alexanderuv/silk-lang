@@ -145,13 +145,16 @@ internal sealed partial class Binder
     /// <param name="hiddenOverride">The override that runs instead of it, if any (see <see cref="FindHiddenOverride"/>).</param>
     /// <param name="receiver">The value that it is called on, if any.</param>
     /// <param name="name">Where the call names it.</param>
-    private bool CheckMethodOfSuper(FunctionSymbol function, MethodSymbol? hiddenOverride, BoundExpression? receiver, TextSpan name)
+    private bool CheckMethodOfSuper(FunctionSymbol function, FunctionSymbol? hiddenOverride, BoundExpression? receiver, TextSpan name)
     {
         if (receiver is not BoundSelfExpression { SuperType: { } superType } super)
             return true;
 
         switch (hiddenOverride ?? function)
         {
+            case MetadataMethod hidden when hidden == hiddenOverride:
+                ReportHiddenOnSuper(hidden, function, name);
+                return false;
             case MetadataMethod { DeclaringType.IsInterface: true } method when !CheckRunsOnSuper(method, super, name):
                 return false;
             case MetadataMethod { DeclaringType.IsInterface: true, IsAbstract: false }:
@@ -205,6 +208,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports the use at <paramref name="name"/> of <paramref name="named"/> on <c>super</c>, where <paramref name="running"/>
+    /// takes its place: an override in an interface of a library that the program cannot use, so .NET allows no call of it.
+    /// </summary>
+    private void ReportHiddenOnSuper(FunctionSymbol running, ValueSymbol named, TextSpan name)
+    {
+        if (running.IsAbstract)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, OwnerOf(named).Name, named.Name);
+        else
+            ReportUnsupported(name, "Using a member on 'super' that an interface which the program cannot use overrides");
+    }
+
+    /// <summary>
     /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, has accessors to run if it is a property of
     /// the program and <paramref name="receiver"/> is <c>super</c>, or reports that it is <c>abstract</c>.
     /// </summary>
@@ -235,11 +250,18 @@ internal sealed partial class Binder
         if (receiver is not BoundSelfExpression { SuperType: not null } super)
             return true;
 
-        // An interface of the program that the code cannot see may override it (see 'NamedOnSuper').
+        // An interface that the code cannot see may override it (see 'NamedOnSuper').
         if (member is MetadataProperty { DeclaringType.IsInterface: true } ofInterface && accessorOf(ofInterface)?.Method is { } named)
         {
-            if (super.FindRunning(named) is AccessorSymbol { IsAbstract: false })
+            var running = InterfacesOnSuperOf(super) is { } type ? BoundSelfExpression.FindRunning(named, type) : named;
+            if (running is AccessorSymbol { IsAbstract: false })
                 return true;
+            if (running is MetadataMethod && running != named && !CanUse((NamedTypeSymbol)super.Type, running.ContainingType))
+            {
+                ReportHiddenOnSuper(running, member, name);
+                return false;
+            }
+
             if (!CheckRunsOnSuper(named, super, name))
                 return false;
         }

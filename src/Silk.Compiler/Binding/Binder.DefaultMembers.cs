@@ -249,10 +249,17 @@ internal sealed partial class Binder
     /// <paramref name="super"/> because it cannot see the interface of the override (see <see cref="NamedOnSuper"/>).
     /// </summary>
     /// <returns>The override, or <see langword="null"/> if <paramref name="function"/> itself runs.</returns>
-    private MethodSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
-        => function.ContainingType is { IsInterface: true } && super.InheritingType is { } type
-            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function) as MethodSymbol
+    private FunctionSymbol? FindHiddenOverride(FunctionSymbol function, BoundSelfExpression super, UseSite site)
+        => function.ContainingType is { IsInterface: true } && InterfacesOnSuperOf(super) is { } type
+            ? RunningOnSuper(type, function.Name, site).Find(running => running != function && NamedOnSuper(running, site) == function)
             : null;
+
+    /// <summary>
+    /// Gets the type whose interfaces the members of <paramref name="super"/> come from (see
+    /// <see cref="BoundSelfExpression.InheritingType"/>), also if it is a class of a library.
+    /// </summary>
+    private static NamedTypeSymbol? InterfacesOnSuperOf(BoundSelfExpression super)
+        => super.InheritingType ?? (NamedTypeSymbol?)(super.SuperType as MetadataTypeSymbol);
 
     /// <summary>
     /// Checks that <paramref name="member"/>, used at <paramref name="name"/>, does not lose a change if it is a default
@@ -262,7 +269,8 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name)
+    /// <param name="scope">The scope of the use.</param>
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, Scope scope)
     {
         if (receiver?.Type is not NamedTypeSymbol { IsValueType: true } type || member.ContainingType is not { IsInterface: true } named)
             return true;
@@ -286,7 +294,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(names.Of(named))})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(NameIn(named, scope))})'" : "");
         return false;
     }
 
@@ -297,7 +305,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The default, or <see langword="null"/> if there is none, so that the struct has to implement the member.</returns>
     private ValueSymbol? FindRunningDefault(NamedTypeSymbol type, ValueSymbol member)
-        => WithoutOverridden(InterfaceMembersOf(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
+        => WithoutOverridden(InterfaceMembersToRun(type, member.Name).Where(other => other == member || ImplementedBy(other).Contains(member)))
             .Find(candidate => !IsAbstractIn(type, candidate));
 
     /// <summary>
@@ -328,7 +336,7 @@ internal sealed partial class Binder
             if (!reached.Add(next))
                 continue;
 
-            foreach (var extended in ExtendedBy(next))
+            foreach (var extended in next.AllInterfaces)
                 pending.Push(extended);
             foreach (var member in PublicMembersOf(next))
             {

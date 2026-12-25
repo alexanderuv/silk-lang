@@ -183,7 +183,7 @@ internal sealed partial class Binder
         {
             if (syntax.TypeArguments is null)
             {
-                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, receiver, name)
+                return CheckPropertyOfSuper(member, receiver, name) && CheckDefaultOnStruct(member, receiver, name, context.Scope)
                     ? new ValueMemberMeaning(member, receiver)
                     : null;
             }
@@ -602,19 +602,19 @@ internal sealed partial class Binder
             ReportObstacle(name, definition, memberName, missing);
         else if (!(InheritingTypeOf(type) is { } inheriting && ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, name, site))
             && !(type.PlainSuperOf is { } around && ReportHiddenMember(around, memberName, name, site)))
-            ReportUnknownMember(type, memberName, name);
+            ReportUnknownMember(type, memberName, name, site.Scope);
         return null;
     }
 
     /// <summary>
-    /// Reports that <paramref name="type"/> has no member <paramref name="name"/>, and, where the type or namespace that
-    /// has it is hidden by the value before the dot, that the name there means the value (rule 6.26.3). A type that shares
-    /// its simple name with the value has its full name in that message. An interface of another assembly may have it only
-    /// through one that it extends.
+    /// Reports that <paramref name="type"/> has no member <paramref name="name"/> for the code in <paramref name="scope"/>,
+    /// and, where the type or namespace that has it is hidden by the value before the dot, that the name there means the value
+    /// (rule 6.26.3). A type that shares its simple name with the value has its full name in that message. An interface of
+    /// another assembly may have it only through one that it extends.
     /// </summary>
-    private void ReportUnknownMember(NamedType type, string name, TextSpan span)
+    private void ReportUnknownMember(NamedType type, string name, TextSpan span, Scope scope)
     {
-        if (type.Definition is { } dotNet && ReportExplicitInLibrary(dotNet, name, span))
+        if (type.Definition is { } dotNet && ReportExplicitInLibrary(dotNet, name, span, scope))
             return;
 
         if (type.HiddenByValue is var (hiddenName, kind))

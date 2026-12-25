@@ -499,4 +499,117 @@ public sealed class LibraryDefaultTests
         """,
         "func Main() { let h = Holder(Box()); h.V += 10; h.V++; Print(\"${h.V} ${Holder(h.Box).V}\") }",
         "11 11\n");
+
+    private const string LibraryWithHiddenInterfaces = """
+        public interface A { func F(): Any = "A"; var P: Any get() = "AP" set(v) { Print("A.P=$v") }; func Up() { } }
+        internal interface Hidden : A {
+            override func F(): String { Changes(); return "H" }
+            override var P: Any get() = "HP" set(v) { Print("H.P=$v") }
+            func Changes() { }
+            func Own() = "own"
+            var Mine: Int get() = 1
+        }
+        internal interface Explicit : A { override func A.F() = "E" }
+        internal interface Sets { var Q: Int get() = 0 set(v) { Print("Sets.Q=$v") } }
+        public interface Reads { var Q: Int get() = 9 }
+        internal interface Both : Reads, Sets { override var Q: Int get() = 1 set(v) { Print("Both.Q=$v") } }
+        public open class K : Hidden { func Length() = F().Length }
+        public abstract class Abstract : Hidden { func CallOwn() = Own() }
+        public struct S(var N: Int) : Hidden { override mutating func Changes() { N += 1 } }
+        public open class X : Explicit
+        public abstract class AbstractX : Explicit
+        public open class Q : Both
+        public open class Stores : Both { override var Q: Int = 2; func Set(value: Int) { (self as Sets).Q = value } }
+        public open class Outer {
+            protected interface Nested : A { override func F(): String = "N" }
+            open class Shown : Nested
+        }
+        """;
+
+    /// <summary>
+    /// A class of the library has an interface that the program cannot use. What this overrides in others runs, and a class of
+    /// the program can override it again (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public async Task HiddenInterface_OverridesMembersOfOthers()
+    {
+        using var library = new SilkLibrary("Lib", $"{LibraryWithHiddenInterfaces}\nfunc Main() {{ }}");
+        await AssertRunsAsync(
+            """
+            class C : K() { override func F(): String = "four"; override var P: Any get() = "CP" set(v) { Print("C.P=$v") } }
+            class D : K(), A
+            class E : Abstract(), A { override func A.F(): String = "E" }
+            class G : Outer.Shown(), A { override func F(): String = "G" }
+            class H : Outer() { class In : Outer.Shown(), A { func Super() = super.F() } }
+            open class I : X() { open func F(): Any = "I" }
+            class J : X(), A { override func F(): Any = "J" }
+            class L : Stores() { override var Q: Int get() = 3 set(v) { Print("L.Q=$v") } }
+            func Show(a: A) { a.P = "x"; Print("${a.F()} ${a.P}") }
+            func Main() {
+                Show(K()); Show(C()); Show(D()); Show(E()); Show(G()); Show(I()); Show(J())
+                Print("${K().F()} ${K().Length()} ${C().Length()} ${H.In().Super()} ${I().F()} ${E().CallOwn()}")
+                L().Set(7)
+            }
+            """,
+            """
+            H.P=x
+            H HP
+            C.P=x
+            four CP
+            H.P=x
+            H HP
+            H.P=x
+            E HP
+            A.P=x
+            G AP
+            A.P=x
+            E AP
+            A.P=x
+            J AP
+            H 1 4 N I own
+            L.Q=7
+
+            """,
+            library.Options);
+    }
+
+    /// <summary>
+    /// The members that only such an interface declares are none of the type for the program, and what would need the interface
+    /// itself is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("func Use() { K().Own() }", "SILK2065 1:18: The type 'K' has no member named 'Own'")]
+    [InlineData("func Use() { S(1).Mine }", "SILK2065 1:19: The type 'S' has no member named 'Mine'")]
+    [InlineData("class C : Abstract(), A; func Use() { C().Own() }", "SILK2065 1:43: The type 'C' has no member named 'Own'")]
+    [InlineData("class C : K() { func Use() = Own() }", "SILK2002 1:30: The function 'Own' does not exist")]
+    [InlineData("class C : K() { override func Own() = \"\" }", "SILK2124 1:31: 'Own' overrides nothing; no base type of 'C' has a member named 'Own'")]
+    [InlineData(
+        "class C : K() { override func F(): Any = 5 }",
+        "SILK2126 1:36: 'F' returns 'Any', but 'Hidden.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData(
+        "func Use() { var s = S(1); s.F() }",
+        "SILK2285 1:30: Calling the default 'A.F' would change a copy of 'S', because its 'Changes' is 'mutating'; call it on '(... as A)'")]
+    [InlineData("func Use() { X().F() }", "SILK2315 1:18: 'Explicit' implements 'A.F' only for 'A'; use it on '(... as A)'")]
+    [InlineData("class C : X() { override func F() = 1 }", "SILK2319 1:31: 'F' overrides nothing; 'Explicit' implements 'A.F' explicitly")]
+    [InlineData("class C : K() { func G() = super.F() }", "SILK2015 1:34: " + OnSuper)]
+    [InlineData("class C : K(), A { func G() = super.F() }", "SILK2015 1:37: " + OnSuper)]
+    [InlineData("class C : K() { func G() = super<K>.F() }", "SILK2015 1:37: " + OnSuper)]
+    [InlineData("class C : Outer.Shown(), A { func G() = super.F() }", "SILK2015 1:47: " + OnSuper)]
+    [InlineData("class C : K() { func G() { super.P = super.P } }", "SILK2015 1:34: " + OnSuper, "SILK2015 1:44: " + OnSuper)]
+    [InlineData(
+        "open class C : Abstract() { open func Own() = 1.ToString() }",
+        "SILK2015 1:12: Having 'Own' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    [InlineData(
+        "open class C : AbstractX() { open func F(): Any = 1 }",
+        "SILK2015 1:12: Having 'F' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    [InlineData(
+        "class C : Q() { override var Q: Int get() = 1 set(v) { } }",
+        "SILK2015 1:7: Having 'Q' in 'C' beside the one of an interface that it cannot use is not yet supported by the compiler")]
+    public void HiddenInterface_CannotBeUsed(string program, params string[] errors)
+    {
+        using var library = new SilkLibrary("Lib", $"{LibraryWithHiddenInterfaces}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    private const string OnSuper = "Using a member on 'super' that an interface which the program cannot use overrides is not yet supported by the compiler";
 }

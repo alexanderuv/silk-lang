@@ -502,7 +502,7 @@ internal sealed partial class Binder
                 => dotNet.IsInMoreDerivedTypeThan(extended),
             // Where the type of a parameter is not known, neither is whether the method fits the call.
             ({ ContainingType: InterfaceSymbol type }, { ContainingType: { IsInterface: true } extended })
-                => ExtendedBy(type).Contains(extended) && !HasFailedParameterType(function),
+                => type.AllInterfaces.Contains(extended) && !HasFailedParameterType(function),
             _ => false,
         };
     }

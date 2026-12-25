@@ -142,8 +142,8 @@ public sealed class BinderStructInterfaceTests
     public void Change_NeedsAStructThatMayChange_OrAnObject(string statements, params string[] errors)
         => AssertErrors($"{Steps}func Main() {{\n{statements} }}", errors);
 
-    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24", bool hasAdvice = true)
-        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '(... as {type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
+    private static string Lost(string position, string member, string type = "Steps", string mutating = "Step", string note = "3:24", bool hasAdvice = true, string? typeInCode = null)
+        => $"SILK2285 {position}: Calling the default '{type}.{member}' would change a copy of 'S', because its '{mutating}' is 'mutating'{(hasAdvice ? $"; call it on '(... as {typeInCode ?? type})'" : "")}\n{note}: 'S.{mutating}' is declared here";
 
     /// <summary>
     /// A default runs on a copy of the struct, and the <c>mutating</c> member that it may call changes only that (rule
@@ -232,7 +232,7 @@ public sealed class BinderStructInterfaceTests
             }
             func Main() { var n = Outer.S(3); n.F() }
             """,
-            Lost("6:37", "F", "V", note: "4:55"));
+            Lost("6:37", "F", "V", note: "4:55", typeInCode: "Outer.V"));
 
     /// <summary>
     /// Only the members of the interface with the default, and of those that it extends, matter.

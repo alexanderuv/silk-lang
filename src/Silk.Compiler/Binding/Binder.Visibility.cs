@@ -74,8 +74,8 @@ internal sealed partial class Binder
         => type is not DeclaredTypeSymbol declared || IsVisible(declared.Visibility, declared.DeclaringType, new UseSite(scope, Receiver: null));
 
     /// <summary>
-    /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, one of .NET that is not only for the
-    /// code of its assembly: it, and each type that it is nested in, is public, or the code is in a subclass of the type around it.
+    /// Gets whether the code in <paramref name="scope"/> can use <paramref name="type"/>, one of .NET: it, and each type that it
+    /// is nested in, is public, or <c>protected</c> and the code is in a subclass of the type around it.
     /// </summary>
     private static bool IsVisible(MetadataTypeSymbol type, Scope scope)
     {
@@ -85,7 +85,7 @@ internal sealed partial class Binder
                 return false;
         }
 
-        return true;
+        return type.IsVisibleOutside;
     }
 
     /// <summary>

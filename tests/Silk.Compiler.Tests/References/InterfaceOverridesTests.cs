@@ -93,14 +93,15 @@ public sealed class InterfaceOverridesTests : IDisposable
     }
 
     /// <summary>
-    /// A class has the interfaces that it and its base classes list, up to the first class that is not from Silk, and without
-    /// those that no other assembly can use. One comes before those that it extends.
+    /// A class has the interfaces that it and its base classes list, up to the first class that is not from Silk. One that
+    /// no other assembly can use is there too, and says so. One comes before those that it extends.
     /// </summary>
     [Fact]
     public void Class_HasTheInterfacesOfSilkClasses()
     {
-        Assert.Equal(["High", "Top"], FindType("Base").AllInterfaces.Select(static type => type.Name));
-        Assert.Equal(["Other", "High", "Top"], FindType("Sub").AllInterfaces.Select(static type => type.Name));
+        Assert.Equal(["High", "Top", "Secret"], FindType("Base").AllInterfaces.Select(static type => type.Name));
+        Assert.Equal(["Secret"], FindType("Base").AllInterfaces.OfType<MetadataTypeSymbol>().Where(static type => !type.IsVisibleOutside).Select(static type => type.Name));
+        Assert.Equal(["Other", "High", "Top", "Secret"], FindType("Sub").AllInterfaces.Select(static type => type.Name));
         Assert.Equal(["Top"], FindType("OnDotNet").AllInterfaces.Select(static type => type.Name));
     }
 

@@ -1531,7 +1531,7 @@ internal sealed partial class Binder
             if (receiver is BoundErrorExpression
                 || call.Function.IsMutating
                 && !CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, name, call.Function.DisplayName, syntax, receiver, context)
-                || !CheckDefaultOnStruct(call.Function, receiver, name))
+                || !CheckDefaultOnStruct(call.Function, receiver, name, context.Scope))
             {
                 return new BoundErrorExpression(syntax);
             }
@@ -1540,7 +1540,7 @@ internal sealed partial class Binder
         var bound = new BoundCallExpression(syntax, call.Function, call.Arguments, call.ParameterForArgument, receiver)
         {
             InheritedDefaults = call.InheritedDefaults,
-            HiddenOverride = hiddenOverride,
+            HiddenOverride = hiddenOverride as MethodSymbol,
         };
         if (!CheckChangedProperties(bound))
             return new BoundErrorExpression(syntax);

@@ -300,7 +300,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <remarks>
     /// Those of a class or struct are the ones that it and its base classes list, with all that these extend, up to the first
     /// class that is not from Silk, because C# lets no type inherit the members (rule 4.10.3). Those that other assemblies
-    /// cannot see are not among them. <see cref="Supertypes"/> has all.
+    /// cannot use are there too (see <see cref="IsVisibleOutside"/>), because they can override members of the others.
+    /// <see cref="Supertypes"/> has all.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => IsInterface ? ExtendedInterfaces : InheritedInterfaces;
 
@@ -313,7 +314,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 field =
                 [
                     .. SilkClasses.SelectMany(static declaring => declaring.FindListedInterfaces())
-                        .Where(static listed => listed.IsVisibleOutside)
                         .SelectMany(static listed => listed.ExtendedInterfaces.Prepend(listed))
                         .Distinct(),
                 ];

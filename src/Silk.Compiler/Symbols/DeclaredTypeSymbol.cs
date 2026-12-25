@@ -132,6 +132,35 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets whether the code in the type can use <paramref name="other"/>, an interface that it has. Only the assembly of a
+    /// library class can use an <c>internal</c> one, and only subclasses of the type around it a nested <c>protected</c> one.
+    /// </summary>
+    public bool CanUse(NamedTypeSymbol other)
+    {
+        if (other is not MetadataTypeSymbol dotNet)
+            return true;
+
+        for (var nested = dotNet; nested is not null; nested = nested.DeclaringType)
+        {
+            if (nested is { IsProtected: true, DeclaringType: { } outer } && !IsInSubclassOf(outer))
+                return false;
+        }
+
+        return dotNet.IsVisibleOutside;
+
+        bool IsInSubclassOf(MetadataTypeSymbol outer)
+        {
+            for (var around = this; around is not null; around = around.DeclaringType)
+            {
+                if (around is ClassSymbol type && type.Extends(outer))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Gets whether the type is <paramref name="other"/> or has it among <see cref="AllInterfaces"/>.
     /// </summary>
     public bool IsOrImplements(NamedTypeSymbol other) => this == other || AllInterfaces.Contains(other);

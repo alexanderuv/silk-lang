@@ -46,7 +46,7 @@ internal sealed partial class Binder
         var written = WrittenName(syntax.Type);
         var explicitName = new ExplicitName(written, written, member);
         var named = BindType(syntax.Type, _bodyScopes[type]);
-        if (named is NamedTypeSymbol { IsInterface: true } @interface && type.Interfaces.Any(listed => ExtendedBy(listed).Prepend(listed).Contains(@interface)))
+        if (named is NamedTypeSymbol { IsInterface: true } @interface && type.Interfaces.Any(listed => listed.AllInterfaces.Prepend(listed).Contains(@interface)))
             return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
         // The member may be meant to be one of the type. Its uses report nothing more.
@@ -153,7 +153,7 @@ internal sealed partial class Binder
             }
             else if (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
             {
-                var similar = named.Length > 0 ? named : ExtendedBy(@interface).SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
+                var similar = named.Length > 0 ? named : (@interface).AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name);
             }
@@ -338,7 +338,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The implementation, or <see langword="null"/> if none is explicit.</returns>
     private static ValueSymbol? FindExplicitInLibrary(MetadataTypeSymbol? type, ValueSymbol member)
-        => type is { IsInterface: true } && ExtendedBy(type).Prepend(type) is var interfaces && interfaces.Any(static own => own is MetadataTypeSymbol { ExplicitMembers.IsEmpty: false })
+        => type is { IsInterface: true } && type.AllInterfaces.Prepend(type) is var interfaces && interfaces.Any(static own => own is MetadataTypeSymbol { ExplicitMembers.IsEmpty: false })
             ? FindClosestOverrides(interfaces, member).Find(IsExplicit)
             : null;
 
@@ -432,7 +432,7 @@ internal sealed partial class Binder
     {
         List<ValueSymbol> overrides = [.. interfaces.SelectMany(MembersOf).Where(other => ImplementedBy(other).Contains(member))];
         NamedTypeSymbol[] declaring = [.. overrides.Select(static other => other.ContainingType!)];
-        overrides.RemoveAll(overridden => declaring.Any(other => ExtendedBy(other).Contains(overridden.ContainingType)));
+        overrides.RemoveAll(overridden => declaring.Any(other => other.AllInterfaces.Contains(overridden.ContainingType)));
         return overrides;
     }
 
@@ -453,7 +453,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueSymbol> ImplementedIn(NamedTypeSymbol type, ValueSymbol member)
         => type is MetadataTypeSymbol && !IsExplicit(member)
-            ? InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member))
+            ? InterfaceMembersToRun(type, member.Name).Where(inherited => AreSameMember(inherited, member))
             : ImplementedBy(member);
 
     private static bool IsExplicit(ValueSymbol member) => ExplicitNameOf(member) is not null;
@@ -511,7 +511,7 @@ internal sealed partial class Binder
         if (!HasExplicitMember(type, member.Name))
             return [];
 
-        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => ExtendedBy(listed).Prepend(listed))];
+        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => listed.AllInterfaces.Prepend(listed))];
         List<ValueSymbol> hidden =
         [
             .. type.AllInterfaces
@@ -589,15 +589,14 @@ internal sealed partial class Binder
             // Which implementation it has may have been reported.
             if (!IsInConflict(type, member))
             {
-                var @interface = ExplicitNameOf(found)!.Interface;
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
                     span,
                     NotesAt(found, type),
                     OwnerNameOf(found, type),
                     found.Name,
-                    @interface,
-                    TokenSpelling.InCode(@interface));
+                    ExplicitNameOf(found)!.Interface,
+                    InterfaceInCode(found, type.AllInterfaces, site.Scope));
             }
 
             return true;
@@ -608,12 +607,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
-    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly.
+    /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly. The use is in <paramref name="scope"/>.
     /// </summary>
-    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, TextSpan span)
+    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, TextSpan span, Scope scope)
     {
         if (!type.IsInterface
-            || ExtendedBy(type)
+            || type.AllInterfaces
                 .SelectMany(PublicMembersOf)
                 .Where(member => member.Name == name)
                 .Select(member => FindExplicitInLibrary(type, member))
@@ -622,10 +621,24 @@ internal sealed partial class Binder
             return false;
         }
 
-        var @interface = ExplicitNameOf(found)!.Interface;
         _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType, span, OwnerOf(found).Name, found.Name, @interface, TokenSpelling.InCode(@interface));
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+            span,
+            OwnerOf(found).Name,
+            found.Name,
+            ExplicitNameOf(found)!.Interface,
+            InterfaceInCode(found, type.AllInterfaces, scope));
         return true;
+    }
+
+    /// <summary>
+    /// Gets the interface that <paramref name="implementation"/>, an explicit one, is for, as code in <paramref name="scope"/>
+    /// writes it. It is one of <paramref name="interfaces"/>.
+    /// </summary>
+    private string InterfaceInCode(ValueSymbol implementation, IEnumerable<NamedTypeSymbol> interfaces, Scope scope)
+    {
+        var name = ExplicitNameOf(implementation)!.FullInterface;
+        return TokenSpelling.InCode(NameIn(interfaces.First(@interface => @interface.FullName == name), scope));
     }
 
     /// <summary>

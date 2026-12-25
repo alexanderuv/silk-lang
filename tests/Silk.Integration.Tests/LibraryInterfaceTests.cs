@@ -527,6 +527,8 @@ public sealed class LibraryInterfaceTests
         "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
     [InlineData("func G(w: Word) { w.`class`() }",
         "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; use it on '(... as `in`)'")]
+    [InlineData("func G(n: Box.Nested) { n.F() }",
+        "SILK2315 1:27: 'Nested' implements 'I.F' only for 'I'; use it on '(... as Box.I)'")]
     // One error for both of the methods that an interface overrides together (rule 4.10.7).
     [InlineData("class C : Gets { let X: Int = 1 }",
         "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
@@ -552,6 +554,7 @@ public sealed class LibraryInterfaceTests
             public interface E : D { override func D.F() = "E" }
             public interface `in` { func `class`() = "in" }
             public interface Word : `in` { override func `in`.`class`() = "Word" }
+            public class Box { public interface I { func F() = "I" }; public interface Nested : I { override func I.F() = "N" } }
             public abstract class B : M
             public open class Bound : E
             public interface Get1 { func get_X(): Int }
@@ -789,7 +792,7 @@ public sealed class LibraryInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("class C : OfHidden()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int'")]
-    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'K.F(): Int' and 'Hidden.F(): Int'")]
+    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int' and 'K.F(): Int'")]
     [InlineData(
         "class C : O() { class E : B(), O.Nested }",
         "SILK2340 1:32: 'B.F' cannot implement 'Nested.F' because it is protected; implement it explicitly, as 'override func Nested.F'")]
