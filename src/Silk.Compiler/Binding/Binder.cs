@@ -149,7 +149,11 @@ internal sealed partial class Binder
         CheckInheritedDefaults();
         InferOverriddenTypes();
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
+        {
+            CheckMembersOfOtherKind(type);
             CheckAbstractMembers(type);
+        }
+
         ReportSetterClashes();
         foreach (var (property, path) in StructCycles.Find([.. _typesInOrder.OfType<StructSymbol>()]))
         {

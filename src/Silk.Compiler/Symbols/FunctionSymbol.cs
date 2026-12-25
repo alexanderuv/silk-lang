@@ -67,6 +67,12 @@ internal class FunctionSymbol(
     public virtual bool IsAbstract => false;
 
     /// <summary>
+    /// Gets the interface methods that this one, a method, implements in the interfaces that its class or struct has, or
+    /// overrides in those that its interface extends. One of a class may also override one of a base class.
+    /// </summary>
+    public virtual ImmutableArray<FunctionSymbol> Implemented => [];
+
+    /// <summary>
     /// Gets the members that .NET calls this one through, if it is an override in an interface: those of the interfaces that
     /// this one extends which it overrides and which override nothing themselves. In .NET, an override in an interface only
     /// gives them another body, so a call of it names one of them (runtime semantics 10.13). It is empty for every other function.
@@ -154,6 +160,23 @@ internal class FunctionSymbol(
             : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration, explicitName: explicitName);
         function._inferredReturnType = new InferredType(() => inferReturnType(function), () => recordCycle(function));
         return function;
+    }
+
+    /// <summary>
+    /// Gets whether the signature has the same types in .NET as that of <paramref name="other"/>, neither of which .NET
+    /// declares. The elements of an array have no nullability there. A type with an error is the same as no other.
+    /// </summary>
+    public bool HasSameTypesAs(FunctionSymbol other)
+    {
+        return Parameters.Count == other.Parameters.Count
+            && AreSame(ReturnType, other.ReturnType)
+            && Parameters.Zip(other.Parameters).All(static pair => AreSame(pair.First.Type, pair.Second.Type) && pair.First.ReferenceKind == pair.Second.ReferenceKind);
+
+        static bool AreSame(TypeSymbol first, TypeSymbol second) => (first, second) switch
+        {
+            (ArrayTypeSymbol one, ArrayTypeSymbol two) => one.WithoutNullability == two.WithoutNullability,
+            _ => first != TypeSymbol.Error && first == second,
+        };
     }
 
     /// <summary>

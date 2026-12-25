@@ -531,4 +531,57 @@ public sealed class InterfaceTests
             }
             """,
             "12 34 56 78\n91 12 12\n");
+
+    /// <summary>
+    /// A call that names a parameter is one of the first declaration that has the name and whose type fits all the others, which
+    /// shows where a class implements each explicitly (rules 4.10.6 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ParameterName_ChoosesTheDeclarationThatHasIt()
+        => AssertRunsAsync(
+            """
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name) { func Bark(): String = "$Name!" }
+            interface General { func F(p: Int): Animal }
+            interface First { func F(x: Int): Dog }
+            interface Second { func F(y: Int): Dog }
+            interface Third { func F(y: Int): Dog }
+            interface All : General, First, Second, Third
+            class K : All {
+                override func General.F(n: Int): Animal = Animal("general")
+                override func First.F(n: Int): Dog = Dog("first")
+                override func Second.F(n: Int): Dog = Dog("second")
+                override func Third.F(n: Int): Dog = Dog("third")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1).Bark()} ${all.F(x: 1).Bark()} ${all.F(y: 1).Bark()} ${all.F(p: 1).Bark()}")
+            }
+            """,
+            "first! first! second! first!\n");
+
+    /// <summary>
+    /// The names also choose between two overrides that share a default value and a declaration without one. An omitted argument
+    /// has the default value whichever names the call uses (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ParameterName_ChoosesBesideDeclarationsWithADefaultValue()
+        => AssertRunsAsync(
+            """
+            interface Top { func F(a: Int, b: Int = 7): String }
+            interface Left : Top { override func F(c: Int, d: Int): String }
+            interface Right : Top { override func F(e: Int, f: Int): String }
+            interface Other { func F(g: Int, h: Int): String }
+            interface All : Left, Right, Other
+            class K : All {
+                override func Top.F(n: Int, m: Int): String = "top $n $m"
+                override func Other.F(n: Int, m: Int): String = "other $n $m"
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1)}, ${all.F(c: 1)}, ${all.F(e: 1)}, ${all.F(g: 1)}")
+                Print("${all.F(1, 2)}, ${all.F(d: 1, c: 2)}, ${all.F(f: 1, e: 2)}, ${all.F(h: 1, g: 2)}")
+            }
+            """,
+            "top 1 7, top 1 7, top 1 7, top 1 7\ntop 1 2, top 2 1, top 2 1, other 2 1\n");
 }

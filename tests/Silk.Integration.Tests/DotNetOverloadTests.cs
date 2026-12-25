@@ -386,8 +386,8 @@ public sealed class DotNetOverloadTests
         """);
 
     /// <summary>
-    /// The parameter names of each declaration work, and an omitted argument has the value of the only one that declares a
-    /// default (rules 4.9.3 and 4.17.6).
+    /// The parameter names of each declaration work, and the call is one of the first that has them, as in C#. One with a less
+    /// specific type gives only its names, and so does one without the default value that the call uses (rules 4.9.3 and 4.17.6).
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_HasTheParameterNamesOfEach() => AssertBodyRunsAsync("""
@@ -398,10 +398,10 @@ public sealed class DotNetOverloadTests
         Print("${both.Wind(turns: 1)}, ${both.Wind(rounds: 2)}, ${both.Wind(force: 3, rounds: 4)}")
         Print("${both.Count(from: 6)}, ${both.Count(start: 7)}")
         """, """
-        IFirstDeck a, IFirstDeck b
+        IFirstDeck a, ISecondDeck b
         ISecondDeck 1 2, ISecondDeck 4 3
-        IFirstDeck 1 3, IFirstDeck 2 3, IFirstDeck 3 3, IFirstDeck 5 4
-        IFirstDeck 1 1, ISecondDeck 2 2, IFirstDeck 4 3
+        IFirstDeck 1 3, IFirstDeck 2 3, IFirstDeck 3 3, ISecondDeck 5 4
+        IFirstDeck 1 1, ISecondDeck 2 2, ISecondDeck 4 3
         6, ISecondDeck 7
 
         """);

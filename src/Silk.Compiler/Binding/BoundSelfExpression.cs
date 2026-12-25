@@ -1,3 +1,4 @@
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
@@ -68,10 +69,10 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
         if (accessor.ContainingType is not { IsInterface: true })
             return accessor;
 
-        List<PropertySymbol> overrides =
+        List<ValueMemberSymbol> overrides =
         [
-            .. type.AllInterfaces.OfType<InterfaceSymbol>()
-                .SelectMany(static inherited => inherited.Properties)
+            .. type.AllInterfaces
+                .SelectMany(static inherited => inherited is MetadataTypeSymbol dotNet ? dotNet.Properties.AsEnumerable<ValueMemberSymbol>() : ((DeclaredTypeSymbol)inherited).Properties)
                 .Where(other => other.Implemented.Any(IsPropertyOfAccessor)),
         ];
         HashSet<ValueMemberSymbol> overridden = [.. overrides.SelectMany(static other => other.Implemented)];
@@ -80,7 +81,7 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
         // One with a body comes before one without. The binder has reported a use that several with a body are for.
         if ((overrides.Find(static other => !other.IsAbstract) ?? overrides.FirstOrDefault()) is not { } running)
             return accessor;
-        return running.Implemented.First(IsPropertyOfAccessor).GetMethod == accessor ? running.Getter : running.Setter ?? accessor;
+        return running.Implemented.First(IsPropertyOfAccessor).GetMethod == accessor ? running.GetMethod! : running.SetMethod ?? accessor;
 
         bool IsPropertyOfAccessor(ValueMemberSymbol property)
             => accessor is AccessorSymbol { Property: var declared } ? property == declared : property.GetMethod == accessor || property.SetMethod == accessor;

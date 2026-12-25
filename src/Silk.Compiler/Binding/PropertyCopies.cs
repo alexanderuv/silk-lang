@@ -320,7 +320,7 @@ internal sealed class PropertyCopies
 
         // The class may inherit the one that it has from a base class without the interface. An explicit one of the name can count
         // for the interface as well, if it is one of an interface or if another interface joins the two.
-        var mayBeExplicit = type.AllInterfaces.OfType<InterfaceSymbol>().Any(HasExplicitOfTheName);
+        var mayBeExplicit = type.AllInterfaces.Any(HasExplicitOfTheName);
         for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
         {
             if (current.AllProperties.FirstOrDefault(own => own.Implemented.Any(implemented => OriginsOf(implemented).Intersect(OriginsOf(property)).Any())) is { } found)
@@ -330,7 +330,9 @@ internal sealed class PropertyCopies
 
         return mayBeExplicit ? null : true;
 
-        bool HasExplicitOfTheName(DeclaredTypeSymbol declaring) => declaring.AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
+        bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring is MetadataTypeSymbol dotNet
+            ? dotNet.ExplicitMembers.Any(own => own is MetadataProperty { ExplicitName.Member: var member } && member == property.Name)
+            : ((DeclaredTypeSymbol)declaring).AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
     }
 
     private static bool IsPublic(BoundCallExpression read)
@@ -441,7 +443,7 @@ internal sealed class PropertyCopies
     {
         while ((property is MetadataProperty dotNet ? dotNet.Overridden : (property as PropertySymbol)?.Overridden) is { } overridden)
             property = overridden;
-        return property is PropertySymbol { DeclaringType: InterfaceSymbol, Implemented: { IsEmpty: false } inInterfaces }
+        return property is { ContainingType.IsInterface: true, Implemented: { IsEmpty: false } inInterfaces }
             ? inInterfaces.SelectMany(OriginsOf)
             : [property];
     }

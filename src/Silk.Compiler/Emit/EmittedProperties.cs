@@ -74,8 +74,7 @@ internal sealed class EmittedProperties
     {
         foreach (var (symbol, _, _, getter, setter) in _properties)
         {
-            if (getter is not null)
-                yield return (symbol.Getter, getter);
+            yield return (symbol.Getter, getter);
             if (setter is not null && symbol.Setter is { } setterSymbol)
                 yield return (setterSymbol, setter);
         }
@@ -97,11 +96,11 @@ internal sealed class EmittedProperties
 
         var getter = DefineAccessor(property.Getter);
         var setter = property.Setter is { } setterSymbol ? DefineAccessor(setterSymbol) : null;
-        var definition = getter is not null && property.Getter.CalledThrough.IsEmpty ? new EmittedProperty(property.MetadataName, property.Getter.MetadataReturnType, getter, setter) : null;
+        var definition = property.Getter.CalledThrough.IsEmpty ? new EmittedProperty(property.MetadataName, property.Getter.MetadataReturnType, getter, setter) : null;
         return new DefinedProperty(property, field, definition, getter, setter);
     }
 
-    private static EmittedMethod? DefineAccessor(AccessorSymbol accessor)
+    private static EmittedMethod DefineAccessor(AccessorSymbol accessor)
     {
         if (!accessor.CalledThrough.IsEmpty)
             return InheritanceAttributes.DefineOverrideInInterface(accessor);
@@ -119,5 +118,5 @@ internal sealed class EmittedProperties
     /// A property with its definitions, of which a computed one has no field, and one that overrides another in an
     /// interface no definition of its own.
     /// </summary>
-    private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty? Definition, EmittedMethod? Getter, EmittedMethod? Setter);
+    private sealed record DefinedProperty(PropertySymbol Symbol, EmittedField? Field, EmittedProperty? Definition, EmittedMethod Getter, EmittedMethod? Setter);
 }

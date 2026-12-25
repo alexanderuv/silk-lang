@@ -15,6 +15,7 @@ namespace Silk.Compiler.References;
 /// </remarks>
 internal sealed class MetadataProperty : MetadataValueMember
 {
+    // There is none for an override in an interface.
     private readonly PropertyDefinitionHandle _handle;
 
     private MetadataProperty(
@@ -38,6 +39,17 @@ internal sealed class MetadataProperty : MetadataValueMember
         Setter = setter;
     }
 
+    private MetadataProperty(
+        MetadataTypeSymbol declaringType, string name, TypeSymbol type, MetadataMethod? getter, MetadataMethod? setter, ImmutableArray<ValueMemberSymbol> implemented, ExplicitName? explicitName)
+        : base(declaringType, explicitName?.Name ?? name, type, isStatic: false, MemberObstacle.Worst(getter?.Obstacle, setter?.Obstacle))
+    {
+        OwnObstacle = Obstacle;
+        Getter = getter is null ? null : new MetadataAccessor(MetadataMember.PublicVisibility, getter);
+        Setter = setter is null ? null : new MetadataAccessor(MetadataMember.PublicVisibility, setter);
+        Implemented = implemented;
+        ExplicitName = explicitName;
+    }
+
     /// <inheritdoc cref="MetadataMethod.OwnObstacle"/>
     public MemberObstacle? OwnObstacle { get; }
 
@@ -49,6 +61,12 @@ internal sealed class MetadataProperty : MetadataValueMember
     /// that a type of another assembly can see.
     /// </summary>
     public MetadataProperty? Overridden { get; }
+
+    /// <inheritdoc/>
+    public override ImmutableArray<ValueMemberSymbol> Implemented { get; } = [];
+
+    /// <inheritdoc cref="MetadataMethod.ExplicitName"/>
+    public ExplicitName? ExplicitName { get; }
 
     /// <inheritdoc/>
     public override string MemberName => IsIndexer ? MetadataIndexer.SilkName : Name;
@@ -100,10 +118,31 @@ internal sealed class MetadataProperty : MetadataValueMember
         get
         {
             if (field.IsDefault)
-                field = DeclaringType.Assembly.Read(reader => MetadataAttributes.ReadUsageNotices(reader, reader.GetPropertyDefinition(_handle).GetCustomAttributes()));
+                field = _handle.IsNil ? [] : DeclaringType.Assembly.Read(reader => MetadataAttributes.ReadUsageNotices(reader, reader.GetPropertyDefinition(_handle).GetCustomAttributes()));
             return field;
         }
     }
+
+    /// <summary>
+    /// Creates the property of an interface of a Silk assembly that overrides or explicitly implements
+    /// <paramref name="implemented"/> (see <see cref="InterfaceOverrides"/>).
+    /// </summary>
+    /// <param name="declaringType">The interface.</param>
+    /// <param name="name">The name of the property.</param>
+    /// <param name="type">Its type.</param>
+    /// <param name="getter">Its getter, if it has one.</param>
+    /// <param name="setter">Its setter, if it has one.</param>
+    /// <param name="implemented">The <see cref="Implemented"/>.</param>
+    /// <param name="explicitName">The <see cref="ExplicitName"/>.</param>
+    public static MetadataProperty CreateOverride(
+        MetadataTypeSymbol declaringType,
+        string name,
+        TypeSymbol type,
+        MetadataMethod? getter,
+        MetadataMethod? setter,
+        ImmutableArray<ValueMemberSymbol> implemented,
+        ExplicitName? explicitName)
+        => new(declaringType, name, type, getter, setter, implemented, explicitName);
 
     /// <summary>
     /// Gets whether this property hides those further out that could implement <paramref name="property"/>, one of an interface

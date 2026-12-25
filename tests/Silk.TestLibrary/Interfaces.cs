@@ -1114,6 +1114,42 @@ public interface IMixer
     Drawing.Point Mark { get => new(1, 2); set => Console.WriteLine($"mark {value.X} {value.Y}"); }
 }
 
+/// <summary>An abstract class that leaves the defaults of its interface as they are.</summary>
+public abstract class UnmixedBase : IMixer;
+
+/// <summary>An interface with a property that may be null and be set.</summary>
+public interface IOptionalLabel
+{
+    /// <summary>Gets or sets the label.</summary>
+    string? Label { get; set; }
+
+    /// <summary>Gets the note.</summary>
+    string? Note { get; }
+}
+
+/// <summary>An interface with the same properties, which are never null.</summary>
+public interface IFixedLabel
+{
+    /// <summary>Gets the label.</summary>
+    string Label { get; }
+
+    /// <summary>Gets the note.</summary>
+    string Note { get; }
+}
+
+/// <summary>An interface that has the properties of both.</summary>
+public interface IAnyLabel : IOptionalLabel, IFixedLabel;
+
+/// <summary>An interface with a label that may be null and cannot be set.</summary>
+public interface IReadableLabel
+{
+    /// <summary>Gets the label.</summary>
+    string? Label { get; }
+}
+
+/// <summary>An interface that has two labels that may be null.</summary>
+public interface IOptionalLabels : IReadableLabel, IOptionalLabel;
+
 /// <summary>An interface with an array property.</summary>
 public interface IShelf
 {

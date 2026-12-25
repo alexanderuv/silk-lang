@@ -231,17 +231,16 @@ internal sealed class PropertySymbol : ValueMemberSymbol
     /// </summary>
     public void Override(ValueMemberSymbol overridden) => Overridden = overridden;
 
-    /// <summary>
-    /// Gets the interface properties that this one implements in the interfaces that its class or struct has, or overrides
-    /// in those that its interface extends. One of a class may also override one of a base class.
-    /// </summary>
+    private ImmutableArray<ValueMemberSymbol> _implemented = [];
+
+    /// <inheritdoc/>
     /// <remarks>Each is a <see cref="PropertySymbol"/> or a <see cref="References.MetadataProperty"/>.</remarks>
-    public ImmutableArray<ValueMemberSymbol> Implemented { get; private set; } = [];
+    public override ImmutableArray<ValueMemberSymbol> Implemented => _implemented;
 
     /// <summary>
     /// Makes <paramref name="implemented"/> the interface properties that this one implements or overrides.
     /// </summary>
-    public void Implement(ImmutableArray<ValueMemberSymbol> implemented) => Implemented = implemented;
+    public void Implement(ImmutableArray<ValueMemberSymbol> implemented) => _implemented = implemented;
 
     /// <summary>
     /// Gets whether the property has a setter that changes the struct it belongs to: a generated one,

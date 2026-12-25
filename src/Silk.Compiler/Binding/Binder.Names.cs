@@ -72,7 +72,7 @@ internal sealed partial class Binder
     /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
     /// public members can be used.
     /// </summary>
-    private static FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
+    private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
         if (type.Definition is { } definition && NumericConversion.Find(type.Type, name) is not null)
             return new FoundMember(definition, Member: null, IsUsable: true);
@@ -80,11 +80,14 @@ internal sealed partial class Binder
         FoundMember? hidden = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(method => IsNamed(method, name)) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+            if (declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type.Definition, method) is null) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
                 return new FoundMember(declaring, Member: null, IsUsable: true);
 
-            if (declaring.FindOtherMember(name) is not { } member)
+            if (declaring.FindOtherMember(name) is not { } member
+                || member.Kind == MetadataMemberKind.PropertyOrField && IsReplacedInInterfaces(type.Definition!, declaring.FindValueMember(name)))
+            {
                 continue;
+            }
 
             var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
             if (found.IsUsable)
@@ -172,7 +175,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name)).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
@@ -207,7 +210,7 @@ internal sealed partial class Binder
     /// Gets whether the innermost member <paramref name="name"/> of <paramref name="owner"/>, a result of
     /// <see cref="FindOwner"/>, that the code at <paramref name="site"/> can use is a method.
     /// </summary>
-    private static bool HasMethod(NamedType owner, string name, UseSite site)
+    private bool HasMethod(NamedType owner, string name, UseSite site)
         => owner.Type is DeclaredTypeSymbol declared
             ? declared.FindProperty(name) is null && declared.FindMethods(name).Any(method => IsVisible(method, site))
             : FindMember(owner, name, site) is { Member: null };
@@ -816,6 +819,23 @@ internal sealed partial class Binder
         }
 
         return closest;
+    }
+
+    /// <summary>
+    /// Gets the shortest name that code in <paramref name="scope"/> can write for <paramref name="type"/>, such as <c>A</c>,
+    /// <c>Outer.A</c> or the full name.
+    /// </summary>
+    private string NameIn(NamedTypeSymbol type, Scope scope)
+    {
+        var names = type.FullName.Split('.');
+        for (var first = names.Length - 1; first > 0; first--)
+        {
+            var shorter = names[first..];
+            if (FindTypeByName(shorter, LookUpType(shorter[0], scope), scope) is var (found, next) && next == shorter.Length && found is [.., { Type: var named }] && named == type)
+                return string.Join('.', shorter);
+        }
+
+        return type.FullName;
     }
 
     /// <summary>

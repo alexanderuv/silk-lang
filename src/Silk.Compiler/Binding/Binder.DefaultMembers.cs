@@ -58,16 +58,9 @@ internal sealed partial class Binder
     /// that says the most, whose type the code can use (rule 4.5.1).
     /// </summary>
     private ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
-    {
-        return IsVisible(member, site)
+        => IsVisible(member, site)
             ? member
-            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => SaysMoreThan(other, most) ? other : most);
-
-        bool SaysMoreThan(ValueSymbol first, ValueSymbol second)
-            => first is ValueMemberSymbol { HasSetter: var hasSetter } && second is ValueMemberSymbol other && hasSetter != other.HasSetter
-                ? hasSetter
-                : HasMoreSpecificType(first, second);
-    }
+            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasSetterOrMoreSpecificType(other, most) ? other : most);
 
     private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
     {
@@ -163,11 +156,16 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The declaration, or <see langword="null"/> if none fits all the others, so that they are not one member.</returns>
     private FunctionSymbol? FindMostSpecific(IReadOnlyCollection<FunctionSymbol> declarations)
-    {
-        return declarations.FirstOrDefault(declaration => declarations.All(other => other == declaration || SaysAsMuchAs(declaration, other)));
+        => declarations.FirstOrDefault(declaration => FitsAll(declaration, declarations));
 
-        bool SaysAsMuchAs(FunctionSymbol declaration, FunctionSymbol other)
-            => !HaveAmbiguousTypes(declaration, other) && !SaysMoreThan(other, declaration) && !(HasNoGetter(declaration) && !HasNoGetter(other));
+    /// <summary>
+    /// Gets whether a use of <paramref name="declarations"/> can mean <paramref name="declaration"/>, one of them, because it
+    /// fits all the others (see <see cref="FindMostSpecific"/>). Several with the same type do.
+    /// </summary>
+    private bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
+    {
+        return declarations.All(other => other == declaration
+            || !HaveAmbiguousTypes(declaration, other) && !HasSetterOrMoreSpecificType(other, declaration) && !(HasNoGetter(declaration) && !HasNoGetter(other)));
 
         static bool HasNoGetter(FunctionSymbol member) => member is MetadataIndexer { Property.GetMethod: null };
     }
@@ -201,13 +199,6 @@ internal sealed partial class Binder
                 || HaveOtherDefaults(first, second)
                 || FindMostSpecific([.. members.Where(member => AreOneMethod(member, first))]) is null;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> says more than <paramref name="other"/>, another interface member with the same
-    /// parameters, about the one that implements both: it is an indexer with a setter, or has the more specific type.
-    /// </summary>
-    private bool SaysMoreThan(FunctionSymbol member, FunctionSymbol other)
-        => HasSetter(member) != HasSetter(other) ? HasSetter(member) : HasMoreSpecificType(member, other);
 
     /// <summary>
     /// Finds the methods <paramref name="name"/> without default values that <paramref name="type"/>, a class or struct,
@@ -532,13 +523,14 @@ internal sealed partial class Binder
         var baseClass = BaseClassOf(type);
         CheckInheritedExplicitMembers(type);
         CheckBodiesOfDotNet(type, baseClass);
-        CheckHiddenByDotNet(type, baseClass);
+        CheckUnmatchedByDotNet(type, baseClass);
         HashSet<ValueSymbol> ofBaseClass = [.. baseClass?.AllInterfaces.SelectMany(PublicMembersOf) ?? []];
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
         var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
-            .OrderByDescending(ofBaseClass.Contains);
+            .OrderByDescending(ofBaseClass.Contains)
+            .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
         {
             List<ValueSymbol> remaining = [.. named];
@@ -565,25 +557,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the members of .NET interfaces that have a body, but for which the runtime would run a member of the .NET base
-    /// class of <paramref name="type"/> that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
+    /// Reports the members of .NET interfaces that have a body and that a member of the .NET base class of
+    /// <paramref name="type"/> implements (rule 4.11), but for which the runtime would run the body, or a member of the base
+    /// class that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
     /// Those without a body have been reported (see <see cref="CheckRequiredDotNetMembers"/>), and so have those with several
     /// (see <see cref="CheckBodiesOfDotNet"/>) and those of <paramref name="baseClass"/>.
     /// </summary>
-    private void CheckHiddenByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
+    private void CheckUnmatchedByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
             return;
 
-        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
+        foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).OfType<MetadataTypeSymbol>())
         {
-            var hidden = inherited.Methods.Concat(inherited.ProtectedMethods)
-                .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
+            var unmatched = SlotsOf(inherited)
+                .Where(dotNetBase.HasUnmatchedMethodFor)
                 .Where(method => !PublicMembersOf(inherited).Any(member => IsOrHasAccessor(member, method) && IsInConflict(type, member)))
                 .Select(inherited.DescribeMemberOf)
                 .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
                 .DistinctBy(static member => member.Name);
-            foreach (var member in hidden)
+            foreach (var member in unmatched)
                 ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle ?? "it is not accessible", SpanOfListed(type, inherited));
         }
     }
@@ -605,7 +598,7 @@ internal sealed partial class Binder
     {
         ImmutableArray<NamedTypeSymbol> ofBase = [.. InterfacesOfDotNetBase(type), .. baseClass?.AllInterfaces ?? []];
         var overridden = ofBase.Union(type.AllInterfaces).OfType<MetadataTypeSymbol>()
-            .SelectMany(static inherited => inherited.ExplicitImplementations)
+            .SelectMany(inherited => UnnamedOverridesOf(type, inherited))
             .Select(static other => other.Overridden)
             .Distinct();
         foreach (var method in overridden)
@@ -614,7 +607,7 @@ internal sealed partial class Binder
             var overrides = OverridesInInterfacesOf(type, method).OrderByDescending(other => ofBase.Contains(other.Interface)).ToList();
             if (overrides is not [var (first, _), .., var (second, _)]
                 || overrides.TrueForAll(static other => other.IsAbstract)
-                || !overrides.Exists(static other => other.Interface is MetadataTypeSymbol))
+                || !overrides.Exists(other => HasUnnamedOverrides(type, other.Interface)))
             {
                 continue;
             }
@@ -675,6 +668,10 @@ internal sealed partial class Binder
         }
 
         if (members.Find(member => !IsAbstractIn(type, member)) is not { } @default || HasMemberLike(type, members[0]))
+            return;
+
+        // One that is named like an accessor is reported, or an accessor that is named like it.
+        if (type is not InterfaceSymbol && members.Exists(member => FindMatchOfOtherKind(type, member) is not null))
             return;
 
         var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);

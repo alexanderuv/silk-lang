@@ -480,9 +480,11 @@ internal sealed partial class Binder
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
         List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            => InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods
-                ? [.. methods.SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])]
-                : [function];
+            =>
+            [
+                .. (InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods ? methods : [function])
+                    .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method]),
+            ];
 
         bool IsExtended(FunctionSymbol declaration)
             => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
@@ -598,18 +600,30 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of <paramref name="function"/>, one
     /// of <paramref name="candidates"/>, by arity and names alone. There can be several only where the declarations of
-    /// <see cref="NamingDeclarationsOf"/> have the same names in different places. Some functions have the default values of
-    /// another (see <see cref="Candidates.FindInheritedDefaults"/>).
+    /// <see cref="NamingDeclarationsOf"/> have the same names in different places. The call is one of the declaration that has
+    /// the names if that fits all the others too, and otherwise one of the function (rule 4.17.6). Some functions have the
+    /// default values of another (see <see cref="Candidates.FindInheritedDefaults"/>).
     /// </summary>
     private List<Fit> FitsOf(FunctionSymbol function, string?[] names, Candidates candidates)
     {
         var defaults = candidates.FindInheritedDefaults(function) ?? function;
         List<Fit> fits = [];
-        foreach (var declaration in NamingDeclarationsOf(function, names, candidates))
+        var declarations = NamingDeclarationsOf(function, names, candidates);
+        foreach (var declaration in declarations)
         {
             var fit = new Fit(function, ArgumentMapping.Map(declaration.Parameters, names, defaults.Parameters), declaration);
-            if (fit.Mapping.Succeeded && !(fit.FillsFromADefault && HasItsOwnDefaults(declaration)) && !fits.Exists(fit.HasSamePlacesAs))
+            if (!fit.Mapping.Succeeded || fit.FillsFromADefault && HasItsOwnDefaults(declaration) || fits.Exists(fit.HasSamePlacesAs))
+                continue;
+
+            var canBeCalled = declaration != function
+                && !(fit.FillsFromADefault && HaveOtherDefaults(declaration, function))
+                && declaration is not MetadataFunction { Obstacle: not null }
+                && FitsAll(declaration, declarations);
+            // One that the function does not stand for is a candidate itself, or another candidate stands for it.
+            if (!canBeCalled)
                 fits.Add(fit);
+            else if (!IsCandidate(declaration, candidates) && !HaveOtherDefaults(declaration, function))
+                fits.Add(fit with { Function = declaration });
         }
 
         return fits;
@@ -622,8 +636,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the declarations whose parameter names a call of <paramref name="function"/>, one of
     /// <paramref name="candidates"/>, with arguments named <paramref name="names"/> can use: the function itself first, and then
-    /// the others that several interfaces have for the same method (rule 4.17.6). There are no others on <c>super</c>, nor where
-    /// the declarations are separate candidates because the type of none fits all: the names can then say which one is meant.
+    /// the others that several interfaces have for the same method, those that fit all of them before the rest (rule 4.17.6).
+    /// There are no others on <c>super</c>, nor where the declarations are separate candidates because the type of none fits all:
+    /// the names can then say which one is meant.
     /// </summary>
     private List<FunctionSymbol> NamingDeclarationsOf(FunctionSymbol function, string?[] names, Candidates candidates)
     {
@@ -631,10 +646,13 @@ internal sealed partial class Binder
             return [function];
 
         var others = InterfaceMethodsFor(function, candidates).FindAll(other => other != function);
-        return others.Exists(other => candidates.Levels.Any(level => level.Contains(other))) && FindMostSpecific([function, .. others]) is null
+        List<FunctionSymbol> all = [function, .. others];
+        return others.Exists(other => IsCandidate(other, candidates)) && FindMostSpecific(all) is null
             ? [function]
-            : [function, .. others];
+            : [function, .. others.OrderByDescending(other => FitsAll(other, all))];
     }
+
+    private static bool IsCandidate(FunctionSymbol function, Candidates candidates) => candidates.Levels.Any(level => level.Contains(function));
 
     /// <summary>
     /// Gets how arguments named <paramref name="names"/> fill the parameters of <paramref name="function"/>, which they do not

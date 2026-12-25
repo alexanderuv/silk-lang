@@ -92,10 +92,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         var bodyOffsets = new Dictionary<EmittedMethod, int>();
         foreach (var function in _program.Functions)
         {
-            // An abstract override in an interface has none.
-            if (!methods.TryGetValue(function.Symbol, out var method))
-                continue;
-
+            var method = methods[function.Symbol];
             bodyOffsets[method] = MethodBodyEmitter.EmitFunction(context, function);
             if (function.Symbol is MethodSymbol { IsGenerated: true })
                 MarkAsGenerated(layout.GetHandle(method));
@@ -152,10 +149,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             var ownMethods = functionsByType[type.Symbol].Select(static function => function.Symbol);
             foreach (var method in ownMethods.Concat(type.GetAccessors().Select(static accessor => accessor.Symbol)))
             {
-                if (!methods.TryGetValue(method, out var defined))
-                    continue;
-
-                var definition = layout.GetHandle(defined);
+                var definition = layout.GetHandle(methods[method]);
                 if (method.ExplicitlyImplemented is [var implemented, ..])
                     metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(implemented));
                 if (method.Overridden is not { } overridden || !InheritanceAttributes.NeedsMethodImplementation(method))
@@ -180,8 +174,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             {
                 if (!function.Symbol.CalledThrough.IsEmpty)
                 {
-                    if (InheritanceAttributes.DefineOverrideInInterface(function.Symbol) is { } overriding)
-                        defined.Add(methods[function.Symbol] = overriding);
+                    defined.Add(methods[function.Symbol] = InheritanceAttributes.DefineOverrideInInterface(function.Symbol));
                     continue;
                 }
 

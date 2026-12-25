@@ -106,7 +106,39 @@ internal sealed class ClassSymbol(
                 foreach (var listed in type.Interfaces)
                     yield return listed;
             }
+
+            foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
+                yield return inherited;
         }
+    }
+
+    /// <summary>
+    /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
+    /// that this class or one of its base classes lists. .NET has one implementation for a member and its overrides, so the
+    /// class has these interfaces as well.
+    /// </summary>
+    private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
+    {
+        List<MetadataTypeSymbol> found = [];
+        if (DotNetBaseClass is not { } baseClass)
+            return found;
+
+        List<MetadataTypeSymbol> overriding = [.. baseClass.Supertypes.Types.Where(static type => type.IsSilkInterface && !type.ExplicitImplementations.IsEmpty)];
+        if (overriding.Count == 0)
+            return found;
+
+        List<NamedTypeSymbol> listed = [];
+        for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
+            listed.AddRange(type.Interfaces);
+        HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];
+        // One that is found can extend an interface whose members yet another one overrides.
+        while (overriding.Find(type => !known.Contains(type) && type.ExplicitImplementations.Any(own => known.Contains(own.Overridden.DeclaringType))) is { } next)
+        {
+            found.Add(next);
+            known.UnionWith(next.ExtendedInterfaces.Prepend(next));
+        }
+
+        return found;
     }
 
     /// <inheritdoc/>
@@ -157,10 +189,7 @@ internal sealed class ClassSymbol(
     public bool DeclaresVirtualMethodLike(FunctionSymbol function)
     {
         var accessors = Properties.SelectMany(static property => new[] { property.Getter, property.Setter }).OfType<AccessorSymbol>();
-        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name
-            && other.ReturnType == function.ReturnType
-            && other.Parameters.Select(static parameter => parameter.Type).SequenceEqual(function.Parameters.Select(static parameter => parameter.Type))
-            && other.IsVirtual);
+        return Methods.Concat<FunctionSymbol>(accessors).Any(other => other.Name == function.Name && other.HasSameTypesAs(function) && other.IsVirtual);
     }
 
     /// <summary>

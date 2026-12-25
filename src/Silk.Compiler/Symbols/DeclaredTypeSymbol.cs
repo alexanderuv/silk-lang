@@ -96,7 +96,8 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <remarks>
     /// Those that only a .NET base class has are not among them. That class implements their members itself, so a member of
-    /// the program implements one only if the program lists the interface (rule 4.10.3).
+    /// the program implements one only if the program lists the interface (rule 4.10.3). An exception are those of a Silk
+    /// assembly that override members of an interface that the program lists.
     /// </remarks>
     public IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
@@ -107,7 +108,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     public virtual IEnumerable<NamedTypeSymbol> ReimplementedInterfaces => AllInterfaces;
 
     /// <summary>
-    /// Gets the interfaces that the type or one of its base classes lists, its own first.
+    /// Gets the interfaces that the type or one of its base classes lists, its own first, and those that come with them.
     /// </summary>
     protected virtual IEnumerable<NamedTypeSymbol> ListedInterfaces => Interfaces;
 

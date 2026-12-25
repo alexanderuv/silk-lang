@@ -329,8 +329,12 @@ internal sealed partial class Binder
     /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
     /// declares it, since it is not the type of a .NET member then.
     /// </summary>
-    private string? IdentityOf(TypeSymbol type)
-        => type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(type).Definition is { } definition ? TypeIdentityProvider.IdentityOf(definition) : null;
+    private string? IdentityOf(TypeSymbol type) => type switch
+    {
+        ArrayTypeSymbol array => IdentityOf(array.ElementType) is { } element ? $"{element}[]" : null,
+        PrimitiveTypeSymbol or MetadataTypeSymbol when NamedTypeOf(type).Definition is { } definition => TypeIdentityProvider.IdentityOf(definition),
+        _ => null,
+    };
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -479,6 +483,13 @@ internal sealed partial class Binder
             .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+        }
+        else if (InterfacesOfDotNetBase(type).Except(type.AllInterfaces)
+            .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true } && PublicMembersOf(inherited).Any(other => other.Name == name)) is { } unlisted)
+        {
+            // Only a class that lists the interface itself implements its members (rule 4.10.3). It can list no hidden one.
+            var (implementing, owner) = TypeNames.Of(type, unlisted);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.InterfaceNotListed, span, implementing, owner, $"{owner}.{name}");
         }
         else if (!ReportOverrideOfExplicit(member, type, span))
         {

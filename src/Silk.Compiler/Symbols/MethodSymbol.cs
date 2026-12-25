@@ -117,7 +117,10 @@ internal sealed class MethodSymbol(
             || IsPublicInInterface;
 
     // Only the interface itself uses a 'private' one (rule 4.10.2).
-    private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private;
+    private bool IsPublicInInterface => DeclaringType is InterfaceSymbol && Visibility != Visibility.Private && !IsForwarder;
+
+    // One of the forwarders of the type runs the same method on every object.
+    private bool IsForwarder { get; init; }
 
     private FunctionSymbol? _overridden;
 
@@ -128,16 +131,15 @@ internal sealed class MethodSymbol(
     /// </remarks>
     public override FunctionSymbol? Overridden => _overridden;
 
-    /// <summary>
-    /// Gets the interface methods that this one implements in the interfaces that its class or struct has, or overrides in
-    /// those that its interface extends. One of a class may also override one of a base class.
-    /// </summary>
+    private ImmutableArray<FunctionSymbol> _implemented = [];
+
+    /// <inheritdoc/>
     /// <remarks>Each is a <see cref="MethodSymbol"/> or a <see cref="References.MetadataMethod"/>.</remarks>
-    public ImmutableArray<FunctionSymbol> Implemented { get; private set; } = [];
+    public override ImmutableArray<FunctionSymbol> Implemented => _implemented;
 
     /// <inheritdoc/>
     public override ImmutableArray<FunctionSymbol> CalledThrough
-        => DeclaringType is InterfaceSymbol && ExplicitName is null ? [.. Implemented.Where(static method => method is not MethodSymbol { Implemented.IsEmpty: false })] : [];
+        => DeclaringType is InterfaceSymbol && ExplicitName is null ? FindImplementedSlots() : [];
 
     private readonly FunctionSymbol? _implementedByBridge;
 
@@ -148,8 +150,11 @@ internal sealed class MethodSymbol(
     /// </remarks>
     public override ImmutableArray<FunctionSymbol> ExplicitlyImplemented
         => _implementedByBridge is not null ? [_implementedByBridge]
-            : ExplicitName is not null ? [.. Implemented.Where(static method => method is not MethodSymbol { Implemented.IsEmpty: false })]
+            : ExplicitName is not null ? FindImplementedSlots()
             : [];
+
+    // Those of them that override nothing themselves.
+    private ImmutableArray<FunctionSymbol> FindImplementedSlots() => [.. Implemented.Where(static method => method.Implemented.IsEmpty)];
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="declaringType"/>, which implements
@@ -165,7 +170,7 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
-    /// explicit implementation, and can be called in other types.
+    /// explicit implementation, and can be called in other types. For one of an interface these can be in another assembly.
     /// </summary>
     public static MethodSymbol CreateForwarder(FunctionSymbol implementation)
         => new(
@@ -173,7 +178,10 @@ internal sealed class MethodSymbol(
             implementation.MetadataName + ForwarderSuffix,
             [.. implementation.Parameters.Select(static (parameter, i) => new ParameterSymbol(parameter.Name, parameter.Type, i))],
             implementation.ReturnType,
-            visibility: Visibility.Internal);
+            visibility: implementation.EnclosingType is InterfaceSymbol ? Visibility.Public : Visibility.Internal)
+        {
+            IsForwarder = true,
+        };
 
     private MethodSymbol(DeclaredTypeSymbol declaringType, string name, FunctionSymbol member, bool isAbstract, bool isMutating)
         : this(
@@ -247,7 +255,7 @@ internal sealed class MethodSymbol(
     /// </summary>
     public void Implement(ImmutableArray<FunctionSymbol> implemented, ImmutableArray<FunctionSymbol> defaults)
     {
-        Implemented = implemented;
+        _implemented = implemented;
         // A call names the interface member, and has its default values.
         if (ExplicitName is not null)
             return;

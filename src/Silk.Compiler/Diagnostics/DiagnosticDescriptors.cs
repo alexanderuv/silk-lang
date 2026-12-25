@@ -1944,12 +1944,13 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// An explicit implementation of an interface that the type neither lists nor has through one that it lists (rule
-        /// 4.10.6). Arguments: the type, the interface, and the member with the interface.
+        /// An implementation of a member of an interface that the type neither lists nor has through one that it lists: an
+        /// explicit one (rule 4.10.6), or one for an interface that only the .NET base class has (rule 4.10.3). Arguments: the
+        /// type, the interface, and the member with the interface.
         /// </summary>
-        public static readonly DiagnosticDescriptor ExplicitInterfaceNotListed = new(
+        public static readonly DiagnosticDescriptor InterfaceNotListed = new(
             id: "SILK2311",
-            title: "Explicit implementation of an interface that is not listed",
+            title: "Implementation of an interface that is not listed",
             messageFormat: "'{0}' does not list '{1}', so it cannot implement '{2}'",
             severity: DiagnosticSeverity.Error);
 
@@ -2040,6 +2041,16 @@ internal static class DiagnosticDescriptors
             id: "SILK2320",
             title: "Second explicit implementation of a member",
             messageFormat: "'{0}' already implements '{1}' explicitly",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A method that .NET would take for an accessor of an interface property, or an accessor that it would take for an
+        /// interface method (rule 4.10.7). Arguments: the member, the one of the interface, and what to do instead.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AccessorForMethod = new(
+            id: "SILK2330",
+            title: "Accessor for an interface method, or method for an accessor",
+            messageFormat: "The {0} cannot implement the {1}; {2}",
             severity: DiagnosticSeverity.Error);
     }
 
