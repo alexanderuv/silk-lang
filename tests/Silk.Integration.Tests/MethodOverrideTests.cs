@@ -151,6 +151,20 @@ public sealed class MethodOverrideTests
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(CompilationOptions.Default, NotOpen, program, $"SILK2196 {error}");
 
     /// <summary>
+    /// A <c>final</c> that is the default anyway is not in the assembly, so the reason is the one without it.
+    /// </summary>
+    [Theory]
+    [InlineData("func K() = 2", "1:31: Cannot override 'L.K'")]
+    [InlineData("let S: Int = 2", "1:30: Cannot override 'L.S'")]
+    public void MemberOfALibraryWithARedundantFinal_CannotBeOverridden(string member, string error)
+    {
+        var program = $"class C : L() {{ override {member} }}; func Main() {{ }}";
+        AssertDiagnostics($"{program}\n{NotOpen}", $"SILK2196 {error} because it is marked 'final'");
+        using var library = new SilkLibrary("Lib", $"{NotOpen}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, program, $"SILK2196 {error} because it is not 'open'");
+    }
+
+    /// <summary>
     /// A class of another language has no <c>open</c>.
     /// </summary>
     [Theory]
@@ -170,6 +184,8 @@ public sealed class MethodOverrideTests
             let P: Int = 1
             var V: Int = 1
             protected let Q: Int = 1
+            final func K() = 1
+            final let S: Int = 1
         }
         public open class M : L(), I {
             final override func H() = 2

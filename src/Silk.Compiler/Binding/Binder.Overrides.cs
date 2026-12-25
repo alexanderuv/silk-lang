@@ -17,6 +17,10 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // Why a member or class of Silk, also one of a library, cannot be overridden or extended.
+    private const string NotOpen = "it is not 'open'";
+    private const string MarkedFinal = "it is marked 'final'";
+
     // The methods of each class and struct in source order, with whether their names are free. What they override is
     // known only once every base class and interface has its methods.
     private readonly Dictionary<DeclaredTypeSymbol, List<(MethodSymbol Method, bool IsNameFree)>> _methodsToAdd = [];
@@ -361,10 +365,6 @@ internal sealed partial class Binder
                 .Where(method => IsNamed(method, name) && IsInheritedIfLeftOut(declaring, method))
                 .AsEnumerable<FunctionSymbol>());
     }
-
-    // Why a member or class of Silk, also one of a library, cannot be overridden or extended.
-    private const string NotOpen = "it is not 'open'";
-    private const string MarkedFinal = "it is marked 'final'";
 
     /// <summary>
     /// Gets why no class can override <paramref name="inherited"/> (rules 4.8, 4.9.6 and 10.5.4), or <see langword="null"/>
