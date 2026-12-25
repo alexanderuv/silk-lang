@@ -45,6 +45,8 @@ internal sealed partial class Binder
     // The functions and properties whose types are being inferred, innermost last: when one is
     // needed again, it and those after it form a cycle.
     private readonly List<ValueSymbol> _beingInferred = [];
+    // Whether every declaration is known, so that types can be inferred.
+    private bool _areAllDeclared;
     // How many statements and expressions enclose the binding in progress, those around the call
     // that a return type is being inferred for included.
     private int _nestingDepth;
@@ -146,6 +148,8 @@ internal sealed partial class Binder
             DeclareGenericFunction(generic);
 
         // These infer the types of methods and properties, which may use any declaration.
+        _areAllDeclared = true;
+        InferMembersBesideExplicit();
         CheckInheritedDefaults();
         InferOverriddenTypes();
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
@@ -179,6 +183,7 @@ internal sealed partial class Binder
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
         CheckOverridesOfInferred();
+        CheckAssumedDefaults();
         CheckDefaultValuesOnStructs(types, properties, boundFunctions);
         ReportInferenceCycles();
         DefineBridges();
@@ -1419,6 +1424,7 @@ internal sealed partial class Binder
                 candidates = candidates with
                 {
                     InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
+                    InheritingType = type,
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
@@ -1669,6 +1675,10 @@ internal sealed partial class Binder
 
         if (!argumentsOk)
             return null;
+
+        // Whether the function implements the method with the default values can depend on a type that is not known yet.
+        if (defaults is not null && _beingInferred.Count > 0 && candidates.InheritingType is { } inheriting && candidates.FindInheritedDefaults(function) == defaults)
+            _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, inheriting)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)

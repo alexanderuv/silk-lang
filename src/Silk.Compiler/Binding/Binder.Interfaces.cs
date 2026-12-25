@@ -1420,8 +1420,9 @@ internal sealed partial class Binder
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 
         // Finds the property that is there for a member and its overrides if it fits only these. One that does not fit an override
-        // either is reported for that. A .NET class that has the interface has settled what runs for the member. So has a base class
-        // of Silk, but what it implements must fit the overrides that only the type has.
+        // either is reported for that. A .NET class that has the interface has settled what runs for the member, and so has an
+        // explicit implementation, beside which the property is unrelated (rule 4.11). So has a base class of Silk, but what it
+        // implements must fit the overrides that only the type has.
         ValueSymbol? FindFittingOnlyOverridesOf(ValueSymbol member)
         {
             if (FindMemberLike(type, member, kept: []) is not { } own
@@ -1429,6 +1430,7 @@ internal sealed partial class Binder
                 || CanImplement(own, member)
                 || IsOnlyInInterface(type, member)
                 || IsImplementedApartByDotNet(type, member)
+                || FindExplicitImplementation(type, member) is not null
                 || dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
             {
                 return null;
