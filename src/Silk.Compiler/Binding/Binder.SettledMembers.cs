@@ -9,7 +9,8 @@ namespace Silk.Compiler.Binding;
 
 /// <summary>
 /// The members to which a .NET interface gives a body that settles their conflict with others, as an explicit implementation in
-/// an interface of the program does (rules 4.10.6 and 10.5.4). No program can name such a body.
+/// an interface of the program does (rules 4.10.6 and 10.5.4). No program can name such a body. A value of the .NET interface does
+/// not have these members either.
 /// </summary>
 internal sealed partial class Binder
 {
@@ -36,12 +37,34 @@ internal sealed partial class Binder
     /// </returns>
     private NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
+        if (FindBodyBesideAnother(type, member) is not { } settling)
+            return null;
+
+        // A class cannot hide what it inherits from its base class (rule 4.9.4).
+        var baseClass = type is DeclaredTypeSymbol declared ? BaseClassOf(declared) ?? (NamedTypeSymbol?)(type as ClassSymbol)?.DotNetBaseClass : ((MetadataTypeSymbol)type).SilkBaseClass;
+        if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
+            return null;
+
+        var shared = FindSharedMembers(member, type);
+        var (implementation, first) = FindClassImplementation(type, member, shared, includesOwn);
+        return implementation is not null || ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member)) ? null : settling;
+    }
+
+    /// <summary>
+    /// Finds the .NET interface that gives <paramref name="member"/>, one of an interface, a body in the interfaces of
+    /// <paramref name="type"/>, if these also have another member like it, or one of the other kind with its name. For an
+    /// interface of another assembly, that settles the conflict of the two: its values do not have the member. In a type of the
+    /// program, a class can still implement it (see <see cref="FindSettlingInterface"/>).
+    /// </summary>
+    /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
+    private NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
+    {
         // Few types have such a body, and what comes after this check compares all their interface members.
-        if (!InterfacesOfDotNetBase(type).Concat(type.AllInterfaces).Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
+        if (!InterfacesOf(type).Any(inherited => !UnnamedOverridesOf(type, inherited).IsEmpty))
             return null;
 
         NamedTypeSymbol? settling = null;
-        foreach (var slot in MethodsOf(member).SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method)))
+        foreach (var slot in SlotsOf(member))
         {
             if (FindInterfaceWithBody(type, slot) is not { } declaring)
                 return null;
@@ -52,19 +75,11 @@ internal sealed partial class Binder
             return null;
 
         var shared = FindSharedMembers(member, type);
-        var hasOther = InterfacesOfDotNetBase(type).Union(type.AllInterfaces)
+        return InterfacesOf(type)
             .SelectMany(PublicMembersOf)
-            .Any(other => other.Name == member.Name && (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other));
-        if (!hasOther)
-            return null;
-
-        // A class cannot hide what it inherits from its base class (rule 4.9.4).
-        var baseClass = type is DeclaredTypeSymbol declared ? BaseClassOf(declared) ?? (NamedTypeSymbol?)(type as ClassSymbol)?.DotNetBaseClass : ((MetadataTypeSymbol)type).SilkBaseClass;
-        if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
-            return null;
-
-        var (implementation, first) = FindClassImplementation(type, member, shared, includesOwn);
-        return implementation is not null || ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member)) ? null : settling;
+            .Any(other => other.Name == member.Name && (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other))
+                ? settling
+                : null;
     }
 
     /// <summary>

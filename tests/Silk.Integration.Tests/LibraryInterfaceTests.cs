@@ -529,6 +529,11 @@ public sealed class LibraryInterfaceTests
         "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; use it on '(... as `in`)'")]
     [InlineData("func G(n: Box.Nested) { n.F() }",
         "SILK2315 1:27: 'Nested' implements 'I.F' only for 'I'; use it on '(... as Box.I)'")]
+    // Of a method and a property, the message names the kind that is used. The type itself has neither.
+    [InlineData("func G(k: Kinds) { k.F; k.F() }; func H() { Kinds.F }",
+        "SILK2315 1:22: 'Kinds' implements 'Named.F' only for 'Named'; use it on '(... as Named)'",
+        "SILK2315 1:27: 'Kinds' implements 'D.F' only for 'D'; use it on '(... as D)'",
+        "SILK2065 1:51: The type 'Kinds' has no member named 'F'")]
     // One error for both of the methods that an interface overrides together (rule 4.10.7).
     [InlineData("class C : Gets { let X: Int = 1 }",
         "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
@@ -552,6 +557,8 @@ public sealed class LibraryInterfaceTests
             public interface L : D { override func F() = "L" }
             public interface R : D { override func F() = "R" }
             public interface E : D { override func D.F() = "E" }
+            public interface Named { let F: String }
+            public interface Kinds : D, Named { override func D.F() = "D"; override var Named.F: String get() = "Named" }
             public interface `in` { func `class`() = "in" }
             public interface Word : `in` { override func `in`.`class`() = "Word" }
             public class Box { public interface I { func F() = "I" }; public interface Nested : I { override func I.F() = "N" } }

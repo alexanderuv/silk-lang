@@ -119,8 +119,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="declaring"/>, which <paramref name="type"/> is or derives from, has a public method
     /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
     /// </summary>
-    private static bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
-        => declaring.Methods.Any(method => IsNamed(method, name) && !method.IsLeftOut && FindExplicitInLibrary(type, method) is null);
+    private bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
+        => declaring.Methods.Any(method => IsNamed(method, name) && !method.IsLeftOut && !IsOnlyInInterfaceOfLibrary(type, method));
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that
@@ -199,7 +199,7 @@ internal sealed partial class Binder
 
             // They include those of `Any`.
             levels.AddRange(declaring
-                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
+                .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && !IsOnlyInInterfaceOfLibrary(declaring.Definition, method) && !method.IsLeftOut).Concat(ProtectedMethodsOf(owner, name, site)))
                 .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;

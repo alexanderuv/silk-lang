@@ -219,14 +219,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the interfaces of <paramref name="type"/>, those of its .NET base class first, that override
+    /// Finds the interfaces of <paramref name="type"/> (see <see cref="InterfacesOf"/>) that override
     /// <paramref name="method"/>, a method or accessor of a .NET interface, with whether each leaves it without a body. One
     /// that another of them extends is not among them.
     /// </summary>
     private static List<(NamedTypeSymbol Interface, bool IsAbstract)> OverridesInInterfacesOf(NamedTypeSymbol type, MetadataMethod method)
     {
         List<(NamedTypeSymbol Interface, bool IsAbstract)> overrides = [];
-        foreach (var inherited in InterfacesOfDotNetBase(type).Union(type.AllInterfaces))
+        foreach (var inherited in InterfacesOf(type))
         {
             if (HasUnnamedOverrides(type, inherited))
             {
@@ -243,12 +243,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the interfaces that an object of <paramref name="type"/> has: for a type of the program those of its .NET base class
+    /// and then its own, and for one of another assembly those that it has, and itself if it is an interface.
+    /// </summary>
+    private static IEnumerable<NamedTypeSymbol> InterfacesOf(NamedTypeSymbol type)
+        => type is DeclaredTypeSymbol declared ? InterfacesOfDotNetBase(declared).Union(declared.AllInterfaces) : type.IsInterface ? type.AllInterfaces.Prepend(type) : type.AllInterfaces;
+
+    /// <summary>
     /// Gets whether no program can name the overrides of <paramref name="inherited"/>, an interface that
     /// <paramref name="type"/> has. In an interface of a Silk assembly they are members, but a type does not inherit those of an
     /// interface that only its .NET base class has.
     /// </summary>
     private static bool HasUnnamedOverrides(NamedTypeSymbol type, NamedTypeSymbol inherited)
-        => inherited is MetadataTypeSymbol dotNet && !(dotNet.IsSilkInterface && type.AllInterfaces.Contains(dotNet));
+        => inherited is MetadataTypeSymbol dotNet && !(dotNet.IsSilkInterface && (type is not DeclaredTypeSymbol declared || declared.AllInterfaces.Contains(dotNet)));
 
     /// <summary>
     /// Gets the members of other interfaces to which <paramref name="inherited"/> gives another body, or none, if it
