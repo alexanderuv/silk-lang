@@ -104,6 +104,12 @@ public interface IMixedSource : INumberSource, ITextSource
     string ITextSource.Read() => "text";
 }
 
+/// <summary>A class that leaves both members to the interface.</summary>
+public class MixedSource : IMixedSource;
+
+/// <summary>An abstract class that does the same.</summary>
+public abstract class AbstractMixedSource : IMixedSource;
+
 /// <summary>An interface that implements two members of the same type.</summary>
 public interface IWrittenSource : ITextSource, INoteSource
 {

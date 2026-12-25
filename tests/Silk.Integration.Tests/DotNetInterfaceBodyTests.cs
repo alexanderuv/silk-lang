@@ -214,6 +214,24 @@ public sealed class DotNetInterfaceBodyTests
             WithLibrary);
 
     /// <summary>
+    /// A member of a class does not implement one of an interface that only the .NET base class has (rule 4.10.3). Directly below
+    /// an <c>abstract</c> class, .NET runs it all the same if it is virtual, as in C#, because no code can call the body.
+    /// </summary>
+    [Fact]
+    public Task BodyInAnInterfaceOfTheDotNetBaseClass_IsReplacedOnlyBelowAnAbstractClass()
+        => AssertRunsAsync(
+            """
+            import System
+            open class A : AbstractMixedSource() { open func Read(): Int = 5 }
+            open class B : MixedSource() { open func Read(): Int = 5 }
+            class C : AbstractMixedSource() { func Read(): Int = 5 }
+            func Read(source: IMixedSource): String = "${(source as INumberSource).Read()} ${(source as ITextSource).Read()}"
+            func Main() { Print("${Read(A())}, ${Read(B())}, ${Read(C())}") }
+            """,
+            "5 text, 1 text, 1 text\n",
+            WithLibrary);
+
+    /// <summary>
     /// What the type must still do is reported as for interfaces of Silk.
     /// </summary>
     [Fact]
