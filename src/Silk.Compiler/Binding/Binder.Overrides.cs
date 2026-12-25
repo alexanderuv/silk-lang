@@ -774,7 +774,7 @@ internal sealed partial class Binder
                 && (IsLeftOut(member) || !overridden.Any(other => IsLeftOut(other) && IsLike(other, member))))]);
         }
 
-        // No member of the class can be meant for one of an interface that it cannot use.
+        // One of an interface that the class cannot use is there only if no member with an error can be meant for it.
         ValueSymbol[] symbols =
         [
             .. missing.SelectMany(static level => level),

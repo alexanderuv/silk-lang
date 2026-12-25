@@ -474,6 +474,9 @@ internal sealed partial class Binder
                 && !IsImplementedByDotNet(type, member)
                 && IsAbstractIn(type, member)),
         ];
+        foreach (var member in remaining.ToList())
+            LeadOverriddenFrom(member);
+
         while (remaining is [var first, ..])
         {
             ImmutableArray<ValueSymbol> alike = [.. remaining.Where(member => IsLike(member, first))];
@@ -529,6 +532,27 @@ internal sealed partial class Binder
                     || HasRuntimeSignatureOf(implementation, method)
                         && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method))))
                     || known?.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)) is true;
+        }
+
+        // The class can leave out a member because a base class implements what that overrides with a member of .NET which does not
+        // fit, but which another one hides (rule 4.10.3). An abstract member would not override the hidden one, so it is for the
+        // overridden interface members, too. If the hiding member fits all that is left out, it is for them instead.
+        void LeadOverriddenFrom(ValueSymbol member)
+        {
+            if (FindMemberLike(type, member, kept: []) is not { } hiding || hiding == FindMemberLike(type, member))
+                return;
+
+            ImmutableArray<ValueSymbol> together = [.. FindSharedMembers(member, type).Where(remaining.Contains)];
+            ImmutableArray<ValueSymbol> overridden = [.. together.SelectMany(ImplementedBy).Distinct()];
+            if (together.All(other => CanImplement(hiding, other) && FindMethodThatNeedsGenericTypes(type, other, hiding) is null))
+            {
+                remaining.RemoveAll(together.Contains);
+                bridges.AddRange(overridden.SelectMany(other => BridgesTo(type, other, hiding)));
+            }
+            else
+            {
+                remaining.AddRange(overridden.RemoveAll(remaining.Contains));
+            }
         }
     }
 

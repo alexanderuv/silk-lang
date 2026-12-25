@@ -520,7 +520,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class, must implement <paramref name="member"/>, a member of an interface which
     /// only the class has, because of what its base classes implement: one explicit implementation whose type or accessors do
-    /// not fit, or several for the member and others that .NET cannot implement apart from it, at least one of them explicit.
+    /// not fit, or several for the member and others that .NET cannot implement apart from it, at least one of them explicit. It
+    /// must also do so if a base class that is not from Silk implements what the member overrides, and that does not fit.
     /// </summary>
     private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
         => HasExplicitMember(type, member.Name)
@@ -530,7 +531,8 @@ internal sealed partial class Binder
                 [var only] => IsExplicit(only) && only.ContainingType != type && !Fits(only, member),
                 _ => true,
             }
-            || IsImplementedApartByDotNet(type, member);
+            || IsImplementedApartByDotNet(type, member)
+            || KeepsWrongImplementationOfDotNet(type, member);
 
     /// <summary>
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
@@ -572,6 +574,52 @@ internal sealed partial class Binder
                 .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
 
         bool HasSlotOfSilk(ValueSymbol other) => SlotsOf(other).Any(slot => !dotNet.Supertypes.Types.Contains(slot.ContainingType));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> keeps members of its .NET base class for what <paramref name="member"/>, one of an
+    /// interface, overrides, and these do not implement <paramref name="member"/>, although another public one may fit (rule
+    /// 4.10.3): the closest base class that is not from Silk runs one that does not fit for an interface of its own, or classes
+    /// of Silk implement members apart that <paramref name="member"/> joins.
+    /// </summary>
+    private bool KeepsWrongImplementationOfDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
+            return false;
+
+        // What runs always fits an override that has the type of the member itself.
+        ImmutableArray<MetadataMethod> slots =
+        [
+            .. MethodsOf(member)
+                .SelectMany(static method => method.CalledThrough.Where(slot => slot.ReturnType != method.ReturnType))
+                .OfType<MetadataMethod>()
+                .Where(slot => dotNet.Supertypes.Types.Contains(slot.DeclaringType) && dotNet.Implements(slot)),
+        ];
+        var isApart = FindKeptImplementations(type, member).Length > 1;
+        if (slots.IsEmpty && !isApart)
+            return false;
+
+        // One with an error is reported itself, and what implements it is not known.
+        var shared = FindSharedMembers(member, type);
+        if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error)
+            || FindClassImplementations(type, shared, includesInherited: true).Any(own => IsBelowDotNet(type, own)))
+        {
+            return false;
+        }
+
+        if (isApart)
+            return true;
+
+        ImmutableArray<ValueSymbol> fitting =
+        [
+            .. MembersLike(type, member).Where(own => !IsBelowDotNet(type, own) && IsPublicInstanceMember(own) && CanImplement(own, member)),
+        ];
+        return !slots.All(slot => fitting.Any(own => IsRunFor(slot, own)));
+
+        bool IsRunFor(MetadataMethod slot, ValueSymbol own)
+            => MethodsToMatch(member, own)
+                .Where(pair => pair.Member.CalledThrough.Contains(slot))
+                .Any(pair => pair.Implementation is MetadataMethod method && dotNet.Runs(method, slot));
     }
 
     /// <summary>
