@@ -227,8 +227,8 @@ internal sealed partial class Binder
     /// that .NET cannot implement apart from it, because one overrides the other or both override the same one. They have the
     /// same name and parameters.
     /// </summary>
-    private static ImmutableArray<ValueSymbol> FindSharedMembers(ValueSymbol member, DeclaredTypeSymbol type)
-        => InterfaceMembers.FindShared(member, type.AllInterfaces.SelectMany(PublicMembersOf));
+    private static ImmutableArray<ValueSymbol> FindSharedMembers(ValueSymbol member, NamedTypeSymbol type)
+        => InterfaceMembers.FindShared(member, (type is DeclaredTypeSymbol declared ? declared.AllInterfaces : InterfacesOf(type)).SelectMany(PublicMembersOf));
 
     /// <summary>
     /// Gets what <see cref="FindSharedMembers"/> does, also among the interfaces that <paramref name="type"/> has only from its
@@ -358,6 +358,14 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
+    /// Gets whether the values of <paramref name="type"/>, if it is an interface of another assembly, do not have
+    /// <paramref name="member"/>, one of it or an interface that it extends, because it is implemented for that interface only,
+    /// as <see cref="IsOnlyInInterface"/> does for a type of the program.
+    /// </summary>
+    private bool IsOnlyInInterfaceOfLibrary(MetadataTypeSymbol? type, ValueSymbol member)
+        => type is { IsInterface: true } && (FindExplicitInLibrary(type, member) is not null || FindBodyBesideAnother(type, member) is not null);
+
+    /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
     /// it if the type is an interface of another assembly. Another one of its interfaces overrides or hides it, implements it
     /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1). One that
@@ -394,7 +402,7 @@ internal sealed partial class Binder
         =>
         [
             .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => FindOwnProperty(other, name)).OfType<ValueSymbol>())
-                .Where(member => FindExplicitInLibrary(type, member) is null)
+                .Where(member => !IsOnlyInInterfaceOfLibrary(type, member))
                 .Cast<ValueMemberSymbol>(),
         ];
 
@@ -632,26 +640,37 @@ internal sealed partial class Binder
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on a value of <paramref name="type"/> as
     /// <see cref="ReportExplicitMember"/> does, if the type is an interface of another assembly. The use is in <paramref name="scope"/>.
     /// </summary>
-    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, TextSpan span, Scope scope)
+    private bool ReportExplicitInLibrary(MetadataTypeSymbol type, string name, bool isSuper, bool isCall, TextSpan span, Scope scope)
     {
-        if (!type.IsInterface
-            || ExtendedBy(type)
-                .SelectMany(PublicMembersOf)
-                .Where(member => member.Name == name)
-                .Select(member => FindExplicitInLibrary(type, member))
-                .FirstOrDefault(static found => found is not null) is not { } found)
-        {
+        if (!type.IsInterface)
             return false;
+
+        var members = ExtendedBy(type)
+            .SelectMany(PublicMembersOf)
+            .Where(member => member.Name == name)
+            .OrderByDescending(member => member is FunctionSymbol == isCall);
+        foreach (var member in members)
+        {
+            if (FindExplicitInLibrary(type, member) is { } found)
+            {
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+                    span,
+                    OwnerOf(found).Name,
+                    found.Name,
+                    ExplicitNameOf(found)!.Interface,
+                    InterfaceInCode(found, ExtendedBy(type), scope));
+                return true;
+            }
+
+            if (FindBodyBesideAnother(type, member) is { } settling)
+            {
+                ReportSettledMember(settling, member, isSuper, span, scope);
+                return true;
+            }
         }
 
-        _diagnostics.Report(
-            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
-            span,
-            OwnerOf(found).Name,
-            found.Name,
-            ExplicitNameOf(found)!.Interface,
-            InterfaceInCode(found, ExtendedBy(type), scope));
-        return true;
+        return false;
     }
 
     /// <summary>
