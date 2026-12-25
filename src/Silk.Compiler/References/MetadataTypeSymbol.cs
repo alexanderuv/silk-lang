@@ -371,7 +371,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         get
         {
-            var outside = LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
+            var outside = ClosestClassOfOtherLanguage;
             return Assembly.Read(ResolveInterfaces)
                 .Select(static listed => listed.Type)
                 .OfType<MetadataTypeSymbol>()
@@ -385,6 +385,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the class that this one extends, if both are from Silk, and otherwise <see langword="null"/>.
     /// </summary>
     public MetadataTypeSymbol? SilkBaseClass => SilkClasses.Skip(1).FirstOrDefault();
+
+    /// <summary>
+    /// Gets the closest class that is not from Silk among this class or struct and those that it extends.
+    /// </summary>
+    public MetadataTypeSymbol? ClosestClassOfOtherLanguage
+        => LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(static type => !type.Assembly.IsSilk);
 
     /// <summary>
     /// Gets this class or struct and the classes that it extends, innermost first, up to the first that is not from Silk.
