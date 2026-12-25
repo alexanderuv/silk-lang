@@ -547,6 +547,59 @@ public sealed class LeftOutMemberTests
         """);
 
     /// <summary>
+    /// The library implements one of two members that no one member can implement, so a class may list its interface again.
+    /// </summary>
+    [Fact]
+    public Task InterfaceListedAgain_DoesNotConflictWithTheOneLeftOut() => AssertRunsWithLibraryAsync(
+        """
+        public interface I { func F(): Int; let P: Int }
+        public interface K { func F(): String; let P: String }
+        public abstract class A : K, I {
+            override func I.F(): Int = 3
+            override let I.P: Int = 4
+            func G() = "${(self as I).F()} ${(self as I).P} ${(self as K).F()} ${(self as K).P}"
+        }
+        """,
+        """
+        interface Sub : I { func Own() = 1 }
+        abstract class B : A(), I
+        abstract class C : A(), Sub
+        class D : B(), K { override func K.F() = "d"; override let K.P = "dp" }
+        class E : C(), K { override func K.F() = "e"; override let K.P = "ep" }
+        func Main() { Print(D().G()); Print(E().G()) }
+        """,
+        """
+        3 4 d dp
+        3 4 e ep
+
+        """);
+
+    /// <summary>
+    /// A member of the other kind does not implement one that the library implements either (rule 4.10.7).
+    /// </summary>
+    [Fact]
+    public Task MemberNamedLikeAnAccessorOfAKeptOne_IsApart() => AssertRunsWithLibraryAsync(
+        """
+        public interface I { let P: String; func get_Q(): String; func F(): String }
+        public abstract class A : I {
+            override let I.P = "p"
+            override func I.get_Q() = "q"
+            func G() = "${(self as I).P} ${(self as I).get_Q()} ${(self as I).F()}"
+        }
+        """,
+        """
+        abstract class B : A() { open func get_P() = "b" }
+        class C : B() { override func F() = "f"; override func get_P() = "c" }
+        open class D : A() { override func F() = "f"; open let Q = "d" }
+        func Main() { Print("${C().G()} ${C().get_P()}"); Print("${D().G()} ${D().Q}") }
+        """,
+        """
+        p q f c
+        p q f d
+
+        """);
+
+    /// <summary>
     /// The library implements one member of the interface and leaves out the other. As in one program, the class implements the
     /// first one again only if it lists the interface.
     /// </summary>
@@ -699,9 +752,52 @@ public sealed class LeftOutMemberTests
     [InlineData("class C : A() { override func F() = super.F(); override let P = 2 }", "SILK2234 1:43: Cannot call 'I.F' with 'super' because it is abstract")]
     [InlineData("open class C : A() { final override func F() = 1; override let P = 2 }; class D : C() { override func F() = 2 }",
         "SILK2196 1:103: Cannot override 'C.F' because it is marked 'final'")]
-    public void WrongOverride_IsReported(string program, params string[] expected)
+    public void WrongOverride_IsReported(string program, string expected)
     {
         using var library = new SilkLibrary("Lib", $"{Leaves}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// Only a class that lists the interface replaces a member that the library implements (rule 4.10.3).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A() { override func G() = 1; override func F() = 2 }", "SILK2311 1:54: 'C' does not list 'I', so it cannot implement 'I.F'")]
+    [InlineData("abstract class C : A() { override let P = 2 }", "SILK2311 1:39: 'C' does not list 'I', so it cannot implement 'I.P'")]
+    public void OverrideOfAKeptMember_NeedsTheInterface(string program, string expected)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface I { func F(): Int; func G(): Int; let P: Int }
+            public abstract class A : I { override func I.F() = 1; override let I.P = 1 }
+            func Main() { }
+            """);
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// 'A' has no abstract member for <c>H</c>, because no type of its interfaces fits both. A class then implements it only as a
+    /// class that has the interface in .NET, which would also match <c>F</c> again.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C : A() { open func F() = 7; override func H() = XY() }", "SILK2226 1:12: 'C' cannot implement 'I.H' because .NET would then run 'C.F' for 'I.F'")]
+    [InlineData(
+        "abstract class M : A() { open func F() = 7; override func H() = XY() }; class C : M()",
+        "SILK2226 1:79: 'C' cannot implement 'I.H' because .NET would then run 'M.F' for 'I.F'")]
+    public void MethodThatNetWouldRunForAKeptMember_IsReported(string program, string expected)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            """
+            public interface X
+            public interface Y
+            public class XY : X, Y
+            public interface I { func F(): Int; func H(): X }
+            public interface K { func H(): Y }
+            public abstract class A : I, K { override func I.F() = 1 }
+            func Main() { }
+            """);
         AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
     }
 
@@ -778,6 +874,34 @@ public sealed class LeftOutMemberTests
             second.Options);
         AssertDiagnostics(
             second.Options, "class C : Plain(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'I.F(): Any' and 'I.P: Any'");
+    }
+
+    /// <summary>
+    /// A class in C# can implement the interface member explicitly and still leave the abstract member of the class that it
+    /// extends. A subclass must then override that.
+    /// </summary>
+    [Fact]
+    public async Task ExplicitImplementationInAnotherLanguage_LeavesTheAbstractMember()
+    {
+        const string Interface = "public interface I { func F(): Any }\nfunc Main() { }\n";
+        using var first = new SilkLibrary("First", $$"""{{Interface}}public abstract class A : I { func G() = (self as I).F() }""");
+        // The compiler would override the abstract member too, so it does not see one here.
+        using var withoutMember = new SilkLibrary("First", $"{Interface}public abstract class A");
+        using var second = SilkLibrary.OfAnotherLanguage(
+            "Second", "public abstract class M : A(), I { override func I.F(): Any = \"M\" }; func Main() { }", withoutMember.Options);
+        var options = first.Options with { ReferencePaths = [.. first.Options.ReferencePaths, second.Options.ReferencePaths[^1]] };
+
+        await AssertRunsAsync(
+            """
+            class C : M() { override func F(): Any = "C" }
+            class D : M(), I { override func F(): Any = "D" }
+            func Use(a: A) = "${a.G()} ${a.F()}"
+            func Main() { Print(Use(D())); Print(C().G()) }
+            """,
+            "D D\nM\n",
+            options);
+        AssertDiagnostics(options, "class C : M(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'A.F(): Any'");
+        AssertDiagnostics(options, "class C : M(), I; func Main() { }", "SILK2198 1:7: 'C' does not implement 'A.F(): Any'");
     }
 
     /// <summary>

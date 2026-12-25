@@ -661,7 +661,7 @@ internal sealed partial class Binder
         // CheckInheritedInterfaceMembers).
         foreach (var (i, member) in members.Index())
         {
-            if (members.Take(i).FirstOrDefault(other => !CanHaveOneImplementation(other, member)) is not { } other)
+            if (members.Take(i).FirstOrDefault(other => !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member)) is not { } other)
                 continue;
 
             if (type is not InterfaceSymbol)

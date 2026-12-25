@@ -941,7 +941,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
-    /// base class inherits together have been checked there. An interface may extend the interfaces of all of them. Of
+    /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of them. Of
     /// several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
@@ -958,7 +958,7 @@ internal sealed partial class Binder
                 if (!IsNotComparable(member))
                 {
                     conflicts.AddRange(inherited
-                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member))
+                        .Where(other => !IsNotComparable(other) && other.Name == member.Name && AreSameMember(other, member) && !CanHaveOneImplementation(other, member) && !AreOfDotNetBase(type, other, member))
                         .Select(other => (other, member, listed)));
                 }
 
@@ -975,6 +975,13 @@ internal sealed partial class Binder
             ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has the interfaces of both <paramref name="member"/> and <paramref name="other"/>
+    /// from its .NET base class, which then has an implementation for one of them, or leaves both to one member.
+    /// </summary>
+    private static bool AreOfDotNetBase(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol other)
+        => InterfacesOfDotNetBase(type).Contains(member.ContainingType) && InterfacesOfDotNetBase(type).Contains(other.ContainingType);
 
     /// <summary>
     /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: the member has
@@ -1174,7 +1181,7 @@ internal sealed partial class Binder
                     .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member) && !dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member))),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
-            missing.AddRange(FindReplacedInLibrary(type));
+            ReportReplacedInLibrary(type);
         }
 
         return missing;

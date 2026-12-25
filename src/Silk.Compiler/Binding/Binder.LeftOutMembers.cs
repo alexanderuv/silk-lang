@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
@@ -83,8 +84,15 @@ internal sealed partial class Binder
             .Where(member => IsKeptFromLibrary(type, member))
             .SelectMany(SlotsOf)
             .OfType<MetadataMethod>()
-            .Where(slot => HasVirtualMethodLike(type, slot, until: null))
+            .Where(slot => FindMethodLike(type, slot) is not null)
             .Distinct();
+
+    /// <summary>
+    /// Finds the method or accessor that <paramref name="type"/> or a base class in the program declares and that .NET would match
+    /// with <paramref name="slot"/>, one of an interface.
+    /// </summary>
+    private FunctionSymbol? FindMethodLike(ClassSymbol type, MetadataMethod slot)
+        => FunctionsLike(type, slot).FirstOrDefault(static own => own is { IsVirtual: true, EnclosingType: not null });
 
     /// <summary>
     /// Finds the <see cref="ClassSymbol.InterfacesLeftToLibrary"/> of <paramref name="type"/>.
@@ -96,30 +104,41 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the members that <paramref name="type"/> should keep from its .NET base class but cannot, because it must list the
-    /// interface in .NET: the base class has no abstract member for another one that it leaves out.
+    /// Reports each member that <paramref name="type"/> cannot implement because it would have to list the interface in .NET, which
+    /// would then take a method of the program for another member that the .NET base class implements. The base class has no
+    /// abstract member that could be overridden instead (rule 4.10.3).
     /// </summary>
-    private IEnumerable<ValueSymbol> FindReplacedInLibrary(DeclaredTypeSymbol type)
+    private void ReportReplacedInLibrary(DeclaredTypeSymbol type)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } @class)
-            return [];
+            return;
 
         var kept = KeptWithMethodLike(@class).ToLookup(static slot => slot.DeclaringType);
         if (kept.Count == 0)
-            return [];
+            return;
 
         HashSet<MetadataMethod> represented = [.. baseClass.LeftOutMembers.SelectMany(SlotsFor)];
-        return kept
-            .Where(slots => slots.Key.Methods.Any(method => method.IsVirtual && !method.IsStatic && baseClass.LeavesToSubclasses(method) && !represented.Contains(method)))
-            .SelectMany(static slots => slots)
-            .Select(slot => FindNamedMember(slot.DeclaringType, slot))
-            .OfType<ValueSymbol>()
-            .Distinct();
+        foreach (var slots in kept)
+        {
+            if (slots.Key.Methods.FirstOrDefault(method => method is { IsVirtual: true, IsStatic: false } && baseClass.LeavesToSubclasses(method) && !represented.Contains(method)) is not { } leftOut)
+                continue;
+
+            var replaced = slots.First();
+            var own = FindMethodLike(@class, replaced)!;
+            var (implementing, owner) = TypeNames.Of(type, slots.Key);
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotImplement,
+                type.Declaration.Name.Span,
+                implementing,
+                $"{owner}.{(FindNamedMember(slots.Key, leftOut) ?? leftOut).Name}",
+                $".NET would then run '{own.EnclosingType!.Name}.{own.Name}' for '{owner}.{replaced.Name}'");
+        }
     }
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class of the program, has every interface whose members its .NET base class leaves
-    /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class.
+    /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class. A class of C#
+    /// can implement them all explicitly and still leave the abstract member, which a subclass must then override itself.
     /// </summary>
     private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
     {
@@ -127,7 +146,9 @@ internal sealed partial class Binder
             return false;
 
         HashSet<NamedTypeSymbol> interfaces = [.. type.AllInterfaces];
-        return SlotsFor(leftOut).Where(baseClass.LeavesToSubclasses).All(slot => interfaces.Contains(slot.DeclaringType));
+        List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
+        return slots.Where(baseClass.LeavesToSubclasses).All(slot => interfaces.Contains(slot.DeclaringType))
+            && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
     }
 
     /// <summary>
