@@ -1063,7 +1063,7 @@ func Main() {
 > - C# has no such rule: it treats the declarations as separate overloads. A call that several of them fit is ambiguous there, and one that only one of them fits, because of its parameter names or because C# leaves out the others, calls that one. The same call in Silk may name another declaration. Which one matters only for an object that implements them differently.
 > - The members of a class or struct and its base classes come before those of its interfaces (Rule 4.10.3). For an interface type, the methods of `Any` come last.
 > - Named arguments use the parameter names of the most derived declaration in the receiver's static type. When several interfaces declare the method and none of these declarations is the most derived, the names of each of them work, but one call uses those of a single declaration. A call is ambiguous when the names of two declarations fit it and put an argument in different places. Where Rule 4.9.1 finds no declaration whose type fits the others, or several have default values and the call omits an argument, the names can say which declaration is meant.
-> - The same levels apply to subscripts. A subscript that several interfaces declare is one subscript, and the one with a setter is used when the types are the same. Constructors are not inherited.
+> - The same levels apply to subscripts. A subscript that several interfaces declare is one subscript. When the types are the same, the first one that has the accessors of all the others is used. When there is none, as for one with only a getter and one with only a setter, the use is an error as in Rule 4.9.1. Constructors are not inherited.
 
 ```silk
 open class Base {

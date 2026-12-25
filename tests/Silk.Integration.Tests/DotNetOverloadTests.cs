@@ -430,6 +430,20 @@ public sealed class DotNetOverloadTests
         """, "ISecondRack 7\nIFirstRack 7, 8\n");
 
     /// <summary>
+    /// Of the indexers of several interfaces, the one with the accessors of all the others is used, in whatever order they are
+    /// listed (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task IndexerWithTheAccessorsOfTheOthers_IsUsed() => AssertBodyRunsAsync("""
+        let racks = DeckMaker.MakeAllRacks()
+        racks['a'] = "x"
+        Print(racks['b'])
+        let reversed = DeckMaker.MakeAllRacksReversed()
+        reversed['c'] = "y"
+        Print(reversed['d'])
+        """, "IThirdRack b x\nIThirdRack d y\n");
+
+    /// <summary>
     /// An indexer that several interfaces declare is one indexer too, and the one with a setter comes first where the types are
     /// the same (rules 4.9.1 and 4.17.6).
     /// </summary>

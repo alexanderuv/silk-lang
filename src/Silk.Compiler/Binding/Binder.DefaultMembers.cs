@@ -110,7 +110,7 @@ internal sealed partial class Binder
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(DeclaredTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
-        var found = WithoutRepeated(members, AreDistinct, SaysMoreThan);
+        var found = isSuper ? members.FindAll(CanRunOnSuper) : WithoutRepeated(members, AreDistinct);
         if (type is not InterfaceSymbol && found.Count > 0)
             found.RemoveAll(IsImplementedByType);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
@@ -119,17 +119,16 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => isSuper
-                ? !first.IsAbstract && !second.IsAbstract
-                : !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || !HasFailed(first) && !HasFailed(second) && HaveNoMostSpecific(first));
+            => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || !HasFailed(first) && !HasFailed(second) && HaveNoMostSpecific(first));
 
         bool HasFailed(FunctionSymbol method) => _failedOverrides.Contains(method);
 
         bool HaveNoMostSpecific(FunctionSymbol method)
             => FindMostSpecific(members.FindAll(member => !HasFailed(member) && AreOneMethod(member, method))) is null;
 
-        bool SaysMoreThan(FunctionSymbol method, FunctionSymbol other)
-            => isSuper ? !method.IsAbstract && other.IsAbstract : HasMoreSpecificType(method, other);
+        bool CanRunOnSuper(FunctionSymbol method)
+            => !method.IsAbstract
+                || members.FindAll(member => AreOneMethod(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
 
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper
@@ -138,26 +137,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets <paramref name="methods"/>, members of interfaces, with only one of several that have the same parameters: the one
-    /// that says more than each of the others, or the first of them. All those that <paramref name="areDistinct"/> are kept.
+    /// Gets <paramref name="methods"/>, members of interfaces, with only one of several that have the same parameters: that of
+    /// <see cref="FindMostSpecific"/>, or the first of them if there is none. All those that <paramref name="areDistinct"/>
+    /// are kept.
     /// </summary>
-    private List<FunctionSymbol> WithoutRepeated(
-        IEnumerable<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct, Func<FunctionSymbol, FunctionSymbol, bool> saysMoreThan)
-    {
-        List<FunctionSymbol> found = [];
-        foreach (var method in methods)
+    private List<FunctionSymbol> WithoutRepeated(List<FunctionSymbol> methods, Func<FunctionSymbol, FunctionSymbol, bool> areDistinct)
+        => methods.FindAll(method =>
         {
-            // It takes the place of all those that it says more than.
-            var same = found.FindAll(other => AreOneMethod(other, method) && !areDistinct(other, method));
-            if (!same.TrueForAll(other => saysMoreThan(method, other)))
-                continue;
-
-            found.RemoveAll(same.Contains);
-            found.Add(method);
-        }
-
-        return found;
-    }
+            var same = methods.FindAll(other => other == method || AreOneMethod(other, method) && !areDistinct(other, method));
+            return (FindMostSpecific(same) ?? same[0]) == method;
+        });
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name and are of different
@@ -202,7 +191,7 @@ internal sealed partial class Binder
             .Where(static member => member is MetadataFunction { DeclaringType.IsInterface: true, Hiders.IsEmpty: true } && !IsStatic(member))];
         return members.Length < 2 ? candidates : candidates with
         {
-            Levels = [.. candidates.Levels.Select(level => WithoutRepeated(level, AreDistinct, SaysMoreThan).ToImmutableArray())],
+            Levels = [.. candidates.Levels.Select(level => WithoutRepeated([.. level], AreDistinct).ToImmutableArray())],
             InterfaceMembers = members,
         };
 

@@ -1004,6 +1004,19 @@ public interface ISecondRack
 /// <summary>An interface that extends two with the same members.</summary>
 public interface IBothRacks : IFirstRack, ISecondRack;
 
+/// <summary>An interface whose indexer has both accessors.</summary>
+public interface IThirdRack
+{
+    /// <summary>Has only one of the accessors in each of the other interfaces.</summary>
+    string this[char letter] { get; set; }
+}
+
+/// <summary>An interface that lists the one with both accessors last.</summary>
+public interface IAllRacks : IFirstRack, ISecondRack, IThirdRack;
+
+/// <summary>An interface that lists the one with both accessors last, after the others in the other order.</summary>
+public interface IAllRacksReversed : ISecondRack, IFirstRack, IThirdRack;
+
 /// <summary>Makes values known by their interfaces.</summary>
 public static class DeckMaker
 {
@@ -1037,7 +1050,7 @@ public static class DeckMaker
         object ISecondDeck.Mark(int position) => $"ISecondDeck {position}";
     }
 
-    private sealed class Rack : IBothRacks
+    private sealed class Rack : IBothRacks, IAllRacks, IAllRacksReversed
     {
         private string _held = "";
 
@@ -1061,6 +1074,12 @@ public static class DeckMaker
 
         string ISecondRack.this[char key] { set => _held = value; }
 
+        string IThirdRack.this[char letter]
+        {
+            get => $"IThirdRack {letter} {_held}";
+            set => _held = value;
+        }
+
         string IFirstRack.Measure(ref int length) => $"IFirstRack {length++}";
 
         string ISecondRack.Measure(out int size) => $"ISecondRack {size = 7}";
@@ -1068,6 +1087,12 @@ public static class DeckMaker
 
     /// <summary>Makes one with members that no program can declare.</summary>
     public static IBothRacks MakeRacks() => new Rack();
+
+    /// <summary>Makes one with an indexer that has both accessors in only one of its interfaces.</summary>
+    public static IAllRacks MakeAllRacks() => new Rack();
+
+    /// <summary>Makes one whose interfaces are listed in another order.</summary>
+    public static IAllRacksReversed MakeAllRacksReversed() => new Rack();
 
     /// <summary>Makes one whose first interface is <see cref="IFirstDeck"/>.</summary>
     public static IBothDecks MakeBoth() => new Deck();
