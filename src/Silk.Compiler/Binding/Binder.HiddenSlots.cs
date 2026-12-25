@@ -46,6 +46,13 @@ internal sealed partial class Binder
         FunctionSymbol? needed = null;
         foreach (var slot in inherited)
         {
+            // What the class has a method of its own for is meant. .NET does not load one with two for a member.
+            if (FindOwn(type, slot.Method) is { } own)
+            {
+                slots.Add(slot with { Run = [own] });
+                continue;
+            }
+
             var found = FindFound(type, slot);
             // A subclass may be unable to use an interface that its base class can, such as a nested one that is 'protected'.
             if (type.CanUse(slot.Method.DeclaringType) || FindMeant(type, slot) is var meant && RunTheSame(type, meant.Running, found.Running))
@@ -107,29 +114,42 @@ internal sealed partial class Binder
         {
             { ContainingType.IsInterface: true } => !HasDotNetInterface(type, implementation.ContainingType),
             { EnclosingType: null } => shared.Any(other => !HasDotNetInterface(type, other.ContainingType)),
-            _ => IsExplicit(running) || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(implementation),
+            _ => IsExplicit(running) || shared.Any(other => IsKnownTo(type, other)) || OverridesLibrary(running),
         };
         return isNew ? slot with { Run = [implementation] } : inherited;
 
-        static bool OverridesLibrary(FunctionSymbol function)
+        // A setter that a property adds overrides nothing itself.
+        static bool OverridesLibrary(ValueSymbol member)
         {
-            while (function.Overridden is { } overridden)
-                function = overridden;
-            return function is MetadataMethod;
+            while (OverriddenBy(member) is { } overridden)
+                member = overridden;
+            return member is MetadataMethod or MetadataProperty;
         }
     }
 
     /// <summary>
-    /// Finds what .NET runs for <paramref name="slot"/> on the objects of <paramref name="type"/>, given what it runs in the base
-    /// class: a bridge or an explicit implementation of the class, or a method with the name and signature of the slot, which
-    /// it looks for in a subclass of an abstract class only as long as none has any.
+    /// Finds the method that <paramref name="type"/> has a <c>MethodImpl</c> for <paramref name="slot"/> with: an explicit
+    /// implementation of its own, or what a bridge calls.
+    /// </summary>
+    private static FunctionSymbol? FindOwn(ClassSymbol type, MetadataMethod slot)
+    {
+        var bridged = type.Bridges.Concat(type.LeftOutBridges).FirstOrDefault(bridge => bridge.Member == slot).Implementation;
+        return bridged switch
+        {
+            null => type.ExplicitMembers.SelectMany(MethodsOf).FirstOrDefault(own => own.ExplicitlyImplemented is [var first, ..] && first == slot),
+            // It can call the explicit implementation of another type by way of a method there (see 'ForwarderTo').
+            MethodSymbol method => method.DeclaringType.Forwarders.FirstOrDefault(pair => pair.Method == method).Implementation ?? method,
+            _ => bridged,
+        };
+    }
+
+    /// <summary>
+    /// Finds what .NET runs for <paramref name="slot"/> on the objects of <paramref name="type"/>, which has no
+    /// <see cref="FindOwn"/>, given what it runs in the base class. As long as no class has any method for the slot, .NET takes one
+    /// with its name and signature in a subclass of an abstract class.
     /// </summary>
     private HiddenSlot FindFound(ClassSymbol type, HiddenSlot slot)
     {
-        if (type.Bridges.Concat(type.LeftOutBridges).FirstOrDefault(bridge => bridge.Member == slot.Method).Implementation is { } bridged)
-            return slot with { Run = [bridged] };
-        if (type.ExplicitMembers.SelectMany(MethodsOf).FirstOrDefault(own => own.ExplicitlyImplemented is [var first, ..] && first == slot.Method) is { } @explicit)
-            return slot with { Run = [@explicit] };
         if (!slot.Run.IsEmpty || !type.HasAbstractBaseClass)
             return WithOverrides(type, slot);
 
@@ -167,7 +187,9 @@ internal sealed partial class Binder
 
     private static bool RunTheSame(ClassSymbol type, FunctionSymbol? first, FunctionSymbol? second)
         => first == second || first is MetadataMethod one && second is MetadataMethod other
-            && !one.DeclaringType.IsInterface && !other.DeclaringType.IsInterface && type.DotNetBaseClass!.RunTheSame(one, other);
+            // An explicit implementation in an interface has a method apart with its body.
+            && (one.DeclaringType == other.DeclaringType && one.Handle == other.Handle
+                || !one.DeclaringType.IsInterface && !other.DeclaringType.IsInterface && type.DotNetBaseClass!.RunTheSame(one, other));
 
     /// <summary>A method or accessor of an interface that a class has but cannot use.</summary>
     /// <param name="Member">The method, or the property that has the accessor.</param>

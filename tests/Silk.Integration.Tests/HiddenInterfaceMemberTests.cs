@@ -110,6 +110,29 @@ public sealed class HiddenInterfaceMemberTests
         WithLibrary);
 
     /// <summary>
+    /// The class overrides a property of the library that has no setter in C#, and adds the one that only the hidden interface
+    /// has. That interface has a default for it.
+    /// </summary>
+    [Fact]
+    public Task SetterThatAnOverrideAdds_ReplacesTheHiddenDefault() => AssertRunsWithLibraryAsync(
+        """
+        internal interface I { var Origin: Any }
+        internal interface H : I { override var Origin: Any
+            get() = "H"
+            set(v) { Print("H.set") } }
+        public abstract class A : Tape(), I { func Show() { (self as I).Origin = "v"; Print((self as I).Origin) } }
+        public abstract class B : A(), H
+        """,
+        """
+        class C : B() { override var Origin: Any
+            get() = "C"
+            set(v) { Print("C.set") } }
+        func Main() { C().Show() }
+        """,
+        "C.set\nC\n",
+        WithLibrary);
+
+    /// <summary>
     /// The class with the override is in a second library, which cannot use the interface either.
     /// </summary>
     [Fact]
@@ -134,6 +157,62 @@ public sealed class HiddenInterfaceMemberTests
             "a Tape.Origin\nc co\ne eo\nTape.Load bo\n",
             second.Options);
     }
+
+    /// <summary>
+    /// A class in a second library implements the member explicitly, and with that also the one of the hidden interface that
+    /// .NET cannot implement apart. A class of the program implements both again.
+    /// </summary>
+    [Theory]
+    [InlineData("open", "open", "{ override func F(): Any = \"a\"; override var P: Int = 1;")]
+    [InlineData("open", "abstract", "{ override func F(): Any = \"a\"; override var P: Int = 1;")]
+    [InlineData("abstract", "open", "{")]
+    [InlineData("abstract", "abstract", "{")]
+    public Task ExplicitImplementationInASecondLibrary_IsReplaced(string first, string second, string members) => AssertRunsWithLibrariesAsync(
+        [
+            $$"""
+            public interface I { func F(): Any; let P: Int }
+            internal interface G { func F(): Any }
+            internal interface H : I, G { override func F(): Any; override var P: Int }
+            public {{first}} class A : H {{members}}
+                func Show() { (self as H).P = 7; Print("${(self as G).F()} ${(self as I).P}") } }
+            """,
+            $$"""
+            public {{second}} class M : A(), I { override func I.F(): Any = "m"; override var I.P: Int
+                get() = 2
+                set(v) { Print("M.P=$v") } }
+            """,
+        ],
+        """
+        class C : M(), I { override func F(): Any = "c"; override var P: Int
+            get() = 3
+            set(v) { Print("C.P=$v") } }
+        class D : M()
+        func Main() { C().Show(); D().Show() }
+        """,
+        "C.P=7\nc 3\nM.P=7\nm 2\n");
+
+    /// <summary>
+    /// A nested <c>protected</c> interface is hidden only from some subclasses. One of these keeps the default of an interface
+    /// beside a member like it, with a single bridge.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract", "func F(): Any")]
+    [InlineData("open", "func F(): Any = \"N\"")]
+    public Task DefaultOfANestedProtectedInterface_StaysBesideAMember(string modifier, string member) => AssertRunsWithLibraryAsync(
+        $$"""
+        public open class O { protected interface N { {{member}} }
+            public {{modifier}} class A : N { func Show() { Print((self as N).F()) } } }
+        """,
+        """
+        interface P { func F(): Any }
+        open class Q : O() { protected interface J : N { override func N.F(): Any = "J" }
+            abstract class E : O.A(), J }
+        class Z : Q.E(), P { override func F(): Any = "z" }
+        class Y : Z2(), P { override func F(): Any = "y" }
+        abstract class Z2 : Q.E()
+        func Main() { Z().Show(); Y().Show(); Print((Z() as P).F()) }
+        """,
+        "J\nJ\nz\n");
 
     /// <summary>
     /// A member that knows nothing of the hidden interface does not implement it, nor does what overrides that.
@@ -196,6 +275,28 @@ public sealed class HiddenInterfaceMemberTests
         func Main() { Print("${(C() as I).F()} ${C().F()} ${(D() as I).F()} ${(E() as I).F()}") }
         """,
         "H A H E\n");
+
+    /// <summary>
+    /// The same goes for a property, with a setter or without, and beside a method that is named like its getter.
+    /// </summary>
+    [Theory]
+    [InlineData("let P: Any", "", "open var P: Any = \"A\"", "P")]
+    [InlineData("var P: Any", "set(v) { Print(v) }", "open var P: Any = \"A\"", "P")]
+    [InlineData("let P: Any", "", "open func get_P(): Any = \"A\"", "get_P()")]
+    public Task HiddenPropertyBesideAMember_IsKeptWhereTheInterfaceIsListedAgain(string member, string setter, string own, string use) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface I { {{member}} }
+        internal interface H : I { override var I.P: Any
+            get() = "H"
+            {{setter}} }
+        public abstract class Z : H
+        public abstract class A : Z() { {{own}} }
+        """,
+        $$"""
+        class C : A(), I
+        func Main() { Print("${(C() as I).P} ${C().{{use}}}") }
+        """,
+        "H A\n");
 
     /// <summary>
     /// The public member is in a class below the one with the bridge. .NET would run it for a class that lists the interface

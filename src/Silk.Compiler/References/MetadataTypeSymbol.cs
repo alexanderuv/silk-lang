@@ -1645,7 +1645,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
 
         var member = reader.GetMemberReference((MemberReferenceHandle)declaration);
-        if (Resolve(reader, member.Parent).Type is not { } type)
+        if (_references.ResolveType(Assembly, reader, member.Parent, includesInternal: true) is not { } type)
             return null;
 
         var name = reader.GetString(member.Name);
