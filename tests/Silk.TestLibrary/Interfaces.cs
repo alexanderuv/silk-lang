@@ -904,6 +904,9 @@ public interface IFirstDeck
     /// <summary>Has no default value in the other interface.</summary>
     string Rewind(int turns, int speed = 3);
 
+    /// <summary>Has a more specific type, but no default value, in the other interface.</summary>
+    object Spool(int turns, int speed = 4);
+
     /// <summary>Has another body in the other interface.</summary>
     string Play(int speed) => $"IFirstDeck {speed}";
 
@@ -928,6 +931,9 @@ public interface ISecondDeck
 
     /// <summary>Has a default value in the other interface.</summary>
     string Rewind(int rounds, int force);
+
+    /// <summary>Has a more general type, and a default value, in the other interface.</summary>
+    string Spool(int rounds, int force);
 
     /// <summary>Has another body in the other interface.</summary>
     string Play(int rate) => $"ISecondDeck {rate}";
@@ -1042,6 +1048,10 @@ public static class DeckMaker
         string IFirstDeck.Rewind(int turns, int speed) => $"IFirstDeck {turns} {speed}";
 
         string ISecondDeck.Rewind(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        object IFirstDeck.Spool(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Spool(int rounds, int force) => $"ISecondDeck {rounds} {force}";
 
         string IFirstDeck.Mark(int frame) => $"IFirstDeck {frame}";
 

@@ -1378,6 +1378,41 @@ public sealed class BinderInterfaceTests
         "SILK2227 4:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
 
     /// <summary>
+    /// Several default values are ambiguous also where they belong to a declaration that cannot be called because of its type, and
+    /// where the names are those of one without any (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("k.F(1)", "SILK2227 6:20: 'F' is ambiguous between 'B.F' and 'A.F'; convert the value to one of these interfaces first\n2:20: 'B.F' is declared here\n1:20: 'A.F' is declared here")]
+    [InlineData("k.F(p: 1)", "SILK2227 6:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("k.F(p: true ? 1 : 2)", "SILK2227 6:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here")]
+    [InlineData("k.F(x: 1); k.F(a: 1); k.F(1, 2); k.F(p: 1, q: 2)")]
+    public void SeveralDefaultValues_AreAmbiguousUnlessTheNamesChoose(string use, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int, y: Int = 1): Animal }
+            interface B { func F(a: Int, b: Int = 2): Dog }
+            interface C { func F(p: Int, q: Int): Dog }
+            interface K : A, B, C
+            open class Animal; class Dog : Animal()
+            func Use(k: K) { {{use}} }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
+    /// A call on <c>super</c> of an abstract method is reported also where the type of a parameter is not known (rule 5.5.9).
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class P : A", "2:41")]
+    [InlineData("interface P : A", "2:36")]
+    [InlineData("interface B : A\nabstract class P : B", "3:41")]
+    public void SuperCallOfAnAbstractMethodWithAnUnknownParameterType_IsReported(string type, string position)
+        => AssertErrors(
+            $"interface A {{ func F(x: Undefd) }}\n{type} {{ func T() {{ super.F(1) }} }}{Main}",
+            "SILK2014 1:25: The type 'Undefd' could not be found",
+            $"SILK2234 {position}: Cannot call 'A.F' with 'super' because it is abstract");
+
+    /// <summary>
     /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do
     /// (rule 4.17.6). A class has only the names of the member that implements the method.
     /// </summary>

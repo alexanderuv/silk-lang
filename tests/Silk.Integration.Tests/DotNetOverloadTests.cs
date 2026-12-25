@@ -407,6 +407,19 @@ public sealed class DotNetOverloadTests
         """);
 
     /// <summary>
+    /// A call has the most specific type also when the default value that it uses is of another declaration (rules 4.9.1, 4.9.3
+    /// and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOfALessSpecificDeclaration_KeepsTheType() => AssertBodyRunsAsync("""
+        let both = DeckMaker.MakeBoth()
+        let text: String = both.Spool(1)
+        Print("$text, ${both.Spool(turns: 2)}, ${both.Spool(rounds: 3)}, ${both.Spool(4, 5)}")
+        let reversed: String = DeckMaker.MakeReversed().Spool(6)
+        Print(reversed)
+        """, "ISecondDeck 1 4, ISecondDeck 2 4, ISecondDeck 3 4, ISecondDeck 4 5\nISecondDeck 6 4\n");
+
+    /// <summary>
     /// A call leaves the method out only where an interface that extends each of its interfaces has one that fits, and it is
     /// still the declaration with the most specific type (rule 4.17.6).
     /// </summary>

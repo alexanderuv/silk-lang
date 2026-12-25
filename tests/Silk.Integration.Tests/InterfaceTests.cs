@@ -584,4 +584,63 @@ public sealed class InterfaceTests
             }
             """,
             "top 1 7, top 1 7, top 1 7, top 1 7\ntop 1 2, top 2 1, top 2 1, other 2 1\n");
+
+    /// <summary>
+    /// A call that gives every argument is one of the first declaration that has the names, also when that one has default values
+    /// that the others lack (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("Dog")]
+    [InlineData("Animal")]
+    public Task ParameterName_ChoosesADeclarationWithADefaultValue(string typeOfLast)
+        => AssertRunsAsync(
+            $$"""
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name)
+            interface X { func F(x: Int, n: Int): Dog }
+            interface Y { func F(y: Int, n: Int = 5): Dog }
+            interface Z { func F(y: Int, n: Int): {{typeOfLast}} }
+            interface All : X, Y, Z
+            class K : All {
+                override func X.F(a: Int, b: Int): Dog = Dog("x $a $b")
+                override func Y.F(a: Int, b: Int): Dog = Dog("y $a $b")
+                override func Z.F(a: Int, b: Int): {{typeOfLast}} = {{typeOfLast}}("z $a $b")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1, 2).Name}, ${all.F(y: 1, n: 2).Name}, ${all.F(n: 1, y: 2).Name}")
+                Print("${all.F(1).Name}, ${all.F(y: 1).Name}, ${all.F(x: 1).Name}")
+            }
+            """,
+            "x 1 2, y 1 2, y 2 1\ny 1 5, y 1 5, y 1 5\n");
+
+    /// <summary>
+    /// A call has the most specific type of the method also when another declaration gives the default value that it uses
+    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B, C")]
+    [InlineData("C, B, A")]
+    public Task DefaultValueOfALessSpecificDeclaration_KeepsTheType(string interfaces)
+        => AssertRunsAsync(
+            $$"""
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name) { func Bark(): String = "$Name!" }
+            interface A { func F(x: Int, y: Int = x + 1): Animal }
+            interface B { func F(a: Int, b: Int): Dog }
+            interface C { func F(p: Int, q: Int): Animal }
+            interface All : {{interfaces}}
+            abstract class Partial : All { func Calls(): String = "${F(3).Bark()} ${self.F(a: 4).Bark()}" }
+            class K : Partial(), All {
+                override func A.F(n: Int, m: Int): Animal = Animal("a $n $m")
+                override func B.F(n: Int, m: Int): Dog = Dog("b $n $m")
+                override func C.F(n: Int, m: Int): Animal = Animal("c $n $m")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1).Bark()} ${all.F(x: 1).Bark()} ${all.F(a: 1).Bark()} ${all.F(p: 1).Bark()} ${all.F(1, 2).Bark()}")
+                Print(K().Calls())
+            }
+            """,
+            "b 1 2! b 1 2! b 1 2! b 1 2! b 1 2!\nb 3 4! b 4 5!\n");
 }

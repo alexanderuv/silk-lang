@@ -121,7 +121,7 @@ internal sealed partial class Binder
 
         bool CanRunOnSuper(FunctionSymbol method)
             => !method.IsAbstract
-                || members.FindAll(member => AreOneMethod(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
+                || members.FindAll(member => member == method || AreOneMethod(member, method)) is var same && same[0] == method && same.TrueForAll(static member => member.IsAbstract);
 
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper

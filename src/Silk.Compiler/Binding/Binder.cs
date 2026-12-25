@@ -1633,7 +1633,7 @@ internal sealed partial class Binder
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
 
-        var defaults = candidates.FindInheritedDefaults(function);
+        var defaults = resolution.Defaults;
         var namedBy = resolution.NamedBy ?? function;
         if (MapArguments(list, namedBy, defaults ?? function) is not { } mapping)
             return null;
@@ -1757,7 +1757,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="list">The arguments.</param>
     /// <param name="function">The declaration of the function whose parameter names the arguments use.</param>
-    /// <param name="defaults">The declaration whose default values the function has here (see <see cref="Candidates.InheritedDefaults"/>).</param>
+    /// <param name="defaults">The declaration whose default values the function has here (see <see cref="Fit"/>).</param>
     private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol defaults)
     {
         var arguments = list.Arguments;
