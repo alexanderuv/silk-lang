@@ -448,4 +448,38 @@ public sealed class HiddenDotNetMemberTests
             }
             """,
             "SILK2055 7:9: No overload of 'MuteLoop.Echo' accepts these arguments");
+
+    /// <summary>
+    /// The type of a default is inferred from a member that hides another, which the class has instead of the default.
+    /// </summary>
+    [Fact]
+    public Task DefaultInferredFromAMemberThatHidesAnother_HasItsType()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Own { func Play() = A().Play(); func Load() = A().Origin }
+            class A : CleanTape(), Own
+            interface OfStatic { func Play(speed: Int = 1) = B.Play() }
+            interface OfHidden { func Play() = B.Play() }
+            class B : SharedTape(), OfStatic, OfHidden
+            func Main() {
+                Print("${A().Play()} ${(A() as Own).Play()} ${(A() as Own).Load()}")
+                Print("${(B() as OfStatic).Play()} ${(B() as OfHidden).Play()}")
+            }
+            """,
+            "CleanTape.Play CleanTape.Play CleanTape.Load\nSharedTape.Play Tape.Play\n",
+            WithLibrary);
+
+    /// <summary>
+    /// The type of the interface member decides which of the hidden ones implements it, or has its default value. A use that
+    /// needs to know that cannot give the type.
+    /// </summary>
+    [Theory]
+    [InlineData("interface Own { func Play() = A().Play() }; class A : SecretTape(), Own", "Play")]
+    [InlineData("interface Own { func Echo(value: Int = 4) = A().Echo(2) }; class A : ShortLoop(), Own", "Echo")]
+    public void DefaultInferredFromAMemberThatItsTypeChooses_NeedsAType(string program, string name)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"import System; {program}; func Main() {{ }}",
+            $"SILK2028 1:37: The return type of 'Own.{name}' cannot be inferred because its body depends on it; add a return type annotation");
 }

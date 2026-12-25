@@ -48,7 +48,7 @@ internal sealed partial class Binder
         {
             if (FindOwnNestedType(declaring, name, scope) is { } nested)
                 return nested;
-            if (DeclaresMember(declaring, name, new UseSite(scope, Receiver: null)))
+            if (DeclaresMember(declaring, name, UseSite.Of(declaring, isStatic: true, scope)))
                 return null;
         }
 
@@ -62,7 +62,7 @@ internal sealed partial class Binder
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
         => outer.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
-            : FindMember(outer, name, new UseSite(scope, Receiver: null)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
+            : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
                 ? NamedTypeOf(type)
                 : null;
@@ -106,8 +106,10 @@ internal sealed partial class Binder
                 hidden = found;
         }
 
-        // Those of interfaces come after the members of every class (rule 4.10.3).
-        return ofMethods ?? LeftOutMembersOf(type, name).FirstOrDefault() switch
+        // Those of interfaces come after the members of every class (rule 4.10.3). A use through the type itself means none of
+        // them, so it takes no types to find out which of them there are.
+        var leftOut = site is { IsThroughType: true } ? AllLeftOutMembersOf(type, name) : LeftOutMembersOf(type, name);
+        return ofMethods ?? leftOut.FirstOrDefault() switch
         {
             MetadataMethod method => new FoundMember(method.DeclaringType, Member: null, IsUsable: true),
             MetadataProperty property => new FoundMember(property.DeclaringType, property.DeclaringType.FindOtherMember(name), IsUsable: true),
@@ -202,15 +204,21 @@ internal sealed partial class Binder
             isDotNet = true;
             leftOut =
             [
-                .. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name)
-                    .OfType<FunctionSymbol>()
-                    .Where(method => !overrides.Keys.Any(overridden => IsLeftOut(overridden) && AreSameMember(method, overridden))),
+                // A use through the type itself means none of them, so it takes no types to find out which of them there are.
+                .. (site.IsThroughType
+                    ? AllLeftOutMembersOf(declaring, name)
+                    : LeftOutMembersOf(
+                        declaring with { PlainSuperOf = type.PlainSuperOf },
+                        name,
+                        member => overrides.Keys.Any(overridden => IsLeftOut(overridden) && AreSameMember(member, overridden))))
+                    .OfType<FunctionSymbol>(),
             ];
         }
 
         var ofInterfaces = InheritingTypeOf(type) is { } inheriting ? InterfaceMethodsOf(inheriting, name, type.IsSuper, site) : [];
         // An abstract method that a library class has for interfaces which the code cannot use can say more than the others.
-        ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
+        if (!site.IsThroughType)
+            ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
         ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)

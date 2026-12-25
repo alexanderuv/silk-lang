@@ -353,7 +353,8 @@ internal sealed partial class Binder
             {
                 MayMissInherited = mayMissInherited,
                 IsSuper = type.IsSuper,
-                InheritedDefaults = FindInheritedDefaults(type, callee.Name, site),
+                // A static method implements nothing.
+                InheritedDefaults = isStatic && typeOrValue is null ? null : FindInheritedDefaults(type, callee.Name, site),
             }, receiver, context, typeOrValue);
         }
 

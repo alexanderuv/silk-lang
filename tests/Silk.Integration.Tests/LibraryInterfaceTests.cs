@@ -475,6 +475,180 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
+    /// The type of a default is inferred from the member of a library class that a class below it has instead, whichever of the
+    /// two is bound first.
+    /// </summary>
+    [Fact]
+    public Task DefaultInferredFromAClassBelowALibraryClass_HasTheTypeOfItsMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(): String; func G(x: Int = 1): String; let P: String; func H(): Any }
+        public open class C : B {
+            override func F() = "C"
+            override func G(x: Int) = "C$x"
+            override let P: String = "CP"
+            override func H(): Any = "CH"
+        }
+        public open class K : C() {
+            override func F() = "K"
+            override func G(x: Int) = "K$x"
+            override let P: String = "KP"
+            override func H(): String = "KHH"
+        }
+        public open class Echoes { public open func Echo(v: Int): String = "E$v" }
+        public open class L : Echoes() { override func Echo(v: Int): String = "L$v" }
+        """,
+        """
+        func First() = D().F()
+        class Holder { let Q = D().G() }
+        interface J : B {
+            override func F() = First()
+            override func G(x: Int) = Holder().Q
+            override var P: String get() = D().P
+            override func H() = D().H()
+        }
+        interface OfProperty : B { override func F() = E().P }
+        interface Defaults { func Echo(v: Int = 4) = Below().Echo(2) }
+        class D : K(), J
+        class E : K(), OfProperty
+        class Below : L(), Defaults
+        func Main() {
+            Print("${D().F()} ${D().G()} ${D().P} ${D().H().Length} ${(D() as J).F()} ${(D() as B).G(2)} ${E().F()} ${Below().Echo()}")
+        }
+        """,
+        """
+        K K1 KP 3 K K2 K L4
+
+        """);
+
+    /// <summary>
+    /// The same holds for a member that an abstract class of a library leaves to its subclasses, also one of an interface that
+    /// the program cannot use.
+    /// </summary>
+    [Fact]
+    public Task DefaultInferredFromAClassBelowAnAbstractLibraryClass_HasTheTypeOfItsMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(): String; let P: String }
+        public abstract class K : B
+        interface Hidden { func G(): String }
+        public abstract class L : Hidden
+        """,
+        """
+        interface J : B { override func F() = D().F() }
+        interface OfProperty : B { override func F() = E().P }
+        interface Own { func G() = Last().G() }
+        class D : K(), J { override func F() = "D"; override let P = "DP" }
+        class E : K(), OfProperty { override let P = D().F() + "E" }
+        class Last : L(), Own { override func G() = "G" }
+        func Main() { Print("${D().F()} ${E().F()} ${Last().G()} ${(Last() as Own).G()}") }
+        """,
+        """
+        D DE G G
+
+        """);
+
+    /// <summary>
+    /// On <c>super</c>, a default that says more is used instead of the member that the library's class leaves out, also where
+    /// a class of the program is between the two.
+    /// </summary>
+    [Fact]
+    public Task DefaultThatSaysMoreThanAMemberLeftOut_RunsOnSuper() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { let P: Any; func G(): Any }
+        public abstract class L : B
+        """,
+        """
+        interface Own : B { override var P: String get() = "own"; override func G() = Name() }
+        func Name() = "name"
+        abstract class Mid : L(), Own
+        class Last : Mid() { override var P: String get() = "last " + super.P; override func G() = "last " + super.G() }
+        func Main() { Print("${Last().P} ${Last().G()}") }
+        """,
+        """
+        last own last name
+
+        """);
+
+    /// <summary>
+    /// A static method has nothing to do with the default, although the library's class leaves out a member of its name.
+    /// </summary>
+    [Fact]
+    public async Task DefaultInferredFromAStaticMethodOfALibraryClass_HasItsType()
+    {
+        using var library = new SilkLibrary("Lib", """
+            interface Hidden { func Play(x: Int): String; func G(): String }
+            public abstract class L : System.SharedTape(), Hidden
+            func Main() { }
+            """, TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            interface Own { func Play(x: Int) = Mid.Play() }
+            abstract class Mid : L(), Own
+            class Last : Mid() { override func Play(x: Int) = "last"; override func G() = "G" }
+            func Main() { Print("${Last().Play(1)} ${Mid.Play()}") }
+            """,
+            "last SharedTape.Play\n",
+            library.Options);
+        AssertDiagnostics(
+            library.Options,
+            "interface Own { func G() = Mid.G(); func Play(x: Int) = Mid.G }; abstract class Mid : L(), Own; func Main() { }",
+            "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'",
+            "SILK2067 1:61: 'Mid.G' is not static; use it through a value of type 'Mid'");
+        AssertDiagnostics(
+            library.Options,
+            "interface Own { func G() = Mid.G }; abstract class Mid : L(), Own; func Main() { }",
+            "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'");
+    }
+
+    /// <summary>
+    /// The type of the default decides whether it says more than the member that the library's class leaves out for an interface
+    /// which the program cannot use. A use that needs to know that cannot give the type.
+    /// </summary>
+    [Fact]
+    public void DefaultInferredFromAMemberThatALibraryClassLeavesOut_NeedsAType()
+    {
+        using var library = new SilkLibrary("Lib", """
+            interface Hidden { func G(): String }
+            public abstract class L : Hidden
+            func Main() { }
+            """);
+        AssertDiagnostics(
+            library.Options,
+            """
+            interface Own { func G() = Pick().G() }
+            abstract class Mid : L(), Own
+            class Last : Mid() { override func G() = "G" }
+            func Pick(): Mid = Last()
+            func Main() { }
+            """,
+            "SILK2028 1:22: The return type of 'Own.G' cannot be inferred because its body depends on it; add a return type annotation");
+    }
+
+    /// <summary>
+    /// Members whose types do depend on each other are still reported.
+    /// </summary>
+    [Theory]
+    [InlineData("interface J : B { override func F() = (D() as J).F() }",
+        "SILK2028 1:33: The return type of 'J.F' cannot be inferred because its body depends on it; add a return type annotation")]
+    [InlineData("interface J : B { override func F() = D().F(); func X() = Y(); func Y() = X() }",
+        "SILK2028 1:53: The return type of 'J.X' cannot be inferred because its body depends on it; add a return type annotation",
+        "SILK2028 1:69: The return type of 'J.Y' cannot be inferred because its body depends on it; add a return type annotation")]
+    [InlineData("class H { let Q = (D() as J).X() }; interface J : B { override func F() = D().F(); func X() = H().Q + D().F() }",
+        "SILK2131 1:15: The type of 'Q' cannot be inferred because its initializer depends on it; add a type annotation",
+        "SILK2028 1:89: The return type of 'J.X' cannot be inferred because its body depends on it; add a return type annotation")]
+    public void DefaultsThatDependOnEachOtherBelowALibraryClass_NeedAType(string program, params string[] expected)
+    {
+        const string Library = """
+            public interface B { func F(): String }
+            public open class C : B { override func F() = "C" }
+            public open class K : C() { override func F() = "K" }
+            """;
+        program += "; class D : K(), J; func Main() { }";
+        AssertDiagnostics($"{program}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, program, expected);
+    }
+
+    /// <summary>
     /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
     /// </summary>
     [Fact]

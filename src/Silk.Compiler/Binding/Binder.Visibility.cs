@@ -446,10 +446,16 @@ internal sealed partial class Binder
     private readonly record struct UseSite(Scope Scope, TypeSymbol? Receiver)
     {
         /// <summary>
+        /// Gets whether the use is known to be through the type itself, so that it means no instance member. Without a
+        /// <see cref="Receiver"/>, it can also be on <c>super</c>.
+        /// </summary>
+        public bool IsThroughType { get; private init; }
+
+        /// <summary>
         /// Gets the use in <paramref name="scope"/> of a member of <paramref name="type"/>: through the type itself if
         /// <paramref name="isStatic"/>, and otherwise on a value of it.
         /// </summary>
-        public static UseSite Of(NamedType type, bool isStatic, Scope scope) => new(scope, isStatic || type.IsSuper ? null : type.Type);
+        public static UseSite Of(NamedType type, bool isStatic, Scope scope) => new(scope, isStatic || type.IsSuper ? null : type.Type) { IsThroughType = isStatic };
 
         /// <summary>
         /// Gets the use in <paramref name="scope"/> of a member of <paramref name="receiver"/>, or of a static one or one of

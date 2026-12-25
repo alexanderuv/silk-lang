@@ -589,6 +589,14 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <see cref="FindMemberLike(NamedTypeSymbol, ValueSymbol)"/> finds a member. If the closest one is a public
+    /// instance member, that takes no types, so the type of <paramref name="member"/> can be inferred from it.
+    /// </summary>
+    private bool HasPublicMemberLike(NamedTypeSymbol type, ValueSymbol member)
+        => type is DeclaredTypeSymbol declared && MembersLike(declared, member).FirstOrDefault() is { } closest && IsPublicInstanceMember(closest)
+            || FindMemberLike(type, member) is not null;
+
+    /// <summary>
     /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol)"/> passes over only because it is not <c>public</c>. It wins over the
     /// interface member <paramref name="member"/> (rule 4.11), but cannot implement it (rule 4.9.2).
     /// </summary>
@@ -643,21 +651,23 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol FindDotNetMemberLike(NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
     {
-        if (alike is [var only])
-            return only;
+        // A member that overrides all the others is the one whatever the types are. The type of 'member' may be being inferred from it.
+        var closest = alike[0];
+        if (alike.All(own => own == closest || IsOverriddenBy(own, closest)))
+            return closest;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
         var typed = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(own => ImplementedBy(own).Contains(member))
-            .Aggregate(member, (closest, own) => HasMoreSpecificType(own, closest) ? own : closest);
+            .Aggregate(member, (most, own) => HasMoreSpecificType(own, most) ? own : most);
 
         // One that has the type but may be null, or lacks an accessor, does not leave the member to another.
         var found = alike.FirstOrDefault(own => IsPublicInstanceMember(own)
                 && HasTypeOf(own, typed, baseClass)
                 && (own is not MetadataProperty property || property.HidesOthersFor((ValueMemberSymbol)typed)))
             ?? alike.FirstOrDefault(own => IsPublicInstanceMember(own) && CanImplement(own, typed));
-        return found is null ? alike[0] : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
+        return found is null ? closest : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
 
         bool IsOverriddenBy(ValueSymbol other, ValueSymbol closer)
         {
@@ -735,10 +745,11 @@ internal sealed partial class Binder
         if (!fits)
             return false;
 
-        // An error in a type of its own has been reported.
+        // An error in either type has been reported, or will be once every body is bound.
         var (actual, expected) = (TypeOf(found), TypeOf(member));
         return actual == expected
             || actual == TypeSymbol.Error
+            || expected == TypeSymbol.Error
             || actual == SignatureType.Unrepresentable
             || !HasSetter(found) && !HasSetter(member) && IsSubtypeForOverride(actual, expected);
     }
