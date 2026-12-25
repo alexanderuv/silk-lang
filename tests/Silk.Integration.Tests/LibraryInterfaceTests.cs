@@ -1104,6 +1104,10 @@ public sealed class LibraryInterfaceTests
     [InlineData("", "class D : OpenHost(), PDefault", "PDefault.Target: String")]
     [InlineData("public interface G { let Greeting: String }; public interface GJ : IGreeter, G { override let Greeting: String }", "class D : Sleeper(), GJ", "GJ.Greeting: String")]
     [InlineData("public interface BA { func Work(hours: Int): Any }; public interface JA : IWorker, BA { override func Work(hours: Int): String }", "class D : OpenWorker(), JA", "JA.Work(Int): String")]
+    [InlineData("", "class D : LoyalWorker(), J", "J.Work(Int): String")]
+    [InlineData("", "class D : Muffler(), VJ", "VJ.Volume: Int")]
+    [InlineData("", "class D : Muffler(), VDefault", "VDefault.Volume: Int")]
+    [InlineData("public abstract class C : Muffler(), VJ", "class D : C()", "VJ.Volume: Int")]
     [InlineData("", "abstract class E : OpenWorker(), J; class D : E()", "J.Work(Int): String", "1:43")]
     [InlineData("public abstract class C : OpenWorker(), J", "class D : C()", "J.Work(Int): String")]
     [InlineData("public open class C : OpenWorker(), Again", "class D : C(), J", "J.Work(Int): String")]
@@ -1165,6 +1169,48 @@ public sealed class LibraryInterfaceTests
         """,
         output,
         TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The C# compiler emits an explicit implementation that only calls the public member where .NET would not match that one
+    /// itself. It is no second implementation.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : RelistedWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
+    [InlineData("public open class C : RelistedWorker(), B", "class D : C(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
+    [InlineData(
+        "public interface MB { func Add(a: Int, b: Int, c: Int, d: Int): Int }; public interface MJ : IAdder, MB { override func Add(a: Int, b: Int, c: Int, d: Int): Int }",
+        "class D : RelistedAdder(), MJ", "(d as IAdder).Add(1, 2, 3, 4)", "(d as MB).Add(1, 2, 3, 4)", "1234 1234\n")]
+    [InlineData(
+        "public interface CB { let IsRunning: Bool }; public interface CJ : IRunning, CB { override let IsRunning: Bool }",
+        "class D : Runner(), CJ", "(d as IRunning).IsRunning", "(d as CB).IsRunning", "false false\n")]
+    public Task ExplicitMemberOfDotNetThatCallsThePublicOne_IsNoSecondImplementation(string classes, string program, string first, string second, string output)
+        => AssertRunsWithLibraryAsync(
+            $"{JoinsWithDotNet}\n{classes}",
+            $$"""
+            {{program}}
+            func Main() { let d = D(); Print("${{{first}}} ${{{second}}}") }
+            """,
+            output,
+            TestReferences.WithLibrary);
+
+    /// <summary>
+    /// An error in a joined member or in the override that joins them is the only one: what implements them is not known.
+    /// </summary>
+    [Theory]
+    [InlineData("OpenWorker", "interface B { func Work(hours: Int): String }; interface N : IWorker, B { override func Work(hours: Int) = Nope() }", "SILK2002 2:108: The function 'Nope' does not exist")]
+    [InlineData("OpenWorker", "interface B { func Work(hours: Int): Nope }; interface N : IWorker, B { override func Work(hours: Int): String }", "SILK2014 2:38: The type 'Nope' could not be found")]
+    [InlineData("Muffler", "interface B { let Volume: Int }; interface N : IVolume, B { override let Volume: Int }", "SILK2211 2:74: Property 'Volume' must have a setter because 'IVolume.Volume' has one")]
+    public void JoinedMemberWithAnError_IsNotReportedAsMissing(string baseClass, string interfaces, string error) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""
+        import System
+        {{interfaces}}
+        class D : {{baseClass}}(), N
+        open class C : {{baseClass}}(), B
+        class E : C(), N
+        func Main() { }
+        """,
+        error);
 
     /// <summary>
     /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
@@ -1599,6 +1645,9 @@ public sealed class LibraryInterfaceTests
         public interface PJ : IGreeter, PB { override let Target: String }
         public interface PDefault : PB, IGreeter { override var Target: String get() = "Default" }
         public interface Again : IWorker { override func Work(hours: Int): String }
+        public interface VB { let Volume: Int }
+        public interface VJ : IVolume, VB { override var Volume: Int }
+        public interface VDefault : IVolume, VB { override var Volume: Int get() = 7 set(value) { } }
         """;
 
     private const string LibraryWithHiddenInterfaces = """

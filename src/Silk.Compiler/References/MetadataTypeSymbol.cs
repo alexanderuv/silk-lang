@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Reflection;
@@ -510,7 +511,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class, one that is not from Silk, runs <paramref name="own"/>, a public method or accessor of it, for
-    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly.
+    /// <paramref name="method"/>, one of an interface that it <see cref="Implements"/>, and not one that it declares explicitly,
+    /// unless that one only calls the public one.
     /// </summary>
     public bool Runs(MetadataMethod own, MetadataMethod method)
     {
@@ -519,13 +521,44 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             isListed |= declaring.HasInterfaceOf(method);
             if (declaring.FindBodyOf(method) is { } body)
-                return RunTheSame(body, own);
+                return RunTheSame(body, own) || OnlyCalls(body, own);
 
             if (isListed && declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
                 return RunTheSame(match, own);
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="body"/>, a method of this class or of one that it extends, does nothing but call
+    /// <paramref name="own"/>, another one, with its own parameters. The C# compiler emits such a method where .NET would not
+    /// match the inherited method that implements one of an interface.
+    /// </summary>
+    private bool OnlyCalls(MetadataMethod body, MetadataMethod own)
+    {
+        var assembly = body.DeclaringType.Assembly;
+        ReadOnlySpan<byte> code = assembly.ReadBody(body.Handle);
+        // The object comes first.
+        for (var i = 0; i <= body.Parameters.Count; i++)
+        {
+            ReadOnlySpan<byte> load = i < 4 ? [(byte)((byte)ILOpCode.Ldarg_0 + i)] : [(byte)ILOpCode.Ldarg_s, (byte)i];
+            if (!code.StartsWith(load))
+                return false;
+            code = code[load.Length..];
+        }
+
+        if (code is not [(byte)ILOpCode.Call or (byte)ILOpCode.Callvirt, _, _, _, _, (byte)ILOpCode.Ret])
+            return false;
+
+        var token = BinaryPrimitives.ReadInt32LittleEndian(code[1..]);
+        if ((TableIndex)(token >>> 24) is not (TableIndex.MethodDef or TableIndex.MemberRef))
+            return false;
+
+        var called = assembly.Read(reader => body.DeclaringType.FindDeclaration(reader, MetadataTokens.EntityHandle(token)));
+        // Without 'callvirt', it is the method itself and none that overrides it, as in 'base.F()'.
+        return called is not null
+            && (code[0] == (byte)ILOpCode.Callvirt ? RunTheSame(called, own) : called.DeclaringType == own.DeclaringType && called.Handle == own.Handle);
     }
 
     /// <summary>
@@ -1434,8 +1467,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private MetadataMethod FindMethod(MethodDefinitionHandle handle) => Methods.Concat(ProtectedMethods).Concat(InaccessibleMethods).First(method => method.Handle == handle);
 
     /// <summary>
-    /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row of this type, refers to, whatever its
-    /// visibility is. In a constructed type, whose methods have other parameter types there, it is one with as many parameters.
+    /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row or a method of this type, refers to,
+    /// whatever its visibility is. In a constructed type, whose methods have other parameter types there, it is one with as many parameters.
     /// </summary>
     private MetadataMethod? FindDeclaration(MetadataReader reader, EntityHandle declaration)
     {
