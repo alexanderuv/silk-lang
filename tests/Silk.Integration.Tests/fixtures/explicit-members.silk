@@ -1,0 +1,82 @@
+interface Reader {
+    func Next(): String
+    func Both(): String = Next() + ", " + Next()
+    let Name: String
+}
+
+interface Counter {
+    func Next(): Int
+    var Name: Int
+}
+
+interface Sized { func Size(): Any }
+interface Measured { let Size: Int }
+
+class Shapes {
+    interface Drawable {
+        func Draw(times: Int = 2): String
+    }
+}
+
+// The two interfaces have a method with one name and parameters, but other return types, and a property too.
+open class Lines(let Title: String) : Reader, Counter, Shapes.Drawable {
+    var Count: Int = 0
+
+    override func Reader.Next(): String = "line ${(self as Counter).Next()}"
+    override func Counter.Next(): Int { Count++; return Count }
+    override let Reader.Name: String = "reader"
+    override var Counter.Name: Int = 10
+        get() = field * 2
+        set(value) { field = value }
+    override func Shapes.Drawable.Draw(times: Int): String = "$Title x $times"
+
+    func Next(): String = "next is ${Count + 1}"
+}
+
+// It lists one of them again, and implements it with a member of its own.
+class Loud : Lines("loud"), Reader {
+    override func Reader.Next(): String = "LINE!"
+    override let Name: String = "LOUD"
+}
+
+struct Pair(var A: Int, var B: Int) : Counter, Sized, Measured {
+    override mutating func Counter.Next(): Int { A += B; return A }
+    override var Counter.Name: Int
+        get() = B
+        mutating set(value) { B = value }
+    override func Sized.Size(): Any = "$A by $B"
+    override let Size: Int = 2
+}
+
+// An explicit default for the types that list the interface.
+interface Silent : Reader {
+    override func Reader.Next(): String = "..."
+    override var Reader.Name: String get() = "silent"
+}
+
+class Nothing : Silent
+class Something : Silent { override func Next(): String = "something" }
+
+func Read(reader: Reader) { Print("${reader.Name}: ${reader.Both()}") }
+
+func Main() {
+    let lines = Lines("title")
+    Read(lines)
+    Print("${lines.Next()}, ${(lines as Counter).Next()}, ${(lines as Shapes.Drawable).Draw()}")
+    let counter: Counter = lines
+    counter.Name += 1
+    Print(counter.Name)
+
+    let loud = Loud()
+    Read(loud)
+    Print("${loud.Next()}, ${loud.Name}, ${(loud as Counter).Next()}")
+
+    let pair = Pair(1, 2)
+    let boxed: Counter = pair
+    boxed.Next()
+    boxed.Name = 5
+    Print("$pair ${pair.Size}, $boxed ${(boxed as Sized).Size()}, ${boxed.Next()}")
+
+    Read(Nothing())
+    Read(Something())
+}

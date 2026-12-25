@@ -83,7 +83,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets the properties that make up the value of the struct, which are compared and in its text
     /// form (rule 4.4.5): those with a backing field.
     /// </summary>
-    public IEnumerable<PropertySymbol> StoredProperties => Properties.Where(static property => property is { HasBackingField: true, MayLackBackingField: false });
+    public IEnumerable<PropertySymbol> StoredProperties => AllProperties.Where(static property => property is { HasBackingField: true, MayLackBackingField: false });
 
     /// <summary>
     /// Gives the struct its <see cref="CopyMethod"/>, once, after the primary constructor if it has one.
@@ -127,7 +127,7 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     /// Gets whether no member changes the struct (rule 4.5): it has no <c>mutating</c> setter,
     /// generated ones included, and no <c>mutating</c> method.
     /// </summary>
-    public bool IsReadOnly => Properties.All(static property => !property.HasMutatingSetter) && Methods.All(static method => !method.IsMutating);
+    public bool IsReadOnly => AllProperties.All(static property => !property.HasMutatingSetter) && Methods.Concat(ExplicitMethods).All(static method => !method.IsMutating);
 
     /// <inheritdoc/>
     public override bool IsMethodOfAny(FunctionSymbol method)

@@ -485,6 +485,16 @@ public sealed class PropertyWriteBackTests
         """, "1 2 0 0\n", WithLibrary);
 
     /// <summary>
+    /// A class that implements the property of a .NET interface explicitly has another one of the name.
+    /// </summary>
+    [Fact]
+    public Task FieldsOfAPropertyAndOfAnExplicitOneForADotNetInterface_StayApart() => AssertRunsAsync("""
+        class A : IFramed { override var IFramed.Area: Area = Area(); var Area: Area = Area() }
+        func Fill(a: A, b: IFramed) { ByReference.GetBoth(&a.Area.X, &b.Area.Y) }
+        func Main() { let a = A(); Fill(a, a); Print("${a.Area} | ${(a as IFramed).Area}") }
+        """, "1 0 0 0 | 0 2 0 0\n", WithLibrary);
+
+    /// <summary>
     /// The interface property is one with that of each class, but these are not one with each other.
     /// </summary>
     [Theory]
@@ -547,6 +557,86 @@ public sealed class PropertyWriteBackTests
         "SILK2015 19:48: Changing property 'P' through both 'K' and 'L' in one call is not yet supported by the compiler",
         "SILK2015 20:43: Changing property 'P' through both 'I' and 'Base' in one call is not yet supported by the compiler",
         "SILK2015 22:45: Changing property 'P' through both 'I' and 'J' in one call is not yet supported by the compiler");
+
+    /// <summary>
+    /// The interface property is another one if the class implements it explicitly, itself or in its base class, or if an
+    /// interface does. The changes of the two are then kept apart.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : I { override var I.P: Area = Area(); var P: Area = Area() }")]
+    [InlineData("open class Base : I { override var I.P: Area = Area() }\nclass A : Base() { var P: Area = Area() }")]
+    [InlineData("open class Base : I { override var I.P: Area = Area() }\nclass A : Base(), I { override var I.P: Area = Area(); var P: Area = Area() }")]
+    [InlineData("interface J : I { override var P: Area }\nopen class Base : I { override var I.P: Area = Area() }\nopen class Middle : Base(), J\nclass A : Middle() { var P: Area = Area() }")]
+    public Task FieldsOfAPropertyAndOfAnExplicitOne_StayApart(string declarations) => AssertRunsAsync($$"""
+        interface I { var P: Area }
+        {{declarations}}
+        func Fill(a: A, i: I) {
+            ByReference.GetBoth(&a.P.X, &i.P.Y)
+            ByReference.GetThree(&i.P.X, &a.P.Y, &a.P.Center.X)
+        }
+        func Main() { let a = A(); Fill(a, a); Print("${a.P} | ${(a as I).P}") }
+        """, "1 2 3 0 | 1 2 0 0\n", WithLibrary);
+
+    /// <summary>
+    /// An explicit property for one interface can be the one for another as well, because a third interface joins the two. The
+    /// types do not tell, so the call is rejected.
+    /// </summary>
+    [Fact]
+    public void FieldsOfAPropertyAndOfAnExplicitOneForAJoinedInterface_AreNotSupportedYet() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I { var P: Area }
+        interface K { var P: Area }
+        interface J : I, K { override var P: Area }
+        open class Base : K { override var K.P: Area = Area() }
+        open class Middle : Base(), J
+        class A : Middle() { var P: Area = Area() }
+        func Fill(a: A, i: I) { ByReference.GetBoth(&a.P.X, &i.P.Y) }
+        func Main() { let a = A(); Fill(a, a) }
+        """,
+        "SILK2015 7:54: Changing property 'P' through both 'A' and 'I' in one call is not yet supported by the compiler");
+
+    /// <summary>
+    /// The plain property is the one of the interface if the class lists the interface again and implements it with that.
+    /// </summary>
+    [Fact]
+    public Task FieldsOfAPropertyThatImplementsTheInterfaceAgain_KeepBothChanges() => AssertRunsAsync("""
+        interface I { var P: Area }
+        open class Base : I { override var I.P: Area = Area() }
+        class A : Base(), I { override var P: Area = Area() }
+        func Fill(a: A, i: I) { ByReference.GetBoth(&a.P.X, &i.P.Y) }
+        func Main() { let a = A(); Fill(a, a); Print(a.P) }
+        """, "1 2 0 0\n", WithLibrary);
+
+    /// <summary>
+    /// A subclass of a class that can be extended may implement the interface property explicitly, so only the running program
+    /// knows whether the two are one, also when no class of the program does.
+    /// </summary>
+    [Fact]
+    public void FieldsOfAPropertyOfAnOpenClassAndOfItsInterface_AreAnError() => AssertDiagnostics(WithLibrary, """
+        interface I { var P: Area }
+        open class A : I { override var P: Area = Area()
+            func Fill(i: I) { ByReference.GetBoth(&P.X, &i.P.Y) } }
+        abstract class B : I { override var I.P: Area = Area(); var P: Area = Area() }
+        class C : A(), I { override var I.P: Area = Area()
+            func Test(i: I) { ByReference.GetBoth(&super.P.X, &i.P.Y) } }
+        interface J : I { override var I.P: Area
+            get() = Area()
+            set(v) { } }
+        open class Has { var P: Area = Area() }
+        open class D : J
+        class E : D() { var P: Area = Area() }
+        func Fill(a: A, b: B, c: C, e: E, i: I) {
+            ByReference.GetBoth(&a.P.X, &i.P.Y)
+            ByReference.GetBoth(&i.P.X, &b.P.Y)
+            ByReference.GetBoth(&i.P.X, &e.P.Y)
+        }
+        func Main() { }
+        """,
+        "SILK2015 3:50: Changing property 'P' through both 'A' and 'I' in one call is not yet supported by the compiler",
+        "SILK2015 14:34: Changing property 'P' through both 'A' and 'I' in one call is not yet supported by the compiler",
+        "SILK2015 15:34: Changing property 'P' through both 'I' and 'B' in one call is not yet supported by the compiler",
+        "SILK2015 16:34: Changing property 'P' through both 'I' and 'E' in one call is not yet supported by the compiler");
 
     [Fact]
     public Task FieldsOfInterfacePropertiesThatCannotBeOne_StayApart() => AssertRunsAsync("""

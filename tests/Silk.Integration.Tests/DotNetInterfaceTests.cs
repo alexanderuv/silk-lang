@@ -1285,7 +1285,7 @@ public sealed class DotNetInterfaceTests
 
     /// <summary>
     /// A default setter of a C# interface can be used on any struct that is <c>readonly</c> (rules 4.4 and 4.5), and no copy
-    /// of the struct is stored back, because the setter does not change it.
+    /// of the struct is stored back, because the setter does not change it. A copy of any other struct is.
     /// </summary>
     [Fact]
     public Task DefaultSetter_CanBeUsedOnAnyReadOnlyStruct()
@@ -1295,10 +1295,13 @@ public sealed class DotNetInterfaceTests
             struct S(let N: Int) : IMixer {
                 func Use() { Gain = N; self.Gain += 1; super.Gain = 9 }
             }
+            struct M(var N: Int) : IMixer
             class Box(s: S) {
                 let Fixed: S = s
                 var It: S = s
                     set(value) { Print("It"); field = value }
+                var Other: M = M(1)
+                    set(value) { Print("Other"); field = value }
             }
             func Change(s: S) { s.Gain = 3 }
             func Main() {
@@ -1308,10 +1311,14 @@ public sealed class DotNetInterfaceTests
                 s.Use()
                 S(8).Gain = 2
                 Change(s)
+                s.Mark.X = 6
                 let box = Box(s)
                 box.Fixed.Gain = 10
                 box.It.Gain = 11
                 box.It.Gain += 11
+                box.It.Mark.X = 12
+                box.Other.Gain = 13
+                box.Other.Mark.X = 14
             }
             """,
             """
@@ -1322,9 +1329,15 @@ public sealed class DotNetInterfaceTests
             gain 9
             gain 2
             gain 3
+            mark 6 2
             gain 10
             gain 11
             gain 12
+            mark 12 2
+            gain 13
+            Other
+            mark 14 2
+            Other
 
             """,
             WithLibrary);
@@ -1383,4 +1396,22 @@ public sealed class DotNetInterfaceTests
     [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2223 2:26: 'Sum' must be marked 'override' because it implements 'ISummer.Sum'", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
     public void WrongImplementation_IsReported(string declaration, params string[] errors)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// An event of a .NET interface is found on the types that inherit it, so the error says why it cannot be used.
+    /// </summary>
+    [Fact]
+    public void EventOfAnInterface_IsNamedAsNotSupported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System
+        class C : ISignals { func T() { self.Rang; super.Rang } }
+        interface D : ISignals
+        func Use(d: D) { C().Rang; d.Rang }
+        func Main() { }
+        """,
+        "SILK2068 2:38: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:50: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:22: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 }

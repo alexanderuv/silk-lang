@@ -233,6 +233,15 @@ interfaceMember
     | subscriptDeclaration
     ;
 
+(* Before the name of a function or property in the body of a class, struct or
+   interface: `override func A.F()` implements the member F of the interface A for
+   A only (spec rule 4.10.6). Without `override`, the member is meant to extend the
+   type before its name (rule 4.20). That the type is an interface of the type
+   around the member is a semantic check. *)
+explicitInterface
+    = qualifiedType "."
+    ;
+
 
 (* ============================================================================
    Object Declaration (Singleton)
@@ -293,7 +302,7 @@ extensionMember
 
 functionDeclaration
     = modifiers "func"
-      IDENTIFIER
+      [ explicitInterface ] IDENTIFIER
       [ typeParameters ]
       "(" [ parameters ] ")"
       [ ":" type ]
@@ -363,7 +372,7 @@ statementTerminator
 
 propertyDeclaration
     = modifiers ( "let" | "var" )
-      IDENTIFIER
+      [ explicitInterface ] IDENTIFIER
       ( [ ":" type ] [ "=" expression ] [ propertyAccessors ]
       | ":" type "by" expression )
     ;

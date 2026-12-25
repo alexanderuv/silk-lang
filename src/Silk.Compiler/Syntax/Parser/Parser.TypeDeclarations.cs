@@ -256,14 +256,17 @@ internal sealed partial class Parser
     /// <summary>
     /// Parses a property, or a local, which is written like one.
     /// </summary>
-    private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers)
+    /// <param name="modifiers">The modifiers before the <c>let</c> or <c>var</c>.</param>
+    /// <param name="isMember">Whether it is in the body of a type, so that an interface can stand before its name.</param>
+    private PropertyDeclaration ParsePropertyDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false)
     {
         // Measured on its own, because the deepest node so far may be in what is before it.
         var outer = _nesting;
         _nesting = outer with { Deepest = outer.Current };
 
         var keyword = Advance(); // let or var
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "property");
+        var explicitInterface = isMember ? ParseExplicitInterface() : null;
+        var name = ExpectNameAfter(explicitInterface, "property");
 
         // Type annotation (optional)
         Token? colon = null;
@@ -298,7 +301,7 @@ internal sealed partial class Parser
 
         var depth = _nesting.Deepest - outer.Current + 1;
         LeaveNested(outer);
-        return new PropertyDeclaration(modifiers, keyword, name, colon, type, equalsToken, initializer, byKeyword, delegateTarget, accessors)
+        return new PropertyDeclaration(modifiers, keyword, explicitInterface, name, colon, type, equalsToken, initializer, byKeyword, delegateTarget, accessors)
         {
             NestingDepth = depth,
         };
@@ -415,7 +418,7 @@ internal sealed partial class Parser
     }
 
     /// <summary>
-    /// Parses: modifiers [ "vararg" ] [ "let" | "var" ] name ":" type [ "=" expression ]
+    /// Parses: modifiers [ "vararg" ] [ ( "let" | "var" ) [ explicitInterface ] ] name ":" type [ "=" expression ]
     /// </summary>
     private PrimaryConstructorParameter ParsePrimaryConstructorParameter()
     {
@@ -427,7 +430,9 @@ internal sealed partial class Parser
         if (Current.Kind is TokenKind.LetKeyword or TokenKind.VarKeyword)
             letOrVar = Advance();
 
-        var name = ExpectParameterName();
+        // Only a member of the body can implement one of an interface explicitly, which the binder reports.
+        var explicitInterface = letOrVar is null ? null : ParseExplicitInterface();
+        var name = explicitInterface is null ? ExpectParameterName() : ExpectNameAfter(explicitInterface, "parameter");
         var colonToken = ExpectAfter(TokenKind.Colon, "parameter name");
         var type = ParseParameterType();
 
@@ -440,7 +445,7 @@ internal sealed partial class Parser
             defaultValue = ParseExpressionCore((int)Precedence.None, ExpressionContext.Default);
         }
 
-        return new PrimaryConstructorParameter(paramModifiers, varargModifier, letOrVar, name, colonToken, type, equalsToken, defaultValue);
+        return new PrimaryConstructorParameter(paramModifiers, varargModifier, letOrVar, explicitInterface, name, colonToken, type, equalsToken, defaultValue);
     }
 
     /// <summary>
@@ -530,8 +535,8 @@ internal sealed partial class Parser
         SyntaxNode member = Current.Kind switch
         {
             var kind when !MayStartIn(RecoveryScope.TypeMember, kind, owner) => throw Error(DiagnosticDescriptors.Parser.ExpectedMemberDeclaration),
-            TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers),
-            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers),
+            TokenKind.FuncKeyword => ParseFunctionDeclaration(modifiers, isMember: true),
+            TokenKind.LetKeyword or TokenKind.VarKeyword => ParsePropertyDeclaration(modifiers, isMember: true),
             TokenKind.InitKeyword => ParseInitializer(modifiers),
             TokenKind.SubscriptKeyword => ParseSubscriptDeclaration(modifiers),
             TokenKind.ClassKeyword => ParseClassDeclaration(modifiers),

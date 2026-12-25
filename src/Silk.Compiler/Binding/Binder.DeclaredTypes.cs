@@ -162,7 +162,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets where <paramref name="type"/> first declares each name of a property or method that is
-    /// supported. The others have been reported, and it does not matter which names they take.
+    /// supported. The others have been reported, and it does not matter which names they take. One that implements a member
+    /// of an interface explicitly takes none.
     /// </summary>
     private static Dictionary<string, int> PositionsOfMembers(ClassSymbol type)
     {
@@ -175,9 +176,9 @@ internal sealed partial class Binder
 
         foreach (var member in type.Declaration.Members)
         {
-            if (member is PropertyDeclaration property)
+            if (member is PropertyDeclaration { ExplicitInterface: null } property)
                 Add(property.Name);
-            else if (member is FunctionDeclaration method && DescribeUnsupportedMember(method, type) is null)
+            else if (member is FunctionDeclaration { ExplicitInterface: null } method && DescribeUnsupportedMember(method, type) is null)
                 Add(method.Name);
         }
 
@@ -299,10 +300,13 @@ internal sealed partial class Binder
 
         foreach (var syntax in type is InterfaceSymbol ? [] : declaration.PrimaryConstructor?.Parameters ?? [])
         {
-            CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type, syntax.Name);
+            if (syntax.ExplicitInterface is null)
+                CheckModifiers(syntax.Modifiers, syntax.IsProperty ? ModifierTarget.PropertyParameter : ModifierTarget.PlainParameter, type, syntax.Name);
+            else
+                ReportExplicitPropertyInConstructor(syntax, syntax.ExplicitInterface, type);
             var parameter = BindParameter(syntax.Name, syntax.Type, syntax.VarargModifier, refModifier: null, syntax.DefaultValue is not null, parameters.Count, seen, scope);
             parameters.Add(parameter);
-            if (!syntax.IsProperty)
+            if (!syntax.IsProperty || syntax.ExplicitInterface is not null)
             {
                 properties.Add(null);
                 continue;
@@ -360,7 +364,7 @@ internal sealed partial class Binder
                 ReportUnsupported(span, description);
             }
 
-            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null))
+            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null, includesExplicit: true))
                 DeclareFailedMember(type, name);
         }
 
@@ -429,6 +433,12 @@ internal sealed partial class Binder
     /// </summary>
     private void BindMethodDeclaration(FunctionDeclaration declaration, DeclaredTypeSymbol type)
     {
+        if (declaration.ExplicitInterface is { } explicitInterface)
+        {
+            BindExplicitMethod(declaration, explicitInterface, type);
+            return;
+        }
+
         var modifiers = CheckModifiers(declaration.Modifiers, ModifierTarget.Method, type, declaration.Name);
         foreach (var constraint in declaration.Constraints)
             ReportUnsupported(constraint.Span, "A constraint on a method");
@@ -521,7 +531,7 @@ internal sealed partial class Binder
             if (HidesMethodOfAny(method))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, method.Name, "method", TypeSymbol.Any.Name);
             else if (method.Implemented is [var implemented, ..])
-                ReportMissingOverride(method, implemented, span, type);
+                ReportMissingOverride(method, implemented, type);
             else if (replaced is null)
                 return !ReportHidingMember(type, method, span);
             else
@@ -816,7 +826,7 @@ internal sealed partial class Binder
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
         // In a class it may be an overload of a base class, which only its types tell (see CheckOverride). With 'Any?', which
         // cannot be a type yet, it is meant to be that of 'Any'.
-        FunctionDeclaration { Name.Value: "Equals" } method
+        FunctionDeclaration { ExplicitInterface: null, Name.Value: "Equals" } method
             when (type is StructSymbol || method.Parameters is [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }])
                 && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
@@ -850,8 +860,12 @@ internal sealed partial class Binder
     /// property at the top level and its accessors.
     /// </param>
     /// <param name="member">The name of the method or property, or <see langword="null"/> for anything else.</param>
+    /// <param name="explicitName">
+    /// The name of the member if it implements one of an interface explicitly, or <see langword="null"/>. It cannot have a
+    /// visibility and cannot be overridden (rule 4.10.6).
+    /// </param>
     /// <returns>The modifiers without those that do not fit the class or each other (see <see cref="CheckInheritanceModifiers"/>).</returns>
-    private List<Modifier> CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null)
+    private List<Modifier> CheckModifiers(IEnumerable<Modifier> modifiers, ModifierTarget target, DeclaredTypeSymbol? type, Token? member = null, ExplicitName? explicitName = null)
     {
         const string InterfaceMember = "an interface member";
         var isInClass = type is ClassSymbol;
@@ -859,6 +873,18 @@ internal sealed partial class Binder
         var isInterfaceMember = isInInterface && target != ModifierTarget.Type;
         // The members that 'open', 'final', 'abstract' and 'override' apply to in a class (rule 4.8.1).
         var isInheritable = target is ModifierTarget.Method or ModifierTarget.Property or ModifierTarget.PropertyParameter or ModifierTarget.Subscript;
+        if (explicitName is not null)
+        {
+            var aboutUse = modifiers.ToLookup(static modifier => modifier.Kind.Visibility is not null || modifier.Kind is ModifierKind.Open or ModifierKind.Final or ModifierKind.Abstract);
+            foreach (var modifier in aboutUse[true])
+            {
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.ModifierOfExplicitMember, modifier.Span, explicitName.Name, _source.GetText(modifier.Span), explicitName.Interface);
+            }
+
+            modifiers = aboutUse[false];
+        }
+
         var distinct = BindModifiers(modifiers);
         if (type is ClassSymbol @class && (isInheritable || target == ModifierTarget.Type))
             distinct = CheckInheritanceModifiers(distinct, target, @class, member?.Value as string);
@@ -1028,9 +1054,9 @@ internal sealed partial class Binder
     /// Finds the property <paramref name="name"/> of <paramref name="type"/>, which is used at
     /// <paramref name="span"/> and which <paramref name="owner"/> declares, or reports that there is none
     /// that the code at <paramref name="site"/> can use. It is used through the type itself if <paramref name="isStatic"/>.
-    /// On <c>super</c>, its own accessors run.
+    /// On <c>super</c>, its own accessors run. A method may be meant if <paramref name="isCall"/>.
     /// </summary>
-    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site)
+    private PropertySymbol? FindProperty(NamedType type, DeclaredTypeSymbol owner, string name, TextSpan span, bool isStatic, UseSite site, bool isCall)
     {
         if (owner.FindProperty(name) is { } property && IsVisible(property, site))
         {
@@ -1043,7 +1069,7 @@ internal sealed partial class Binder
         }
 
         var declared = InheritingTypeOf(type) ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (!MayInheritUnknownMember(declared, name, isStatic) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(declared, name, isStatic) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
     }
@@ -1067,12 +1093,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that a member in the body of a type declares: none or one, or several when the
-    /// parser abandoned it and <paramref name="isType"/> does not say which one is its name.
+    /// parser abandoned it and <paramref name="isType"/> does not say which one is its name. A member that implements one of
+    /// an interface explicitly has no name of its own, only that of the other if <paramref name="includesExplicit"/>.
     /// </summary>
-    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
+    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType, bool includesExplicit = false) => member switch
     {
+        FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } when !includesExplicit => [],
         FunctionDeclaration { Name.Value: string name } => [name],
         PropertyDeclaration { Name.Value: string name } => [name],
+        ErrorNode { Declaration.NamesAfterDot: { IsDefaultOrEmpty: false } names } => includesExplicit ? names.Select(static name => name.Value).OfType<string>() : [],
         ErrorNode { Declaration: { IsType: false } declaration } => declaration.NamesUnless(isType),
         _ => [],
     };

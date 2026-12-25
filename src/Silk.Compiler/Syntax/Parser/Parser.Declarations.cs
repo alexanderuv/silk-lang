@@ -253,11 +253,14 @@ internal sealed partial class Parser
         _ => null
     };
 
-    private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers)
+    /// <param name="modifiers">The modifiers before the <c>func</c>.</param>
+    /// <param name="isMember">Whether it is in the body of a type, so that an interface can stand before its name.</param>
+    private FunctionDeclaration ParseFunctionDeclaration(ImmutableArray<Modifier> modifiers, bool isMember = false)
     {
         var outer = EnterNested("function");
         var funcKeyword = Advance(); // func
-        var name = ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, "function");
+        var explicitInterface = isMember ? ParseExplicitInterface() : null;
+        var name = ExpectNameAfter(explicitInterface, "function");
 
         // Type parameters
         var typeParameters = Check(TokenKind.LessThan) ? ParseTypeParameterList() : null;
@@ -295,6 +298,7 @@ internal sealed partial class Parser
         return new FunctionDeclaration(
             modifiers,
             funcKeyword,
+            explicitInterface,
             name,
             typeParameters,
             openParen,
@@ -308,6 +312,57 @@ internal sealed partial class Parser
             NestingDepth = depth,
         };
     }
+
+    /// <summary>
+    /// Parses the interface and the dot before the name of a member (rule 4.10.6), or returns <see langword="null"/> if
+    /// there is none: { IDENTIFIER [ typeArguments ] "." }.
+    /// </summary>
+    private ExplicitInterface? ParseExplicitInterface()
+    {
+        if (!IsAtInterfaceName())
+            return null;
+
+        var outer = EnterNested("type");
+        var start = _position;
+        TypeSyntax type = ParseInterfaceName();
+        var dot = Advance();
+        while (IsAtInterfaceName())
+        {
+            NestParsed("type", start);
+            type = new QualifiedTypeSyntax(type, dot, ParseInterfaceName());
+            dot = Advance();
+        }
+
+        LeaveNested(outer);
+        return new ExplicitInterface(type, dot);
+    }
+
+    /// <summary>
+    /// Whether the current token is a name with a <c>.</c> after it, or after its type arguments.
+    /// </summary>
+    private bool IsAtInterfaceName()
+    {
+        if (!IsAtIdentifier())
+            return false;
+        if (Peek(1).Kind != TokenKind.LessThan)
+            return Peek(1).Kind == TokenKind.Dot;
+
+        _position++;
+        var end = PeekPastTypeArguments();
+        _position--;
+        return end is { } offset && Peek(offset + 1).Kind == TokenKind.Dot;
+    }
+
+    private SimpleTypeSyntax ParseInterfaceName()
+        => new(Advance(), Check(TokenKind.LessThan) ? ParseTypeArgumentList() : null);
+
+    /// <summary>
+    /// Takes the name of a member after <paramref name="explicitInterface"/>, or reports that there is none.
+    /// </summary>
+    private Token ExpectNameAfter(ExplicitInterface? explicitInterface, string kind)
+        => explicitInterface is null
+            ? ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedName, kind)
+            : ExpectIdentifier(DiagnosticDescriptors.Parser.ExpectedIdentifierAfterDot);
 
     private TypeParameterList ParseTypeParameterList()
     {

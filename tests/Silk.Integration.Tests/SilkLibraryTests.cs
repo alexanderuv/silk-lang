@@ -317,6 +317,7 @@ public sealed class SilkLibraryTests : IDisposable
                 c.Top.At += 10
                 c.Use()
                 Change(f, c)
+                Fixed(1).Level = 12
                 let box = Box(f, c)
                 box.F.Level = 13
                 box.C.Level += 13
@@ -336,6 +337,7 @@ public sealed class SilkLibraryTests : IDisposable
             set 10
             set 3
             set 4
+            set 12
             set 13
             set 14
             top 15
