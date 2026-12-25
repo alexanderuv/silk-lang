@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Text;
@@ -640,7 +641,9 @@ internal sealed partial class Binder
             overridden.Name,
             names.Of(actual),
             names.Of(owner),
-            names.Of(expected));
+            names.Of(expected),
+            // Only the first message shows the annotation to write.
+            TokenSpelling.InCode(names.Of(expected)));
         return false;
     }
 

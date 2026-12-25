@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -725,7 +726,14 @@ internal sealed partial class Binder
 
             if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.CastTypeHasNoNestedType, names[next].Span, string.Join('.', parts[..next]), parts[next]);
+                var type = string.Join('.', parts[..next]);
+                _diagnostics.Report(
+                    DiagnosticDescriptors.Binder.CastTypeHasNoNestedType,
+                    names[next].Span,
+                    type,
+                    parts[next],
+                    TokenSpelling.InCode(type),
+                    TokenSpelling.InCode(parts[next]));
                 return [];
             }
 

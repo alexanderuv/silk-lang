@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Syntax;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -227,7 +228,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {names.Of(named)})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(names.Of(named))})'" : "");
         return false;
     }
 

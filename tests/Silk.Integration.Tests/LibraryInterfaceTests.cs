@@ -526,6 +526,8 @@ public sealed class LibraryInterfaceTests
     // A member that only the interface of the base class implements explicitly.
     [InlineData("class C : Bound(), D; func G(c: C) { c.F() }",
         "SILK2315 1:40: 'E' implements 'D.F' only for 'D'; use it on '(... as D)'")]
+    [InlineData("func G(w: Word) { w.`class`() }",
+        "SILK2315 1:21: 'Word' implements 'in.class' only for 'in'; use it on '(... as `in`)'")]
     // One error for both of the methods that an interface overrides together (rule 4.10.7).
     [InlineData("class C : Gets { let X: Int = 1 }",
         "SILK2330 1:22: The getter of 'C.X' cannot implement the method 'Get1.get_X'; implement it explicitly, as 'override func Get1.get_X'")]
@@ -549,6 +551,8 @@ public sealed class LibraryInterfaceTests
             public interface L : D { override func F() = "L" }
             public interface R : D { override func F() = "R" }
             public interface E : D { override func D.F() = "E" }
+            public interface `in` { func `class`() = "in" }
+            public interface Word : `in` { override func `in`.`class`() = "Word" }
             public abstract class B : M
             public open class Bound : E
             public interface Get1 { func get_X(): Int }
