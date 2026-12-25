@@ -1158,6 +1158,7 @@ internal sealed partial class MethodBodyEmitter : LoweredTreeVisitor
                 break;
             case ReceiverPassing.None or ReceiverPassing.Address:
                 _il.Call(method);
+                EmitCastOfResult(call);
                 break;
             case ReceiverPassing.ConstrainedAddress:
                 _il.CallVirtual(method, constrainedType: _context.References.GetType(call.Receiver!.Type));
