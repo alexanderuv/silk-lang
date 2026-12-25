@@ -430,14 +430,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </summary>
     /// <remarks>
     /// The methods that a class of Silk has for a member that it leaves to its subclasses or to a default are not among them
-    /// (see <see cref="MethodSymbol.LeavingSuffix"/>).
+    /// (see <see cref="MethodSymbol.LeavingSuffix"/> and <see cref="MethodSymbol.ListedSuffix"/>).
     /// </remarks>
     public ImmutableArray<(MetadataMethod Overridden, bool IsAbstract)> ExplicitImplementations
     {
         get
         {
             if (field.IsDefault)
-                field = Assembly.Read(reader => ReadMethodImplementations(reader, body => !IsLeaving(reader, body)));
+                field = Assembly.Read(reader => ReadMethodImplementations(reader, body => !IsLeaving(reader, body) && !IsListed(reader, body)));
             return field;
         }
     }
@@ -451,15 +451,27 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         get
         {
             if (field.IsDefault)
-            {
-                field = Assembly.IsSilk
-                    ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => IsLeaving(reader, body))).Select(static own => own.Overridden)]
-                    : [];
-            }
-
+                field = FindBridges(IsLeaving);
             return field;
         }
     }
+
+    /// <summary>
+    /// Gets the methods and accessors of interfaces that this class of a Silk assembly lists, but for which it only has a bridge
+    /// to what it inherits (see <see cref="MethodSymbol.ListedSuffix"/>).
+    /// </summary>
+    private ImmutableArray<MetadataMethod> ListedBridges
+    {
+        get
+        {
+            if (field.IsDefault)
+                field = FindBridges(IsListed);
+            return field;
+        }
+    }
+
+    private ImmutableArray<MetadataMethod> FindBridges(Func<MetadataReader, MethodDefinition, bool> isIncluded)
+        => Assembly.IsSilk ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => isIncluded(reader, body))).Select(static own => own.Overridden)] : [];
 
     /// <summary>
     /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
@@ -499,7 +511,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
     /// to what it inherits. The runtime does not know what a method says about null.
     /// </summary>
-    public bool HasBodyFor(MetadataMethod method) => Implements(method) || MayReturnNullDespite(method) || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method));
+    public bool HasBodyFor(MetadataMethod method)
+        => Implements(method)
+            || MayReturnNullDespite(method)
+            || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method));
 
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
@@ -572,7 +587,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var isOverridden = false;
         foreach (var own in LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own.Name != method.Name || !HaveSameParameters(own, method))
+            if (own.Name != method.Name || own.IsSpecialName != method.IsSpecialName || !HaveSameParameters(own, method))
                 continue;
             if (own.IsLeftOut)
                 return isOverridden;
@@ -1155,7 +1170,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         var members = ImmutableArray.CreateBuilder<AbstractMember>();
         // The signatures that a class further in overrides, and the methods that one of Silk does with another name.
-        HashSet<(string Name, int Arity, string Parameters)> overridden = [];
+        HashSet<(string Name, bool IsAccessor, int Arity, string Parameters)> overridden = [];
         HashSet<(MetadataTypeSymbol Type, MethodDefinitionHandle Method)> explicitlyOverridden = [];
         foreach (var type in Kind == MetadataTypeKind.Interface ? [this] : LookupLevels.Types.SelectMany(static level => level))
         {
@@ -1179,7 +1194,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
                     var name = reader.GetString(method.Name);
                     var signature = method.DecodeSignature(type.IdentityProvider, typeArguments);
-                    var key = (name, signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
+                    var key = (name, method.Attributes.HasFlag(MethodAttributes.SpecialName), signature.GenericParameterCount, string.Join(',', signature.ParameterTypes));
                     if (method.Attributes.HasFlag(MethodAttributes.Abstract) && !overridden.Contains(key) && !explicitlyOverridden.Contains((type, handle)))
                         remaining.Add(handle);
 
@@ -1273,7 +1288,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 MetadataMethod?[] methods = member is MetadataProperty property ? [property.Getter?.Method, property.Setter?.Method] : [(MetadataMethod)member];
                 if (member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true }
-                    && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => HaveSameParameters(own, method))))
+                    && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => own.IsSpecialName == method.IsSpecialName && HaveSameParameters(own, method))))
                 {
                     members.Add(member);
                 }
@@ -1353,8 +1368,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
     }
 
-    private bool IsLeaving(MetadataReader reader, MethodDefinition body)
-        => Assembly.IsSilk && reader.GetString(body.Name).EndsWith(MethodSymbol.LeavingSuffix, StringComparison.Ordinal);
+    private bool IsLeaving(MetadataReader reader, MethodDefinition body) => HasSuffix(reader, body, MethodSymbol.LeavingSuffix);
+
+    private bool IsListed(MetadataReader reader, MethodDefinition body) => HasSuffix(reader, body, MethodSymbol.ListedSuffix);
+
+    private bool HasSuffix(MetadataReader reader, MethodDefinition body, string suffix)
+        => Assembly.IsSilk && reader.GetString(body.Name).EndsWith(suffix, StringComparison.Ordinal);
 
     /// <summary>
     /// Finds the methods that the <c>MethodImpl</c> rows of this type give another body, or none, with a body that
@@ -1403,7 +1422,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         return type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods).FirstOrDefault(method => method.Name == name
             && method.Arity == signature.GenericParameterCount
             && method.Parameters.Count == signature.ParameterTypes.Length
-            && (type.Arity > 0 || method.IdentifySignature([]).ParameterTypes.SequenceEqual(signature.ParameterTypes)));
+            && (type.Arity > 0 || method.IdentifySignature([]) is var own && own.ReturnType == signature.ReturnType && own.ParameterTypes.SequenceEqual(signature.ParameterTypes)));
     }
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)

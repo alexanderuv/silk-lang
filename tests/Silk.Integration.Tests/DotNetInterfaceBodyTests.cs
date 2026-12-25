@@ -266,7 +266,7 @@ public sealed class DotNetInterfaceBodyTests
         await AssertRunsAsync($"{Program}\n{Bases}", "body value\n", WithLibrary);
 
         using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
-        AssertDiagnostics(library.Options, Program, "SILK2198 2:7: 'C' does not implement 'Valued.Value: Any'");
+        AssertDiagnostics(library.Options, Program, "SILK2198 2:7: 'C' does not implement 'ICell.Value: Any'");
     }
 
     /// <summary>

@@ -903,8 +903,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in another Silk assembly, one before <paramref name="implementing"/>,
-    /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program. An
-    /// abstract one that stands for members which the class leaves out is related if the class lists the interface again.
+    /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program. If
+    /// the class with an abstract one that stands for members which it leaves out lists the interface again, it has the bridge.
     /// </summary>
     private bool HasVirtualMethodInLibrary(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
         => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }

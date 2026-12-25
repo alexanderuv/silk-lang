@@ -744,7 +744,12 @@ internal sealed partial class Binder
         }
 
         // No member of the class can be meant for one of an interface that it cannot use.
-        ValueSymbol[] symbols = [.. missing.SelectMany(static level => level), .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member) || !type.IsOrImplements(member.ContainingType!) || !type.CanUse(member.ContainingType!))])];
+        ValueSymbol[] symbols =
+        [
+            .. missing.SelectMany(static level => level),
+            .. FindMissingLikeLeftOut(type).Where(member => !IsFailed(member)),
+            .. ReportNotPublic(type, [.. ofInterfaces.Where(member => !IsFailed(member) || !type.IsOrImplements(member.ContainingType!) || !type.CanUse(member.ContainingType!))]),
+        ];
         if (symbols.Length == 0)
             return;
 

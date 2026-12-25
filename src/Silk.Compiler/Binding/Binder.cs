@@ -151,6 +151,7 @@ internal sealed partial class Binder
         foreach (var type in _typesInOrder.Where(static type => type is not InterfaceSymbol))
         {
             CheckMembersOfOtherKind(type);
+            CheckDefaultsLikeLeftOut(type);
             CheckAbstractMembers(type);
         }
 

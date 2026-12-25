@@ -48,6 +48,12 @@ internal sealed class MethodSymbol(
     /// </summary>
     public const string LeavingSuffix = "$left";
 
+    /// <summary>
+    /// The suffix of the name of a bridge to a default or an explicit implementation that its class inherits, although the class
+    /// lists the interface itself. Without the bridge, .NET would run one of its <see cref="ClassSymbol.LeftOutMembers"/>.
+    /// </summary>
+    public const string ListedSuffix = "$listed";
+
     /// <summary>Gets the type that has the method.</summary>
     public DeclaredTypeSymbol DeclaringType { get; } = declaringType;
 
@@ -188,15 +194,15 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Creates one of the <see cref="ClassSymbol.LeftOutBridges"/> of <paramref name="declaringType"/>, for
-    /// <paramref name="member"/>, one of an interface or of a base class.
+    /// <paramref name="member"/>, one of an interface or of a base class, that calls <paramref name="implementation"/>.
     /// </summary>
-    public static MethodSymbol CreateLeftOutBridge(ClassSymbol declaringType, FunctionSymbol member)
-        => new(
-            declaringType,
-            $"{member.ContainingType?.FullName}.{member.Name}{(member.ContainingType is { IsInterface: true } ? LeavingSuffix : "")}",
-            member,
-            isAbstract: false,
-            isMutating: false);
+    public static MethodSymbol CreateLeftOutBridge(ClassSymbol declaringType, FunctionSymbol member, FunctionSymbol implementation)
+    {
+        var suffix = member.ContainingType is not { IsInterface: true } declaring ? ""
+            : !implementation.IsAbstract && declaringType.Interfaces.Contains(declaring) ? ListedSuffix
+            : LeavingSuffix;
+        return new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}{suffix}", member, isAbstract: false, isMutating: false);
+    }
 
     /// <summary>
     /// Creates the abstract method of <paramref name="declaringType"/> for <paramref name="member"/>, one of an interface that

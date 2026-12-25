@@ -21,6 +21,48 @@ public interface IHasRank
     int Rank => 9;
 }
 
+/// <summary>An interface that gives the method of another a body.</summary>
+public interface ISettlesRank : INeedsRank
+{
+    int INeedsRank.get_Rank() => 9;
+}
+
+/// <summary>An interface that gives the same method another body.</summary>
+public interface ISettlesRankToo : INeedsRank
+{
+    int INeedsRank.get_Rank() => 8;
+}
+
+/// <summary>An interface that gives the method of another a second default.</summary>
+public interface IGetsRankAgain : IGetsRank
+{
+    int IGetsRank.get_Rank() => 8;
+}
+
+/// <summary>An interface with a method that can return null.</summary>
+public interface IMayTag
+{
+    /// <summary>Gets the tag, if there is one.</summary>
+    object? GetTag() => null;
+}
+
+/// <summary>An interface with a property that can be set.</summary>
+public interface INeedsLevel
+{
+    /// <summary>Gets or sets the level.</summary>
+    int Level { get; set; }
+}
+
+/// <summary>An interface that gives both accessors a body.</summary>
+public interface ISettlesLevel : INeedsLevel
+{
+    int INeedsLevel.Level
+    {
+        get => 9;
+        set { }
+    }
+}
+
 /// <summary>An interface with default members that Silk cannot declare.</summary>
 public interface IRankExtras
 {
