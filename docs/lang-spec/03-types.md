@@ -476,7 +476,7 @@ A function can also depend on its own type without such a call, and the error th
 - Members of its .NET base class hide each other, and the one that hides the others is not a `public` instance member, or the interface member has default values.
 - An abstract class of another Silk assembly leaves a member of the same name to its subclasses, for an interface that the program cannot use.
 
-A default interface member then needs an annotation if its body uses a member of that name on the class, directly or through other functions.
+A default interface member then needs an annotation if its body uses a member of that name on a value of the class, directly or through other functions, and no class of the program declares or overrides that member.
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 

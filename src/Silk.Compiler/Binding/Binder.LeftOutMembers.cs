@@ -37,7 +37,7 @@ internal sealed partial class Binder
         if (type.Definition is not { } dotNet)
             return [];
 
-        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member) && isOverridden?.Invoke(member) is not true);
+        var leftOut = AllLeftOutMembersOf(type, name).Where(member => isOverridden?.Invoke(member) is not true);
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
             // The class can list another interface with a member that says more. If it has those of the member, only one that says
             // more than all that it can use is needed, unless it implements them explicitly.
@@ -53,6 +53,13 @@ internal sealed partial class Binder
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
                 .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
+
+    /// <summary>
+    /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out, also those that are not
+    /// used through it because an interface has one that says more (see <see cref="LeftOutMembersOf"/>).
+    /// </summary>
+    private static IEnumerable<ValueSymbol> AllLeftOutMembersOf(NamedType type, string name)
+        => type.Definition is { } dotNet ? dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member)) : [];
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for

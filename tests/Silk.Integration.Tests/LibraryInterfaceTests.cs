@@ -543,6 +543,32 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
+    /// A static method has nothing to do with the default, although the library's class leaves out a member of its name.
+    /// </summary>
+    [Fact]
+    public async Task DefaultInferredFromAStaticMethodOfALibraryClass_HasItsType()
+    {
+        using var library = new SilkLibrary("Lib", """
+            interface Hidden { func Play(x: Int): String; func G(): String }
+            public abstract class L : System.SharedTape(), Hidden
+            func Main() { }
+            """, TestReferences.WithLibrary);
+        await AssertRunsAsync(
+            """
+            interface Own { func Play(x: Int) = Mid.Play() }
+            abstract class Mid : L(), Own
+            class Last : Mid() { override func Play(x: Int) = "last"; override func G() = "G" }
+            func Main() { Print("${Last().Play(1)} ${Mid.Play()}") }
+            """,
+            "last SharedTape.Play\n",
+            library.Options);
+        AssertDiagnostics(
+            library.Options,
+            "interface Own { func G() = Mid.G() }; abstract class Mid : L(), Own; func Main() { }",
+            "SILK2067 1:32: 'Mid.G' is not static; use it through a value of type 'Mid'");
+    }
+
+    /// <summary>
     /// The type of the default decides whether it says more than the member that the library's class leaves out for an interface
     /// which the program cannot use. A use that needs to know that cannot give the type.
     /// </summary>
