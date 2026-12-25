@@ -204,7 +204,7 @@ internal sealed partial class Binder
             return true;
 
         return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && HasOnlyUnnamedBody(type, other))
+            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && HasOnlyUnnamedBody(type, other) && !HasBodyInDotNetBase(type, other))
             : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
@@ -533,6 +533,9 @@ internal sealed partial class Binder
         }
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call.
+        if (MethodsOf(main).Any(method => IsTakenForSettled(type, method)))
+            return false;
+
         return !alike.Any(static member => member.ContainingType is MetadataTypeSymbol)
             || !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type) && alike.Any(member => HasOnlyUnnamedBody(other, member)));
 

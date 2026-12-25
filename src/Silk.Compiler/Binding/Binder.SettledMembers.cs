@@ -76,6 +76,31 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
+    /// Gets whether an interface of the .NET base class of <paramref name="type"/> gives <paramref name="member"/>, one of an
+    /// interface, a body. That class then has no abstract member for it (see <see cref="AddLeftOutMembers"/>).
+    /// </summary>
+    private static bool HasBodyInDotNetBase(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        return MethodsOf(member).OfType<MetadataMethod>().Any(HasBody);
+
+        bool HasBody(MetadataMethod slot)
+        {
+            List<MetadataTypeSymbol> overriding = [.. InterfacesOfDotNetBase(type).Cast<MetadataTypeSymbol>().Where(other => other.ExplicitImplementations.Any(own => own.Overridden == slot))];
+            return overriding.Exists(other => !overriding.Exists(closer => closer.ExtendedInterfaces.Contains(other)) && other.ExplicitImplementations.Contains((slot, false)));
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the runtime would take <paramref name="method"/>, a virtual one that a class has under its .NET name, for a
+    /// member that <see cref="FindSettlingInterface"/> finds a body for in <paramref name="type"/>.
+    /// </summary>
+    private bool IsTakenForSettled(DeclaredTypeSymbol type, FunctionSymbol method)
+        => type.AllInterfaces.SelectMany(PublicMembersOf)
+            .Where(member => FindSettlingInterface(type, member) is not null)
+            .SelectMany(MethodsOf)
+            .Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+
+    /// <summary>
     /// Reports the use at <paramref name="span"/>, in <paramref name="scope"/>, of <paramref name="member"/> on a type that has it
     /// only through its interface, because <paramref name="settling"/> gives it a body (see <see cref="FindSettlingInterface"/>).
     /// </summary>

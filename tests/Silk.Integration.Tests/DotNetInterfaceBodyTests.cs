@@ -113,6 +113,45 @@ public sealed class DotNetInterfaceBodyTests
             WithLibrary);
 
     /// <summary>
+    /// A <c>public abstract</c> class of the program or a library has abstract members for those that it leaves out, but not for
+    /// a settled one, nor one that .NET would take for it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Body_IsKeptBelowAPublicAbstractClass(bool isLibrary)
+    {
+        const string Bases = """
+            public abstract class Cell : IFixedCell
+            public abstract class Row : IUserRecord
+            public abstract class Half : IHalfSource
+            """;
+        const string Program = """
+            import System
+            class OwnCell : Cell(), IFixedCell { override let IFixedCell.Value: Any = "own" }
+            class Written : Row() { override let Id: Int = 5 }
+            class Explicit : Row(), IUserRecord { override let IUserRecord.Id: Int = 6 }
+            class Text : Half(), IHalfSource { override func Read(): String = "text" }
+            func Main() {
+                let cell: ICell = OwnCell()
+                cell.Value = 1
+                Print("${cell.Value} ${(OwnCell() as IFixedCell).Value}")
+                Print("${(Written() as IRecord).Id} ${Written().Id} ${(Explicit() as IRecord).Id}")
+                Print("${(Text() as INumberSource).Read()} ${(Text() as ITextSource).Read()}")
+            }
+            """;
+        const string Expected = "body own\n5 5 6\n1 text\n";
+        if (!isLibrary)
+        {
+            await AssertRunsAsync($"{Program}\n{Bases}", Expected, WithLibrary);
+            return;
+        }
+
+        using var library = new SilkLibrary("Bases", $"import System\n{Bases}\nfunc Main() {{ }}", WithLibrary);
+        await AssertRunsAsync(Program, Expected, library.Options);
+    }
+
+    /// <summary>
     /// A member keeps its body beside one with another type, whether that is written or inferred, also if Silk cannot declare it.
     /// A property with a body does not keep a type from implementing a method of the same name, nor the reverse. In an
     /// interface, and without <c>virtual</c>, a member of the same type is no match for .NET either.
