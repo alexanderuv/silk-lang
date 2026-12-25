@@ -122,37 +122,4 @@ public sealed class LibraryInterfaceOrderTests
         using var last = new SilkLibrary("Last", $"{Sub}\nfunc Main() {{ }}", between.Options);
         AssertDiagnostics(last.Options, "class D : Sub(); func Main() { }", Missing);
     }
-
-    /// <summary>
-    /// A use through a class below one of another language takes the first declaration in the source, too, also where that class
-    /// implements only members of a later interface.
-    /// </summary>
-    [Theory]
-    [InlineData("Between() { override func Tag() = \"t\" }", "1 1 t")]
-    [InlineData("Between(), Two { override func Tag() = \"t\" }", "2 2 t")]
-    [InlineData("Between(), One { override func Tag() = \"t\" }", "1 1 t")]
-    public async Task UseBelowClassOfAnotherLanguage_TakesTheFirstDeclarationInTheSource(string listed, string expected)
-    {
-        using var library = new SilkLibrary("Lib", """
-            public interface Two { func F(): String; let P: String; func Tag(): String }
-            public interface One { func F(): String; let P: String }
-            public abstract class First : One, Two
-            func Main() { }
-            """);
-        using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class Between : First(); func Main() { }", library.Options);
-        var sub = $"public abstract class Sub : {listed}";
-        const string Program = """
-            class D : Sub(), One, Two {
-                override func One.F() = "1"
-                override let One.P: String = "1"
-                override func Two.F() = "2"
-                override let Two.P: String = "2"
-            }
-            func Use(sub: Sub) = "${sub.F()} ${sub.P} ${sub.Tag()}"
-            func Main() { Print(Use(D())) }
-            """;
-        await AssertRunsAsync($"{sub}\n{Program}", $"{expected}\n", between.Options);
-        using var last = new SilkLibrary("Last", $"{sub}\nfunc Main() {{ }}", between.Options);
-        await AssertRunsAsync(Program, $"{expected}\n", last.Options);
-    }
 }

@@ -395,12 +395,6 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Gets whether this class, or one of Silk that it extends before any that is not, lists <paramref name="interface"/> or
-    /// implements it again (see <see cref="ListedInterfaces"/>).
-    /// </summary>
-    public bool ListsInSilk(NamedTypeSymbol @interface) => SilkClasses.Any(declaring => declaring.ListedInterfaces.Contains(@interface));
-
-    /// <summary>
     /// Gets the interfaces that this one, an interface, extends, directly or not. A constructed one is there as its generic
     /// definition.
     /// </summary>
@@ -409,9 +403,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <inheritdoc/>
     /// <remarks>
     /// Those of a class or struct are the ones that it and its base classes list, with all that these extend, up to the first
-    /// class that is not from Silk, because C# lets no type inherit the members (rule 4.10.3), and the
-    /// <see cref="LeftOutInterfaces"/> of that one. Those that other assemblies cannot use are there too (see
-    /// <see cref="IsVisibleToSubclasses"/>), because they can override members of the others.
+    /// class that is not from Silk, because C# lets no type inherit the members (rule 4.10.3). Those that other assemblies
+    /// cannot use are there too (see <see cref="IsVisibleToSubclasses"/>), because they can override members of the others.
     /// <see cref="Supertypes"/> has all.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> AllInterfaces => IsInterface ? ExtendedInterfaces : InheritedInterfaces;
@@ -422,10 +415,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             if (field.IsDefault)
             {
-                HashSet<MetadataTypeSymbol> inherited = Assembly.IsSilk
-                    ? [.. SilkClasses.SelectMany(static declaring => declaring.ListedInterfaces), .. ClosestOutsideSilk?.LeftOutInterfaces ?? []]
-                    : [];
-                field = inherited.Count == 0 ? [] : [.. Supertypes.Types.Where(inherited.Contains)];
+                HashSet<MetadataTypeSymbol> listed = [.. SilkClasses.SelectMany(static declaring => declaring.ListedInterfaces)];
+                field = listed.Count == 0 ? [] : [.. Supertypes.Types.Where(listed.Contains)];
             }
 
             return field;
