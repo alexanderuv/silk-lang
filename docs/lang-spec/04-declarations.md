@@ -759,7 +759,7 @@ class C : A, B {
 }
 ```
 
-> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member, or implement it explicitly for one of the interfaces (Rule 4.10.6). An interface that extends the others must do so too. An explicit implementation in an interface counts as a default that overrides the member.
+> **Rule 4.11:** When a type inherits several members with the same name and parameter types, a member of its base class wins over interface members. If that member is not `public`, it cannot implement the interface member (Rule 4.9.2), so it is an error if the type does not implement that one explicitly, even if it has a default; a member that the type cannot use, such as a `private` one, does not count. Otherwise a default wins over the interface members it overrides, whatever path they are inherited through. If a default then remains together with another default or with an abstract member, the type must override the member, or implement it explicitly for one of the interfaces (Rule 4.10.6). An interface that extends the others must do so too. An explicit implementation in an interface counts as a default that overrides the member.
 
 ## 4.5 Objects
 

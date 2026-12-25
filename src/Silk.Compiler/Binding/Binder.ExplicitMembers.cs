@@ -230,6 +230,20 @@ internal sealed partial class Binder
         => InterfaceMembers.FindShared(member, type.AllInterfaces.SelectMany(PublicMembersOf));
 
     /// <summary>
+    /// Gets what a message advises to do about <paramref name="member"/>, one of an interface that <paramref name="type"/> has
+    /// and that the message calls <paramref name="name"/>: implement it explicitly.
+    /// </summary>
+    private string AdviceToImplementExplicitly(DeclaredTypeSymbol type, ValueSymbol member, string name)
+    {
+        var @interface = NameIn(member.ContainingType!, _bodyScopes[type]);
+        // Only a type that lists the interface can implement a member of it explicitly.
+        var list = type.Interfaces.Any(listed => _core.IsSubtype(listed, OwnerOf(member))) ? "" : $"list '{@interface}' and ";
+        // One that implements the property for several members has a setter if any of them has.
+        var keyword = member is FunctionSymbol ? "func" : FindSharedMembers(member, type).Any(HasSetter) ? "var" : "let";
+        return $"{list}implement {name} explicitly, as 'override {keyword} {@interface}.{member.Name}'";
+    }
+
+    /// <summary>
     /// Finds the explicit implementation that runs for <paramref name="member"/>, one of an interface, in the objects of
     /// <paramref name="type"/>, which then does not have <paramref name="member"/> among its own members: the one that the type
     /// declares, or the one of the closest base class, unless a member of a class in between implements it again, and

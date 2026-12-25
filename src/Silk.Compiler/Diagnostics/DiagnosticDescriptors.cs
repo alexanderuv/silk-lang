@@ -2052,6 +2052,16 @@ internal static class DiagnosticDescriptors
             title: "Accessor for an interface method, or method for an accessor",
             messageFormat: "The {0} cannot implement the {1}; {2}",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A class whose member wins over an interface member (rule 4.11) but is not <c>public</c>, so that it cannot implement it
+        /// (rule 4.9.2). Arguments: the member and the one of the interface, each after its type, the visibility, and what to do.
+        /// </summary>
+        public static readonly DiagnosticDescriptor ImplementationNotPublic = new(
+            id: "SILK2340",
+            title: "Member that is not public for an interface member",
+            messageFormat: "'{0}' cannot implement '{1}' because it is {2}; {3}",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

@@ -1408,7 +1408,7 @@ public sealed class DotNetInterfaceTests
     /// A member that implements a .NET one follows the same rules as for a Silk interface (rules 4.9.1 to 4.10.5).
     /// </summary>
     [Theory]
-    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2198 2:7: 'C' does not implement 'IDisposable.Dispose()'")]
+    [InlineData("class C : Hidden(), IDisposable; open class Hidden { protected func Dispose() { } }", "SILK2340 2:21: 'Hidden.Dispose' cannot implement 'IDisposable.Dispose' because it is protected; implement it explicitly, as 'override func IDisposable.Dispose'")]
     [InlineData("class C : Wrong(), IDisposable; open class Wrong { func Dispose(): Int = 1 }", "SILK2225 2:20: 'C' cannot inherit both 'Wrong.Dispose' and 'IDisposable.Dispose' because no return type fits both")]
     [InlineData("class C : IDisposable { override protected func Dispose() { } }", "SILK2163 2:34: 'Dispose' must be 'public' like 'IDisposable.Dispose'")]
     [InlineData("class C : IDisposable { override func Dispose(x: Int) { } }", "SILK2125 2:39: 'Dispose(Int)' overrides nothing; 'IDisposable' declares 'Dispose()'")]

@@ -520,25 +520,41 @@ internal sealed partial class Binder
     /// </summary>
     private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        IEnumerable<ValueSymbol> alike;
-        if (member is FunctionSymbol method)
-        {
-            // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-            alike = type.Methods.Where(own => own.Name == method.Name)
-                .Concat(GeneratedMethodsOf(type, method.Name))
-                .Concat(InheritedMethodsOf(type, method.Name))
-                .Where(inherited => HasParametersOf(inherited, method, type));
-        }
-        else
-        {
-            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
-        }
-
+        var alike = MembersLike(type, member);
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
             ? FindDotNetMemberLike(type, member, [.. alike], baseClass)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
+    }
+
+    /// <summary>
+    /// Finds the member that <see cref="FindMemberLike"/> passes over only because it is not <c>public</c>. It wins over the
+    /// interface member <paramref name="member"/> (rule 4.11), but cannot implement it (rule 4.9.2).
+    /// </summary>
+    /// <returns>
+    /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
+    /// </returns>
+    private ValueSymbol? FindMemberLikeThatIsNotPublic(DeclaredTypeSymbol type, ValueSymbol member)
+        => MembersLike(type, member).FirstOrDefault() is { } closest
+            && closest is FunctionSymbol { Visibility: not Visibility.Public } or ValueMemberSymbol { Visibility: not Visibility.Public }
+            && !MembersLike(type, member).Any(IsPublicInstanceMember) ? closest : null;
+
+    /// <summary>
+    /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
+    /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
+    /// methods of a struct count as declared.
+    /// </summary>
+    private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (member is not FunctionSymbol method)
+            return type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+
+        // The methods of 'Any' that it inherits as well never have the signature of an interface method.
+        return type.Methods.Where(own => own.Name == method.Name)
+            .Concat(GeneratedMethodsOf(type, method.Name))
+            .Concat(InheritedMethodsOf(type, method.Name))
+            .Where(inherited => HasParametersOf(inherited, method, type));
     }
 
     /// <summary>
@@ -1152,6 +1168,49 @@ internal sealed partial class Binder
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
+    }
+
+    /// <summary>
+    /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for
+    /// which it has a member that is not <c>public</c> (rule 4.9.2). Of those that one explicit implementation is for, only
+    /// the first is reported.
+    /// </summary>
+    /// <returns>The members that nothing is reported about.</returns>
+    private List<ValueSymbol> ReportNotPublic(DeclaredTypeSymbol type, IEnumerable<ValueSymbol> missing)
+    {
+        List<ValueSymbol> others = [];
+        HashSet<ValueSymbol> reported = [];
+        foreach (var member in missing)
+        {
+            // No program can implement a member of a hidden interface explicitly.
+            if (InheritsWrongImplementation(type, member)
+                || member.ContainingType is MetadataTypeSymbol { IsPublicType: false }
+                || FindMemberLikeThatIsNotPublic(type, member) is not { } own)
+            {
+                others.Add(member);
+                continue;
+            }
+
+            if (!reported.Contains(member))
+                ReportNotPublic(type, own, member);
+            reported.UnionWith(FindSharedMembers(member, type));
+        }
+
+        return others;
+    }
+
+    private void ReportNotPublic(DeclaredTypeSymbol type, ValueSymbol own, ValueSymbol member)
+    {
+        var (owner, @interface) = TypeNames.Of(OwnerOf(own), OwnerOf(member));
+        var isDeclaredHere = OwnerOf(own) == type;
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ImplementationNotPublic,
+            isDeclaredHere ? DeclaredAtOf(own)!.Value : SpanOfListed(type, OwnerOf(member)),
+            isDeclaredHere ? [] : NotesAt(DeclaredAtOf(own), owner, own.Name),
+            $"{owner}.{own.Name}",
+            $"{@interface}.{member.Name}",
+            (own is FunctionSymbol method ? method.Visibility : ((ValueMemberSymbol)own).Visibility).Keyword,
+            AdviceToImplementExplicitly(type, member, "it"));
     }
 
     /// <summary>
