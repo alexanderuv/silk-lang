@@ -550,7 +550,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
     /// two properties, or two methods or indexers with the same parameters. A member is always the same as itself, also a method
-    /// that <see cref="HaveSameParameters"/> says has the parameters of none, because the type of one is not known.
+    /// that <see cref="HaveSameParameters"/> says is like no other: one with a parameter of unknown type, or a generic one of .NET.
     /// </summary>
     private bool AreSameMember(ValueSymbol first, ValueSymbol second)
         => first == second
