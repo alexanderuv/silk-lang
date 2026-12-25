@@ -69,7 +69,8 @@ internal static class GeneratedMethods
     /// <summary>
     /// Creates a method for each of the <see cref="DeclaredTypeSymbol.Bridges"/> of <paramref name="type"/>, which calls the
     /// member that implements the one of the interface (runtime semantics 10.13). In an interface it runs the override
-    /// itself, and has no body if that has none. The <see cref="DeclaredTypeSymbol.Forwarders"/> come first.
+    /// itself, and has no body if that has none. One in a class that keeps the default of an interface runs that. The
+    /// <see cref="DeclaredTypeSymbol.Forwarders"/> come first.
     /// </summary>
     public static IEnumerable<BoundFunction> Bridges(DeclaredTypeSymbol type)
     {
@@ -82,7 +83,7 @@ internal static class GeneratedMethods
             if (method.IsAbstract)
                 yield return new BoundFunction(method, method.Parameters, body: null, NoDefaults(method), new ConstantValue?[method.Parameters.Count]);
             else
-                yield return CreateCall(method, implementation, isInterface ? type : null);
+                yield return CreateCall(method, implementation, isInterface || implementation is { IsVirtual: true, ContainingType.IsInterface: true } ? type : null);
         }
     }
 

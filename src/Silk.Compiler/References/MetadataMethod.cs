@@ -92,7 +92,6 @@ internal sealed class MetadataMethod : MetadataFunction
         IsVirtual = true;
         // The method of one without a body only has its signature.
         IsAbstract = body.IsProtected;
-        IsOverride = explicitName is null;
         IsSpecialName = isAccessor;
         ParameterTypes = body.ParameterTypes;
         Body = body;

@@ -228,7 +228,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// Gets the interfaces that this one, an interface, extends, directly or not. A constructed one is there as its generic
     /// definition.
     /// </summary>
-    public ImmutableArray<MetadataTypeSymbol> ExtendedInterfaces => Kind == MetadataTypeKind.Interface ? LookupLevels.Types[1] : [];
+    public ImmutableArray<MetadataTypeSymbol> ExtendedInterfaces => Kind == MetadataTypeKind.Interface ? LookupLevels.Types[LookupLevels.ExtendedInterfaces] : [];
 
     /// <summary>
     /// Gets the public properties that the type itself declares and that are used on an object, in metadata order, without

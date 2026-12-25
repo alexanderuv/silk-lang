@@ -279,14 +279,31 @@ internal sealed partial class Binder
             : null;
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, if it is an interface of another assembly, does not have
-    /// <paramref name="property"/>, one of an interface that it extends, because another one of them overrides it or implements it
-    /// explicitly.
+    /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
+    /// it if the type is an interface of another assembly. Another one of its interfaces overrides or hides it, implements it
+    /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1).
     /// </summary>
-    private static bool IsReplacedInLibrary(MetadataTypeSymbol type, MetadataValueMember? property)
-        => property is not null
-            && type.IsInterface
-            && ExtendedBy(type).Prepend(type).Any(other => other is MetadataTypeSymbol { IsSilkInterface: true } && MembersOf(other).Any(own => ImplementedBy(own).Contains(property)));
+    private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
+    {
+        if (!type.IsInterface || property is not MetadataProperty used || FindOwnProperty(used.DeclaringType, used.Name) != used)
+            return false;
+
+        var named = type.ExtendedInterfaces.Prepend(type).Select(other => FindOwnProperty(other, used.Name)).OfType<ValueSymbol>();
+        var remaining = WithoutOverridden(named).Where(other => FindExplicitInLibrary(type, other) is null).Cast<ValueMemberSymbol>().ToList();
+        return remaining.Count == 0
+            || remaining.Aggregate((closest, other) => (other.HasSetter == closest.HasSetter ? HasMoreSpecificType(other, closest) : other.HasSetter) ? other : closest) != used;
+    }
+
+    /// <summary>
+    /// Gets <paramref name="methods"/>, those of one name and level, without each override in an interface of another assembly
+    /// beside which another one of the same member says more, because it has a more specific type (rule 4.9.1). Where neither
+    /// does, the first remains.
+    /// </summary>
+    private IEnumerable<FunctionSymbol> WithoutLessSpecificOverrides(ImmutableArray<FunctionSymbol> methods)
+        => methods.Where((method, i) => method.CalledThrough.IsEmpty || !methods.Index().Any(other
+            => other.Item != method
+                && other.Item.CalledThrough.Intersect(method.CalledThrough).Any()
+                && (HasMoreSpecificType(other.Item, method) || other.Index < i && !HasMoreSpecificType(method, other.Item))));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class, inherits an explicit implementation from a base class that is not one for
@@ -572,6 +589,29 @@ internal sealed partial class Binder
                 && FindExplicitImplementation(type, member) is { } implementation
                 && implementation.ContainingType is { IsInterface: true }
                 && MethodsToMatch(member, implementation).Any(pair => HasVirtualMethodLike(type, pair.Member, until: null))));
+
+    /// <summary>
+    /// Gets the bridges that <paramref name="type"/>, a class, needs because .NET would take its public methods for members of
+    /// interfaces that only its .NET base class has. They do not implement them (rule 4.10.3), but if the base class is
+    /// <c>abstract</c>, .NET looks again for each member that no class implements. The bridge runs the default of the interfaces.
+    /// </summary>
+    private static IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToDefaultsOfDotNetBase(DeclaredTypeSymbol type)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase, BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } })
+            return [];
+
+        ImmutableArray<NamedTypeSymbol> interfaces = [.. InterfacesOfDotNetBase(type)];
+        return interfaces.Except(type.AllInterfaces)
+            .SelectMany(PublicMembersOf)
+            .Where(member => !ImplementedBy(member).Any() && DeclarationObstacleOf(member) is null)
+            .SelectMany(member => MethodsToMatch(member, FindClosestOverrides(interfaces, member).FirstOrDefault(static own => !IsAbstract(own)) ?? member))
+            .Where(pair => pair.Implementation is { IsAbstract: false }
+                && pair.Member is MetadataMethod slot
+                && HasVirtualMethodLike(type, slot, until: null)
+                && !dotNetBase.Implements(slot)
+                // No program can name the other body that an interface of C# gives it.
+                && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && other is MetadataTypeSymbol { IsSilkInterface: false }));
+    }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> or one of its base classes before <paramref name="until"/> declares a virtual method

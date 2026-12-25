@@ -278,6 +278,141 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
+    /// The override that runs, and that names the parameters and has the type, is the most derived one, whatever the order of
+    /// the interfaces in metadata is. That follows the order of the declarations, and differs again between libraries.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 0, 1, 2, 3 })]
+    [InlineData(new[] { 3, 2, 1, 0 })]
+    [InlineData(new[] { 0, 1 }, new[] { 2, 3 })]
+    [InlineData(new[] { 0, 1 }, new[] { 3, 2 })]
+    [InlineData(new[] { 0 }, new[] { 1 }, new[] { 2 }, new[] { 3 })]
+    public Task MostDerivedOverride_IsUsedWhateverTheOrderIs(params int[][] libraries)
+    {
+        string[] interfaces =
+        [
+            "public interface T { func F(): Any = \"T\"; func Sub(p: Int, q: Int): Int; let P: Any }",
+            "public interface M : T { override func F(): Any = \"M\"; override func Sub(a: Int, b: Int) = a - b; override let P: Any }",
+            "public interface X : M { override func F(): String = \"X\"; override func Sub(b: Int, a: Int) = b - a; override var P: String get() = \"XP\" }",
+            "public interface Y : X",
+        ];
+        return AssertRunsWithLibrariesAsync(
+            [.. libraries.Select(library => string.Join('\n', library.Select(i => interfaces[i])))],
+            """
+            class C : Y
+            class D : Y { override func F() = super<Y>.F() + super.F() }
+            func Show(value: Any) = "any $value"
+            func Show(value: String) = "string $value"
+            func Main() {
+                let y: Y = C()
+                Print("${y.Sub(a: 1, b: 10)} ${Show(y.F())} ${y.P.Length} ${D().F()}")
+            }
+            """,
+            """
+            9 string X 2 XX
+
+            """);
+    }
+
+    /// <summary>
+    /// Of two overrides that do not override each other, a use names the one that says the most (rule 4.9.1).
+    /// </summary>
+    [Theory]
+    [InlineData("M, N")]
+    [InlineData("N, M")]
+    public Task OverridesOfTheSameMember_AreUsedAsTheOneThatSaysTheMost(string extended) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface T { func F(): Any; let P: Any; let Q: Int }
+        public interface M : T { override func F(): String; override let P: String; override var Q: Int }
+        public interface N : T { override func F(): Any; override let P: Any; override let Q: Int }
+        public interface K : {{extended}}
+        """,
+        """
+        class C : K { override func F() = "text"; override let P = "p"; override var Q: Int = 1 }
+        func Use(k: K) { k.Q = 5; Print("${k.F().Length} ${k.P.Length} ${k.Q}") }
+        func Main() { Use(C()) }
+        """,
+        """
+        4 1 5
+
+        """);
+
+    /// <summary>
+    /// A class that lists an interface of its library base class again also has the overrides of that in other interfaces of
+    /// the base class, because .NET has one implementation for all of them.
+    /// </summary>
+    [Fact]
+    public Task InterfaceListedAgain_KeepsTheOverridesThatTheBaseClassHas() => AssertRunsWithLibraryAsync(
+        """
+        public interface T { func F(): Any = "T"; let P: Int }
+        public interface M : T { override func F(): String = "M"; override var P: Int }
+        public open class B : M { override var P: Int = 1 }
+        public class Reader { public func Read(m: M) = m.F().Length }
+        """,
+        """
+        class Same : B(), T
+        class Own : B(), T { override func F() = "own"; override var P: Int = 3 }
+        class Explicit : B(), T { override func T.F(): String = "explicit"; override var T.P: Int = 4 }
+        func Set(m: M) { m.P = 9; let t: T = m; Print("${m.F()} ${Reader().Read(m)} ${m.P} ${t.P}") }
+        func Main() {
+            Set(Same())
+            Set(Own())
+            let own = Own()
+            own.P = 6
+            Print((own as M).P)
+            Set(Explicit())
+        }
+        """,
+        """
+        M 1 9 9
+        own 3 9 9
+        6
+        explicit 8 9 9
+
+        """);
+
+    /// <summary>
+    /// A class of the program implements a member of an interface that only its library base class has with no member of its own
+    /// (rule 4.10.3). Below an abstract class .NET would take a public method of it.
+    /// </summary>
+    [Fact]
+    public async Task MethodBelowAnAbstractClassOfALibrary_ReplacesNoMemberOfItsInterfaces()
+    {
+        using var library = new SilkLibrary("Lib", """
+            public interface A { func F(): String = "A"; func G(): String = "G"; var P: Int get() = 1 }
+            public interface J : A { override func A.F() = "J"; override var P: Int get() = 2 }
+            public abstract class B : J
+            public abstract class Plain : A
+            func Main() { }
+            """);
+        await AssertRunsAsync("""
+            open class C : B() { open func F(): String = "C"; open func G(): String = "CG"; open let P: Int = 3 }
+            abstract class Between : B() { open func F(): String = "Between" }
+            class Below : Between()
+            class Late : Between() { func G(): String = "Late"; override func F() = "LateF" }
+            open class D : Plain() { open func F(): String = "D" }
+            class Again : B(), A { override func F() = "Again" }
+            func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
+            func Main() {
+                Show(C())
+                Show(Below())
+                Show(Late())
+                Show(D())
+                Show(Again())
+                Print("${C().F()} ${C().G()} ${C().P} ${Late().F()}")
+            }
+            """, """
+            J G 2
+            J G 2
+            J G 2
+            A G 1
+            Again G 2
+            C CG 3 LateF
+
+            """, library.Options);
+    }
+
+    /// <summary>
     /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
     /// </summary>
     [Fact]
@@ -323,6 +458,15 @@ public sealed class LibraryInterfaceTests
     // Neither default comes before the other.
     [InlineData("class C : L, R",
         "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'R'; override it to choose one")]
+    // The override that the base class has.
+    [InlineData("class C : B(), T { override let P: Any = 5; override var N: Int = 1 }",
+        "SILK2126 1:36: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class C : B(), T { override let T.P: Any = 5; override let T.N: Int = 1 }",
+        "SILK2126 1:38: 'P' returns 'Any', but 'M.P' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
+        "SILK2211 1:62: Property 'N' must have a setter because 'M.N' has one")]
+    // The .NET base class implements 'ICloneable.Clone', so the default of the library would not run, and an 'Any' fits no 'String'.
+    [InlineData("class C : System.Net.Http.Headers.MediaTypeHeaderValue(\"a/b\"), Copied",
+        "SILK2198 1:7: 'C' does not implement 'Copied.Clone(): String'")]
     [InlineData("class C : L, E",
         "SILK2267 1:14: 'C' inherits 'F' from both 'L' and 'E'; override it to choose one")]
     public void WhatTheOverridesOfTheLibraryDoNotAllow_IsAnError(string program, params string[] expected)
@@ -334,6 +478,8 @@ public sealed class LibraryInterfaceTests
             public interface L : D { override func F() = "L" }
             public interface R : D { override func F() = "R" }
             public interface E : D { override func D.F() = "E" }
+            public abstract class B : M
+            public interface Copied : System.ICloneable { override func Clone(): String = "copy" }
             """;
         AssertDiagnostics($"{program}; func Main() {{ }}\n{Library}", expected);
         using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
@@ -341,14 +487,33 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
-    /// Compiles <paramref name="library"/> as an assembly and asserts that <paramref name="program"/>, which references it,
-    /// prints <paramref name="expectedOutput"/>, and that both do in one program.
+    /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references
+    /// <paramref name="library"/>, compiled as an assembly, and in one program with it.
     /// </summary>
-    private static async Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
+    private static Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
+        => AssertRunsWithLibrariesAsync([library], program, expectedOutput, options);
+
+    /// <summary>
+    /// Does what <see cref="AssertRunsWithLibraryAsync"/> does with several libraries, each of which references those before it.
+    /// </summary>
+    private static async Task AssertRunsWithLibrariesAsync(string[] libraries, string program, string expectedOutput, CompilationOptions? options = null)
     {
         const string Import = "import System\n";
-        await AssertRunsAsync($"{Import}{library}\n{program}", expectedOutput, options);
-        using var compiled = new SilkLibrary("Lib", $"{Import}{library}\nfunc Main() {{ }}", options);
-        await AssertRunsAsync(Import + program, expectedOutput, compiled.Options);
+        await AssertRunsAsync($"{Import}{string.Join('\n', libraries)}\n{program}", expectedOutput, options);
+        List<SilkLibrary> compiled = [];
+        try
+        {
+            foreach (var (i, library) in libraries.Index())
+            {
+                compiled.Add(new SilkLibrary($"Lib{i}", $"{Import}{library}\nfunc Main() {{ }}", options));
+                options = compiled[^1].Options;
+            }
+
+            await AssertRunsAsync(Import + program, expectedOutput, options);
+        }
+        finally
+        {
+            compiled.ForEach(static library => library.Dispose());
+        }
     }
 }

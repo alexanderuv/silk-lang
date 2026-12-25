@@ -469,7 +469,8 @@ internal sealed partial class Binder
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
         var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
-            .OrderByDescending(ofBaseClass.Contains);
+            .OrderByDescending(ofBaseClass.Contains)
+            .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
         {
             List<ValueSymbol> remaining = [.. named];

@@ -712,7 +712,8 @@ internal sealed partial class Binder
     /// Finds the interface members that .NET would not match with the members of each class or struct that implement them,
     /// once the type of every member is known: .NET finds only a virtual method with exactly the same signature, in the
     /// closest class that has one, and none in a base class for an interface that the .NET base class has too (runtime
-    /// semantics 10.13). In an interface, it has a method apart for everything that is overridden.
+    /// semantics 10.13). In an interface, it has a method apart for everything that is overridden. Others keep .NET from
+    /// matching a member that implements nothing (see <see cref="BridgesToDefaultsOfDotNetBase"/>).
     /// </summary>
     private void DefineBridges()
     {
@@ -741,6 +742,7 @@ internal sealed partial class Binder
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known ? BridgesToExplicit(type, member, known, forwarders)
                         : !IsImplementedByDotNet(type, member) && FindImplementation(type, member) is { } implementation ? BridgesTo(type, member, implementation)
                         : []),
+                .. BridgesToDefaultsOfDotNetBase(type),
             ];
         }
     }
@@ -1077,7 +1079,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) || FindExplicitImplementation(type, member) is not null)
+            if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || FindExplicitImplementation(type, member) is not null)
                 continue;
 
             // One whose own parameter types have an error may be meant to implement it.
@@ -1118,6 +1120,11 @@ internal sealed partial class Binder
         }
 
         return missing;
+
+        // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
+        // runs instead of a default.
+        bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
+            => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
 
         // The generated 'Copy' has the parameters of the constructor, also when those have an error.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
