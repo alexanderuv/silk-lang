@@ -252,6 +252,46 @@ public sealed class PropertyOverrideTests
             "assigned\nc2\nd\ne\ne\nb M\nb method\nb method\nb method\nk method\n");
 
     /// <summary>
+    /// Where the overridden property hides one of .NET that has the type of the interface member, the override with a setter runs
+    /// for that member in an abstract class as in any other, also if an abstract subclass lists the interface again or one that
+    /// overrides the member. Such a subclass still leaves out an override in an interface that the property does not fit.
+    /// </summary>
+    [Fact]
+    public Task SetterThatOverridesAPropertyHidingAnother_RunsForTheInterfaceInAnAbstractClass()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { let Origin: Any }
+            public interface P2 : P { override let Origin: String }
+            public interface Comparable : P { override let Origin: IComparable }
+            public open class A : RemixTape(), P
+            public abstract class Abstract : A() { override var Origin: String get() = "abstract" set(v) { } }
+            public open class Concrete : A() { override var Origin: String get() = "concrete" set(v) { } }
+            public abstract class ListsAgain : Concrete(), P
+            public abstract class ListsOverride : Concrete(), P2
+            public abstract class LeavesOut : Concrete(), Comparable
+            """,
+            """
+            abstract class AbstractHere : A() { override var Origin: String get() = "here" set(v) { } }
+            abstract class Below : Abstract() { override var Origin: String get() = "below" set(v) { } }
+            class B : Abstract()
+            class C : ListsAgain()
+            class D : ListsOverride()
+            class E : LeavesOut(), Comparable { override let Comparable.Origin: String = "explicit" }
+            class F : Concrete()
+            class G : AbstractHere()
+            class H : Below()
+            class I : Abstract() { override var Origin: String get() = "i" set(v) { } }
+            func Show(p: P, a: A) { Print("${p.Origin} ${a.Origin}") }
+            func Main() {
+                Show(B(), B()); Show(C(), C()); Show(D(), D()); Show(E(), E())
+                Show(F(), F()); Show(G(), G()); Show(H(), H()); Show(I(), I())
+                Print("${(D() as P2).Origin} ${(E() as Comparable).Origin}")
+            }
+            """,
+            "abstract abstract\nconcrete concrete\nconcrete concrete\nexplicit concrete\nconcrete concrete\nhere here\nbelow below\ni i\nconcrete explicit\n",
+            TestReferences.WithLibrary);
+
+    /// <summary>
     /// A class that lists the interface itself, or whose base class cannot be created, must implement the member, so a property
     /// with a setter needs its type, also below a class of a library.
     /// </summary>
