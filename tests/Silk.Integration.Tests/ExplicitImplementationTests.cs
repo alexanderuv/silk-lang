@@ -464,6 +464,49 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// The same in a struct, whichever of the members it names, also for one that changes it.
+    /// </summary>
+    [Fact]
+    public Task MembersWithOtherTypes_HaveOneImplementationInAStruct() => AssertRunsAsync(
+        """
+        interface X { func N(): String }
+        class K : X { override func N() = "k" }
+        interface A { func F(): Any; func G(): X; let P: Any; func Next(): Any }
+        interface B { func F(): String; func G(): K; let P: String; func Next(): String }
+        interface J : A, B { override func F(): String; override func G(): K; override let P: String; override func Next(): String }
+        struct OfJ(var N: Int) : J {
+            override func J.F() = "f$N"
+            override func J.G() = K()
+            override let J.P = "pp"
+            override mutating func J.Next(): String { N += 1; return "n$N" }
+        }
+        struct OfA(var N: Int) : J {
+            override func A.F(): String = "f$N"
+            override func A.G(): K = K()
+            override var A.P: String get() = "p$N"
+            override mutating func A.Next(): String { N += 1; return "n$N" }
+        }
+        struct OfB(var N: Int) : J {
+            override func B.F() = "f$N"
+            override func B.G() = K()
+            override let B.P = "pp"
+            override mutating func B.Next(): String { N += 1; return "n$N" }
+        }
+        func Show(j: J) {
+            let a: A = j
+            let b: B = j
+            Print("${a.F()} ${b.F().Length} ${j.F()} ${a.G().N()} ${b.G().N()} ${a.P} ${b.P.Length} ${a.Next()} ${b.Next().Length} ${j.Next()}")
+        }
+        func Main() { Show(OfJ(1)); Show(OfA(2)); Show(OfB(3)) }
+        """,
+        """
+        f1 2 f1 k k pp 2 n2 2 n4
+        f2 2 f2 k k p2 2 n3 2 n5
+        f3 2 f3 k k pp 2 n4 2 n6
+
+        """);
+
+    /// <summary>
     /// A plain member without a written type implements again what the other members that it overrides or implements allow. One
     /// without <c>override</c> implements nothing again.
     /// </summary>
