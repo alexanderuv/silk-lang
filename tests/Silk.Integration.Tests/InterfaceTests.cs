@@ -507,4 +507,140 @@ public sealed class InterfaceTests
             }
             """,
             "true\nFriday 0\n4\nSunday\n");
+
+    /// <summary>
+    /// A method that several interfaces declare is one method, whose parameters a call names as any of them does, in
+    /// whatever order they are listed (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B")]
+    [InlineData("B, A")]
+    public Task MethodOfSeveralInterfaces_IsCalledWithTheParameterNamesOfEach(string interfaces)
+        => AssertRunsAsync(
+            $$"""
+            interface A { func F(x: Int, by: Int): Int }
+            interface B { func F(y: Int, times: Int): Int }
+            interface C : {{interfaces}}
+            abstract class Partial : {{interfaces}} { func Calls(): String = "${F(by: 2, x: 1)} ${self.F(times: 2, y: 1)}" }
+            class K : Partial(), C { override func F(n: Int, m: Int): Int = n * 10 + m }
+            func Main() {
+                let c: C = K()
+                let yes = true
+                Print("${c.F(x: 1, by: 2)} ${c.F(y: 3, times: 4)} ${c.F(times: 6, y: 5)} ${c.F(7, times: 8)}")
+                Print("${c.F(times: yes ? 1 : 2, y: 9)} ${K().Calls()}")
+            }
+            """,
+            "12 34 56 78\n91 12 12\n");
+
+    /// <summary>
+    /// A call that names a parameter is one of the first declaration that has the name and whose type fits all the others, which
+    /// shows where a class implements each explicitly (rules 4.10.6 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ParameterName_ChoosesTheDeclarationThatHasIt()
+        => AssertRunsAsync(
+            """
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name) { func Bark(): String = "$Name!" }
+            interface General { func F(p: Int): Animal }
+            interface First { func F(x: Int): Dog }
+            interface Second { func F(y: Int): Dog }
+            interface Third { func F(y: Int): Dog }
+            interface All : General, First, Second, Third
+            class K : All {
+                override func General.F(n: Int): Animal = Animal("general")
+                override func First.F(n: Int): Dog = Dog("first")
+                override func Second.F(n: Int): Dog = Dog("second")
+                override func Third.F(n: Int): Dog = Dog("third")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1).Bark()} ${all.F(x: 1).Bark()} ${all.F(y: 1).Bark()} ${all.F(p: 1).Bark()}")
+            }
+            """,
+            "first! first! second! first!\n");
+
+    /// <summary>
+    /// The names also choose between two overrides that share a default value and a declaration without one. An omitted argument
+    /// has the default value whichever names the call uses (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task ParameterName_ChoosesBesideDeclarationsWithADefaultValue()
+        => AssertRunsAsync(
+            """
+            interface Top { func F(a: Int, b: Int = 7): String }
+            interface Left : Top { override func F(c: Int, d: Int): String }
+            interface Right : Top { override func F(e: Int, f: Int): String }
+            interface Other { func F(g: Int, h: Int): String }
+            interface All : Left, Right, Other
+            class K : All {
+                override func Top.F(n: Int, m: Int): String = "top $n $m"
+                override func Other.F(n: Int, m: Int): String = "other $n $m"
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1)}, ${all.F(c: 1)}, ${all.F(e: 1)}, ${all.F(g: 1)}")
+                Print("${all.F(1, 2)}, ${all.F(d: 1, c: 2)}, ${all.F(f: 1, e: 2)}, ${all.F(h: 1, g: 2)}")
+            }
+            """,
+            "top 1 7, top 1 7, top 1 7, top 1 7\ntop 1 2, top 2 1, top 2 1, other 2 1\n");
+
+    /// <summary>
+    /// A call that gives every argument is one of the first declaration that has the names, also when that one has default values
+    /// that the others lack (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("Dog")]
+    [InlineData("Animal")]
+    public Task ParameterName_ChoosesADeclarationWithADefaultValue(string typeOfLast)
+        => AssertRunsAsync(
+            $$"""
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name)
+            interface X { func F(x: Int, n: Int): Dog }
+            interface Y { func F(y: Int, n: Int = 5): Dog }
+            interface Z { func F(y: Int, n: Int): {{typeOfLast}} }
+            interface All : X, Y, Z
+            class K : All {
+                override func X.F(a: Int, b: Int): Dog = Dog("x $a $b")
+                override func Y.F(a: Int, b: Int): Dog = Dog("y $a $b")
+                override func Z.F(a: Int, b: Int): {{typeOfLast}} = {{typeOfLast}}("z $a $b")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1, 2).Name}, ${all.F(y: 1, n: 2).Name}, ${all.F(n: 1, y: 2).Name}")
+                Print("${all.F(1).Name}, ${all.F(y: 1).Name}, ${all.F(x: 1).Name}")
+            }
+            """,
+            "x 1 2, y 1 2, y 2 1\ny 1 5, y 1 5, y 1 5\n");
+
+    /// <summary>
+    /// A call has the most specific type of the method also when another declaration gives the default value that it uses
+    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B, C")]
+    [InlineData("C, B, A")]
+    public Task DefaultValueOfALessSpecificDeclaration_KeepsTheType(string interfaces)
+        => AssertRunsAsync(
+            $$"""
+            open class Animal(let Name: String)
+            class Dog(name: String) : Animal(name) { func Bark(): String = "$Name!" }
+            interface A { func F(x: Int, y: Int = x + 1): Animal }
+            interface B { func F(a: Int, b: Int): Dog }
+            interface C { func F(p: Int, q: Int): Animal }
+            interface All : {{interfaces}}
+            abstract class Partial : All { func Calls(): String = "${F(3).Bark()} ${self.F(a: 4).Bark()}" }
+            class K : Partial(), All {
+                override func A.F(n: Int, m: Int): Animal = Animal("a $n $m")
+                override func B.F(n: Int, m: Int): Dog = Dog("b $n $m")
+                override func C.F(n: Int, m: Int): Animal = Animal("c $n $m")
+            }
+            func Main() {
+                let all: All = K()
+                Print("${all.F(1).Bark()} ${all.F(x: 1).Bark()} ${all.F(a: 1).Bark()} ${all.F(p: 1).Bark()} ${all.F(1, 2).Bark()}")
+                Print(K().Calls())
+            }
+            """,
+            "b 1 2! b 1 2! b 1 2! b 1 2! b 1 2!\nb 3 4! b 4 5!\n");
 }

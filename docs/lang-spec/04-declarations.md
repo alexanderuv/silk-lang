@@ -1078,10 +1078,11 @@ func Main() {
 >
 > - An `override` counts at the level that first declared the member. A .NET member hidden by one with the same parameter types in a more derived type (`new` in C#) stays a candidate at its own level, but a call leaves it out where the member that hides it fits, as in C#. With `Move(dx: Int16, dy: Int = 59)` in a base class and `new Move(dx: Int16, dy: Int)` in a derived one, `Move(dx)` calls the base method and `Move(dx, 1)` the derived one. This holds also when the member that hides it is static and it is not, or the reverse, when the program cannot use the member that hides it (Rule 10.4.3), and between interfaces that a third extends. Where only members that it hides accept the arguments, the call is an error about the member that hides them. Where another overload accepts them, the call takes that one, since neither a member that cannot be used (Rule 10.4.3) nor one of the other static kind (Rule 5.5.11) is a candidate.
 > - The methods of an interface come before those of the interfaces it extends, on a class or struct as on a value of the interface. A call leaves out a method of an interface when a method of an interface that extends it fits. Interfaces that do not extend each other rank equally.
-> - A method that several interfaces declare with the same parameter types is one method, to which Rule 4.9.1 applies. A call leaves it out only when it would leave out each of these declarations.
+> - A method that several interfaces declare with the same parameter types is one method, to which Rule 4.9.1 applies. A call leaves it out only when it would leave out each of these declarations. Of the declarations with the most specific type, the call is one of the first listed that accepts it with its own parameter names and default values. If there is none, another declaration gives the names or the default values. The call then still has the most specific type, and is one of the declaration that has the default values, or else the names, if its type allows it, and otherwise of the first listed with that type. This holds for the interfaces of other assemblies too, also when both methods have a body. There, the order is that of the metadata, which is the order of the source for C#, but not for a Silk library. A `ref` and an `out` parameter are not the same.
+> - C# has no such rule: it treats the declarations as separate overloads. A call that several of them fit is ambiguous there, and one that only one of them fits calls that one. Silk does the same where that one has the most specific type. It may also name another declaration where C# leaves out some of them, as the interfaces that another one extends. Which one matters only for an object that implements them differently.
 > - The members of a class or struct and its base classes come before those of its interfaces (Rule 4.10.3). For an interface type, the methods of `Any` come last.
-> - Named arguments use the parameter names of the most derived declaration in the receiver's static type.
-> - The same levels apply to subscripts. Constructors are not inherited.
+> - Named arguments use the parameter names of the most derived declaration in the receiver's static type. When several interfaces declare the method and none of these declarations is the most derived, the names of each of them work, but one call uses those of a single declaration. A call is ambiguous when the names of two declarations fit it and put an argument in different places. Where Rule 4.9.1 finds no declaration whose type fits the others, or several have default values and the call omits an argument, a call that several declarations accept is ambiguous, and the names can say which one is meant.
+> - The same levels apply to subscripts. A subscript that several interfaces declare is one subscript. When the types are the same, the first one that has the accessors of all the others is used. When there is none, as for one with only a getter and one with only a setter, the use is an error as in Rule 4.9.1. Constructors are not inherited.
 
 ```silk
 open class Base {
@@ -1103,6 +1104,17 @@ class Cube : Solid
 let solid: Solid = Cube()
 solid.Scale(2)       // "Solid": it fits, so Shape is not searched
 Cube().Scale(2)      // "Solid", as on the interface
+```
+
+```silk
+interface Reader { func Open(path: String): Int }
+interface Writer { func Open(file: String): Int }
+interface Stream : Reader, Writer
+
+func Use(stream: Stream) {
+    stream.Open(path: "a")    // OK: one method, with the names of both declarations
+    stream.Open(file: "a")    // OK
+}
 ```
 
 > **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.

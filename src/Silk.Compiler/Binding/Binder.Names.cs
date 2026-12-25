@@ -176,7 +176,7 @@ internal sealed partial class Binder
             // They include those of `Any`.
             levels.AddRange(declaring
                 .FindMembers(owner => owner.Methods.Where(method => IsNamed(method, name) && FindExplicitInLibrary(declaring.Definition, method) is null).Concat(ProtectedMethodsOf(owner, name, site)))
-                .Select(level => WithoutLessSpecificOverrides(level).Select(OverrideOf).ToImmutableArray()));
+                .Select(level => level.Select(OverrideOf).ToImmutableArray()));
             ofAny = [];
             isDotNet = true;
         }

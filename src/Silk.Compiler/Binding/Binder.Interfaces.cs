@@ -378,11 +378,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="property"/> says more about the member that implements it than <paramref name="other"/>, a
-    /// property of the same name: only it has a setter, or else it has a more specific type.
+    /// Gets whether <paramref name="member"/> says more about the member that implements it than <paramref name="other"/>, a
+    /// property of the same name, or a method or indexer that also has the same parameters: only it has a setter, or else it
+    /// has a more specific type.
     /// </summary>
-    private bool HasSetterOrMoreSpecificType(ValueMemberSymbol property, ValueMemberSymbol other)
-        => property.HasSetter == other.HasSetter ? HasMoreSpecificType(property, other) : property.HasSetter;
+    private bool HasSetterOrMoreSpecificType(ValueSymbol member, ValueSymbol other)
+        => HasSetter(member) == HasSetter(other) ? HasMoreSpecificType(member, other) : HasSetter(member);
 
     /// <summary>
     /// Finds the property <paramref name="name"/> that <paramref name="type"/>, an interface, declares itself. The indexers and
@@ -462,7 +463,7 @@ internal sealed partial class Binder
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
-            first.Name,
+            (first as MetadataFunction)?.MemberName ?? first.Name,
             one,
             other);
     }
@@ -706,7 +707,7 @@ internal sealed partial class Binder
         _ => null,
     };
 
-    private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true };
+    private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true } or MetadataIndexer { Property.HasSetter: true };
 
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.

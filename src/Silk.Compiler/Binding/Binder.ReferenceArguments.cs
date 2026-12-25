@@ -73,11 +73,19 @@ internal sealed partial class Binder
     /// <param name="variable">What follows <c>&amp;</c>, a result of <see cref="BindReferenceOperand"/>.</param>
     /// <param name="parameter">The parameter that the argument fills.</param>
     /// <param name="function">The function that is called.</param>
+    /// <param name="namedBy">The declaration of it whose parameter names the arguments use.</param>
     /// <param name="context">The context at the call.</param>
     /// <returns><paramref name="variable"/>, or an erroneous expression after reporting it.</returns>
     private BoundExpression BindReferenceArgument(
-        Argument argument, Token ampersand, BoundExpression variable, ParameterSymbol parameter, FunctionSymbol function, BindingContext context)
+        Argument argument,
+        Token ampersand,
+        BoundExpression variable,
+        ParameterSymbol parameter,
+        FunctionSymbol function,
+        FunctionSymbol namedBy,
+        BindingContext context)
     {
+        var name = namedBy.Parameters[parameter.Ordinal].Name;
         var operand = argument.Expression;
         var error = new BoundErrorExpression(operand);
         if (variable.Type == TypeSymbol.Error)
@@ -85,7 +93,7 @@ internal sealed partial class Binder
 
         if (!parameter.TakesVariable)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentIsNotAReference, ampersand.Span, parameter.Name, function.DisplayName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentIsNotAReference, ampersand.Span, name, namedBy.DisplayName);
             return error;
         }
 
@@ -97,9 +105,9 @@ internal sealed partial class Binder
 
         if (!IsExactType(variable.Type, parameter.Type))
         {
-            var typeNames = new TypeNames([variable.Type, .. TypesIn(function)]);
+            var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
-                parameter.Name, NameOf(function, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
+                name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));
             return error;
         }
 
@@ -109,7 +117,7 @@ internal sealed partial class Binder
         if (function is MetadataMethod method && method.MayAssignNull(parameter))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.VariableMayBecomeNull, TextSpan.FromBounds(ampersand.Span.Start, operand.Span.End),
-                NameOfVariable(variable), parameter.Name, function.DisplayName);
+                NameOfVariable(variable), name, namedBy.DisplayName);
             return error;
         }
 

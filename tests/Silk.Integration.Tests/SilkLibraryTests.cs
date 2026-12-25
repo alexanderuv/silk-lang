@@ -57,6 +57,68 @@ public sealed class SilkLibraryTests : IDisposable
 
         """, _shapes.Options);
 
+    /// <summary>
+    /// A method that several interfaces of a library declare is one method, as in the program itself (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public async Task MethodOfSeveralInterfaces_IsOneMethod()
+    {
+        using var library = new SilkLibrary("Signs", """
+            namespace Signs
+
+            public open class Animal
+            public class Dog : Animal() { func Bark(): String = "woof" }
+            public interface A { func F(x: Int): Int; func Make(): Animal; func G(x: Int, y: Int): String = "A $x $y" }
+            public interface B { func F(y: Int): Int; func Make(): Dog; func G(y: Int, z: Int): String }
+            public interface C : A, B { override func G(p: Int, q: Int): String = "C $p $q" }
+            public class K : C { override func F(n: Int): Int = n; override func Make(): Dog = Dog() }
+            func Main() { }
+            """);
+        await AssertRunsAsync("""
+            import Signs
+
+            func Main() {
+                let c: C = K()
+                Print("${c.F(1)} ${c.F(x: 2)} ${c.F(y: 3)} ${c.Make().Bark()} ${c.G(1, 2)}")
+            }
+            """, "1 2 3 woof C 1 2\n", library.Options);
+    }
+
+    /// <summary>
+    /// A member that an interface of a library implements explicitly is none of that interface, so a call is one of the other
+    /// declaration, and the parameter names of overrides are those of the library (rules 4.10.6 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public async Task ExplicitImplementationInAnInterface_LeavesTheOtherDeclaration()
+    {
+        const string Library = """
+            public interface A { func F(x: Int): Int }
+            public interface B { func F(y: Int): Int }
+            public interface C : A, B { override func A.F(q: Int): Int = 100 + q }
+            public class K : C { override func B.F(y: Int): Int = y }
+            public class L : C { override func F(z: Int): Int = 1000 + z }
+            public interface Left : A { override func F(left: Int): Int }
+            public interface Right : A { override func F(right: Int): Int }
+            public interface Both : Left, Right
+            public class M : Both { override func F(m: Int): Int = m }
+            """;
+        const string Main = """
+            func Show(c: C) { Print("${c.F(1)} ${c.F(y: 2)} ${(c as A).F(3)}") }
+            func Main() {
+                Show(K())
+                Show(L())
+                let both: Both = M()
+                Print("${both.F(1)} ${both.F(left: 2)} ${both.F(right: 3)}")
+            }
+            """;
+        const string Output = "1 2 103\n1001 1002 1003\n1 2 3\n";
+        await AssertRunsAsync($"{Library}\n{Main}", Output);
+
+        using var library = new SilkLibrary("Signs", $"namespace Signs\n{Library}\nfunc Main() {{ }}");
+        await AssertRunsAsync($"import Signs\n{Main}", Output, library.Options);
+        AssertDiagnostics(library.Options, "import Signs\nfunc F(c: C) { c.F(x: 1) }\nfunc Main() { }", "SILK2047 2:20: 'B.F' has no parameter named 'x'");
+    }
+
     [Fact]
     public Task MutatingMember_ChangesTheStructWhereItMayChange() => AssertRunsAsync("""
         import Shapes

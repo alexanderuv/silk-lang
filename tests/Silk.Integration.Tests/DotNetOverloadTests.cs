@@ -362,12 +362,145 @@ public sealed class DotNetOverloadTests
         Print(filler.Pick(names: "a b".Split(' '), other: 5))
         """, "text 2 x\ntext 2 x\nany 2 5\n");
 
+    /// <summary>
+    /// A method that several interfaces declare is one method, also through an interface of another assembly. The call is one
+    /// of the declaration with the most specific type, or of the first in the order in which the interfaces are listed (rules
+    /// 4.9.1 and 4.17.6).
+    /// </summary>
     [Fact]
-    public void MembersOfUnrelatedInterfaces_AreAmbiguous() => AssertErrorWithNotes("""Sources.Make().Connect("p")""", """
-        prog.silk:2:16: error: The call to 'INetSource.Connect' is ambiguous between 2 overloads
-        prog.silk:2:16: note: Candidate: INetSource.Connect(name: String)
-        prog.silk:2:16: note: Candidate: IPhone.Connect(name: String)
+    public Task MethodOfUnrelatedInterfaces_IsOneMethod() => AssertBodyRunsAsync("""
+        Print(Sources.Make().Connect("p"))
+        let both = DeckMaker.MakeBoth()
+        let reversed = DeckMaker.MakeReversed()
+        Print("${both.Load("a")}, ${reversed.Load("b")}")
+        Print("${both.Eject(1, 2).Length}, ${reversed.Eject(3, 4)}")
+        Print("${both.Play(5)}, ${reversed.Play(6)}")
+        Print("${both.Wind(1, 2)}, ${reversed.Wind(3, 4)}")
+        """, """
+        INetSource p
+        IFirstDeck a, ISecondDeck b
+        15, ISecondDeck 3 4
+        IFirstDeck 5, ISecondDeck 6
+        IFirstDeck 1 2, ISecondDeck 3 4
+
         """);
+
+    /// <summary>
+    /// The parameter names of each declaration work, and the call is one of the first that has them, as in C#. One with a less
+    /// specific type gives only its names, and so does one without the default value that the call uses (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodOfUnrelatedInterfaces_HasTheParameterNamesOfEach() => AssertBodyRunsAsync("""
+        let both = DeckMaker.MakeBoth()
+        Print("${both.Load(film: "a")}, ${both.Load(tape: "b")}")
+        Print("${both.Eject(slot: 1, speed: 2)}, ${both.Eject(force: 3, tray: 4)}")
+        Print("${both.Rewind(turns: 1)}, ${both.Rewind(rounds: 2)}, ${both.Rewind(3)}, ${both.Rewind(force: 4, rounds: 5)}")
+        Print("${both.Wind(turns: 1)}, ${both.Wind(rounds: 2)}, ${both.Wind(force: 3, rounds: 4)}")
+        Print("${both.Count(from: 6)}, ${both.Count(start: 7)}")
+        """, """
+        IFirstDeck a, ISecondDeck b
+        ISecondDeck 1 2, ISecondDeck 4 3
+        IFirstDeck 1 3, IFirstDeck 2 3, IFirstDeck 3 3, ISecondDeck 5 4
+        IFirstDeck 1 1, ISecondDeck 2 2, ISecondDeck 4 3
+        6, ISecondDeck 7
+
+        """);
+
+    /// <summary>
+    /// A call has the most specific type also when the default value that it uses is of another declaration (rules 4.9.1, 4.9.3
+    /// and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOfALessSpecificDeclaration_KeepsTheType() => AssertBodyRunsAsync("""
+        let both = DeckMaker.MakeBoth()
+        let text: String = both.Spool(1)
+        Print("$text, ${both.Spool(turns: 2)}, ${both.Spool(rounds: 3)}, ${both.Spool(4, 5)}")
+        let reversed: String = DeckMaker.MakeReversed().Spool(6)
+        Print(reversed)
+        """, "ISecondDeck 1 4, ISecondDeck 2 4, ISecondDeck 3 4, ISecondDeck 4 5\nISecondDeck 6 4\n");
+
+    /// <summary>
+    /// A call leaves the method out only where an interface that extends each of its interfaces has one that fits, and it is
+    /// still the declaration with the most specific type (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodOfUnrelatedInterfaces_CountsForEach() => AssertBodyRunsAsync("""
+        let wide = DeckMaker.MakeWide()
+        let text: String = wide.Mark(1)
+        Print("$text, ${wide.Mark(position: 2)}, ${wide.Mark(3L)}")
+        """, "IFirstDeck 1, IFirstDeck 2, 3\n");
+
+    /// <summary>
+    /// Methods whose parameters differ by <c>ref</c> and <c>out</c> are separate ones, which a call tells apart by name
+    /// (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodsThatDifferByOut_AreNotOneMethod() => AssertBodyRunsAsync("""
+        let racks = DeckMaker.MakeRacks()
+        var size: Int
+        Print(racks.Measure(size: &size))
+        Print("${racks.Measure(length: &size)}, $size")
+        """, "ISecondRack 7\nIFirstRack 7, 8\n");
+
+    /// <summary>
+    /// Of the indexers of several interfaces, the one with the accessors of all the others is used, in whatever order they are
+    /// listed (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task IndexerWithTheAccessorsOfTheOthers_IsUsed() => AssertBodyRunsAsync("""
+        let racks = DeckMaker.MakeAllRacks()
+        racks['a'] = "x"
+        Print(racks['b'])
+        let reversed = DeckMaker.MakeAllRacksReversed()
+        reversed['c'] = "y"
+        Print(reversed['d'])
+        """, "IThirdRack b x\nIThirdRack d y\n");
+
+    /// <summary>
+    /// An indexer that several interfaces declare is one indexer too, and the one with a setter comes first where the types are
+    /// the same (rules 4.9.1 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task IndexerOfUnrelatedInterfaces_IsOneIndexer() => AssertBodyRunsAsync("""
+        let racks = DeckMaker.MakeRacks()
+        racks[1] = "a"
+        racks[2] += "b"
+        Print("${racks[3]}, ${(racks as IFirstRack)[4]}")
+        """, "ISecondRack 3 ISecondRack 2 ab, IFirstRack 4\n");
+
+    [Theory]
+    [InlineData("DeckMaker.MakeRacks()[\"a\"]", "SILK2227 2:22: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("DeckMaker.MakeRacks()['a']", "SILK2227 2:22: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("var n = 1; DeckMaker.MakeRacks().Measure(&n)", "SILK2056 2:34: The call to 'IFirstRack.Measure' is ambiguous between 2 overloads")]
+    [InlineData("IStaticDecks.Name(1)", "SILK2056 2:14: The call to 'IStaticDeck.Name' is ambiguous between 2 overloads")]
+    [InlineData("DeckMaker.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:38: 'IFirstDeck.Load' has no parameter named 'tape'")]
+    public void WrongUseOfAMemberOfUnrelatedInterfaces_IsAnError(string use, string expected) => AssertErrors(use, expected);
+
+    /// <summary>
+    /// Where only a hidden method has the parameter name, the call is an error about the member that hides it, also beside the
+    /// declarations of unrelated interfaces (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("Tune(band: 1)", "SILK2072 2:24: 'IHidingDeck.Tune' is static; use it through the type 'IHidingDeck'")]
+    [InlineData("Mix(bands: DeckMaker.MakeBands())", "SILK2068 2:24: 'IHidingDeck.Mix' needs separate arguments for 'params', which is not yet supported by the compiler")]
+    public void HiddenMethodBesideUnrelatedInterfaces_IsNotCalled(string call, string expected) => AssertErrors($"DeckMaker.MakeHiding().{call}", expected);
+
+    /// <summary>
+    /// The other declarations are still one method beside one that is hidden (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task UnrelatedInterfacesBesideAHiddenMethod_AreOneMethod() => AssertBodyRunsAsync("""
+        let decks = DeckMaker.MakeHiding()
+        Print("${decks.Tune(1)}, ${decks.Tune(channel: 2)}, ${decks.Tune(frequency: 3)}")
+        """, "IThirdDeck 1, IThirdDeck 2, IFourthDeck 3\n");
+
+    [Theory]
+    [InlineData("Count(1)", "SILK2227 2:22: 'Count' is ambiguous between 'IFirstDeck.Count' and 'ISecondDeck.Count'; convert the value to one of these interfaces first")]
+    [InlineData("Wind(1)", "SILK2227 2:22: 'Wind' is ambiguous between 'IFirstDeck.Wind' and 'ISecondDeck.Wind'; convert the value to one of these interfaces first")]
+    [InlineData("Load(1)", "SILK2007 2:27: Argument for parameter 'film' of 'IFirstDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(tape: 1)", "SILK2007 2:33: Argument for parameter 'tape' of 'ISecondDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(reel: \"\")", "SILK2047 2:27: 'IFirstDeck.Load' has no parameter named 'reel'")]
+    public void WrongCallOfAMethodOfUnrelatedInterfaces_IsAnError(string call, string expected) => AssertErrors($"DeckMaker.MakeBoth().{call}", expected);
 
     [Fact]
     public Task ConversionOperator_IsReplacedByAConstructor() => AssertBodyRunsAsync("""

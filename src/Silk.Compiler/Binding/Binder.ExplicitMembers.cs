@@ -398,18 +398,6 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets <paramref name="methods"/>, those of one name and level, without each override in an interface of another assembly
-    /// beside which another one of the same member says more, because it has a more specific type (rule 4.9.1). Of those with
-    /// the same type the first remains, and where the type of neither fits both, a call can mean each.
-    /// </summary>
-    private IEnumerable<FunctionSymbol> WithoutLessSpecificOverrides(ImmutableArray<FunctionSymbol> methods)
-        => methods.Where((method, i) => method.CalledThrough.IsEmpty || !methods.Index().Any(other
-            => other.Item != method
-                && other.Item.CalledThrough.Intersect(method.CalledThrough).Any()
-                && !HaveAmbiguousTypes(other.Item, method)
-                && (HasMoreSpecificType(other.Item, method) || other.Index < i && !HasMoreSpecificType(method, other.Item))));
-
-    /// <summary>
     /// Gets whether <paramref name="type"/>, a class, inherits an explicit implementation from a base class that is not one for
     /// <paramref name="member"/>, a member of an interface which only the class has: its type or its accessors do not fit, or
     /// other members that .NET cannot implement apart from it have another implementation.
