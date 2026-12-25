@@ -634,6 +634,49 @@ public sealed class LibraryInterfaceTests
     }
 
     /// <summary>
+    /// The same goes where the base classes are in the library, with and without an interface that the abstract one lists.
+    /// </summary>
+    [Theory]
+    [InlineData("public open class C2 : C(), B { override func F() = \"C2\" }; public abstract class L : C2(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public open class C2 : C(), B { override func B.F() = \"C2\" }; public abstract class L : C2(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public open class C2 : C(), B { override func F() = \"C2\" }", "class E : C2(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public interface K : A { override func F(): String }; public open class C2 : C(), K { override func K.F() = \"C2\" }; public abstract class L : C2(), B { override func B.F() = \"L\" }", "class E : L(), J", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public abstract class L : C(), J", "class E : L()", "SILK2198 1:7: 'E' does not implement 'J.F(): String'")]
+    [InlineData("public abstract class L : C(), J", "class E : L() { override func F() = \"E\" }", "SILK2319 1:31: 'F' overrides nothing; 'C' implements 'A.F' explicitly")]
+    public void ClassesOfTheLibraryThatImplementMembersApart_NeedOneImplementation(string classes, string program, string expected)
+    {
+        var library = $$"""
+            public interface A { func F(): Any }
+            public interface B { func F(): String }
+            public interface J : A, B { override func F(): String }
+            public open class C : A { override func A.F(): Any = "C" }
+            {{classes}}
+            """;
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{library}", expected);
+        using var compiled = new SilkLibrary("Lib", $"{library}\nfunc Main() {{ }}");
+        AssertDiagnostics(compiled.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// The public member of a class of the library comes before the explicit default for a part of the joined member (rule 4.11).
+    /// </summary>
+    [Fact]
+    public Task PublicMemberOfTheLibraryForAPartOfAJoinedMember_ComesBeforeAnExplicitDefault() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): String }
+        public interface B { func F(): String }
+        public interface J : A, B { override func F(): String }
+        public interface I : A { override func A.F() = "I" }
+        public abstract class C : I, B
+        public open class C2 : C() { override func F() = "C2" }
+        """,
+        """
+        class D : C2(), J
+        func Main() { let d = D(); Print("${d.F()} ${(d as J).F()} ${(d as A).F()} ${(d as B).F()} ${(C2() as A).F()}") }
+        """,
+        "C2 C2 C2 C2 I\n");
+
+    /// <summary>
     /// Nothing is left out where another interface or the abstract class of the library implements what an override without a
     /// body overrides.
     /// </summary>

@@ -1224,9 +1224,10 @@ internal sealed partial class Binder
         ];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedInterfaces = checkedBase is not null ? checkedBase.AllInterfaces
-            : dotNetBase is { Kind: not MetadataTypeKind.AbstractClass } ? dotNetBase.AllInterfaces
-            : [];
+        var checkedDotNetBase = dotNetBase;
+        while (checkedDotNetBase is { Kind: MetadataTypeKind.AbstractClass })
+            checkedDotNetBase = checkedDotNetBase.SilkBaseClass;
+        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
         // An abstract member of the .NET base class is reported itself.
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces.Except(checkedInterfaces)
