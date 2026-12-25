@@ -367,6 +367,26 @@ public class SecretTape : Tape
     protected new virtual string Play() => "SecretTape.Play";
 }
 
+/// <summary>Hides members with virtual ones that only subclasses can use.</summary>
+public class HushedTape : Tape
+{
+    /// <inheritdoc cref="Tape.Title"/>
+    protected new virtual string Title { get; set; } = "HushedTape.Title";
+
+    /// <inheritdoc cref="Tape.Play"/>
+    protected new virtual string Play() => "HushedTape.Play";
+}
+
+/// <summary>Overrides the members that only subclasses can use.</summary>
+public class MuffledTape : HushedTape
+{
+    /// <inheritdoc/>
+    protected override string Title => "MuffledTape.Title";
+
+    /// <inheritdoc/>
+    protected override string Play() => "MuffledTape.Play";
+}
+
 /// <summary>Hides members with others that only this assembly can use.</summary>
 public class InternalTape : Tape
 {
@@ -880,4 +900,43 @@ public class ForeignReel
         position = 3;
         return "ForeignReel.Seek";
     }
+}
+
+/// <summary>Has methods with parameters that are hidden.</summary>
+public class LongEcho
+{
+    /// <summary>Counts echoes.</summary>
+    public static string Count(int value) => $"LongEcho.Count {value}";
+
+    /// <summary>Repeats a number.</summary>
+    public virtual string Echo(int value) => $"LongEcho.Echo {value}";
+
+    /// <summary>Changes the volume.</summary>
+    public virtual string Fade(int from, int to = 59) => $"LongEcho.Fade {from} {to}";
+
+    /// <summary>Repeats a number quietly.</summary>
+    public virtual string Hush(int value) => $"LongEcho.Hush {value}";
+}
+
+/// <summary>Hides members with virtual ones, of which one has no default value and one is for subclasses only.</summary>
+public class ShortEcho : LongEcho
+{
+    /// <inheritdoc cref="LongEcho.Count"/>
+    public new virtual string Count(int value) => $"ShortEcho.Count {value}";
+
+    /// <inheritdoc cref="LongEcho.Echo"/>
+    public new virtual string Echo(int value) => $"ShortEcho.Echo {value}";
+
+    /// <inheritdoc cref="LongEcho.Fade"/>
+    public new virtual string Fade(int from, int to) => $"ShortEcho.Fade {from} {to}";
+
+    /// <inheritdoc cref="LongEcho.Hush"/>
+    protected new virtual string Hush(int value) => $"ShortEcho.Hush {value}";
+}
+
+/// <summary>Overrides the member that only subclasses can use.</summary>
+public class MuffledEcho : ShortEcho
+{
+    /// <inheritdoc/>
+    protected override string Hush(int value) => $"MuffledEcho.Hush {value}";
 }

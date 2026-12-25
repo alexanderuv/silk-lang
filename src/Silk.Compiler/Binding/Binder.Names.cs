@@ -226,9 +226,19 @@ internal sealed partial class Binder
         levels.Add(ofAny);
         return levels;
 
-        // The .NET classes between the one that first declares a method and the closest may override it too.
+        // The .NET classes between the one that first declares a method and the closest may override it too. The override does
+        // not replace a method that the overridden one hides, but hides it as well, with its own parameter names.
         FunctionSymbol OverrideOf(FunctionSymbol method)
-            => method is MetadataMethod ? overrides.FirstOrDefault(pair => pair.Key is MetadataMethod && HaveSameSignature(pair.Key, method)).Value ?? method : method;
+        {
+            if (method is not MetadataMethod inherited)
+                return method;
+
+            var overriding = overrides.FirstOrDefault(pair => pair.Key is MetadataMethod overridden && overridden.DeclaringType.RunTheSame(overridden, inherited)).Value;
+            if (overriding is not null && (type.IsSuper || IsVisible(overriding, site)))
+                return overriding;
+
+            return inherited.Hiders.IsEmpty ? inherited : inherited.HiddenBy([.. inherited.Hiders.Select(OverrideOf)]);
+        }
     }
 
     /// <summary>
