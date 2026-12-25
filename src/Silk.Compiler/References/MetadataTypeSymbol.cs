@@ -1364,8 +1364,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // The abstract method that a class has for an interface member takes the place of one of a base class. Only a public member
         // implements that one, too.
         bool OnlyLeadsToLeftOut(MetadataTypeSymbol type, MetadataMethod method)
-            => !method.DeclaringType.IsInterface
-                && !method.IsLeftOut
+            => !method.IsLeftOut
                 && type.Methods.Any(own => own.IsLeftOut && IsLike(own, method))
                 && !visited.Exists(declaring => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && IsLike(own, method)));
 

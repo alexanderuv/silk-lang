@@ -310,7 +310,7 @@ public sealed class LeftOutMemberSlotTests
 
     /// <summary>
     /// The program cannot use the interface, so the override is one of the abstract member, and of the one that a base class
-    /// declares.
+    /// declares, <c>abstract</c> or not.
     /// </summary>
     [Fact]
     public Task MemberOfAHiddenInterface_IsOverriddenWithThatOfTheBaseClass() => AssertRunsWithLibraryAsync(
@@ -318,16 +318,21 @@ public sealed class LeftOutMemberSlotTests
         internal interface I { func F(): String; let P: String }
         public open class C0 { open func F(): Any = "c0"; open let P: Any = "p0" }
         public abstract class C2 : C0(), I { func G() = "${(self as I).F()} ${(self as I).P}" }
+        public abstract class D0 { abstract func F(): Any; abstract let P: Any }
+        public abstract class D1 : D0(), I { func G() = "${(self as I).F()} ${(self as I).P}" }
         """,
         """
         open class C3 : C2() { override func F(): String = "c3 ${super.F()}"; override var P: String get() = "p3 ${super.P}" }
         class C4 : C3() { override func F(): String = "c4 ${super.F()}"; override var P: String get() = "p4 ${super.P}" }
         func Show(c: C2, b: C0) { Print("${c.G()} ${b.F()} ${b.P}") }
-        func Main() { Show(C3(), C3()); Show(C4(), C4()) }
+        abstract class D2 : D1() { override let P: String = "q2" }
+        class D3 : D2() { override func F(): String = "d3" }
+        func Main() { Show(C3(), C3()); Show(C4(), C4()); let d = D3(); Print("${d.G()} ${(d as D0).F()} ${(d as D0).P}") }
         """,
         """
         c3 c0 p3 p0 c3 c0 p3 p0
         c4 c3 c0 p4 p3 p0 c4 c3 c0 p4 p3 p0
+        d3 q2 d3 q2
 
         """);
 
