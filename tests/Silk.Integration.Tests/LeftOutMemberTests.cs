@@ -759,12 +759,12 @@ public sealed class LeftOutMemberTests
     }
 
     /// <summary>
-    /// Only a class that lists the interface replaces a member that the library implements (rule 4.10.3).
+    /// A class replaces an explicit implementation of the library only with another one, as in one program (rule 4.10.6).
     /// </summary>
     [Theory]
-    [InlineData("class C : A() { override func G() = 1; override func F() = 2 }", "SILK2311 1:54: 'C' does not list 'I', so it cannot implement 'I.F'")]
-    [InlineData("abstract class C : A() { override let P = 2 }", "SILK2311 1:39: 'C' does not list 'I', so it cannot implement 'I.P'")]
-    public void OverrideOfAKeptMember_NeedsTheInterface(string program, string expected)
+    [InlineData("class C : A() { override func G() = 1; override func F() = 2 }", "SILK2319 1:54: 'F' overrides nothing; 'A' implements 'I.F' explicitly")]
+    [InlineData("abstract class C : A() { override let P = 2 }", "SILK2319 1:39: 'P' overrides nothing; 'A' implements 'I.P' explicitly")]
+    public void OverrideOfAnExplicitImplementation_IsReported(string program, string expected)
     {
         using var library = new SilkLibrary(
             "Lib",
@@ -776,36 +776,57 @@ public sealed class LeftOutMemberTests
         AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
     }
 
+    private const string KeptMembers = """
+        public interface X
+        public interface Y
+        public class XY : X, Y
+        public interface I { func F(): Int; func H(): X }
+        public interface K { func H(): Y }
+        public abstract class A : I, K { override func I.F() = 1 }
+        public interface J { let P: Int; let Q: X }
+        public interface L { let Q: Y }
+        public abstract class B : J, L { override let J.P = 1 }
+        """;
+
     /// <summary>
-    /// 'A' has no abstract member for <c>H</c>, because no type of its interfaces fits both. A class then implements it only as a
-    /// class that has the interface in .NET, which would also match <c>F</c> again.
+    /// A member like one that the library implements explicitly is unrelated to it (rule 4.10.6), also if the class implements
+    /// another member of the interface.
+    /// </summary>
+    [Fact]
+    public Task MemberLikeAKeptOne_IsUnrelated()
+        => AssertRunsWithLibraryAsync(
+            KeptMembers,
+            """
+            open class C : A() { open func F() = 7; override func H() = XY() }
+            abstract class M : A() { open func F() = 8; override func H() = XY() }
+            class D : M()
+            open class E : B() { open let P = 9; override let Q = XY() }
+            func Main() {
+                Print("${C().F()} ${(C() as I).F()} ${(C() as K).H() is XY} ${D().F()} ${(D() as I).F()}")
+                Print("${E().P} ${(E() as J).P} ${(E() as L).Q is XY}")
+            }
+            """,
+            "7 1 true 8 1\n9 1 true\n");
+
+    /// <summary>
+    /// 'A' has no abstract member for <c>H</c>, because no type of its interfaces fits both. Below a class in another language, a
+    /// class then implements it only as one that has the interface in .NET, which would also match <c>F</c> again.
     /// </summary>
     [Theory]
-    [InlineData("open class C : A() { open func F() = 7; override func H() = XY() }", "SILK2226 1:12: 'C' cannot implement 'I.H' because .NET would then run 'C.F' for 'I.F'")]
+    [InlineData("open class C : OfA() { open func F() = 7; override func H() = XY() }", "SILK2226 1:12: 'C' cannot implement 'I.H' because .NET would then run 'C.F' for 'I.F'")]
     [InlineData(
-        "abstract class M : A() { open func F() = 7; override func H() = XY() }; class C : M()",
-        "SILK2226 1:79: 'C' cannot implement 'I.H' because .NET would then run 'M.F' for 'I.F'")]
+        "abstract class M : OfA() { open func F() = 7; override func H() = XY() }; class C : M()",
+        "SILK2226 1:81: 'C' cannot implement 'I.H' because .NET would then run 'M.F' for 'I.F'")]
     [InlineData(
-        "open class C : B() { open let P = 7; override let Q = XY() }",
+        "open class C : OfB() { open let P = 7; override let Q = XY() }",
         "SILK2226 1:12: 'C' cannot implement 'J.Q' because .NET would then run 'C.P' for 'J.P'")]
     [InlineData("open class C : A() { open func F() = 7 }", "SILK2198 1:12: 'C' does not implement 'I.H(): X' and 'K.H(): Y'")]
     public void MethodThatNetWouldRunForAKeptMember_IsReported(string program, string expected)
     {
-        using var library = new SilkLibrary(
-            "Lib",
-            """
-            public interface X
-            public interface Y
-            public class XY : X, Y
-            public interface I { func F(): Int; func H(): X }
-            public interface K { func H(): Y }
-            public abstract class A : I, K { override func I.F() = 1 }
-            public interface J { let P: Int; let Q: X }
-            public interface L { let Q: Y }
-            public abstract class B : J, L { override let J.P = 1 }
-            func Main() { }
-            """);
-        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+        using var library = new SilkLibrary("Lib", $"{KeptMembers}\nfunc Main() {{ }}");
+        using var second = SilkLibrary.OfAnotherLanguage(
+            "Second", "public abstract class OfA : A(); public abstract class OfB : B(); func Main() { }", library.Options);
+        AssertDiagnostics(second.Options, $"{program}; func Main() {{ }}", expected);
     }
 
     /// <summary>

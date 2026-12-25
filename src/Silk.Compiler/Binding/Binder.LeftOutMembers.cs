@@ -27,19 +27,26 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out and that are used through
     /// it, or that a class of the program inherits from it. For a value of the class itself they are those of the interface, as in
-    /// the assembly of the class, unless the program cannot name that.
+    /// the assembly of the class, unless the program cannot name that or the class implements them explicitly.
     /// </summary>
     private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name)
     {
         if (type.Definition is not { } dotNet)
             return [];
 
-        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && IsInheritedIfLeftOut(type, member));
+        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && dotNet.StillLeavesOut(member));
         return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
-            // The class can list another interface with a member that says more.
-            ? leftOut.Where(member => !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
+            // The class can list another interface with a member that says more. If it has those of the member, only one that says
+            // more than all that it can use is needed, unless it implements them explicitly.
+            ? leftOut.Where(member => HasInterfacesOf(inheriting, member)
+                ? !inheriting.AllInterfaces.Where(inheriting.CanUse).SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
+                    && (SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other)))
+                : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member)
+                    && SaysAtLeast(other, member)
+                    && !SaysTheSame(other, member)
+                    && !IsOnlyInInterface(inheriting, other)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
-                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other)) ?? member);
+                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
 
     /// <summary>
@@ -54,20 +61,22 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
     /// leaves out others of its members (see <see cref="MetadataTypeSymbol.LeftOutInterfaces"/>), and implements this one. As
     /// long as the program does not list the interface again, that implementation stays, and the type may have another member
-    /// like it.
+    /// like it. That is only so below a class that is not from Silk, because a type inherits all interfaces of one that is
+    /// (rule 4.10.3).
     /// </summary>
-    private static bool IsKeptFromLibrary(DeclaredTypeSymbol type, ValueSymbol member)
+    private static bool IsKeptFromLibrary(NamedTypeSymbol type, ValueSymbol member)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
+            || baseClass.AllInterfaces.Contains(member.ContainingType)
             || !SlotsOf(member).All(slot => slot is MetadataMethod method && baseClass.Implements(method)))
         {
             return false;
         }
 
         HashSet<NamedTypeSymbol> own = [.. SlotsOf(member).Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
-        for (var current = type; current is not null; current = BaseClassOf(current))
+        for (var current = type as DeclaredTypeSymbol; current is not null; current = BaseClassOf(current))
         {
-            if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(ExtendedBy(listed))))
+            if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(listed.AllInterfaces)))
                 return false;
         }
 
@@ -100,7 +109,7 @@ internal sealed partial class Binder
     private ImmutableArray<NamedTypeSymbol> FindInterfacesLeftToLibrary(ClassSymbol type)
     {
         HashSet<NamedTypeSymbol> declaring = [.. KeptWithMethodLike(type).Select(static slot => slot.DeclaringType)];
-        return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(ExtendedBy(inherited)))];
+        return declaring.Count == 0 ? [] : [.. type.AllInterfaces.Where(inherited => declaring.Contains(inherited) || declaring.Overlaps(inherited.AllInterfaces))];
     }
 
     /// <summary>
@@ -144,18 +153,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class of the program, has every interface whose members its .NET base class leaves
-    /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class. A class of C#
-    /// can implement them all explicitly and still leave the abstract member, which a subclass must then override itself.
+    /// Gets whether <paramref name="type"/>, a class of the program, knows every interface member that its .NET base class leaves
+    /// to <paramref name="leftOut"/> (see <see cref="IsKnownTo"/>), so that it implements these like a class in the assembly of the
+    /// base class. A class of C# can implement them all explicitly and still leave the abstract member, which a subclass must then
+    /// override itself.
     /// </summary>
     private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } baseClass })
             return false;
 
-        HashSet<NamedTypeSymbol> interfaces = [.. type.AllInterfaces];
+        HashSet<FunctionSymbol> known = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut) && IsKnownTo(type, member)).SelectMany(SlotsOf)];
         List<MetadataMethod> slots = [.. SlotsFor(leftOut)];
-        return slots.Where(baseClass.LeavesToSubclasses).All(slot => interfaces.Contains(slot.DeclaringType))
+        return slots.Where(baseClass.LeavesToSubclasses).All(known.Contains)
             && !(slots.TrueForAll(baseClass.Implements) && baseClass.StillLeavesOut(leftOut));
     }
 
@@ -272,12 +282,47 @@ internal sealed partial class Binder
     private ImmutableArray<LeftOutMember> DefineLeftOutMembers(ClassSymbol type, ImmutableArray<LeftOutMember> inherited, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges = [];
-        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
+        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders))];
+        if (inherited.Zip(members).Where(static pair => pair.First.Methods.Length > pair.Second.Methods.Length || pair.First.Running != pair.Second.Running)
+            .Select(pair => FindHiddenRunWith(type, pair.First.Member))
+            .FirstOrDefault(static hidden => hidden is not null) is { } hidden)
+        {
+            ReportNeedForHidden(type, hidden);
+        }
+
+        members.RemoveAll(static member => member.Methods.IsEmpty);
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
         type.LeftOutBridges = [.. bridges];
         return [.. members];
     }
+
+    /// <summary>
+    /// Finds a method of an interface that .NET matches with <paramref name="leftOut"/>, an abstract member of a base class, so that
+    /// it would run what <paramref name="type"/> has for that. But the type has a default for the method, and no bridge can lead
+    /// there, because the type cannot use one of the two interfaces.
+    /// </summary>
+    private MetadataMethod? FindHiddenRunWith(ClassSymbol type, ValueSymbol leftOut)
+        => type.DotNetBaseClass is not { } dotNetBase ? null
+            : type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Where(member => IsLike(member, leftOut)
+                    && FindRunning(type, member) is { ContainingType: { IsInterface: true } declaring }
+                    && !(CanUse(type, member.ContainingType) && CanUse(type, declaring)))
+                .SelectMany(MethodsOf)
+                .OfType<MetadataMethod>()
+                .FirstOrDefault(method => method.CalledThrough.IsEmpty
+                    && !dotNetBase.HasBodyFor(method)
+                    && IsLookedUpIn(leftOut.ContainingType!, method.DeclaringType)
+                    && MethodsOf(leftOut).Any(own => own.Name == method.Name && HasRuntimeSignatureOf(own, method)));
+
+    /// <summary>
+    /// Gets whether .NET looks in <paramref name="type"/>, a class, for the methods of <paramref name="interface"/>, although a
+    /// base class has that too: directly below an abstract class, or if the type lists the interface.
+    /// </summary>
+    private static bool IsLookedUpIn(NamedTypeSymbol type, NamedTypeSymbol @interface)
+        => type is MetadataTypeSymbol dotNet
+            ? dotNet.SilkBaseClass is not { Kind: not MetadataTypeKind.AbstractClass } || dotNet.ListedInterfaces.Contains(@interface)
+            : type is ClassSymbol { HasAbstractBaseClass: true } || ((DeclaredTypeSymbol)type).ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface));
 
     /// <summary>
     /// Makes what runs in <paramref name="type"/> for an interface member override <paramref name="leftOut"/>, the abstract member
@@ -295,7 +340,7 @@ internal sealed partial class Binder
         if (methods.IsEmpty || IsLeftOut(leftOut.Member) && !HasInterfacesOf(type, leftOut.Member))
             return result;
 
-        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member))];
+        ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member) && IsKnownTo(type, member))];
         ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
         // It runs what the member with its own type does.
         var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
@@ -360,8 +405,9 @@ internal sealed partial class Binder
         List<FunctionSymbol> apart = [];
         foreach (var member in alike)
         {
-            // A member of a class for it is matched like any other.
-            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running)
+            // A member of a class for it is matched like any other. No bridge can call one of an interface that the type cannot use,
+            // so it is reported where .NET would need that (see 'FindHiddenRunWith').
+            if (FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass
@@ -370,7 +416,7 @@ internal sealed partial class Binder
             if (isInherited && !isNew)
                 continue;
 
-            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(static pair => pair.Member.CalledThrough.IsEmpty))
+            foreach (var (method, implementation) in MethodsToMatch(member, running).Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType)))
             {
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
@@ -406,6 +452,7 @@ internal sealed partial class Binder
         List<ValueSymbol> remaining =
         [
             .. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => DeclarationObstacleOf(member) is null
+                && IsKnownTo(type, member)
                 && FindRunning(type, member) is null
                 && !IsImplementedByDotNet(type, member)
                 && IsAbstractIn(type, member)),
@@ -451,7 +498,7 @@ internal sealed partial class Binder
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);

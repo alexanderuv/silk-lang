@@ -64,7 +64,7 @@ internal sealed class BoundSelfExpression(SyntaxNode syntax, DeclaredTypeSymbol 
     /// Gets the accessor that runs for <paramref name="accessor"/> among those that <paramref name="type"/> has from its
     /// interfaces: that one, or the override of it in one of them.
     /// </summary>
-    public static FunctionSymbol FindRunning(FunctionSymbol accessor, DeclaredTypeSymbol type)
+    public static FunctionSymbol FindRunning(FunctionSymbol accessor, NamedTypeSymbol type)
     {
         if (accessor.ContainingType is not { IsInterface: true })
             return accessor;

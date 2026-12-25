@@ -410,45 +410,44 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
-    /// A class of the program implements a member of an interface that only its library base class has with no member of its own
-    /// (rule 4.10.3). Below an abstract class .NET would take a public method of it.
+    /// A class of the program implements the members of an interface that only its abstract library base class has, as in one
+    /// program (rule 4.10.3). A method that is unrelated to an explicit implementation does not replace it, although .NET
+    /// would take it there.
     /// </summary>
     [Fact]
-    public async Task MethodBelowAnAbstractClassOfALibrary_ReplacesNoMemberOfItsInterfaces()
-    {
-        using var library = new SilkLibrary("Lib", """
-            public interface A { func F(): String = "A"; func G(): String = "G"; var P: Int get() = 1 }
-            public interface J : A { override func A.F() = "J"; override var P: Int get() = 2 }
-            public abstract class B : J
-            public abstract class Plain : A
-            func Main() { }
-            """);
-        await AssertRunsAsync("""
-            open class C : B() { open func F(): String = "C"; open func G(): String = "CG"; open let P: Int = 3 }
-            abstract class Between : B() { open func F(): String = "Between" }
-            class Below : Between()
-            class Late : Between() { func G(): String = "Late"; override func F() = "LateF" }
-            open class D : Plain() { open func F(): String = "D" }
-            class Again : B(), A { override func F() = "Again" }
-            func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
-            func Main() {
-                Show(C())
-                Show(Below())
-                Show(Late())
-                Show(D())
-                Show(Again())
-                Print("${C().F()} ${C().G()} ${C().P} ${Late().F()}")
-            }
-            """, """
-            J G 2
-            J G 2
-            J G 2
-            A G 1
-            Again G 2
-            C CG 3 LateF
+    public Task MethodBelowAnAbstractClassOfALibrary_ImplementsTheMembersOfItsInterfaces() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): String = "A"; func G(): String = "G"; var P: Int get() = 1 }
+        public interface J : A { override func A.F() = "J"; override var P: Int get() = 2 }
+        public abstract class B : J
+        public abstract class Plain : A
+        """,
+        """
+        open class C : B() { open func F(): String = "C"; override func G(): String = "CG"; override let P: Int = 3 }
+        abstract class Between : B() { open func F(): String = "Between" }
+        class Below : Between()
+        class Late : Between() { override func G(): String = "Late"; override func F() = "LateF" }
+        open class D : Plain() { override func F(): String = "D" }
+        class Again : B(), A { override func F() = "Again" }
+        func Show(a: A) { Print("${a.F()} ${a.G()} ${a.P}") }
+        func Main() {
+            Show(C())
+            Show(Below())
+            Show(Late())
+            Show(D())
+            Show(Again())
+            Print("${C().F()} ${C().G()} ${C().P} ${Late().F()}")
+        }
+        """,
+        """
+        J CG 3
+        J G 2
+        J Late 2
+        D G 1
+        Again G 2
+        C CG 3 LateF
 
-            """, library.Options);
-    }
+        """);
 
     /// <summary>
     /// The same holds for an abstract class of C#: the default of the interface keeps running.
@@ -800,13 +799,13 @@ public sealed class LibraryInterfaceTests
     /// </summary>
     [Theory]
     [InlineData("class C : OfHidden()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int'")]
-    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'K.F(): Int' and 'Hidden.F(): Int'")]
+    [InlineData("class C : OfBoth()", "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Int' and 'K.F(): Int'")]
     [InlineData(
         "class C : O() { class E : B(), O.Nested }",
         "SILK2340 1:32: 'B.F' cannot implement 'Nested.F' because it is protected; implement it explicitly, as 'override func Nested.F'")]
     [InlineData(
         "class C : OfProperties()",
-        "SILK2340 1:7: 'B.P' cannot implement 'Write.P' because it is protected; list 'Write' and implement it explicitly, as 'override var Write.P'")]
+        "SILK2340 1:7: 'B.P' cannot implement 'Again.P' because it is protected; list 'Again' and implement it explicitly, as 'override var Again.P'")]
     public void InterfaceThatTheProgramCannotUse_IsNotAdvised(string program, params string[] errors)
     {
         using var library = new SilkLibrary("Lib", LibraryWithHiddenInterfaces);
@@ -823,7 +822,7 @@ public sealed class LibraryInterfaceTests
         await AssertRunsAsync(
             """
             class C : O() { class E : B(), O.Nested { override func Nested.F() = 3; func Call(): Int { let n: Nested = self; return n.F() } } }
-            class D : OfProperties(), Write { override var Write.P: Int = 4 }
+            class D : OfProperties(), Again { override var Again.P: Int = 4 }
             func Main() {
                 let d = D()
                 (d as Write).P = 5
@@ -865,13 +864,13 @@ public sealed class LibraryInterfaceTests
     /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references
     /// <paramref name="library"/>, compiled as an assembly, and in one program with it.
     /// </summary>
-    private static Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
+    internal static Task AssertRunsWithLibraryAsync(string library, string program, string expectedOutput, CompilationOptions? options = null)
         => AssertRunsWithLibrariesAsync([library], program, expectedOutput, options);
 
     /// <summary>
     /// Does what <see cref="AssertRunsWithLibraryAsync"/> does with several libraries, each of which references those before it.
     /// </summary>
-    private static async Task AssertRunsWithLibrariesAsync(string[] libraries, string program, string expectedOutput, CompilationOptions? options = null)
+    internal static async Task AssertRunsWithLibrariesAsync(string[] libraries, string program, string expectedOutput, CompilationOptions? options = null)
     {
         const string Import = "import System\n";
         await AssertRunsAsync($"{Import}{string.Join('\n', libraries)}\n{program}", expectedOutput, options);

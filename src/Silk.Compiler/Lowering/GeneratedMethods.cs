@@ -80,7 +80,7 @@ internal static class GeneratedMethods
             yield return CreateCall(method, implementation, isInterface ? type : null);
         foreach (var (member, implementation) in type.Bridges)
         {
-            var method = MethodSymbol.CreateBridge(type, member, isAbstract: isInterface && implementation.IsAbstract, implementation.IsMutating);
+            var method = MethodSymbol.CreateBridge(type, member, implementation);
             yield return method.IsAbstract ? WithoutBody(method) : CreateCall(method, implementation, SuperFor(type, implementation));
         }
 
