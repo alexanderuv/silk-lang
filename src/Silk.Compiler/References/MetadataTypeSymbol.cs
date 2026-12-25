@@ -546,7 +546,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return !isLeft && !MayReturnNullDespite(method);
             if (isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
-                return !(declaring.Assembly.IsSilk && IsTooGeneral(method)) && !MayReturnNullDespite(method);
+                return !IsTooGeneral(method) && !MayReturnNullDespite(method);
         }
 
         // Otherwise it must, unless one of its interfaces has a body.
@@ -641,14 +641,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !(declaring.Assembly.IsSilk && IsTooGeneral(method)))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !IsTooGeneral(method))
                     && !MayReturnNullDespite(method));
     }
 
     /// <summary>
-    /// Gets whether a public member of a class of Silk with the signature of <paramref name="method"/>, one of an interface, does
-    /// not implement that in this class: another interface overrides the method with a more specific type, and one member
-    /// implements both (rule 4.10.3).
+    /// Gets whether a public member with the signature of <paramref name="method"/>, one of an interface, does not implement that
+    /// in this class, also if a class of C# has it: a Silk interface overrides the method with a more specific type, and one
+    /// member implements both (rule 4.10.3).
     /// </summary>
     private bool IsTooGeneral(MetadataMethod method)
         => Supertypes.Types.Where(static type => type.IsSilkInterface)

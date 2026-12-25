@@ -1358,8 +1358,10 @@ internal sealed partial class Binder
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
-                // Only a class of the library can list the interface.
-                if ((IsLeftToSubclasses(dotNetBase!, member) || IsLeftBesideKept(member) && !HasMemberWithError(member.Name))
+                // Only a class of the library can list the interface. A member with an error may be meant to override the one that the
+                // base class has beside it.
+                if ((KeepsUnfitting(member) ? IsLeftBesideKept(member) : IsLeftToSubclasses(dotNetBase!, member))
+                    && !(HasMemberWithError(member.Name) && FindMemberLike(dotNetBase!, member) is not null)
                     && FindMatchOfOtherKind(type, member) is null)
                 {
                     missing.Add(member);
@@ -1491,9 +1493,11 @@ internal sealed partial class Binder
         // that, unless a class of the program has a member of its own.
         bool IsLeftBesideKept(ValueSymbol member)
             => dotNetBase is { Kind: MetadataTypeKind.AbstractClass }
-                && FindKeptImplementations(type, member).Any(own => !CanImplement(own, member))
+                && KeepsUnfitting(member)
                 && FindImplementation(type, member) is null
                 && !IsReportedOfDotNetClass(member);
+
+        bool KeepsUnfitting(ValueSymbol member) => FindKeptImplementations(type, member).Any(own => !CanImplement(own, member));
 
         // The .NET base class implements what the member overrides, possibly with a method that no program can name. That one
         // runs instead of a default.

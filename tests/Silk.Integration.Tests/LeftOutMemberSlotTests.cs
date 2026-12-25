@@ -1,3 +1,4 @@
+using Silk.Testing;
 using static Silk.Integration.Tests.LibraryDefaultTests;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 
@@ -578,4 +579,63 @@ public sealed class LeftOutMemberSlotTests
         3 30
 
         """);
+
+    /// <summary>
+    /// A class of C# has the members that the left out ones override. An explicit implementation or an explicit default runs for
+    /// both interfaces and leaves the members of the C# class alone, wherever a class of the library first has the interfaces.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class K : Tape(), P2, Q2")]
+    [InlineData("public abstract class K0 : Tape(), P2, Q2\npublic abstract class K : K0(), P2, Q2")]
+    [InlineData("public open class K0 : Tape(), P, Q\npublic abstract class K : K0(), P2, Q2")]
+    [InlineData("public abstract class K0 : Tape(), P, Q\npublic abstract class K : K0(), P2, Q2")]
+    public async Task ExplicitMemberOverAMemberOfADotNetClass_RunsForBothInterfaces(string classes)
+    {
+        var library = $$"""
+            public interface P { let Origin: Any }
+            public interface P2 : P { override let Origin: String }
+            public interface Q { func Load(): Any }
+            public interface Q2 : Q { override func Load(): String }
+            public interface J : P2, Q2 { override var P2.Origin: String get() = "j"; override func Q2.Load() = "j" }
+            {{classes}}
+            """;
+        const string Main = """
+            func Main() {
+                let b = B()
+                Print("${(b as P).Origin} ${(b as P2).Origin} ${(b as Q).Load()} ${(b as Q2).Load()} ${b.Origin} ${b.Load()}")
+            }
+            """;
+        await AssertRunsWithLibraryAsync(
+            library,
+            $$"""
+            class B : K(), P2, Q2 { override let P2.Origin: String = "b"; override func Q2.Load(): String = "b" }
+            {{Main}}
+            """,
+            "b b b b Tape.Origin Tape.Load\n",
+            TestReferences.WithLibrary);
+
+        // What a class of the library implements itself comes before a default.
+        if (!classes.Contains("P, Q", StringComparison.Ordinal))
+            await AssertRunsWithLibraryAsync(library, $"class B : K(), J\n{Main}", "j j j j Tape.Origin Tape.Load\n", TestReferences.WithLibrary);
+    }
+
+    /// <summary>
+    /// So it is where the C# class has the interface itself. The class of the library still leaves out the overrides, which the
+    /// members of the C# class do not fit.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationOverOneOfADotNetClass_RunsForBothInterfaces() => AssertRunsWithLibraryAsync(
+        """
+        public interface Text : ILoader { override let Origin: String; override func Load(): String }
+        public abstract class K : Loader(), Text
+        """,
+        """
+        class A : K(), Text { override let Text.Origin: String = "a"; override func Text.Load(): String = "a" }
+        abstract class M : K()
+        class B : M(), Text { override let Origin: String = "b"; override func Text.Load(): String = "B" }
+        func Show(k: K) { Print("${(k as ILoader).Origin} ${(k as Text).Origin} ${(k as ILoader).Load()} ${(k as Text).Load()} ${(k as Loader).Origin} ${(k as Loader).Load()}") }
+        func Main() { Show(A()); Show(B()) }
+        """,
+        "a a a a 42 43\nb b B B b 43\n",
+        TestReferences.WithLibrary);
 }
