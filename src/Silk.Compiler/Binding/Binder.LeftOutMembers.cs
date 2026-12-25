@@ -509,13 +509,16 @@ internal sealed partial class Binder
             // The closest one comes first, because a method overrides that if both have its signature.
             members.Insert(0, leftOut);
 
-            // .NET finds one with exactly the signature of the interface member itself, and the one that it replaces leads here.
+            // .NET finds one with exactly the signature of the interface member itself, and the one that it replaces leads here. An
+            // override in an interface is called through those that it overrides, also if a base class implements these.
             List<FunctionSymbol> BridgesToLeftOut(ValueSymbol target)
             {
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty && CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
+                        .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Member: slot, pair.Implementation)))
+                        .Distinct()
+                        .Where(pair => CanUse(type, pair.Member.ContainingType) && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
