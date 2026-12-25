@@ -647,6 +647,39 @@ public sealed class LibraryInterfaceTests
         """);
 
     /// <summary>
+    /// An explicit implementation in an interface of the library keeps running beside a member of the other kind below an
+    /// abstract class (rule 4.10.7), whether that is an accessor or a method.
+    /// </summary>
+    [Fact]
+    public Task MemberOfTheOtherKindBelowAnAbstractClass_LeavesTheExplicitImplementation() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func get_X(): Int = 1 }
+        public interface J : A { override func A.get_X(): Int = 3 }
+        public abstract class OfJ : J
+        public interface P { var Y: Int get() = 1 set(v) { Print("P $v") } }
+        public interface Q : P { override var P.Y: Int get() = 4 set(v) { Print("Q $v") } }
+        public abstract class OfQ : Q
+        """,
+        """
+        open class C : OfJ() { open let X: Int = 9 }
+        class Below : C() { override let X: Int = 10 }
+        class Again : C(), A
+        open class D : OfQ() { open func get_Y(): Int = 9; open func set_Y(value: Int) { Print("D $value") } }
+        func Main() {
+            Print("${(C() as A).get_X()} ${(Below() as A).get_X()} ${(Again() as A).get_X()} ${Below().X}")
+            let p: P = D()
+            p.Y = 5
+            Print("${p.Y} ${D().get_Y()}")
+        }
+        """,
+        """
+        3 3 3 10
+        Q 5
+        4 9
+
+        """);
+
+    /// <summary>
     /// The setter that an override adds is not left out either where a further interface has a default for it.
     /// </summary>
     [Fact]
