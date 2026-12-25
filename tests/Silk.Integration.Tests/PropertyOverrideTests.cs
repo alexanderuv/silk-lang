@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
@@ -279,6 +280,72 @@ public sealed class PropertyOverrideTests
             "SILK2210 2:33: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
             "SILK2225 3:25: 'E' cannot inherit both 'WithSetter.W' and 'P.W' because no return type fits both");
     }
+
+    /// <summary>
+    /// An interface can override a property with one of a more specific type. An inherited property with a setter that has this
+    /// type still does not fit the overridden one. If several do not fit, the one with the most specific type is reported.
+    /// </summary>
+    [Fact]
+    public void InheritedSetterWithTheTypeOfAnOverrideInAnInterface_IsReportedForTheOverriddenProperty()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            CompilationOptions.Default,
+            """
+            public interface P { let W: Any }
+            public interface P2 : P { override let W: String }
+            public interface Default : P { override var W: String get() = "default" }
+            public interface Middle : P { override let W: System.IComparable }
+            public interface P3 : Middle { override let W: String }
+            public open class A { open var W: String = "a" }
+            public open class Getter { open let W: String = "g" }
+            public open class AddsSetter : Getter() { override var W: String = "s" }
+            public abstract class LeavesOut : A(), P2
+            """,
+            """
+            class B : A(), P2
+            class C : AddsSetter(), P2
+            class D : A(), P2, P
+            class E : A(), Default
+            class F : A(), P3
+            open class G : A(), P2 { open func get_W(): Any = "method" }
+            class H : LeavesOut()
+            class I : A(), P2 { override var W: String = "i" }
+            class J : System.IO.StringWriter(), HasText
+            interface HasNewLine { let NewLine: Any }
+            interface HasText : HasNewLine { override let NewLine: String }
+            """,
+            "SILK2225 1:16: 'B' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
+            "SILK2225 2:25: 'C' cannot inherit both 'AddsSetter.W' and 'P.W' because no return type fits both",
+            "SILK2225 3:16: 'D' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
+            "SILK2225 4:16: 'E' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
+            "SILK2225 5:16: 'F' cannot inherit both 'A.W' and 'Middle.W' because no return type fits both",
+            "SILK2225 6:21: 'G' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
+            "SILK2198 7:7: 'H' does not implement 'P.W: Any'",
+            "SILK2210 8:37: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
+            "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both");
+
+    /// <summary>
+    /// Such a class can implement the property of the interface explicitly. It needs nothing if a base class implements the
+    /// overridden property already.
+    /// </summary>
+    [Fact]
+    public Task InheritedSetterWithTheTypeOfAnOverrideInAnInterface_RunsWhereTheOverriddenPropertyIsImplemented()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { let W: Any }
+            public interface P2 : P { override let W: String }
+            public open class A { open var W: String = "a" }
+            public open class Implements : P { override let W: String = "i" }
+            public open class AddsSetter : Implements() { override var W: String = "s" }
+            public abstract class LeavesOut : A(), P2
+            """,
+            """
+            class B : A(), P2 { override let P2.W: String = "b" }
+            class C : AddsSetter(), P2
+            class D : LeavesOut(), P2 { override let P2.W: String = "d" }
+            func Show(a: P2) { Print("${(a as P).W} ${a.W}") }
+            func Main() { Show(B()); Show(C()); Show(D()); Print("${B().W} ${D().W}") }
+            """,
+            "b b\ns s\nd d\na a\n");
 
     /// <summary>
     /// A method can have the name that an accessor has in .NET. What each override overrides does not change by that, also

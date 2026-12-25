@@ -1274,7 +1274,7 @@ internal sealed partial class Binder
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces.Except(checkedInterfaces)
             .SelectMany(KnownMembersOf)
-            .Where(member => !overridden.Contains(member)
+            .Where(member => (!overridden.Contains(member) || FitsOnlyOverridesOf(member))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member)));
@@ -1360,6 +1360,15 @@ internal sealed partial class Binder
 
         bool HasMethodWithFailedParameterType(ValueSymbol member)
             => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
+
+        // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough. But
+        // a property with a setter needs the type of each (rule 4.9.1). One that does not fit an override either is reported for that.
+        bool FitsOnlyOverridesOf(ValueSymbol member)
+            => FindMemberLike(type, member) is { } own
+                && HasSetter(own)
+                && !CanImplement(own, member)
+                && !InheritsWrongImplementation(type, member)
+                && type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member)).All(other => CanImplement(own, other));
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member));
 
