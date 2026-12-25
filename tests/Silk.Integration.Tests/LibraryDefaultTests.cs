@@ -708,6 +708,42 @@ public sealed class LibraryDefaultTests
         """,
         "5\n5\nown\n5\n");
 
+    /// <summary>
+    /// Only an interface that the program cannot use has the member that an abstract class leaves out. A use on the class means that,
+    /// also if a class of a second library adds another interface, whose member the first implements explicitly.
+    /// </summary>
+    [Fact]
+    public async Task HiddenMemberBesideAnExplicitOne_IsUsedOnAClassOfASecondLibrary()
+    {
+        using var first = new SilkLibrary(
+            "First",
+            """
+            public interface I { let P: Int }
+            internal interface N { var P: Int }
+            public interface H : I { override var P: Int }
+            public abstract class A : H, N { override var H.P: Int get() = 8 set(v) { Print("H $v") }
+            }
+            func Main() { }
+            """);
+        using var second = new SilkLibrary(
+            "Second",
+            """
+            public interface J : I { override var P: Int }
+            public abstract class M : A(), J
+            func Main() { }
+            """,
+            first.Options);
+        await ProgramRunner.AssertRunsAsync(
+            """
+            class C : M() { override var P: Int get() = 13 set(v) { Print("C $v") }
+            }
+            func Use(m: M) { m.P = 1; Print(m.P) }
+            func Main() { Use(C()); Print((C() as J).P) }
+            """,
+            "C 1\n13\n8\n",
+            second.Options);
+    }
+
     private const string LibraryWithHiddenOverrides = """
         public interface I { func F(): Any; let P: Any }
         internal interface H : I { override func F(): String; override let P: String }

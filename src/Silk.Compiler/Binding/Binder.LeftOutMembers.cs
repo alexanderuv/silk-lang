@@ -27,7 +27,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out and that are used through
     /// it, or that a class of the program inherits from it. For a value of the class itself they are those of the interface, as in
-    /// the assembly of the class, unless the program cannot name that.
+    /// the assembly of the class, unless the program cannot name that or the class implements them explicitly.
     /// </summary>
     private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name)
     {
@@ -43,7 +43,7 @@ internal sealed partial class Binder
                     && (SaysAtLeast(other, member) || SlotsOf(other).Intersect(SlotsFor(member)).Any() && IsOnlyInInterface(inheriting, other)))
                 : !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
             : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
-                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other)) ?? member);
+                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other) && !IsOnlyInInterface(dotNet, other)) ?? member);
     }
 
     /// <summary>
