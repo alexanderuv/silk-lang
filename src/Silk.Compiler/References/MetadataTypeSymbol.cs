@@ -581,10 +581,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         if (hasInterface ? Implements(method) : FindMatchFor(method) is not null)
             return false;
 
-        // The runtime does not tell 'ref' from 'out', but it takes a virtual method only for an interface that this class lacks.
-        return LookupLevels.Types.SelectMany(static level => level).Any(declaring
-            => declaring.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))
-                && (own.IsVirtual && !hasInterface || own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method))));
+        // The runtime does not tell 'ref' from 'out', but it takes a virtual method only for an interface that this class lacks,
+        // or if the class that declares the method is below an abstract one that has the interface.
+        ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
+        return classes.Index().Any(level
+            => level.Item.Methods.Any(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(level.Item))
+                && (own.IsVirtual && (!hasInterface || IsBelowAbstract(level.Index)) || own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method))));
+
+        bool IsBelowAbstract(int index)
+            => index + 1 < classes.Length
+                && classes[index + 1] is { Kind: MetadataTypeKind.AbstractClass } baseClass
+                && baseClass.Supertypes.Types.Contains(method.DeclaringType);
     }
 
     /// <summary>

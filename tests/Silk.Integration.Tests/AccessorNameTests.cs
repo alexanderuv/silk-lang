@@ -208,6 +208,54 @@ public sealed class AccessorNameTests
             "SILK2330 7:37: The getter of 'D.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
             "SILK2330 9:38: The getter of 'E.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'");
 
+    /// <summary>
+    /// One explicit implementation is for both accessors, and the error of a base class stands for a class that lists the
+    /// interface.
+    /// </summary>
+    [Fact]
+    public void MemberBelowAnAbstractClass_IsReportedOnceForAllItsAccessorsAndSubclasses()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class A : AbstractDefaultGrade() { open func get_Grade(): Int = 1; open func set_Grade(v: Int) { } }
+            abstract class B : AbstractDefaultRank() { open let Rank: Int = 1 }
+            class C : B(), IGetsRank
+            abstract class D : AbstractDefaultExtras() { open let Rank: Int = 1 }
+            class E : D(), IHiddenRank
+            func Main() { }
+            """,
+            "SILK2330 2:51: The method 'A.get_Grade' cannot implement the getter of 'IHasGrade.Grade'; list 'IHasGrade' and implement the property explicitly, as 'override var IHasGrade.Grade'",
+            "SILK2330 3:53: The getter of 'B.Rank' cannot implement the method 'IGetsRank.get_Rank'; list 'IGetsRank' and implement it explicitly, as 'override func IGetsRank.get_Rank'",
+            "SILK2330 5:55: The getter of 'D.Rank' cannot implement the method 'IHiddenRank.get_Rank'; give the property another name");
+
+    /// <summary>
+    /// Between .NET classes, too, .NET looks again only below an <c>abstract</c> one.
+    /// </summary>
+    [Fact]
+    public async Task MemberOfADotNetClassBelowAnAbstractOne_IsReported()
+    {
+        AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class A : BelowAbstractExtras(), IRankExtras
+            class B : BelowAbstractExtras(), IHiddenRank
+            func Main() { }
+            """,
+            "SILK2226 2:34: 'A' cannot implement 'IRankExtras.subscript' because Silk cannot declare indexers yet",
+            "SILK2226 3:34: 'B' cannot implement 'IHiddenRank.get_Rank' because it is not accessible",
+            "SILK2226 3:34: 'B' cannot implement 'IHiddenRank.get_Level' because it is not accessible");
+        await AssertRunsAsync(
+            """
+            import System
+            class A : BelowDefaultExtras(), IRankExtras
+            func Main() { Print(Ranks.At(A())) }
+            """,
+            "9\n",
+            WithLibrary);
+    }
+
     [Fact]
     public Task MemberThatDotNetDoesNotTake_LeavesTheDefault()
         => AssertRunsAsync(

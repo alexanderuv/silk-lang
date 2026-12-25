@@ -128,6 +128,42 @@ public abstract class AbstractDefaultRank : IGetsRank;
 /// <summary>An abstract class that leaves the property to its interface.</summary>
 public abstract class AbstractDefaultProperty : IHasRank;
 
+/// <summary>An abstract class that leaves an accessor and a method that no program can declare to its interfaces.</summary>
+public abstract class AbstractDefaultExtras : IRankExtras, IHiddenRank;
+
+/// <summary>A class for whose members .NET looks again, because its base class is abstract.</summary>
+public class BelowAbstractExtras : AbstractDefaultExtras
+{
+    /// <summary>Gets another rank.</summary>
+    public virtual int Rank => 1;
+
+    /// <summary>Gets another level.</summary>
+    public virtual int Level => 1;
+
+    /// <summary>Gets a rank.</summary>
+    public virtual int get_Item(int index) => 1;
+}
+
+/// <summary>A class that leaves an indexer to its interface.</summary>
+public class DefaultExtras : IRankExtras;
+
+/// <summary>A class for whose members .NET does not look again, because its base class is not abstract.</summary>
+public class BelowDefaultExtras : DefaultExtras
+{
+    /// <summary>Gets a rank.</summary>
+    public virtual int get_Item(int index) => 1;
+}
+
+/// <summary>An interface with a default property that has a setter.</summary>
+public interface IHasGrade
+{
+    /// <summary>Gets or sets the grade.</summary>
+    int Grade { get => 9; set { } }
+}
+
+/// <summary>An abstract class that leaves the property to its interface.</summary>
+public abstract class AbstractDefaultGrade : IHasGrade;
+
 /// <summary>Uses of these interfaces.</summary>
 public static class Ranks
 {
@@ -142,6 +178,9 @@ public static class Ranks
 
     /// <summary>Calls the abstract method.</summary>
     public static int GetNeeded(INeedsRank value) => value.get_Rank();
+
+    /// <summary>Uses the indexer.</summary>
+    public static int At(IRankExtras value) => value[2];
 
     /// <summary>Reads the property.</summary>
     public static int Read(IHasRank value) => value.Rank;

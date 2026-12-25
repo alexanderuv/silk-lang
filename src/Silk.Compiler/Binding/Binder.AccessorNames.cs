@@ -44,7 +44,8 @@ internal sealed partial class Binder
         CheckInterfacesOfDotNetBase(type);
 
         bool IsReportedInBaseClass(ValueSymbol member)
-            => baseClass is not null && baseClass.IsOrImplements(member.ContainingType!) && FindMatchOfOtherKind(baseClass, member) is not null;
+            => baseClass is not null
+                && (baseClass.IsOrImplements(member.ContainingType!) ? FindMatchOfOtherKind(baseClass, member) is not null : IsTakenOfOtherKind(baseClass, member));
     }
 
     /// <summary>
@@ -61,7 +62,8 @@ internal sealed partial class Binder
             if (FindNamedMember(@interface, slot) is null
                 && dotNetBase?.HasUnmatchedMethodFor(slot) is not true
                 && FindRunningOfOtherKind(type, slot) is { EnclosingType: not null } found
-                && (baseClass is null || !baseClass.IsOrImplements(@interface) || FindRunningOfOtherKind(baseClass, slot) is not { EnclosingType: not null }))
+                && (baseClass is null
+                    || (baseClass.IsOrImplements(@interface) ? FindRunningOfOtherKind(baseClass, slot) : FindTakenOfOtherKind(baseClass, slot)) is not { EnclosingType: not null }))
             {
                 ReportOtherKind(type, slot, found, member: null);
             }
@@ -89,29 +91,45 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInterfacesOfDotNetBase(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase })
-            return;
-
+        HashSet<ValueSymbol> reported = [];
         foreach (var inherited in InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Cast<MetadataTypeSymbol>())
         {
-            foreach (var slot in SlotsOf(inherited).Where(slot => !dotNetBase.Implements(slot)))
+            foreach (var slot in SlotsOf(inherited))
             {
                 // The runtime does not look again for one that it has found in a base class, which has been reported there.
-                // The class cannot list a hidden interface to implement the member explicitly.
-                if (FindTakenOfOtherKind(type, slot) is { } found && found.EnclosingType == type)
-                    ReportOtherKind(type, slot, found, inherited.IsPublicType ? FindNamedMember(inherited, slot) : null);
+                if (FindTakenOfOtherKind(type, slot) is not { } found || found.EnclosingType != type)
+                    continue;
+
+                // The class cannot list a hidden interface to implement the member explicitly. Otherwise, that is for all accessors.
+                var member = inherited.IsPublicType ? FindNamedMember(inherited, slot) : null;
+                if (member is null || reported.Add(member) && !(BaseClassOf(type) is { } baseClass && IsTakenOfOtherKind(baseClass, member)))
+                    ReportOtherKind(type, slot, found, member);
             }
         }
     }
 
     /// <summary>
-    /// Finds the member that the runtime takes for <paramref name="slot"/>, a method or accessor of an interface that
-    /// <paramref name="type"/> has only from its .NET base class, which does not implement it: the first virtual one, from the
-    /// outermost class of the program in, that a class declares whose direct base class is <c>abstract</c>.
+    /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only from its .NET base class, and the
+    /// runtime takes a member of the other kind for it (see <see cref="FindTakenOfOtherKind"/>), which is reported.
     /// </summary>
-    /// <returns>The member, or <see langword="null"/> if there is none or if it is of the same kind as <paramref name="slot"/>.</returns>
-    private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, FunctionSymbol slot)
+    private bool IsTakenOfOtherKind(DeclaredTypeSymbol type, ValueSymbol member)
+        => InterfacesOfDotNetBase(type).Except(type.AllInterfaces).Contains(member.ContainingType)
+            && MethodsOf(member).OfType<MetadataMethod>().Any(slot => FindTakenOfOtherKind(type, slot) is not null);
+
+    /// <summary>
+    /// Finds the member that the runtime takes for <paramref name="slot"/>, a method or accessor of an interface that
+    /// <paramref name="type"/> has only from its .NET base class: the first virtual one, from the outermost class of the program
+    /// in, that a class declares whose direct base class is <c>abstract</c>.
+    /// </summary>
+    /// <returns>
+    /// The member, or <see langword="null"/> if there is none, if it is of the same kind as <paramref name="slot"/>, or if the
+    /// .NET base class implements that.
+    /// </returns>
+    private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase } || dotNetBase.Implements(slot))
+            return null;
+
         ClassSymbol? taking = null;
         for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
         {

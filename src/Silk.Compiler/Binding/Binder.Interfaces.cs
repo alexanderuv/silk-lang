@@ -1109,7 +1109,7 @@ internal sealed partial class Binder
             List<ValueSymbol> leftOut =
             [
                 .. InterfacesOfDotNetBase(type).Except(type.AllInterfaces).SelectMany(PublicMembersOf)
-                    .Where(member => IsLeftOutByDotNet(type, member) && !MethodsOf(member).Any(slot => FindTakenOfOtherKind(type, slot) is not null)),
+                    .Where(member => IsLeftOutByDotNet(type, member) && !IsTakenOfOtherKind(type, member)),
             ];
             missing.AddRange(leftOut.Except(leftOut.SelectMany(ImplementedBy)));
         }
