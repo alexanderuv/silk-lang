@@ -308,7 +308,8 @@ internal sealed partial class Binder
     /// <returns>The method or property, or <see langword="null"/> if it is not one that the program declares.</returns>
     private ValueSymbol? FindRunningMember(StructSymbol type, ValueSymbol member)
         => FindExplicitImplementation(type, member)
-            ?? (HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedBy(own).Contains(member)) : FindRunningDefault(type, member));
+            ?? (FindSettlingInterface(type, member) is not null ? member
+                : HasMemberLike(type, member) ? MembersOf(type).FirstOrDefault(own => ImplementedBy(own).Contains(member)) : FindRunningDefault(type, member));
 
     /// <summary>
     /// Finds the first member of <paramref name="type"/> that changes the struct and that a default in
@@ -530,7 +531,7 @@ internal sealed partial class Binder
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
-        var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => FindExplicitImplementation(type, member, includesOwn: false) is null))
+        var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => !IsOnlyInInterface(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
@@ -628,7 +629,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (HasMemberLike(type, member)
+            if (HasMemberLike(type, member) && FindSettlingInterface(type, member) is null
                 || HasFailedMember(type, member.Name)
                 || IsInConflict(type, member)
                 || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface))

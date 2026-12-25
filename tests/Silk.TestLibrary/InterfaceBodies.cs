@@ -1,0 +1,160 @@
+namespace System;
+
+/// <summary>An interface with a member that others hide with a more specific one.</summary>
+public interface IRecord
+{
+    /// <summary>Gets the key.</summary>
+    object Id { get; }
+
+    /// <summary>Uses the key.</summary>
+    string Show() => $"row {Id}";
+}
+
+/// <summary>An interface that implements the member it hides with its own.</summary>
+public interface IUserRecord : IRecord
+{
+    /// <summary>Gets the key.</summary>
+    new int Id { get; }
+
+    object IRecord.Id => Id;
+}
+
+/// <summary>An interface that does the same with another body.</summary>
+public interface IOtherRecord : IRecord
+{
+    /// <summary>Gets the key.</summary>
+    new int Id { get; }
+
+    object IRecord.Id => $"other {Id}";
+}
+
+/// <summary>A class that has only the more specific member.</summary>
+public class UserRecord : IUserRecord
+{
+    /// <inheritdoc/>
+    public int Id => 3;
+}
+
+/// <summary>An interface with a property that can be set.</summary>
+public interface ICell
+{
+    /// <summary>Gets or sets the value.</summary>
+    object Value { get; set; }
+}
+
+/// <summary>An interface that implements both accessors of the property it hides.</summary>
+public interface INumberCell : ICell
+{
+    /// <summary>Gets or sets the value.</summary>
+    new int Value { get; set; }
+
+    object ICell.Value { get => Value; set => Value = (int)value; }
+}
+
+/// <summary>An interface whose method returns a number.</summary>
+public interface INumberSource
+{
+    /// <summary>Reads the number.</summary>
+    int Read();
+}
+
+/// <summary>An interface whose method returns a text.</summary>
+public interface ITextSource
+{
+    /// <summary>Reads the text.</summary>
+    string Read();
+}
+
+/// <summary>Another interface whose method returns a text.</summary>
+public interface INoteSource
+{
+    /// <summary>Reads the note.</summary>
+    string Read();
+}
+
+/// <summary>An interface that implements two members whose types do not fit together.</summary>
+public interface IMixedSource : INumberSource, ITextSource
+{
+    int INumberSource.Read() => 1;
+
+    string ITextSource.Read() => "text";
+}
+
+/// <summary>An interface that implements two members of the same type.</summary>
+public interface IWrittenSource : ITextSource, INoteSource
+{
+    string ITextSource.Read() => "text";
+
+    string INoteSource.Read() => "note";
+}
+
+/// <summary>An interface that implements only one of two members, and leaves the other without a body.</summary>
+public interface IHalfSource : INumberSource, ITextSource
+{
+    int INumberSource.Read() => 1;
+
+    abstract string ITextSource.Read();
+}
+
+/// <summary>An interface with a default that calls another member.</summary>
+public interface IStepper
+{
+    /// <summary>Goes on.</summary>
+    object Next(int by = 1);
+
+    /// <summary>Shows the next value.</summary>
+    string ShowNext() => $"{Next()}";
+}
+
+/// <summary>An interface whose body for the inherited member calls the one that hides it.</summary>
+public interface INumberStepper : IStepper
+{
+    /// <summary>Goes on.</summary>
+    new int Next(int by);
+
+    object IStepper.Next(int by) => Next(by);
+}
+
+/// <summary>An interface with members that may be null.</summary>
+public interface IOptionalRecord
+{
+    /// <summary>Gets the key.</summary>
+    object? Id { get; }
+
+    /// <summary>Gets the name.</summary>
+    string? Name { get; }
+}
+
+/// <summary>An interface that implements them with members that are never null.</summary>
+public interface IFullRecord : IOptionalRecord
+{
+    /// <summary>Gets the key.</summary>
+    new int Id { get; }
+
+    /// <summary>Gets the name.</summary>
+    new string Name { get; }
+
+    object? IOptionalRecord.Id => Id;
+
+    string? IOptionalRecord.Name => $"body {Name}";
+}
+
+/// <summary>An interface with a property.</summary>
+public interface ISized
+{
+    /// <summary>Gets the size.</summary>
+    int Size { get; }
+}
+
+/// <summary>An interface with a method of the same name.</summary>
+public interface ISizer
+{
+    /// <summary>Gets the size.</summary>
+    int Size();
+}
+
+/// <summary>An interface that implements only the property.</summary>
+public interface ISizedSizer : ISized, ISizer
+{
+    int ISized.Size => 1;
+}

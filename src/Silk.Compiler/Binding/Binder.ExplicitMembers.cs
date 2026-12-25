@@ -277,8 +277,27 @@ internal sealed partial class Binder
         if (!HasExplicitMember(type, member.Name))
             return null;
 
-        // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
-        var shared = FindSharedMembers(member, type);
+        var (found, first) = FindClassImplementation(type, member, FindSharedMembers(member, type), includesOwn);
+        if (found is not null)
+            return IsExplicit(found) ? found : null;
+
+        return FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is { } implementation
+            && !ComesBeforeDefault(first, member, implementation.ContainingType!, MethodsToMatch(member, implementation).Select(static pair => pair.Member))
+                ? implementation
+                : null;
+    }
+
+    /// <summary>
+    /// Finds the member of <paramref name="type"/> or of the closest base class that implements <paramref name="member"/>, one
+    /// of an interface, or another one of <paramref name="shared"/> (see <see cref="FindSharedMembers"/>).
+    /// </summary>
+    /// <returns>
+    /// The implementation, or <see langword="null"/> if there is none, and the class that has one of the interfaces first. Its
+    /// members implement those of the interface also where it inherits them.
+    /// </returns>
+    private static (ValueSymbol? Implementation, DeclaredTypeSymbol First) FindClassImplementation(
+        DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> shared, bool includesOwn)
+    {
         var first = type;
         for (var current = type; current is not null && shared.Any(other => current.IsOrImplements(other.ContainingType!)); current = BaseClassOf(current))
         {
@@ -289,20 +308,25 @@ internal sealed partial class Binder
             // The one for the member itself comes first. The class may lack the interface that joins two others.
             ValueSymbol[] implementing = [.. MembersOf(current).Where(own => ImplementedBy(own).Any(shared.Contains))];
             if ((Array.Find(implementing, own => ImplementedBy(own).Contains(member)) ?? implementing.FirstOrDefault()) is { } found)
-                return IsExplicit(found) ? found : null;
+                return (found, first);
         }
 
-        // One that it declares itself is linked to the member if it implements it.
-        if (FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is not { } implementation)
-            return null;
+        return (null, first);
+    }
 
+    /// <summary>
+    /// Gets whether <paramref name="first"/>, the class or struct that has <paramref name="member"/> first (see
+    /// <see cref="FindClassImplementation"/>), has a member apart from its interfaces that comes before the body which
+    /// <paramref name="overriding"/>, another interface, gives to <paramref name="methods"/>, those of the member (rule 4.11).
+    /// </summary>
+    private bool ComesBeforeDefault(DeclaredTypeSymbol first, ValueSymbol member, NamedTypeSymbol overriding, IEnumerable<FunctionSymbol> methods)
+    {
         // A class of the program between the type and a library class that has the interface of the implementation does not
         // implement the member, because only the library class has it (rule 4.10.3).
-        var isImplemented = HasDotNetInterface(first, implementation.ContainingType)
-            ? MethodsToMatch(member, implementation).Any(pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member)
-                .Any(called => called is MetadataMethod dotNet && ((ClassSymbol)first).DotNetBaseClass!.Implements(dotNet)))
+        return HasDotNetInterface(first, overriding)
+            ? methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
+                .Any(called => called is MetadataMethod dotNet && ((ClassSymbol)first).DotNetBaseClass!.Implements(dotNet))
             : InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member);
-        return isImplemented ? null : implementation;
     }
 
     /// <summary>
@@ -474,40 +498,46 @@ internal sealed partial class Binder
 
         var others = overridden is null ? inherited : inherited.Add(overridden);
         var fitting = listedAgain.RemoveAll(shared => !shared.All(MayImplement));
-        return [.. inherited.Union((others.IsEmpty && fitting.IsEmpty ? listedAgain : fitting).SelectMany(static shared => shared))];
+        if (others.IsEmpty && fitting.IsEmpty)
+            return [.. inherited.Union(listedAgain.SelectMany(static shared => shared))];
+
+        // The body of one that Silk cannot declare stays, unless the runtime would take the member for it.
+        foreach (var undeclarable in listedAgain.SelectMany(static shared => shared).Where(static hidden => DeclarationObstacleOf(hidden) is not null))
+            _membersBesideUndeclarable.Add((member, undeclarable, type));
+        return [.. inherited.Union(fitting.SelectMany(static shared => shared))];
 
         bool MayImplement(ValueSymbol hidden)
-            => (canBeAssigned || !HasSetter(hidden))
+            => DeclarationObstacleOf(hidden) is null
+                && (canBeAssigned || !HasSetter(hidden))
                 && (!IsTypeKnown(hidden)
                     || (IsTypeKnown(member) ? Fits(member, hidden) : others.All(other => !IsTypeKnown(other) || CanHaveOneImplementation(other, hidden))));
     }
 
     /// <summary>
     /// Gets the interface members like <paramref name="member"/> that <paramref name="type"/> does not inherit, because a base
-    /// class or an interface implements them explicitly, but can implement again, because it lists an interface of them. Those
-    /// that .NET cannot implement apart from one another are together.
+    /// class or an interface implements them explicitly, but can implement again, because it lists an interface of them or because
+    /// it is a .NET interface that implements them. Those that .NET cannot implement apart from one another are together.
     /// </summary>
     private ImmutableArray<ImmutableArray<ValueSymbol>> FindMembersListedAgain(ValueSymbol member, DeclaredTypeSymbol type)
     {
-        if (!HasExplicitMember(type, member.Name))
-            return [];
-
-        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => ExtendedBy(listed).Prepend(listed))];
         List<ValueSymbol> hidden =
         [
             .. type.AllInterfaces
                 .SelectMany(PublicMembersOf)
                 .Where(other => other.Name == member.Name
                     && AreSameMember(other, member)
-                    && FindExplicitImplementation(type, other) is { } known
-                    && DeclaringTypeOfMember(known) != type),
+                    && (FindExplicitImplementation(type, other) is { } known ? DeclaringTypeOfMember(known) != type : FindSettlingInterface(type, other) is not null)),
         ];
+        if (hidden.Count == 0)
+            return [];
+
+        HashSet<TypeSymbol> listed = [.. type.Interfaces.SelectMany(static listed => ExtendedBy(listed).Prepend(listed))];
         var found = ImmutableArray.CreateBuilder<ImmutableArray<ValueSymbol>>();
         while (hidden is [var first, ..])
         {
             var shared = FindSharedMembers(first, type);
             hidden.RemoveAll(shared.Contains);
-            if (shared.Any(other => listed.Contains(OwnerOf(other))))
+            if (shared.Any(other => listed.Contains(OwnerOf(other))) || FindSettlingInterface(type, first) is not null)
                 found.Add(shared);
         }
 
@@ -565,7 +595,14 @@ internal sealed partial class Binder
         foreach (var member in members)
         {
             if (FindExplicitImplementation(type, member, includesOwn) is not { } found)
-                continue;
+            {
+                if (FindSettlingInterface(type, member, includesOwn) is not { } settling)
+                    continue;
+
+                if (!IsInConflict(type, member))
+                    ReportSettledMember(settling, member, isSuper, span, site.Scope);
+                return true;
+            }
 
             // Which implementation it has may have been reported.
             if (!IsInConflict(type, member))
