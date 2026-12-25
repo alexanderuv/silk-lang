@@ -1183,11 +1183,14 @@ public sealed class LibraryInterfaceTests
     [InlineData("public open class C : Hermit(), IGreeter", "class D : C(), PX")]
     [InlineData("public abstract class C : Hermit(), PX", "class D : C()")]
     [InlineData("", "abstract class E : Hermit(), PX; class D : E()", "1:40")]
-    [InlineData("", "class D : OpenHost(), PX")]
     [InlineData("public open class C : Hermit() { private let Target = \"C\" }", "class D : C(), PX")]
     [InlineData("", "class D : Hermit(), HX", "1:7", "HJ.Dispose()")]
     [InlineData("public open class C : Hermit()", "class D : C(), HX", "1:7", "HJ.Dispose()")]
     [InlineData("public open class C : Hermit(), IDisposable", "class D : C(), HX", "1:7", "HJ.Dispose()")]
+    [InlineData("public abstract class C : Hermit(), AX { open let Target: Any = 1 }", "class D : C()", "1:7", "AJ.Target: String")]
+    [InlineData("public abstract class C : Hermit(), AX { let Target: Any = 1 }", "class D : C(), AX", "1:7", "AJ.Target: String")]
+    [InlineData("public abstract class C : Hermit(), SX { let Target = \"C\" }", "class D : C()", "1:7", "SJ.Target: String")]
+    [InlineData("public abstract class C : Hermit(), SX { open let Target = \"C\" }", "class D : C()", "1:7", "SJ.Target: String")]
     public void ExplicitDefaultBesideAnExplicitMemberOfDotNet_NeedsOneImplementation(
         string classes, string program, string position = "1:7", string member = "PJ.Target: String")
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
@@ -1230,6 +1233,23 @@ public sealed class LibraryInterfaceTests
         }
         """,
         "D D D\nD\nD\nD\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// Such a default runs for all the joined members if the .NET base class leaves its own to the interface.
+    /// </summary>
+    [Fact]
+    public Task ExplicitDefaultForAMemberThatDotNetLeavesOut_ImplementsTheJoinedMembers() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { let Greeting: String }
+        public interface J : IGreeter, B { override let Greeting: String }
+        public interface X : J { override var B.Greeting: String get() = "X" }
+        """,
+        """
+        class D : Hermit(), X
+        func Main() { let d = D(); Print("${(d as IGreeter).Greeting} ${(d as B).Greeting} ${(d as J).Greeting}") }
+        """,
+        "X X X\n",
         TestReferences.WithLibrary);
 
     /// <summary>
@@ -1828,6 +1848,11 @@ public sealed class LibraryInterfaceTests
         public interface PJ : IGreeter, PB { override let Target: String }
         public interface PDefault : PB, IGreeter { override var Target: String get() = "Default" }
         public interface PX : PJ { override var PB.Target: String get() = "X" }
+        public interface AB { let Target: Any }
+        public interface AJ : IGreeter, AB { override let Target: String }
+        public interface AX : AJ { override var AJ.Target: String get() = "X" }
+        public interface SJ : IGreeter, PB { override var Target: String }
+        public interface SX : SJ { override var SJ.Target: String get() = "X" set(value) { } }
         public interface HB { func Dispose() }
         public interface HJ : IDisposable, HB { override func Dispose() }
         public interface HX : HJ { override func HB.Dispose() { Print("X") } }

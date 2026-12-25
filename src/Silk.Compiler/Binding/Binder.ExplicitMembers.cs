@@ -558,12 +558,12 @@ internal sealed partial class Binder
         // other interface, because the .NET class has one of the interfaces.
         var implementing = FindClassImplementations(type, shared, includesInherited: true);
         if (implementing.IsEmpty)
-            implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
-        if (implementing.IsEmpty)
         {
-            return FindExplicitImplementation(type, member) is { } @default
-                && !_failedOverrides.Contains(@default)
-                && ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
+            // The type can also have a member that fits only some of them, and so implements none.
+            if (FindExplicitImplementation(type, member) is { } @default)
+                return !_failedOverrides.Contains(@default) && ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
+
+            implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
         }
 
         return implementing
