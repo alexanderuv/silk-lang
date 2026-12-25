@@ -886,6 +886,16 @@ public interface IKnob
     string Turn(int value);
 }
 
+/// <summary>An interface whose setters have bodies.</summary>
+public interface IMixer
+{
+    /// <summary>Gets one, and prints what is set.</summary>
+    int Gain { get => 1; set => Console.WriteLine($"gain {value}"); }
+
+    /// <summary>Gets a new point, and prints what is set.</summary>
+    Drawing.Point Mark { get => new(1, 2); set => Console.WriteLine($"mark {value.X} {value.Y}"); }
+}
+
 /// <summary>An interface with an array property.</summary>
 public interface IShelf
 {

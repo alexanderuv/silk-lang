@@ -117,7 +117,7 @@ internal static class Places
             if (changed is BoundCallExpression read && (read.Function is AccessorSymbol || read.Property is not null))
             {
                 yield return read;
-                changed = SetterOf(read) is { } setter && ChangesOwner(setter) ? read.Receiver : null;
+                changed = read.Receiver is { } owner && SetterOf(read) is { } setter && ChangesOwner(setter, owner.Type) ? owner : null;
             }
             else
             {
@@ -127,10 +127,19 @@ internal static class Places
     }
 
     /// <summary>
-    /// Gets whether storing a copy back through <paramref name="setter"/> changes the struct whose
-    /// property it assigns, so that this one is stored back too if it is a copy itself (rule 4.4).
+    /// Gets whether <paramref name="setter"/> changes the struct whose property it assigns, so that it can be used only on
+    /// a struct that may change, and that struct is stored back too if it is a copy itself (rule 4.4). A .NET setter does,
+    /// unless it or the struct is <c>readonly</c>. The default setter of an interface never has that mark: one of a Silk
+    /// interface changes no struct, because it is not <c>mutating</c>, and one of another counts as any .NET setter.
     /// </summary>
-    public static bool ChangesOwner(FunctionSymbol setter) => setter is MetadataMethod method ? !method.IsReadOnly : setter.IsMutating;
+    /// <param name="setter">The setter, one of the struct or a default one of its interfaces.</param>
+    /// <param name="type">The type of the struct.</param>
+    public static bool ChangesOwner(FunctionSymbol setter, TypeSymbol type) => setter switch
+    {
+        MetadataMethod { DeclaringType: { IsInterface: true, Assembly.IsSilk: true } } => false,
+        MetadataMethod method => !method.IsReadOnly && type is not StructSymbol { IsReadOnly: true },
+        _ => setter.IsMutating,
+    };
 
     /// <summary>
     /// Gets the setter of the property that <paramref name="read"/> reads, or <see langword="null"/>

@@ -269,6 +269,83 @@ public sealed class SilkLibraryTests : IDisposable
         }
         """, "g: alarm 5 at 3\ng: alarm 6 at 8\ng: alarm 7 at 9\nGauge(Level=8, Name=g)\n", _shapes.Options);
 
+    /// <summary>
+    /// A default setter of an interface is not <c>mutating</c>, so it can be used on any struct, <c>readonly</c> or not, and
+    /// no copy of the struct is stored back (rule 4.4).
+    /// </summary>
+    [Fact]
+    public async Task DefaultSetterOfAnInterface_CanBeUsedOnAnyStruct()
+    {
+        using var library = new SilkLibrary("Dials", """
+            namespace Dials
+
+            public struct Mark(var At: Int)
+            public interface Dial {
+                var Level: Int
+                    get() = 1
+                    set(v) { Print("set $v") }
+                var Top: Mark
+                    get() = Mark(2)
+                    set(v) { Print("top ${v.At}") }
+            }
+            func Main() { }
+            """);
+        await AssertRunsAsync("""
+            import Dials
+
+            struct Fixed(let Z: Int) : Dial {
+                func Use() { Level = Z; self.Level += 1; super.Level = 9; Top.At = 8 }
+            }
+            struct Changing(var Z: Int) : Dial {
+                func Use() { Level = Z }
+            }
+            class Box(f: Fixed, c: Changing) {
+                var F: Fixed = f
+                    set(value) { Print("F"); field = value }
+                var C: Changing = c
+                    set(value) { Print("C"); field = value }
+            }
+            func Change(f: Fixed, c: Changing) { f.Level = 3; c.Level = 4 }
+            func Main() {
+                let f = Fixed(6)
+                f.Level = 5
+                f.Level += 5
+                f.Top.At = 7
+                f.Use()
+                let c = Changing(10)
+                c.Level = 11
+                c.Top.At += 10
+                c.Use()
+                Change(f, c)
+                Fixed(1).Level = 12
+                let box = Box(f, c)
+                box.F.Level = 13
+                box.C.Level += 13
+                box.C.Top.At = 15
+                box.C.Z = 16
+            }
+            """, """
+            set 5
+            set 6
+            top 7
+            set 6
+            set 2
+            set 9
+            top 8
+            set 11
+            top 12
+            set 10
+            set 3
+            set 4
+            set 12
+            set 13
+            set 14
+            top 15
+            C
+
+            """, library.Options);
+    }
+
     [Fact]
     public void MutatingSetterAndHiddenCopy_AreErrorsWhereTheyCannotBeUsed() => AssertDiagnostics(_shapes.Options, """
         import Shapes
