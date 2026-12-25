@@ -882,6 +882,29 @@ public sealed class ReferenceSetTests : IDisposable
         Assert.EndsWith("Lib.dll", exception.Path, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The code of a method is read from the file only when it is needed, which may have changed until then.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "Could not find file")]
+    [InlineData(true, "it is not a valid .NET assembly")]
+    public void FileThatChangesBeforeAMethodBodyIsRead_MakesTheReferenceUnreadable(bool isOverwritten, string reason)
+    {
+        var path = _directory.Combine("Lib.dll");
+        File.Copy(Assert.Single(TestReferences.WithLibrary.ReferencePaths), path);
+        var method = FindType(Load(path), "System", "OpenWorker").Methods.Single(static method => method.Name == "Work");
+        Assert.NotEmpty(method.DeclaringType.Assembly.ReadBody(method.Handle));
+
+        if (isOverwritten)
+            File.WriteAllText(path, "no assembly");
+        else
+            File.Delete(path);
+
+        var exception = Assert.Throws<UnreadableReferenceException>(() => method.DeclaringType.Assembly.ReadBody(method.Handle));
+        Assert.Equal(path, exception.Path);
+        Assert.StartsWith(reason, exception.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ModifierThatIsAConstructedType_IsNotKnown()
     {

@@ -1165,6 +1165,7 @@ public sealed class LibraryInterfaceTests
     [InlineData("", "class D : Muffler(), VJ", "VJ.Volume: Int")]
     [InlineData("", "class D : Muffler(), VDefault", "VDefault.Volume: Int")]
     [InlineData("public abstract class C : Muffler(), VJ", "class D : C()", "VJ.Volume: Int")]
+    [InlineData("public interface CB { func Clone(): Any }; public interface CJ : System.ICloneable, CB { override func Clone(): Any }", "class D : System.Xml.XmlDocument(), CJ", "CJ.Clone(): Any")]
     [InlineData("", "abstract class E : OpenWorker(), J; class D : E()", "J.Work(Int): String", "1:43")]
     [InlineData("public abstract class C : OpenWorker(), J", "class D : C()", "J.Work(Int): String")]
     [InlineData("public open class C : OpenWorker(), Again", "class D : C(), J", "J.Work(Int): String")]
@@ -1229,9 +1230,12 @@ public sealed class LibraryInterfaceTests
 
     /// <summary>
     /// The C# compiler emits an explicit implementation that only calls the public member where .NET would not match that one
-    /// itself. It is no second implementation.
+    /// itself. It is no second implementation, and neither is one written like it.
     /// </summary>
     [Theory]
+    [InlineData("", "class D : FrankWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "frank 1 frank 1\n")]
+    [InlineData("", "class D : Loudspeaker(), VJ", "(d as IVolume).Volume", "(d as VB).Volume", "3 3\n")]
+    [InlineData("", "class D : RelistedOverloadedWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "overloaded 1 overloaded 1\n")]
     [InlineData("", "class D : RelistedWorker(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
     [InlineData("public open class C : RelistedWorker(), B", "class D : C(), J", "(d as IWorker).Work(1)", "(d as B).Work(1)", "hiding 1 hiding 1\n")]
     [InlineData(

@@ -533,12 +533,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether <paramref name="body"/>, a method of this class or of one that it extends, does nothing but call
     /// <paramref name="own"/>, another one, with its own parameters. The C# compiler emits such a method where .NET would not
-    /// match the inherited method that implements one of an interface.
+    /// match the inherited method that implements one of an interface. A method of a reference assembly has no code to tell.
     /// </summary>
     private bool OnlyCalls(MetadataMethod body, MetadataMethod own)
     {
         var assembly = body.DeclaringType.Assembly;
-        ReadOnlySpan<byte> code = assembly.ReadBody(body.Handle);
+        // A debug build adds instructions that do nothing, and returns the result by way of a local.
+        var code = new ReadOnlySpan<byte>(assembly.ReadBody(body.Handle)).TrimStart((byte)ILOpCode.Nop);
         // The object comes first.
         for (var i = 0; i <= body.Parameters.Count; i++)
         {
@@ -548,8 +549,11 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             code = code[load.Length..];
         }
 
-        if (code is not [(byte)ILOpCode.Call or (byte)ILOpCode.Callvirt, _, _, _, _, (byte)ILOpCode.Ret])
+        if (code is not [(byte)ILOpCode.Call or (byte)ILOpCode.Callvirt, _, _, _, _, .. var rest]
+            || rest.TrimStart((byte)ILOpCode.Nop) is not ([(byte)ILOpCode.Ret] or [(byte)ILOpCode.Stloc_0, (byte)ILOpCode.Br_s, 0, (byte)ILOpCode.Ldloc_0, (byte)ILOpCode.Ret]))
+        {
             return false;
+        }
 
         var token = BinaryPrimitives.ReadInt32LittleEndian(code[1..]);
         if ((TableIndex)(token >>> 24) is not (TableIndex.MethodDef or TableIndex.MemberRef))
@@ -1481,7 +1485,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the method that <paramref name="declaration"/>, in a <c>MethodImpl</c> row or a method of this type, refers to,
-    /// whatever its visibility is. In a constructed type, whose methods have other parameter types there, it is one with as many parameters.
+    /// whatever its visibility is. For one of a constructed type, both signatures name the type parameters.
     /// </summary>
     private MetadataMethod? FindDeclaration(MetadataReader reader, EntityHandle declaration)
     {
@@ -1499,8 +1503,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var signature = member.DecodeMethodSignature(IdentityProvider, []);
         return type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods).FirstOrDefault(method => method.Name == name
             && method.Arity == signature.GenericParameterCount
-            && method.Parameters.Count == signature.ParameterTypes.Length
-            && (type.Arity > 0 || method.IdentifySignature([]) is var own && own.ReturnType == signature.ReturnType && own.ParameterTypes.SequenceEqual(signature.ParameterTypes)));
+            && method.IdentifySignature([]) is var own
+            && own.ReturnType == signature.ReturnType
+            && own.ParameterTypes.SequenceEqual(signature.ParameterTypes));
     }
 
     private ImmutableArray<MetadataMethod> ReadMethods(MetadataReader reader, Func<MethodDefinition, bool> isIncluded)

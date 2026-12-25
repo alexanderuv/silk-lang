@@ -553,8 +553,8 @@ internal sealed partial class Binder
         if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error))
             return false;
 
-        // That passes over what the type inherits from the .NET class if it is the first to list the other interface, because the
-        // .NET class has one of them.
+        // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
+        // other interface, because the .NET class has one of the interfaces.
         var implementing = FindClassImplementations(type, shared, includesInherited: true);
         if (implementing.IsEmpty)
             implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];

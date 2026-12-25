@@ -459,6 +459,32 @@ public class HidingWorker : SteadyWorker
 /// </summary>
 public class RelistedWorker : HidingWorker, IWorker;
 
+/// <summary>A generic class with an overload before the method that hides the one for the interface.</summary>
+/// <typeparam name="T">Not used.</typeparam>
+public class OverloadedWorker<T> : SteadyWorker
+{
+    /// <summary>Works on anything.</summary>
+    public virtual string Work(object hours) => $"anything {hours}";
+
+    /// <summary>Does not implement the interface.</summary>
+    public new virtual string Work(int hours) => $"overloaded {hours}";
+}
+
+/// <summary>A class that lists the interface again.</summary>
+public class RelistedOverloadedWorker : OverloadedWorker<int>, IWorker;
+
+/// <summary>A class whose explicit method calls the public one.</summary>
+public class FrankWorker : IWorker
+{
+    string IWorker.Work(int hours)
+    {
+        return Work(hours);
+    }
+
+    /// <summary>Is called for the interface.</summary>
+    public virtual string Work(int hours) => $"frank {hours}";
+}
+
 /// <summary>A class whose explicit method calls the one that its public method overrides.</summary>
 public class LoyalWorker : SteadyWorker, IWorker
 {
@@ -878,6 +904,15 @@ public class Muffler : IVolume
 
     /// <summary>Does not implement the interface.</summary>
     public virtual int Volume => 5;
+}
+
+/// <summary>A class whose explicit property uses the public one.</summary>
+public class Loudspeaker : IVolume
+{
+    int IVolume.Volume { get => Volume; set => Volume = value; }
+
+    /// <summary>Is used for the interface.</summary>
+    public virtual int Volume { get; set; } = 3;
 }
 
 /// <summary>Implements only the getter.</summary>
