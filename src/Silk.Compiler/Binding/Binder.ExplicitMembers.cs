@@ -278,11 +278,11 @@ internal sealed partial class Binder
             return null;
 
         // Where the classes implement the members apart that only a subclass has together, none is for the subclass.
-        if (FindClassImplementations(type, member, includesOwn, includesUnmarked: false) is { IsEmpty: false } implementing)
+        var shared = FindSharedMembers(member, type);
+        if (FindClassImplementations(type, shared, includesOwn) is { IsEmpty: false } implementing)
             return implementing is [var found] && IsExplicit(found) ? found : null;
 
         // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
-        var shared = FindSharedMembers(member, type);
         var first = type;
         while (BaseClassOf(first) is { } baseClass && shared.Any(other => baseClass.IsOrImplements(other.ContainingType!)))
             first = baseClass;
@@ -301,46 +301,74 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Finds the members of <paramref name="type"/> and its base classes that implement <paramref name="member"/>, one of an
-    /// interface that the type has, or one that .NET cannot implement apart from it. There are several where the base classes
-    /// lack the interface that joins two others and implement those apart. The type then has none for them, because it can have
-    /// only one (rule 4.10.6).
+    /// Finds the members of <paramref name="type"/> and its base classes that implement <paramref name="shared"/>, interface
+    /// members that .NET cannot implement apart from one another in the type. There are several where the base classes lack
+    /// the interface that joins the members and implement them apart. The type then has none, because it can have only one
+    /// (rule 4.10.6).
     /// </summary>
     /// <param name="type">The type.</param>
-    /// <param name="member">The method or property.</param>
+    /// <param name="shared">The interface members. One that a class declares for the first of them comes before its others.</param>
     /// <param name="includesOwn">Whether one that <paramref name="type"/> declares itself counts.</param>
-    /// <param name="includesUnmarked">
-    /// Whether a member counts that a class inherits, so that no <c>override</c> says that it implements one of an interface
-    /// which the class lists. That depends on its type, so the types of all members must be known, or it must be possible to
-    /// infer them.
-    /// </param>
-    private ImmutableArray<ValueSymbol> FindClassImplementations(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn, bool includesUnmarked)
+    private ImmutableArray<ValueSymbol> FindClassImplementations(DeclaredTypeSymbol type, ImmutableArray<ValueSymbol> shared, bool includesOwn = true)
     {
-        var shared = FindSharedMembers(member, type);
-        if (includesOwn)
+        List<ValueSymbol> found = [];
+        Stack<(DeclaredTypeSymbol Type, ImmutableArray<ValueSymbol> Shared)> pending = new([(type, shared)]);
+        while (pending.TryPop(out var next))
         {
-            // The one for the member itself comes first.
-            ValueSymbol[] own = [.. MembersOf(type).Where(own => ImplementedBy(own).Any(shared.Contains))];
-            if ((Array.Find(own, own => ImplementedBy(own).Contains(member)) ?? own.FirstOrDefault()) is { } found)
-                return [found];
+            var (current, members) = next;
+            if (includesOwn || current != type)
+            {
+                ValueSymbol[] own = [.. MembersOf(current).Where(own => ImplementedBy(own).Any(members.Contains))];
+                if ((Array.Find(own, own => ImplementedBy(own).Contains(members[0])) ?? own.FirstOrDefault()) is { } closest)
+                {
+                    found.Add(closest);
+                    continue;
+                }
+            }
+
+            var baseClass = BaseClassOf(current);
+            List<ValueSymbol> inherited = [.. members.Where(member => baseClass?.IsOrImplements(member.ContainingType!) is true)];
+            // Only the class that has the interface first can implement it with a member that it inherits.
+            if (inherited.Count == 0 && FindInheritedImplementation(current, members[0]) is { } implementation)
+                found.Add(implementation);
+
+            // The base class can have the members apart.
+            while (inherited is [var first, ..])
+            {
+                var together = InterfaceMembers.FindShared(first, inherited);
+                inherited.RemoveAll(together.Contains);
+                pending.Push((baseClass!, together));
+            }
         }
 
-        var baseClass = BaseClassOf(type);
-        List<ValueSymbol> remaining = [.. shared.Where(other => baseClass?.IsOrImplements(other.ContainingType!) is true)];
-        // Only the class that has the interface first can implement it with a member that it inherits.
-        if (remaining.Count == 0)
-            return includesUnmarked && FindImplementation(type, member) is { } unmarked && unmarked.ContainingType != type ? [unmarked] : [];
-
-        List<ValueSymbol> inherited = [];
-        while (remaining is [var next, ..])
-        {
-            inherited.AddRange(FindClassImplementations(baseClass!, next, includesOwn: true, includesUnmarked));
-            var together = FindSharedMembers(next, baseClass!);
-            remaining.RemoveAll(together.Contains);
-        }
-
-        return [.. inherited.Distinct()];
+        return [.. found.Distinct()];
     }
+
+    /// <summary>
+    /// Finds the member that <paramref name="type"/> inherits from its base classes and that implements
+    /// <paramref name="member"/>, one of an interface, without an <c>override</c> that says so. As long as a type is not
+    /// inferred, the member may fit. No member does so for an interface that the .NET base class has (rule 4.10.3).
+    /// </summary>
+    private ValueSymbol? FindInheritedImplementation(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (HasDotNetInterface(type, member.ContainingType))
+            return null;
+
+        ImmutableArray<ValueSymbol> alike = [.. MembersLike(type, member)];
+        var found = IsTypeKnown(member) && alike.All(IsTypeKnown) ? FindFittingMember(type, member)
+            : alike.FirstOrDefault() is { } closest && IsPublicInstanceMember(closest) ? closest
+            : null;
+        return found?.ContainingType == type ? null : found;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has <paramref name="member"/>, one of an interface, together with others that its
+    /// base classes implement apart from it (see <see cref="FindClassImplementations"/>). The type or a subclass must implement
+    /// them again, so what the interfaces have for them does not matter. That the type itself does so counts only if
+    /// <paramref name="includesOwn"/>.
+    /// </summary>
+    private bool IsImplementedApart(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+        => HasExplicitMember(type, member.Name) && FindClassImplementations(type, FindSharedMembers(member, type), includesOwn).Length > 1;
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
@@ -436,13 +464,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class, inherits an explicit implementation from a base class that is not one for
-    /// <paramref name="member"/>, a member of an interface which only the class has: its type or its accessors do not fit, or
-    /// other members that .NET cannot implement apart from it have another implementation.
+    /// Gets whether <paramref name="type"/>, a class, must implement <paramref name="member"/>, a member of an interface which
+    /// only the class has, because of what its base classes implement: one explicit implementation whose type or accessors do
+    /// not fit, or several for the member and others that .NET cannot implement apart from it, at least one of them explicit.
     /// </summary>
     private bool InheritsWrongImplementation(DeclaredTypeSymbol type, ValueSymbol member)
         => HasExplicitMember(type, member.Name)
-            && FindClassImplementations(type, member, includesOwn: true, includesUnmarked: true) switch
+            && FindClassImplementations(type, FindSharedMembers(member, type)) switch
             {
                 [] => false,
                 [var only] => IsExplicit(only) && DeclaringTypeOfMember(only) != type && !Fits(only, member),

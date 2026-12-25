@@ -785,11 +785,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds what .NET would not match with <paramref name="implementation"/>, the public member of the class or struct
-    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface.
+    /// <paramref name="type"/> that implements <paramref name="member"/>, one of an interface. Where a base class runs an
+    /// explicit implementation for the member, .NET would keep that one unless the type declares the public member itself.
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesTo(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol implementation)
         => MethodsToMatch(member, implementation)
-            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation))
+            .Where(pair => NeedsBridge(type, pair.Member, pair.Implementation)
+                || pair.Member.CalledThrough.IsEmpty
+                && implementation.ContainingType != type
+                && BaseClassOf(type) is { } baseClass
+                && baseClass.IsOrImplements(member.ContainingType!)
+                && FindExplicitImplementation(baseClass, member) is not null)
             .Select(pair => (pair.Member, FindCalledByBridge(type, pair.Member, pair.Implementation)
                 ?? throw new UnreachableException($"A bridge can call '{pair.Implementation.Name}'.")));
 
@@ -946,8 +952,8 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
-        // Those that are implemented explicitly need no other member.
-        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type)];
+        // Those that are implemented explicitly need no other member, and those that base classes implement apart may get one.
+        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type).Where(member => !IsImplementedApart(type, member))];
         List<ValueSymbol> inherited = [.. BaseClassOf(type)?.AllInterfaces.SelectMany(PublicMembersOf).Where(known.Contains) ?? []];
         List<(ValueSymbol First, ValueSymbol Second, NamedTypeSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)

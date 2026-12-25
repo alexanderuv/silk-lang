@@ -494,6 +494,41 @@ public sealed class BinderExplicitMemberTests
     }
 
     /// <summary>
+    /// What the interfaces have for the members that base classes implement apart does not matter: neither a default nor a type
+    /// that fits another interface is in conflict with the interface that joins them.
+    /// </summary>
+    [Theory]
+    [InlineData("open class C2 : C(), B { override func B.F() = \"C2\" }")]
+    [InlineData("open class C2 : C(), B { override func F() = \"C2\" }")]
+    [InlineData("open class C2 : Default, B { override func A.F() = \"A\"; override func B.F() = \"B\" }")]
+    [InlineData("open class C2 : Unrelated(), B")]
+    public void DefaultsForMembersThatBaseClassesImplementApart_AreInNoConflict(string classes)
+    {
+        foreach (var joined in new[] { "func F(): String", "func F() = \"\"" })
+        {
+            AssertErrors(
+                $$"""
+                interface A { func F(): String }
+                interface B { func F(): String }
+                interface Default : A { override func F() = "" }
+                interface J : A, B { override {{joined}} }
+                interface Other { func F(): Int }
+                open class C : Default { override func A.F() = "C" }
+                open class Unrelated : Default { override func A.F() = "C"; open func F() = "U" }
+                {{classes}}
+                class D : C2(), J
+                abstract class Leaves : C2(), J
+                class E : Leaves() { override func F() = "E" }
+                abstract class LeavesTwo : C(), B, Other { override func B.F() = "L" }
+                abstract class JoinsTwo : LeavesTwo(), J
+                class Solved : JoinsTwo(), J, Other { override func J.F() = "S"; override func F() = 5 }
+                func Main() { }
+                """,
+                "SILK2198 9:7: 'D' does not implement 'J.F(): String'");
+        }
+    }
+
+    /// <summary>
     /// The implementation of a base class is for all joined members if the others have none, or only a default.
     /// </summary>
     [Theory]
