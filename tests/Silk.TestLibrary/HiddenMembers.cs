@@ -216,6 +216,13 @@ public class DubbedTape : Tape
     public override string Load() => "DubbedTape.Load";
 }
 
+/// <summary>Hides a property with one that has a setter and a more specific type.</summary>
+public class RelabelledTape : Tape
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new virtual string Origin { get; set; } = "RelabelledTape.Origin";
+}
+
 /// <summary>Hides members with others that only subclasses can use.</summary>
 public class SecretTape : Tape
 {

@@ -1270,11 +1270,14 @@ internal sealed partial class Binder
         while (checkedDotNetBase is { Kind: MetadataTypeKind.AbstractClass })
             checkedDotNetBase = checkedDotNetBase.SilkBaseClass;
         var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
+        // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
+        // But a property with a setter needs the type of each (rule 4.9.1).
+        HashSet<ValueSymbol> unfitting = [.. overridden.Where(member => !checkedInterfaces.Contains(member.ContainingType) && FitsOnlyOverridesOf(member))];
         // An abstract member of the .NET base class is reported itself.
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces.Except(checkedInterfaces)
             .SelectMany(KnownMembersOf)
-            .Where(member => (!overridden.Contains(member) || FitsOnlyOverridesOf(member))
+            .Where(member => (!overridden.Contains(member) || unfitting.Contains(member))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member)));
@@ -1283,8 +1286,8 @@ internal sealed partial class Binder
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
-                // Only a class of the library can list the interface.
-                if (IsLeftToSubclasses(dotNetBase!, member) && FindMatchOfOtherKind(type, member) is null)
+                // Only a class of the library can list the interface. Of a member and its overrides, one is reported.
+                if (!ImplementedBy(member).Any(unfitting.Contains) && IsLeftToSubclasses(dotNetBase!, member) && FindMatchOfOtherKind(type, member) is null)
                     missing.Add(member);
                 continue;
             }
@@ -1311,7 +1314,7 @@ internal sealed partial class Binder
             if (_failedOverrides.Contains(member)
                 || implemented.Contains(member)
                 || IsInConflict(type, member)
-                || IsImplementedByDotNet(type, member)
+                || IsImplementedByDotNet(type, member) && !unfitting.Contains(member)
                 || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
@@ -1361,13 +1364,15 @@ internal sealed partial class Binder
         bool HasMethodWithFailedParameterType(ValueSymbol member)
             => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
-        // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough. But
-        // a property with a setter needs the type of each (rule 4.9.1). One that does not fit an override either is reported for that.
+        // Whether the property that is there for a member and its overrides fits only these. One that does not fit an override either
+        // is reported for that. A .NET class that has the interface has settled what runs for the member.
         bool FitsOnlyOverridesOf(ValueSymbol member)
             => FindMemberLike(type, member) is { } own
                 && HasSetter(own)
                 && !CanImplement(own, member)
-                && !InheritsWrongImplementation(type, member)
+                && !IsOnlyInInterface(type, member)
+                && !IsImplementedApartByDotNet(type, member)
+                && !(dotNetBase?.ClosestOutsideSilk?.Supertypes.Types is { } ofDotNet && SlotsOf(member).Any(slot => ofDotNet.Contains(slot.ContainingType)))
                 && type.AllInterfaces.SelectMany(PublicMembersOf).Where(other => ImplementedBy(other).Contains(member)).All(other => CanImplement(own, other));
 
         bool IsOfDotNetClass(ValueSymbol member) => dotNetMembers.Exists(leftOut => IsLike(member, leftOut) && SaysAtLeast(leftOut, member));

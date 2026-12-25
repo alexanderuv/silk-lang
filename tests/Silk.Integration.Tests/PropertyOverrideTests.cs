@@ -299,6 +299,15 @@ public sealed class PropertyOverrideTests
             public open class Getter { open let W: String = "g" }
             public open class AddsSetter : Getter() { override var W: String = "s" }
             public abstract class LeavesOut : A(), P2
+            public open class Implements : P { override let W: String = "i" }
+            public open class AddsSetterToIt : Implements() { override var W: String = "s" }
+            internal interface Hidden { let W: Any }
+            internal interface Hidden2 : Hidden { override let W: String }
+            public abstract class LeavesOutHidden : A(), Hidden2
+            public interface Q { let W: Any }
+            public interface Both : P, Q { override let W: String }
+            public abstract class Explicit : A(), P, Q { override let P.W: String = "p"
+                override let Q.W: String = "q" }
             """,
             """
             class B : A(), P2
@@ -312,6 +321,9 @@ public sealed class PropertyOverrideTests
             class J : System.IO.StringWriter(), HasText
             interface HasNewLine { let NewLine: Any }
             interface HasText : HasNewLine { override let NewLine: String }
+            class K : AddsSetterToIt(), P3
+            class L : LeavesOutHidden()
+            class M : Explicit(), Both
             """,
             "SILK2225 1:16: 'B' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
             "SILK2225 2:25: 'C' cannot inherit both 'AddsSetter.W' and 'P.W' because no return type fits both",
@@ -321,7 +333,33 @@ public sealed class PropertyOverrideTests
             "SILK2225 6:21: 'G' cannot inherit both 'A.W' and 'P.W' because no return type fits both",
             "SILK2198 7:7: 'H' does not implement 'P.W: Any'",
             "SILK2210 8:37: Property 'W' must have type 'Any' like 'P.W', because it has a setter",
-            "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both");
+            "SILK2225 9:37: 'J' cannot inherit both 'TextWriter.NewLine' and 'HasNewLine.NewLine' because no return type fits both",
+            "SILK2225 12:29: 'K' cannot inherit both 'AddsSetterToIt.W' and 'Middle.W' because no return type fits both",
+            "SILK2198 13:7: 'L' does not implement 'Hidden.W: Any'",
+            "SILK2198 14:7: 'M' does not implement 'Both.W: String'");
+
+    /// <summary>
+    /// The property of a C# class hides one that .NET would run for the overridden property of the interface, but not for its
+    /// override.
+    /// </summary>
+    [Fact]
+    public void InheritedSetterThatHidesAPropertyWithTheTypeOfTheInterface_IsReported()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            """
+            public interface P { let Origin: Any }
+            public interface P2 : P { override let Origin: String }
+            public abstract class LeavesOut : RelabelledTape(), P2
+            """,
+            """
+            class B : RelabelledTape(), P2
+            class C : LeavesOut()
+            class D : RelabelledTape(), P2 { override let P2.Origin: String = "d" }
+            class E : RelabelledTape(), P
+            class F : RemixTape(), P2
+            """,
+            "SILK2225 1:29: 'B' cannot inherit both 'RelabelledTape.Origin' and 'P.Origin' because no return type fits both",
+            "SILK2198 2:7: 'C' does not implement 'P.Origin: Any'");
 
     /// <summary>
     /// Such a class can implement the property of the interface explicitly. It needs nothing if a base class implements the
