@@ -202,9 +202,11 @@ internal sealed partial class Binder
             isDotNet = true;
             leftOut =
             [
-                .. LeftOutMembersOf(declaring with { PlainSuperOf = type.PlainSuperOf }, name)
-                    .OfType<FunctionSymbol>()
-                    .Where(method => !overrides.Keys.Any(overridden => IsLeftOut(overridden) && AreSameMember(method, overridden))),
+                .. LeftOutMembersOf(
+                    declaring with { PlainSuperOf = type.PlainSuperOf },
+                    name,
+                    member => overrides.Keys.Any(overridden => IsLeftOut(overridden) && AreSameMember(member, overridden)))
+                    .OfType<FunctionSymbol>(),
             ];
         }
 

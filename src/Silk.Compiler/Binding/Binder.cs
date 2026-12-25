@@ -535,7 +535,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports each function and property found in a cycle of inference, at its name, with
-    /// a note at its first use, in source order, of one in the same cycle: one
+    /// a note at its first use, in source order, of one in the same cycle, if there is one: one
     /// that uses it back, directly or through others. All uses are known once every body
     /// is bound, so the report does not depend on where inference started.
     /// The error blames the part of a function, its defaults or its body, the use is in.
@@ -549,23 +549,24 @@ internal sealed partial class Binder
         var usesByUser = _inferenceUses.Values.ToLookup(static use => use.User);
         foreach (var symbol in _inInferenceCycles.OrderBy(static symbol => NameSpanOf(symbol).Start))
         {
-            // The use that put the symbol in its cycle leads back to it, so one exists.
+            // There is none if what a use means depends on the type of a member that it does not mean, such as one of an
+            // interface, which decides which of the members of a .NET base class that hide each other implements it.
             var use = usesByUser[symbol]
                 .OrderBy(static use => use.Span.Start)
-                .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser))
-                ?? throw new UnreachableException($"'{symbol.Name}' is in a cycle but uses nothing that leads back to it.");
+                .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser));
 
             var (descriptor, name) = symbol switch
             {
                 PropertySymbol => (DiagnosticDescriptors.Binder.PropertyTypeCannotBeInferred, symbol.Name),
                 FunctionSymbol function => (
-                    use.IsInDefault ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred,
+                    use is { IsInDefault: true } ? DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferredFromDefault : DiagnosticDescriptors.Binder.ReturnTypeCannotBeInferred,
                     function.DisplayName),
                 _ => throw new UnreachableException($"The type of '{symbol.Name}' is not inferred."),
             };
-            var verb = use.Used is PropertySymbol ? "uses" : "calls";
-            _diagnostics.Report(
-                descriptor, NameSpanOf(symbol), [new DiagnosticNote(use.Span, $"'{NameInCycle(symbol)}' {verb} '{NameInCycle(use.Used)}' here")], name);
+            ImmutableArray<DiagnosticNote> notes = use is null
+                ? []
+                : [new DiagnosticNote(use.Span, $"'{NameInCycle(symbol)}' {(use.Used is PropertySymbol ? "uses" : "calls")} '{NameInCycle(use.Used)}' here")];
+            _diagnostics.Report(descriptor, NameSpanOf(symbol), notes, name);
         }
 
         static TextSpan NameSpanOf(ValueSymbol symbol) => symbol switch

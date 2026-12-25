@@ -471,6 +471,101 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
+    /// The type of a default is inferred from the member of a library class that a class below it has instead, whichever of the
+    /// two is bound first.
+    /// </summary>
+    [Fact]
+    public Task DefaultInferredFromAClassBelowALibraryClass_HasTheTypeOfItsMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(): String; func G(x: Int = 1): String; let P: String; func H(): Any }
+        public open class C : B {
+            override func F() = "C"
+            override func G(x: Int) = "C$x"
+            override let P: String = "CP"
+            override func H(): Any = "CH"
+        }
+        public open class K : C() {
+            override func F() = "K"
+            override func G(x: Int) = "K$x"
+            override let P: String = "KP"
+            override func H(): String = "KHH"
+        }
+        """,
+        """
+        func First() = D().F()
+        class Holder { let Q = D().G() }
+        interface J : B {
+            override func F() = First()
+            override func G(x: Int) = Holder().Q
+            override var P: String get() = D().P
+            override func H() = D().H()
+        }
+        interface OfProperty : B { override func F() = E().P }
+        interface Explicit : B { override func B.F() = X().F() }
+        class D : K(), J
+        class E : K(), OfProperty
+        class X : K(), Explicit
+        func Main() {
+            Print("${D().F()} ${D().G()} ${D().P} ${D().H().Length} ${(D() as J).F()} ${(D() as B).G(2)} ${E().F()} ${X().F()}")
+        }
+        """,
+        """
+        K K1 KP 3 K K2 K K
+
+        """);
+
+    /// <summary>
+    /// The same holds for a member that an abstract class of a library leaves to its subclasses, also one of an interface that
+    /// the program cannot use.
+    /// </summary>
+    [Fact]
+    public Task DefaultInferredFromAClassBelowAnAbstractLibraryClass_HasTheTypeOfItsMember() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(): String; let P: String }
+        public abstract class K : B
+        interface Hidden { func G(): String }
+        public abstract class L : Hidden
+        """,
+        """
+        interface J : B { override func F() = D().F() }
+        interface OfProperty : B { override func F() = E().P }
+        interface Own { func G() = Last().G() }
+        class D : K(), J { override func F() = "D"; override let P = "DP" }
+        class E : K(), OfProperty { override let P = D().F() + "E" }
+        class Last : L(), Own { override func G() = "G" }
+        func Main() { Print("${D().F()} ${E().F()} ${Last().G()} ${(Last() as Own).G()}") }
+        """,
+        """
+        D DE G G
+
+        """);
+
+    /// <summary>
+    /// Members whose types do depend on each other are still reported.
+    /// </summary>
+    [Theory]
+    [InlineData("interface J : B { override func F() = (D() as J).F() }",
+        "SILK2028 1:33: The return type of 'J.F' cannot be inferred because its body depends on it; add a return type annotation")]
+    [InlineData("interface J : B { override func F() = D().F(); func X() = Y(); func Y() = X() }",
+        "SILK2028 1:53: The return type of 'J.X' cannot be inferred because its body depends on it; add a return type annotation",
+        "SILK2028 1:69: The return type of 'J.Y' cannot be inferred because its body depends on it; add a return type annotation")]
+    [InlineData("class H { let Q = (D() as J).X() }; interface J : B { override func F() = D().F(); func X() = H().Q + D().F() }",
+        "SILK2131 1:15: The type of 'Q' cannot be inferred because its initializer depends on it; add a type annotation",
+        "SILK2028 1:89: The return type of 'J.X' cannot be inferred because its body depends on it; add a return type annotation")]
+    public void DefaultsThatDependOnEachOtherBelowALibraryClass_NeedAType(string program, params string[] expected)
+    {
+        const string Library = """
+            public interface B { func F(): String }
+            public open class C : B { override func F() = "C" }
+            public open class K : C() { override func F() = "K" }
+            """;
+        program += "; class D : K(), J; func Main() { }";
+        AssertDiagnostics($"{program}\n{Library}", expected);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, program, expected);
+    }
+
+    /// <summary>
     /// The overrides of a .NET member in a library, those that a library class has already, and a further library in between.
     /// </summary>
     [Fact]

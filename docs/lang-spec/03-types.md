@@ -471,6 +471,8 @@ func IsOdd(n: Int) = n != 0 && IsEven(n - 1)     // Error: add a return type ann
 
 Each error has a note at the function's first call, in source order, to a function in the same cycle: here, `IsOdd(n - 1)` in `IsEven` and `IsEven(n - 1)` in `IsOdd`. When that call is in a default value, the error says that a default value depends on the return type.
 
+A function can also depend on its own type without such a call, and the error then has no note. When members of a .NET base class hide each other, the type of an interface member can decide which of them implements it ([rule 4.10.3](04-declarations.md#interface-members)). A default whose body calls the member of that name on the class then needs an annotation if the hiding one is not `public`, or if the default has default values.
+
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
 > **Rule 3.11.1:** A function whose return type is neither `Unit` nor `Nothing` (rule 3.4.2) must not be able to reach the end of its body: every path ends in a `return`, in another expression of type `Nothing` such as `throw`, or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.

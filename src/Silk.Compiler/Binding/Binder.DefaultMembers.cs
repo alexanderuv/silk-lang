@@ -104,9 +104,10 @@ internal sealed partial class Binder
     private ImmutableArray<FunctionSymbol> InterfaceMethodsOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         List<FunctionSymbol> members = [.. EffectiveMembersOf(type, name, isSuper, site).OfType<FunctionSymbol>()];
+        // These go first, because the types of the others are compared, and one of them may be being inferred from this use.
+        if (type is not InterfaceSymbol)
+            members.RemoveAll(IsImplementedByType);
         var found = isSuper ? members.FindAll(CanRunOnSuper) : WithoutRepeated(members, AreDistinct);
-        if (type is not InterfaceSymbol && found.Count > 0)
-            found.RemoveAll(IsImplementedByType);
         found.AddRange(type.AllInterfaces.OfType<InterfaceSymbol>()
             .SelectMany(static inherited => inherited.Methods)
             .Where(method => method.Visibility == Visibility.Private && method.Name == name && IsVisible(method, site)));
@@ -127,7 +128,7 @@ internal sealed partial class Binder
         bool IsImplementedByType(FunctionSymbol method)
             => isSuper && type is DeclaredTypeSymbol declared
                 ? InheritedMethodsOf(declared, name).Any(inherited => HasParametersOf(inherited, method, declared))
-                : FindMemberLike(type, method) is not null;
+                : HasPublicMemberLike(type, method);
     }
 
     /// <summary>
