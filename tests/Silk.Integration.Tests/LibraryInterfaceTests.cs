@@ -1174,6 +1174,81 @@ public sealed class LibraryInterfaceTests
             TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 {position}: 'D' does not implement '{member}'");
 
     /// <summary>
+    /// So must a class with an explicit default for one of the joined members, also if the .NET base class has no public member
+    /// like them. .NET would run the default for one and the explicit implementation of the base class for the other.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : Hermit(), PX")]
+    [InlineData("public open class C : Hermit()", "class D : C(), PX")]
+    [InlineData("public open class C : Hermit(), IGreeter", "class D : C(), PX")]
+    [InlineData("public abstract class C : Hermit(), PX", "class D : C()")]
+    [InlineData("", "abstract class E : Hermit(), PX; class D : E()", "1:40")]
+    [InlineData("", "class D : OpenHost(), PX")]
+    [InlineData("public open class C : Hermit() { private let Target = \"C\" }", "class D : C(), PX")]
+    [InlineData("", "class D : Hermit(), HX", "1:7", "HJ.Dispose()")]
+    [InlineData("public open class C : Hermit()", "class D : C(), HX", "1:7", "HJ.Dispose()")]
+    [InlineData("public open class C : Hermit(), IDisposable", "class D : C(), HX", "1:7", "HJ.Dispose()")]
+    public void ExplicitDefaultBesideAnExplicitMemberOfDotNet_NeedsOneImplementation(
+        string classes, string program, string position = "1:7", string member = "PJ.Target: String")
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary, $"{JoinsWithDotNet}\n{classes}", program, $"SILK2198 {position}: 'D' does not implement '{member}'");
+
+    /// <summary>
+    /// The class is not reported where the explicit default has an error, or for a method that .NET would take for the getter.
+    /// </summary>
+    [Theory]
+    [InlineData("override var PB.Target: Int get() = 1", "class D : Hermit(), I", "SILK2126 3:44: 'Target' returns 'Int', but 'PB.Target' returns 'String'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("override var PB.Target: String get() = \"I\"", "open class C : Hermit() { open func get_Target() = \"C\" }; class D : C(), I", "SILK2330 2:74: The method 'C.get_Target' cannot implement the getter of 'IGreeter.Target'; implement the property explicitly, as 'override let IGreeter.Target'")]
+    public void ExplicitDefaultBesideAnotherError_IsNotReportedToo(string member, string program, string error) => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        $$"""
+        import System
+        {{program}}
+        interface I : PJ { {{member}} }
+        func Main() { }
+        {{JoinsWithDotNet}}
+        """,
+        error);
+
+    /// <summary>
+    /// An implementation in a class of Silk is for all the joined members.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : Hermit(), PX, HX { override let Target = \"D\"; override func Dispose() { Print(\"D\") } }")]
+    [InlineData("", "class D : Hermit(), PX, HX { override let PB.Target = \"D\"; override func HB.Dispose() { Print(\"D\") } }")]
+    [InlineData("public open class C : Hermit()", "class D : C(), PX, HX { override let Target = \"D\"; override func Dispose() { Print(\"D\") } }")]
+    [InlineData("public open class C : Hermit(), IGreeter, IDisposable { override let IGreeter.Target = \"D\"; override func IDisposable.Dispose() { Print(\"D\") } }", "class D : C(), PX, HX")]
+    [InlineData("public abstract class C : Hermit(), PX, HX", "class D : C() { override let Target = \"D\"; override func Dispose() { Print(\"D\") } }")]
+    public Task MemberOfSilkBesideAnExplicitDefault_ImplementsTheJoinedMembers(string classes, string program) => AssertRunsWithLibraryAsync(
+        $"{JoinsWithDotNet}\n{classes}",
+        $$"""
+        {{program}}
+        func Main() {
+            let d = D()
+            Print("${(d as IGreeter).Target} ${(d as PB).Target} ${(d as PJ).Target}")
+            (d as IDisposable).Dispose(); (d as HB).Dispose(); (d as HJ).Dispose()
+        }
+        """,
+        "D D D\nD\nD\nD\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// An explicit default runs beside the explicit member of the .NET base class if no interface joins the two, and not at all if it
+    /// is only for the member that the base class implements.
+    /// </summary>
+    [Theory]
+    [InlineData("public interface I : IGreeter, PB { override var PB.Target: String get() = \"I\" }", "class D : Hermit(), I", "hermit I\n")]
+    [InlineData("public interface I : IGreeter { override var IGreeter.Target: String get() = \"I\" }", "class D : Hermit(), I, PB { override let PB.Target = \"D\" }", "hermit D\n")]
+    public Task ExplicitDefaultThatJoinsNothing_RunsBesideAnExplicitMemberOfDotNet(string interfaces, string program, string output) => AssertRunsWithLibraryAsync(
+        $"{JoinsWithDotNet}\n{interfaces}",
+        $$"""
+        {{program}}
+        func Main() { let d = D(); Print("${(d as IGreeter).Target} ${(d as PB).Target}") }
+        """,
+        output,
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// A member of a class of Silk then implements them all, also where that class is a base class.
     /// </summary>
     [Theory]
@@ -1752,6 +1827,10 @@ public sealed class LibraryInterfaceTests
         public interface PB { let Target: String }
         public interface PJ : IGreeter, PB { override let Target: String }
         public interface PDefault : PB, IGreeter { override var Target: String get() = "Default" }
+        public interface PX : PJ { override var PB.Target: String get() = "X" }
+        public interface HB { func Dispose() }
+        public interface HJ : IDisposable, HB { override func Dispose() }
+        public interface HX : HJ { override func HB.Dispose() { Print("X") } }
         public interface Again : IWorker { override func Work(hours: Int): String }
         public interface VB { let Volume: Int }
         public interface VJ : IVolume, VB { override var Volume: Int }

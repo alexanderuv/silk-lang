@@ -1296,8 +1296,9 @@ internal sealed partial class Binder
 
             if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
             {
-                // One with an error may be meant to implement it.
+                // One with an error may be meant to implement it, and so may one of the other kind (rule 4.10.7).
                 if (!HasMethodWithFailedParameterType(member)
+                    && !HasMatchOfOtherKind(member)
                     && (FindMemberLike(type, member) is not { } own
                         || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
                             && FitsTypeOfOverridden(own)
@@ -1317,7 +1318,7 @@ internal sealed partial class Binder
                 || implemented.Contains(member)
                 || IsInConflict(type, member)
                 || IsImplementedByDotNet(type, member) && !unfitting.Contains(member)
-                || FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null)
+                || HasMatchOfOtherKind(member)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
                 || FindImplementation(type, member) is not null
                 || HasMethodWithFailedParameterType(member)
@@ -1365,6 +1366,8 @@ internal sealed partial class Binder
 
         bool HasMethodWithFailedParameterType(ValueSymbol member)
             => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
+
+        bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 
         // Whether the property that is there for a member and its overrides fits only these. One that does not fit an override either
         // is reported for that. A .NET class that has the interface has settled what runs for the member.

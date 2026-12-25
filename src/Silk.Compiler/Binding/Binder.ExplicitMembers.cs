@@ -536,7 +536,8 @@ internal sealed partial class Binder
     /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk implements <paramref name="member"/>,
     /// one of an interface, and others that .NET cannot implement apart from it with several members: with a public one that of
     /// an interface which only <paramref name="type"/> or a class of Silk between the two has, and with another that of an
-    /// interface of its own. Without the first, what it has for its own interfaces does not count (rule 4.10.6).
+    /// interface of its own. An explicit default that runs for <paramref name="member"/> counts like that public member. Without
+    /// either, what the class has for its own interfaces does not count (rule 4.10.6).
     /// </summary>
     private bool IsImplementedApartByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -558,6 +559,13 @@ internal sealed partial class Binder
         var implementing = FindClassImplementations(type, shared, includesInherited: true);
         if (implementing.IsEmpty)
             implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
+        if (implementing.IsEmpty)
+        {
+            return FindExplicitImplementation(type, member) is { } @default
+                && !_failedOverrides.Contains(@default)
+                && ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
+        }
+
         return implementing
             .Where(own => !IsBelowDotNet(type, own))
             .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
