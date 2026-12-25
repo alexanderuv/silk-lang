@@ -1,0 +1,502 @@
+using Silk.Testing;
+using static Silk.Integration.Tests.LibraryInterfaceTests;
+using static Silk.Testing.ProgramRunner;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Classes and structs of another Silk assembly that have interfaces, whose members they inherit as those of the program do
+/// (rule 4.10.3).
+/// </summary>
+public sealed class LibraryDefaultTests
+{
+    /// <summary>
+    /// A class of the program overrides a default that its library base class inherits, without listing the interface again.
+    /// </summary>
+    [Fact]
+    public Task Default_IsOverriddenBelowALibraryClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F() = "A"; func G() = "G" + F(); var P: Int get() = 1 set(v) { Print("A set $v") } }
+        public open class C : A
+        """,
+        """
+        interface B { func F(): String }
+        class D : C(), B { override func F() = "D" }
+        open class E : C() { override func F() = "E"; override var P: Int = 7 }
+        class Below : E() { override func F() = "Below" + super.F() }
+        class Plain : C()
+        func Show(a: A) { a.P = 3; Print("${a.F()} ${a.G()} ${a.P}") }
+        func Main() {
+            Show(D())
+            Show(E())
+            Show(Below())
+            Show(Plain())
+            Print("${D().F()} ${E().P} ${Below().G()} ${(D() as B).F()}")
+        }
+        """,
+        """
+        A set 3
+        D GD 1
+        E GE 3
+        BelowE GBelowE 3
+        A set 3
+        A GA 1
+        D 7 GBelowE D
+
+        """);
+
+    /// <summary>
+    /// The default members can be used on the classes and structs of the library, and on classes of the program that extend them.
+    /// </summary>
+    [Fact]
+    public Task Default_IsUsedThroughTheTypesOfTheLibrary() => AssertRunsWithLibraryAsync(
+        """
+        public interface I {
+            var P: Int
+                get() = 1
+                set(v) { Print("set $v") }
+            func F() = "default"
+            func F(n: Int, m: Int = 2) = "$n $m"
+        }
+        public struct R(let N: Int) : I
+        public open class K : I { func Own() = F() }
+        public class Below : K()
+        """,
+        """
+        class C : K() { func Uses() = "${F()} ${self.F(3)} ${super.F()} $P ${super.P}" }
+        func Main() {
+            let r = R(1)
+            r.P = 4
+            K().P = 5
+            C().P += 6
+            Print("${r.P} ${r.F()} ${r.F(m: 3, n: 1)} ${r.N}")
+            Print("${K().P} ${K().F()} ${K().F(7)} ${K().Own()} ${Below().F()} ${Below().P}")
+            Print("${C().F()} ${C().Uses()}")
+        }
+        """,
+        """
+        set 4
+        set 5
+        set 7
+        1 default 1 3 1
+        1 default 7 2 default default 1
+        default default 3 2 default 1 1
+
+        """);
+
+    /// <summary>
+    /// Two interfaces of the library have a method and a property of one name (rule 4.9.1). A call through an interface, class or
+    /// struct that has both takes the method, and any other use the property, in every order of the interfaces.
+    /// </summary>
+    [Fact]
+    public Task MethodAndPropertyOfOneName_AreBothUsed() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Int; func G(n: Int) = "A.G$n" }
+        public interface B { let F: String; var G: Int get() = 1 set(v) { Print("G=$v") } }
+        public interface J : A, B
+        public interface K : B, A
+        public interface L : K { override func F(): Int = 9; override var G: Int get() = 2 set(v) { Print("L.G=$v") } }
+        public class C : J { override func F() = 1; override let B.F: String = "c" }
+        public struct S(let N: Int) : L { override let B.F: String = "s" }
+        """,
+        """
+        class D : K { override func A.F() = 2; override let F: String = "d" }
+        func Use(j: J) { j.G = 5; Print("${j.F()} ${j.F} ${j.F.Length} ${j.G(3)} ${j.G}") }
+        func Use(k: K) { k.G += 5; Print("${k.F()} ${k.F} ${k.F.Length} ${k.G(3)} ${k.G}") }
+        func Main() {
+            Use(C())
+            Use(D())
+            Use(S(1))
+            C().G = 4
+            Print("${C().F()} ${C().G} ${C().G(1)} ${S(1).F()} ${S(1).G} ${S(1).G(2)} ${D().F} ${D().G(4)}")
+        }
+        """,
+        """
+        G=5
+        1 c 1 A.G3 1
+        G=6
+        2 d 1 A.G3 1
+        L.G=7
+        9 s 1 A.G3 2
+        G=4
+        1 1 A.G1 9 2 A.G2 d A.G4
+
+        """);
+
+    /// <summary>
+    /// An explicit implementation that a class of the library declares keeps running beside an unrelated member of a class of the
+    /// program, unless that one is an <c>override</c> in a class that lists the interface again (rule 4.10.6).
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInAClass_CountsAsOneOfTheProgram() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any = "A"; var P: Any get() = "AP" set(v) { Print("A.P=$v") }; func G() = "G" }
+        public interface M : A { override func F(): String = "M" }
+        public interface B { func F(): Any = "B" }
+        public open class C : A { override func A.F(): String = "C"; override var A.P: Any get() = "CP" set(v) { Print("C.P=$v") } }
+        public open class Two : A, B { override func B.F() = "Two" }
+        public abstract class Base : A
+        public open class Mid : C() { open func F(): Any = "Mid"; open var P: Any = "MidP" }
+        public open class Below : Mid(), A
+        public open class Again : C(), A { override func F(): Any = "Again" }
+        public struct S(let N: Int) : A { override func A.F() = "S" }
+        """,
+        """
+        open class E : C() { open func F(): Any = "E"; open var P: Int = 7; override func G() = "EG" }
+        class G : E(), A
+        class H : C(), A { let F: Int = 1; let P: Int = 2 }
+        class I : C(), A { func F(): Int = 8 }
+        class J : C(), M { override var A.P: Any get() = 1 set(v) { } }
+        class K : Two(), A, B
+        class L : Below() { override func F(): Any = "L"; override func G() = "LG" }
+        class N : Below(), A { override func F(): Any = "N" }
+        class O : Again() { override func F(): Any = "O" }
+        class Q : Again(), A { override func A.F(): Any = "Q" }
+        class R : Base() { override func F(): String = "R" }
+        func Show(a: A) { a.P = 3; Print("${a.F()} ${a.P} ${a.G()}") }
+        func Main() {
+            Show(E()); Show(G()); Show(H()); Show(I()); Show(K()); Show(L()); Show(N()); Show(O()); Show(Q()); Show(R())
+            Show(C()); Show(Mid()); Show(Below()); Show(S(1))
+            Print("${E().F()} ${E().P} ${H().F} ${H().P} ${I().F()} ${K().F()} ${(K() as B).F()} ${Two().F()} ${L().F()} ${Mid().F()} ${S(1).G()}")
+            let m: M = J()
+            Print(m.F().Length)
+        }
+        """,
+        """
+        C.P=3
+        C CP EG
+        C.P=3
+        C CP EG
+        C.P=3
+        C CP G
+        C.P=3
+        C CP G
+        A.P=3
+        A AP G
+        C.P=3
+        C CP LG
+        C.P=3
+        N CP G
+        C.P=3
+        O CP G
+        C.P=3
+        Q CP G
+        A.P=3
+        R AP G
+        C.P=3
+        C CP G
+        C.P=3
+        C CP G
+        C.P=3
+        C CP G
+        A.P=3
+        S AP G
+        E 7 1 2 8 A Two A L Mid G
+        1
+
+        """);
+
+    /// <summary>
+    /// Neither a member without <c>override</c> nor one of the other kind replaces an explicit implementation of the library,
+    /// also when an interface of the program joins its interface with another one, or an <c>internal</c> one is between.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInAClass_IsReplacedOnlyByAnOverride() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any = "A" }
+        public interface J : A { override func A.F() = "J" }
+        public interface B { func F(): Any = "B" }
+        public interface P { let X: Int }
+        public open class BO : J { override func A.F() = "BO" }
+        public abstract class AB : J
+        public abstract class AX : P { override let P.X: Int = 6 }
+        public open class C : A { override func A.F() = "C" }
+        internal interface H : A { override func F(): Any }
+        public open class Own { protected open func F(): Any = 2 }
+        public abstract class OfHidden : Own(), H
+        public open class C6 : AB() { open func F(): Any = "C6" }
+        """,
+        """
+        open class C8 : BO() { open func F(): Any = "C8" }
+        class C9 : C8(), A
+        interface J2 : J { override func A.F() = "J2" }
+        open class C2 : AB() { open func F(): Any = "C2" }
+        class C3 : C2(), J2
+        open class X2 : AX() { open func get_X() = 9 }
+        class X4 : X2(), P
+        interface Joined : A, B { override func B.F() = "Joined" }
+        class X : C(), Joined
+        class Listed : OfHidden(), A { override func A.F(): Any = 5 }
+        class C7 : C6(), J2
+        func Main() {
+            Print("${(C9() as A).F()} ${(C3() as A).F()} ${(X4() as P).X}")
+            Print("${(X() as A).F()} ${(X() as B).F()} ${(Listed() as A).F()} ${(C7() as A).F()}")
+        }
+        """,
+        """
+        BO J2 6
+        C Joined 5 J2
+
+        """);
+
+    /// <summary>
+    /// A wrong use of what a type of the library has from its interfaces is reported as in one program.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "class X : K() { func F() = 1; let P: Int = 2 }",
+        "SILK2223 1:22: 'F' must be marked 'override' because it implements 'A.F'",
+        "SILK2223 1:35: 'P' must be marked 'override' because it implements 'A.P'")]
+    [InlineData(
+        "class X : K() { override func F() = \"\" }",
+        "SILK2126 1:31: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it")]
+    [InlineData("class X : K() { override func F(n: Int) = 1 }", "SILK2125 1:31: 'F(Int)' overrides nothing; 'A' declares 'F()'")]
+    [InlineData("class X : K() { override func G() = 1 }", "SILK2124 1:31: 'G' overrides nothing; no base type of 'X' has a member named 'G'")]
+    [InlineData(
+        "func Use() { E().F(); E().P; S(1).F() }",
+        "SILK2315 1:18: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'",
+        "SILK2315 1:27: 'E' implements 'A.P' only for 'A'; use it on '(... as A)'",
+        "SILK2315 1:35: 'S' implements 'A.F' only for 'A'; use it on '(... as A)'")]
+    [InlineData(
+        "class X : E() { func Use() { F(); super.F(); self.P } }",
+        "SILK2315 1:30: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'",
+        "SILK2315 1:41: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'",
+        "SILK2315 1:51: 'E' implements 'A.P' only for 'A'; use it on '(... as A)'")]
+    [InlineData("class X : E(), A { func Use() { F() } }", "SILK2315 1:33: 'E' implements 'A.F' only for 'A'; use it on '(... as A)'")]
+    [InlineData("open class X : E(), A; class Y : X() { override func F() = 1 }", "SILK2319 1:54: 'F' overrides nothing; 'E' implements 'A.F' explicitly")]
+    [InlineData(
+        "func Use() { let c = Changes(1); c.Twice(); c.Up(); c.W = 2 }",
+        "SILK2285 1:36: Calling the default 'Steps.Twice' would change a copy of 'Changes', because its 'Up' is 'mutating'; call it on '(... as Steps)'",
+        "SILK2105 1:47: Cannot call 'mutating' method 'Changes.Up' because 'c' is declared with 'let'; declare it with 'var' to allow changes",
+        "SILK2285 1:55: Calling the default 'Steps.W' would change a copy of 'Changes', because its 'Up' is 'mutating'; call it on '(... as Steps)'")]
+    [InlineData("class X : K(), L", "SILK2267 1:16: 'X' inherits 'F' from both 'A' and 'L'; override it to choose one")]
+    [InlineData("func Use(t: Two) { t.Same }", "SILK2227 1:22: 'Same' is ambiguous between 'One.Same' and 'Other.Same'; convert the value to one of these interfaces first")]
+    public void WrongUse_IsReportedAsInOneProgram(string program, params string[] errors)
+    {
+        const string Library = """
+            public interface A { func F(): Int = 1; var P: Int get() = 2 }
+            public interface L { func F(): Int = 3 }
+            public open class K : A
+            public open class E : A { override func A.F() = 4; override let A.P: Int = 5 }
+            public struct S(let N: Int) : A { override func A.F() = 6 }
+            public interface One { let Same: One }
+            public interface Other { let Same: Other }
+            public abstract class Two : One, Other
+            public interface Steps { func Up(); func Twice() { Up(); Up() }; var W: Int get() = 1 set(value) { Up() } }
+            public struct Changes(var N: Int) : Steps { override mutating func Up() { N += 1 } }
+            """;
+        AssertDiagnostics($"{program}; func Main() {{ }}\n{Library}", errors);
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// As in C#, a class or struct of C# does not inherit the defaults of its interfaces (rule 4.10.3): they are used through
+    /// the interface. Neither does a class below it, also one of a Silk library, until one lists the interface.
+    /// </summary>
+    [Fact]
+    public async Task DefaultOfACSharpType_IsUsedOnlyThroughTheInterface()
+    {
+        const string Library = """
+            import System
+            public open class Below : Unmixed()
+            public open class Lists : Unmixed(), IMixer
+            """;
+        const string Wrong = """
+            import System
+            class C : Below() { override var Gain: Int = 3 }
+            func Main() {
+                Unmixed().Gain
+                UnmixedValue().Gain
+                Below().Gain
+                Print(Lists().Gain)
+            }
+            """;
+        const string Right = """
+            import System
+            open class C : Below() { open var Gain: Int = 3 }
+            class D : Below(), IMixer { override var Gain: Int = 4 }
+            class E : Lists() { override var Gain: Int = 5 }
+            func Main() {
+                Print("${(Unmixed() as IMixer).Gain} ${(UnmixedValue() as IMixer).Gain} ${(Below() as IMixer).Gain} ${Lists().Gain}")
+                Print("${(C() as IMixer).Gain} ${(D() as IMixer).Gain} ${(E() as IMixer).Gain}")
+            }
+            """;
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(
+            library.Options,
+            Wrong,
+            "SILK2311 2:34: 'C' does not list 'IMixer', so it cannot implement 'IMixer.Gain'",
+            "SILK2065 4:15: The type 'Unmixed' has no member named 'Gain'",
+            "SILK2065 5:20: The type 'UnmixedValue' has no member named 'Gain'",
+            "SILK2065 6:13: The type 'Below' has no member named 'Gain'");
+        await AssertRunsAsync(Right, "1 1 1 1\n1 4 5\n", library.Options);
+    }
+
+    /// <summary>
+    /// The interfaces of a C# library can have a method and a property of one name, too (rule 4.9.1). A <c>new</c> method of C#
+    /// hides the property instead.
+    /// </summary>
+    [Fact]
+    public async Task MethodAndPropertyOfOneName_AreBothUsedInCSharpInterfaces()
+    {
+        await AssertRunsAsync(
+            """
+            import System
+            class D : ITalliesBoth { override func ITallies.Count(by: Int) = by + 5; override let Count: String = "own" }
+            func Use(both: ITalliesBoth) { Print("${both.Count()} ${both.Count(by: 4)} ${both.Count} ${both.Count.Length}") }
+            func Main() {
+                Use(Tallier())
+                Use(D())
+                let anew: ITalliesAnew = Tallier()
+                Print("${anew.Count()} ${(anew as ITallied).Count}")
+            }
+            """,
+            "1 4 property 8\n6 9 own 3\n20 property\n",
+            TestReferences.WithLibrary);
+        AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "import System; func Use(anew: ITalliesAnew) { Print(anew.Count) }; func Main() { }",
+            "SILK2084 1:58: 'ITalliesAnew.Count' is a method and must be called");
+    }
+
+    /// <summary>
+    /// One call changes fields of a property and of the interface property that a class of the library implements explicitly. The
+    /// two are not one (rule 4.10.6), so the changes stay apart. If an interface of the program joins the interface with
+    /// another one, the types do not tell, and the call is rejected as in one program.
+    /// </summary>
+    [Fact]
+    public async Task FieldsOfAPropertyAndOfAnExplicitOneInTheLibrary_StayApart()
+    {
+        const string Library = """
+            import System
+            public interface I { var P: Area }
+            public open class Base : I { override var I.P: Area = Area() }
+            """;
+        await AssertRunsWithLibraryAsync(
+            Library,
+            """
+            class A : Base() { var P: Area = Area() }
+            class B : Base(), I { override var P: Area = Area() }
+            func Fill(a: A, i: I) {
+                ByReference.GetBoth(&a.P.X, &i.P.Y)
+                ByReference.GetThree(&i.P.X, &a.P.Y, &a.P.Center.X)
+            }
+            func Fill(b: B, i: I) { ByReference.GetBoth(&b.P.X, &i.P.Y) }
+            func Main() {
+                let a = A()
+                Fill(a, a)
+                let b = B()
+                Fill(b, b)
+                Print("${a.P} | ${(a as I).P} | ${b.P}")
+            }
+            """,
+            "1 2 3 0 | 1 2 0 0 | 1 2 0 0\n",
+            TestReferences.WithLibrary);
+
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        AssertDiagnostics(
+            library.Options,
+            """
+            import System
+            interface K { var P: Area }
+            interface J : I, K { override var P: Area }
+            open class Middle : Base(), J
+            class A : Middle() { var P: Area = Area() }
+            func Fill(a: A, k: K) { ByReference.GetBoth(&a.P.X, &k.P.Y) }
+            func Main() { }
+            """,
+            "SILK2015 6:54: Changing property 'P' through both 'A' and 'K' in one call is not yet supported by the compiler");
+    }
+
+    /// <summary>
+    /// A class of the library implements the interface with a method that another one hides. A call of the hiding one does not
+    /// get the default value of the interface.
+    /// </summary>
+    [Fact]
+    public void HidingMethodOfTheBaseClass_HasNoDefaultValueOfTheInterface()
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            "import System; public interface Own { func Echo(value: Int = 7): String }; public class A : MuteLoop(), Own; func Main() { }",
+            TestReferences.WithLibrary);
+        AssertDiagnostics(library.Options, "func Main() { A().Echo() }", "SILK2055 1:19: No overload of 'MuteLoop.Echo' accepts these arguments");
+    }
+
+    /// <summary>
+    /// A class of the library extends one of C# that has the interface. Its bridge, which keeps the default running beside an
+    /// unrelated property, does not mean that it lists the interface. One that lists it inherits the default (rule 4.10.3).
+    /// </summary>
+    [Fact]
+    public Task DefaultBelowAnAbstractClassOfCSharp_IsInheritedFromWhereTheInterfaceIsListed() => AssertRunsWithLibraryAsync(
+        """
+        public abstract class Unrelated : UnmixedBase() { open var Gain: Int = 5 }
+        public abstract class Listed : UnmixedBase(), IMixer
+        """,
+        """
+        class A : Unrelated()
+        class B : Unrelated() { override var Gain: Int = 6 }
+        class C : Unrelated(), IMixer { override var Gain: Int = 7 }
+        class D : Listed()
+        class E : Listed() { override var Gain: Int = 8 }
+        func Show(mixer: IMixer) { mixer.Gain = 3; Print(mixer.Gain) }
+        func Main() {
+            Show(A()); Show(B()); Show(C()); Show(D()); Show(E())
+            Print("${A().Gain} ${B().Gain} ${D().Gain}")
+        }
+        """,
+        """
+        gain 3
+        1
+        gain 3
+        1
+        3
+        gain 3
+        1
+        3
+        5 6 1
+
+        """,
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A chain of two libraries: each adds an interface or overrides a default of the one before, and <c>super</c> runs what the
+    /// closest one has.
+    /// </summary>
+    [Fact]
+    public Task DefaultsOfSeveralLibraries_AreInheritedAndOverridden() => AssertRunsWithLibrariesAsync(
+        [
+            "public interface A { func F() = \"A\"; func G(): String }; public abstract class K : A",
+            """
+            public abstract class L : K() { override func F() = "L" + super.F() }
+            public interface M : A { override func G() = "M" }
+            public open class N : L(), M
+            """,
+        ],
+        """
+        class C : N() { override func G() = super.G() + "C" }
+        class D : L() { override func G() = "D" }
+        func Show(a: A) { Print(a.F() + a.G()) }
+        func Main() { Show(N()); Show(C()); Show(D()); Print(C().F() + N().G()) }
+        """,
+        """
+        LAM
+        LAMC
+        LAD
+        LAM
+
+        """);
+
+    /// <summary>
+    /// A struct of the library that no member changes can use every default, also a setter on one that is in a <c>let</c>.
+    /// </summary>
+    [Fact]
+    public Task DefaultSetterOfAReadOnlyStruct_CanBeUsedOnALet() => AssertRunsWithLibraryAsync(
+        """
+        public class Box { var N: Int = 0 }
+        public interface Holds { func Get(): Int; func Set(n: Int); var V: Int get() = Get() set(v) { Set(v) } }
+        public struct Holder(let Box: Box) : Holds { override func Get() = Box.N; override func Set(n: Int) { Box.N = n } }
+        """,
+        "func Main() { let h = Holder(Box()); h.V += 10; h.V++; Print(\"${h.V} ${Holder(h.Box).V}\") }",
+        "11 11\n");
+}

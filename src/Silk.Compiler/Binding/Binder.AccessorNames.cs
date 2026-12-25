@@ -130,7 +130,7 @@ internal sealed partial class Binder
     private FunctionSymbol? FindTakenOfOtherKind(DeclaredTypeSymbol type, MetadataMethod slot)
     {
         if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase }
-            || dotNetBase.Implements(slot)
+            || dotNetBase.HasBodyFor(slot)
             || FindNamedMember(slot.DeclaringType, slot) is { } member && FindClosestOverrides(InterfacesOfDotNetBase(type), member).Exists(IsExplicit))
         {
             return null;
@@ -139,7 +139,7 @@ internal sealed partial class Binder
         ClassSymbol? taking = null;
         for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
         {
-            if (current.BaseType is ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass }
+            if (current.HasAbstractBaseClass
                 && FunctionsLike(current, slot).FirstOrDefault(static own => own.IsVirtual)?.EnclosingType == current)
             {
                 taking = current;

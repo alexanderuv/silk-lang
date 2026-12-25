@@ -112,11 +112,14 @@ internal sealed partial class Binder
             : NamedTypeOf(receiver.Value.Type) with { HiddenByValue = receiver.Hidden };
 
     /// <summary>
-    /// Gets the type of the program whose interfaces the members of <paramref name="type"/> come from: the type itself, or
-    /// for a <c>super</c> without a type the one that the code is in. What that inherits from an interface comes after the
-    /// members of all its base classes (rule 5.5.9).
+    /// Gets the type whose interfaces the members of <paramref name="type"/> come from: the type itself, if it is one of the
+    /// program or a class or struct of a Silk assembly that has any, or for a <c>super</c> without a type the one that the code
+    /// is in. What that inherits from an interface comes after the members of all its base classes (rule 5.5.9).
     /// </summary>
-    private static DeclaredTypeSymbol? InheritingTypeOf(NamedType type) => type.PlainSuperOf ?? type.Type as DeclaredTypeSymbol;
+    private static NamedTypeSymbol? InheritingTypeOf(NamedType type)
+        => type.PlainSuperOf
+            ?? type.Type as DeclaredTypeSymbol
+            ?? (type.Definition is { IsInterface: false } dotNet && dotNet.AllInterfaces.Any() ? dotNet : (NamedTypeSymbol?)null);
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of a member <paramref name="name"/> on <c>super</c>, which can mean each of
@@ -190,7 +193,8 @@ internal sealed partial class Binder
                 => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod))
                     || IsImplementedByDotNet(inheriting, method),
             // The overrides in an interface of a Silk assembly are members that the program names itself.
-            { SuperType: MetadataTypeSymbol listed } => listed.ExtendedInterfaces.Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
+            { SuperType: MetadataTypeSymbol listed }
+                => listed.AllInterfaces.OfType<MetadataTypeSymbol>().Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),
             _ => false,
         };
         if (isReplaced)

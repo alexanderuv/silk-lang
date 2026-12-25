@@ -227,7 +227,7 @@ internal sealed partial class Binder
     /// that .NET cannot implement apart from it, because one overrides the other or both override the same one. They have the
     /// same name and parameters.
     /// </summary>
-    private static ImmutableArray<ValueSymbol> FindSharedMembers(ValueSymbol member, DeclaredTypeSymbol type)
+    private static ImmutableArray<ValueSymbol> FindSharedMembers(ValueSymbol member, NamedTypeSymbol type)
         => InterfaceMembers.FindShared(member, type.AllInterfaces.SelectMany(PublicMembersOf));
 
     /// <summary>
@@ -272,7 +272,7 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="includesOwn">Whether one that <paramref name="type"/> declares itself counts, which <c>super</c> passes over.</param>
     /// <returns>The implementation, or <see langword="null"/> if none is explicit.</returns>
-    private ValueSymbol? FindExplicitImplementation(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    private ValueSymbol? FindExplicitImplementation(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         if (!HasExplicitMember(type, member.Name))
             return null;
@@ -280,7 +280,7 @@ internal sealed partial class Binder
         // The class that has one of the interfaces first. Its members implement those of the interface also where it inherits them.
         var shared = FindSharedMembers(member, type);
         var first = type;
-        for (var current = type; current is not null && shared.Any(other => current.IsOrImplements(other.ContainingType!)); current = BaseClassOf(current))
+        for (var current = type as DeclaredTypeSymbol; current is not null && shared.Any(other => current.IsOrImplements(other.ContainingType!)); current = BaseClassOf(current))
         {
             first = current;
             if (!includesOwn && current == type)
@@ -292,16 +292,22 @@ internal sealed partial class Binder
                 return IsExplicit(found) ? found : null;
         }
 
+        var libraryClass = type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass;
+        if (libraryClass?.FindExplicitImplementation(member, shared) is { } ofLibrary)
+            return ofLibrary;
+
         // One that it declares itself is linked to the member if it implements it.
         if (FindClosestOverrides(type.AllInterfaces, member).Find(IsExplicit) is not { } implementation)
             return null;
 
-        // A class of the program between the type and a library class that has the interface of the implementation does not
-        // implement the member, because only the library class has it (rule 4.10.3).
-        var isImplemented = HasDotNetInterface(first, implementation.ContainingType)
-            ? MethodsToMatch(member, implementation).Any(pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member)
-                .Any(called => called is MetadataMethod dotNet && ((ClassSymbol)first).DotNetBaseClass!.Implements(dotNet)))
-            : InheritsMemberLike(first, member) || IsImplementedByDotNet(first, member);
+        // Where a library class has the interface already, only an 'override' implements the member again, so no unrelated one of
+        // a class between does (rule 4.10.6). Nor does one below a class of C# that has it (rule 4.10.3).
+        var isImplemented = first is DeclaredTypeSymbol declaring
+            && !HasDotNetInterface(declaring, implementation.ContainingType)
+            && !shared.Any(other => libraryClass?.AllInterfaces.Contains(other.ContainingType) is true)
+            ? InheritsMemberLike(declaring, member) || IsImplementedByDotNet(declaring, member)
+            : MethodsToMatch(member, implementation).Any(pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member)
+                .Any(called => called is MetadataMethod dotNet && libraryClass!.Implements(dotNet)));
         return isImplemented ? null : implementation;
     }
 
@@ -309,13 +315,16 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/>, one of its base classes or one of its interfaces implements a member
     /// <paramref name="name"/> explicitly. Few types do, and what comes after this check compares all their interface members.
     /// </summary>
-    private static bool HasExplicitMember(DeclaredTypeSymbol type, string name)
+    private static bool HasExplicitMember(NamedTypeSymbol type, string name)
     {
-        for (var current = type; current is not null; current = BaseClassOf(current))
+        for (var current = type as DeclaredTypeSymbol; current is not null; current = BaseClassOf(current))
         {
             if (current.ExplicitMembers.Any(IsNamed))
                 return true;
         }
+
+        if ((type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.InheritedExplicitMembers.Any(IsNamed) is true)
+            return true;
 
         return type.AllInterfaces.Any(inherited => (inherited is MetadataTypeSymbol dotNet ? dotNet.ExplicitMembers : ((DeclaredTypeSymbol)inherited).ExplicitMembers).Any(IsNamed));
 
@@ -363,14 +372,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the properties <paramref name="name"/> that a use on a value of <paramref name="type"/>, an interface of another
-    /// assembly, can mean: those of it and the interfaces that it extends that no other one overrides or hides, and that none
-    /// implements explicitly.
+    /// assembly, can mean: those of it and the interfaces that it extends that no other one overrides or hides, as a <c>new</c>
+    /// method of C# does too, and that none implements explicitly.
     /// </summary>
     private List<ValueMemberSymbol> FindPropertiesInInterfaces(MetadataTypeSymbol type, string name)
         =>
         [
             .. WithoutOverridden(type.ExtendedInterfaces.Prepend(type).Select(other => FindOwnProperty(other, name)).OfType<ValueSymbol>())
-                .Where(member => FindExplicitInLibrary(type, member) is null)
+                .Where(member => FindExplicitInLibrary(type, member) is null
+                    && !type.ExtendedInterfaces.Prepend(type).Any(other => other.ExtendedInterfaces.Contains(member.ContainingType) && HasMethodInLibrary(type, other, name)))
                 .Cast<ValueMemberSymbol>(),
         ];
 
@@ -409,7 +419,7 @@ internal sealed partial class Binder
             return false;
 
         ValueSymbol?[] running = [.. FindSharedMembers(member, type).Select(other => FindExplicitImplementation(type, other)).Distinct()];
-        return running.OfType<ValueSymbol>().Any(implementation => DeclaringTypeOfMember(implementation) is ClassSymbol declaring && declaring != type)
+        return running.OfType<ValueSymbol>().Any(implementation => implementation.ContainingType is { IsInterface: false } declaring && declaring != type)
             && (running.Length > 1 || !Fits(running[0]!, member));
     }
 
@@ -436,6 +446,15 @@ internal sealed partial class Binder
         MetadataTypeSymbol dotNet => dotNet.InstanceMembers.Concat(dotNet.ExplicitMembers),
         _ => [],
     };
+
+    /// <summary>
+    /// Gets the interface members that <paramref name="member"/>, a method or property of the class or struct
+    /// <paramref name="type"/>, implements. For a public one of another assembly, .NET finds them by its name and signature.
+    /// </summary>
+    private IEnumerable<ValueSymbol> ImplementedIn(NamedTypeSymbol type, ValueSymbol member)
+        => type is MetadataTypeSymbol && !IsExplicit(member)
+            ? InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member))
+            : ImplementedBy(member);
 
     private static bool IsExplicit(ValueSymbol member) => ExplicitNameOf(member) is not null;
 
@@ -555,9 +574,9 @@ internal sealed partial class Binder
     /// <param name="span">Where the program names it.</param>
     /// <param name="site">The use.</param>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportExplicitMember(DeclaredTypeSymbol type, string name, bool isSuper, bool isCall, TextSpan span, UseSite site)
+    private bool ReportExplicitMember(NamedTypeSymbol type, string name, bool isSuper, bool isCall, TextSpan span, UseSite site)
     {
-        var includesOwn = !(isSuper && IsIn(type, site.Scope));
+        var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         var members = type.AllInterfaces
             .SelectMany(PublicMembersOf)
             .Where(member => member.Name == name && IsVisible(member, site))
@@ -648,7 +667,8 @@ internal sealed partial class Binder
                 if (running.ExplicitlyImplemented[0] != slot)
                     yield return (slot, running);
             }
-            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, DeclaringTypeOfMember(implementation)))
+            else if (!running.ExplicitlyImplemented.Contains(slot) || HasVirtualMethodLike(type, slot, DeclaringTypeOfMember(implementation))
+                || HasVirtualMethodInLibrary(type, slot, implementation.ContainingType))
             {
                 // .NET would find nothing in a base class that lacks the interface which joins the two members, or would take
                 // the public method of the class for the interface member.
@@ -682,7 +702,7 @@ internal sealed partial class Binder
     /// implements, also for one that an interface implements explicitly, and would take a public method of the class for it.
     /// </summary>
     private IEnumerable<NamedTypeSymbol> InterfacesMatchedAgain(DeclaredTypeSymbol type)
-        => BaseClassOf(type) is not { IsAbstract: true }
+        => type is not ClassSymbol { HasAbstractBaseClass: true }
             ? []
             : type.AllInterfaces.Where(inherited => PublicMembersOf(inherited).Any(member => !ImplementedBy(member).Any()
                 && FindExplicitImplementation(type, member) is { } implementation
@@ -696,7 +716,7 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<(FunctionSymbol Member, FunctionSymbol Implementation)> BridgesToDefaultsOfDotNetBase(DeclaredTypeSymbol type)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase, BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } })
+        if (type is not ClassSymbol { DotNetBaseClass: { } dotNetBase, HasAbstractBaseClass: true })
             return [];
 
         ImmutableArray<NamedTypeSymbol> interfaces = [.. InterfacesOfDotNetBase(type)];
@@ -707,7 +727,7 @@ internal sealed partial class Binder
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
                 && HasVirtualMethodLike(type, slot, until: null)
-                && !dotNetBase.Implements(slot)
+                && !dotNetBase.HasBodyFor(slot)
                 // No program can name the other body that an interface of C# gives it.
                 && !interfaces.Any(other => UnnamedOverridesOf(type, other).Any(own => own.Overridden == slot) && other is MetadataTypeSymbol { IsSilkInterface: false }));
 
@@ -730,6 +750,19 @@ internal sealed partial class Binder
 
         return false;
     }
+
+    /// <summary>
+    /// Gets whether a base class of <paramref name="type"/> in another Silk assembly, one before <paramref name="implementing"/>,
+    /// declares a virtual method that .NET takes for <paramref name="slot"/>, and that is unrelated to it as in one program.
+    /// </summary>
+    private bool HasVirtualMethodInLibrary(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
+        => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
+            && implementing is not DeclaredTypeSymbol { IsInterface: false }
+            && dotNetBase.LookupLevels.Types
+                .SelectMany(static level => level)
+                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing)
+                .SelectMany(static declaring => declaring.Methods)
+                .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase));
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them

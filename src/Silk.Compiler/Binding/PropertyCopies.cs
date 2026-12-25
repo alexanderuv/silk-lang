@@ -328,11 +328,20 @@ internal sealed class PropertyCopies
             mayBeExplicit |= HasExplicitOfTheName(current);
         }
 
+        if (type.DotNetBaseClass is { } library && library.InheritedExplicitMembers.Any(IsExplicitOfTheName))
+        {
+            if (library.FindExplicitImplementation(property, [property]) is not null)
+                return false;
+            mayBeExplicit = true;
+        }
+
         return mayBeExplicit ? null : true;
 
         bool HasExplicitOfTheName(NamedTypeSymbol declaring) => declaring is MetadataTypeSymbol dotNet
-            ? dotNet.ExplicitMembers.Any(own => own is MetadataProperty { ExplicitName.Member: var member } && member == property.Name)
+            ? dotNet.ExplicitMembers.Any(IsExplicitOfTheName)
             : ((DeclaredTypeSymbol)declaring).AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
+
+        bool IsExplicitOfTheName(ValueSymbol own) => own is MetadataProperty { ExplicitName.Member: var member } && member == property.Name;
     }
 
     private static bool IsPublic(BoundCallExpression read)

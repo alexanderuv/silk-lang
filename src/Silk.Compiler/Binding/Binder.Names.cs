@@ -71,7 +71,8 @@ internal sealed partial class Binder
     /// Finds the innermost member <paramref name="name"/> of <paramref name="type"/> that the code at
     /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
     /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
-    /// public members can be used.
+    /// public members can be used. An interface can have a property and a method of the name from two others. It is the
+    /// property then, because a call finds the method itself (rule 4.9.1).
     /// </summary>
     private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
@@ -79,10 +80,16 @@ internal sealed partial class Binder
             return new FoundMember(definition, Member: null, IsUsable: true);
 
         FoundMember? hidden = null;
+        FoundMember? ofMethods = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type.Definition, method) is null) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
-                return new FoundMember(declaring, Member: null, IsUsable: true);
+            if (HasMethodInLibrary(type.Definition, declaring, name) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
+            {
+                ofMethods ??= new FoundMember(declaring, Member: null, IsUsable: true);
+                if (type.Definition is not { IsInterface: true })
+                    return ofMethods;
+                continue;
+            }
 
             if (declaring.FindOtherMember(name) is not { } member
                 || member.Kind == MetadataMemberKind.PropertyOrField && IsReplacedInInterfaces(type.Definition!, declaring.FindValueMember(name)))
@@ -91,14 +98,21 @@ internal sealed partial class Binder
             }
 
             var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
-            if (found.IsUsable)
+            if (found.IsUsable && (ofMethods is null || member.Kind == MetadataMemberKind.PropertyOrField))
                 return found;
             if (hidden is null || site is { } here && FindClassOfReceiver(hidden.AsHidden(), here) is null && FindClassOfReceiver(found.AsHidden(), here) is not null)
                 hidden = found;
         }
 
-        return hidden;
+        return ofMethods ?? hidden;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="declaring"/>, which <paramref name="type"/> is or derives from, has a public method
+    /// <paramref name="name"/> that <paramref name="type"/> does not only have through the interface.
+    /// </summary>
+    private static bool HasMethodInLibrary(MetadataTypeSymbol? type, MetadataTypeSymbol declaring, string name)
+        => declaring.Methods.Any(method => IsNamed(method, name) && FindExplicitInLibrary(type, method) is null);
 
     /// <summary>
     /// Gets the <c>protected</c> methods <paramref name="name"/> that <paramref name="declaring"/> itself declares and that

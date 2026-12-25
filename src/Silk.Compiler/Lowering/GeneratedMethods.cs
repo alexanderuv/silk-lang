@@ -79,7 +79,7 @@ internal static class GeneratedMethods
             yield return CreateCall(method, implementation, isInterface ? type : null);
         foreach (var (member, implementation) in type.Bridges)
         {
-            var method = MethodSymbol.CreateBridge(type, member, isAbstract: isInterface && implementation.IsAbstract, implementation.IsMutating);
+            var method = MethodSymbol.CreateBridge(type, member, implementation);
             if (method.IsAbstract)
                 yield return new BoundFunction(method, method.Parameters, body: null, NoDefaults(method), new ConstantValue?[method.Parameters.Count]);
             else

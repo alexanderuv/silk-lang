@@ -107,15 +107,48 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
+            foreach (var inherited in DotNetBaseClass?.AllInterfaces.OfType<MetadataTypeSymbol>().Where(CanUse) ?? [])
+                yield return inherited;
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
         }
     }
 
     /// <summary>
-    /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
-    /// that this class or one of its base classes lists. .NET has one implementation for a member and its overrides, so the
-    /// class has these interfaces as well.
+    /// Gets whether the class can use <paramref name="type"/>, one that the .NET base class shows to its subclasses. A
+    /// <c>protected</c> one is only for those of the type that it is nested in, which can be another class than that.
+    /// </summary>
+    private bool CanUse(MetadataTypeSymbol type)
+    {
+        for (var nested = type; nested is not null; nested = nested.DeclaringType)
+        {
+            if (nested.IsProtected && !IsInSubclassOf(nested.DeclaringType!))
+                return false;
+        }
+
+        return true;
+
+        bool IsInSubclassOf(MetadataTypeSymbol outer)
+        {
+            for (var around = this; around is not null; around = around.DeclaringType)
+            {
+                if (around.Extends(outer))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <see cref="BaseType"/> is an abstract class, of the program or of .NET.
+    /// </summary>
+    public bool HasAbstractBaseClass => BaseType is ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass };
+
+    /// <summary>
+    /// Finds the interfaces of a Silk assembly that a base class in another assembly has but does not show to this one, because
+    /// it is not from Silk or they are not visible, and that override members of an interface that this class or one of its
+    /// base classes lists. .NET has one implementation for a member and its overrides, so the class has these interfaces as well.
     /// </summary>
     private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
     {
@@ -145,6 +178,7 @@ internal sealed class ClassSymbol(
     /// <remarks>
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
     /// implements a member of, also when a base class already lists them. So are those of the <see cref="DeclaredTypeSymbol.Bridges"/>.
+    /// The runtime does not load a type that lists one which only another assembly can use.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
@@ -152,7 +186,8 @@ internal sealed class ClassSymbol(
                 .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
                 .Concat(Bridges.Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
-                .OfType<NamedTypeSymbol>())
+                .OfType<NamedTypeSymbol>()
+                .Where(static type => type is not MetadataTypeSymbol { IsVisibleOutside: false }))
             .Distinct();
 
     /// <summary>

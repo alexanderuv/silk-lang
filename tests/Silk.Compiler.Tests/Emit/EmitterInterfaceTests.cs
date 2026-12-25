@@ -128,12 +128,12 @@ public sealed class EmitterInterfaceTests
     [Fact]
     public void MethodThatTheRuntimeWouldNotMatch_HasABridge() => WithTypes(Bridged, static type =>
     {
-        Assert.Equal(["Source.Read", "Source.get_Count", "Source.get_Last", "Source.set_Count"], BridgesOf(type("Inherits")));
-        Assert.Equal(["Source.Read", "Source.get_Last"], BridgesOf(type("Narrows")));
+        Assert.Equal(["Source.Read$bridge", "Source.get_Count$bridge", "Source.get_Last$bridge", "Source.set_Count$bridge"], BridgesOf(type("Inherits")));
+        Assert.Equal(["Source.Read$bridge", "Source.get_Last$bridge"], BridgesOf(type("Narrows")));
         Assert.Empty(BridgesOf(type("Fits")));
         Assert.Empty(BridgesOf(type("InheritsVirtual")));
 
-        var bridge = type("Narrows").GetMethod("Source.Read", Declared)!;
+        var bridge = type("Narrows").GetMethod("Source.Read$bridge", Declared)!;
         Assert.True(bridge.IsPrivate);
         Assert.Equal(NewVirtual | MethodAttributes.Final, bridge.Attributes & Inheritance);
         Assert.Equal(typeof(object), bridge.ReturnType);
@@ -141,7 +141,7 @@ public sealed class EmitterInterfaceTests
 
         var map = type("Narrows").GetInterfaceMap(type("Source"));
         Assert.Equal(
-            [("Read", "Source.Read"), ("get_Count", "get_Count"), ("get_Last", "Source.get_Last"), ("set_Count", "set_Count")],
+            [("Read", "Source.Read$bridge"), ("get_Count", "get_Count"), ("get_Last", "Source.get_Last$bridge"), ("set_Count", "set_Count")],
             map.InterfaceMethods.Zip(map.TargetMethods, static (member, target) => (member.Name, target.Name)).OrderBy(static pair => pair.Item1, StringComparer.Ordinal));
 
         static string[] BridgesOf(Type type) => [.. type.GetMethods(Declared)
@@ -287,18 +287,18 @@ public sealed class EmitterInterfaceTests
         Assert.Equal(["IEquatable`1", "Source", "Top"], type("Words").GetInterfaces().Select(static @interface => @interface.Name).Order(StringComparer.Ordinal));
         Assert.Equal(
             [
-                ("Own", default), ("Read", Final), ("Source.Read", Final), ("Source.get_Last", Final), ("Step", Final),
+                ("Own", default), ("Read", Final), ("Source.Read$bridge", Final), ("Source.get_Last$bridge", Final), ("Step", Final),
                 ("get_Count", Final), ("get_Last", Final), ("get_Name", Final), ("set_Count", Final),
             ],
             InheritanceOf(type("Words")).Where(static method => method.Name is not ("Copy" or "Copy$default" or "Equals" or "GetHashCode" or "ToString")));
 
         // A method that changes the struct is not marked 'readonly', and neither is the one that calls it for the interface.
         Assert.Equal(
-            ["Read", "Source.Read", "Step", "set_Count"],
+            ["Read", "Source.Read$bridge", "Step", "set_Count"],
             type("Words").GetMethods(Declared)
                 .Where(static method => !method.CustomAttributes.Any(static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute"))
                 .Select(static method => method.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(typeof(object), type("Words").GetMethod("Source.Read", Declared)!.ReturnType);
+        Assert.Equal(typeof(object), type("Words").GetMethod("Source.Read$bridge", Declared)!.ReturnType);
         Assert.Contains(type("Plain").CustomAttributes, static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute");
     });
 
@@ -354,14 +354,18 @@ public sealed class EmitterInterfaceTests
         const MethodAttributes Final = NewVirtual | MethodAttributes.Final;
         Assert.Equal(
             [
-                ("F", default), ("Low.F", Final), ("Low.get_Q", Final), ("Low.set_Q", Final), ("Other", NewVirtual), ("Outer.A.F", Final), ("Top.get_P", Final),
+                ("F", default), ("Low.F", Final), ("Low.F$super", default), ("Low.get_Q", Final), ("Low.get_Q$super", default),
+                ("Low.set_Q", Final), ("Low.set_Q$super", default), ("Other", NewVirtual), ("Outer.A.F", Final), ("Outer.A.F$super", default),
+                ("Top.get_P", Final), ("Top.get_P$super", default),
             ],
             InheritanceOf(type("C")));
         Assert.Equal(["Low.Q", "Top.P"], type("C").GetProperties(Declared).Select(static property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["<Low.Q>k__BackingField", "<Top.P>k__BackingField"], type("C").GetFields(Declared).Select(static field => field.Name).Order(StringComparer.Ordinal));
         foreach (var method in type("C").GetMethods(Declared).Where(static method => method.Name.Contains('.', StringComparison.Ordinal)))
         {
-            Assert.True(method.IsPrivate);
+            // A class in another assembly may have to call the second method for each.
+            Assert.Equal(method.Name.EndsWith("$super", StringComparison.Ordinal), method.IsPublic);
+            Assert.Equal(!method.IsPublic, method.IsPrivate);
             Assert.True(method.IsHideBySig);
         }
 
@@ -425,14 +429,14 @@ public sealed class EmitterInterfaceTests
             static reader =>
             {
                 Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "C"));
-                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfC"));
-                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfD"));
+                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfC"));
+                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfD"));
                 Assert.Empty(ImplementationsOf(reader, "Other"));
 
                 // It lists the interface, as C# requires, exactly if it implements a member of it.
                 Assert.Empty(ImplementationsOf(reader, "OfWhole"));
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
-                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfOfW"));
+                Assert.Equal(["A.F$inherited -> F"], ImplementationsOf(reader, "OfOfW"));
                 Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
                 // Below a class that is not abstract, the runtime does not look again.
                 Assert.Empty(ImplementationsOf(reader, "OfOfI"));
@@ -485,8 +489,8 @@ public sealed class EmitterInterfaceTests
         const MethodAttributes Bridge = NewVirtual | MethodAttributes.Final;
         Assert.Equal([typeof(ICloneable)], type("Tool").GetInterfaces());
         Assert.Equal([("Clone", NewVirtual)], InheritanceOf(type("Same")));
-        Assert.Equal([("Clone", Bridge), ("System.ICloneable.Clone", Bridge)], InheritanceOf(type("Narrow")));
-        Assert.Equal([("System.IDisposable.Dispose", Bridge)], InheritanceOf(type("Inherits")));
+        Assert.Equal([("Clone", Bridge), ("System.ICloneable.Clone$bridge", Bridge)], InheritanceOf(type("Narrow")));
+        Assert.Equal([("System.IDisposable.Dispose$bridge", Bridge)], InheritanceOf(type("Inherits")));
         Assert.Contains(("Dispose", Bridge), InheritanceOf(type("Value")));
         Assert.Contains(("Clone", Bridge), InheritanceOf(type("Value")));
         Assert.Equal([("Dispose$super", default), ("System.IDisposable.Dispose", MethodAttributes.Virtual | MethodAttributes.Final)], InheritanceOf(type("Quiet")));
@@ -495,7 +499,7 @@ public sealed class EmitterInterfaceTests
             InheritanceOf(type("Loud")));
         Assert.Equal([("get_Message", MethodAttributes.Virtual)], InheritanceOf(type("Error")));
 
-        var bridge = type("Narrow").GetMethod("System.ICloneable.Clone", Declared)!;
+        var bridge = type("Narrow").GetMethod("System.ICloneable.Clone$bridge", Declared)!;
         Assert.Equal((true, typeof(object)), (bridge.IsPrivate, bridge.ReturnType));
         Assert.Equal(["CompilerGeneratedAttribute"], bridge.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
     });

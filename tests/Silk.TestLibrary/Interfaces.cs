@@ -1231,3 +1231,43 @@ public interface IShelf
     /// <summary>Gets the titles.</summary>
     string[] Titles { get; }
 }
+
+/// <summary>An interface with a method.</summary>
+public interface ITallies
+{
+    /// <summary>Has the name of the property of <see cref="ITallied"/>.</summary>
+    int Count(int by = 1);
+}
+
+/// <summary>An interface that is not related to <see cref="ITallies"/>.</summary>
+public interface ITallied
+{
+    /// <summary>Has the name of the method of <see cref="ITallies"/>.</summary>
+    string Count { get; }
+}
+
+/// <summary>An interface with a method and a property of one name.</summary>
+public interface ITalliesBoth : ITallies, ITallied;
+
+/// <summary>An interface that has only the method.</summary>
+public interface ITalliesAnew : ITallied
+{
+    /// <summary>Hides the property.</summary>
+    new int Count(int by = 2);
+}
+
+/// <summary>A class that has the interfaces, and no public member.</summary>
+public sealed class Tallier : ITalliesBoth, ITalliesAnew
+{
+    string ITallied.Count => "property";
+
+    int ITallies.Count(int by) => by;
+
+    int ITalliesAnew.Count(int by) => by * 10;
+}
+
+/// <summary>A class that leaves the defaults of its interface as they are.</summary>
+public class Unmixed : IMixer;
+
+/// <summary>A struct that leaves the defaults of its interface as they are.</summary>
+public struct UnmixedValue : IMixer;

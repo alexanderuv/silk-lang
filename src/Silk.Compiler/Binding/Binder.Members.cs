@@ -323,7 +323,7 @@ internal sealed partial class Binder
 
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = InheritingTypeOf(type) is { } inheriting
+        var mayMissInherited = InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
             && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
@@ -588,7 +588,7 @@ internal sealed partial class Binder
                 var isAmbiguous = declaring.IsInterface
                     && !isStatic
                     && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
-                        : type.Type is DeclaredTypeSymbol inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
+                        : InheritingTypeOf(type) is { } inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
                         : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
                 return isAmbiguous ? null : member;
             }
@@ -600,7 +600,8 @@ internal sealed partial class Binder
         // The member may be one of a base type that the references do not have.
         if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(name, definition, memberName, missing);
-        else if (type.PlainSuperOf is not { } inheriting || !ReportExplicitMember(inheriting, memberName, isSuper: true, isCall, name, site) && !ReportHiddenMember(inheriting, memberName, name, site))
+        else if (!(InheritingTypeOf(type) is { } inheriting && ReportExplicitMember(inheriting, memberName, type.IsSuper, isCall, name, site))
+            && !(type.PlainSuperOf is { } around && ReportHiddenMember(around, memberName, name, site)))
             ReportUnknownMember(type, memberName, name);
         return null;
     }

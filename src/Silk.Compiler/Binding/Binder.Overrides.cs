@@ -287,8 +287,8 @@ internal sealed partial class Binder
     /// of <paramref name="method"/>, one of that type. Those of a .NET method are compared as the runtime does, since Silk
     /// has no type for some of them, such as one of a generic base class or a <c>Nullable</c>.
     /// </summary>
-    private bool HasParametersOf(FunctionSymbol inherited, FunctionSymbol method, DeclaredTypeSymbol type)
-        => HaveSameParameters(inherited, method, (type as ClassSymbol)?.DotNetBaseClass);
+    private bool HasParametersOf(FunctionSymbol inherited, FunctionSymbol method, NamedTypeSymbol type)
+        => HaveSameParameters(inherited, method, type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass);
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
@@ -802,7 +802,7 @@ internal sealed partial class Binder
     /// Gets a note at the declaration of <paramref name="member"/>, a method or property that <paramref name="type"/>
     /// inherits, or none if the program does not declare it.
     /// </summary>
-    private static ImmutableArray<DiagnosticNote> NotesAt(ValueSymbol member, DeclaredTypeSymbol type)
+    private static ImmutableArray<DiagnosticNote> NotesAt(ValueSymbol member, NamedTypeSymbol type)
         => NotesAt(DeclaredAtOf(member), OwnerNameOf(member, type), member.Name);
 
     private static ImmutableArray<DiagnosticNote> NotesAt(TextSpan? declaredAt, string owner, string name)
@@ -811,7 +811,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the name of the type that declares <paramref name="member"/>, in a message about <paramref name="type"/>, which inherits it.
     /// </summary>
-    private static string OwnerNameOf(ValueSymbol member, DeclaredTypeSymbol type)
+    private static string OwnerNameOf(ValueSymbol member, NamedTypeSymbol type)
         => TypeNames.Of(type, NamedOwnerOf(member)).Second;
 
     /// <summary>

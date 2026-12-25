@@ -46,6 +46,11 @@ internal class NamedTypeSymbol : TypeSymbol
     /// </summary>
     public int Arity { get; }
 
+    /// <summary>
+    /// Gets every interface that the values of the type also have and whose members they inherit, each once.
+    /// </summary>
+    public virtual IEnumerable<NamedTypeSymbol> AllInterfaces => [];
+
     /// <inheritdoc/>
     public sealed override bool Equals(TypeSymbol? other) => ReferenceEquals(this, other);
 
