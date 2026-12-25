@@ -318,12 +318,18 @@ internal sealed partial class Binder
                 ? dotNet.IdentifyParameters(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? [])
                 : method.Parameters.Select(IdentityOf);
 
-        // A type that the program declares is not that of a .NET parameter.
         string? IdentityOf(ParameterSymbol parameter)
-            => parameter.Type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(parameter.Type).Definition is { } definition
-                ? $"{TypeIdentityProvider.IdentityOf(definition)}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
+            => this.IdentityOf(parameter.Type) is { } type
+                ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
                 : null;
     }
+
+    /// <summary>
+    /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
+    /// declares it, since it is not the type of a .NET member then.
+    /// </summary>
+    private string? IdentityOf(TypeSymbol type)
+        => type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(type).Definition is { } definition ? TypeIdentityProvider.IdentityOf(definition) : null;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -554,7 +560,7 @@ internal sealed partial class Binder
 
     private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
 
-    private static bool IsTypeKnown(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeKnown: true } or PropertySymbol { IsTypeKnown: true };
+    private static bool IsTypeKnown(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeKnown: true } or PropertySymbol { IsTypeKnown: true } or MetadataProperty;
 
     private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
     {

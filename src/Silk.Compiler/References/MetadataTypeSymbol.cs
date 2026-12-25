@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -574,6 +575,23 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && HaveSameParameters(other, method)) is { } overridden)
                 yield return current = overridden;
         }
+    }
+
+    /// <summary>
+    /// Gets the type of <paramref name="member"/>, a method or property of this type or of one that it extends, as
+    /// <see cref="TypeIdentityProvider"/> writes it, with the type arguments that it has here.
+    /// </summary>
+    public string IdentifyTypeOf(ValueSymbol member)
+    {
+        return member switch
+        {
+            MetadataMethod method => method.IdentifySignature(ArgumentsFor(method)).ReturnType,
+            MetadataProperty { Getter.Method: { } getter } => getter.IdentifySignature(ArgumentsFor(getter)).ReturnType,
+            MetadataProperty { Setter.Method: { } setter } => setter.IdentifyParameters(ArgumentsFor(setter))[^1],
+            _ => throw new UnreachableException($"'{member.Name}' is a method or a property that a program can see."),
+        };
+
+        ImmutableArray<string> ArgumentsFor(MetadataMethod method) => LookupLevels.TypeArgumentsOf(method.DeclaringType);
     }
 
     /// <summary>

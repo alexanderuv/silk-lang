@@ -484,8 +484,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the members of .NET interfaces that have a body, but for which the runtime would run a member of the .NET base
     /// class of <paramref name="type"/> that another hides, if Silk cannot declare the bridge to the right one (rule 10.5.4).
-    /// Those without a body have been reported (see <see cref="CheckRequiredDotNetMembers"/>), and so have those of
-    /// <paramref name="baseClass"/>.
+    /// Those without a body have been reported (see <see cref="CheckRequiredDotNetMembers"/>), and so have those with several
+    /// (see <see cref="CheckBodiesOfDotNet"/>) and those of <paramref name="baseClass"/>.
     /// </summary>
     private void CheckHiddenByDotNet(DeclaredTypeSymbol type, ClassSymbol? baseClass)
     {
@@ -494,15 +494,23 @@ internal sealed partial class Binder
 
         foreach (var inherited in type.AllInterfaces.Except(baseClass?.AllInterfaces ?? []).Except(InterfacesOfDotNetBase(type)).OfType<MetadataTypeSymbol>())
         {
-            var hidden = inherited.Methods
+            var hidden = inherited.Methods.Concat(inherited.ProtectedMethods)
                 .Where(method => method is { IsVirtual: true, IsStatic: false } && dotNetBase.HasHiddenMatchFor(method))
+                .Where(method => PublicMembersOf(inherited).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } named || !IsInConflict(type, named))
                 .Select(inherited.DescribeMemberOf)
-                .Where(static member => member.Obstacle is not null)
+                .Where(member => member is { Obstacle: not null } or { IsAccessible: false } && !HasSeveralBodies(type, member))
                 .DistinctBy(static member => member.Name);
             foreach (var member in hidden)
-                ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle!, SpanOfListed(type, inherited));
+                ReportUndeclarableMember(type, inherited, member.Name, member.Obstacle ?? "it is not accessible", SpanOfListed(type, inherited));
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> or one that it inherits from has been reported for <paramref name="unnamed"/>, a
+    /// member of a .NET interface that no program can name, because several interfaces give it a body.
+    /// </summary>
+    private bool HasSeveralBodies(DeclaredTypeSymbol type, AbstractMember unnamed)
+        => SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, (unnamed.DeclaringType, unnamed.Name))));
 
     /// <summary>
     /// Reports the members of .NET interfaces that <paramref name="type"/> must override, because several of its interfaces give
@@ -532,10 +540,9 @@ internal sealed partial class Binder
             if (PublicMembersOf(method.DeclaringType).FirstOrDefault(member => IsOrHasAccessor(member, method)) is not { } member)
             {
                 var unnamed = method.DeclaringType.DescribeMemberOf(method);
-                var key = (unnamed.DeclaringType, unnamed.Name);
                 if (!IsImplementedByDotNet(type, unnamed, method)
-                    && !SelfAndSupertypesOf(type).Any(inherited => _conflictingUnnamed.Contains((inherited, key)))
-                    && _conflictingUnnamed.Add((type, key)))
+                    && !HasSeveralBodies(type, unnamed)
+                    && _conflictingUnnamed.Add((type, (unnamed.DeclaringType, unnamed.Name))))
                 {
                     ReportUndeclarableMember(type, unnamed.DeclaringType, unnamed.Name, unnamed.Obstacle ?? "it is not accessible", SpanOfListed(type, second));
                 }
@@ -628,7 +635,7 @@ internal sealed partial class Binder
     private bool InheritsMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
         => member is FunctionSymbol method
             ? GeneratedMethodsOf(type, method.Name).Concat(InheritedMethodsOf(type, method.Name)).Any(inherited => HasParametersOf(inherited, method, type))
-            : InheritedPropertiesOf(type, member.Name).Any();
+            : PropertiesToInheritOf(type, member.Name).Any();
 
     /// <summary>
     /// Gets where the header of <paramref name="type"/> lists <paramref name="inherited"/>, an interface, or one that extends

@@ -89,6 +89,32 @@ public interface ICounted
     ref int Count();
 }
 
+/// <summary>An interface with a default member that only interfaces and implementations can call.</summary>
+public interface IHiddenPlayer
+{
+    /// <summary>Plays.</summary>
+    protected string Play() => "IHiddenPlayer.Play";
+}
+
+/// <summary>Gives an indexer another body.</summary>
+public interface IFirstExtras : IDefaultExtras
+{
+    string IDefaultExtras.this[int index] => "first";
+}
+
+/// <summary>Gives the same indexer yet another body.</summary>
+public interface ISecondExtras : IDefaultExtras
+{
+    string IDefaultExtras.this[int index] => "second";
+}
+
+/// <summary>An interface with a property that has a body for the getter and the setter.</summary>
+public interface IDefaultTitle
+{
+    /// <summary>Gets or sets the title.</summary>
+    string Title { get => "IDefaultTitle.Title"; set { } }
+}
+
 /// <summary>Uses the interfaces that Silk cannot implement.</summary>
 public static class Decks
 {
@@ -413,14 +439,14 @@ public class Deck
     public virtual ref int Count() => ref Total;
 }
 
-/// <summary>Hides a generic method, and others with methods that differ in how they pass references.</summary>
+/// <summary>Hides a generic method, and one with a method that returns another kind of reference.</summary>
 public class DoubleDeck : Deck
 {
     /// <inheritdoc cref="Deck.Copy"/>
     public new string Copy<T>() => "DoubleDeck.Copy";
 
-    /// <inheritdoc cref="Deck.Seek"/>
-    public new string Seek(out int position)
+    /// <summary>Is an overload, which C# tells from the other by <c>out</c>.</summary>
+    public string Seek(out int position)
     {
         position = 2;
         return "DoubleDeck.Seek";
@@ -449,3 +475,79 @@ public class Sampler<T> : Tape
 
 /// <summary>Inherits a method that does not have the type of the one that it hides.</summary>
 public class IntSampler : Sampler<int>;
+
+/// <summary>Inherits a method that has the type of the one that it hides.</summary>
+public class StringSampler : Sampler<string>;
+
+/// <summary>A generic class that hides members with others whose types are the type parameter.</summary>
+/// <typeparam name="T">The type of what is loaded.</typeparam>
+public class Loader<T> : Tape
+{
+    /// <inheritdoc cref="Tape.Load"/>
+    public new T? Load() => default;
+}
+
+/// <summary>Has a method with a more specific type than the one that it hides.</summary>
+public class StringLoader : Loader<string>;
+
+/// <summary>Has a method with the type of the one that it hides.</summary>
+public class ObjectLoader : Loader<object>;
+
+/// <summary>A generic class that hides a method that is not virtual.</summary>
+/// <typeparam name="T">The type of what is played.</typeparam>
+public class Pressing<T> : Vinyl
+{
+    /// <inheritdoc cref="Vinyl.Play"/>
+    public new T? Play() => default;
+}
+
+/// <summary>Inherits a method that does not have the type of the one that it hides.</summary>
+public class IntPressing : Pressing<int>;
+
+/// <summary>Has only members with more specific types than those of the interface.</summary>
+public class Clip
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public virtual string Origin => "Clip.Origin";
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public string Load() => "Clip.Load";
+}
+
+/// <summary>Hides them with others of the same types.</summary>
+public class ShortClip : Clip
+{
+    /// <inheritdoc cref="Tape.Origin"/>
+    public new string Origin => "ShortClip.Origin";
+
+    /// <inheritdoc cref="Tape.Load"/>
+    public new string Load() => "ShortClip.Load";
+}
+
+/// <summary>Has a property without a setter.</summary>
+public class Sticker
+{
+    /// <summary>Gets the title.</summary>
+    public string Title => "Sticker.Title";
+}
+
+/// <summary>Hides the property with a field.</summary>
+public class TornSticker : Sticker
+{
+    /// <summary>Hides the property.</summary>
+    public new int Title = 1;
+}
+
+/// <summary>Hides an indexer with one that is not virtual.</summary>
+public class MutedTape : Tape
+{
+    /// <inheritdoc cref="Tape.this"/>
+    public new string this[int index] => $"MutedTape {index}";
+}
+
+/// <summary>Hides a method with one of another type.</summary>
+public class MuteLoop : ShortLoop
+{
+    /// <inheritdoc cref="Loop{T}.Echo"/>
+    public new int Echo(int value) => value;
+}

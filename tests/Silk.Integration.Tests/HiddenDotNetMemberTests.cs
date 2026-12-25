@@ -62,29 +62,64 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
-    /// So does one with a more specific type, as for an interface of the program.
+    /// One with a more specific type leaves the member to the hidden one of exactly the type, as in C#. An override with a more
+    /// specific type is no other member.
     /// </summary>
     [Fact]
-    public Task MembersThatHideOthersWithAMoreSpecificType_ImplementTheInterface()
+    public Task MembersThatHideOthersWithAMoreSpecificType_LeaveTheInterfaceToThem()
         => AssertRunsAsync(
             """
             import System
             interface Loader { func Load(): Any; let Origin: Any }
             class A : CleanTape(), ILoader, Loader
-            class B : RemixTape(), ILoader, Loader
-            class C : LiveTape(), ILoader, Loader
-            class D : DubbedTape(), ILoader, Loader
+            class B : LiveTape(), ILoader, Loader
+            class C : DubbedTape(), ILoader, Loader
+            class D : StringLoader(), ILoader, Loader
             func Show(loader: ILoader) {
                 let own = loader as Loader
                 Print("${loader.Load()} ${loader.Origin} ${own.Load()} ${own.Origin}")
             }
-            func Main() { Show(A()); Show(B()); Show(C()); Show(D()) }
+            func Main() { Show(A()); Show(B()); Show(C()); Show(D()); Print(A().Load()) }
             """,
             """
-            CleanTape.Load CleanTape.Origin CleanTape.Load CleanTape.Origin
-            RemixTape.Load RemixTape.Origin RemixTape.Load RemixTape.Origin
-            LiveTape.Load LiveTape.Origin LiveTape.Load LiveTape.Origin
+            Tape.Load Tape.Origin Tape.Load Tape.Origin
+            Tape.Load Tape.Origin Tape.Load Tape.Origin
             DubbedTape.Load DubbedTape.Origin DubbedTape.Load DubbedTape.Origin
+            Tape.Load Tape.Origin Tape.Load Tape.Origin
+            CleanTape.Load
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// If none has exactly the type, the closest one with a more specific type implements the interface member, which C# rejects.
+    /// It also implements the member that an interface of the program overrides with a more specific type.
+    /// </summary>
+    [Fact]
+    public Task MembersWithAMoreSpecificType_ImplementTheInterfaceIfNoOtherDoes()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Loader { func Load(): Any; let Origin: Any }
+            interface TextLoader : ILoader { override func Load(): String; override let Origin: String }
+            interface OwnTextLoader : Loader { override func Load(): String; override let Origin: String }
+            class A : ShortClip(), ILoader, Loader
+            class B : CleanTape(), TextLoader, OwnTextLoader
+            func Show(loader: ILoader, own: Loader) { Print("${loader.Load()} ${loader.Origin} ${own.Load()} ${own.Origin}") }
+            func Main() {
+                let a = A()
+                Show(a, a)
+                let b = B()
+                Show(b, b)
+                let text: TextLoader = b
+                let ownText: OwnTextLoader = b
+                Print("${text.Load()} ${text.Origin} ${ownText.Load()} ${ownText.Origin}")
+            }
+            """,
+            """
+            ShortClip.Load ShortClip.Origin ShortClip.Load ShortClip.Origin
+            CleanTape.Load CleanTape.Origin CleanTape.Load CleanTape.Origin
+            CleanTape.Load CleanTape.Origin CleanTape.Load CleanTape.Origin
 
             """,
             WithLibrary);
@@ -165,7 +200,7 @@ public sealed class HiddenDotNetMemberTests
             """,
             """
             CleanTape.Play CleanTape.Title!? CleanTape.Play CleanTape.Title!?
-            CleanTape.Load CleanTape.Origin CleanTape.Load CleanTape.Origin
+            Tape.Load Tape.Origin Tape.Load Tape.Origin
             CleanTape.Play
             Vinyl.Play Vinyl.Title!? Vinyl.Play Vinyl.Title!?
             Tape.Play Tape.Title
@@ -184,12 +219,15 @@ public sealed class HiddenDotNetMemberTests
             import System
             class A : DoubleDeck(), ISeeker, ICounted
             class B : IntSampler(), IPlayer
+            interface Own { func Play(): String }
+            class C : IntPressing(), IPlayer, Own
             func Main() {
                 let b: IPlayer = B()
-                Print("${Decks.Seek(A())} ${Decks.Count(A())} ${b.Play()}")
+                let c: IPlayer = C()
+                Print("${Decks.Seek(A())} ${Decks.Count(A())} ${b.Play()} ${c.Play()} ${(c as Own).Play()}")
             }
             """,
-            "Deck.Seek 5 Tape.Play\n",
+            "Deck.Seek 5 Tape.Play Vinyl.Play Vinyl.Play\n",
             WithLibrary);
 
     /// <summary>
@@ -233,12 +271,14 @@ public sealed class HiddenDotNetMemberTests
             class J : RareTape(), IPlayer
             class K : Tape(), ITracks, IEnding
             class L : EngravedTape(), IPlayer
-            class M : RareTape(), ILoader
-            interface Loader : ILoader { override func Load(): Any }
-            class N : RareTape(), Loader
+            class M : ObjectLoader(), ILoader
+            interface TextLoader : ILoader { override func Load(): String }
+            class N : RareTape(), TextLoader
             class O : WornTape(), IPlayer
             class P : DoubleDeck(), ICopier
             class Q : LockedDeck(), ICounted
+            class R : StringSampler(), IPlayer
+            class S : TornSticker(), IDefaultTitle
             func Main() { }
             """,
             "SILK2198 2:7: 'A' does not implement 'IPlayer.Title: String'",
@@ -252,11 +292,13 @@ public sealed class HiddenDotNetMemberTests
             "SILK2226 10:25: 'I' cannot implement 'IEnding.Ended' because Silk cannot declare events yet",
             "SILK2068 11:23: 'Bootleg.Play' needs generic types, which is not yet supported by the compiler",
             "SILK2198 13:7: 'L' does not implement 'IPlayer.Title: String'",
-            "SILK2068 14:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 14:27: 'Loader.Load' needs generic types, which is not yet supported by the compiler",
             "SILK2068 16:23: 'Bootleg.Load' needs generic types, which is not yet supported by the compiler",
             "SILK2198 17:7: 'O' does not implement 'IPlayer.Play(): String' and 'IPlayer.Title: String'",
             "SILK2226 18:25: 'P' cannot implement 'ICopier.Copy' because Silk cannot declare generic methods yet",
-            "SILK2226 19:25: 'Q' cannot implement 'ICounted.Count' because Silk cannot declare 'ref' returns yet");
+            "SILK2226 19:25: 'Q' cannot implement 'ICounted.Count' because Silk cannot declare 'ref' returns yet",
+            "SILK2068 20:28: 'Sampler.Play' needs generic types, which is not yet supported by the compiler",
+            "SILK2198 21:7: 'S' does not implement 'IDefaultTitle.Title: String'");
 
     /// <summary>
     /// A member that Silk cannot declare need not be implemented if it has a body, but .NET would run the hidden one instead.
@@ -274,9 +316,58 @@ public sealed class HiddenDotNetMemberTests
             class D : A()
             class E : Tape(), IDefaultExtras
             class F : ReadOnlyTape(), IDefaultExtras
+            class G : CleanTape(), IHiddenPlayer
+            class H : MutedTape(), IFirstExtras, ISecondExtras
             func Main() { }
             """,
             "SILK2226 3:30: 'A' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
             "SILK2226 4:25: 'B' cannot implement 'IDefaultExtras.Ended' because Silk cannot declare events yet",
-            "SILK2226 5:25: 'C' cannot implement 'IDefaultExtras.Copy' because Silk cannot declare generic methods yet");
+            "SILK2226 5:25: 'C' cannot implement 'IDefaultExtras.Copy' because Silk cannot declare generic methods yet",
+            "SILK2226 9:24: 'G' cannot implement 'IHiddenPlayer.Play' because it is not accessible",
+            "SILK2226 10:38: 'H' cannot implement 'IDefaultExtras.subscript' because Silk cannot declare indexers yet");
+
+    /// <summary>
+    /// A property that a field hides still wins over the default members of the interfaces (rule 4.11).
+    /// </summary>
+    [Fact]
+    public Task PropertyThatAFieldHides_ComesBeforeDefaultMembers()
+        => AssertRunsAsync(
+            """
+            import System
+            interface First {
+                var Title: String
+                    get() = "first"
+            }
+            interface Second {
+                var Title: String
+                    get() = "second"
+            }
+            class A : TornSticker(), First, Second
+            func Main() {
+                let first: First = A()
+                let second: Second = A()
+                Print("${first.Title} ${second.Title}")
+            }
+            """,
+            "Sticker.Title Sticker.Title\n",
+            WithLibrary);
+
+    /// <summary>
+    /// A hidden member does not get the default value of the interface member for a call on the class (rule 4.9.3).
+    /// </summary>
+    [Fact]
+    public void HiddenMembers_DoNotGetTheDefaultValuesOfTheInterface()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Own { func Echo(value: Int = 7): String }
+            class A : MuteLoop(), Own
+            func Main() {
+                let own: Own = A()
+                Print(own.Echo())
+                A().Echo()
+            }
+            """,
+            "SILK2055 7:9: No overload of 'MuteLoop.Echo' accepts these arguments");
 }

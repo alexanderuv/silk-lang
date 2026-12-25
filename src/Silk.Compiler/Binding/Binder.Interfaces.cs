@@ -302,13 +302,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
-    /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. It has a more specific return
-    /// type then, so it needs a bridge (see <see cref="NeedsBridge"/>).
+    /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. That one has exactly the type
+    /// of the interface member, so the other implements it only where an interface overrides it with a more specific type.
     /// </summary>
     private static bool HidesMatch(DeclaredTypeSymbol type, MetadataMethod called, FunctionSymbol implementation)
         => implementation is MetadataMethod own
-            // Whether it fits is not known for one with a generic type.
-            && own.OwnObstacle is null
             && type is ClassSymbol { DotNetBaseClass: { } baseClass }
             && !HasDotNetInterface(type, called.DeclaringType)
             && baseClass.FindMatchFor(called) is { } match
@@ -490,8 +488,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the public instance member that <paramref name="type"/> declares, or inherits from its base classes, with the
     /// name of <paramref name="member"/>, one of an interface, and for a method with its parameters, whatever its type is.
-    /// The generated methods of a struct count as declared. Of those of the .NET base class, a hidden one is found where the
-    /// one that hides it leaves the member to it (rule 4.10.3).
+    /// The generated methods of a struct count as declared. Of those of the .NET base class, it can be one that another hides
+    /// (see <see cref="FindDotNetMemberLike"/>).
     /// </summary>
     private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -506,37 +504,48 @@ internal sealed partial class Binder
         }
         else
         {
-            var declared = type.FindProperty(member.Name) ?? InheritedPropertiesOf(type, member.Name).OfType<PropertySymbol>().FirstOrDefault();
-            alike = declared is not null ? [declared]
-                : type is ClassSymbol { DotNetBaseClass: { } extended } ? extended.FindProperties(member.Name)
-                : [];
+            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
         }
 
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
-            ? FindDotNetMemberLike(member, [.. alike], baseClass)
+            ? FindDotNetMemberLike(type, member, [.. alike], baseClass)
             : closest;
         return found is not null && IsPublicInstanceMember(found) ? found : null;
     }
 
     /// <summary>
-    /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
-    /// parameters of <paramref name="member"/>, one of an interface, is the one for it: the closest that hides those further
-    /// out from the interface. If there is none, it is the closest.
+    /// Gets the properties <paramref name="name"/> of the base classes of <paramref name="type"/> that an interface member can
+    /// be implemented with, the closest first. Unlike <see cref="InheritedPropertiesOf"/>, those of a .NET class are there also
+    /// when another member hides them.
     /// </summary>
-    private ValueSymbol FindDotNetMemberLike(ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
-    {
-        // One that a closer one overrides is no other member.
-        ImmutableArray<ValueSymbol> candidates = [.. alike.Where((other, i) => !alike.Take(i).Any(closer => IsOverriddenBy(other, closer)))];
-        return candidates is [var only] ? only : candidates.FirstOrDefault(HidesOthers, candidates[0]);
+    private IEnumerable<ValueMemberSymbol> PropertiesToInheritOf(DeclaredTypeSymbol type, string name)
+        => InheritedPropertiesOf(type, name).OfType<PropertySymbol>()
+            .Concat<ValueMemberSymbol>(type is ClassSymbol { DotNetBaseClass: { } baseClass } ? baseClass.FindProperties(name) : []);
 
-        bool HidesOthers(ValueSymbol found)
-            => IsPublicInstanceMember(found)
-                && (Fits(found, member)
-                    // One that only lacks an accessor, or that may be null, does not leave the member to another.
-                    || CanImplement(found)
-                        && TypeOf(found) == TypeOf(member)
-                        && (found is not MetadataProperty property || property.HidesOthersFor((ValueMemberSymbol)member)));
+    /// <summary>
+    /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
+    /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it (rule
+    /// 4.10.3): the closest with exactly its type, as in C#, or else the closest with a more specific one. If there is none, it
+    /// is the closest.
+    /// </summary>
+    private ValueSymbol FindDotNetMemberLike(DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass)
+    {
+        if (alike is [var only])
+            return only;
+
+        // An interface can override the member with a more specific type. Both are called through it, so one member implements both.
+        var typed = type.AllInterfaces.OfType<InterfaceSymbol>()
+            .SelectMany(PublicMembersOf)
+            .Where(own => ImplementedBy(own).Contains(member))
+            .Aggregate(member, (closest, own) => HasMoreSpecificType(own, closest) ? own : closest);
+
+        // One that has the type but may be null, or lacks an accessor, does not leave the member to another.
+        var found = alike.FirstOrDefault(own => IsPublicInstanceMember(own)
+                && HasTypeOf(own, typed, baseClass)
+                && (own is not MetadataProperty property || property.HidesOthersFor((ValueMemberSymbol)typed)))
+            ?? alike.FirstOrDefault(own => IsPublicInstanceMember(own) && Fits(own, typed));
+        return found is null ? alike[0] : alike.First(closer => closer == found || IsOverriddenBy(found, closer));
 
         bool IsOverriddenBy(ValueSymbol other, ValueSymbol closer)
         {
@@ -552,6 +561,16 @@ internal sealed partial class Binder
             return false;
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a method or property of <paramref name="baseClass"/>, has exactly the type of
+    /// <paramref name="member"/>, one of an interface. A type that Silk does not have is compared as the runtime does, with the
+    /// type arguments of the base classes.
+    /// </summary>
+    private bool HasTypeOf(ValueSymbol own, ValueSymbol member, MetadataTypeSymbol baseClass)
+        => OwnObstacleOf(own) is null
+            ? TypeOf(own) == TypeOf(member)
+            : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
     private static bool IsPublicInstanceMember(ValueSymbol member)
         => member is FunctionSymbol { Visibility: Visibility.Public } and not MetadataMethod { IsStatic: true } or ValueMemberSymbol { Visibility: Visibility.Public, IsStatic: false };
