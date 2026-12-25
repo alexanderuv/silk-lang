@@ -452,7 +452,8 @@ public sealed class LibraryDefaultTests
     }
 
     /// <summary>
-    /// A program cannot use an <c>internal</c> interface of the library, so for it the default values are those of the class.
+    /// A program cannot use an <c>internal</c> interface of the library, or a nested <c>protected</c> one outside of the subclasses
+    /// of the type around it, so for it the default values are those of the class.
     /// </summary>
     [Fact]
     public void DefaultValuesOfAHiddenInterface_NameTheClass()
@@ -464,13 +465,18 @@ public sealed class LibraryDefaultTests
             public open class D : A { override func F(a: Int): Int = 1 }
             public open class Plain { open func F(a: Int): Int = 1 }
             public open class Later : Plain(), A { override func F(a: Int): Int = 2 }
+            public open class Outer {
+                protected interface N { func F(a: Int = 1): Int }
+                public open class Uses : N { override func F(a: Int): Int = 1 }
+            }
             func Main() { }
             """);
         AssertDiagnostics(
             library.Options,
-            "class E : D(), B; class G : Later(), B; interface B { func F(a: Int = 2): Int }; func Main() { }",
+            "class E : D(), B; class G : Later(), B; class H : Outer.Uses(), B; interface B { func F(a: Int = 2): Int }; func Main() { }",
             "SILK2268 1:16: 'F' takes default values from both 'D.F' and 'B.F'; only one of them may declare defaults",
-            "SILK2268 1:38: 'F' takes default values from both 'Later.F' and 'B.F'; only one of them may declare defaults");
+            "SILK2268 1:38: 'F' takes default values from both 'Later.F' and 'B.F'; only one of them may declare defaults",
+            "SILK2268 1:65: 'F' takes default values from both 'Uses.F' and 'B.F'; only one of them may declare defaults");
     }
 
     /// <summary>
