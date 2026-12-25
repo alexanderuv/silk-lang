@@ -1677,6 +1677,20 @@ public sealed class LeftOutMemberTests
     }
 
     /// <summary>
+    /// A syntax error can lose the type of a parameter of the interface member that a class leaves out. The compiler still ends.
+    /// </summary>
+    [Fact]
+    public async Task ParameterTypeLostToSyntaxError_IsReportedOnce()
+        => await Task.Run(static () => AssertDiagnostics(
+            """
+            class S(
+            interface I { func F(s: S) }
+            public abstract class A : I
+            func Main() { }
+            """,
+            "SILK1007 2:1: Expected parameter name")).WaitAsync(TimeSpan.FromSeconds(30));
+
+    /// <summary>
     /// Asserts that <paramref name="program"/> prints <paramref name="expectedOutput"/>, both when it references
     /// <paramref name="library"/>, compiled as an assembly, and in one program with it.
     /// </summary>
