@@ -652,7 +652,7 @@ public sealed class LibraryDefaultTests
         public interface Same { func F(): Any }
         public abstract class B : H { override let P: Any = 1; func Show() { Print("${(self as I).F()}") } }
         public abstract class OfSame : B(), Same
-        public abstract class Both : H, Same { override let P: Any = 1; func Show() { Print((self as I).F()) } }
+        public abstract class Both : H, I, Same { override let P: Any = 1; func Show() { Print((self as I).F()) } }
         public open class Open : H { func Show() { Print("${(self as I).F()}") } }
         public abstract class OfOpen : Open(), Same
         """;
