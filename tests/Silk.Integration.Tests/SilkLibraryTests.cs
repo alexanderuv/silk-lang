@@ -222,7 +222,7 @@ public sealed class SilkLibraryTests : IDisposable
         Assert.Equal("a", Assert.Single(shape.GetMethod("Describe")!.GetParameters()).DefaultValue);
         Assert.Equal(["Scale", "get_Tag", "set_Tag"], NamesOf(figure.GetMethods(Declared).Where(static method => method.IsAbstract)));
 
-        // A class that declares none of the members has the map of its base class. The default stays in the interface.
+        // A member that 'Rect' does not declare is that of 'Figure'. The default stays in the interface.
         Assert.Equal([("Area", "Rect.Area"), ("Describe", "Shape.Describe"), ("get_Name", "Figure.get_Name")], MapOf(rect));
         Assert.Equal([("Area", "Figure.Area"), ("Describe", "Shape.Describe"), ("get_Name", "Figure.get_Name")], MapOf(figure));
 

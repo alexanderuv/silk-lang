@@ -5,7 +5,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// The examples of sections 4.3, 4.4, 4.7, 4.10 and 10.5 of the language specification that show inheritance and interfaces,
 /// with calls that show what their comments say. The lines marked <c>ERROR</c> are in tests of their own. Other tests run
-/// "Calling the Base Constructor", "Explicit Implementation" and "Structs and Interfaces".
+/// "Calling the Base Constructor", "Explicit Implementation", "Diamond Problem Resolution" and "Structs and Interfaces".
 /// </summary>
 public sealed class SpecInheritanceExampleTests
 {
@@ -19,17 +19,6 @@ public sealed class SpecInheritanceExampleTests
     private const string Readers = """
         interface Reader { func get_Next(): Int = 0 }
         interface Counter { let Next: Int }
-        """;
-
-    // "Diamond Problem Resolution", with the interfaces only
-    private const string Diamond = """
-        interface A {
-            func Test(): String = "A"
-        }
-
-        interface B {
-            func Test(): String = "B"
-        }
         """;
 
     // "Abstract Classes"
@@ -58,8 +47,8 @@ public sealed class SpecInheritanceExampleTests
         }
 
         func Main() {
-            let animals: Animal = Dog("Rex")
-            Print("${animals.Name} ${animals.Speak()} ${Animal("Tom").Speak()}")
+            let animal: Animal = Dog("Rex")
+            Print("${animal.Name} ${animal.Speak()} ${Animal("Tom").Speak()}")
         }
         """, "Rex Woof! ...\n");
 
@@ -163,24 +152,6 @@ public sealed class SpecInheritanceExampleTests
         }
         func Main() { }
         """, "SILK2330 4:18: The getter of 'Lines.Next' cannot implement the method 'Reader.get_Next'; implement it explicitly, as 'override func Reader.get_Next'");
-
-    [Fact]
-    public Task DiamondProblemResolution() => AssertRunsAsync($$"""
-        {{Diamond}}
-
-        class C : A, B {
-            override func Test(): String = super<A>.Test() + super<B>.Test()
-        }
-
-        func Main() { Print(C().Test()) }
-        """, "AB\n");
-
-    [Fact]
-    public void DiamondProblemResolution_WithoutTheOverride() => AssertDiagnostics($$"""
-        {{Diamond}}
-        class C : A, B
-        func Main() { }
-        """, "SILK2267 8:14: 'C' inherits 'Test' from both 'A' and 'B'; override it to choose one");
 
     [Fact]
     public Task AbstractClasses() => AssertRunsAsync($$"""

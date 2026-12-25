@@ -1,4 +1,4 @@
-// What .NET allows two interfaces to share, and a type of Silk cannot use or implement without saying which it means.
+// Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
 interface Text { func Get(): String }
 interface Number { func Get(): Int }
 interface Both : Text, Number

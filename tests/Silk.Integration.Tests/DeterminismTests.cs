@@ -73,28 +73,8 @@ public sealed class DeterminismTests
         func Main() { let a: Animal = Puppy("Rex"); Print("${a.Legs} ${a.Log} ${Dog.Bed().N}") }
         """;
 
-    /// <summary>
-    /// The done-when program of V7.
-    /// </summary>
-    private const string Shapes = """
-        interface Shape { func Area(): Double; func Name(): String = "shape" }
-
-        open class Rect(let W: Double, let H: Double) : Shape {
-            override func Area(): Double = W * H
-        }
-
-        class Square(S: Double) : Rect(S, S) {
-            override func Name(): String = "square"
-        }
-
-        func Main() {
-            let s: Shape = Square(2.0)
-            Print("${s.Name()} ${s.Area()} ${s is Rect}")
-        }
-        """;
-
-    // It has every kind of generated method: a bridge, an override and an explicit implementation in an interface, one with a
-    // more specific return type, and one that computes default values.
+    // It has these generated methods: a bridge in a class, those of an override and an explicit implementation in an interface,
+    // and one that computes default values. An override has a more specific return type.
     private const string Interfaces = """
         interface Named { let Name: String; func Copy(times: Int = Name.Length): Named }
         interface Loud : Named { override var Name: String get() = "LOUD"; func Shout(): String = Name + "!" }
@@ -165,7 +145,6 @@ public sealed class DeterminismTests
     [InlineData(Classes)]
     [InlineData(NestedClasses)]
     [InlineData(Inheritance)]
-    [InlineData(Shapes)]
     [InlineData(Interfaces)]
     [InlineData(Properties)]
     public void SameSource_ProducesByteIdenticalAssemblies(string source)
@@ -175,6 +154,13 @@ public sealed class DeterminismTests
 
         Assert.Equal(first, second);
     }
+
+    /// <summary>
+    /// The done-when program of V7.
+    /// </summary>
+    [Fact]
+    public void Shapes_ProduceByteIdenticalAssemblies()
+        => SameSource_ProducesByteIdenticalAssemblies(CompilationTests.ReadFixture("shapes.silk"));
 
     [Fact]
     public void DifferentSources_HaveDifferentMvids()

@@ -1148,31 +1148,32 @@ public sealed class CompilationTests
                 $"{Parser.SecondNamespace.Id} 16:1: A file can have only one 'namespace'",
             ]
         },
-        // Each form of a base type, an interface or a type test that comes later is reported once.
+        // Each form of a base type, an interface or a type test that comes later is reported once. Other fixtures have the rest.
         {
             "errors/inheritance-unsupported-forms.silk",
             [
-                $"{Binder.UnsupportedConstruct.Id} 2:1: The modifier 'sealed' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 3:16: A generic interface is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 4:17: A subscript is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 5:30: A generic interface is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 6:43: Delegation with 'by' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 7:15: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 8:16: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 10:19: Overriding 'Equals' is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 16:10: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 17:10: A function type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 18:10: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 19:10: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedExpression.Id} 20:5: An 'as?' cast is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 21:10: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 22:10: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 24:12: A nullable type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 25:12: A generic type is not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 26:12: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 1:1: The modifier 'sealed' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 2:16: A generic interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 3:17: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 4:24: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 5:21: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 6:28: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 7:30: A generic interface is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 9:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 10:5: A subscript is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 13:19: Overriding 'Equals' is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 19:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 20:11: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 21:10: A function type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 22:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 23:10: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 24:11: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 26:12: A nullable type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 27:12: A generic type is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 28:13: A function type is not yet supported by the compiler",
             ]
         },
-        // Interfaces that .NET lets a type have together, with a member that Silk cannot tell apart or implement implicitly.
+        // Uses that fit the members of two interfaces, and members that cannot implement the one of an interface that they match.
         {
             "errors/interface-conflicts.silk",
             [
@@ -2377,7 +2378,10 @@ public sealed class CompilationTests
         Assert.Empty(ParameterNames(program, "Main"));
     });
 
-    private static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
+    /// <summary>
+    /// Reads <paramref name="fixture"/>, a path relative to <c>fixtures/</c>.
+    /// </summary>
+    internal static string ReadFixture(string fixture) => File.ReadAllText(Path.Combine(FixturesDirectory, fixture));
 
     private static IEnumerable<string?> ParameterNames(Type program, string method)
         => program.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!.GetParameters().Select(parameter => parameter.Name);
