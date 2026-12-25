@@ -776,7 +776,8 @@ public sealed class HiddenDotNetMemberTests
 
     /// <summary>
     /// If an abstract class of a library has an abstract member for what it leaves out, a subclass is reported for the member of
-    /// the interface only, as in one program, and not for that one as well.
+    /// the interface only, as in one program, and not for that one as well. So it is where the abstract class has none, because
+    /// the member of the C# class that hides the others does not fit.
     /// </summary>
     [Fact]
     public void MemberThatAnAbstractClassOfALibraryLeavesOut_IsReportedOnce()
@@ -789,10 +790,12 @@ public sealed class HiddenDotNetMemberTests
             public interface P2 : P { override let Origin: String }
             public open class Implements : Tape(), P
             public abstract class LeavesOutAgain : Implements(), P2
+            public abstract class Hiding : CountedTape(), P2
             """,
-            "class A : LeavesOut(); class B : LeavesOutAgain()",
+            "class A : LeavesOut(); class B : LeavesOutAgain(); class C : Hiding()",
             "SILK2198 1:7: 'A' does not implement 'Text.Origin: String'",
-            "SILK2198 1:30: 'B' does not implement 'P2.Origin: String'");
+            "SILK2198 1:30: 'B' does not implement 'P2.Origin: String'",
+            "SILK2198 1:58: 'C' does not implement 'P2.Origin: String'");
 
     /// <summary>
     /// A member of the subclass that has an error may be meant for an interface that the program cannot use, so nothing else is
