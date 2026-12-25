@@ -507,4 +507,28 @@ public sealed class InterfaceTests
             }
             """,
             "true\nFriday 0\n4\nSunday\n");
+
+    /// <summary>
+    /// A method that several interfaces declare is one method, whose parameters a call names as any of them does, in
+    /// whatever order they are listed (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("A, B")]
+    [InlineData("B, A")]
+    public Task MethodOfSeveralInterfaces_IsCalledWithTheParameterNamesOfEach(string interfaces)
+        => AssertRunsAsync(
+            $$"""
+            interface A { func F(x: Int, by: Int): Int }
+            interface B { func F(y: Int, times: Int): Int }
+            interface C : {{interfaces}}
+            abstract class Partial : {{interfaces}} { func Calls(): String = "${F(by: 2, x: 1)} ${self.F(times: 2, y: 1)}" }
+            class K : Partial(), C { override func F(n: Int, m: Int): Int = n * 10 + m }
+            func Main() {
+                let c: C = K()
+                let yes = true
+                Print("${c.F(x: 1, by: 2)} ${c.F(y: 3, times: 4)} ${c.F(times: 6, y: 5)} ${c.F(7, times: 8)}")
+                Print("${c.F(times: yes ? 1 : 2, y: 9)} ${K().Calls()}")
+            }
+            """,
+            "12 34 56 78\n91 12 12\n");
 }

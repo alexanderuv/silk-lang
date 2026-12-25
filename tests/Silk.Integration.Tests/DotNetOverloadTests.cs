@@ -362,12 +362,86 @@ public sealed class DotNetOverloadTests
         Print(filler.Pick(names: "a b".Split(' '), other: 5))
         """, "text 2 x\ntext 2 x\nany 2 5\n");
 
+    /// <summary>
+    /// A method that several interfaces declare is one method, also through an interface of another assembly. The call is one
+    /// of the declaration with the most specific type, or of the first in the order in which the interfaces are listed (rules
+    /// 4.9.1 and 4.17.6).
+    /// </summary>
     [Fact]
-    public void MembersOfUnrelatedInterfaces_AreAmbiguous() => AssertErrorWithNotes("""Sources.Make().Connect("p")""", """
-        prog.silk:2:16: error: The call to 'INetSource.Connect' is ambiguous between 2 overloads
-        prog.silk:2:16: note: Candidate: INetSource.Connect(name: String)
-        prog.silk:2:16: note: Candidate: IPhone.Connect(name: String)
+    public Task MethodOfUnrelatedInterfaces_IsOneMethod() => AssertBodyRunsAsync("""
+        Print(Sources.Make().Connect("p"))
+        let both = Decks.MakeBoth()
+        let reversed = Decks.MakeReversed()
+        Print("${both.Load("a")}, ${reversed.Load("b")}")
+        Print("${both.Eject(1, 2).Length}, ${reversed.Eject(3, 4)}")
+        Print("${both.Play(5)}, ${reversed.Play(6)}")
+        Print("${both.Wind(1, 2)}, ${reversed.Wind(3, 4)}")
+        """, """
+        INetSource p
+        IFirstDeck a, ISecondDeck b
+        15, ISecondDeck 3 4
+        IFirstDeck 5, ISecondDeck 6
+        IFirstDeck 1 2, ISecondDeck 3 4
+
         """);
+
+    /// <summary>
+    /// The parameter names of each declaration work, and an omitted argument has the value of the only one that declares a
+    /// default (rules 4.9.3 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodOfUnrelatedInterfaces_HasTheParameterNamesOfEach() => AssertBodyRunsAsync("""
+        let both = Decks.MakeBoth()
+        Print("${both.Load(film: "a")}, ${both.Load(tape: "b")}")
+        Print("${both.Eject(slot: 1, speed: 2)}, ${both.Eject(force: 3, tray: 4)}")
+        Print("${both.Rewind(turns: 1)}, ${both.Rewind(rounds: 2)}, ${both.Rewind(3)}, ${both.Rewind(force: 4, rounds: 5)}")
+        Print("${both.Wind(turns: 1)}, ${both.Wind(rounds: 2)}, ${both.Wind(force: 3, rounds: 4)}")
+        Print("${both.Count(from: 6)}, ${both.Count(start: 7)}")
+        """, """
+        IFirstDeck a, IFirstDeck b
+        ISecondDeck 1 2, ISecondDeck 4 3
+        IFirstDeck 1 3, IFirstDeck 2 3, IFirstDeck 3 3, IFirstDeck 5 4
+        IFirstDeck 1 1, ISecondDeck 2 2, IFirstDeck 4 3
+        6, ISecondDeck 7
+
+        """);
+
+    /// <summary>
+    /// A call leaves the method out only where an interface that extends each of its interfaces has one that fits, and it is
+    /// still the declaration with the most specific type (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task MethodOfUnrelatedInterfaces_CountsForEach() => AssertBodyRunsAsync("""
+        let wide = Decks.MakeWide()
+        let text: String = wide.Mark(1)
+        Print("$text, ${wide.Mark(position: 2)}, ${wide.Mark(3L)}")
+        """, "IFirstDeck 1, IFirstDeck 2, 3\n");
+
+    /// <summary>
+    /// An indexer that several interfaces declare is one indexer too, and the one with a setter comes first where the types are
+    /// the same (rules 4.9.1 and 4.17.6).
+    /// </summary>
+    [Fact]
+    public Task IndexerOfUnrelatedInterfaces_IsOneIndexer() => AssertBodyRunsAsync("""
+        let racks = Decks.MakeRacks()
+        racks[1] = "a"
+        racks[2] += "b"
+        Print("${racks[3]}, ${(racks as IFirstRack)[4]}")
+        """, "ISecondRack 3 ISecondRack 2 ab, IFirstRack 4\n");
+
+    [Theory]
+    [InlineData("Decks.MakeRacks()[\"a\"]", "SILK2227 2:18: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("IStaticDecks.Name(1)", "SILK2056 2:14: The call to 'IStaticDeck.Name' is ambiguous between 2 overloads")]
+    [InlineData("Decks.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:34: 'IFirstDeck.Load' has no parameter named 'tape'")]
+    public void WrongUseOfAMemberOfUnrelatedInterfaces_IsAnError(string use, string expected) => AssertErrors(use, expected);
+
+    [Theory]
+    [InlineData("Count(1)", "SILK2227 2:18: 'Count' is ambiguous between 'IFirstDeck.Count' and 'ISecondDeck.Count'; convert the value to one of these interfaces first")]
+    [InlineData("Wind(1)", "SILK2227 2:18: 'Wind' is ambiguous between 'IFirstDeck.Wind' and 'ISecondDeck.Wind'; convert the value to one of these interfaces first")]
+    [InlineData("Load(1)", "SILK2007 2:23: Argument for parameter 'film' of 'IFirstDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(tape: 1)", "SILK2007 2:29: Argument for parameter 'tape' of 'ISecondDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(reel: \"\")", "SILK2047 2:23: 'IFirstDeck.Load' has no parameter named 'reel'")]
+    public void WrongCallOfAMethodOfUnrelatedInterfaces_IsAnError(string call, string expected) => AssertErrors($"Decks.MakeBoth().{call}", expected);
 
     [Fact]
     public Task ConversionOperator_IsReplacedByAConstructor() => AssertBodyRunsAsync("""

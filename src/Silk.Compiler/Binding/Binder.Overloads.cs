@@ -176,7 +176,9 @@ internal sealed partial class Binder
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function.
-        var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false } && only is not MetadataFunction { Hiders.IsEmpty: false }
+        var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
+            && only is not MetadataFunction { Hiders.IsEmpty: false }
+            && NamingDeclarationsOf(only, ArgumentNames(arguments), candidates).Count == 1
             ? new OverloadResolution(only, [only])
             : ResolveOverloadByTrials(arguments, candidates, context);
 
@@ -186,7 +188,7 @@ internal sealed partial class Binder
         // A member that is no candidate, but is why the call fails, still says what the arguments are for, if it accepts them.
         var uses = mayTakeAnyType || resolution is { Unusable: not null, IsApplicable: false }
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
-            : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, arguments) : null;
+            : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
         List<BoundExpression> bound = [.. arguments.Select((argument, i) => BindArgument(argument, UseOf(argument, i), context))];
         return (bound, resolution);
@@ -261,10 +263,11 @@ internal sealed partial class Binder
     /// Gets how each argument is used: converted to the type of the parameter of
     /// <paramref name="function"/> it fills, or taking its own type when it fills none or that of
     /// <c>Print</c>, which has the type <c>Any</c> only to accept every value. One that fills none is reported.
+    /// The arguments use the parameter names of <paramref name="namedBy"/>.
     /// </summary>
-    private static ExpressionUse[] ArgumentUses(FunctionSymbol function, SeparatedList<Argument> arguments)
+    private static ExpressionUse[] ArgumentUses(FunctionSymbol function, FunctionSymbol namedBy, SeparatedList<Argument> arguments)
     {
-        var parameterForArgument = ArgumentMapping.Map(function.Parameters, ArgumentNames(arguments)).ParameterForArgument;
+        var parameterForArgument = ArgumentMapping.Map(namedBy.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
             ? UseFor(function.Parameters[parameterForArgument[i]])
             : ExpressionUse.Misplaced)];
@@ -388,14 +391,13 @@ internal sealed partial class Binder
 
         var (levels, unusable) = candidates;
         var names = ArgumentNames(arguments);
-        List<List<Fit>> fittingByLevel = [.. levels.Select(level => FittingByArityAndNames(level, names, candidates.FindInheritedDefaults))];
+        List<List<Fit>> fittingByLevel = [.. levels.Select(level => level.SelectMany(function => FitsOf(function, names, candidates)).ToList())];
 
         // A .NET member that another hides is left out where that one fits (rule 4.17.6). They
         // have the same parameter types, so the arguments are tried against those of the hidden
         // one as the names and defaults of the other place them.
         MetadataFunction? FittingHider(Fit fit) => fit.Function is MetadataFunction { Hiders: var hiders }
-            ? hiders.FirstOrDefault(hider => ArgumentMapping.Map(hider.Parameters, names) is { Succeeded: true } mapping
-                && AcceptsAll(fit with { Mapping = mapping }))
+            ? hiders.FirstOrDefault(hider => FitsOf(hider, names, candidates).Exists(hiding => AcceptsAll(fit with { Mapping = hiding.Mapping })))
             : null;
 
         // The applicable candidates of the innermost level that has any.
@@ -407,13 +409,13 @@ internal sealed partial class Binder
             .FirstOrDefault(static applicable => applicable.Count > 0);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsOnDotNetType);
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
             {
                 DependsOnUnknownTypes = fittingByLevel.Sum(static fits => fits.Count) > 1
-                    && DependsOnUnknownTypes(applicable, chosen.Function, valueTypes),
+                    && DependsOnUnknownTypes(applicable, chosen, valueTypes),
             };
         }
 
@@ -438,10 +440,10 @@ internal sealed partial class Binder
         }
 
         if (levels is [[var only]])
-            return new(only, [only], IsApplicable: false);
+            return OverloadResolution.Of(ClosestNaming(only, names, candidates)) with { IsApplicable = false };
 
         return fitting.Count == 1
-            ? new(fitting[0].Function, [fitting[0].Function], IsApplicable: false)
+            ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
                 fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
     }
@@ -497,7 +499,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the interface methods that <paramref name="function"/>, one of <paramref name="candidates"/>, stands for: those of
-    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or not among them.
+    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c>, another hides it,
+    /// or it is not among them.
     /// On <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
     /// function that is not one of an interface.
     /// </summary>
@@ -506,7 +509,7 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
             : [.. candidates.InterfaceMembers.Where(member => HaveSameParameters(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
@@ -519,13 +522,13 @@ internal sealed partial class Binder
     /// <see cref="ResolveOverload"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isOnDotNetType)
+        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, bool isSuper)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
         var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn))).ToList();
         if (best.Count == 1)
-            return new(best[0].Function, [best[0].Function]);
+            return OverloadResolution.Of(best[0]);
 
         // A tie an earlier error may cause is left unbroken: fixing that error could make
         // any of the tied candidates, with or without defaults, the right one.
@@ -536,26 +539,34 @@ internal sealed partial class Binder
         if (best.Where(static fit => !fit.FillsFromADefault).ToList() is { Count: > 0 } withoutDefaults)
             best = withoutDefaults;
 
-        // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3).
-        if (best.Count > 1 && !best[0].FillsFromADefault && !isOnDotNetType && FindOneForAll([.. best.Select(static fit => fit.Function)]) is { } one)
-            return new(one, [one]);
+        if (best.Count == 1)
+            return OverloadResolution.Of(best[0]);
 
-        return best.Count == 1
-            ? new(best[0].Function, [best[0].Function])
-            : new(null, [.. best.Select(static fit => fit.Function)]);
+        // Two members of extended interfaces with their own defaults are one when no default is used (rule 4.9.3), unless
+        // the parameter names of one put the arguments in other places than those of the other.
+        if (!best[0].FillsFromADefault
+            && best.TrueForAll(fit => fit.HasSamePlacesAs(best[0]))
+            && FindOneForAll([.. best.Select(static fit => fit.Function)], isSuper) is { } one)
+        {
+            return OverloadResolution.Of(best.Find(fit => fit.Function == one));
+        }
+
+        // A call that fits one method by the names of several declarations is ambiguous between these.
+        ImmutableArray<FunctionSymbol> functions = [.. best.Select(static fit => fit.Function).Distinct()];
+        return new(null, functions.Length > 1 ? functions : [.. best.Select(static fit => fit.NamedBy)]);
     }
 
     /// <summary>
     /// Gets whether the choice among <paramref name="applicable"/> relies on supertypes of a class, struct or
     /// interface that have been reported and are not known: one of them takes a value as such a supertype, and
-    /// <paramref name="chosen"/> does not take the value's own type.
+    /// the one that <paramref name="chosen"/> refers to does not take the value's own type.
     /// </summary>
     /// <param name="applicable">The candidates of one level that accept the arguments.</param>
-    /// <param name="chosen">The one that was chosen, or <see langword="null"/> if the call is ambiguous.</param>
+    /// <param name="chosen">The one that was chosen, if the call is not ambiguous.</param>
     /// <param name="valueTypes">The types of the values that each argument can give (see <see cref="ValueTypes"/>).</param>
-    private bool DependsOnUnknownTypes(List<Fit> applicable, FunctionSymbol? chosen, IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes)
+    private bool DependsOnUnknownTypes(List<Fit> applicable, OverloadResolution chosen, IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes)
     {
-        var chosenFit = applicable.Where(fit => fit.Function == chosen).Cast<Fit?>().SingleOrDefault();
+        var chosenFit = applicable.Where(fit => fit.Function == chosen.Function && fit.NamedBy == chosen.NamedBy).Cast<Fit?>().SingleOrDefault();
         return valueTypes.Index().Any(argument => argument.Item.Any(type =>
             chosenFit?.ParameterTypeFor(argument.Index) != type
                 && applicable.Exists(fit => MayDeriveFrom(type, fit.ParameterTypeFor(argument.Index)))));
@@ -574,15 +585,57 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the functions whose parameters arguments named <paramref name="names"/> fill, by
-    /// arity and names alone. Some have the default values of <paramref name="findInheritedDefaults"/> (see
-    /// <see cref="Candidates.FindInheritedDefaults"/>).
+    /// arity and names alone.
     /// </summary>
-    private static List<Fit> FittingByArityAndNames<TFunction>(
-        ImmutableArray<TFunction> functions, string?[] names, Func<FunctionSymbol, FunctionSymbol?>? findInheritedDefaults = null)
+    private static List<Fit> FittingByArityAndNames<TFunction>(ImmutableArray<TFunction> functions, string?[] names)
         where TFunction : FunctionSymbol
         => [.. functions
-            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names, findInheritedDefaults?.Invoke(function)?.Parameters)))
+            .Select(function => new Fit(function, ArgumentMapping.Map(function.Parameters, names), function))
             .Where(static fit => fit.Mapping.Succeeded)];
+
+    /// <summary>
+    /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of <paramref name="function"/>, one
+    /// of <paramref name="candidates"/>, by arity and names alone. There can be several only where the declarations of
+    /// <see cref="NamingDeclarationsOf"/> have the same names in different places. Some functions have the default values of
+    /// another (see <see cref="Candidates.FindInheritedDefaults"/>).
+    /// </summary>
+    private List<Fit> FitsOf(FunctionSymbol function, string?[] names, Candidates candidates)
+    {
+        var defaults = candidates.FindInheritedDefaults(function) ?? function;
+        List<Fit> fits = [];
+        foreach (var declaration in NamingDeclarationsOf(function, names, candidates))
+        {
+            var fit = new Fit(function, ArgumentMapping.Map(declaration.Parameters, names, defaults.Parameters), declaration);
+            if (fit.Mapping.Succeeded && !(fit.FillsFromADefault && HasItsOwnDefaults(declaration)) && !fits.Exists(fit.HasSamePlacesAs))
+                fits.Add(fit);
+        }
+
+        return fits;
+
+        // A call that uses the default values of one declaration does not use the names of another that has its own.
+        bool HasItsOwnDefaults(FunctionSymbol declaration)
+            => declaration.DefaultsDeclarations.Any() && HaveOtherDefaults(declaration, function);
+    }
+
+    /// <summary>
+    /// Gets the declarations whose parameter names a call of <paramref name="function"/>, one of
+    /// <paramref name="candidates"/>, with arguments named <paramref name="names"/> can use: the function itself first, and then
+    /// the others that several interfaces have for the same method (rule 4.17.6). Those whose type does not fit that of the
+    /// function are not among them, since the names can then say which of the two is meant, and neither are any on <c>super</c>.
+    /// </summary>
+    private List<FunctionSymbol> NamingDeclarationsOf(FunctionSymbol function, string?[] names, Candidates candidates)
+        => candidates.IsSuper || names.All(static name => name is null)
+            ? [function]
+            : [function, .. InterfaceMethodsFor(function, candidates).Where(other => other != function && !HaveAmbiguousTypes(function, other))];
+
+    /// <summary>
+    /// Gets how arguments named <paramref name="names"/> fill the parameters of <paramref name="function"/>, which they do not
+    /// fit, by the names of the declaration that most of them fit.
+    /// </summary>
+    private Fit ClosestNaming(FunctionSymbol function, string?[] names, Candidates candidates)
+        => NamingDeclarationsOf(function, names, candidates)
+            .Select(declaration => new Fit(function, ArgumentMapping.Map(declaration.Parameters, names, function.Parameters), declaration))
+            .MinBy(static fit => fit.Mapping.Errors.Length);
 
     /// <summary>
     /// Gets whether <paramref name="expression"/> is the whole array of a C# <c>params</c>
@@ -758,8 +811,7 @@ internal sealed partial class Binder
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
-        else if ((candidates.IsSuper || !candidates.IsOnDotNetType)
-            && best.All(method => method.ContainingType is { IsInterface: true } && HaveSameParameters(method, best[0])))
+        else if (AreOfSeveralInterfaces(best))
         {
             if (candidates.IsSuper)
                 ReportAmbiguousSuper(best[0].Name, best, name);
@@ -891,12 +943,6 @@ internal sealed partial class Binder
         /// </summary>
         public bool MayMissConstructors { get; init; }
 
-        /// <summary>
-        /// Gets whether they are methods of a .NET type. It may implement those of unrelated interfaces differently, so a call
-        /// never means either of them.
-        /// </summary>
-        public bool IsOnDotNetType { get; init; }
-
         /// <summary>Gets whether they are the methods that a call on <c>super</c> can mean.</summary>
         public bool IsSuper { get; init; }
 
@@ -914,8 +960,9 @@ internal sealed partial class Binder
             => InheritedDefaults?.GetValueOrDefault((function as MetadataFunction)?.NamedBy ?? function);
 
         /// <summary>
-        /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones.
-        /// A candidate can stand for several of them (see <see cref="InterfaceMethodsOf"/>).
+        /// Gets the methods of the name that a type of the program has from its interfaces, without the <c>private</c> ones, or
+        /// those of a .NET interface and the ones that it extends, without those that another hides. A candidate can stand for
+        /// several of them (see <see cref="InterfaceMethodsOf"/> and <see cref="WithOneForSeveralInterfaces"/>).
         /// </summary>
         public ImmutableArray<FunctionSymbol> InterfaceMembers { get; init; } = [];
     }
@@ -953,6 +1000,10 @@ internal sealed partial class Binder
     /// Whether the choice relies on supertypes that have been reported and are not known. Nothing more is then
     /// reported about the call.
     /// </param>
+    /// <param name="NamedBy">
+    /// The declaration whose parameter names the arguments use, or <see langword="null"/> if it is <paramref name="Function"/>.
+    /// It is another one where several interfaces declare the method (rule 4.17.6).
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -960,7 +1011,12 @@ internal sealed partial class Binder
         MetadataFunction? Unusable = null,
         MetadataFunction? Hider = null,
         bool IsApplicable = true,
-        bool DependsOnUnknownTypes = false);
+        bool DependsOnUnknownTypes = false,
+        FunctionSymbol? NamedBy = null)
+    {
+        /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
+        public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy);
+    }
 
     /// <summary>
     /// A trial binding of a call argument, against a type or with its own.
@@ -972,8 +1028,14 @@ internal sealed partial class Binder
     /// <summary>
     /// A candidate whose parameters a call's arguments fill, with the way they fill them.
     /// </summary>
-    private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping)
+    /// <param name="Function">The candidate.</param>
+    /// <param name="Mapping">The way the arguments fill its parameters.</param>
+    /// <param name="NamedBy">The declaration whose parameter names the arguments use (see <see cref="NamingDeclarationsOf"/>).</param>
+    private readonly record struct Fit(FunctionSymbol Function, ArgumentMapping Mapping, FunctionSymbol NamedBy)
     {
+        /// <summary>Gets whether every argument fills the same parameter as in <paramref name="other"/>.</summary>
+        public bool HasSamePlacesAs(Fit other) => Mapping.ParameterForArgument.SequenceEqual(other.Mapping.ParameterForArgument);
+
         /// <summary>Gets the type of the parameter argument <paramref name="argument"/> fills.</summary>
         public TypeSymbol ParameterTypeFor(int argument) => ParameterFor(argument).Type;
 

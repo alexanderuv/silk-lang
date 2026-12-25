@@ -299,13 +299,13 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
     {
-        if (first is not MetadataMethod && second is not MetadataMethod)
+        if (first is not MetadataFunction && second is not MetadataFunction)
             return HaveSameSignature(first, second);
-        if (first.Parameters.Count != second.Parameters.Count || first is MetadataMethod one && IsGeneric(one) || second is MetadataMethod other && IsGeneric(other))
+        if (first.Parameters.Count != second.Parameters.Count || IsGeneric(first) || IsGeneric(second))
             return false;
 
         // The runtime does not tell methods apart by 'vararg' or 'params', so a virtual method would take the place of the other.
-        if ((first is not MetadataMethod || second is not MetadataMethod)
+        if ((first is not MetadataFunction || second is not MetadataFunction)
             && !first.Parameters.Zip(second.Parameters).All(static pair => pair.First.ReferenceKind == pair.Second.ReferenceKind))
         {
             return false;
@@ -314,7 +314,7 @@ internal sealed partial class Binder
         return IdentitiesOf(first).Zip(IdentitiesOf(second)).All(static pair => pair.First is not null && pair.First == pair.Second);
 
         IEnumerable<string?> IdentitiesOf(FunctionSymbol method)
-            => method is MetadataMethod dotNet
+            => method is MetadataFunction dotNet
                 ? dotNet.IdentifyParameters(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? [])
                 : method.Parameters.Select(IdentityOf);
 

@@ -418,7 +418,7 @@ internal sealed partial class Binder
             DiagnosticDescriptors.Binder.AmbiguousInterfaceMember,
             span,
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
-            first.Name,
+            (first as MetadataFunction)?.MemberName ?? first.Name,
             one,
             other);
     }
@@ -571,7 +571,7 @@ internal sealed partial class Binder
         _ => null,
     };
 
-    private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true };
+    private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true } or MetadataIndexer { Property.HasSetter: true };
 
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.

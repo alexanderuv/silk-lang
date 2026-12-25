@@ -885,3 +885,176 @@ public interface IKnob
     /// <summary>Is one method with that of <see cref="IDial"/>.</summary>
     string Turn(int value);
 }
+
+/// <summary>An interface with members that <see cref="ISecondDeck"/> has too.</summary>
+public interface IFirstDeck
+{
+    /// <summary>Has the same type in the other interface.</summary>
+    string Load(string film);
+
+    /// <summary>Has a more specific type in the other interface.</summary>
+    object Eject(int slot, int speed);
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    int Count(int from);
+
+    /// <summary>Has another default value in the other interface.</summary>
+    string Wind(int turns, int speed = 1);
+
+    /// <summary>Has no default value in the other interface.</summary>
+    string Rewind(int turns, int speed = 3);
+
+    /// <summary>Has another body in the other interface.</summary>
+    string Play(int speed) => $"IFirstDeck {speed}";
+
+    /// <summary>Is there through an interface that overloads it.</summary>
+    string Mark(int frame);
+}
+
+/// <summary>An interface that is not related to <see cref="IFirstDeck"/>.</summary>
+public interface ISecondDeck
+{
+    /// <summary>Has the same type in the other interface.</summary>
+    string Load(string tape);
+
+    /// <summary>Has a more general type in the other interface.</summary>
+    string Eject(int tray, int force);
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    string Count(int start);
+
+    /// <summary>Has another default value in the other interface.</summary>
+    string Wind(int rounds, int force = 2);
+
+    /// <summary>Has a default value in the other interface.</summary>
+    string Rewind(int rounds, int force);
+
+    /// <summary>Has another body in the other interface.</summary>
+    string Play(int rate) => $"ISecondDeck {rate}";
+
+    /// <summary>Has a more specific type in the other interface.</summary>
+    object Mark(int position);
+}
+
+/// <summary>An interface that overloads a method of the one that it extends.</summary>
+public interface IWideDeck : IFirstDeck
+{
+    /// <summary>Does not come before those of the other interfaces.</summary>
+    int Mark(long frame);
+}
+
+/// <summary>An interface that extends two with the same methods.</summary>
+public interface IBothDecks : IFirstDeck, ISecondDeck;
+
+/// <summary>An interface that lists the same two in the other order.</summary>
+public interface IBothDecksReversed : ISecondDeck, IFirstDeck;
+
+/// <summary>An interface that has the methods of the same two and an overload of one of them.</summary>
+public interface IWideDecks : IWideDeck, ISecondDeck;
+
+/// <summary>An interface with a static method.</summary>
+public interface IStaticDeck
+{
+    /// <summary>Is another method than that of <see cref="IOtherStaticDeck"/>.</summary>
+    static string Name(int value) => $"IStaticDeck {value}";
+}
+
+/// <summary>An unrelated interface with the same static method.</summary>
+public interface IOtherStaticDeck
+{
+    /// <summary>Is another method than that of <see cref="IStaticDeck"/>.</summary>
+    static string Name(int value) => $"IOtherStaticDeck {value}";
+}
+
+/// <summary>An interface that extends two with the same static method.</summary>
+public interface IStaticDecks : IStaticDeck, IOtherStaticDeck;
+
+/// <summary>An interface with indexers that <see cref="ISecondRack"/> has too.</summary>
+public interface IFirstRack
+{
+    /// <summary>Has a setter in the other interface.</summary>
+    string this[int slot] { get; }
+
+    /// <summary>Has a type in the other interface that does not fit this one, because this one has a setter.</summary>
+    object this[string title] { get; set; }
+}
+
+/// <summary>An interface that is not related to <see cref="IFirstRack"/>.</summary>
+public interface ISecondRack
+{
+    /// <summary>Has no setter in the other interface.</summary>
+    string this[int index] { get; set; }
+
+    /// <summary>Has a type in the other interface that does not fit this one.</summary>
+    string this[string name] { get; }
+}
+
+/// <summary>An interface that extends two with the same indexers.</summary>
+public interface IBothRacks : IFirstRack, ISecondRack;
+
+/// <summary>Makes values known by their interfaces.</summary>
+public static class Decks
+{
+    // Implements the methods of each interface differently, so that a call shows which one it means.
+    private sealed class Deck : IBothDecks, IBothDecksReversed, IWideDecks
+    {
+        string IFirstDeck.Load(string film) => $"IFirstDeck {film}";
+
+        string ISecondDeck.Load(string tape) => $"ISecondDeck {tape}";
+
+        object IFirstDeck.Eject(int slot, int speed) => $"IFirstDeck {slot} {speed}";
+
+        string ISecondDeck.Eject(int tray, int force) => $"ISecondDeck {tray} {force}";
+
+        int IFirstDeck.Count(int from) => from;
+
+        string ISecondDeck.Count(int start) => $"ISecondDeck {start}";
+
+        string IFirstDeck.Wind(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Wind(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        string IFirstDeck.Rewind(int turns, int speed) => $"IFirstDeck {turns} {speed}";
+
+        string ISecondDeck.Rewind(int rounds, int force) => $"ISecondDeck {rounds} {force}";
+
+        string IFirstDeck.Mark(int frame) => $"IFirstDeck {frame}";
+
+        int IWideDeck.Mark(long frame) => (int)frame;
+
+        object ISecondDeck.Mark(int position) => $"ISecondDeck {position}";
+    }
+
+    private sealed class Rack : IBothRacks
+    {
+        private string _held = "";
+
+        string IFirstRack.this[int slot] => $"IFirstRack {slot}";
+
+        string ISecondRack.this[int index]
+        {
+            get => $"ISecondRack {index} {_held}";
+            set => _held = value;
+        }
+
+        object IFirstRack.this[string title]
+        {
+            get => title;
+            set => _held = title;
+        }
+
+        string ISecondRack.this[string name] => name;
+    }
+
+    /// <summary>Makes one with indexers.</summary>
+    public static IBothRacks MakeRacks() => new Rack();
+
+    /// <summary>Makes one whose first interface is <see cref="IFirstDeck"/>.</summary>
+    public static IBothDecks MakeBoth() => new Deck();
+
+    /// <summary>Makes one whose first interface is <see cref="ISecondDeck"/>.</summary>
+    public static IBothDecksReversed MakeReversed() => new Deck();
+
+    /// <summary>Makes one with an overload in an interface that extends one of the two.</summary>
+    public static IWideDecks MakeWide() => new Deck();
+}

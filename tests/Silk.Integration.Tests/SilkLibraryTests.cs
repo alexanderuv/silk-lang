@@ -57,6 +57,33 @@ public sealed class SilkLibraryTests : IDisposable
 
         """, _shapes.Options);
 
+    /// <summary>
+    /// A method that several interfaces of a library declare is one method, as in the program itself (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public async Task MethodOfSeveralInterfaces_IsOneMethod()
+    {
+        using var library = new SilkLibrary("Signs", """
+            namespace Signs
+
+            public open class Animal
+            public class Dog : Animal() { func Bark(): String = "woof" }
+            public interface A { func F(x: Int): Int; func Make(): Animal; func G(x: Int, y: Int): String = "A $x $y" }
+            public interface B { func F(y: Int): Int; func Make(): Dog; func G(y: Int, z: Int): String }
+            public interface C : A, B { override func G(p: Int, q: Int): String = "C $p $q" }
+            public class K : C { override func F(n: Int): Int = n; override func Make(): Dog = Dog() }
+            func Main() { }
+            """);
+        await AssertRunsAsync("""
+            import Signs
+
+            func Main() {
+                let c: C = K()
+                Print("${c.F(1)} ${c.F(x: 2)} ${c.F(y: 3)} ${c.Make().Bark()}")
+            }
+            """, "1 2 3 woof\n", library.Options);
+    }
+
     [Fact]
     public Task MutatingMember_ChangesTheStructWhereItMayChange() => AssertRunsAsync("""
         import Shapes

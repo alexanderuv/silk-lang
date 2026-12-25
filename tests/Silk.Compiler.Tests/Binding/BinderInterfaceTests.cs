@@ -1278,6 +1278,77 @@ public sealed class BinderInterfaceTests
             error);
 
     /// <summary>
+    /// The names of each declaration work in a call of a method that several interfaces declare, but not together. The call has
+    /// the return type that fits them all, and an omitted argument the value of the only declaration that has one
+    /// (rules 4.9.1, 4.9.3 and 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("x: Int, y: Int): Animal", "a: Int, b: Int): Dog", "x: 1, y: 2", "SILK2009 5:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int, y: Int): Dog", "a: Int, b: Int): Animal", "b: 1, a: 2", "SILK2009 5:32: Cannot convert type 'Dog' to 'Bool'")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int): Bool", "a: 1")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int = 1): Bool", "x: 1")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int = 2): Bool", "a: 1")]
+    [InlineData("x: Int, y: Int = 1): Bool", "a: Int, b: Int = 2): Bool", "b: 1, a: 2")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): String", "x: 1, y: 2")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "x: 1, b: 2", "SILK2047 5:42: 'A.F' has no parameter named 'b'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1, c: 2", "SILK2047 5:42: 'B.F' has no parameter named 'c'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1", "SILK2050 5:40: No argument for parameter 'b' of 'B.F'")]
+    [InlineData("x: Int, y: Int): Bool", "a: Int, b: Int): Bool", "a: 1, b: \"\"", "SILK2007 5:45: Argument for parameter 'b' of 'B.F': cannot convert type 'String' to 'Int'")]
+    public void MethodOfSeveralInterfaces_HasTheParameterNamesOfEach(string first, string second, string arguments, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F({{first}} }
+            interface B { func F({{second}} }
+            interface K : A, B
+            open class Animal; class Dog : Animal()
+            func Use(k: K) { let n: Bool = k.F({{arguments}}) }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
+    /// A name that the declarations have in different places does not say which parameter is meant, unless only one of the places
+    /// fits the call (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "a: 1, b: 2", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "b: 1, a: 2", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int, c: Int = 1", "b: Int, a: Int, c: Int = 2", "b: 1, a: 2, c: 3", IsAmbiguousByName)]
+    [InlineData("a: Int, b: Int", "b: Int, a: Int", "1, b: 2")]
+    [InlineData("a: Int, b: String", "b: Int, a: String", "a: 1, b: \"\"")]
+    [InlineData("a: Int, b: String", "b: Int, a: String", "a: \"\", b: 1")]
+    public void ParameterNameInDifferentPlaces_IsAmbiguousWhereBothFit(string first, string second, string arguments, params string[] errors)
+        => AssertErrors(
+            $"interface A {{ func F({first}) }}\ninterface B {{ func F({second}) }}\ninterface K : A, B\nfunc Use(k: K) {{ k.F({arguments}) }}{Main}",
+            errors);
+
+    private const string IsAmbiguousByName =
+        "SILK2227 4:20: 'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
+
+    /// <summary>
+    /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do
+    /// (rule 4.17.6). A class has only the names of the member that implements the method.
+    /// </summary>
+    [Theory]
+    [InlineData("k.F(n: 1); k.F(y: 1)")]
+    [InlineData("k.F(x: 1)", "SILK2047 6:28: 'Low.F' has no parameter named 'x'")]
+    [InlineData("c.F(own: 1)")]
+    [InlineData("c.F(n: 1)", "SILK2047 6:28: 'C.F' has no parameter named 'n'")]
+    [InlineData("c.F(y: 1)", "SILK2047 6:28: 'C.F' has no parameter named 'y'")]
+    public void ParameterNames_AreThoseOfTheMostDerivedDeclarations(string use, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface A { func F(x: Int) }
+            interface Low : A { override func F(n: Int) }
+            interface B { func F(y: Int) }
+            interface K : Low, B
+            class C : K { override func F(own: Int) { } }
+            func Use(k: K, c: C) { {{use}} }
+            func Main() { }
+            """,
+            errors);
+
+    /// <summary>
     /// Whether an overload whose parameter type is not known fits is not known either, so nothing follows from the choice.
     /// </summary>
     [Fact]

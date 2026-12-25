@@ -1009,10 +1009,10 @@ func Main() {
 >
 > - An `override` counts at the level that first declared the member. A .NET member hidden by one with the same parameter types in a more derived type (`new` in C#) stays a candidate at its own level, but a call leaves it out where the member that hides it fits, as in C#. With `Move(dx: Int16, dy: Int = 59)` in a base class and `new Move(dx: Int16, dy: Int)` in a derived one, `Move(dx)` calls the base method and `Move(dx, 1)` the derived one. This holds also when the member that hides it is static and it is not, or the reverse, when the program cannot use the member that hides it (Rule 10.4.3), and between interfaces that a third extends. Where only members that it hides accept the arguments, the call is an error about the member that hides them. Where another overload accepts them, the call takes that one, since neither a member that cannot be used (Rule 10.4.3) nor one of the other static kind (Rule 5.5.11) is a candidate.
 > - The methods of an interface come before those of the interfaces it extends, on a class or struct as on a value of the interface. A call leaves out a method of an interface when a method of an interface that extends it fits. Interfaces that do not extend each other rank equally.
-> - A method that several interfaces declare with the same parameter types is one method, to which Rule 4.9.1 applies. A call leaves it out only when it would leave out each of these declarations.
+> - A method that several interfaces declare with the same parameter types is one method, to which Rule 4.9.1 applies. A call leaves it out only when it would leave out each of these declarations. When their types are the same, the call names the one whose interface is listed first. This holds for the interfaces of other assemblies too, also when both methods have a body. C# differs: there a call through an interface that extends the others is ambiguous.
 > - The members of a class or struct and its base classes come before those of its interfaces (Rule 4.10.3). For an interface type, the methods of `Any` come last.
-> - Named arguments use the parameter names of the most derived declaration in the receiver's static type.
-> - The same levels apply to subscripts. Constructors are not inherited.
+> - Named arguments use the parameter names of the most derived declaration in the receiver's static type. When several interfaces declare the method and none of these declarations is the most derived, the names of each of them work, but one call uses those of a single declaration. A call is ambiguous when the names of two declarations fit it and put an argument in different places. Where Rule 4.9.1 finds no declaration whose type fits the others, or several have default values and the call omits an argument, the names can say which declaration is meant.
+> - The same levels apply to subscripts. A subscript that several interfaces declare is one subscript, and the one with a setter is used when the types are the same. Constructors are not inherited.
 
 ```silk
 open class Base {
@@ -1034,6 +1034,17 @@ class Cube : Solid
 let solid: Solid = Cube()
 solid.Scale(2)       // "Solid": it fits, so Shape is not searched
 Cube().Scale(2)      // "Solid", as on the interface
+```
+
+```silk
+interface Reader { func Open(path: String): Int }
+interface Writer { func Open(file: String): Int }
+interface Stream : Reader, Writer
+
+func Use(stream: Stream) {
+    stream.Open(path: "a")    // OK: one method, with the names of both declarations
+    stream.Open(file: "a")    // OK
+}
 ```
 
 > **Rule 4.17.7:** Inside a type, its members form a level between the locals and parameters of the function and the top-level functions. In a type nested in another, the nested types of each type around it come next, and then the top level. `self.Name` names the member when a local or parameter has the same name. Rules 4.17.1 to 4.17.5 apply to methods and constructors as they do to top-level functions. Two methods that differ only in `mutating` have the same parameter types, which is an error.

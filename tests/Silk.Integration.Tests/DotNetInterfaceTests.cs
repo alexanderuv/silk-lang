@@ -320,6 +320,26 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// A type of the program has a method of several .NET interfaces as one method, with the parameter names of each. An override
+    /// replaces them all (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public void MethodOfSeveralDotNetInterfaces_HasTheParameterNamesOfEach()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Mine : IFirstDeck, ISecondDeck { override func Play(own: Int): String }
+            func F(mine: Mine) {
+                mine.Load(film: "") + mine.Load(tape: "") + mine.Play(own: 1)
+                mine.Eject(slot: 1, speed: 2).Length + mine.Rewind(rounds: 1).Length
+                mine.Play(rate: 1)
+            }
+            func Main() { }
+            """,
+            "SILK2047 6:15: 'Mine.Play' has no parameter named 'rate'");
+
+    /// <summary>
     /// On <c>super</c>, an abstract method of a .NET interface leaves out no default that fits (rule 5.5.9).
     /// </summary>
     [Fact]
