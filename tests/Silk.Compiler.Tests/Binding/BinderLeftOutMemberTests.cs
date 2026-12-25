@@ -48,6 +48,31 @@ public sealed class BinderLeftOutMemberTests
     }
 
     /// <summary>
+    /// The class with the abstract member, or the one that adds a default, has the bridge to that. The others inherit it.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class C : G, P", "P.get_W")]
+    [InlineData("public abstract class C : P, G", "P.get_W")]
+    [InlineData("public abstract class B : G; public abstract class C : B(), P", "P.get_W")]
+    [InlineData("public abstract class B : G, P; public abstract class C : B()", "")]
+    [InlineData("public abstract class B : G, P; public abstract class C : B(), P", "")]
+    [InlineData("public abstract class B : G, P; public abstract class C : B(), P2", "P2.get_W")]
+    [InlineData("public open class B : P; public abstract class C : B(), G", "P.get_W")]
+    [InlineData("abstract class C : G, P", "")]
+    [InlineData("public abstract class C : G, P { override var P.W: Any get() = 3 }", "")]
+    public void MemberNamedLikeAnAccessor_HasABridgeToTheDefaultBesideIt(string classes, string expected)
+    {
+        const string Accessors = """
+            public interface G { func get_W(): Any }
+            public interface P { var W: Any get() = 1 }
+            public interface P2 : P { override var W: Any get() = 2 }
+
+            """;
+
+        Assert.Equal(expected, string.Join(' ', ClassC(Accessors + classes).LeftOutBridges.Select(static bridge => $"{bridge.Implementation.ContainingType!.Name}.{bridge.Implementation.Name}")));
+    }
+
+    /// <summary>
     /// The interface whose member a library's class leaves out is one of the program's class, and the errors are those of one
     /// program.
     /// </summary>

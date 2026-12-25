@@ -373,7 +373,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var isOverridden = false;
         foreach (var own in LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods))
         {
-            if (own.Name != method.Name || !HaveSameParameters(own, method))
+            if (own.Name != method.Name || own.IsSpecialName != method.IsSpecialName || !HaveSameParameters(own, method))
                 continue;
             if (own.IsLeftOut)
                 return isOverridden;
@@ -1073,7 +1073,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             {
                 MetadataMethod?[] methods = member is MetadataProperty property ? [property.Getter?.Method, property.Setter?.Method] : [(MetadataMethod)member];
                 if (member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true }
-                    && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => HaveSameParameters(own, method))))
+                    && !methods.OfType<MetadataMethod>().Any(method => closer.Exists(own => own.IsSpecialName == method.IsSpecialName && HaveSameParameters(own, method))))
                 {
                     members.Add(member);
                 }

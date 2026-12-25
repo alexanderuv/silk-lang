@@ -194,7 +194,8 @@ internal sealed partial class Binder
     /// add for one of an interface. For the others it depends on whether the type has the interfaces:
     /// <list type="bullet">
     /// <item>If it does, it is reported for the members of these instead, unless <paramref name="member"/> stands for one in .NET
-    /// that has a body only in an interface of C#, which no method can call and so cannot override it.</item>
+    /// that has a body only in an interface of C#, which no method can call and so cannot override it. For one of the other kind
+    /// there is an error of its own (see <see cref="CheckDefaultsLikeLeftOut"/>).</item>
     /// <item>If it does not, it is, unless it has been for a member of the other kind that .NET would match (rule 4.10.7).</item>
     /// </list>
     /// </summary>
@@ -204,7 +205,8 @@ internal sealed partial class Binder
             return true;
 
         return HasInterfacesOf(type, member)
-            ? type.AllInterfaces.SelectMany(PublicMembersOf).Any(other => HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
+            ? type.AllInterfaces.SelectMany(PublicMembersOf)
+                .Any(other => other is FunctionSymbol == member is FunctionSymbol && HasOnlyUnnamedBody(type, other) && StandsInDotNetFor(member, other))
             : !InterfacesOfDotNetBase(type).SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && IsTakenOfOtherKind(type, other));
     }
 
@@ -275,7 +277,7 @@ internal sealed partial class Binder
         List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
-        type.LeftOutBridges = [.. bridges];
+        type.LeftOutBridges = [.. bridges, .. BridgesPastLeftOut(type, forwarders).Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
         return [.. members];
     }
 
@@ -542,7 +544,7 @@ internal sealed partial class Binder
 
         // .NET runs an abstract member of a class before a body that only an interface of C# has, which no method can call. It
         // also takes the abstract member for another one that has such a body, in the class or in a subclass.
-        return !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
+        return !IsRunForUnnamed(type, main) && !_typesInOrder.OfType<ClassSymbol>().Any(other => other.IsOrExtends(type)
             && (alike.Any(member => member.ContainingType is MetadataTypeSymbol && HasOnlyUnnamedBody(other, member)) || IsTakenForSettled(other, main)));
 
         bool CanOverride(ValueSymbol inherited)

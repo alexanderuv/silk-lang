@@ -730,6 +730,7 @@ lines.Next()                  // ERROR: Lines implements Reader.Next only for Re
 > - It makes no difference whether the member is `open`, nor whether the type lists the interface or inherits it from a base class of the program. A member of a type counts for all of its interfaces in Rule 4.9, too. For an interface that only a .NET base class has, it is an error only where .NET would run the wrong member: no class implements the interface member, and a class whose direct base class is `abstract` declares the other member, which is virtual in .NET.
 > - An explicit implementation in a .NET base class counts only if the member is not virtual in .NET. A virtual one would take its place, and Silk cannot call it.
 > - An interface member that Silk cannot declare ([rule 10.5.4](10-interoperability.md#implementing-net-types)) cannot be implemented explicitly either, so the member needs another name. This too is an error only for a member that is virtual in .NET.
+> - A member that an abstract class leaves out (Rule 4.10) is no such member, whatever the visibility of the class is, so a default of the other kind runs beside it. It is an error only in a subclass in another assembly, and only if the default is a body that Silk cannot call: one that a C# interface gives to a member of another interface, or one of a member that Silk cannot declare.
 
 ```silk
 interface Reader { func get_Next(): Int = 0 }

@@ -21,6 +21,12 @@ public interface IHasRank
     int Rank => 9;
 }
 
+/// <summary>An interface that gives the method of another a body.</summary>
+public interface ISettlesRank : INeedsRank
+{
+    int INeedsRank.get_Rank() => 9;
+}
+
 /// <summary>An interface with default members that Silk cannot declare.</summary>
 public interface IRankExtras
 {
