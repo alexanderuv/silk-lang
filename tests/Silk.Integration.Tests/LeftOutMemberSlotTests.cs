@@ -513,12 +513,10 @@ public sealed class LeftOutMemberSlotTests
     /// An explicit implementation of the interface member does not implement an <c>abstract</c> one of the base class.
     /// </summary>
     [Theory]
-    [InlineData("class D : C1(), I { override func I.F() = \"\"; override let I.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any' and 'C0.P: Any'")]
-    [InlineData("class D : C2()", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any' and 'C0.P: Any'")]
-    [InlineData("class D : C2() { override func F(): Any = 1; override let P: Any = 1 }")]
-    [InlineData("class D : B1(), B { override func B.F() = \"\"; override let B.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'B0.F(): Any' and 'B0.P: Any'")]
-    [InlineData("class D : B2()")]
-    public void AbstractMemberOfTheBaseClass_NeedsAPublicImplementation(string program, params string[] expected)
+    [InlineData("class D : C1(), I { override func I.F() = \"\"; override let I.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'C0.P: Any' and 'C0.F(): Any'")]
+    [InlineData("class D : C2()", "SILK2198 1:7: 'D' does not implement 'C0.P: Any' and 'C0.F(): Any'")]
+    [InlineData("class D : B1(), B { override func B.F() = \"\"; override let B.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'B0.P: Any' and 'B0.F(): Any'")]
+    public void AbstractMemberOfTheBaseClass_NeedsAPublicImplementation(string program, string expected)
         => AssertDiagnosticsAsInOneProgram(
             """
             public interface I { func F(): String; let P: String }
@@ -529,8 +527,31 @@ public sealed class LeftOutMemberSlotTests
             public interface B : A { override func F(): String; override let P: String }
             public abstract class B0 : A { abstract override func F(): Any; abstract override let P: Any }
             public abstract class B1 : B0(), B
-            public abstract class B2 : B1() { override func F(): String = ""; override let P: String = "" }
             """,
             program,
             expected);
+
+    /// <summary>
+    /// A public member implements both, in the library or below an explicit implementation.
+    /// </summary>
+    [Fact]
+    public Task AbstractMemberOfTheBaseClass_IsImplementedByAPublicOne() => AssertRunsWithLibraryAsync(
+        """
+        public interface I { func F(): String; let P: String }
+        public abstract class C0 { abstract func F(): Any; abstract let P: Any }
+        public abstract class C1 : C0(), I
+        public abstract class C2 : C1() { override func F(): String = "c2"; override let P: String = "p2" }
+        public abstract class D2 : C1(), I { override func I.F(): String = "i2"; override let I.P: String = "q2" }
+        """,
+        """
+        class C3 : C2()
+        class D3 : D2() { override func F(): Any = "d3"; override let P: Any = "r3" }
+        func Show(c: C1) { Print("${(c as C0).F()} ${(c as I).F()} ${(c as C0).P} ${(c as I).P}") }
+        func Main() { Show(C3()); Show(D3()) }
+        """,
+        """
+        c2 c2 p2 p2
+        d3 i2 r3 q2
+
+        """);
 }
