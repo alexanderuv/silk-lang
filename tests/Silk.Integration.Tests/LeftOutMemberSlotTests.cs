@@ -234,4 +234,63 @@ public sealed class LeftOutMemberSlotTests
         8 8 85 85
 
         """);
+
+    /// <summary>
+    /// A class can have a default for one of the interface members and leave out the others.
+    /// </summary>
+    [Fact]
+    public Task DefaultForOneOfTheMembers_LeavesOutTheOthers() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface B { func F(): String; let P: String }
+        public interface H : A { override func F(): Any = "H"; override var P: Any get() = "H" }
+        public interface O : A { override func F(): String = "O"; override var P: String get() = "O" }
+        public interface Q : A { override func F(): String; override let P: String }
+        public interface J : A, B { override func F(): String; override let P: String }
+        public abstract class C0 { open func F(): Any = "c0"; open let P: Any = "p0" }
+        public abstract class C1 : C0(), A, J
+        public abstract class C2 : C1(), O
+        public abstract class D0 : A { override func F(): Any = "d0"; override let P: Any = "d0" }
+        public abstract class D1 : D0(), H, Q
+        """,
+        """
+        class C3 : C2() { override func F(): String = "c3"; override let P: String = "p3" }
+        class D2 : D1() { override func F(): String = "d2"; override let P: String = "q2" }
+        func Show(a: A) { Print("${a.F()} ${a.P}") }
+        func Main() {
+            let c = C3()
+            Show(c); Print("${(c as B).F()} ${(c as J).F()} ${(c as O).F()} ${(c as C0).F()} ${(c as B).P} ${(c as C0).P}")
+            let d = D2()
+            Show(d); Print("${(d as D0).F()} ${(d as D0).P}")
+        }
+        """,
+        """
+        c3 p3
+        c3 c3 c3 c3 p3 p3
+        d2 q2
+        d2 q2
+
+        """);
+
+    /// <summary>
+    /// The abstract class first leaves the member out with a type that a default in the subclass has too. That one still runs for
+    /// its own interface.
+    /// </summary>
+    [Fact]
+    public Task DefaultWithTheTypeOfTheFirstAbstractMember_RunsBesideTheExplicitOne() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(): Any; let P: Any }
+        public interface K { func F(): Any = "K"; var P: Any get() = "KP" }
+        public interface O : A { override func F(): String; override let P: String }
+        public abstract class C0 : A
+        public abstract class C1 : C0(), O
+        """,
+        """
+        class C2 : C1(), K, O { override func O.F(): String = "O"; override let O.P: String = "OP" }
+        func Main() { let c = C2(); Print("${(c as A).F()} ${(c as K).F()} ${(c as O).F()} ${(c as A).P} ${(c as K).P} ${(c as O).P}") }
+        """,
+        """
+        O K O OP KP OP
+
+        """);
 }

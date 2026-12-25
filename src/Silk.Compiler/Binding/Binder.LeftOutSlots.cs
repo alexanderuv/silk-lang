@@ -91,9 +91,10 @@ internal sealed partial class Binder
             return [];
 
         var replacing = MethodsToMatch(overridden, added).Where(static pair => pair.Member.IsVirtual).ToDictionary();
+        // They lead no longer to what the class or a base class has settled for another abstract member.
+        bridges.RemoveAll(bridge => replacing.ContainsKey(bridge.Member));
         foreach (var (method, implementation) in replacing)
             bridges.Add((method, implementation));
-        // Another one that a base class has settled leads there no longer.
         for (var i = 0; i < members.Count; i++)
             members[i] = members[i] with { Replaced = members[i].Replaced.RemoveAll(replaced => replacing.ContainsKey(replaced.Method)) };
         return [.. replacing.Select(static pair => new ReplacedMethod(pair.Key, pair.Value, IsLed: true))];
@@ -105,6 +106,18 @@ internal sealed partial class Binder
     /// </summary>
     private static ImmutableArray<ReplacedMethod> ReplacedInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member)
         => [.. MethodsOf(member).OfType<MetadataMethod>().SelectMany(@abstract => dotNet.FindReplacedBy(@abstract).Select(found => new ReplacedMethod(found.Method, @abstract, found.IsLed)))];
+
+    /// <summary>
+    /// Finds the <see cref="LeftOutMember.Earlier"/> methods of <paramref name="member"/>, one that a Silk compiler added to
+    /// <paramref name="dotNet"/> or a class that this extends.
+    /// </summary>
+    private ImmutableArray<FunctionSymbol> EarlierInLibrary(MetadataTypeSymbol dotNet, ValueSymbol member) =>
+    [
+        .. dotNet.SilkClasses
+            .SelectMany(static declaring => declaring.InstanceMembers)
+            .Where(other => IsLeftOut(other) && IsLike(other, member) && !dotNet.LeftOutMembers.Contains(other))
+            .SelectMany(MethodsOf),
+    ];
 
     /// <summary>A method or accessor that a base class declares, and that an abstract one takes the place of.</summary>
     /// <param name="Method">The method.</param>

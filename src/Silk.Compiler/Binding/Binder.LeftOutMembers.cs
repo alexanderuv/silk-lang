@@ -279,7 +279,7 @@ internal sealed partial class Binder
             .. dotNet.LeftOutMembers.Select(member =>
             {
                 ImmutableHashSet<FunctionSymbol> slots = [.. SlotsFor(member)];
-                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots, Replaced = ReplacedInLibrary(dotNet, member) };
+                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots, Replaced = ReplacedInLibrary(dotNet, member), Earlier = EarlierInLibrary(dotNet, member) };
             }),
         ];
     }
@@ -441,7 +441,7 @@ internal sealed partial class Binder
             {
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
-                    || MethodsOf(leftOut.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
+                    || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
                 if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
                 {
                     bridges.Add((method, CalledIn(type, implementation, forwarders)));
@@ -506,6 +506,7 @@ internal sealed partial class Binder
                 IsOpen = true,
                 Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)],
                 Replaced = Replace(added, known, overridden, members, bridges),
+                Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
             };
             if (known is not null)
                 members.Remove(known);
@@ -693,6 +694,9 @@ internal sealed partial class Binder
 
         /// <summary>Gets the methods that base classes declare and that the abstract member takes the place of.</summary>
         public ImmutableArray<ReplacedMethod> Replaced { get; init; } = [];
+
+        /// <summary>Gets the abstract methods of base classes, with other signatures, that this one overrides.</summary>
+        public ImmutableArray<FunctionSymbol> Earlier { get; init; } = [];
 
         /// <summary>
         /// Gets the methods of interfaces that .NET matches with this one although it has another signature, because of a bridge.

@@ -319,7 +319,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Finds the methods and accessors of the classes that this one extends whose place <paramref name="leftOut"/> takes, one of
-    /// the <see cref="LeftOutMembers"/> or its accessor: a class that has one like it has a bridge from there.
+    /// the <see cref="LeftOutMembers"/> or its accessor: its class, or that of one which it overrides, has a bridge from there.
     /// </summary>
     /// <returns>Each with whether the bridge still counts, because no class further in runs something else.</returns>
     public IEnumerable<(MetadataMethod Method, bool IsLed)> FindReplacedBy(MetadataMethod leftOut)
@@ -327,10 +327,18 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         List<MetadataTypeSymbol> closer = [];
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
-            if (declaring.Methods.Any(own => own.IsLeftOut && IsLike(own)))
+            if (closer.Contains(leftOut.DeclaringType) || declaring == leftOut.DeclaringType)
             {
-                foreach (var (method, _) in declaring.ExplicitImplementations.Where(own => !own.Overridden.DeclaringType.IsInterface && !own.Overridden.IsLeftOut && IsLike(own.Overridden)))
-                    yield return (method, !closer.Exists(type => RunsAnother(type, method)));
+                // One that this does not override is for other interface members, and has the bridges from there out.
+                var own = declaring.Methods.FirstOrDefault(own => own.IsLeftOut && IsLike(own));
+                if (own is not null && own != leftOut && LeftOutMembers.SelectMany(InterfaceMembers.SlotsOf).Contains(own))
+                    yield break;
+
+                foreach (var (method, _) in own is null ? [] : declaring.ExplicitImplementations.Where(row => !row.Overridden.DeclaringType.IsInterface && !row.Overridden.IsLeftOut && IsLike(row.Overridden)))
+                {
+                    if (!closer.Exists(type => type.Methods.Any(other => other.IsLeftOut && IsLike(other)) && HasBridgeFor(type, method)))
+                        yield return (method, !closer.Exists(type => HasBridgeFor(type, method) || type.Methods.Any(other => other.IsOverride && IsLike(other) && IdentifyTypeOf(other) == IdentifyTypeOf(method))));
+                }
             }
 
             closer.Add(declaring);
@@ -338,9 +346,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         bool IsLike(MetadataMethod other) => other.IsSpecialName == leftOut.IsSpecialName && HaveSameParameters(other, leftOut);
 
-        bool RunsAnother(MetadataTypeSymbol type, MetadataMethod method)
-            => type.ExplicitImplementations.Any(own => own.Overridden == method)
-                || type.Methods.Any(own => own.IsOverride && IsLike(own) && IdentifyTypeOf(own) == IdentifyTypeOf(method));
+        static bool HasBridgeFor(MetadataTypeSymbol type, MetadataMethod method) => type.ExplicitImplementations.Any(own => own.Overridden == method);
     }
 
     /// <summary>
@@ -1336,7 +1342,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         if (Implements(method))
             return false;
 
-        // An override without a body takes the default away.
+        // An override without a body takes the default away, and a subclass must also override the member if another one has a
+        // body (rule 4.11).
         List<(MetadataTypeSymbol Type, bool IsAbstract)> overriding =
         [
             .. Supertypes.Types
@@ -1344,7 +1351,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 .SelectMany(type => type.ExplicitImplementations.Where(own => own.Overridden == method).Select(own => (type, own.IsAbstract))),
         ];
         overriding.RemoveAll(own => overriding.Exists(other => other.Type.ExtendedInterfaces.Contains(own.Type)));
-        return overriding.Count == 0 ? method.IsAbstract : overriding.TrueForAll(static own => own.IsAbstract);
+        return overriding.Count == 0 ? method.IsAbstract : overriding.Exists(static own => own.IsAbstract);
     }
 
     private ImmutableArray<ValueSymbol> FindLeftOutMembers()
