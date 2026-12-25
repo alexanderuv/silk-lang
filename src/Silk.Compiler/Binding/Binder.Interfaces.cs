@@ -305,13 +305,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
-    /// and no class of the program between them has a member for it. One that overrides .NET members in another interface is
-    /// implemented with them, unless it says more than they do, also about null, and the .NET base class does not have that
-    /// interface.
+    /// and no class of Silk between them has a member like it, which comes first also if it does not fit or is not
+    /// <c>public</c> (rule 4.11). One that overrides .NET members in another interface is implemented with them, unless it says
+    /// more than they do, also about null, and the .NET base class does not have that interface.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || FindMemberLike(type, member) is { } found && ComesBefore(found))
+        if (type is not ClassSymbol { DotNetBaseClass: { } baseClass } || MembersLike(type, member).FirstOrDefault() is { } closest && ComesBefore(closest))
             return false;
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
@@ -319,11 +319,11 @@ internal sealed partial class Binder
             ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
-        // One of a class of a library does so too, unless the library has the interface and so settled what implements it.
+        // One of a class of a library does not if the library has the interface, and so settled what implements it.
         bool ComesBefore(ValueSymbol own)
             => own is MethodSymbol or PropertySymbol
                 || IsBelowDotNet(type, own)
-                    && SlotsOf(member).Any(slot => HasDotNetInterface(type, slot.ContainingType) && !baseClass.AllInterfaces.Contains(slot.ContainingType));
+                    && SlotsOf(member).Any(slot => !baseClass.AllInterfaces.Contains(slot.ContainingType));
 
         bool IsRunByDotNet(MetadataMethod called, FunctionSymbol method)
             => IsImplementedByDotNet(type, called)
@@ -568,18 +568,23 @@ internal sealed partial class Binder
         IEnumerable<ValueSymbol> named = member is FunctionSymbol method
             ? dotNet.LookupLevels.Types
                 .SelectMany(static level => level)
-                .SelectMany(static declaring => declaring.Methods)
+                .SelectMany(static declaring => declaring.Methods.Concat(declaring.ProtectedMethods))
                 .Where(own => IsNamed(own, method.Name) && HasParametersOf(own, method, dotNet))
             : dotNet.FindProperties(member.Name);
-        ImmutableArray<ValueSymbol> alike = [.. named.Where(static own => IsPublicInstanceMember(own) && !IsLeftOut(own))];
+        ImmutableArray<ValueSymbol> all = [.. named.Where(static own => !IsLeftOut(own))];
+        // One of a class of Silk comes first, also if it is not public and so implements nothing (rule 4.11).
+        if (all is [var closest, ..] && IsBelowDotNet(dotNet, closest) && !IsPublicInstanceMember(closest))
+            return null;
+
+        ImmutableArray<ValueSymbol> alike = [.. all.Where(IsPublicInstanceMember)];
         return alike.IsEmpty ? null : FindDotNetMemberLike(dotNet, member, alike, dotNet, kept);
     }
 
     /// <summary>
     /// Finds the public instance member that <paramref name="type"/> declares, or inherits from its base classes, with the
     /// name of <paramref name="member"/>, one of an interface, and for a method with its parameters, whatever its type is.
-    /// The generated methods of a struct count as declared. Of those of the .NET base class, it can be one that another hides
-    /// (see <see cref="FindDotNetMemberLike"/>).
+    /// The generated methods of a struct count as declared. Of those of the classes that are not from Silk, it can be one that
+    /// another hides (see <see cref="FindDotNetMemberLike"/>).
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The interface member.</param>
@@ -612,12 +617,17 @@ internal sealed partial class Binder
     /// cannot implement it (rule 4.9.2).
     /// </summary>
     /// <returns>
-    /// The member, or <see langword="null"/> if there is none, or if the .NET base class also has a public one, which does not fit.
+    /// The member, or <see langword="null"/> if there is none, or if it is not from Silk and the .NET base class also has a
+    /// public one, which does not fit.
     /// </returns>
     private ValueSymbol? FindMemberLikeThatIsNotPublic(DeclaredTypeSymbol type, ValueSymbol member)
     {
         ImmutableArray<ValueSymbol> alike = [.. MembersLike(type, member)];
-        return alike is [var closest, ..] && VisibilityOf(closest) != Visibility.Public && !alike.Any(IsPublicInstanceMember) ? closest : null;
+        return alike is [var closest, ..]
+            && VisibilityOf(closest) != Visibility.Public
+            && (IsBelowDotNet(type, closest) || !alike.Any(IsPublicInstanceMember))
+            ? closest
+            : null;
     }
 
     /// <summary>
@@ -657,20 +667,21 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds which of <paramref name="alike"/>, the methods or properties of <paramref name="baseClass"/> with the name and
     /// parameters of <paramref name="member"/>, one of an interface of <paramref name="type"/>, is the one for it (rule
-    /// 4.10.3): the closest with exactly its type, as in C#, or else the closest with a more specific one. If there is none, it
-    /// is the closest. The first of <paramref name="kept"/>, which <see cref="FindKeptImplementations"/> finds if that is
-    /// <see langword="null"/>, comes before them, whether it fits or not.
+    /// 4.10.3). It is the closest if that belongs to a class of Silk below every class that is not. Otherwise it is the closest
+    /// with exactly the type of <paramref name="member"/>, as in C#, or else the closest with a more specific one. If there is
+    /// none, it is the closest. The first of <paramref name="kept"/>, which <see cref="FindKeptImplementations"/> finds if that
+    /// is <see langword="null"/>, comes before those of the classes that are not from Silk, whether it fits or not.
     /// </summary>
     private ValueSymbol FindDotNetMemberLike(
         NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol> alike, MetadataTypeSymbol baseClass, ImmutableArray<ValueSymbol>? kept)
     {
-        // A member that overrides all the others is the one whatever the types are. The type of 'member' may be being inferred from it.
+        // One of a class of Silk comes first, as in one program. So does a member that overrides all the others. Either is the
+        // one whatever the types are. The type of 'member' may be being inferred from it.
         var closest = alike[0];
-        if (alike.All(own => own == closest || IsOverriddenBy(own, closest)))
+        if (IsBelowDotNet(type, closest) || alike.All(own => own == closest || IsOverriddenBy(own, closest)))
             return closest;
 
-        // One of a class of Silk is not hidden, and implements the member again.
-        if (!IsBelowDotNet(type, closest) && (kept ?? FindKeptImplementations(type, member)) is [var first, ..])
+        if ((kept ?? FindKeptImplementations(type, member)) is [var first, ..])
             return first;
 
         // An interface can override the member with a more specific type. Both are called through it, so one member implements both.

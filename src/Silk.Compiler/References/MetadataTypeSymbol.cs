@@ -545,8 +545,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             // The bridge of a class further in leads past this body, such as to its own abstract member.
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return !isLeft && !MayReturnNullDespite(method);
-            if (isListed && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))))
+            if (isListed
+                && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring)))
+                && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method)))
+            {
                 return !(declaring.Assembly.IsSilk && IsTooGeneral(method)) && !MayReturnNullDespite(method);
+            }
         }
 
         // Otherwise it must, unless one of its interfaces has a body.
@@ -696,8 +700,28 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             && LookupLevels.Missing is null
             && !OverridesLeftOut(method)
             && !LookupLevels.Types.SelectMany(static level => level).Any(declaring
-                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []) && !(declaring.Assembly.IsSilk && IsTooGeneral(method)))
+                => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
+                    && !(declaring.Assembly.IsSilk ? IsTooGeneral(method) : HasSilkMemberFor(method))
                     && !MayReturnNullDespite(method));
+    }
+
+    /// <summary>
+    /// Gets whether the first class of Silk that lists the interface of <paramref name="method"/> has a member like
+    /// <paramref name="method"/>, or the property that it is an accessor of, or inherits one from another class of Silk. That
+    /// comes before those of the classes that are not from Silk, also if it does not implement the interface member (rule 4.11).
+    /// </summary>
+    private bool HasSilkMemberFor(MetadataMethod method)
+    {
+        var property = method.DeclaringType.FindPropertyWith(method);
+        // Its subclasses keep what it implements the interface member with. A bridge needs a row for the interface, too.
+        var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method) && !declaring.LeavingBridges.Contains(method));
+        return first?.SilkClasses.Any(HasMemberLike) is true;
+
+        bool HasMemberLike(MetadataTypeSymbol declaring)
+            => property is not null
+                ? declaring.FindValueMember(property.Name) is MetadataProperty { IsVisibleToDerivedTypes: true, IsStatic: false, IsLeftOut: false }
+                : declaring.Methods.Concat(declaring.ProtectedMethods)
+                    .Any(own => own is { IsStatic: false, IsSpecialName: false, IsLeftOut: false } && own.Name == method.Name && HaveSameParameters(own, method));
     }
 
     /// <summary>

@@ -727,6 +727,193 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
+    /// A class of Silk that overrides a member of C# has the closest one, which comes before the member that the overridden one
+    /// hides, although only that has exactly the type of the interface member. So a subclass that lists the interface runs the
+    /// override, also with other classes between the two and for an interface of C#.
+    /// </summary>
+    [Fact]
+    public Task OverrideOfAMemberThatHidesAnother_ImplementsTheInterfaceOfASubclass()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { let Origin: Any; func Load(): Any }
+            public interface P2 : P { override let Origin: String; override func Load(): String }
+            public open class K : RemixTape() { override let Origin: String = "k"; override func Load(): String = "K" }
+            public open class Below : K()
+            public open class Again : Below() { override let Origin: String = "again"; override func Load(): String = "Again" }
+            public abstract class Abstract : K()
+            public open class Lists : K(), P
+            """,
+            """
+            class A : K(), P
+            class B : Below(), P
+            class C : Again(), P
+            class D : Abstract(), P
+            open class Between : K()
+            class E : Between(), P
+            class F : K(), P2
+            class G : K(), ILoader
+            class H : Lists(), P2
+            class I : K(), P { override let Origin: String = "i"; override func Load(): String = "I" }
+            func Show(a: P) { Print("${a.Origin} ${a.Load()}") }
+            func Main() {
+                Show(A())
+                Show(B())
+                Show(C())
+                Show(D())
+                Show(E())
+                Show(F())
+                let f: P2 = F()
+                Print("${f.Origin} ${f.Load()}")
+                let g: ILoader = G()
+                Print("${g.Origin} ${g.Load()}")
+                Show(Lists())
+                Show(H())
+                Show(I())
+            }
+            """,
+            """
+            k K
+            k K
+            again Again
+            k K
+            k K
+            k K
+            k K
+            k K
+            k K
+            k K
+            i I
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// The override also comes first if it does not fit the interface member or is not <c>public</c>, and the hidden member would
+    /// implement that. So a class that is not abstract must implement the interface member itself (rule 4.11).
+    /// </summary>
+    [Theory]
+    [InlineData("class A : Fixed(), P", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Origin' and 'P.Origin' because no return type fits both")]
+    [InlineData("class A : Fixed(), Q", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Load' and 'Q.Load' because no return type fits both")]
+    [InlineData("class A : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }", "SILK2225 1:20: 'A' cannot inherit both 'Fixed.Load' and 'ILoader.Load' because no return type fits both")]
+    [InlineData("class A : Settable(), P", "SILK2225 1:23: 'A' cannot inherit both 'Settable.Origin' and 'P.Origin' because no return type fits both")]
+    [InlineData("class A : Secret(), R", "SILK2340 1:21: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : BelowSecret(), R", "SILK2340 1:26: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : Secret(), WithDefault", "SILK2340 1:21: 'Secret.Play' cannot implement 'WithDefault.Play' because it is protected; implement it explicitly, as 'override func WithDefault.Play'")]
+    [InlineData("class A : Secret(), System.IPlayer", "SILK2340 1:21: 'Secret.Play' cannot implement 'IPlayer.Play' because it is protected; implement it explicitly, as 'override func IPlayer.Play'")]
+    [InlineData("class A : Secret(), System.IDefaultPlayer", "SILK2340 1:21: 'Secret.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : KeepsHidden(), R, R2", "SILK2340 1:29: 'KeepsHidden.Play' cannot implement 'R2.Play' because it is protected; implement it explicitly, as 'override func R2.Play'")]
+    public void OverrideThatCannotImplementTheInterfaceOfASubclass_IsReportedAlthoughAHiddenMemberCould(string program, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
+
+    /// <summary>
+    /// An abstract class that lists the interface leaves the member to its subclasses then, whether they list the interface or
+    /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : LeavesSecret()", "SILK2340 1:7: 'Secret.Play' cannot implement 'R.Play' because it is protected; list 'R' and implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : LeavesSecret(), R", "SILK2340 1:27: 'Secret.Play' cannot implement 'R.Play' because it is protected; implement it explicitly, as 'override func R.Play'")]
+    [InlineData("class A : LeavesSecretDefault()", "SILK2340 1:7: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; list 'IDefaultPlayer' and implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : LeavesSecretDefault(), System.IDefaultPlayer", "SILK2340 1:34: 'LeavesSecretDefault.Play' cannot implement 'IDefaultPlayer.Play' because it is protected; implement it explicitly, as 'override func IDefaultPlayer.Play'")]
+    [InlineData("class A : LeavesFixed()", "SILK2198 1:7: 'A' does not implement 'Q.Load(): Any'")]
+    [InlineData("class A : LeavesFixedOfDotNet()", "SILK2198 1:7: 'A' does not implement 'ILoader.Load(): Any'")]
+    [InlineData("class A : LeavesReadOnly()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
+    [InlineData("class A : LeavesProtectedSetter()", "SILK2198 1:7: 'A' does not implement 'V.Title: String'")]
+    public void OverrideThatCannotImplementTheInterfaceOfAnAbstractClass_IsReportedInASubclass(string program, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
+
+    /// <summary>
+    /// With an explicit implementation there is no error. An abstract class can also leave the member to its subclasses. A
+    /// class whose base class implements the interface with a hidden member keeps that.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationBesideAnOverrideThatCannotImplementTheInterface_Runs()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            LibraryWithOverridesThatDoNotImplement,
+            """
+            class A : Fixed(), P, Q { override let P.Origin: Any = "a"; override func Q.Load(): Any = "A" }
+            class B : Secret(), R { override func R.Play(): String = "B" }
+            abstract class Leaves : Secret(), R
+            class C : Leaves(), R { override func R.Play(): String = "C" }
+            class D : LeavesSecret(), R { override func R.Play(): String = "D" }
+            class E : LeavesFixed(), Q { override func Q.Load(): Any = "E" }
+            class F : KeepsHidden(), R
+            func Main() {
+                let a = A()
+                Print("${(a as P).Origin} ${(a as Q).Load()} ${a.Origin} ${a.Load()}")
+                Print("${(B() as R).Play()} ${(C() as R).Play()} ${(D() as R).Play()} ${(E() as Q).Load()} ${(F() as R).Play()}")
+            }
+            """,
+            """
+            a A 1 2
+            B C D E Tape.Play
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// An explicit default in an interface runs beside an override that cannot implement the interface member (rule 4.11), and
+    /// not the hidden member, also below an abstract class of a library that has one of the interfaces.
+    /// </summary>
+    [Fact]
+    public Task ExplicitDefaultBesideAnOverrideThatCannotImplementTheInterface_Runs()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            LibraryWithOverridesThatDoNotImplement + """
+
+            public interface DefaultQ : Q { override func Q.Load(): Any = "Q" }
+            public interface DefaultR : R { override func R.Play(): String = "R" }
+            public interface DefaultPlayer : System.IDefaultPlayer { override func IDefaultPlayer.Play(): String = "player" }
+            public abstract class FixedWithDefault : Fixed(), DefaultQ
+            public abstract class SecretWithDefault : Secret(), DefaultR
+            public abstract class LeavesSecretWithDefault : LeavesSecret(), DefaultR
+            public abstract class PlayerWithDefault : Secret(), DefaultPlayer
+            """,
+            """
+            class A : LeavesFixed(), DefaultQ
+            class B : FixedWithDefault()
+            class C : LeavesSecret(), DefaultR
+            class D : SecretWithDefault()
+            class E : SecretWithDefault(), R
+            class F : LeavesSecretWithDefault()
+            class G : LeavesSecretDefault(), DefaultPlayer
+            class H : PlayerWithDefault()
+            func Main() {
+                Print("${(A() as Q).Load()} ${(B() as Q).Load()}")
+                Print("${(C() as R).Play()} ${(D() as R).Play()} ${(E() as R).Play()} ${(F() as R).Play()}")
+                Print("${(G() as IDefaultPlayer).Play()} ${(H() as IDefaultPlayer).Play()}")
+            }
+            """,
+            """
+            Q Q
+            R R R R
+            player player
+
+            """,
+            WithLibrary);
+
+    private const string LibraryWithOverridesThatDoNotImplement = """
+        public interface P { let Origin: Any }
+        public interface Q { func Load(): Any }
+        public interface R { func Play(): String }
+        public interface WithDefault { func Play(): String = "default" }
+        public open class Fixed : System.NumberedRemix() { override let Origin: Int = 1; override func Load(): Int = 2 }
+        public open class Settable : System.RelabelledTape() { override var Origin: String = "s" }
+        public open class Secret : System.SecretTape() { protected override func Play(): String = "secret" }
+        public open class BelowSecret : Secret()
+        public interface R2 { func Play(): String }
+        public open class Hidden : System.SecretTape(), R
+        public open class KeepsHidden : Hidden() { protected override func Play(): String = "secret" }
+        public abstract class LeavesSecret : Secret(), R
+        public abstract class LeavesSecretDefault : System.SecretTape(), System.IDefaultPlayer { protected override func Play(): String = "secret" }
+        public abstract class LeavesFixed : Fixed(), Q
+        public abstract class LeavesFixedOfDotNet : Fixed(), System.ILoader { override let ILoader.Origin: Any = 1 }
+        public interface V { var Title: String }
+        public open class ReadOnly : System.SealedTape() { override let Title: String = "r" }
+        public abstract class LeavesReadOnly : ReadOnly(), V
+        public open class ProtectedSetter : System.MasterTape() { override var Title: String = "p" }
+        public abstract class LeavesProtectedSetter : ProtectedSetter(), V
+        """;
+
+    /// <summary>
     /// An abstract class can leave out an override because a base class implements the overridden member with a hidden one. A
     /// subclass in another assembly that cannot name the interfaces overrides the member that the class has, which then runs for
     /// both.
