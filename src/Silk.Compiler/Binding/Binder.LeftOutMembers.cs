@@ -13,36 +13,69 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Gets whether <paramref name="type"/> has <paramref name="member"/>, a .NET method or property, also if it is one that a
-    /// Silk compiler added for an interface member (see <see cref="MetadataMethod.IsLeftOut"/>). A class has that only while it
-    /// is abstract, and a class of the program that has the interface as well inherits the member from there, as in one program.
+    /// Gets whether <paramref name="type"/>, a class of the program or the .NET class that it extends, can override
+    /// <paramref name="member"/>, a .NET method or property, where a Silk compiler added that for an interface member (see
+    /// <see cref="MetadataMethod.IsLeftOut"/>). Any other can be overridden as far as this is concerned. The member is one of the
+    /// class only while it is abstract. A class that has the interfaces implements the members of these instead.
     /// </summary>
-    private bool HasIfLeftOut(NamedType type, ValueSymbol member)
+    private bool IsInheritedIfLeftOut(NamedType type, ValueSymbol member)
         => !IsLeftOut(member)
             || type.Definition!.StillLeavesOut(member)
-                && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member))
-                && !(type.IsSuper && HasOtherLike(type.Definition!, member));
+                && !((type.InheritedBy ?? type.PlainSuperOf) is { } inheriting && HasInterfacesOf(inheriting, member));
 
     /// <summary>
-    /// Gets those of <paramref name="methods"/> that <paramref name="type"/> has (see <see cref="HasIfLeftOut"/>).
+    /// Gets the members <paramref name="name"/> that <paramref name="type"/>, a .NET class, leaves out and that are used through
+    /// it, or that a class of the program inherits from it. For a value of the class itself they are those of the interface, as in
+    /// the assembly of the class, unless the program cannot name that.
     /// </summary>
-    private IEnumerable<MetadataMethod> WithoutLeftOut(NamedType type, IEnumerable<MetadataMethod> methods) => methods.Where(method => HasIfLeftOut(type, method));
+    private IEnumerable<ValueSymbol> LeftOutMembersOf(NamedType type, string name)
+    {
+        if (type.Definition is not { } dotNet)
+            return [];
+
+        var leftOut = dotNet.LeftOutMembers.Where(member => member.Name == name && IsInheritedIfLeftOut(type, member));
+        return (type.InheritedBy ?? type.PlainSuperOf) is { } inheriting
+            // The class can list another interface with a member that says more.
+            ? leftOut.Where(member => !inheriting.AllInterfaces.SelectMany(PublicMembersOf).Any(other => IsLike(other, member) && SaysAtLeast(other, member) && !SaysTheSame(other, member)))
+            : leftOut.Select(member => dotNet.LeftOutInterfaces.SelectMany(PublicMembersOf)
+                .FirstOrDefault(other => IsLike(other, member) && SaysTheSame(other, member) && IsLeftToSubclasses(dotNet, other)) ?? member);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a .NET class, has neither an implementation nor a default for
+    /// <paramref name="member"/>, one of an interface.
+    /// </summary>
+    private static bool IsLeftToSubclasses(MetadataTypeSymbol type, ValueSymbol member) => SlotsOf(member).OfType<MetadataMethod>().Any(type.LeavesToSubclasses);
 
     private static bool IsLeftOut(ValueSymbol? member) => member is MetadataMethod { IsLeftOut: true } or MetadataProperty { IsLeftOut: true };
 
     /// <summary>
-    /// Gets whether another class that <paramref name="type"/> is or extends has a member like <paramref name="leftOut"/>, which
-    /// is then the one that <c>super</c> means.
+    /// Gets whether <paramref name="type"/> has the interface of <paramref name="member"/> only because its .NET base class
+    /// leaves out others of its members (see <see cref="MetadataTypeSymbol.LeftOutInterfaces"/>), and implements this one. As
+    /// long as the program does not list the interface again, that implementation stays, and the type may have another member
+    /// like it.
     /// </summary>
-    private bool HasOtherLike(MetadataTypeSymbol type, ValueSymbol leftOut)
-        => leftOut is MetadataMethod
-            ? type.LookupLevels.Types.SelectMany(static level => level).SelectMany(static declaring => declaring.Methods)
-                .Any(other => other != leftOut && !other.IsLeftOut && IsNamed(other, leftOut.Name) && AreSameMember(other, leftOut))
-            : type.FindProperties(leftOut.Name).Any(static other => !other.IsLeftOut);
+    private static bool IsKeptFromLibrary(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        if (type is not ClassSymbol { DotNetBaseClass: { LeftOutInterfaces.IsEmpty: false } baseClass }
+            || !SlotsOf(member).All(slot => slot is MetadataMethod method && baseClass.Implements(method)))
+        {
+            return false;
+        }
+
+        HashSet<NamedTypeSymbol> own = [.. SlotsOf(member).Select(static slot => slot.ContainingType).OfType<NamedTypeSymbol>(), member.ContainingType!];
+        for (var current = type; current is not null; current = BaseClassOf(current))
+        {
+            if (current.Interfaces.Any(listed => own.Contains(listed) || own.Overlaps(ExtendedBy(listed))))
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class of the program, has every interface for whose members its .NET base class
-    /// has <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class.
+    /// Gets whether <paramref name="type"/>, a class of the program, has every interface whose members its .NET base class leaves
+    /// to <paramref name="leftOut"/>, so that it implements these like a class in the assembly of the base class.
     /// </summary>
     private bool HasInterfacesOf(DeclaredTypeSymbol type, ValueSymbol leftOut)
     {
@@ -50,11 +83,24 @@ internal sealed partial class Binder
             return false;
 
         HashSet<NamedTypeSymbol> interfaces = [.. type.AllInterfaces];
-        return InterfacesOfDotNetBase(type)
-            .Where(inherited => !interfaces.Contains(inherited))
+        return SlotsFor(leftOut).Where(baseClass.LeavesToSubclasses).All(slot => interfaces.Contains(slot.DeclaringType));
+    }
+
+    /// <summary>
+    /// Gets the methods and accessors of interfaces that <paramref name="leftOut"/> stands for, a member that a Silk compiler
+    /// added to a class of another assembly: those that this class leaves out.
+    /// </summary>
+    private IEnumerable<MetadataMethod> SlotsFor(ValueSymbol leftOut)
+    {
+        var declaring = MethodsOf(leftOut).OfType<MetadataMethod>().First().DeclaringType;
+        return declaring.Supertypes.Types
+            .Where(static supertype => supertype.IsInterface)
             .SelectMany(PublicMembersOf)
             .Where(member => IsLike(member, leftOut))
-            .All(member => SlotsOf(member).OfType<MetadataMethod>().All(baseClass.Implements));
+            .SelectMany(SlotsOf)
+            .OfType<MetadataMethod>()
+            .Where(declaring.LeavesToSubclasses)
+            .Distinct();
     }
 
     /// <summary>
@@ -124,11 +170,12 @@ internal sealed partial class Binder
                 known.Add(current, DefineLeftOutMembers(current, BaseClassOf(current) is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
         }
 
-        static ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type) => type.DotNetBaseClass is not { } dotNet ? [] :
+        ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type) => type.DotNetBaseClass is not { } dotNet ? [] :
         [
-            .. dotNet.LeftOutMembers.Select(member => new LeftOutMember(member, [.. MethodsOf(member)])
+            .. dotNet.LeftOutMembers.Select(member =>
             {
-                RunsInLibrary = !dotNet.StillLeavesOut(member),
+                ImmutableHashSet<FunctionSymbol> slots = [.. SlotsFor(member)];
+                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots };
             }),
         ];
     }
@@ -141,7 +188,7 @@ internal sealed partial class Binder
     private ImmutableArray<LeftOutMember> DefineLeftOutMembers(ClassSymbol type, ImmutableArray<LeftOutMember> inherited, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges = [];
-        List<LeftOutMember> members = [.. inherited.Select(member => Implement(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
+        List<LeftOutMember> members = [.. inherited.Select(member => OverrideLeftOut(type, member, bridges, forwarders)).Where(static member => !member.Methods.IsEmpty)];
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
         type.LeftOutBridges = [.. bridges];
@@ -154,7 +201,7 @@ internal sealed partial class Binder
     /// any other there is a bridge.
     /// </summary>
     /// <returns>What the subclasses have, without the methods that a public member of the class overrides from here on.</returns>
-    private LeftOutMember Implement(
+    private LeftOutMember OverrideLeftOut(
         ClassSymbol type, LeftOutMember leftOut, List<(FunctionSymbol Member, FunctionSymbol Implementation)> bridges, Dictionary<FunctionSymbol, MethodSymbol> forwarders)
     {
         var methods = leftOut.Methods.RemoveAll(method => FunctionsNamed(type, method.Name).Any(own => own.Overridden is not null && (own.Overridden == method || OverridesInDotNet(type, own, method))));
@@ -165,10 +212,15 @@ internal sealed partial class Binder
             return result;
 
         ImmutableArray<ValueSymbol> alike = [.. type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => IsLike(member, leftOut.Member))];
-        if (alike.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) is not { } main || IsLeftToDotNet(type, main))
+        ImmutableArray<ValueSymbol> represented = [.. alike.Where(member => SlotsOf(member).Any(leftOut.Slots.Contains))];
+        // It runs what the member with its own type does.
+        var main = represented.FirstOrDefault(member => SaysTheSame(member, leftOut.Member)) ?? represented.FirstOrDefault();
+        var running = main is null ? null : FindRunning(type, main);
+        if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
             return result;
 
-        var running = FindRunning(type, main);
+        if (main is not null)
+            result = result with { IsOpen = running is null };
         var isNew = running is not null
             && running != leftOut.Running
             && !(leftOut.RunsInLibrary && running.ContainingType is { IsInterface: true } declaring && HasDotNetInterface(type, declaring));
@@ -177,7 +229,7 @@ internal sealed partial class Binder
             foreach (var (method, implementation) in MethodsToMatch(leftOut.Member, running!).Where(pair => methods.Contains(pair.Member)))
             {
                 var isOfClass = IsPublicMemberOfClass(running!);
-                if (isOfClass && implementation.EnclosingType == type && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden)))
+                if (isOfClass && CanOverride(implementation, method))
                     implementation.OverriddenLeftOut = method;
                 else
                     bridges.Add((method, CalledIn(type, implementation, forwarders)));
@@ -190,6 +242,13 @@ internal sealed partial class Binder
         }
 
         return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew, alike, bridges, forwarders)) };
+
+        // A method has one 'MethodImpl' for a base class, and overrides the closest one with its name and signature without it.
+        bool CanOverride(FunctionSymbol implementation, FunctionSymbol method)
+            => implementation.EnclosingType == type
+                && implementation.OverriddenLeftOut is null
+                && (implementation.Overridden is not { } overridden || OverridesInDotNet(method, overridden))
+                && (implementation.ReturnType != method.ReturnType || OverridesInDotNet(type, implementation, method));
     }
 
     /// <summary>
@@ -232,7 +291,7 @@ internal sealed partial class Binder
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
                     || MethodsOf(leftOut.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
-                if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Any(bridge => bridge.Member == method))
+                if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
                 {
                     bridges.Add((method, CalledIn(type, implementation, forwarders)));
                     apart.Add(method);
@@ -276,10 +335,12 @@ internal sealed partial class Binder
             if (alike.FirstOrDefault(member => alike.All(other => SaysAtLeast(member, other))) is not { } main)
                 continue;
 
-            var known = members.Find(member => IsLike(member.Member, main));
-            if (known is { Running: null, RunsInLibrary: false } && SaysTheSame(known.Member, main))
+            // Another member stands for one that a base class implements only for its interface.
+            ImmutableHashSet<FunctionSymbol> slots = [.. alike.SelectMany(SlotsOf)];
+            var known = members.Find(member => member.IsOpen && IsLike(member.Member, main) && member.Slots.Overlaps(slots));
+            if (known is not null && SaysTheSame(known.Member, main))
             {
-                members[members.IndexOf(known)] = known with { Matched = known.Matched.Union(BridgesToLeftOut(known.Member, known)) };
+                members[members.IndexOf(known)] = known with { Slots = known.Slots.Union(slots), Matched = known.Matched.Union(BridgesToLeftOut(known.Member)) };
                 continue;
             }
 
@@ -294,29 +355,30 @@ internal sealed partial class Binder
                     implementation.OverriddenLeftOut = method;
             }
 
-            var leftOut = new LeftOutMember(added, [.. MethodsOf(added)]);
-            leftOut = leftOut with { Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added, known)] };
+            var leftOut = new LeftOutMember(added, slots, [.. MethodsOf(added)]) { IsOpen = true, Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)] };
             if (known is not null)
                 members.Remove(known);
-            members.Add(leftOut);
+            // The closest one comes first, because a method overrides that if both have its signature.
+            members.Insert(0, leftOut);
 
-            // .NET finds one with exactly the signature of the interface member itself, and an earlier one leads here.
-            List<FunctionSymbol> BridgesToLeftOut(ValueSymbol target, LeftOutMember? earlier)
+            // .NET finds one with exactly the signature of the interface member itself, and the one that it replaces leads here.
+            List<FunctionSymbol> BridgesToLeftOut(ValueSymbol target)
             {
                 List<(FunctionSymbol Member, FunctionSymbol Implementation)> needed =
                 [
                     .. alike.SelectMany(member => MethodsToMatch(member, target))
-                        .Where(pair => pair.Member.CalledThrough.IsEmpty
-                            && (earlier?.Apart.Contains(pair.Member) is true
-                                || !IsMatched(pair.Member, earlier) && !HasDotNetInterface(type, pair.Member.ContainingType) && !HasRuntimeSignatureOf(pair.Implementation, pair.Member))),
+                        .Where(pair => pair.Member.CalledThrough.IsEmpty && (known?.Apart.Contains(pair.Member) is true || !IsReached(pair.Member, pair.Implementation))),
                 ];
                 bridges.AddRange(needed);
                 return needed.ConvertAll(static pair => pair.Member);
             }
-        }
 
-        bool IsMatched(FunctionSymbol method, LeftOutMember? leftOut)
-            => leftOut is not null && (leftOut.Matched.Contains(method) || leftOut.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)));
+            bool IsReached(FunctionSymbol method, FunctionSymbol implementation)
+                => known?.Matched.Contains(method) is true
+                    || HasRuntimeSignatureOf(implementation, method)
+                        && !members.Exists(other => other != known && (other.Matched.Contains(method) || MethodsOf(other.Member).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method))))
+                    || known?.Methods.Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method)) is true;
+        }
     }
 
     /// <summary>
@@ -450,9 +512,13 @@ internal sealed partial class Binder
     /// An abstract member that a class has for members of interfaces, and what the class or its base classes run for it.
     /// </summary>
     /// <param name="Member">The method or property, of the program or another assembly.</param>
+    /// <param name="Slots">The methods and accessors of interfaces that it stands for.</param>
     /// <param name="Methods">The method, or those of the accessors that no public member of a class overrides yet.</param>
-    private sealed record LeftOutMember(ValueSymbol Member, ImmutableArray<FunctionSymbol> Methods)
+    private sealed record LeftOutMember(ValueSymbol Member, ImmutableHashSet<FunctionSymbol> Slots, ImmutableArray<FunctionSymbol> Methods)
     {
+        /// <summary>Gets whether the class leaves out the interface members, so that nothing runs.</summary>
+        public bool IsOpen { get; init; }
+
         /// <summary>
         /// Gets the member that runs, or <see langword="null"/> if there is none, or if it is not known because a class of
         /// another assembly has it.

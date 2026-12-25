@@ -478,14 +478,14 @@ internal sealed partial class Binder
     /// and those that are implemented explicitly (see <see cref="FindExplicitImplementation"/>).
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null);
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => FindExplicitImplementation(type, member) is null && !IsKeptFromLibrary(type, member));
 
     /// <summary>
     /// Gets those of them that are named <paramref name="name"/>. An explicit implementation of <paramref name="type"/> itself
     /// does not count unless <paramref name="includesOwn"/>.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(DeclaredTypeSymbol type, string name, bool includesOwn = true)
-        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null);
+        => type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member.Name == name && FindExplicitImplementation(type, member, includesOwn) is null && !IsKeptFromLibrary(type, member));
 
     private static IEnumerable<ValueSymbol> PublicMembersOf(NamedTypeSymbol type)
     {

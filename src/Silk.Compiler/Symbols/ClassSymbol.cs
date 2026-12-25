@@ -107,6 +107,9 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
+            foreach (var leftOut in DotNetBaseClass?.LeftOutInterfaces ?? [])
+                yield return leftOut;
+
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
         }
@@ -114,7 +117,7 @@ internal sealed class ClassSymbol(
 
     /// <summary>
     /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
-    /// that this class or one of its base classes lists. .NET has one implementation for a member and its overrides, so the
+    /// that this class or one of its base classes lists, or has because the .NET base class leaves members of it out. .NET has one implementation for a member and its overrides, so the
     /// class has these interfaces as well.
     /// </summary>
     private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
@@ -127,7 +130,7 @@ internal sealed class ClassSymbol(
         if (overriding.Count == 0)
             return found;
 
-        List<NamedTypeSymbol> listed = [];
+        List<NamedTypeSymbol> listed = [.. baseClass.LeftOutInterfaces];
         for (var type = this; type is not null; type = type.BaseType as ClassSymbol)
             listed.AddRange(type.Interfaces);
         HashSet<NamedTypeSymbol> known = [.. WithInherited(listed)];

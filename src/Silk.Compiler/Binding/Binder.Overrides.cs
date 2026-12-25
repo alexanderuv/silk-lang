@@ -353,7 +353,7 @@ internal sealed partial class Binder
             : declaring.Levels
                 .SelectMany(static level => level)
                 .SelectMany(static owner => owner.Methods.Concat(owner.ProtectedMethods))
-                .Where(method => IsNamed(method, name) && HasIfLeftOut(declaring, method))
+                .Where(method => IsNamed(method, name) && IsInheritedIfLeftOut(declaring, method))
                 .AsEnumerable<FunctionSymbol>());
     }
 
