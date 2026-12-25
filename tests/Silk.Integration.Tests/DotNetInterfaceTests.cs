@@ -730,6 +730,31 @@ public sealed class DotNetInterfaceTests
             "SILK2234 13:80: Cannot call 'IGreeter.Target' with 'super' because it is abstract");
 
     /// <summary>
+    /// A property without a setter whose body another .NET interface has is not abstract on <c>super</c>, so an assignment lacks
+    /// only the setter. One that has no body anywhere is abstract, whatever is done with it (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public void PropertyWithoutASetterOnSuper_IsReportedAsAbstractOnlyWithoutABody()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            class C : IWorldGreeter { func Use() { super.Target = "c" } }
+            class D : IGreeter {
+                override let Target: String = "d"
+                func Use() { super.Target = "e"; super.Greeting = "f" }
+            }
+            struct S(var N: Int) : IWorldGreeter {
+                override mutating func Greet(times: Int): String { N += 1; return super.Target }
+            }
+            func Main() { }
+            """,
+            "SILK2085 2:46: Cannot assign to 'IGreeter.Target' because it has no setter",
+            "SILK2234 5:24: Cannot call 'IGreeter.Target' with 'super' because it is abstract",
+            "SILK2085 5:44: Cannot assign to 'IGreeter.Greeting' because it has no setter",
+            "SILK2015 8:77: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler");
+
+    /// <summary>
     /// The type must also override a member that Silk cannot declare, so it cannot have both interfaces (rules 4.11 and 10.5.4).
     /// The types that inherit from it are not reported again.
     /// </summary>
