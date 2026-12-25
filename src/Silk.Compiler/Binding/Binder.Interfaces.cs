@@ -679,12 +679,13 @@ internal sealed partial class Binder
             : baseClass.IdentifyTypeOf(own) == (member.ContainingType is MetadataTypeSymbol dotNet ? dotNet.IdentifyTypeOf(member) : IdentityOf(TypeOf(member)));
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> says that its value is not null, so that one that may be null does not implement it.
+    /// Gets whether <paramref name="member"/>, one of an interface, says that its value is not null, so that one that may be null
+    /// does not implement it. A property without a getter gives no value.
     /// </summary>
     private static bool IsNeverNull(ValueSymbol member) => member switch
     {
         MetadataMethod method => method.IsNeverNull,
-        MetadataProperty property => property.GetMethod is not MetadataMethod getter || getter.IsNeverNull,
+        MetadataProperty property => property.GetMethod is MetadataMethod { IsNeverNull: true },
         _ => true,
     };
 
@@ -1404,8 +1405,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> is one of an interface that the .NET base class of <paramref name="type"/> has,
-    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>). For an override in a Silk
-    /// interface, that is so if it leaves what .NET calls it through, which another override can implement too.
+    /// and that class leaves it to its subclasses (see <see cref="MetadataTypeSymbol.Implements"/>), or has one that may be null,
+    /// which comes before a default (rule 4.11). For an override in a Silk interface, that is so if it leaves what .NET calls it
+    /// through, which another override can implement too.
     /// </summary>
     private static bool IsLeftOutByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
         => HasDotNetInterface(type, member.ContainingType)
@@ -1413,7 +1415,7 @@ internal sealed partial class Binder
             && MethodsOf(member)
                 .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
                 .OfType<MetadataMethod>()
-                .Any(method => IsAbstractIn(type, method) && !IsImplementedByDotNet(type, method));
+                .Any(method => IsAbstractIn(type, method) ? !IsImplementedByDotNet(type, method) : ((ClassSymbol)type).DotNetBaseClass!.MayReturnNullDespite(method));
 
     /// <summary>
     /// Reports that <paramref name="member"/>, one of <paramref name="type"/>, is not marked <c>override</c> though it

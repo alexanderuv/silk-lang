@@ -453,8 +453,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
-    /// interface, itself. It may also leave one with a body to the interface, and an abstract class one without to its
-    /// subclasses (see <see cref="LeavesOut"/>).
+    /// interface, itself. A public method that may return null does not implement one that never does, unless the class that has
+    /// the interface is not from Silk (see <see cref="MayReturnNullDespite"/>). This class may also leave one with a body to the
+    /// interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
     /// </summary>
     public bool Implements(MetadataMethod method)
     {
@@ -486,9 +487,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the runtime does not look for what runs for <paramref name="method"/>, a method or accessor of an interface,
     /// in a class that extends this one and does not list the interface: a class <see cref="Implements"/> it, or has a bridge
-    /// to what it inherits.
+    /// to what it inherits. The runtime does not know what a method says about null.
     /// </summary>
-    public bool HasBodyFor(MetadataMethod method) => Implements(method) || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method));
+    public bool HasBodyFor(MetadataMethod method) => Implements(method) || MayReturnNullDespite(method) || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method));
 
     /// <summary>
     /// Gets whether no class implements <paramref name="method"/>, an abstract method or accessor of an interface that this
@@ -536,10 +537,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return false;
             if (isListed && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return match.MayReturnNullFor(method);
+                return classes.SelectMany(static type => type.Methods).First(own => own == match || Overrides(own, match)).MayReturnNullFor(method);
         }
 
         return false;
+
+        // The runtime runs the closest override of the method.
+        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses.
         static bool IsImplementedIn(MetadataTypeSymbol declaring, MetadataTypeSymbol @interface)

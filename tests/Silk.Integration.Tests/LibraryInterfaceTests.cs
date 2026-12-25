@@ -752,7 +752,15 @@ public sealed class LibraryInterfaceTests
     [InlineData("class C : SilentTape(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
     [InlineData("class C : SilentTape(), StrictDefault", "SILK2198 1:22: 'C' does not implement 'StrictDefault.Play(): String'")]
     [InlineData("class C : UnmarkedPlayer(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentRadio(), Strict", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
+    [InlineData("class C : SilentRadio(), StrictDefault", "SILK2198 1:22: 'C' does not implement 'StrictDefault.Play(): String'")]
+    // Another interface implements the member explicitly.
+    [InlineData("class C : SilentTape(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedFor()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : MutedFor(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
+    [InlineData("class C : Muted(), PlayingFor", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
     // An abstract class of the library leaves the member to its subclasses.
+    [InlineData("class C : MutedRadio()", "SILK2198 1:22: 'C' does not implement 'Strict.Play(): String'")]
     [InlineData("class C : Muted()", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
     [InlineData("class C : Muted(), Playing", "SILK2198 1:22: 'C' does not implement 'Playing.Play(): String'")]
     [InlineData("class C : Muted(), Player", "SILK2198 1:22: 'C' does not implement 'Player.Play(): String' and 'Player.Title: String'")]
@@ -780,10 +788,29 @@ public sealed class LibraryInterfaceTests
             public abstract class MutedOfDotNet : SilentTape(), IPlayer
             public abstract class MutedStrict : SilentTape(), Strict
             public abstract class MutedRope : Rope(), Cored
+            public abstract class MutedRadio : SilentRadio(), Strict
+            public interface PlayingFor : Playing { override func Playing.Play() = "for" }
+            public abstract class MutedFor : SilentTape(), PlayingFor
             """;
         AssertDiagnostics(TestReferences.WithLibrary, $"import System; {program}; func Main() {{ }}\n{Library}", expected);
         using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
         AssertDiagnostics(library.Options, $"import System; {program}; func Main() {{ }}", expected);
+    }
+
+    /// <summary>
+    /// An abstract class of C# that extends one of the library leaves the member to its subclasses, too, also beside a default.
+    /// </summary>
+    [Theory]
+    [InlineData("func Play(): String")]
+    [InlineData("func Play(): String = \"default\"")]
+    public void MemberOfDotNetThatMayBeNull_IsLeftOutByAClassBetween(string member)
+    {
+        using var library = new SilkLibrary(
+            "Lib",
+            $"import System; public interface Playing {{ {member} }}; public abstract class Muted : SilentTape(), Playing; func Main() {{ }}",
+            TestReferences.WithLibrary);
+        using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class Between : Muted(); func Main() { }", library.Options);
+        AssertDiagnostics(between.Options, "class C : Between(); func Main() { }", "SILK2198 1:7: 'C' does not implement 'Playing.Play(): String'");
     }
 
     /// <summary>
@@ -838,8 +865,8 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// A member of C# that may be null still implements one that may be null too or says nothing about it, and a <c>T?</c> is never null where
-    /// <c>T</c> is a value type.
+    /// A member of C# that may be null still implements one that may be null too, says nothing about it or is only assigned. A
+    /// <c>T?</c> is never null where <c>T</c> is a value type.
     /// </summary>
     [Fact]
     public async Task MemberOfDotNetThatMayBeNull_ImplementsOneThatAllowsIt()
@@ -852,8 +879,9 @@ public sealed class LibraryInterfaceTests
             class B : Wire(), Cored
             class C : SilentTape(), IQuietPlayer
             class D : WornTape(), IUnmarkedPlayer
+            class E : WornTape(), IRetitled
             func Main() {
-                let a: Any = A(); let c: Any = C(); let d: Any = D()
+                let a: Any = A(); let c: Any = C(); let d: Any = D(); (E() as IRetitled).Title = "e"
                 Print("${a is IUnmarkedPlayer} ${(B() as Cored).Core} ${c is IQuietPlayer} ${d is IUnmarkedPlayer}")
             }
             """,

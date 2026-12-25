@@ -458,7 +458,28 @@ public interface IUnmarkedPlayer
     /// <summary>Plays.</summary>
     string Play();
 }
+
+/// <summary>Implements the interface, and says nothing about null either.</summary>
+public class UnmarkedRadio : IUnmarkedPlayer
+{
+    /// <inheritdoc/>
+    public virtual string Play() => "UnmarkedRadio.Play";
+}
 #nullable restore
+
+/// <summary>Overrides a method that says nothing about null with one that may return it.</summary>
+public class SilentRadio : UnmarkedRadio
+{
+    /// <inheritdoc/>
+    public override string? Play() => null;
+}
+
+/// <summary>An interface with a property that is only assigned.</summary>
+public interface IRetitled
+{
+    /// <summary>Sets the title.</summary>
+    string Title { set; }
+}
 
 /// <summary>An interface with members that may be null.</summary>
 public interface IQuietPlayer
