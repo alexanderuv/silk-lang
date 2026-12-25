@@ -510,7 +510,8 @@ internal sealed partial class Binder
             var known = members.Find(member => member.IsOpen && IsLike(member.Member, main) && member.Slots.Overlaps(slots));
             if (known is not null && SaysTheSame(known.Member, main))
             {
-                members[members.IndexOf(known)] = known with { Slots = known.Slots.Union(slots), Matched = known.Matched.Union(BridgesToLeftOut(known.Member)) };
+                var leading = BridgesToLeftOut(known.Member);
+                members[members.IndexOf(known)] = known with { Slots = known.Slots.Union(slots), Matched = known.Matched.Union(leading), Apart = known.Apart.Except(leading) };
                 continue;
             }
 
@@ -519,13 +520,14 @@ internal sealed partial class Binder
 
             var added = CreateLeftOut(type, main, alike);
             type.LeftOutMembers = type.LeftOutMembers.Add(added);
+            var leadingToAdded = BridgesToLeftOut(added);
             var leftOut = new LeftOutMember(added, slots, [.. MethodsOf(added)])
             {
                 IsOpen = true,
-                Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)],
+                Matched = [.. known?.Matched ?? [], .. leadingToAdded],
                 Replaced = Replace(type, added, known, overridden, members, bridges),
                 Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
-                Apart = known?.Apart ?? [],
+                Apart = known?.Apart.Except(leadingToAdded) ?? [],
             };
             if (known is not null)
                 members.Remove(known);

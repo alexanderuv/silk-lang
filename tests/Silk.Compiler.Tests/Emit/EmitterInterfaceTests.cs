@@ -643,6 +643,47 @@ public sealed class EmitterInterfaceTests
         ];
     }
 
+    /// <summary>
+    /// An abstract class leaves out a member that its base class has a default for, so a bridge leads to its abstract member. The
+    /// classes below that add nothing have neither a bridge nor a row for the interface, also in another assembly.
+    /// </summary>
+    [Fact]
+    public void MemberLeftOutAgain_HasOneBridge()
+    {
+        const string Library = """
+            public interface A { func F(): String; let P: String }
+            public interface K : A { override func A.F() = "K"; override var A.P: String get() = "K" }
+            public interface E { func F(): String; let P: String }
+            public interface O : K, E { override func F(): String; override var P: String }
+            public abstract class C0 : K, E
+            public abstract class C1 : C0(), O
+            public abstract class W : C1()
+            """;
+        const string Program = "\npublic abstract class W2 : W()\nfunc Main() { }";
+        MetadataTestHelper.Inspect(Library + Program, static reader =>
+        {
+            Assert.Equal(["A.F$left", "A.get_P$left"], BridgesOf(reader, "C1"));
+            AssertAddsNothing(reader, "W");
+            AssertAddsNothing(reader, "W2");
+        });
+        using var library = new SilkLibrary("Lib", $"{Library}\nfunc Main() {{ }}");
+        MetadataTestHelper.Inspect(Program, static reader => AssertAddsNothing(reader, "W2"), library.Options);
+
+        static void AssertAddsNothing(MetadataReader reader, string type)
+        {
+            Assert.Empty(BridgesOf(reader, type));
+            Assert.Empty(MetadataTestHelper.FindType(reader, type).GetInterfaceImplementations());
+        }
+
+        static string[] BridgesOf(MetadataReader reader, string type) =>
+        [
+            .. MetadataTestHelper.FindType(reader, type).GetMethods()
+                .Select(method => NameOf(reader, method))
+                .Where(static name => name.StartsWith("A.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
     private static string[] ImplementationsOf(MetadataReader reader, string type) =>
     [
         .. MetadataTestHelper.FindType(reader, type).GetMethodImplementations()
