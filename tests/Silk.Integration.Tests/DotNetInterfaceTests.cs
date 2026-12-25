@@ -1304,6 +1304,65 @@ public sealed class DotNetInterfaceTests
             WithLibrary);
 
     /// <summary>
+    /// A default setter of a C# interface can be used on any struct that is <c>readonly</c> (rules 4.4 and 4.5), and no copy
+    /// of the struct is stored back, because the setter does not change it. A copy of any other struct is.
+    /// </summary>
+    [Fact]
+    public Task DefaultSetter_CanBeUsedOnAnyReadOnlyStruct()
+        => AssertRunsAsync(
+            """
+            import System
+            struct S(let N: Int) : IMixer {
+                func Use() { Gain = N; self.Gain += 1; super.Gain = 9 }
+            }
+            struct M(var N: Int) : IMixer
+            class Box(s: S) {
+                let Fixed: S = s
+                var It: S = s
+                    set(value) { Print("It"); field = value }
+                var Other: M = M(1)
+                    set(value) { Print("Other"); field = value }
+            }
+            func Change(s: S) { s.Gain = 3 }
+            func Main() {
+                let s = S(7)
+                s.Gain = 5
+                s.Gain += 5
+                s.Use()
+                S(8).Gain = 2
+                Change(s)
+                s.Mark.X = 6
+                let box = Box(s)
+                box.Fixed.Gain = 10
+                box.It.Gain = 11
+                box.It.Gain += 11
+                box.It.Mark.X = 12
+                box.Other.Gain = 13
+                box.Other.Mark.X = 14
+            }
+            """,
+            """
+            gain 5
+            gain 6
+            gain 7
+            gain 2
+            gain 9
+            gain 2
+            gain 3
+            mark 6 2
+            gain 10
+            gain 11
+            gain 12
+            mark 12 2
+            gain 13
+            Other
+            mark 14 2
+            Other
+
+            """,
+            WithLibrary);
+
+    /// <summary>
     /// A .NET interface can extend a constructed one, which Silk does not have, and implement its members.
     /// </summary>
     [Fact]
@@ -1318,6 +1377,29 @@ public sealed class DotNetInterfaceTests
             }
             """,
             "3 word\n",
+            WithLibrary);
+
+    /// <summary>
+    /// Of two properties that an interface inherits, a use has the one whose type fits the other, also if that one is of .NET
+    /// (rule 4.9.1).
+    /// </summary>
+    [Fact]
+    public Task PropertyOfADotNetInterfaceWithAMoreSpecificType_IsTheOneToUse()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Own { let Title: Any }
+            interface First : Own, ITitled
+            interface Second : ITitled, Own
+            class A(override let Title: String) : First, Second
+            func Show(first: First, second: Second) {
+                let title: String = first.Title
+                let other: String = second.Title
+                Print("$title $other")
+            }
+            func Main() { Show(A("a"), A("b")) }
+            """,
+            "a b\n",
             WithLibrary);
 
     /// <summary>
@@ -1357,4 +1439,22 @@ public sealed class DotNetInterfaceTests
     [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2223 2:26: 'Sum' must be marked 'override' because it implements 'ISummer.Sum'", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
     public void WrongImplementation_IsReported(string declaration, params string[] errors)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// An event of a .NET interface is found on the types that inherit it, so the error says why it cannot be used.
+    /// </summary>
+    [Fact]
+    public void EventOfAnInterface_IsNamedAsNotSupported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System
+        class C : ISignals { func T() { self.Rang; super.Rang } }
+        interface D : ISignals
+        func Use(d: D) { C().Rang; d.Rang }
+        func Main() { }
+        """,
+        "SILK2068 2:38: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:50: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:22: 'ISignals.Rang' needs events, which is not yet supported by the compiler",
+        "SILK2068 4:30: 'ISignals.Rang' needs events, which is not yet supported by the compiler");
 }

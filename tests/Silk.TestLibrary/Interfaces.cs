@@ -1005,7 +1005,7 @@ public interface ISecondRack
 public interface IBothRacks : IFirstRack, ISecondRack;
 
 /// <summary>Makes values known by their interfaces.</summary>
-public static class Decks
+public static class DeckMaker
 {
     // Implements the methods of each interface differently, so that a call shows which one it means.
     private sealed class Deck : IBothDecks, IBothDecksReversed, IWideDecks
@@ -1077,4 +1077,21 @@ public static class Decks
 
     /// <summary>Makes one with an overload in an interface that extends one of the two.</summary>
     public static IWideDecks MakeWide() => new Deck();
+}
+
+/// <summary>An interface whose setters have bodies.</summary>
+public interface IMixer
+{
+    /// <summary>Gets one, and prints what is set.</summary>
+    int Gain { get => 1; set => Console.WriteLine($"gain {value}"); }
+
+    /// <summary>Gets a new point, and prints what is set.</summary>
+    Drawing.Point Mark { get => new(1, 2); set => Console.WriteLine($"mark {value.X} {value.Y}"); }
+}
+
+/// <summary>An interface with an array property.</summary>
+public interface IShelf
+{
+    /// <summary>Gets the titles.</summary>
+    string[] Titles { get; }
 }

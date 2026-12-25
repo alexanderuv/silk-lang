@@ -283,14 +283,15 @@ internal sealed partial class Binder
     /// <summary>
     /// Creates the symbol of a top-level function, or of a method of <paramref name="declaringType"/>,
     /// from the signature in <paramref name="declaration"/>, and reports a missing body. An
-    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead. One of an interface needs none.
+    /// <c>abstract</c> method has none (rule 4.15.2); its modifier is reported instead. One of an interface needs none, unless
+    /// it implements another explicitly, for which it has <paramref name="explicitName"/>.
     /// </summary>
-    private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType)
+    private FunctionSymbol BindSignature(FunctionDeclaration declaration, DeclaredTypeSymbol? declaringType, ExplicitName? explicitName = null)
     {
-        var name = declaration.Name.Value as string ?? "";
+        var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration.Body is null && !isAbstractMethod && declaringType is not InterfaceSymbol)
-            _diagnostics.Report(declaringType is ClassSymbol ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
+        if (declaration.Body is null && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
+            _diagnostics.Report(declaringType is ClassSymbol && explicitName is null ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
         var scope = BodyScopeOf(declaringType);
         var parameters = BindParameters(declaration.Parameters, scope);
@@ -300,14 +301,14 @@ internal sealed partial class Binder
         {
             // `func F() = expr` infers its return type from expr (spec 3.6); block bodies
             // without an annotation return Unit (rule 3.11).
-            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType);
+            function = FunctionSymbol.WithInferredReturnType(name, parameters, declaration, InferReturnType, RecordInferenceCycle, declaringType, explicitName);
         }
         else
         {
             var returnType = BindReturnType(declaration.ReturnType, scope);
             function = declaringType is null
                 ? new FunctionSymbol(name, parameters, returnType, declaration: declaration)
-                : new MethodSymbol(declaringType, name, parameters, returnType, declaration);
+                : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
         }
 
         // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Metadata;
 using Silk.Testing;
 
 namespace Silk.Compiler.Tests.Emit;
@@ -316,6 +317,139 @@ public sealed class EmitterInterfaceTests
         Assert.Single(ILReader.Instructions(Structs, "Converts"), "box Words");
     }
 
+    private const string Explicit = """
+        interface Top { func F(): Any; let P: Any; func Other() }
+        interface Low : Top { override func F(): String; var Q: Int }
+        class Outer { interface A { func F(n: Int = 1): Int } }
+        open class C : Low, Outer.A {
+            override func Low.F(): String = "a"
+            override func Outer.A.F(n: Int): Int = n
+            func F() { }
+            override let Top.P: String = "b"
+            override var Low.Q: Int = 1
+            override func Other() { }
+        }
+        interface I : Low { override func Low.F(): String = "i"; override var Low.Q: Int
+            get() = 2
+            set(v) { } }
+        struct S : Outer.A { override func Outer.A.F(n: Int): Int = n }
+        struct Changes(var N: Int) : Outer.A { override mutating func Outer.A.F(n: Int): Int { N += n; return N } }
+        class Sub : C() { override func Other() { } }
+        open class Like : C() { open func Q() { }; override func Other() { } }
+        interface Two : Low { override func F(): String; }
+        func Main() { }
+        """;
+
+    /// <summary>
+    /// An explicit implementation is what a C# compiler emits: a <c>private</c> <c>final</c> method in a slot of its own, or in
+    /// an interface in none, that is named after the interface and has the signature of the member. The property and its field
+    /// have names like it.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementation_IsPrivateAndNamedAfterTheInterface() => WithTypes(Explicit, static type =>
+    {
+        const MethodAttributes Final = NewVirtual | MethodAttributes.Final;
+        Assert.Equal(
+            [
+                ("F", default), ("Low.F", Final), ("Low.get_Q", Final), ("Low.set_Q", Final), ("Other", NewVirtual), ("Outer.A.F", Final), ("Top.get_P", Final),
+            ],
+            InheritanceOf(type("C")));
+        Assert.Equal(["Low.Q", "Top.P"], type("C").GetProperties(Declared).Select(static property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["<Low.Q>k__BackingField", "<Top.P>k__BackingField"], type("C").GetFields(Declared).Select(static field => field.Name).Order(StringComparer.Ordinal));
+        foreach (var method in type("C").GetMethods(Declared).Where(static method => method.Name.Contains('.', StringComparison.Ordinal)))
+        {
+            Assert.True(method.IsPrivate);
+            Assert.True(method.IsHideBySig);
+        }
+
+        // The type of the member is the one of the slot that the runtime matches it with.
+        Assert.Equal(typeof(object), type("C").GetMethod("Low.F", Declared)!.ReturnType);
+        Assert.Equal(typeof(object), type("C").GetProperty("Top.P", Declared)!.PropertyType);
+        Assert.Equal(typeof(string), type("C").GetField("<Top.P>k__BackingField", Declared)!.FieldType);
+        Assert.Empty(type("C").GetMethod("Low.F", Declared)!.CustomAttributes);
+        var parameter = Assert.Single(type("C").GetMethod("Outer.A.F", Declared)!.GetParameters());
+        Assert.Equal(("n", false), (parameter.Name, parameter.IsOptional));
+
+        const MethodAttributes Fills = MethodAttributes.Virtual | MethodAttributes.Final;
+        Assert.Equal([("Low.F", Fills), ("Low.get_Q", Fills), ("Low.set_Q", Fills)], InheritanceOf(type("I")));
+        Assert.Equal(["Low.Q"], type("I").GetProperties(Declared).Select(static property => property.Name));
+
+        Assert.Equal(["IsReadOnlyAttribute"], type("S").GetMethod("Outer.A.F", Declared)!.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
+        Assert.Contains(type("S").CustomAttributes, static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute");
+        Assert.Empty(type("Changes").GetMethod("Outer.A.F", Declared)!.CustomAttributes);
+        Assert.DoesNotContain(type("Changes").CustomAttributes, static attribute => attribute.AttributeType.Name == "IsReadOnlyAttribute");
+    });
+
+    /// <summary>
+    /// Each has one <c>MethodImpl</c>, for a member that overrides no other. A subclass inherits it and gets nothing, unless it
+    /// has a public method that the runtime would take for the member.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementation_HasOneMethodImplementation()
+    {
+        MetadataTestHelper.Inspect($"namespace N\n{Explicit}", static reader =>
+        {
+            Assert.Equal(["N.Low.F -> F", "N.Low.get_Q -> get_Q", "N.Low.set_Q -> set_Q", "N.Outer.A.F -> F", "N.Top.get_P -> get_P"], ImplementationsOf(reader, "C"));
+            Assert.Equal(["N.Low.F -> F", "N.Low.get_Q -> get_Q", "N.Low.set_Q -> set_Q"], ImplementationsOf(reader, "I"));
+            Assert.Equal(["N.Outer.A.F -> F"], ImplementationsOf(reader, "S"));
+            Assert.Empty(ImplementationsOf(reader, "Sub"));
+            Assert.Empty(ImplementationsOf(reader, "Like"));
+        });
+        MetadataTestHelper.Inspect(
+            """
+            interface A { func F(): String; func G() }
+            interface I : A { override func A.F(): String = "" }
+            abstract class C : A { override func A.F(): String = "" }
+            abstract class D : I
+            open class OfC : C() { override func G() { }; open func F(): String = "" }
+            open class OfD : D() { override func G() { }; open func F(): String = "" }
+            open class Other : C() { override func G() { }; open func F(): Any = "" }
+            abstract class Whole : A { override func A.F(): String = ""; override func A.G() { } }
+            open class OfWhole : Whole() { open func F(): String = "" }
+            interface W : A { override func A.F(): String = ""; override func A.G() { } }
+            abstract class OfW : W
+            open class OfOfW : OfW() { open func F(): String = "" }
+            open class OfI : I { override func G() { } }
+            open class OfOfI : OfI() { open func F(): String = "" }
+            func Main() { }
+            """,
+            static reader =>
+            {
+                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "C"));
+                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfC"));
+                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfD"));
+                Assert.Empty(ImplementationsOf(reader, "Other"));
+
+                // It lists the interface, as C# requires, exactly if it implements a member of it.
+                Assert.Empty(ImplementationsOf(reader, "OfWhole"));
+                Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
+                Assert.Equal(["A.F -> F"], ImplementationsOf(reader, "OfOfW"));
+                Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
+                // Below a class that is not abstract, the runtime does not look again.
+                Assert.Empty(ImplementationsOf(reader, "OfOfI"));
+                Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "C"));
+                Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "I"));
+            });
+
+        static string[] ImplementationsOf(MetadataReader reader, string type) =>
+        [
+            .. MetadataTestHelper.FindType(reader, type).GetMethodImplementations()
+                .Select(reader.GetMethodImplementation)
+                .Select(row => $"{NameOf(reader, row.MethodBody)} -> {NameOf(reader, row.MethodDeclaration)}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        static string[] MethodsOf(MetadataReader reader, string type) =>
+        [
+            .. MetadataTestHelper.FindType(reader, type).GetMethods()
+                .Select(method => NameOf(reader, method))
+                .Where(static name => name.StartsWith("A.", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        static string NameOf(MetadataReader reader, EntityHandle method) => reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)method).Name);
+    }
+
     private const string OfDotNet = """
         import System
         interface Tool : ICloneable { func End() { } }
@@ -354,6 +488,43 @@ public sealed class EmitterInterfaceTests
         Assert.Equal((true, typeof(object)), (bridge.IsPrivate, bridge.ReturnType));
         Assert.Equal(["CompilerGeneratedAttribute"], bridge.CustomAttributes.Select(static attribute => attribute.AttributeType.Name));
     });
+
+    /// <summary>
+    /// An explicit implementation of a .NET member is the method that a C# compiler emits.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementationOfADotNetMember_IsWhatCSharpEmits()
+    {
+        const string Source = """
+            import System
+            class Stream : IDisposable, ICloneable {
+                override func IDisposable.Dispose() { }
+                func Dispose(n: Int) { }
+                override func ICloneable.Clone(): String = ""
+            }
+            func Main() { }
+            """;
+        WithTypes(Source, static type =>
+        {
+            const MethodAttributes Final = NewVirtual | MethodAttributes.Final;
+            Assert.Equal([("Dispose", default), ("System.ICloneable.Clone", Final), ("System.IDisposable.Dispose", Final)], InheritanceOf(type("Stream")));
+            var dispose = type("Stream").GetMethod("System.IDisposable.Dispose", Declared)!;
+            Assert.Equal((true, true), (dispose.IsPrivate, dispose.IsHideBySig));
+            Assert.Empty(dispose.CustomAttributes);
+            Assert.Equal(typeof(object), type("Stream").GetMethod("System.ICloneable.Clone", Declared)!.ReturnType);
+            Assert.Equal([dispose], type("Stream").GetInterfaceMap(typeof(IDisposable)).TargetMethods);
+        });
+        MetadataTestHelper.Inspect(Source, static reader => Assert.Equal(
+            ["System.ICloneable.Clone -> System.ICloneable.Clone", "System.IDisposable.Dispose -> System.IDisposable.Dispose"],
+            MetadataTestHelper.FindType(reader, "Stream").GetMethodImplementations()
+                .Select(reader.GetMethodImplementation)
+                .Select(row => (
+                    Body: reader.GetMethodDefinition((MethodDefinitionHandle)row.MethodBody),
+                    Declaration: reader.GetMemberReference((MemberReferenceHandle)row.MethodDeclaration)))
+                .Select(row => (row.Body, row.Declaration, Interface: reader.GetTypeReference((TypeReferenceHandle)row.Declaration.Parent)))
+                .Select(row => $"{reader.GetString(row.Body.Name)} -> {reader.GetString(row.Interface.Namespace)}.{reader.GetString(row.Interface.Name)}.{reader.GetString(row.Declaration.Name)}")
+                .Order(StringComparer.Ordinal)));
+    }
 
     private static (string Name, MethodAttributes Attributes)[] InheritanceOf(Type type)
         => [.. type.GetMethods(Declared).Select(static method => (method.Name, method.Attributes & Inheritance)).OrderBy(static method => method.Name, StringComparer.Ordinal)];

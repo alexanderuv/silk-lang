@@ -26,6 +26,11 @@ internal class FunctionSymbol(
     public virtual string DisplayName => Name;
 
     /// <summary>
+    /// Gets the name of the method in .NET.
+    /// </summary>
+    public virtual string MetadataName => Name;
+
+    /// <summary>
     /// Gets the parameters of this function.
     /// </summary>
     public IReadOnlyList<ParameterSymbol> Parameters { get; } = parameters;
@@ -69,6 +74,18 @@ internal class FunctionSymbol(
     public virtual ImmutableArray<FunctionSymbol> CalledThrough => [];
 
     /// <summary>
+    /// Gets the interface members that this function implements whatever its own name is, of which .NET matches the first with
+    /// it by a <c>MethodImpl</c> (runtime semantics 10.13). It is empty for a function that .NET finds by its name.
+    /// </summary>
+    public virtual ImmutableArray<FunctionSymbol> ExplicitlyImplemented => [];
+
+    /// <summary>
+    /// Gets the return type of the method in .NET. One that implements an interface member explicitly has that of the member,
+    /// also where its own is more specific, because no code can call it for its own.
+    /// </summary>
+    public TypeSymbol MetadataReturnType => ExplicitlyImplemented is [var implemented, ..] ? implemented.ReturnType : ReturnType;
+
+    /// <summary>
     /// Gets whether .NET finds out at each call which method runs: the function can be overridden, or overrides or
     /// implements another.
     /// </summary>
@@ -81,24 +98,36 @@ internal class FunctionSymbol(
 
     // The return type if it is inferred, instead of the one that the constructor was given.
     private InferredType? _inferredReturnType;
+    // The interface method that has the return type, if this one implements it explicitly and does not say another.
+    private FunctionSymbol? _returnTypeSource;
 
     /// <summary>
     /// Gets the return type of this function. For a function whose return type is
     /// inferred (<see cref="IsReturnTypeInferred"/>), the first read infers it by binding
     /// the body (see <see cref="InferredType"/>).
     /// </summary>
-    public TypeSymbol ReturnType => _inferredReturnType?.Type ?? returnType;
+    public TypeSymbol ReturnType => _returnTypeSource?.ReturnType ?? _inferredReturnType?.Type ?? returnType;
 
     /// <summary>
     /// Gets whether the return type is inferred from an expression body because the
     /// declaration has no return type annotation (spec 3.6).
     /// </summary>
-    public bool IsReturnTypeInferred => _inferredReturnType is not null;
+    public bool IsReturnTypeInferred => _returnTypeSource is null && _inferredReturnType is not null;
 
     /// <summary>
     /// Gets whether <see cref="ReturnType"/> can be read without inferring it: it is written, or has been inferred.
     /// </summary>
-    public bool IsReturnTypeKnown => _inferredReturnType?.IsKnown ?? true;
+    public bool IsReturnTypeKnown => _returnTypeSource?.IsReturnTypeKnown ?? _inferredReturnType?.IsKnown ?? true;
+
+    /// <summary>
+    /// Gives this function, which implements <paramref name="implemented"/> explicitly, the return type of that one if its own
+    /// would be inferred (rule 4.10.6). The body is then checked against it.
+    /// </summary>
+    public void TakeReturnTypeOf(FunctionSymbol implemented)
+    {
+        if (IsReturnTypeInferred)
+            _returnTypeSource = implemented;
+    }
 
     /// <summary>
     /// Creates a function whose return type is inferred from its expression body on the
@@ -110,17 +139,19 @@ internal class FunctionSymbol(
     /// <param name="inferReturnType">Binds the function's body and returns its type; called once.</param>
     /// <param name="recordCycle">Records a cycle: a read of the return type while it is being inferred.</param>
     /// <param name="declaringType">The type whose method it is, or <see langword="null"/> for a top-level function.</param>
+    /// <param name="explicitName">The name of a method that implements one of an interface explicitly, or <see langword="null"/>.</param>
     public static FunctionSymbol WithInferredReturnType(
         string name,
         IReadOnlyList<ParameterSymbol> parameters,
         FunctionDeclaration declaration,
         Func<FunctionSymbol, TypeSymbol> inferReturnType,
         Action<FunctionSymbol> recordCycle,
-        DeclaredTypeSymbol? declaringType = null)
+        DeclaredTypeSymbol? declaringType = null,
+        ExplicitName? explicitName = null)
     {
         var function = declaringType is null
             ? new FunctionSymbol(name, parameters, TypeSymbol.Error, intrinsic: null, declaration)
-            : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration);
+            : new MethodSymbol(declaringType, name, parameters, TypeSymbol.Error, declaration, explicitName: explicitName);
         function._inferredReturnType = new InferredType(() => inferReturnType(function), () => recordCycle(function));
         return function;
     }

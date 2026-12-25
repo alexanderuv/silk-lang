@@ -160,6 +160,20 @@ public sealed class CompilationTests
             """
         },
         { "escaped-identifiers.silk", "1\n$class 1\n3\n3\n7\n" },
+        {
+            "explicit-members.silk",
+            """
+            reader: line 1, line 2
+            next is 3, 3, title x 2
+            42
+            LOUD: LINE!, LINE!
+            next is 1, LOUD, 1
+            Pair(A=1, B=2, Size=2) 2, Pair(A=3, B=5, Size=2) 3 by 5, 8
+            silent: ..., ...
+            silent: something, something
+
+            """
+        },
         { "functions.silk", "Hi\n" },
         { "hello-world.silk", "Hello, World!\n" },
         {
@@ -641,6 +655,30 @@ public sealed class CompilationTests
                 $"{Binder.ParameterAlreadyGiven.Id} 48:25: Parameter 'times' of 'Animal.Speak' is given more than one argument",
                 $"{Binder.TypeMismatch.Id} 49:18: Cannot convert type 'Dog' to 'Int'",
                 $"{Binder.AmbiguousCall.Id} 50:15: The call to 'Handler.Same' is ambiguous between 2 overloads",
+            ]
+        },
+        {
+            "errors/explicit-members.silk",
+            [
+                $"{Binder.ExplicitMemberMissingOverride.Id} 5:29: 'A.F' must be marked 'override' because it implements an interface member",
+                $"{Binder.ExplicitMemberMissingOverride.Id} 5:80: 'A.P' must be marked 'override' because it implements an interface member",
+                $"{Binder.ExplicitInterfaceNotListed.Id} 6:36: 'Unlisted' does not list 'B', so it cannot implement 'B.F'",
+                $"{Binder.ExplicitInterfaceExpected.Id} 7:52: Only an interface can stand before the name of a member, and 'Base' is not one",
+                $"{Binder.ExplicitMemberImplementsNothing.Id} 8:46: 'A' has no member that 'A.Nope' could implement",
+                $"{Binder.ExplicitMemberImplementsNothing.Id} 8:74: 'A' has no member that 'A.F' could implement",
+                $"{Binder.ModifierOfExplicitMember.Id} 9:31: 'A.F' cannot be 'open', because it can be used only through 'A'",
+                $"{Binder.ModifierOfExplicitMember.Id} 9:61: 'A.G' cannot be 'private', because it can be used only through 'A'",
+                $"{Binder.ModifierOfExplicitMember.Id} 9:105: 'A.P' cannot be 'abstract', because it can be used only through 'A'",
+                $"{Binder.ImplementedExplicitlyTwice.Id} 13:21: 'C' already implements 'A.F' explicitly",
+                $"{Binder.MissingBody.Id} 14:21: 'A.G' must have a body",
+                $"{Binder.DefaultValueInOverride.Id} 14:32: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults",
+                $"{Binder.ExplicitPropertyWithSetter.Id} 15:20: 'A.P' cannot have a setter, because the interface property has none",
+                $"{Binder.ExplicitPropertyInConstructor.Id} 18:36: 'B.F' cannot be declared in a primary constructor; declare it in the body of 'InConstructor'",
+                $"{Binder.ExplicitPropertyWithoutValue.Id} 19:48: 'A.P' must have an initializer or an accessor with a body, because no other code can give it a value",
+                $"{Binder.OverridesExplicitImplementation.Id} 20:33: 'F' overrides nothing; 'D' implements 'B.F' explicitly",
+                $"{Binder.ExplicitMemberUsedOnType.Id} 21:42: 'D' implements 'B.F' only for 'B'; use it on '(... as B)'",
+                $"{Binder.ExplicitMemberUsedOnType.Id} 25:7: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'",
+                $"{Binder.ExplicitMemberUsedOnType.Id} 26:13: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'",
             ]
         },
         {

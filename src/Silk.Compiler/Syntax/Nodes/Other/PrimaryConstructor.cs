@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
@@ -32,6 +33,7 @@ internal sealed class PrimaryConstructorParameter(
     ImmutableArray<Modifier> modifiers,
     Modifier? varargModifier,
     Token? letOrVar,
+    ExplicitInterface? explicitInterface,
     Token name,
     Token colon,
     TypeSyntax type,
@@ -43,6 +45,9 @@ internal sealed class PrimaryConstructorParameter(
     /// <summary>Gets the <c>vararg</c> after the other modifiers, or null.</summary>
     public Modifier? VarargModifier { get; } = varargModifier;
     public Token? LetOrVar { get; } = letOrVar;
+
+    /// <summary>Gets the interface before the name of a property, which only a member of the body can have (rule 4.10.6).</summary>
+    public ExplicitInterface? ExplicitInterface { get; } = explicitInterface;
     public Token Name { get; } = name;
     public Token Colon { get; } = colon;
     public TypeSyntax Type { get; } = type;

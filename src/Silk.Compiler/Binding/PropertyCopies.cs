@@ -114,7 +114,7 @@ internal sealed class PropertyCopies
         {
             case BoundCallExpression { Receiver: var receiver } property when Places.IsCopyOfProperty(property):
                 var setter = isStored ? Places.SetterOf(property) : null;
-                var owner = receiver is null ? null : Copy(receiver, index, setter is not null && Places.ChangesOwner(setter));
+                var owner = receiver is null ? null : Copy(receiver, index, setter is not null && Places.ChangesOwner(setter, receiver.Type));
                 var step = FindStep(property);
                 if (FindWhetherFirst(step.Readers, index, out var isFirst))
                 {
@@ -291,7 +291,7 @@ internal sealed class PropertyCopies
 
         return !(left.IsSuperCall && IsOverridden(left))
             && !(right.IsSuperCall && IsOverridden(right))
-            && (HaveSameOrigin(left, right) || Implements(left, right) || Implements(right, left));
+            && (HaveSameOrigin(left, right) || Implements(left, right) is true || Implements(right, left) is true);
     }
 
     private static bool HaveSameOrigin(BoundCallExpression left, BoundCallExpression right) => OriginsOf(PropertyOf(left)).Intersect(OriginsOf(PropertyOf(right))).Any();
@@ -299,20 +299,39 @@ internal sealed class PropertyCopies
     /// <summary>
     /// Gets whether the receiver of <paramref name="read"/> is of a class of the program that has the interface whose property
     /// <paramref name="ofInterface"/> reads, and <paramref name="read"/> reads the property which the class has for it. That is
-    /// the only public one of the name (rule 4.9.4). A .NET base class that has the interface too can have another one for it,
-    /// which no program can name.
+    /// the only public one of the name (rule 4.9.4), unless the interface property is implemented explicitly (rule 4.10.6). A
+    /// .NET base class that has the interface too can have another one for it, which no program can name.
     /// </summary>
-    /// <remarks>
-    /// A C# class that extends an <c>open</c> one can implement the interface again with another property, which is not
-    /// considered here.
-    /// </remarks>
-    private static bool Implements(BoundCallExpression read, BoundCallExpression ofInterface)
-        => read.Receiver?.Type is ClassSymbol type
-            && PropertyOf(ofInterface).ContainingType is { IsInterface: true } @interface
-            && type.IsOrImplements(@interface)
-            && (PropertyOf(read) is PropertySymbol || type.DotNetBaseClass?.Supertypes.Types.Contains(@interface) is not true)
-            && HaveSameNameAndType(read, ofInterface)
-            && IsPublic(read);
+    /// <returns>
+    /// <see langword="null"/> if the types do not tell. A subclass of a class that can be extended may implement the interface
+    /// again with another property, whichever one this class has.
+    /// </returns>
+    private static bool? Implements(BoundCallExpression read, BoundCallExpression ofInterface)
+    {
+        if (read.Receiver?.Type is not ClassSymbol { CanBeExtended: false } type
+            || PropertyOf(ofInterface) is not { ContainingType: { IsInterface: true } @interface } property
+            || !type.IsOrImplements(@interface)
+            || PropertyOf(read) is MetadataProperty && type.DotNetBaseClass?.Supertypes.Types.Contains(@interface) is true
+            || !HaveSameNameAndType(read, ofInterface)
+            || !IsPublic(read))
+        {
+            return null;
+        }
+
+        // The class may inherit the one that it has from a base class without the interface. An explicit one of the name can count
+        // for the interface as well, if it is one of an interface or if another interface joins the two.
+        var mayBeExplicit = type.AllInterfaces.OfType<InterfaceSymbol>().Any(HasExplicitOfTheName);
+        for (var current = type; current is not null; current = current.BaseType as ClassSymbol)
+        {
+            if (current.AllProperties.FirstOrDefault(own => own.Implemented.Any(implemented => OriginsOf(implemented).Intersect(OriginsOf(property)).Any())) is { } found)
+                return found.ExplicitName is null;
+            mayBeExplicit |= HasExplicitOfTheName(current);
+        }
+
+        return mayBeExplicit ? null : true;
+
+        bool HasExplicitOfTheName(DeclaredTypeSymbol declaring) => declaring.AllProperties.Any(own => own.ExplicitName?.Member == property.Name);
+    }
 
     private static bool IsPublic(BoundCallExpression read)
         => read.Function is AccessorSymbol { Visibility: Visibility.Public } or MetadataMethod { IsProtected: false };
@@ -356,7 +375,7 @@ internal sealed class PropertyCopies
     /// <list type="bullet">
     /// <item>One is on <c>super</c>, and a subclass of the class that the call is in may override the property.</item>
     /// <item>One is of an interface property, and the types do not show which property the object has for it. It can have
-    /// another one of the name, which it hides or which is for another interface.</item>
+    /// another one of the name, which it hides, which is for another interface, or which it implements explicitly.</item>
     /// </list>
     /// </summary>
     /// <returns>The first read that is undecided with one before it, after that one, or <see langword="null"/> if there is none.</returns>
@@ -385,7 +404,7 @@ internal sealed class PropertyCopies
 
             return IsSameProperty(left, right)
                 ? onSuper is { Receiver.Type: ClassSymbol { CanBeExtended: true }, Function: AccessorSymbol { Property.CanBeOverridden: true } or MetadataMethod { IsVirtual: true, IsFinal: false } }
-                : CanBeSameProperty(left, right);
+                : Implements(left, right) is not false && Implements(right, left) is not false && CanBeSameProperty(left, right);
         }
 
         // One member of an object has the name and type of every interface property that it implements, and is public.

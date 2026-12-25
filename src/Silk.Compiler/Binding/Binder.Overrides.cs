@@ -48,6 +48,7 @@ internal sealed partial class Binder
 
             foreach (var current in pending)
             {
+                BindExplicitMembers(current);
                 CheckInheritedInterfaceMembers(current);
                 foreach (var property in current.Properties)
                     BindPropertyOverride(property, current);
@@ -74,7 +75,7 @@ internal sealed partial class Binder
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2).
         if (compared is null or { Visibility: Visibility.Public })
-            Implement(method, type, DeclarableMembersLike(method, type), compared);
+            Implement(method, type, FindMembersToImplement(method, type, closest).Where(static other => DeclarationObstacleOf(other) is null), compared);
 
         var isValid = isNameFree
             && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
@@ -101,7 +102,7 @@ internal sealed partial class Binder
     /// </summary>
     private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
-        Implement(method, type, DeclarableMembersLike(method, type), compared: null);
+        Implement(method, type, FindMembersToImplement(method, type).Where(static other => DeclarationObstacleOf(other) is null), compared: null);
         var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
         var isValid = isNameFree
             && !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type), DeclarationOf(method).Name.Span, type)
@@ -151,7 +152,7 @@ internal sealed partial class Binder
 
             if (overridden is null && method.Implemented is [var implemented, ..])
             {
-                ReportMissingOverride(method, implemented, span, type);
+                ReportMissingOverride(method, implemented, type);
                 if (closest is not null)
                     method.Override(closest);
                 return false;
@@ -318,12 +319,18 @@ internal sealed partial class Binder
                 ? dotNet.IdentifyParameters(extended?.LookupLevels.TypeArgumentsOf(dotNet.DeclaringType) ?? [])
                 : method.Parameters.Select(IdentityOf);
 
-        // A type that the program declares is not that of a .NET parameter.
         string? IdentityOf(ParameterSymbol parameter)
-            => parameter.Type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(parameter.Type).Definition is { } definition
-                ? $"{TypeIdentityProvider.IdentityOf(definition)}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
+            => this.IdentityOf(parameter.Type) is { } type
+                ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
                 : null;
     }
+
+    /// <summary>
+    /// Gets <paramref name="type"/> as <see cref="TypeIdentityProvider"/> writes it, or <see langword="null"/> if the program
+    /// declares it, since it is not the type of a .NET member then.
+    /// </summary>
+    private string? IdentityOf(TypeSymbol type)
+        => type is PrimitiveTypeSymbol or MetadataTypeSymbol && NamedTypeOf(type).Definition is { } definition ? TypeIdentityProvider.IdentityOf(definition) : null;
 
     /// <summary>
     /// Gets the methods <paramref name="name"/> that <paramref name="type"/> inherits, from the closest base class out,
@@ -473,7 +480,7 @@ internal sealed partial class Binder
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
         }
-        else
+        else if (!ReportOverrideOfExplicit(member, type, span))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverridesNoMember, span, name, type.Name);
         }
@@ -554,7 +561,7 @@ internal sealed partial class Binder
 
     private static bool IsTypeInferred(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeInferred: true } or PropertySymbol { IsTypeInferred: true };
 
-    private static bool IsTypeKnown(ValueSymbol member) => member is FunctionSymbol { IsReturnTypeKnown: true } or PropertySymbol { IsTypeKnown: true };
+    private static bool IsTypeKnown(ValueSymbol member) => member is not (FunctionSymbol { IsReturnTypeKnown: false } or PropertySymbol { IsTypeKnown: false });
 
     private static ValueSymbol? OverriddenBy(ValueSymbol member) => member switch
     {
@@ -651,6 +658,7 @@ internal sealed partial class Binder
         foreach (var member in _overridesOfInferred.Keys)
             TryCheckOverridesUpTo(member);
         CheckImplementationsOfInferred();
+        CheckMembersBesideExplicit();
     }
 
     /// <summary>
@@ -796,5 +804,5 @@ internal sealed partial class Binder
     /// Gets the type that a message names as the one that declares <paramref name="member"/>, which another one overrides:
     /// the generated methods of a struct stand for those of <c>Any</c> that they override.
     /// </summary>
-    private static TypeSymbol NamedOwnerOf(ValueSymbol member) => OwnerOf(member) is StructSymbol ? TypeSymbol.Any : OwnerOf(member);
+    private static TypeSymbol NamedOwnerOf(ValueSymbol member) => member is MethodSymbol { IsGenerated: true, DeclaringType: StructSymbol } ? TypeSymbol.Any : OwnerOf(member);
 }

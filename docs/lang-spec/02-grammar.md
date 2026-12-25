@@ -222,12 +222,16 @@ The `mutating` modifier marks struct methods and setters that modify the struct.
 
 ```ebnf
 functionDeclaration = modifiers "func"
-                      IDENTIFIER
+                      [ explicitInterface ] IDENTIFIER
                       [ typeParameters ]
                       "(" [ parameters ] ")"
                       [ ":" type ]
                       [ typeConstraints ]
                       [ functionBody ] ;
+
+(* Only in the body of a class, struct or interface: 'override func A.F()'
+   (rule 4.10.6). *)
+explicitInterface = qualifiedType "." ;
 
 parameters = parameter { "," parameter } ;
 
@@ -244,7 +248,7 @@ block = "{" [ statement { statementTerminator statement } [ statementTerminator 
 
 ```ebnf
 propertyDeclaration = modifiers ( "let" | "var" )
-                      IDENTIFIER
+                      [ explicitInterface ] IDENTIFIER
                       ( [ ":" type ] [ "=" expression ] [ propertyAccessors ]
                       | ":" type "by" expression ) ;
 

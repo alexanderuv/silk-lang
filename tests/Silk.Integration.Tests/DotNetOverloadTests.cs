@@ -370,8 +370,8 @@ public sealed class DotNetOverloadTests
     [Fact]
     public Task MethodOfUnrelatedInterfaces_IsOneMethod() => AssertBodyRunsAsync("""
         Print(Sources.Make().Connect("p"))
-        let both = Decks.MakeBoth()
-        let reversed = Decks.MakeReversed()
+        let both = DeckMaker.MakeBoth()
+        let reversed = DeckMaker.MakeReversed()
         Print("${both.Load("a")}, ${reversed.Load("b")}")
         Print("${both.Eject(1, 2).Length}, ${reversed.Eject(3, 4)}")
         Print("${both.Play(5)}, ${reversed.Play(6)}")
@@ -391,7 +391,7 @@ public sealed class DotNetOverloadTests
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_HasTheParameterNamesOfEach() => AssertBodyRunsAsync("""
-        let both = Decks.MakeBoth()
+        let both = DeckMaker.MakeBoth()
         Print("${both.Load(film: "a")}, ${both.Load(tape: "b")}")
         Print("${both.Eject(slot: 1, speed: 2)}, ${both.Eject(force: 3, tray: 4)}")
         Print("${both.Rewind(turns: 1)}, ${both.Rewind(rounds: 2)}, ${both.Rewind(3)}, ${both.Rewind(force: 4, rounds: 5)}")
@@ -412,7 +412,7 @@ public sealed class DotNetOverloadTests
     /// </summary>
     [Fact]
     public Task MethodOfUnrelatedInterfaces_CountsForEach() => AssertBodyRunsAsync("""
-        let wide = Decks.MakeWide()
+        let wide = DeckMaker.MakeWide()
         let text: String = wide.Mark(1)
         Print("$text, ${wide.Mark(position: 2)}, ${wide.Mark(3L)}")
         """, "IFirstDeck 1, IFirstDeck 2, 3\n");
@@ -423,7 +423,7 @@ public sealed class DotNetOverloadTests
     /// </summary>
     [Fact]
     public Task MethodsThatDifferByOut_AreNotOneMethod() => AssertBodyRunsAsync("""
-        let racks = Decks.MakeRacks()
+        let racks = DeckMaker.MakeRacks()
         var size: Int
         Print(racks.Measure(size: &size))
         Print("${racks.Measure(length: &size)}, $size")
@@ -435,27 +435,27 @@ public sealed class DotNetOverloadTests
     /// </summary>
     [Fact]
     public Task IndexerOfUnrelatedInterfaces_IsOneIndexer() => AssertBodyRunsAsync("""
-        let racks = Decks.MakeRacks()
+        let racks = DeckMaker.MakeRacks()
         racks[1] = "a"
         racks[2] += "b"
         Print("${racks[3]}, ${(racks as IFirstRack)[4]}")
         """, "ISecondRack 3 ISecondRack 2 ab, IFirstRack 4\n");
 
     [Theory]
-    [InlineData("Decks.MakeRacks()[\"a\"]", "SILK2227 2:18: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
-    [InlineData("Decks.MakeRacks()['a']", "SILK2227 2:18: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
-    [InlineData("var n = 1; Decks.MakeRacks().Measure(&n)", "SILK2056 2:30: The call to 'IFirstRack.Measure' is ambiguous between 2 overloads")]
+    [InlineData("DeckMaker.MakeRacks()[\"a\"]", "SILK2227 2:22: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("DeckMaker.MakeRacks()['a']", "SILK2227 2:22: 'subscript' is ambiguous between 'IFirstRack.subscript' and 'ISecondRack.subscript'; convert the value to one of these interfaces first")]
+    [InlineData("var n = 1; DeckMaker.MakeRacks().Measure(&n)", "SILK2056 2:34: The call to 'IFirstRack.Measure' is ambiguous between 2 overloads")]
     [InlineData("IStaticDecks.Name(1)", "SILK2056 2:14: The call to 'IStaticDeck.Name' is ambiguous between 2 overloads")]
-    [InlineData("Decks.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:34: 'IFirstDeck.Load' has no parameter named 'tape'")]
+    [InlineData("DeckMaker.MakeBoth().Load(film: \"a\", tape: \"b\")", "SILK2047 2:38: 'IFirstDeck.Load' has no parameter named 'tape'")]
     public void WrongUseOfAMemberOfUnrelatedInterfaces_IsAnError(string use, string expected) => AssertErrors(use, expected);
 
     [Theory]
-    [InlineData("Count(1)", "SILK2227 2:18: 'Count' is ambiguous between 'IFirstDeck.Count' and 'ISecondDeck.Count'; convert the value to one of these interfaces first")]
-    [InlineData("Wind(1)", "SILK2227 2:18: 'Wind' is ambiguous between 'IFirstDeck.Wind' and 'ISecondDeck.Wind'; convert the value to one of these interfaces first")]
-    [InlineData("Load(1)", "SILK2007 2:23: Argument for parameter 'film' of 'IFirstDeck.Load': cannot convert type 'Int' to 'String'")]
-    [InlineData("Load(tape: 1)", "SILK2007 2:29: Argument for parameter 'tape' of 'ISecondDeck.Load': cannot convert type 'Int' to 'String'")]
-    [InlineData("Load(reel: \"\")", "SILK2047 2:23: 'IFirstDeck.Load' has no parameter named 'reel'")]
-    public void WrongCallOfAMethodOfUnrelatedInterfaces_IsAnError(string call, string expected) => AssertErrors($"Decks.MakeBoth().{call}", expected);
+    [InlineData("Count(1)", "SILK2227 2:22: 'Count' is ambiguous between 'IFirstDeck.Count' and 'ISecondDeck.Count'; convert the value to one of these interfaces first")]
+    [InlineData("Wind(1)", "SILK2227 2:22: 'Wind' is ambiguous between 'IFirstDeck.Wind' and 'ISecondDeck.Wind'; convert the value to one of these interfaces first")]
+    [InlineData("Load(1)", "SILK2007 2:27: Argument for parameter 'film' of 'IFirstDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(tape: 1)", "SILK2007 2:33: Argument for parameter 'tape' of 'ISecondDeck.Load': cannot convert type 'Int' to 'String'")]
+    [InlineData("Load(reel: \"\")", "SILK2047 2:27: 'IFirstDeck.Load' has no parameter named 'reel'")]
+    public void WrongCallOfAMethodOfUnrelatedInterfaces_IsAnError(string call, string expected) => AssertErrors($"DeckMaker.MakeBoth().{call}", expected);
 
     [Fact]
     public Task ConversionOperator_IsReplacedByAConstructor() => AssertBodyRunsAsync("""

@@ -43,9 +43,17 @@ internal sealed partial class Binder
     private void BindPropertyDeclaration(PropertyDeclaration syntax, DeclaredTypeSymbol? type)
     {
         var (getter, setter) = (syntax.Accessors?.Getter, syntax.Accessors?.Setter);
-        var modifiers = CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type, syntax.Name);
-        CheckModifiers(getter?.Modifiers ?? [], ModifierTarget.Getter, type);
-        CheckModifiers(setter?.Modifiers ?? [], ModifierTarget.Setter, type);
+        ExplicitTarget? explicitTarget = null;
+        if (syntax.ExplicitInterface is { } explicitInterface && type is not null)
+        {
+            explicitTarget = BindExplicitInterface(explicitInterface, syntax.Name, syntax.Modifiers, "An extension property", type);
+            if (explicitTarget is null)
+                return;
+        }
+
+        var modifiers = CheckModifiers(syntax.Modifiers, ModifierTarget.Property, type, syntax.Name, explicitTarget?.Name);
+        CheckModifiers(getter?.Modifiers ?? [], ModifierTarget.Getter, type, explicitName: explicitTarget?.Name);
+        CheckModifiers(setter?.Modifiers ?? [], ModifierTarget.Setter, type, explicitName: explicitTarget?.Name);
         if (syntax.ByKeyword is { } by)
             ReportUnsupported(by.Span, "A delegated property ('by')");
 
@@ -54,7 +62,7 @@ internal sealed partial class Binder
         var isInInterface = type is InterfaceSymbol;
         var isAbstract = isInInterface
             ? syntax.Accessors is null or { Getter.Body: null, Setter.Body: null } or { Getter: null, Setter.Body: null } or { Getter.Body: null, Setter: null }
-            : type is ClassSymbol && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
+            : type is ClassSymbol && explicitTarget is null && syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
         var fieldInGetter = isAbstract ? default : FindField(getter);
         var fieldInSetter = isAbstract ? default : FindField(setter);
         var hasUnknownAccessors = syntax.HasUnknownAccessors;
@@ -67,7 +75,7 @@ internal sealed partial class Binder
         var isMutable = CheckKeyword(syntax, mayBeLet);
         var hasSetter = setter is not null || isMutable && (hasUnknownAccessors || isGetterGenerated || fieldInGetter.MayBeUsed);
         var shape = new PropertyShape(isMutable, hasSetter, HasBackingField: isStored || mayBeStored, MayLackBackingField: mayBeStored);
-        var property = CreateProperty(syntax, type, shape);
+        var property = CreateProperty(syntax, type, shape, explicitTarget?.Name);
         // In a struct or at the top level, the modifiers have been reported.
         var overridable = type is ClassSymbol ? modifiers.Find(static modifier => modifier.Kind is ModifierKind.Open or ModifierKind.Abstract) : null;
         if (overridable is { Kind: ModifierKind.Abstract })
@@ -75,7 +83,7 @@ internal sealed partial class Binder
         if (isInInterface)
             CheckInterfaceProperty(syntax, property, fieldInGetter.UsedAt ?? fieldInSetter.UsedAt);
         // What the setter of an override overrides is not known yet (see BindPropertyOverride).
-        else if (!property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
+        else if (explicitTarget is null && !property.IsOverride && CheckSetterVisibility(property) && overridable is not null)
             CheckSetterIsNotPrivate(property, overridable);
 
         // What a declared 'field' would have been meant for is not known, nor is whether a property that only
@@ -85,6 +93,12 @@ internal sealed partial class Binder
             _propertiesWithUnknownValues.Add(property);
 
         BodyPropertiesOf(type).Add(property);
+        if (explicitTarget is { } target)
+        {
+            AddExplicitMember(type!, property, target);
+            return;
+        }
+
         if (FindDeclaredProperty(type, property.Name) is not null || IsNameOfEarlierType(syntax.Name, type))
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, property.DeclaredAt, property.Name);
@@ -125,19 +139,20 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates the symbol of the property <paramref name="syntax"/>, whose type is written or inferred
-    /// from its initializer, or reports that there is neither (rule 4.22.9).
+    /// from its initializer, or reports that there is neither (rule 4.22.9). It has <paramref name="explicitName"/> if it
+    /// implements one of an interface explicitly.
     /// </summary>
-    private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape)
+    private PropertySymbol CreateProperty(PropertyDeclaration syntax, DeclaredTypeSymbol? type, PropertyShape shape, ExplicitName? explicitName)
     {
         if (syntax is { Type: null, Initializer: not null })
         {
             // The initializer is an error in an interface, so what it means does not matter.
             return type is InterfaceSymbol
-                ? new PropertySymbol(type, syntax, shape, TypeSymbol.Error)
-                : new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle);
+                ? new PropertySymbol(type, syntax, shape, TypeSymbol.Error, explicitName)
+                : new PropertySymbol(type, syntax, shape, InferPropertyType, RecordInferenceCycle, explicitName);
         }
 
-        var name = syntax.Name.Value as string ?? "";
+        var name = explicitName?.Name ?? syntax.Name.Value as string ?? "";
         var propertyType = BindType(syntax.Type, BodyScopeOf(type));
         if (syntax.Type is null)
         {
@@ -149,7 +164,7 @@ internal sealed partial class Binder
             propertyType = TypeSymbol.Error;
         }
 
-        var property = new PropertySymbol(type, syntax, shape, propertyType);
+        var property = new PropertySymbol(type, syntax, shape, propertyType, explicitName);
         // An override has the visibility of what it overrides, which is not known yet (see BindPropertyOverride).
         if (!property.IsOverride)
             CheckWrittenType(property);
@@ -216,7 +231,13 @@ internal sealed partial class Binder
         }
 
         if (syntax.Accessors?.Setter is not { Body: not null })
-            return true;
+        {
+            if (property.ExplicitName is null)
+                return true;
+
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitPropertyWithoutValue, property.DeclaredAt, property.Name);
+            return false;
+        }
 
         _diagnostics.Report(DiagnosticDescriptors.Binder.CustomSetterWithoutInitializer, property.DeclaredAt, property.Name);
         return false;

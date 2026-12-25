@@ -354,8 +354,21 @@ internal sealed class MetadataMethod : MetadataFunction
         => Name == other.Name
             && Arity == other.Arity
             && IsStatic == other.IsStatic
-            && IdentifySignature(typeArguments).ReturnType == other.IdentifySignature([]).ReturnType
+            && IdentifyModifiedReturnType(typeArguments) == other.IdentifyModifiedReturnType([])
             && IdentifyParameters(typeArguments).SequenceEqual(other.IdentifyParameters([]));
+
+    /// <summary>
+    /// Gets whether the parameters take references in the same way as those of <paramref name="other"/>: <c>ref</c>,
+    /// <c>out</c>, <c>in</c> or not at all. The runtime does not tell <c>ref</c> from <c>out</c>, but C# does.
+    /// </summary>
+    public bool HasReferenceKindsOf(MetadataMethod other)
+        => Parameters.Select(static parameter => parameter.ReferenceKind).SequenceEqual(other.Parameters.Select(static parameter => parameter.ReferenceKind));
+
+    /// <summary>
+    /// Gets the return type with its custom modifiers, which mark an <c>init</c> setter or a <c>ref readonly</c> return.
+    /// </summary>
+    private string IdentifyModifiedReturnType(ImmutableArray<string> typeArguments)
+        => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.ModifiedIdentityProvider, typeArguments).ReturnType);
 
     /// <summary>
     /// Gets the signature as it is in metadata, with the types as <see cref="MetadataFunction.IdentifyParameters"/> writes them.

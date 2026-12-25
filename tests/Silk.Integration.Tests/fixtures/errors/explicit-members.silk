@@ -1,0 +1,29 @@
+interface A { func F(); func G(n: Int = 1): Int; let P: Int }
+interface B { func F() }
+open class Base { func F() { } }
+
+class Unmarked : A { func A.F() { }; override func A.G(n: Int): Int = n; let A.P: Int = 1 }
+class Unlisted : A { override func B.F() { }; override func F() { }; override func G(n: Int): Int = n; override let P: Int = 1 }
+abstract class OfClass : Base(), A { override func Base.F() { } }
+abstract class Unknown : A { override func A.Nope() { }; override func A.F(n: Int) { } }
+abstract class Modified : A { open override func A.F() { }; private override func A.G(n: Int): Int = n; abstract override let A.P: Int }
+
+class C : A {
+    override func A.F() { }
+    override func A.F() { }
+    override func A.G(n: Int = 2): Int
+    override var A.P: Int = 1
+}
+
+class InConstructor(override let B.F: Int) : B { override func B.F() { } }
+abstract class Unassigned : A { override let A.P: Int }
+class Sub : D() { override func F() { } }
+open class D : B { override func B.F() { F() } }
+
+func Main() {
+    let c = C()
+    c.F()
+    Print(c.P)
+    (c as A).F()
+    Sub().F()
+}

@@ -33,7 +33,7 @@ internal abstract class EmittedDeclaredType
     {
         _bound = type;
         _constructors = [.. type.Constructors.Select(constructor => DefineConstructor(constructor, type.Constructors))];
-        _properties = new EmittedProperties(type.Symbol.Properties);
+        _properties = new EmittedProperties(type.Symbol.AllProperties);
     }
 
     /// <summary>Gets the class, struct or interface.</summary>
