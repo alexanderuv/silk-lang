@@ -554,4 +554,36 @@ public sealed class LeftOutMemberSlotTests
         d3 i2 r3 q2
 
         """);
+
+    /// <summary>
+    /// The program extends a class of the library with an explicit implementation for one left-out member, beside another such
+    /// member or beside a public one that overrides only that of the base class.
+    /// </summary>
+    [Fact]
+    public Task ExplicitImplementationInTheLibrary_StaysBesideTheOthers() => AssertRunsWithLibraryAsync(
+        """
+        public open class X(let N: Int)
+        public class Z(n: Int) : X(n)
+        public interface A { func F(): X; let P: X }
+        public interface B { func F(): Z; let P: Z }
+        public abstract class C1 : B
+        public abstract class C2 : C1(), B, A { override func B.F(): Z = Z(2); override let B.P: Z = Z(20) }
+        public open class D0 { open func F(): Any = 0; open let P: Any = 0 }
+        public abstract class D1 : D0(), B
+        public open class D2 : D1(), B { override func B.F(): Z = Z(4); override let B.P: Z = Z(40) }
+        public open class D3 : D2() { override func F(): Any = 3; override let P: Any = 30 }
+        """,
+        """
+        class C3 : C2(), A { override func A.F(): X = X(5); override let A.P: X = X(50) }
+        abstract class D4 : D3(), A
+        class D5 : D4(), A { override func A.F(): X = X(6); override let A.P: X = X(60) }
+        func Show(a: A, b: B) { Print("${a.F().N} ${b.F().N} ${a.P.N} ${b.P.N}") }
+        func Main() { Show(C3(), C3()); let d = D5(); Show(d, d); Print("${(d as D0).F()} ${(d as D0).P}") }
+        """,
+        """
+        5 2 50 20
+        6 4 60 40
+        3 30
+
+        """);
 }

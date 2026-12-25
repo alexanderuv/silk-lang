@@ -1071,9 +1071,13 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             if (!current.IsOverride)
                 yield break;
 
-            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method)) is { } overridden)
+            if (declaring.Methods.FirstOrDefault(other => other.IsVirtual && other.IsSpecialName == method.IsSpecialName && HaveSameParameters(other, method) && !IsBeside(other)) is { } overridden)
                 yield return current = overridden;
         }
+
+        // A public member can override one of a base class, but not the abstract one that a class between has for an interface.
+        bool IsBeside(MetadataMethod other)
+            => other.IsLeftOut && !current.HasSignatureOf(other, []) && current.DeclaringType.FindBodyOf(other)?.Handle != current.Handle;
     }
 
     /// <summary>
@@ -1361,6 +1365,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         // implements that one, too.
         bool OnlyLeadsToLeftOut(MetadataTypeSymbol type, MetadataMethod method)
             => !method.DeclaringType.IsInterface
+                && !method.IsLeftOut
                 && type.Methods.Any(own => own.IsLeftOut && IsLike(own, method))
                 && !visited.Exists(declaring => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && IsLike(own, method)));
 
