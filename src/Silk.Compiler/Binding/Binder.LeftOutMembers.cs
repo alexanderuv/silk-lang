@@ -274,14 +274,30 @@ internal sealed partial class Binder
                 known.Add(current, DefineLeftOutMembers(current, BaseClassOf(current) is { } baseClass ? known[baseClass] : FromLibrary(current), forwarders));
         }
 
-        ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type) => type.DotNetBaseClass is not { } dotNet ? [] :
-        [
-            .. dotNet.LeftOutMembers.Select(member =>
-            {
-                ImmutableHashSet<FunctionSymbol> slots = [.. SlotsFor(member)];
-                return new LeftOutMember(member, slots, [.. MethodsOf(member)]) { IsOpen = dotNet.StillLeavesOut(member), RunsInLibrary = !dotNet.StillLeavesOut(member), Matched = slots, Replaced = ReplacedInLibrary(dotNet, member), Earlier = EarlierInLibrary(dotNet, member) };
-            }),
-        ];
+        ImmutableArray<LeftOutMember> FromLibrary(ClassSymbol type)
+        {
+            if (type.DotNetBaseClass is not { } dotNet)
+                return [];
+
+            ImmutableArray<MetadataMethod> bridged = [.. dotNet.InheritedBridges];
+            return
+            [
+                .. dotNet.LeftOutMembers.Select(member =>
+                {
+                    ImmutableHashSet<FunctionSymbol> slots = [.. SlotsFor(member)];
+                    var earlier = EarlierInLibrary(dotNet, member);
+                    return new LeftOutMember(member, slots, [.. MethodsOf(member)])
+                    {
+                        IsOpen = dotNet.StillLeavesOut(member),
+                        RunsInLibrary = !dotNet.StillLeavesOut(member),
+                        Matched = slots,
+                        Replaced = ReplacedInLibrary(dotNet, member),
+                        Earlier = earlier,
+                        Apart = [.. bridged.Where(slot => MethodsOf(member).Concat(earlier).Any(own => IsMatched(type, own, slot)))],
+                    };
+                }),
+            ];
+        }
     }
 
     /// <summary>
@@ -303,8 +319,10 @@ internal sealed partial class Binder
         members.RemoveAll(static member => member.Methods.IsEmpty);
         if (type.IsAbstract && CanBeExtendedOutside(type))
             AddLeftOutMembers(type, members, bridges);
-        type.LeftOutBridges = [.. bridges, .. BridgesPastLeftOut(type, forwarders).Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
-        return [.. members];
+        ImmutableArray<(FunctionSymbol Member, FunctionSymbol Implementation)> past = [.. BridgesPastLeftOut(type, forwarders)];
+        type.LeftOutBridges = [.. bridges, .. past.Where(added => !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == added.Member))];
+        // A subclass that has another default for one of these needs a bridge of its own.
+        return [.. members.Select(member => member with { Apart = member.Apart.Union(past.Select(static bridge => bridge.Member).Where(slot => MethodsOf(member.Member).Any(own => IsMatched(type, own, slot)))) })];
     }
 
     /// <summary>
@@ -438,9 +456,10 @@ internal sealed partial class Binder
                 var isMatched = own.Matched.Contains(method)
                     || HasDotNetInterface(type, member.ContainingType)
                     || MethodsOf(leftOut.Member).Concat(leftOut.Earlier).Any(slot => slot.Name == method.Name && HasRuntimeSignatureOf(slot, method));
-                if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary) && !type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
+                if (isMatched && (running != own.Running || own.Apart.Contains(method) || leftOut.RunsInLibrary))
                 {
-                    bridges.Add((method, CalledIn(type, implementation, forwarders)));
+                    if (!type.Bridges.Concat(bridges).Any(bridge => bridge.Member == method))
+                        bridges.Add((method, CalledIn(type, implementation, forwarders)));
                     apart.Add(method);
                 }
             }
@@ -506,6 +525,7 @@ internal sealed partial class Binder
                 Matched = [.. known?.Matched ?? [], .. BridgesToLeftOut(added)],
                 Replaced = Replace(type, added, known, overridden, members, bridges),
                 Earlier = known is null ? [] : [.. known.Earlier, .. MethodsOf(known.Member)],
+                Apart = known?.Apart ?? [],
             };
             if (known is not null)
                 members.Remove(known);

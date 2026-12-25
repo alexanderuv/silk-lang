@@ -1,0 +1,204 @@
+using Silk.Testing;
+using static Silk.Integration.Tests.LibraryInterfaceTests;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// A default for members that an interface makes one (rule 4.10.6) runs for all of them below a <c>public abstract</c> class
+/// that leaves out one and has another default for the other: that class has a bridge to the other default (runtime semantics
+/// 10.13). The programs print what they do without <c>public</c>.
+/// </summary>
+public sealed class JoinedDefaultTests
+{
+    private const string Leaves = "public abstract class C : Hermit(), E";
+
+    private const string ExplicitDefaults = """
+        public interface A { func F(): String; let P: String }
+        public interface K : A { override func A.F() = "K"; override var A.P: String get() = "KP" }
+        public interface E { func F(): String; let P: String }
+        public interface O : K, E { override func F(): String; override let P: String }
+        public interface J : O { override func F() = "J"; override var P: String get() = "JP" }
+        """;
+
+    private const string ShowsAAndE = """
+        func Main() { let d = D(); Print("${(d as A).F()} ${(d as E).F()} ${(d as A).P} ${(d as E).P}") }
+        """;
+
+    /// <summary>
+    /// A C# base class has one of the interfaces, with a default for the member.
+    /// </summary>
+    [Theory]
+    [InlineData(Leaves, "class D : C(), J")]
+    [InlineData(Leaves, "class D : C(), E, IGreeter, J")]
+    [InlineData(Leaves, "class D : C(), L")]
+    [InlineData(Leaves, "abstract class M : C(), J; class D : M()")]
+    [InlineData(Leaves, "abstract class M : C(); class D : M(), J")]
+    [InlineData($"{Leaves}; public open class M : C(), J", "class D : M()")]
+    [InlineData($"{Leaves}; public open class M : C(), J", "class D : M(), J")]
+    [InlineData($"{Leaves}; public abstract class M : C()", "class D : M(), J")]
+    [InlineData("public abstract class B : Hermit(); public abstract class C : B(), E", "class D : C(), J")]
+    [InlineData("", "class D : Hermit(), J")]
+    public Task Default_RunsForTheInterfaceOfTheDotNetClass(string classes, string program) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface E { let Greeting: String; func Greet(times: Int): String }
+        public interface J : IGreeter, E {
+            override var Greeting: String get() = "J"
+            override func Greet(times: Int) = "J$times"
+        }
+        public interface L : J
+        {{Lines(classes)}}
+        """,
+        $$"""
+        {{Lines(program)}}
+        func Main() {
+            let d = D()
+            Print("${(d as E).Greeting} ${(d as IGreeter).Greeting} ${(d as J).Greeting}")
+            Print("${(d as E).Greet(1)} ${(d as IGreeter).Greet(2)} ${(d as J).Greet(3)}")
+        }
+        """,
+        "J J J\nJ1 J2 J3\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// An explicit default is for both members if another interface has made them one, and for its own interface only if not.
+    /// </summary>
+    [Theory]
+    [InlineData("K", "E", "J J J1 J2")]
+    [InlineData("K", "IGreeter", "J J J1 J2")]
+    [InlineData("IGreeter, E", "E", "J Hello, hermit J1 Hello, hermit!Hello, hermit!")]
+    public Task ExplicitDefault_RunsForTheJoinedMembers(string extended, string named, string output) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface E { let Greeting: String; func Greet(times: Int): String }
+        public interface K : IGreeter, E { override let Greeting: String; override func Greet(times: Int): String }
+        public interface J : {{extended}} {
+            override var {{named}}.Greeting: String get() = "J"
+            override func {{named}}.Greet(times: Int) = "J$times"
+        }
+        {{Leaves}}
+        """,
+        """
+        class D : C(), J
+        func Main() { let d = D(); Print("${(d as E).Greeting} ${(d as IGreeter).Greeting} ${(d as E).Greet(1)} ${(d as IGreeter).Greet(2)}") }
+        """,
+        $"{output}\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A class below has yet another default for both, or an implementation. A class between has one for the one member only.
+    /// </summary>
+    [Theory]
+    [InlineData("public open class M : C(), J", "class D : M(), N", "N N")]
+    [InlineData("public abstract class M : C(), J", "class D : M(), N", "N N")]
+    [InlineData("public abstract class M : C(), X", "class D : M(), XJ", "XJ XJ")]
+    [InlineData("public open class M : C(), J", "class D : M(), J { override let Greeting = \"D\" }", "D D")]
+    [InlineData("public open class M : C(), J", "class D : M(), J { override let E.Greeting = \"D\" }", "D D")]
+    public Task LaterDefault_ReplacesTheOneForBoth(string between, string program, string output) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface E { let Greeting: String }
+        public interface J : IGreeter, E { override var Greeting: String get() = "J" }
+        public interface N : J { override var Greeting: String get() = "N" }
+        public interface X : IGreeter { override var IGreeter.Greeting: String get() = "X" }
+        public interface XJ : X, E { override var Greeting: String get() = "XJ" }
+        {{Leaves}}
+        {{between}}
+        """,
+        $$"""
+        {{program}}
+        func Main() { let d = D(); Print("${(d as E).Greeting} ${(d as IGreeter).Greeting}") }
+        """,
+        $"{output}\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The same happens without a class of C#, where the other default is an explicit one that the abstract class inherits.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class C : K, E", "class D : C(), J")]
+    [InlineData("public abstract class C : K, A, E", "class D : C(), J")]
+    [InlineData("public abstract class B : K; public abstract class C : B(), E", "class D : C(), J")]
+    [InlineData("public abstract class C : K, E; public abstract class M : C(), O", "class D : M(), J")]
+    public Task Default_RunsInPlaceOfAnExplicitOne(string classes, string program) => AssertRunsWithLibraryAsync(
+        $$"""
+        {{ExplicitDefaults}}
+        {{Lines(classes)}}
+        """,
+        $"{program}\n{ShowsAAndE}",
+        "J J JP JP\n");
+
+    /// <summary>
+    /// The abstract class has only the interface with the member that it leaves out. A class below gets the explicit default, and
+    /// already has a bridge to it for another reason if the abstract class is in a library.
+    /// </summary>
+    [Theory]
+    [InlineData("", "abstract class M : C(), K; class D : M(), J")]
+    [InlineData("", "public abstract class M : C(), K, E; class D : M(), J")]
+    [InlineData("", "abstract class M : C(), K; abstract class N : M(); class D : N(), J")]
+    [InlineData("public abstract class M : C(), K", "class D : M(), J")]
+    public Task Default_RunsInPlaceOfAnExplicitOneOfAClassBetween(string between, string program) => AssertRunsWithLibraryAsync(
+        $$"""
+        {{ExplicitDefaults}}
+        public abstract class C : E
+        {{between}}
+        """,
+        $"{Lines(program)}\n{ShowsAAndE}",
+        "J J JP JP\n");
+
+    /// <summary>
+    /// A class of another language extends the abstract class, whose bridge the CLR still keeps.
+    /// </summary>
+    [Fact]
+    public async Task Default_RunsBelowAClassOfAnotherLanguageBetween()
+    {
+        using var library = new SilkLibrary("Lib", $"{ExplicitDefaults}\npublic abstract class C : K, E\nfunc Main() {{ }}");
+        using var between = SilkLibrary.OfAnotherLanguage("Between", "public abstract class B : C()\nfunc Main() { }", library.Options);
+        await ProgramRunner.AssertRunsAsync($"class D : B(), J\n{ShowsAAndE}", "J J JP JP\n", between.Options);
+    }
+
+    /// <summary>
+    /// Several abstract classes leave out members with more specific types or a setter, so that each has an abstract member of
+    /// its own. They are in one library or in two.
+    /// </summary>
+    [Theory]
+    [InlineData("public abstract class C : X(), E", "class D : C(), J")]
+    [InlineData("public abstract class B : X(), E", "public abstract class C : B(), S", "class D : C(), J")]
+    [InlineData("public abstract class B : X(), S", "public abstract class C : B(), E", "class D : C(), J")]
+    [InlineData("public abstract class C : X(), E", "abstract class M : C(), S; class D : M(), J")]
+    public async Task Default_RunsForMembersWithOtherSignatures(params string[] classes)
+    {
+        using var dotNet = SilkLibrary.OfAnotherLanguage(
+            "DotNet",
+            """
+            public open class T(let N: String)
+            public class U(n: String) : T(n)
+            public interface I {
+                func F(): T = T("I")
+                var P: T get() = T("IP") set(value) { Print("I = ${value.N}") }
+            }
+            public open class X : I
+            func Main() { }
+            """);
+        const string Interfaces = """
+            public interface E { func F(): T; let P: T }
+            public interface S { func F(): U; var P: T }
+            public interface J : I, E, S {
+                override func F() = U("J")
+                override var P: T get() = T("JP") set(value) { Print("J = ${value.N}") }
+            }
+
+            """;
+        var program = $$"""
+            {{Lines(classes[^1])}}
+            func Main() {
+                let d = D()
+                Print("${(d as I).F().N} ${(d as E).F().N} ${(d as S).F().N} ${(d as I).P.N} ${(d as E).P.N} ${(d as S).P.N}");
+                (d as I).P = T("1");
+                (d as S).P = T("2")
+            }
+            """;
+        const string Output = "J J J JP JP JP\nJ = 1\nJ = 2\n";
+        await AssertRunsWithLibraryAsync(Interfaces + string.Join('\n', classes[..^1]), program, Output, dotNet.Options);
+        await AssertRunsWithLibrariesAsync([Interfaces + classes[0], .. classes[1..^1]], program, Output, dotNet.Options);
+    }
+
+    private static string Lines(string declarations) => declarations.Replace("; ", "\n", StringComparison.Ordinal);
+}
