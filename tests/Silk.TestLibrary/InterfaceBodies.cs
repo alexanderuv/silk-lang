@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace System;
 
 /// <summary>An interface with a member that others hide with a more specific one.</summary>
@@ -224,3 +226,82 @@ public interface ISizes : ISized, ISizer
 
     int ISizer.Size() => 2;
 }
+
+/// <summary>An interface with an indexer.</summary>
+public interface IBin
+{
+    /// <summary>Gets what is at a place.</summary>
+    string this[int place] { get; }
+}
+
+/// <summary>Another interface with an indexer like it, which has another name in .NET.</summary>
+public interface IDrawer
+{
+    /// <summary>Gets or sets what is at a place.</summary>
+    [IndexerName("Content")]
+    string this[int place] { get; set; }
+}
+
+/// <summary>An interface that implements both indexers.</summary>
+public interface ICabinet : IBin, IDrawer
+{
+    string IBin.this[int place] => $"bin {place}";
+
+    string IDrawer.this[int place]
+    {
+        get => $"drawer {place}";
+        set => Console.WriteLine($"drawer {place} = {value}");
+    }
+}
+
+/// <summary>An interface that implements only the first indexer.</summary>
+public interface IDesk : IBin, IDrawer
+{
+    string IBin.this[int place] => $"desk {place}";
+}
+
+/// <summary>An interface that extends one with bodies for two indexers, and has one with other parameters.</summary>
+public interface INamedCabinet : ICabinet
+{
+    /// <summary>Gets what has a name.</summary>
+    string this[string name] => $"named {name}";
+}
+
+/// <summary>An interface that implements an indexer beside no other like it.</summary>
+public interface IRack : IBin
+{
+    string IBin.this[int place] => $"rack {place}";
+
+    /// <summary>Gets what has a name.</summary>
+    string this[string name] => $"named {name}";
+}
+
+/// <summary>An interface whose body for the inherited indexer is beside the one that hides it.</summary>
+public interface IDeepBin : IBin
+{
+    /// <summary>Gets what is at a place.</summary>
+    new string this[int place] => $"deep {place}";
+
+    string IBin.this[int place] => $"front {place}";
+}
+
+/// <summary>A class with the bodies of the interface and an indexer for the member without one.</summary>
+public class WorkDesk : IDesk
+{
+    private string _content = "nothing";
+
+    string IDrawer.this[int place]
+    {
+        get => $"{_content} at {place}";
+        set => _content = value;
+    }
+}
+
+/// <summary>A class with the bodies of its interface.</summary>
+public class Cabinet : INamedCabinet;
+
+/// <summary>A class with the bodies of its interface.</summary>
+public class Rack : IRack;
+
+/// <summary>A class with the bodies of its interface.</summary>
+public class DeepBin : IDeepBin;

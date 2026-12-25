@@ -514,8 +514,8 @@ internal sealed partial class Binder
         => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
 
     /// <summary>
-    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name, are two properties, or
-    /// two methods with the same parameters.
+    /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
+    /// two properties, or two methods or indexers with the same parameters.
     /// </summary>
     private bool AreSameMember(ValueSymbol first, ValueSymbol second)
         => first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol;
@@ -727,10 +727,12 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets <paramref name="member"/> itself if it is a method, or its accessors.
     /// </summary>
-    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member)
-        => member is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter }
-            ? new[] { getter, setter }.OfType<FunctionSymbol>()
-            : [(FunctionSymbol)member];
+    private static IEnumerable<FunctionSymbol> MethodsOf(ValueSymbol member) => member switch
+    {
+        MetadataIndexer { Property: var property } => MethodsOf(property),
+        ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } => new[] { getter, setter }.OfType<FunctionSymbol>(),
+        _ => [(FunctionSymbol)member],
+    };
 
     /// <summary>
     /// Gets the member of a class or struct that <paramref name="member"/>, one of an interface, is implemented by, as the

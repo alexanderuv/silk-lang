@@ -77,7 +77,8 @@ internal sealed partial class Binder
         var type = DotNetPartOf(receiver.Type) is { } dotNet ? NamedTypeOf(dotNet) : NamedTypeOf(receiver.Type);
         var site = UseSite.Of(receiver, context.Scope);
         var candidates = SplitCandidates(type
-            .FindMembers(declaring => IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
+            .FindMembers(declaring => (IsUsableInSubclass(declaring, site) ? declaring.Indexers.Concat(declaring.ProtectedIndexers) : declaring.Indexers)
+                .Where(indexer => !IsOnlyInInterfaceOfLibrary(type.Definition, indexer)))
             .Select(static level => level.AsEnumerable()));
         if (!candidates.Levels.IsEmpty)
         {
@@ -93,7 +94,7 @@ internal sealed partial class Binder
             ReportInaccessible(list.Name, MetadataIndexer.SilkName, hidden, site);
         else if (type.Definition is { LookupLevels.Missing: { } missing } definition)
             ReportObstacle(list.Name, definition, MetadataIndexer.SilkName, missing);
-        else
+        else if (type.Definition is not { } dotNetType || !ReportSettledIndexer(dotNetType, list.Name, context.Scope))
             _diagnostics.Report(DiagnosticDescriptors.Binder.CannotIndex, list.Name, receiver.Type.Name);
         return null;
     }
