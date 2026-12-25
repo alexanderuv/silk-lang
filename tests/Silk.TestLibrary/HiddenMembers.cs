@@ -911,6 +911,9 @@ public class LongEcho
     /// <summary>Repeats a number.</summary>
     public virtual string Echo(int value) => $"LongEcho.Echo {value}";
 
+    /// <summary>Repeats anything, also a number that no other overload accepts.</summary>
+    public virtual string Echo(object value) => $"LongEcho.Echo any {value}";
+
     /// <summary>Changes the volume.</summary>
     public virtual string Fade(int from, int to = 59) => $"LongEcho.Fade {from} {to}";
 

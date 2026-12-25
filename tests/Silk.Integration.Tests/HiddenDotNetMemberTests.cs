@@ -988,8 +988,38 @@ public sealed class HiddenDotNetMemberTests
             WithLibrary);
 
     /// <summary>
+    /// A <c>protected</c> member that a C# class overrides hides a <c>public</c> one, which that override leaves as it is. So the
+    /// <c>public</c> one implements the interface of a subclass (rule 4.10.3), and comes before a default.
+    /// </summary>
+    [Fact]
+    public Task MemberBehindAProtectedOverrideOfDotNet_ImplementsAnInterface()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface P { func Play(): String }
+            public interface WithDefault { func Play(): String = "default" }
+            public abstract class Abstract : MuffledTape(), P
+            public open class Lists : MuffledTape(), P
+            """,
+            """
+            class A : MuffledTape(), P
+            class B : MuffledTape(), WithDefault
+            class C : Abstract()
+            class D : MuffledTape(), IPlayer
+            func Main() {
+                Print("${(A() as P).Play()} ${(B() as WithDefault).Play()} ${(C() as P).Play()}")
+                Print("${(D() as IPlayer).Play()} ${(D() as IPlayer).Title} ${(Lists() as P).Play()}")
+            }
+            """,
+            """
+            Tape.Play Tape.Play Tape.Play
+            Tape.Play Tape.Title Tape.Play
+
+            """,
+            WithLibrary);
+
+    /// <summary>
     /// A hidden member stays a candidate at its own level, but a call leaves it out where the override of the one that hides it
-    /// fits, with the parameter names of the override (rule 4.17.6).
+    /// fits, with the parameter names of the override (rule 4.17.6). It is chosen over a less specific overload beside it.
     /// </summary>
     [Fact]
     public Task OverrideOfAMemberThatHidesAnother_LeavesTheHiddenOneToCallsThatDoNotFitIt()
