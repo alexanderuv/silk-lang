@@ -36,8 +36,15 @@ internal sealed class MethodSymbol(
     public const string ForwarderSuffix = "$super";
 
     /// <summary>
+    /// The suffix of the name of a bridge in a class or struct that runs one of its members: a public one, or an explicit
+    /// implementation that it declares for another interface.
+    /// </summary>
+    public const string BridgeSuffix = "$bridge";
+
+    /// <summary>
     /// The suffix of the name of a bridge for an interface member that its class does not implement, but leaves to its
-    /// subclasses or to a default. Another assembly reads from it that the class has no implementation.
+    /// subclasses, or to an explicit implementation or a default that it inherits. Another assembly reads from it that the
+    /// class has no implementation.
     /// </summary>
     public const string LeavingSuffix = "$left";
 
@@ -168,11 +175,16 @@ internal sealed class MethodSymbol(
     /// </summary>
     /// <param name="declaringType">The type.</param>
     /// <param name="member">The member of an interface.</param>
-    /// <param name="isAbstract">Whether it takes the body away from the member.</param>
-    /// <param name="isMutating">Whether it changes the struct that it is in.</param>
-    public static MethodSymbol CreateBridge(DeclaredTypeSymbol declaringType, FunctionSymbol member, bool isAbstract, bool isMutating)
+    /// <param name="implementation">The method that it runs. In an interface, the member has no body if this has none.</param>
+    public static MethodSymbol CreateBridge(DeclaredTypeSymbol declaringType, FunctionSymbol member, FunctionSymbol implementation)
+    {
+        var isInterface = declaringType is InterfaceSymbol;
+        var suffix = isInterface ? ""
+            : implementation.ContainingType is { IsInterface: true } || implementation.MetadataName.EndsWith(ForwarderSuffix, StringComparison.Ordinal) ? LeavingSuffix
+            : BridgeSuffix;
         // The full name of the interface tells apart those of two that have the same name.
-        => new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}", member, isAbstract, isMutating);
+        return new(declaringType, $"{member.ContainingType?.FullName}.{member.Name}{suffix}", member, isInterface && implementation.IsAbstract, implementation.IsMutating);
+    }
 
     /// <summary>
     /// Creates one of the <see cref="ClassSymbol.LeftOutBridges"/> of <paramref name="declaringType"/>, for
@@ -195,15 +207,14 @@ internal sealed class MethodSymbol(
 
     /// <summary>
     /// Creates one of the <see cref="DeclaredTypeSymbol.Forwarders"/>, which calls <paramref name="implementation"/>, an
-    /// explicit implementation, and can be called in other types. For one of an interface these can be in another assembly.
+    /// explicit implementation, and can be called in other types, also in those of another assembly.
     /// </summary>
     public static MethodSymbol CreateForwarder(FunctionSymbol implementation)
         => new(
             implementation.EnclosingType!,
             implementation.MetadataName + ForwarderSuffix,
             CopyParameters(implementation),
-            implementation.ReturnType,
-            visibility: implementation.EnclosingType is InterfaceSymbol ? Visibility.Public : Visibility.Internal)
+            implementation.ReturnType)
         {
             IsForwarder = true,
         };

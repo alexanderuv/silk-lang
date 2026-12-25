@@ -29,6 +29,36 @@ internal sealed record InterfaceOverrides(
     public static bool IsBody(MetadataMethod method) => method.Name.EndsWith(MethodSymbol.ForwarderSuffix, StringComparison.Ordinal);
 
     /// <summary>
+    /// Finds the explicit implementations of <paramref name="type"/>, a class or struct of a Silk assembly. The name of each has
+    /// the interface in it, as in C#, and those of the methods that the compiler adds end with something else. A class that can
+    /// be extended has a method with the body of each, whose signature has the type of the declaration.
+    /// </summary>
+    /// <param name="type">The class or struct.</param>
+    /// <param name="declared">Every method that it declares in metadata, whatever its visibility is.</param>
+    public static ImmutableArray<ValueSymbol> FindExplicitInClass(MetadataTypeSymbol type, ImmutableArray<MetadataMethod> declared)
+    {
+        ImmutableArray<MetadataMethod> named = [.. declared.Where(static method => method.IsProtected && method.Name.Contains('.', StringComparison.Ordinal) && !method.IsConstructor)];
+        if (named.IsEmpty)
+            return [];
+
+        ImmutableArray<MetadataMethod> bodies = [.. declared.Where(IsBody)];
+        ImmutableArray<ValueSymbol> inherited = [.. type.AllInterfaces.Cast<MetadataTypeSymbol>().SelectMany(static listed => listed.InstanceMembers)];
+        var explicitMembers = ImmutableArray.CreateBuilder<ValueSymbol>();
+        foreach (var target in inherited)
+        {
+            var prefix = $"{target.ContainingType!.FullName}.";
+            if (FindBodies(target, named, prefix, suffix: "") is not { IsEmpty: false } own)
+                continue;
+
+            if (FindBodies(target, bodies, prefix) is { IsEmpty: false } callable)
+                own = callable;
+            explicitMembers.Add(Create(type, target, InterfaceMembers.FindShared(target, inherited), own, ExplicitNameFor(target)));
+        }
+
+        return explicitMembers.DrainToImmutable();
+    }
+
+    /// <summary>
     /// Finds the overrides of <paramref name="type"/>, an interface of a Silk assembly.
     /// </summary>
     /// <param name="type">The interface.</param>
@@ -51,13 +81,13 @@ internal sealed record InterfaceOverrides(
                 continue;
 
             var implemented = InterfaceMembers.FindShared(target, inherited);
-            slots.ExceptWith(implemented.SelectMany(SlotsOf));
-            explicitMembers.Add(Create(type, target, implemented, own, new ExplicitName(target.ContainingType.Name, target.ContainingType.FullName, target.Name)));
+            slots.ExceptWith(implemented.SelectMany(InterfaceMembers.SlotsOf));
+            explicitMembers.Add(Create(type, target, implemented, own, ExplicitNameFor(target)));
         }
 
         var methods = ImmutableArray.CreateBuilder<MetadataMethod>();
         var properties = ImmutableArray.CreateBuilder<MetadataProperty>();
-        List<ValueSymbol> remaining = [.. inherited.Where(member => SlotsOf(member).Any(slots.Contains))];
+        List<ValueSymbol> remaining = [.. inherited.Where(member => InterfaceMembers.SlotsOf(member).Any(slots.Contains))];
         while (remaining is [var first, ..])
         {
             ImmutableArray<ValueSymbol> overridden = [.. remaining.Where(other => IsLike(other, first))];
@@ -84,11 +114,13 @@ internal sealed record InterfaceOverrides(
         MetadataMethod? FindAdded(string accessor) => declared.FirstOrDefault(method => method.IsSpecialName && method.Name == accessor);
     }
 
+    private static ExplicitName ExplicitNameFor(ValueSymbol target) => new(target.ContainingType!.Name, target.ContainingType.FullName, target.Name);
+
     /// <summary>
     /// Finds the methods with the bodies of the override of <paramref name="member"/>, whose names start with
-    /// <paramref name="prefix"/>.
+    /// <paramref name="prefix"/> and end with <paramref name="suffix"/>.
     /// </summary>
-    private static Bodies FindBodies(ValueSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix)
+    private static Bodies FindBodies(ValueSymbol member, ImmutableArray<MetadataMethod> bodies, string prefix, string suffix = MethodSymbol.ForwarderSuffix)
     {
         return member is MetadataMethod method
             ? new Bodies(bodies.FirstOrDefault(body => IsNamed(body, method.Name) && HaveSameParameters(body, method)), null, null)
@@ -97,7 +129,7 @@ internal sealed record InterfaceOverrides(
         MetadataMethod? FindAccessor(string accessor, int parameterCount)
             => bodies.FirstOrDefault(body => body.Parameters.Count == parameterCount && IsNamed(body, accessor + member.Name));
 
-        bool IsNamed(MetadataMethod body, string name) => body.Name == $"{prefix}{name}{MethodSymbol.ForwarderSuffix}";
+        bool IsNamed(MetadataMethod body, string name) => body.Name == $"{prefix}{name}{suffix}";
     }
 
     /// <summary>
@@ -124,22 +156,14 @@ internal sealed record InterfaceOverrides(
 
         MetadataMethod? CreateAccessor(MetadataMethod? body, string prefix, Func<ValueMemberSymbol, FunctionSymbol?> accessorOf)
         {
-            if (body is null || !IsBody(body))
+            // One that an override adds is an accessor itself.
+            if (body is null || body.Name == prefix + first.Name)
                 return body;
 
             ImmutableArray<FunctionSymbol> slots = [.. properties.Select(accessorOf).OfType<FunctionSymbol>().Where(static accessor => accessor.CalledThrough.IsEmpty)];
             return MetadataMethod.CreateOverride(body, prefix + first.Name, implemented: [], slots, explicitName, isAccessor: true);
         }
     }
-
-    /// <summary>
-    /// Gets the methods that .NET matches for <paramref name="member"/>, a method or property of an interface: it or its
-    /// accessors, or for an override those that it overrides.
-    /// </summary>
-    private static IEnumerable<MetadataMethod> SlotsOf(ValueSymbol member)
-        => (member is ValueMemberSymbol { GetMethod: var getter, SetMethod: var setter } ? new[] { getter, setter }.OfType<FunctionSymbol>() : [(FunctionSymbol)member])
-            .SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
-            .OfType<MetadataMethod>();
 
     private static bool IsLike(ValueSymbol member, ValueSymbol other)
         => member.Name == other.Name

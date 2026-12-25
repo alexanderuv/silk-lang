@@ -6,7 +6,7 @@ using Silk.Testing;
 namespace Silk.Compiler.Tests.References;
 
 /// <summary>
-/// Reading the overrides and explicit implementations in the interfaces of a Silk assembly (runtime semantics 10.13).
+/// Reading the overrides and explicit implementations in the interfaces, classes and structs of a Silk assembly (runtime semantics 10.13).
 /// </summary>
 public sealed class InterfaceOverridesTests : IDisposable
 {
@@ -26,6 +26,10 @@ public sealed class InterfaceOverridesTests : IDisposable
         public interface High : Top { override func F(count: Int): Any = "high" }
         public interface Top { func F(n: Int = 5): Any = "top"; func F(s: String) { }; func Quiet(): Any = 1; let P: Int }
         public interface Other { func G(): Any; var Q: Int }
+        internal interface Secret { func Hush() = 1 }
+        public open class Base : High, Secret { override func Top.F(s: String) { }; override func Quiet() = "base"; override let P: Int = 1 }
+        public abstract class Sub : Base(), Other { override func Other.G() = "sub"; override var Q: Int = 1 }
+        public open class OnDotNet : System.IO.MemoryStream(), Top { override func Quiet(): Any = 1; override let P: Int = 1 }
         func Main() { }
         """);
 
@@ -86,6 +90,30 @@ public sealed class InterfaceOverridesTests : IDisposable
 
         Assert.Empty(top.ExplicitMembers);
         Assert.All(top.InstanceMembers.OfType<FunctionSymbol>(), static method => Assert.Empty(method.Implemented));
+    }
+
+    /// <summary>
+    /// A class has the interfaces that it and its base classes list, up to the first class that is not from Silk. One that
+    /// no other assembly can use is there too, and says so. One comes before those that it extends.
+    /// </summary>
+    [Fact]
+    public void Class_HasTheInterfacesOfSilkClasses()
+    {
+        Assert.Equal(["High", "Top", "Secret"], FindType("Base").AllInterfaces.Select(static type => type.Name));
+        Assert.Equal(["Secret"], FindType("Base").AllInterfaces.OfType<MetadataTypeSymbol>().Where(static type => !type.IsVisibleToSubclasses).Select(static type => type.Name));
+        Assert.Equal(["Other", "High", "Top", "Secret"], FindType("Sub").AllInterfaces.Select(static type => type.Name));
+        Assert.Equal(["Top"], FindType("OnDotNet").AllInterfaces.Select(static type => type.Name));
+    }
+
+    [Fact]
+    public void ExplicitImplementationsInClasses_AreInherited()
+    {
+        var sub = FindType("Sub");
+
+        Assert.Equal(["Other.G"], sub.ExplicitMembers.Select(static member => member.Name));
+        Assert.Equal(["Other.G", "Top.F"], sub.InheritedExplicitMembers.Select(static member => member.Name));
+        // The method that other types call for it is no member.
+        Assert.DoesNotContain(sub.Methods.Concat(FindType("Base").Methods), static method => method.Name.Contains('$', StringComparison.Ordinal));
     }
 
     private static IEnumerable<string> NamesOf(IEnumerable<ValueSymbol> members)

@@ -19,7 +19,7 @@ internal sealed partial class Binder
     /// implemented for that interface only: explicitly (see <see cref="FindExplicitImplementation"/>), or by a .NET interface
     /// that settles a conflict (see <see cref="FindSettlingInterface"/>).
     /// </summary>
-    private bool IsOnlyInInterface(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    private bool IsOnlyInInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
         => FindExplicitImplementation(type, member, includesOwn) is not null || FindSettlingInterface(type, member, includesOwn) is not null;
 
     /// <summary>
@@ -35,26 +35,28 @@ internal sealed partial class Binder
     /// The interface, the first if there are several, which is reported (see <see cref="CheckBodiesOfDotNet"/>), or
     /// <see langword="null"/> if there is none, or if a class implements the member.
     /// </returns>
-    private NamedTypeSymbol? FindSettlingInterface(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    private NamedTypeSymbol? FindSettlingInterface(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
 
         // A class cannot hide what it inherits from its base class (rule 4.9.4).
-        if (BaseClassOf(type) is { } baseClass && baseClass.IsOrImplements(member.ContainingType!) && !IsOnlyInInterface(baseClass, member))
+        var baseClass = SilkBaseClassOf(type);
+        if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
             return null;
 
         var shared = FindSharedMembers(member, type);
-        return FindClassImplementations(type, shared, includesOwn).IsEmpty && !ComesBeforeDefault(FindFirstWith(shared, type), member, settling, MethodsOf(member))
+        return FindClassImplementations(type, shared, includesOwn).IsEmpty && !ComesBeforeDefault(type, FindFirstWith(shared, type), member, shared, settling, MethodsOf(member))
             ? settling
             : null;
     }
 
     /// <summary>
     /// Finds the .NET interface that gives <paramref name="member"/>, one of an interface, a body in the interfaces of
-    /// <paramref name="type"/>, if these also have another member like it, or one of the other kind with its name. For an
-    /// interface of another assembly, that settles the conflict of the two: its values do not have the member. In a type of the
-    /// program, a class can still implement it (see <see cref="FindSettlingInterface"/>).
+    /// <paramref name="type"/>, if these also have another member like it, or one of the other kind with its name. An
+    /// indexer is like another with the same parameters, whatever their names are in .NET. For an interface of another assembly,
+    /// that settles the conflict of the two: its values do not have the member. In a type of the program, a class can still
+    /// implement it (see <see cref="FindSettlingInterface"/>).
     /// </summary>
     /// <returns>The interface, the first if there are several, or <see langword="null"/> if there is none.</returns>
     private NamedTypeSymbol? FindBodyBesideAnother(NamedTypeSymbol type, ValueSymbol member)
@@ -75,12 +77,16 @@ internal sealed partial class Binder
             return null;
 
         var shared = FindSharedMembers(member, type);
-        return InterfacesOf(type)
-            .SelectMany(PublicMembersOf)
-            .Any(other => other.Name == member.Name && (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other))
-                ? settling
-                : null;
+        var others = member is MetadataIndexer
+            ? InterfacesOf(type).SelectMany(IndexersOf)
+            : InterfacesOf(type).SelectMany(PublicMembersOf).Where(other => other.Name == member.Name);
+        return others.Any(other => (other is FunctionSymbol != member is FunctionSymbol || AreSameMember(other, member)) && !shared.Contains(other)) ? settling : null;
     }
+
+    /// <summary>
+    /// Gets the indexers that <paramref name="type"/>, an interface, declares. One of the program cannot declare any yet.
+    /// </summary>
+    private static IEnumerable<ValueSymbol> IndexersOf(NamedTypeSymbol type) => type is MetadataTypeSymbol dotNet ? dotNet.Indexers : [];
 
     /// <summary>
     /// Finds the first interface of <paramref name="type"/> that gives <paramref name="method"/>, a method or accessor of another
@@ -125,9 +131,32 @@ internal sealed partial class Binder
             span,
             NotesAt(DeclaredAtOf(member), @interface, member.Name),
             names.Of(settling),
-            $"{@interface}.{member.Name}",
+            member is MetadataIndexer indexer ? indexer.NameWith(@interface) : $"{@interface}.{member.Name}",
             @interface,
             TokenSpelling.InCode(NameIn(member.ContainingType!, scope)));
+    }
+
+    /// <summary>
+    /// Reports the subscript at <paramref name="span"/>, in <paramref name="scope"/>, on a value of <paramref name="type"/> as
+    /// <see cref="ReportSettledMember"/> does, if the type is an interface of another assembly that has an indexer only through
+    /// an interface that it extends.
+    /// </summary>
+    /// <returns>Whether that is so; otherwise nothing is reported.</returns>
+    private bool ReportSettledIndexer(MetadataTypeSymbol type, TextSpan span, Scope scope)
+    {
+        if (!type.IsInterface)
+            return false;
+
+        foreach (var indexer in type.AllInterfaces.SelectMany(IndexersOf))
+        {
+            if (FindBodyBesideAnother(type, indexer) is not { } settling)
+                continue;
+
+            ReportSettledMember(settling, indexer, isSuper: false, span, scope);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -160,7 +189,7 @@ internal sealed partial class Binder
 
         // The runtime keeps what it found in the base class, unless the class lists the interface or the base class is abstract.
         bool IsMatchedIn(NamedTypeSymbol @interface)
-            => type.ReimplementedInterfaces.Any(listed => listed == @interface || ExtendedBy(listed).Contains(@interface))
-                || type is ClassSymbol { BaseType: ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass } };
+            => type.ReimplementedInterfaces.Any(listed => listed == @interface || listed.AllInterfaces.Contains(@interface))
+                || type is ClassSymbol { HasAbstractBaseClass: true };
     }
 }

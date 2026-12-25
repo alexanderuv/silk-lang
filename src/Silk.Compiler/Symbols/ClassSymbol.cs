@@ -107,18 +107,25 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
+            foreach (var inherited in DotNetBaseClass?.AllInterfaces ?? [])
+                yield return inherited;
+            // One that is not from Silk can extend an abstract one that is.
             foreach (var leftOut in DotNetBaseClass?.LeftOutInterfaces ?? [])
                 yield return leftOut;
-
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
         }
     }
 
     /// <summary>
-    /// Finds the interfaces of a Silk assembly that only the .NET base class has, and that override members of an interface
-    /// that this class or one of its base classes lists, or has because the .NET base class leaves members of it out. .NET has
-    /// one implementation for a member and its overrides, so the class has these interfaces as well.
+    /// Gets whether <see cref="BaseType"/> is an abstract class, of the program or of .NET.
+    /// </summary>
+    public bool HasAbstractBaseClass => BaseType is ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.AbstractClass };
+
+    /// <summary>
+    /// Finds the interfaces of a Silk assembly that only a base class which is not from Silk has, and that override members of an
+    /// interface that this class or one of its base classes lists, or has because the .NET base class leaves members of it out.
+    /// .NET has one implementation for a member and its overrides, so the class has these interfaces as well.
     /// </summary>
     private List<MetadataTypeSymbol> FindOverridingInterfacesOfDotNetBase()
     {
@@ -170,7 +177,7 @@ internal sealed class ClassSymbol(
     /// They are the ones that it lists, with all those that they extend, and the ones that a member which it declares
     /// implements a member of, also when a base class already lists them. So are those of the
     /// <see cref="DeclaredTypeSymbol.Bridges"/> and the <see cref="LeftOutBridges"/>. The <see cref="InterfacesLeftToLibrary"/>
-    /// are not among them, nor are those of another assembly that are not visible in this one.
+    /// are not among them, nor are those of another assembly that the class cannot use: the runtime does not load such a type.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
         => WithInherited(Interfaces)
@@ -179,7 +186,7 @@ internal sealed class ClassSymbol(
                 .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))
                 .Select(static member => member.ContainingType)
                 .OfType<NamedTypeSymbol>()
-                .Where(static type => type.IsInterface && type is not MetadataTypeSymbol { IsVisibleToSubclasses: false }))
+                .Where(type => type.IsInterface && CanUse(type)))
             .Except(InterfacesLeftToLibrary)
             .Distinct();
 

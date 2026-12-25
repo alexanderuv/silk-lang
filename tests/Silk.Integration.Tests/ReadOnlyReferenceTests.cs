@@ -185,10 +185,70 @@ public sealed class ReadOnlyReferenceTests
         }
         """, "stopped\nin 1\ndone\n");
 
+    /// <summary>
+    /// An overload that takes a value is chosen over one that takes a reference to a variable of the same type.
+    /// </summary>
+    [Fact]
+    public Task OverloadByValue_WinsATie() => AssertBodyRunsAsync("""
+        let number = 2.5
+        Print(ByReadOnlyReference.Tied(1))
+        Print(ValueOrReference.Variable(1.5))
+        Print(ValueOrReference.Variable(number))
+        Print(ValueOrReference.Several(1, 2))
+        Print(ValueOrReference.Named(second: 5))
+        Print(ValueOrReference.Omitted(1, 3))
+        Print(ValueOrReference.Unrelated(1, "text"))
+        """, "value 1\nvalue 1.5\nvalue 2.5\nin 1, value 2\n1, value 5\n1, value 3\nvalue 1 text\n");
+
+    [Fact]
+    public Task ConstructorAndIndexerByValue_WinATie() => AssertProgramRunsAsync("""
+        class Derived : ValueOrReference(3.5)
+        func Main() {
+            let o = ValueOrReference(1.5)
+            Print(o.Created)
+            Print(Derived().Created)
+            Print(o[2.5])
+            o[2.5] = "new"
+            o[2.5] += "!"
+        }
+        """, "value 1.5\nvalue 3.5\nvalue 2.5\nvalue 2.5 = new\nvalue 2.5 = value 2.5!\n");
+
+    [Fact]
+    public Task MembersByValueOfAnotherInterface_WinATie() => AssertProgramRunsAsync("""
+        class Both : ITakesReference, ITakesValue {
+            func Get(): String = super.Take(5.5)
+        }
+        func Main() {
+            let o: ITakesEither = TakesEither()
+            Print(o.Take(1.5))
+            Print(o[2.5])
+            Print(Both().Take(3.5))
+            Print((o as ITakesReference).Take(4.5))
+            Print(Both().Get())
+        }
+        """, "value 1.5\nvalue 2.5\nvalue 3.5\nin 4.5\nvalue 5.5\n");
+
+    /// <summary>The names put the argument in different places of one method that two interfaces declare (rule 4.17.6).</summary>
+    [Fact]
+    public Task DeclarationWhoseNamePassesTheArgumentByValue_WinsATie() => AssertBodyRunsAsync("""
+        let o: ISwappedNames = SwappedNames()
+        Print(o.Swapped(first: 6))
+        Print(o.Swapped(second: 7))
+        """, "by value 6 3\nby reference 1 7\n");
+
+    /// <summary>The types of the parameters and the defaults come first.</summary>
+    [Fact]
+    public Task OverloadByReference_WinsWhereItFitsBetter() => AssertBodyRunsAsync("""
+        Print(ValueOrReference.Exact(1))
+        Print(ValueOrReference.Default(1))
+        """, "in int 1\nin 1\n");
+
     [Theory]
     [InlineData("let n: Int; ByReadOnlyReference.Variable(n)", "SILK2030 2:42: Variable 'n' must be assigned before it is used")]
     [InlineData("ByReadOnlyReference.Number(\"a\")", "SILK2007 2:28: Argument for parameter 'value' of 'ByReadOnlyReference.Number': cannot convert type 'String' to 'Long'")]
-    [InlineData("ByReadOnlyReference.Tied(1)", "SILK2056 2:21: The call to 'ByReadOnlyReference.Tied' is ambiguous between 2 overloads")]
+    [InlineData("ValueOrReference.Opposite(1, 2)", "SILK2056 2:18: The call to 'ValueOrReference.Opposite' is ambiguous between 2 overloads")]
+    [InlineData("ValueOrReference.Variable(missing)", "SILK2001 2:27: The name 'missing' does not exist in the current context")]
+    [InlineData("ValueOrReference.Omitted(1)", "SILK2056 2:18: The call to 'ValueOrReference.Omitted' is ambiguous between 2 overloads")]
     public void ArgumentThatDoesNotFit_IsAnError(string statement, string expected)
         => AssertDiagnostics(WithLibrary, $"func Main() {{\n{statement}\n}}", expected);
 }

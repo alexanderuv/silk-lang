@@ -127,10 +127,10 @@ internal sealed class MetadataProperty : MetadataValueMember
     }
 
     /// <summary>
-    /// Creates the property of an interface of a Silk assembly that overrides or explicitly implements
+    /// Creates the property of a type of a Silk assembly that overrides or explicitly implements
     /// <paramref name="implemented"/> (see <see cref="InterfaceOverrides"/>).
     /// </summary>
-    /// <param name="declaringType">The interface.</param>
+    /// <param name="declaringType">The type.</param>
     /// <param name="name">The name of the property.</param>
     /// <param name="type">Its type.</param>
     /// <param name="getter">Its getter, if it has one.</param>

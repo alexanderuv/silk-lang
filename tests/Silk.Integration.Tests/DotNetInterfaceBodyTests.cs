@@ -554,4 +554,61 @@ public sealed class DotNetInterfaceBodyTests
 
             """,
             WithLibrary);
+
+    /// <summary>
+    /// An indexer that the C# interface implements beside another one like it is not one of its values, whatever its name is in
+    /// .NET.
+    /// </summary>
+    [Fact]
+    public void SubscriptOfASettledIndexer_IsReported()
+    {
+        const string First = "'ICabinet' implements 'IBin.subscript' only for 'IBin'; use it on '(... as IBin)'";
+        using var library = new SilkLibrary("Cabinets", "import System\npublic interface Extends : ICabinet\nfunc Main() { }", WithLibrary);
+
+        AssertDiagnostics(
+            library.Options,
+            """
+            import System
+            func Get(cabinet: ICabinet): String = cabinet[0]
+            func Set(cabinet: ICabinet) { cabinet[0] = "" }
+            func Change(cabinet: ICabinet) { cabinet[0] += "" }
+            func OfExtending(cabinet: Extends): String = cabinet[0]
+            func OfOther(cabinet: INamedCabinet): String = cabinet[0]
+            func Main() { }
+            """,
+            $"SILK2315 2:46: {First}",
+            $"SILK2315 3:38: {First}",
+            $"SILK2315 4:41: {First}",
+            $"SILK2315 5:53: {First}",
+            "SILK2007 6:56: Argument for parameter 'name' of 'INamedCabinet.subscript': cannot convert type 'Int' to 'String'");
+    }
+
+    /// <summary>
+    /// An indexer without a body is still one of the interface, and so are one beside no other like it and one that hides the one
+    /// with the body. The settled ones are used through their interfaces.
+    /// </summary>
+    [Fact]
+    public Task OtherIndexersOfTheInterface_AreUsedOnItsValues()
+        => AssertRunsAsync(
+            """
+            import System
+            func OfOne(desk: IDesk): String { desk[1] = "pen"; return "${desk[1]}, ${(desk as IBin)[1]}" }
+            func OfTwo(cabinet: ICabinet): String { (cabinet as IDrawer)[2] = "key"; return "${(cabinet as IBin)[2]}, ${(cabinet as IDrawer)[2]}" }
+            func OfNone(rack: IRack): String = "${rack[3]}, ${rack["three"]}"
+            func OfHiding(shelf: IDeepBin): String = "${shelf[4]}, ${(shelf as IBin)[4]}"
+            func OfAnother(cabinet: INamedCabinet): String = cabinet["five"]
+            func Main() {
+                Print(OfOne(WorkDesk())); Print(OfTwo(Cabinet())); Print(OfNone(Rack())); Print(OfHiding(DeepBin())); Print(OfAnother(Cabinet()))
+            }
+            """,
+            """
+            pen at 1, desk 1
+            drawer 2 = key
+            bin 2, drawer 2
+            rack 3, named three
+            deep 4, front 4
+            named five
+
+            """,
+            WithLibrary);
 }

@@ -14,6 +14,7 @@ public sealed class BinderParameterModifierTests
 {
     private const string RefMessage = "A 'ref' parameter is not yet supported by the compiler";
     private const string VarargMessage = "A 'vararg' parameter is not yet supported by the compiler";
+    private const string Undefined = "The name 'nope' does not exist in the current context";
 
     /// <summary>
     /// Asserts that <paramref name="source"/> reports exactly <paramref name="expected"/>:
@@ -213,9 +214,47 @@ public sealed class BinderParameterModifierTests
     [InlineData("func F(a: Int) { }", "F(&n)", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
     [InlineData("func F(vararg a: Int) { }", "F(1, &n)", VarargMessage, "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
     [InlineData("func F(a: Nope) { }", "F(&n)", "The type 'Nope' could not be found", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
-    [InlineData("func F(a: Nope) { }", "F(&nope)", "The type 'Nope' could not be found", "The name 'nope' does not exist in the current context")]
+    [InlineData("func F(a: Nope) { }", "F(&nope)", "The type 'Nope' could not be found", Undefined)]
     public void Marker_IsNeededForARefParameterOnly(string functions, string call, params string[] expected)
         => AssertReportsOnlyModifiers($"{functions}\nfunc Main() {{ var n = 1; {call} }}", expected);
+
+    /// <summary>
+    /// The chosen overload is not the one that the call is in, whose return type is inferred and must not depend on itself.
+    /// </summary>
+    [Theory]
+    [InlineData("a: ref Int", "a: Int", "&nope", "nope")]
+    [InlineData("a: ref Int, b: Long", "a: Int, b: Int", "&nope, 1", "nope, 1")]
+    [InlineData("a: Int, b: ref Int", "b: Int, a: Int", "b: &nope, a: 1", "b: nope, a: 1")]
+    public void MarkerOfAnErroneousArgument_ChoosesTheOverload(string byReference, string byValue, string marked, string unmarked)
+    {
+        AssertReportsOnlyModifiers($$"""
+            func F({{byReference}}): String = "s"
+            func F({{byValue}}) = F({{marked}})
+            func Main() { }
+            """, RefMessage, Undefined);
+        AssertReportsOnlyModifiers($$"""
+            func F({{byReference}}) = F({{unmarked}})
+            func F({{byValue}}): Int = 1
+            func Main() { }
+            """, RefMessage, Undefined);
+    }
+
+    [Fact]
+    public void MarkerOfAnErroneousArgument_ChoosesAnInheritedOverload()
+    {
+        AssertReportsOnlyModifiers("""
+            open class Base { func F(a: Int): Int = 1 }
+            class Derived : Base() { func F(a: ref Int) = F(nope) }
+            func Main() { }
+            """, RefMessage, Undefined);
+    }
+
+    [Theory]
+    [InlineData("func F(a: ref Int, b: Int) { }\nfunc F(a: Int, b: ref Int) { }", "F(nope, nope)", RefMessage, RefMessage, Undefined, Undefined)]
+    [InlineData("func F(a: ref Int, b: String, c: Int) { }\nfunc F(a: Int, b: Int, c: Long) { }\nfunc F(a: Int, b: Long, c: Int) { }",
+        "F(&nope, 1, 1)", RefMessage, Undefined)]
+    public void ErroneousArgumentsWhoseMarkersFitNoOverload_AreTheOnlyErrors(string functions, string call, params string[] expected)
+        => AssertReportsOnlyModifiers($"{functions}\nfunc Main() {{ {call} }}", expected);
 
     [Fact]
     public void VarargParameterWithoutArguments_IsNotFilledFromADefault()

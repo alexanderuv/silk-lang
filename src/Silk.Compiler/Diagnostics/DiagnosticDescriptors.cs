@@ -1945,7 +1945,7 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// An implementation of a member of an interface that the type neither lists nor has through one that it lists: an
-        /// explicit one (rule 4.10.6), or one for an interface that only the .NET base class has (rule 4.10.3). Arguments: the
+        /// explicit one (rule 4.10.6), or one for an interface that only a base class which is not from Silk has (rule 4.10.3). Arguments: the
         /// type, the interface, and the member with the interface.
         /// </summary>
         public static readonly DiagnosticDescriptor InterfaceNotListed = new(

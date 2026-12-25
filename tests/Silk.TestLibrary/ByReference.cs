@@ -145,6 +145,12 @@ public class ByReference
     /// <summary>One takes a variable of another type.</summary>
     public static string Choose(ref long value) => $"ref long {value++}";
 
+    /// <summary>Changes a number.</summary>
+    public static string Either(ref int value) => $"ref {value++}";
+
+    /// <summary>Takes a number of the same type by value.</summary>
+    public static int Either(int value) => value;
+
     /// <summary>Is as close as the other for a text, so that a call with one is ambiguous.</summary>
     public static string Tied(out int value, IComparable other)
     {

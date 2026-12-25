@@ -27,6 +27,18 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets what <see cref="ChangingImplementationsOf(StructSymbol)"/> does, also for a struct of another assembly.
+    /// </summary>
+    private IEnumerable<ValueSymbol> ChangingImplementationsOf(NamedTypeSymbol type) => type switch
+    {
+        StructSymbol declared => ChangingImplementationsOf(declared),
+        MetadataTypeSymbol dotNet => MembersOf(dotNet).Where(member
+            => (member is ValueMemberSymbol { SetMethod: var setter } ? setter : (FunctionSymbol)member) is { IsMutating: true }
+                && ImplementedIn(dotNet, member).Any(implemented => implemented is not ValueMemberSymbol { HasSetter: false })),
+        _ => [],
+    };
+
+    /// <summary>
     /// Gets the <c>mutating</c> implementations that <paramref name="type"/> has of members of its interfaces, in source order:
     /// methods, and properties with a <c>mutating</c> setter that an interface has too.
     /// </summary>

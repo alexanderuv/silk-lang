@@ -95,11 +95,11 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// extends and that have not come yet.
     /// </summary>
     /// <remarks>
-    /// Those that only a .NET base class has are not among them. That class implements their members itself, so a member of
-    /// the program implements one only if the program lists the interface (rule 4.10.3). An exception are those of a Silk
-    /// assembly that override members of an interface that the program lists.
+    /// Those that only a .NET base class which is not from Silk has are not among them. That class implements their members
+    /// itself, so a member of the program implements one only if the program lists the interface (rule 4.10.3). An exception
+    /// are those of a Silk assembly that override members of an interface that the program lists.
     /// </remarks>
-    public IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
+    public override IEnumerable<NamedTypeSymbol> AllInterfaces => WithInherited(ListedInterfaces);
 
     /// <summary>
     /// Gets the interfaces that the type lists in .NET, whose members the runtime matches with its own (runtime semantics
@@ -125,9 +125,38 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
                 continue;
 
             yield return next;
-            IEnumerable<NamedTypeSymbol> extended = next is MetadataTypeSymbol dotNet ? dotNet.ExtendedInterfaces : ((DeclaredTypeSymbol)next).Interfaces;
+            var extended = next is DeclaredTypeSymbol declared ? declared.Interfaces : next.AllInterfaces;
             foreach (var inherited in extended.Reverse())
                 pending.Push(inherited);
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the code in the type can use <paramref name="other"/>, an interface that it has. Only the assembly of a
+    /// library class can use an <c>internal</c> one, and only subclasses of the type around it a nested <c>protected</c> one.
+    /// </summary>
+    public bool CanUse(NamedTypeSymbol other)
+    {
+        if (other is not MetadataTypeSymbol dotNet)
+            return true;
+
+        for (var nested = dotNet; nested is not null; nested = nested.DeclaringType)
+        {
+            if (nested is { IsProtected: true, DeclaringType: { } outer } && !IsInSubclassOf(outer))
+                return false;
+        }
+
+        return dotNet.IsVisibleToSubclasses;
+
+        bool IsInSubclassOf(MetadataTypeSymbol outer)
+        {
+            for (var around = this; around is not null; around = around.DeclaringType)
+            {
+                if (around is ClassSymbol type && type.Extends(outer))
+                    return true;
+            }
+
+            return false;
         }
     }
 

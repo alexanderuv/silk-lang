@@ -91,8 +91,9 @@ internal sealed class MetadataMethod : MetadataFunction
         Handle = body.Handle;
         Arity = body.Arity;
         IsVirtual = true;
-        // The method of one without a body only has its signature.
-        IsAbstract = body.IsProtected;
+        // In an interface, the method of one without a body only has its signature.
+        IsAbstract = body is { IsProtected: true, DeclaringType.IsInterface: true };
+        IsReadOnly = body.IsReadOnly;
         IsSpecialName = isAccessor;
         ParameterTypes = body.ParameterTypes;
         Body = body;
@@ -106,7 +107,8 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets the method that has the body of this one, and its signature, if this overrides or explicitly implements a member of
-    /// another interface in an interface of a Silk assembly, and otherwise <see langword="null"/>. Calls on <c>super</c> run it.
+    /// another interface in an interface of a Silk assembly, or does the latter in a class or struct of one, and otherwise
+    /// <see langword="null"/>. Calls on <c>super</c> run it, except in a type that no class extends.
     /// </summary>
     public MetadataMethod? Body { get; }
 
@@ -114,7 +116,7 @@ internal sealed class MetadataMethod : MetadataFunction
     public override string MetadataName => Body?.Name ?? Name;
 
     /// <summary>
-    /// Gets the name of a member that an interface of a Silk assembly declares to implement one of another interface explicitly
+    /// Gets the name of a member that a type of a Silk assembly declares to implement one of an interface explicitly
     /// (rule 4.10.6), or <see langword="null"/> for any other. An accessor has that of its property.
     /// </summary>
     public ExplicitName? ExplicitName { get; }
@@ -442,10 +444,10 @@ internal sealed class MetadataMethod : MetadataFunction
         => DeclaringType.Assembly.Read(reader => reader.GetMethodDefinition(Handle).DecodeSignature(DeclaringType.IdentityProvider, typeArguments));
 
     /// <summary>
-    /// Creates the member of an interface of a Silk assembly that overrides or explicitly implements others and has
+    /// Creates the member of a type of a Silk assembly that overrides or explicitly implements others and has
     /// <paramref name="body"/> as its <see cref="Body"/>.
     /// </summary>
-    /// <param name="body">The method, which is not public if the member has no body.</param>
+    /// <param name="body">The method, which in an interface is not public if the member has no body.</param>
     /// <param name="name">The name of the method, or of the accessor.</param>
     /// <param name="implemented">The <see cref="Implemented"/>, which an accessor leaves to its property.</param>
     /// <param name="slots">Those that override nothing themselves, of which an accessor has the accessors.</param>
