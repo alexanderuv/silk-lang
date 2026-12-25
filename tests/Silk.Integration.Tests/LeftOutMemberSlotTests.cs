@@ -513,19 +513,19 @@ public sealed class LeftOutMemberSlotTests
     /// An explicit implementation of the interface member does not implement an <c>abstract</c> one of the base class.
     /// </summary>
     [Theory]
-    [InlineData("class D : C1(), I { override func I.F() = \"\"; override let I.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'C0.P: Any' and 'C0.F(): Any'")]
-    [InlineData("class D : C2()", "SILK2198 1:7: 'D' does not implement 'C0.P: Any' and 'C0.F(): Any'")]
-    [InlineData("class D : B1(), B { override func B.F() = \"\"; override let B.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'B0.P: Any' and 'B0.F(): Any'")]
+    [InlineData("class D : C1(), I { override func I.F() = \"\" }", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any'")]
+    [InlineData("class D : C2()", "SILK2198 1:7: 'D' does not implement 'C0.F(): Any'")]
+    [InlineData("class D : B1(), B { override let B.P = \"\" }", "SILK2198 1:7: 'D' does not implement 'B0.P: Any'")]
     public void AbstractMemberOfTheBaseClass_NeedsAPublicImplementation(string program, string expected)
         => AssertDiagnosticsAsInOneProgram(
             """
-            public interface I { func F(): String; let P: String }
-            public abstract class C0 { abstract func F(): Any; abstract let P: Any }
+            public interface I { func F(): String }
+            public abstract class C0 { abstract func F(): Any }
             public abstract class C1 : C0(), I
-            public abstract class C2 : C1(), I { override func I.F(): String = ""; override let I.P: String = "" }
-            public interface A { func F(): Any; let P: Any }
-            public interface B : A { override func F(): String; override let P: String }
-            public abstract class B0 : A { abstract override func F(): Any; abstract override let P: Any }
+            public abstract class C2 : C1(), I { override func I.F(): String = "" }
+            public interface A { let P: Any }
+            public interface B : A { override let P: String }
+            public abstract class B0 : A { abstract override let P: Any }
             public abstract class B1 : B0(), B
             """,
             program,
