@@ -1047,15 +1047,21 @@ internal sealed partial class Binder
     /// the class with an abstract one that stands for members which it leaves out lists the interface again, it has the bridge.
     /// </summary>
     private bool HasVirtualMethodInLibrary(DeclaredTypeSymbol type, FunctionSymbol slot, NamedTypeSymbol? implementing)
-        => type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
+    {
+        return type is ClassSymbol { DotNetBaseClass: { } dotNetBase }
             && implementing is not DeclaredTypeSymbol { IsInterface: false }
             && dotNetBase.LookupLevels.Types
                 .SelectMany(static level => level)
-                // One that has a bridge itself keeps that, also beside such a method.
-                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing && !(slot is MetadataMethod dotNet && declaring.FindBodyOf(dotNet) is not null))
+                .TakeWhile(declaring => declaring.Assembly.IsSilk && declaring != implementing && !HasBridgeToSame(declaring))
                 .SelectMany(static declaring => declaring.Methods)
                 .Any(own => own.IsVirtual && own.Name == slot.Name && HasRuntimeSignatureOf(own, slot, dotNetBase)
                     && !(own.IsLeftOut && own.DeclaringType.ListedInterfaces.Contains(slot.ContainingType)));
+
+        // .NET prefers the bridge of a class to its public method, also for a subclass that lists the interface again. It leads to
+        // an interface that the class has, not to one that only the subclass has.
+        bool HasBridgeToSame(MetadataTypeSymbol declaring)
+            => slot is MetadataMethod method && declaring.FindBodyOf(method) is not null && HasDotNetInterface(type, implementing);
+    }
 
     /// <summary>
     /// Reports the members that <paramref name="type"/> inherits from its interfaces with several implementations, one of them

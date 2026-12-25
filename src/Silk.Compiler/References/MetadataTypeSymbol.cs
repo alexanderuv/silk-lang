@@ -1617,8 +1617,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
-    /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface. In
-    /// Visual Basic it can be a public one, of any name.
+    /// Finds the method of this type that a <c>MethodImpl</c> row names for <paramref name="method"/>, one of an interface
+    /// or of a base class. In Visual Basic it can be a public one, of any name.
     /// </summary>
     public MetadataMethod? FindBodyOf(MetadataMethod method) => Assembly.Read(reader => reader.GetTypeDefinition(_handle).GetMethodImplementations()
         .Select(reader.GetMethodImplementation)
