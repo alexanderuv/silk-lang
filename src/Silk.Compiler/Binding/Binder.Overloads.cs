@@ -122,8 +122,7 @@ internal sealed partial class Binder
         if (context.EnclosingType is { } type)
         {
             var own = FunctionsOf(_memberScopes[type]).ToLookup(type.IsMethodOfAny);
-            // An override is at the level that first declared the method (rule 4.17.6).
-            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => method is not MethodSymbol { Overridden: not null } && !IsOverrideInInterface(method))));
+            levels.Add(new(new(LookupLevel.Member), own[false].Where(static method => !IsAtLevelOfOverridden(method))));
 
             // The first level is that of the type itself, and the last that of `Any`, whose methods are those
             // that the scope has, unless a .NET class has them already.

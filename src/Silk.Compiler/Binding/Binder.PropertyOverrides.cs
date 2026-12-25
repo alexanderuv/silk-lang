@@ -211,6 +211,11 @@ internal sealed partial class Binder
                 yield return dotNet;
                 yield break;
             }
+            // A use means the property of an interface instead if that says more, but the override is one of both.
+            else if (declaring.Definition?.LeftOutMembers.FirstOrDefault(member => member.Name == name && IsInheritedIfLeftOut(declaring, member)) is MetadataProperty leftOut)
+            {
+                yield return leftOut;
+            }
         }
     }
 

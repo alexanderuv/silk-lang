@@ -1115,6 +1115,147 @@ public sealed class LeftOutMemberTests
 
         """);
 
+    /// <summary>
+    /// A member of an interface that the program cannot use is one of the library's class. <c>super</c> runs the override of the
+    /// closest base class in the program all the same (rule 5.5.9).
+    /// </summary>
+    [Fact]
+    public Task MethodOfAHiddenInterface_OnSuper_RunsTheClosestOverride() => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { func F(): String; func G(x: Int): Any }
+        public abstract class A : N { func T() = "${(self as N).F()} ${(self as N).G(1)}" }
+        """,
+        """
+        abstract class M : A() { override func F(): String = "MF"; override func G(x: Int): String = "MG$x" }
+        class C : M() { override func F(): String = "c" + super.F(); override func G(x: Int) = "c${super.G(x).Length}" + super<M>.G(x) }
+        abstract class Between : M() { override func F(): String = "b" + super.F() }
+        abstract class Nothing : Between()
+        class D : Nothing() { override func F() = "d" + super.F(); func Other() = super.F() + super.G(2) }
+        func Main() { Print(C().T()); Print(D().T()); Print(D().Other()) }
+        """,
+        """
+        cMF c3MG1
+        dbMF MG1
+        bMFMG2
+
+        """);
+
+    [Fact]
+    public Task PropertyOfAHiddenInterface_OnSuper_RunsTheClosestOverride() => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { let P: String; var Q: Int }
+        public abstract class A : N { func T() { let n = self as N; n.Q += 1; Print("${n.P} ${n.Q}") } }
+        """,
+        """
+        abstract class M : A() { override let P: String = "MP"; override var Q: Int = 3 set(value) { field = value * 2 } }
+        class C : M() { override var P: String get() = "c" + super.P; override var Q: Int get() = super.Q + 100 set(value) { super.Q = value } }
+        abstract class Nothing : M()
+        class D : Nothing() { override var P: String get() = "d" + super.P; override var Q: Int get() = super<Nothing>.Q set(value) { super<Nothing>.Q += value } }
+        func Main() { C().T(); D().T() }
+        """,
+        """
+        cMP 308
+        dMP 14
+
+        """);
+
+    /// <summary>
+    /// A call names the override, whose parameter names and more specific type it uses, with the default values of the interface.
+    /// </summary>
+    [Fact]
+    public Task OverrideForAHiddenInterface_IsNamedByCalls() => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { func F(x: Int = 5, y: Int = 6): Any }
+        public abstract class A : N { func T() = "${(self as N).F()}" }
+        """,
+        """
+        open class M : A() { override func F(z: Int, y: Int): String = "M$z$y" }
+        class C : M() { override func F(z: Int, y: Int): String = "c" + super.F(z) + super.F(y: 1); func Own() = F(z: 2).Length }
+        func Main() { Print(C().T()); Print(C().Own()); Print(M().F(z: 3)); Print(M().F().Length) }
+        """,
+        """
+        cM56M51
+        7
+        M36
+        3
+
+        """);
+
+    /// <summary>
+    /// The override counts as declared by its own class (rule 4.10.3), so a call takes it before an overload of the library's class
+    /// that fits too (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("func F(x: Any)")]
+    [InlineData("protected func F(x: Any)")]
+    [InlineData("func F(x: Any, y: Int = 2)")]
+    public Task OverrideForAHiddenInterface_ComesBeforeOverloadsOfTheLibrary(string overload) => AssertRunsWithLibraryAsync(
+        $$"""
+        internal interface N { func F(x: Int): String }
+        public abstract class A : N { func T() = (self as N).F(1); {{overload}} = "A" }
+        """,
+        """
+        abstract class M : A() { override func F(x: Int): String = "M"; open func F(x: Double) = "D"; func Own() = F(1) + self.F(1) + F(1.5) + F("") }
+        class C : M() { override func F(x: Int): String = "c" + super.F(x) + super.F(1.5) + super.F("") }
+        class D : M() { func Inherited() = F(1) + F(1.5) + F("") }
+        func Main() { Print("${C().T()} ${C().F(1)} ${C().Own()} ${D().F(1)} ${D().Own()} ${D().Inherited()}") }
+        """,
+        "cMDA cMDA cMDAcMDADA M MMDA MDA\n");
+
+    /// <summary>
+    /// The program's own interface can have the same method, also with a more specific type than the library's class has.
+    /// </summary>
+    [Theory]
+    [InlineData("Any")]
+    [InlineData("Any = 3")]
+    [InlineData("String")]
+    [InlineData("String = \"I\"")]
+    public Task OverrideForAHiddenInterfaceAndAListedOne_IsCalled(string typeAndBody) => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { func F(): Any }
+        public abstract class A : N { func T() = "${(self as N).F()}" }
+        """,
+        $$"""
+        interface I { func F(): {{typeAndBody}} }
+        abstract class M : A() { override func F(): String = "M" }
+        class C : M(), I { override func F(): String = "C" + super.F() }
+        abstract class Lists : A(), I { override func F(): String = "L" }
+        class D : Lists() { override func F(): String = "D" + super.F() }
+        class E : Lists()
+        func Main() { Print("${C().T()} ${(C() as I).F()} ${D().T()} ${D().F()} ${E().F()}") }
+        """,
+        "CM CM DL DL L\n");
+
+    [Fact]
+    public Task PropertyForAHiddenInterfaceAndAListedOne_IsOverridden() => AssertRunsWithLibraryAsync(
+        """
+        internal interface N { let P: Any }
+        public abstract class A : N { func T() = "${(self as N).P}" }
+        """,
+        """
+        interface I { let P: String }
+        class C : A(), I { override let P: String = "C" }
+        abstract class Lists : A(), I { override let P: String = "L" }
+        class D : Lists() { override var P: String get() = "D" + super.P }
+        class E : Lists()
+        func Main() { Print("${C().T()} ${C().P.Length} ${(C() as I).P} ${D().T()} ${(D() as I).P} ${E().T()} ${E().P}") }
+        """,
+        "C 1 C DL DL L L\n");
+
+    [Theory]
+    [InlineData(
+        "abstract class M : A(); class C : M() { override func F() = super.F(); override let P = super.P }",
+        "SILK2234 1:67: Cannot call 'A.F' with 'super' because it is abstract",
+        "SILK2234 1:95: Cannot call 'A.P' with 'super' because it is abstract")]
+    [InlineData(
+        "abstract class M : A() { abstract override func F(): Int; override let P = 1 }; class C : M() { override func F() = super.F() }",
+        "SILK2234 1:123: Cannot call 'M.F' with 'super' because it is abstract")]
+    public void AbstractMemberOfAHiddenInterface_OnSuper_IsReported(string program, params string[] expected)
+    {
+        using var library = new SilkLibrary("Lib", "internal interface N { func F(): Int; let P: Int }; public abstract class A : N; func Main() { }");
+        AssertDiagnostics(library.Options, $"{program}; func Main() {{ }}", expected);
+    }
+
     [Fact]
     public async Task ClassesOfTwoLibraries_LeaveOutMembers()
     {
