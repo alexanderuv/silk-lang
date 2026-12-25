@@ -946,7 +946,7 @@ internal sealed partial class Binder
                     // An abstract class leaves out what another of its interfaces overrides with a type that is too specific.
                     .Where(member => type is not ClassSymbol { IsAbstract: true }
                         || (FindExplicitImplementation(type, member) ?? FindImplementation(type, member)) is not { } running
-                        || FindSharedMembers(member, type).All(shared => Fits(running, shared)))
+                        || FindSharedMembers(member, type).All(shared => Fits(running, shared) || CanImplement(running, shared)))
                     .SelectMany(member => FindExplicitImplementation(type, member) is { } known
                         // An abstract class can leave a member to its subclasses because the implementation does not fit.
                         ? Fits(known, member) ? BridgesToExplicit(type, member, known, forwarders) : []

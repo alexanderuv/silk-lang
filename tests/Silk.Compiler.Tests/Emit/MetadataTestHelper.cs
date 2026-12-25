@@ -9,9 +9,9 @@ namespace Silk.Compiler.Tests.Emit;
 /// </summary>
 internal static class MetadataTestHelper
 {
-    public static void Inspect(string source, Action<MetadataReader> inspect)
+    public static void Inspect(string source, Action<MetadataReader> inspect, CompilationOptions? options = null)
     {
-        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source)));
+        using var pe = new PEReader(new MemoryStream(ILReader.CompileToBytes(source, options: options)));
         inspect(pe.GetMetadataReader());
     }
 
