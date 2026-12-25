@@ -245,7 +245,8 @@ internal sealed partial class Binder
                 return "it is a static .NET class";
         }
 
-        return definition.IsSealed ? "it is a sealed .NET class"
+        return definition is { IsSealed: true, Assembly.IsSilk: true } ? NotOpen
+            : definition.IsSealed ? "it is a sealed .NET class"
             : definition.Obstacle is not null ? null
             : definition.ConstructorsForSubclasses.IsEmpty ? "it has no accessible constructor"
             : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? ReasonForInaccessible(member)

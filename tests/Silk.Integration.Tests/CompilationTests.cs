@@ -1861,8 +1861,8 @@ public sealed class CompilationTests
                 $"{Binder.CastBetweenNumbers.Id} 20:7: 'as' does not convert numbers; use 'ToLong()' to convert 'Int' to 'Long'",
                 $"{Binder.TestedTypeHasNoValues.Id} 21:10: 'Unit' cannot follow 'is' because it has no values to test for",
                 $"{Binder.TestedTypeHasNoValues.Id} 22:10: 'Nothing' cannot follow 'as' because it has no values to test for",
-                $"{Binder.CastTypeHasNoNestedType.Id} 23:14: 'Dog' has no nested type 'Name'; use '(... as Dog).Name' to read the member",
-                $"{Binder.CastTypeHasNoNestedType.Id} 24:14: 'Dog' has no nested type 'Bark'; use '(... as Dog).Bark' to read the member",
+                $"{Binder.TestedTypeHasNoNestedType.Id} 23:14: 'Dog' has no nested type 'Name'; use '(... as Dog).Name' to read the member",
+                $"{Binder.TestedTypeHasNoNestedType.Id} 24:14: 'Dog' has no nested type 'Bark'; use '(... as Dog).Bark' to read the member",
                 $"{Binder.UnsupportedExpression.Id} 25:5: An 'as?' cast is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 26:10: A nullable type is not yet supported by the compiler",
                 $"{Binder.UnsupportedConstruct.Id} 27:10: A nullable type is not yet supported by the compiler",
@@ -1872,6 +1872,7 @@ public sealed class CompilationTests
                 $"{Binder.MissingReturnValue.Id} 36:6: Function 'Missing' must return a value of type 'Int'",
                 $"{Binder.TypeTestAlwaysSame.Id} 36:38: The result of this test is always 'true'",
                 $"{Binder.WhenExpressionMissingElse.Id} 37:34: 'when' must have an 'else' branch when its value is used, unless its entries cover every value",
+                $"{Binder.TestedTypeHasNoNestedType.Id} 39:39: 'Dog' has no nested type 'Name'; test for 'Dog' and use '(... as Dog).Name' to read the member",
             ]
         },
         {

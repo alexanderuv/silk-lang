@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Testing.ProgramRunner;
 
@@ -128,6 +129,70 @@ public sealed class MethodOverrideTests
             """,
             "SILK2196 2:19: Cannot override 'Monument.ToString' because it is marked 'final'",
             "SILK2196 3:19: Cannot override 'Monument.CompareTo' because it is not virtual in .NET");
+
+    /// <summary>
+    /// The reason is about the modifiers of the member in a Silk library, too, not about what it is in .NET.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : L() { override func F() = 2 }", "1:31: Cannot override 'L.F' because it is not 'open'")]
+    [InlineData("class C : L() { protected override func G() = 2 }", "1:41: Cannot override 'L.G' because it is not 'open'")]
+    [InlineData("class C : L() { override let P: Int = 2 }", "1:30: Cannot override 'L.P' because it is not 'open'")]
+    [InlineData("class C : L() { override var V: Int = 2 }", "1:30: Cannot override 'L.V' because it is not 'open'")]
+    [InlineData("class C : L() { protected override let Q: Int = 2 }", "1:40: Cannot override 'L.Q' because it is not 'open'")]
+    [InlineData("class C : M() { override func F() = 2 }", "1:31: Cannot override 'L.F' because it is not 'open'")]
+    [InlineData("open class D : L(); class C : D() { override func F() = 2 }", "1:51: Cannot override 'L.F' because it is not 'open'")]
+    // An override that only implements a member of an interface is no override in .NET.
+    [InlineData("class C : M() { override func H() = 3 }", "1:31: Cannot override 'M.H' because it is marked 'final'")]
+    [InlineData("class C : M() { override var R: Int = 3 }", "1:30: Cannot override 'M.R' because it is marked 'final'")]
+    [InlineData("class C : M() { override func ToString() = \"c\" }", "1:31: Cannot override 'M.ToString' because it is marked 'final'")]
+    // This one is not of the library.
+    [InlineData("class C : L() { override func GetLifetimeService(): Any = 1 }", "1:31: Cannot override 'MarshalByRefObject.GetLifetimeService' because it is not virtual in .NET")]
+    public void MemberOfALibraryThatIsNotOpen_CannotBeOverridden(string program, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(CompilationOptions.Default, NotOpen, program, $"SILK2196 {error}");
+
+    /// <summary>
+    /// A <c>final</c> that is the default anyway is not in the assembly, so the reason is the one without it.
+    /// </summary>
+    [Theory]
+    [InlineData("func K() = 2", "1:31: Cannot override 'L.K'")]
+    [InlineData("let S: Int = 2", "1:30: Cannot override 'L.S'")]
+    public void MemberOfALibraryWithARedundantFinal_CannotBeOverridden(string member, string error)
+    {
+        var program = $"class C : L() {{ override {member} }}; func Main() {{ }}";
+        AssertDiagnostics($"{program}\n{NotOpen}", $"SILK2196 {error} because it is marked 'final'");
+        using var library = new SilkLibrary("Lib", $"{NotOpen}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, program, $"SILK2196 {error} because it is not 'open'");
+    }
+
+    /// <summary>
+    /// A class of another language has no <c>open</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("override func F() = 2", "2:31: Cannot override 'L.F' because it is not virtual in .NET")]
+    [InlineData("override let P: Int = 2", "2:30: Cannot override 'L.P' because it is not virtual in .NET")]
+    public void MemberOfAnotherLanguageThatIsNotVirtual_CannotBeOverridden(string member, string error)
+    {
+        using var library = SilkLibrary.OfAnotherLanguage("Lib", $"{NotOpen}\nfunc Main() {{ }}");
+        AssertDiagnostics(library.Options, $"\nclass C : L() {{ {member} }}; func Main() {{ }}", $"SILK2196 {error}");
+    }
+
+    private const string NotOpen = """
+        public interface I { func H(): Int; let R: Int }
+        public open class L : System.MarshalByRefObject() {
+            func F() = 1
+            protected func G() = 1
+            let P: Int = 1
+            var V: Int = 1
+            protected let Q: Int = 1
+            final func K() = 1
+            final let S: Int = 1
+        }
+        public open class M : L(), I {
+            final override func H() = 2
+            final override var R: Int get() = 2
+            final override func ToString() = "m"
+        }
+        """;
 
     /// <summary>
     /// The method of <c>Any</c> is another one, which is not overridden.

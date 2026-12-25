@@ -734,9 +734,12 @@ internal sealed partial class Binder
     /// <param name="syntax">The type.</param>
     /// <param name="names">The names, outermost first.</param>
     /// <param name="scope">The scope that the type is written in.</param>
-    /// <param name="isCast">Whether the type follows <c>as</c>, so that a name after it may be meant as a member of the result.</param>
+    /// <param name="testOperator">
+    /// The <c>is</c>, <c>!is</c> or <c>as</c> before the type, after which a name may be meant as a member of the value, or
+    /// <see langword="null"/> if there is none.
+    /// </param>
     /// <returns>The types, outermost first, or none after an error is reported, here or earlier.</returns>
-    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, bool isCast = false)
+    private ImmutableArray<NamedType> FindNamedTypes(TypeSyntax syntax, IReadOnlyList<SimpleTypeSyntax> names, Scope scope, string? testOperator = null)
     {
         string[] parts = [.. names.Select(static name => name.Name.Value as string ?? "")];
 
@@ -770,14 +773,15 @@ internal sealed partial class Binder
                 return [];
             }
 
-            if (isCast && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
+            if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
                 var type = string.Join('.', parts[..next]);
                 _diagnostics.Report(
-                    DiagnosticDescriptors.Binder.CastTypeHasNoNestedType,
+                    DiagnosticDescriptors.Binder.TestedTypeHasNoNestedType,
                     names[next].Span,
                     type,
                     parts[next],
+                    testOperator == "as" ? "" : $"test for '{type}' and ",
                     TokenSpelling.InCode(type),
                     TokenSpelling.InCode(parts[next]));
                 return [];

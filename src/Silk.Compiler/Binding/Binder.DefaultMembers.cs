@@ -628,7 +628,7 @@ internal sealed partial class Binder
             List<ValueSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
             {
-                var same = remaining.FindAll(other => other == first || AreSameMember(first, other));
+                var same = remaining.FindAll(other => AreSameMember(first, other));
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.
