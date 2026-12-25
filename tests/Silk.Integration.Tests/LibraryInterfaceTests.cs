@@ -282,8 +282,8 @@ public sealed class LibraryInterfaceTests
         TestReferences.WithLibrary);
 
     /// <summary>
-    /// The override that runs, and that names the parameters and has the type, is the most derived one, whatever the order of
-    /// the interfaces in metadata is. That follows the order of the declarations, and differs again between libraries.
+    /// The override that runs, and that names the parameters and has the type, is the most derived one, in whatever order and
+    /// libraries the interfaces are declared.
     /// </summary>
     [Theory]
     [InlineData(new[] { 0, 1, 2, 3 })]
@@ -842,9 +842,9 @@ public sealed class LibraryInterfaceTests
     [Theory]
     [InlineData("public", "'J.F(): String'; list 'J' to implement it", "J", "none")]
     [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A", "none")]
-    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J2.F(): String' and 'J.F(): String'; list 'A' to implement them", "A", "none", ", J2")]
+    [InlineData("internal interface J2 : A, B { override func F(): String }; internal", "'J.F(): String' and 'J2.F(): String'; list 'A' to implement them", "A", "none", ", J2")]
     [InlineData("internal", "'J.F(): String'; list 'A' to implement it", "A", "D", "", ", Z")]
-    [InlineData("internal interface J2 : A, B, Z { override func F(): String }; public", "'J2.F(): String' and 'J.F(): String'; list 'J' to implement them", "J", "D", ", J2")]
+    [InlineData("internal interface J2 : A, B, Z { override func F(): String }; public", "'J.F(): String' and 'J2.F(): String'; list 'J' to implement them", "J", "D", ", J2")]
     public async Task MemberThatWouldImplementMembersOfTheLibrary_NeedsAnInterfaceThatTheProgramCanList(
         string visibility, string error, string toList, string hidden, string alsoListed = "", string alsoJoined = "")
     {

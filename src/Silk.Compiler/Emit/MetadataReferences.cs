@@ -18,6 +18,12 @@ namespace Silk.Compiler.Emit;
 /// <param name="core">The .NET types the compiler itself needs.</param>
 internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes core)
 {
+    /// <summary>
+    /// The value blob of a custom attribute without arguments: the prolog and a count of
+    /// zero named arguments.
+    /// </summary>
+    private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
+
     private readonly MetadataBuilder _metadata = metadata;
     private readonly CoreTypes _core = core;
 
@@ -98,6 +104,12 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     public EntityHandle GetAssemblyMetadataConstructor()
         => GetMethodReference(_core.AssemblyMetadataAttribute.GetRequiredMethod(
             MetadataMethod.ConstructorName, isStatic: false, TypeSymbol.String, TypeSymbol.String)).Method;
+
+    /// <summary>
+    /// Gives <paramref name="target"/> a custom attribute without arguments, whose constructor is <paramref name="attribute"/>.
+    /// </summary>
+    public void Mark(EntityHandle target, EntityHandle attribute)
+        => _metadata.AddCustomAttribute(target, attribute, _metadata.GetOrAddBlob(AttributeValueWithoutArguments));
 
     /// <summary>
     /// The constructor of <c>System.Runtime.CompilerServices.CompilerGeneratedAttribute</c>.

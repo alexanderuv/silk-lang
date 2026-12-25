@@ -107,11 +107,8 @@ internal sealed class ClassSymbol(
                     yield return listed;
             }
 
-            foreach (var inherited in DotNetBaseClass?.AllInterfaces ?? [])
+            foreach (var inherited in DotNetBaseClass?.InterfacesOfSubclasses ?? [])
                 yield return inherited;
-            // One that is not from Silk can extend an abstract one that is.
-            foreach (var leftOut in DotNetBaseClass?.LeftOutInterfaces ?? [])
-                yield return leftOut;
             foreach (var inherited in FindOverridingInterfacesOfDotNetBase())
                 yield return inherited;
         }
@@ -187,7 +184,7 @@ internal sealed class ClassSymbol(
     /// are not among them, nor are those of another assembly that the class cannot use: the runtime does not load such a type.
     /// </remarks>
     public override IEnumerable<NamedTypeSymbol> ReimplementedInterfaces
-        => WithInherited(Interfaces)
+        => OwnInterfaces
             .Concat(Methods.Concat(ExplicitMethods).SelectMany(static method => method.Implemented)
                 .Concat<ValueSymbol>(AllProperties.SelectMany(static property => property.Implemented))
                 .Concat(Bridges.Concat(LeftOutBridges).Select(static bridge => bridge.Member))

@@ -28,12 +28,6 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
     /// </summary>
     private const string MetadataVersion = "1";
 
-    /// <summary>
-    /// The value blob of a custom attribute without arguments: the prolog and a count of
-    /// zero named arguments.
-    /// </summary>
-    private static readonly byte[] AttributeValueWithoutArguments = [0x01, 0x00, 0x00, 0x00];
-
     private readonly LoweredProgram _program = BranchHoister.Rewrite(program);
     private readonly string _moduleName = moduleName;
     private readonly CoreTypes _core = core;
@@ -127,12 +121,11 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
         layout.Write(
             metadata,
             references,
-            // Runtime semantics 10.13.
             interfaces: type => symbols.GetValueOrDefault(type) switch
             {
                 null => [],
-                StructSymbol symbol => HandlesOf(symbol).Prepend(references.GetEquatable(symbol)),
-                var symbol => HandlesOf(symbol),
+                StructSymbol symbol => InterfacesOf(symbol).Append((references.GetEquatable(symbol), false)),
+                var symbol => InterfacesOf(symbol),
             },
             method => bodyOffsets[method]);
 
@@ -156,7 +149,7 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
                     continue;
 
                 metadata.AddMethodImplementation(typeHandles[type.Symbol], definition, HandleOf(overridden));
-                Mark(definition, references.GetPreserveBaseOverridesConstructor());
+                references.Mark(definition, references.GetPreserveBaseOverridesConstructor());
             }
         }
 
@@ -194,19 +187,22 @@ internal sealed class Emitter(LoweredProgram program, string moduleName, CoreTyp
             return defined.DrainToImmutable();
         }
 
-        // A constructed .NET interface, whose members a program does not implement, comes with the one that extends it.
-        IEnumerable<EntityHandle> HandlesOf(DeclaredTypeSymbol type)
-            => type.ReimplementedInterfaces.Where(static @interface => @interface.Arity == 0).Select(references.GetType);
+        // Another Silk assembly reads the order of the source from the rows (runtime semantics 10.13).
+        IEnumerable<(EntityHandle Type, bool IsListed)> InterfacesOf(DeclaredTypeSymbol type)
+        {
+            // A constructed .NET interface, whose members a program does not implement, comes with the one that extends it.
+            HashSet<NamedTypeSymbol> implemented = [.. type.ReimplementedInterfaces.Where(static @interface => @interface.Arity == 0)];
+            HashSet<NamedTypeSymbol> own = [.. type.OwnInterfaces];
+            return type.AllInterfaces.Where(implemented.Contains).Union(implemented)
+                .Select(@interface => (references.GetType(@interface), own.Contains(@interface)));
+        }
 
         EntityHandle HandleOf(FunctionSymbol method)
             => method is MetadataMethod dotNet ? references.GetMethodReference(dotNet).Method : layout.GetHandle(methods[method]);
 
-        void MarkAsGenerated(EntityHandle definition) => Mark(definition, references.GetCompilerGeneratedConstructor());
+        void MarkAsGenerated(EntityHandle definition) => references.Mark(definition, references.GetCompilerGeneratedConstructor());
 
-        void MarkAsReadOnly(EntityHandle definition) => Mark(definition, references.GetIsReadOnlyConstructor());
-
-        void Mark(EntityHandle definition, EntityHandle attribute)
-            => metadata.AddCustomAttribute(definition, attribute, metadata.GetOrAddBlob(AttributeValueWithoutArguments));
+        void MarkAsReadOnly(EntityHandle definition) => references.Mark(definition, references.GetIsReadOnlyConstructor());
     }
 
     /// <summary>
