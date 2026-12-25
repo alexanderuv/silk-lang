@@ -262,7 +262,8 @@ internal sealed partial class Binder
     /// <param name="member">The method or property.</param>
     /// <param name="receiver">The value that it is used on, or <see langword="null"/> if there is none.</param>
     /// <param name="name">Where the program names the member.</param>
-    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name)
+    /// <param name="scope">The scope of the use.</param>
+    private bool CheckDefaultOnStruct(ValueSymbol member, BoundExpression? receiver, TextSpan name, Scope scope)
     {
         if (receiver?.Type is not StructSymbol type || member.ContainingType is not { IsInterface: true } named)
             return true;
@@ -286,7 +287,7 @@ internal sealed partial class Binder
             member.Name,
             names.Of(type),
             mutating.Name,
-            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(names.Of(named))})'" : "");
+            isSameThroughInterface ? $"; call it on '(... as {TokenSpelling.InCode(NameIn(named, scope))})'" : "");
         return false;
     }
 
