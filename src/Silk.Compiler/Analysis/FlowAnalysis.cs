@@ -830,7 +830,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             span,
             value.Name);
         if (_reporting)
+        {
             _reportedUses.Add(span);
+            if (value is PropertySymbol property)
+                _unassigned.Add(property);
+        }
 
         // Report each one once per path.
         _state.Assigned.Add(value);

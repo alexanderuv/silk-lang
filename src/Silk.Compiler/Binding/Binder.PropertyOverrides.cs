@@ -14,8 +14,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // What BoundProgram.OverridesOfNotOpen has.
-    private readonly List<(PropertySymbol Property, Diagnostic Error)> _overridesOfNotOpen = [];
+    // What BoundProgram.OverridesOfUnassigned has.
+    private readonly List<(PropertySymbol Property, Diagnostic Error)> _overridesOfUnassigned = [];
 
     /// <summary>
     /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
@@ -101,8 +101,13 @@ internal sealed partial class Binder
         {
             var error = _diagnostics.Report(
                 DiagnosticDescriptors.Binder.CannotOverride, span, NotesAt(inherited, type), OwnerNameOf(inherited, type), property.Name, reason);
-            if (inherited is PropertySymbol declared && reason == NotOpen)
-                _overridesOfNotOpen.Add((declared, error));
+            if (inherited is PropertySymbol { DeclaringType: { } owner, Declaration.Initializer: null } declared
+                && reason == NotOpen
+                && !MayAssignInConstruction(owner, declared.Name))
+            {
+                _overridesOfUnassigned.Add((declared, error));
+            }
+
             return false;
         }
 

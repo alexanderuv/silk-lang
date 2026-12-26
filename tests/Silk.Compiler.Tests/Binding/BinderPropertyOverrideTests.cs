@@ -401,22 +401,43 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"abstract class A {{ {property} }}\nclass B : A() {{ override let P: Int = 2 }}{Main}", error);
 
     /// <summary>
-    /// A property that construction leaves unassigned may be meant to be abstract, so only that is reported, also where
-    /// a subclass overrides it.
+    /// A property that its class never assigns may be meant to be abstract, so only that is reported, also where a subclass
+    /// overrides it.
     /// </summary>
     [Theory]
     [InlineData("abstract", "let P: Int", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block, or be marked 'abstract'")]
     [InlineData("abstract", "var P: Int\nprotected set", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block, or be marked 'abstract'")]
     [InlineData("abstract", "let P: Int\ninit() { }", "SILK2146 3:1: This constructor must assign property 'P' on every path")]
     [InlineData("open", "let P: Int", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block")]
-    // It gets a value, or no error of its own.
-    [InlineData("abstract", "let P: Int; init { P = 1 }", "SILK2196 1:30: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
-    [InlineData("abstract", "let P: Int; init { while true { } }", "SILK2196 1:30: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
+    [InlineData("abstract", "let P: Int\ninit() { Print(P) }", "SILK2143 3:16: Property 'P' must be assigned before it is used")]
+    [InlineData("abstract", "let P: Int; init { Print(P) }", "SILK2143 2:26: Property 'P' must be assigned before it is used")]
+    [InlineData("abstract", "let P: Int; let Q: Int = P", "SILK2143 2:26: Property 'P' must be assigned before it is used")]
+    [InlineData("abstract", "var P: Int; init { P += 1 }", "SILK2143 2:20: Property 'P' must be assigned before it is used")]
     public void OverrideOfAnUnassignedProperty_IsNotReported(string modifier, string property, string error)
         => AssertErrors($"class B : A() {{ override {property[..3]} P: Int = 2 }}; {modifier} class A {{\n{property} }}{Main}", error);
 
     /// <summary>
-    /// The advice to mark an unassigned property <c>abstract</c> is given only where that is allowed.
+    /// A property that its class assigns, on some paths or too late, is not meant to be abstract, and one that no error says is
+    /// unassigned could hide the only error.
+    /// </summary>
+    [Theory]
+    [InlineData("let P: Int; init { P = 1 }")]
+    [InlineData("let P: Int; init { while true { } }")]
+    [InlineData("let P: Int; init { if true { P = 1 } }", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block")]
+    [InlineData("let P: Int; init { Print(P); self.P = 1 }", "SILK2143 2:26: Property 'P' must be assigned before it is used")]
+    [InlineData("let Q: Int = P; let P: Int = 1", "SILK2143 2:14: Property 'P' must be assigned before it is used")]
+    [InlineData("final let P: Int", "SILK2138 2:11: Property 'P' must be assigned by an initializer or an 'init' block")]
+    public void OverrideOfAnotherPropertyThatIsNotOpen_IsReported(string property, params string[] errors)
+    {
+        var column = property.IndexOf("P:", StringComparison.Ordinal) + 1;
+        var reason = property.StartsWith("final", StringComparison.Ordinal) ? "it is marked 'final'" : "it is not 'open'";
+        AssertErrors(
+            $"class B : A() {{ override let P: Int = 2 }}; abstract class A {{\n{property} }}{Main}",
+            [$"SILK2196 1:30: Cannot override 'A.P' because {reason}\n2:{column}: 'A.P' is declared here", .. errors]);
+    }
+
+    /// <summary>
+    /// The advice to mark an unassigned property <c>abstract</c> is given only where that is allowed. It replaces <c>open</c>.
     /// </summary>
     [Theory]
     [InlineData("open let P: Int", ", or be marked 'abstract'")]

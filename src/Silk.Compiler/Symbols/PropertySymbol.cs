@@ -237,8 +237,8 @@ internal sealed class PropertySymbol : ValueMemberSymbol
         => (IsOpen || IsAbstract || IsOverride || Overridden is not null || !Implemented.IsEmpty || IsPublicInInterface) && !IsFinal;
 
     /// <summary>
-    /// Gets whether the property can be marked <c>abstract</c> as it is, instead of getting a value: its class is, and nothing
-    /// in its declaration rules that out (rules 4.8.1, 4.9.5 and 4.10.1).
+    /// Gets whether the property can be marked <c>abstract</c>, in place of <c>open</c> if it is that, instead of getting a
+    /// value: its class is <c>abstract</c>, and nothing else in its declaration rules that out (rules 4.8.1, 4.9.5 and 4.10.1).
     /// </summary>
     public bool CanBeMarkedAbstract
         => DeclaringType is ClassSymbol { IsAbstract: true }
