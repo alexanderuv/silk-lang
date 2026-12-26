@@ -834,10 +834,11 @@ internal sealed partial class Binder
                 return [];
             }
 
-            // The name may be that of a type which a class inherits from one that has been reported.
-            if (types is [.., { Type: (ClassSymbol or InterfaceSymbol) and DeclaredTypeSymbol outer }]
-                ? !IsOnlyTypeInHeaderOf(outer, syntax) && HasUnknownSupertypes(outer)
-                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownTypes(scope))
+            // The type may have been reported itself, or be one that is inherited from a type that has been.
+            if (types is [.., { Type: DeclaredTypeSymbol outer }]
+                ? MayMeanTypeInInterface(outer, parts[next])
+                    || !IsOnlyTypeInHeaderOf(outer, syntax) && (outer is not StructSymbol || ListsClass(outer)) && HasUnknownSupertypes(outer)
+                : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownType(parts[0], scope))
             {
                 return [];
             }
@@ -897,11 +898,16 @@ internal sealed partial class Binder
     /// Gets the classes and interfaces, which can have or inherit nested types, whose bodies are around
     /// <paramref name="scope"/>, innermost first.
     /// </summary>
-    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope)
+    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope) => TypesAround(scope).Where(static type => type is not StructSymbol);
+
+    /// <summary>
+    /// Gets the types whose bodies are around <paramref name="scope"/>, innermost first.
+    /// </summary>
+    private static IEnumerable<DeclaredTypeSymbol> TypesAround(Scope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current is TypeBodyScope { Type: (ClassSymbol or InterfaceSymbol) and var type })
+            if (current is TypeBodyScope { Type: var type })
                 yield return type;
         }
     }
