@@ -887,7 +887,7 @@ internal sealed partial class Binder
         {
             if (FindExplicitImplementation(type, member, includesOwn) is not { } found)
             {
-                if (FindDotNetClassWithExplicit(type, member) is { } dotNet)
+                if (FindDotNetClassWithExplicit(type, member, includesOwn) is { } dotNet)
                 {
                     ReportExplicitInDotNetClass(dotNet, member, type, span, site.Scope);
                     return true;
@@ -922,7 +922,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, one of an interface of <paramref name="type"/>,
-    /// which <paramref name="implementing"/>, a class of another language that the type extends, implements only explicitly.
+    /// which <paramref name="implementing"/>, the result of <see cref="FindDotNetClassWithExplicit"/>, implements only explicitly.
     /// The use is in <paramref name="scope"/>.
     /// </summary>
     private void ReportExplicitInDotNetClass(MetadataTypeSymbol implementing, ValueSymbol member, NamedTypeSymbol type, TextSpan span, Scope scope)

@@ -83,6 +83,21 @@ public class Hermit : IGreeter, IDisposable
     void IDisposable.Dispose() => Console.WriteLine("hermit disposed");
 }
 
+/// <summary>An interface with a member like one of <see cref="IGreeter"/>.</summary>
+public interface IAddressed
+{
+    /// <summary>Gets the address.</summary>
+    string Target { get; }
+}
+
+/// <summary>A class that explicitly implements a member with a body, and one like another that its base class implements.</summary>
+public class Recluse : Hermit, IGreeter, IAddressed
+{
+    string IAddressed.Target => "recluse";
+
+    string IGreeter.Greet(int times) => $"recluse {times}";
+}
+
 /// <summary>A class with members like those of <see cref="IGauge"/>, which it does not implement.</summary>
 public class ManualGauge
 {

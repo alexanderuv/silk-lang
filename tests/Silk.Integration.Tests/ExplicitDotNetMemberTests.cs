@@ -1,3 +1,4 @@
+using Silk.Compiler;
 using Silk.Testing;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 using static Silk.Testing.ProgramRunner;
@@ -52,20 +53,56 @@ public sealed class ExplicitDotNetMemberTests
     [InlineData(", IGreeter, IDisposable", "J")]
     [InlineData(", IGreeter, IDisposable, J", "J")]
     [InlineData(", IGreeter, IDisposable, J", "IGreeter, IDisposable, J")]
-    public async Task UseBelowAClassOfAnotherLanguage_MeansTheDefaultOfAnotherInterface(string listedInLibrary, string listed)
-    {
-        using var library = new SilkLibrary(
-            "Lib", $"import System\n{Interfaces}\npublic open class C : Hermit(){listedInLibrary}\nfunc Main() {{ }}", TestReferences.WithLibrary);
-        using var between = SilkLibrary.OfAnotherLanguage("Between", "public open class M : C()\nfunc Main() { }", library.Options);
-        await AssertRunsAsync(
-            $$"""
-            import System
-            class D : M(), {{listed}}
-            func Main() { let d = D(); Print(d.Target); d.Dispose(); Print((d as IGreeter).Target) }
+    public Task UseBelowAClassOfAnotherLanguage_MeansTheDefaultOfAnotherInterface(string listedInLibrary, string listed)
+        => WithClassBetweenAsync(
+            $"{Interfaces}\npublic open class C : Hermit(){listedInLibrary}",
+            options => AssertRunsAsync(
+                $$"""
+                import System
+                class D : M(), {{listed}}
+                func Main() { let d = D(); Print(d.Target); d.Dispose(); Print((d as IGreeter).Target) }
+                """,
+                "J\nJ disposed\nhermit\n",
+                options));
+
+    /// <summary>
+    /// The same goes for a member that a class of Silk above the one of another language implements explicitly, also on
+    /// <c>super</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J")]
+    [InlineData("J, I")]
+    public Task UseBelowAClassOfAnotherLanguage_IsNotOfAnExplicitImplementationFurtherUp(string listed)
+        => WithClassBetweenAsync(
+            """
+            public interface I { let Target: String; func F(): String = "I" }
+            public interface J { var Target: String get() = "J"; func F(): String = "J" }
+            public open class C : I { override let I.Target = "C"; override func I.F(): String = "CF" }
             """,
-            "J\nJ disposed\nhermit\n",
-            between.Options);
-    }
+            options => AssertRunsAsync(
+                $$"""
+                class D : M(), {{listed}} { func Use() = "$Target ${F()} ${super.Target} ${super.F()}" }
+                func Main() { let d = D(); Print("${d.Use()} ${d.Target} ${d.F()} ${(d as I).Target} ${(d as I).F()}") }
+                """,
+                "J J J J J J C CF\n",
+                options));
+
+    /// <summary>
+    /// Without another member of the name, the error names the class of Silk.
+    /// </summary>
+    [Fact]
+    public Task UseOfAnExplicitImplementationFurtherUp_IsReported()
+        => WithClassBetweenAsync(
+            "public interface J { func F(): String = \"J\" }; public open class C : J { override func J.F(): String = \"C\" }",
+            static options =>
+            {
+                AssertDiagnostics(
+                    options,
+                    "class D : M(), J { func Use() { super.F(); F() } }; func Main() { }",
+                    "SILK2315 1:39: 'C' implements 'J.F' only for 'J'; use it on '(... as J)'",
+                    "SILK2315 1:44: 'C' implements 'J.F' only for 'J'; use it on '(... as J)'");
+                return Task.CompletedTask;
+            });
 
     /// <summary>
     /// The same goes for the code of the class, with <c>self</c>, <c>super</c> or neither.
@@ -106,6 +143,85 @@ public sealed class ExplicitDotNetMemberTests
         func Main() { Print("${C().Greeting} ${D().Greeting} ${D().Use()} ${(D() as IGreeter).Greeting}") }
         """,
         "J J J Grr\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// On <c>super</c>, a member that the class declares itself does not count.
+    /// </summary>
+    [Theory]
+    [InlineData("IGreeter, IDisposable, J")]
+    [InlineData("J, IGreeter, IDisposable")]
+    public Task UseOnSuperInAnOverride_MeansTheDefaultOfAnotherInterface(string listed) => AssertRunsWithLibraryAsync(
+        """
+        public interface E { let Target: String; func Dispose(); func Greet(times: Int): String }
+        public interface J : E {
+            override var Target: String get() = "J"
+            override func Dispose() { Print("J disposed") }
+            override func Greet(times: Int): String = "J$times"
+        }
+        """,
+        $$"""
+        class D : Recluse(), {{listed}} {
+            override var Target: String get() = "D" + super.Target
+            override func Dispose() { Print("D disposed"); super.Dispose() }
+            override func Greet(times: Int): String = "D" + super.Greet(times)
+        }
+        func Main() { let d = D(); Print("${d.Target} ${d.Greet(1)}"); d.Dispose() }
+        """,
+        "DJ DJ1\nD disposed\nJ disposed\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// Without another member of the name, such a use is reported too, and does not run the default of the C# interface.
+    /// </summary>
+    [Theory]
+    [InlineData("Recluse", "override func Greet(times: Int): String = super.Greet(times)", "IGreeter.Greet", "1:96")]
+    [InlineData("Recluse", "override func Dispose() { super.Dispose() }", "IDisposable.Dispose", "1:83")]
+    [InlineData("Grump", "override let Greeting = \"D\"; func Use() = super.Greeting", "IGreeter.Greeting", "1:94")]
+    [InlineData("Grump", "override let IGreeter.Greeting = \"D\"; protected let Greeting = \"P\"; func Use() = super.Greeting", "IGreeter.Greeting", "1:133")]
+    public void UseOnSuperInAnOverride_IsReported(string baseClass, string members, string member, string position)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            "",
+            $"import System; class D : {baseClass}(), {member.Split('.')[0]} {{ {members} }}",
+            $"SILK2315 {position}: '{(member == "IDisposable.Dispose" ? "Hermit" : baseClass)}' implements '{member}' only for '{member.Split('.')[0]}'; use it on '(... as {member.Split('.')[0]})'");
+
+    /// <summary>
+    /// If an interface overrides members that several C# classes implement, the error names the class of the same member.
+    /// </summary>
+    [Theory]
+    [InlineData("IGreeter, IAddressed", "Hermit", "IGreeter")]
+    [InlineData("IAddressed, IGreeter", "Recluse", "IAddressed")]
+    public void UseOfAnOverrideOfSeveralMembers_IsReported(string extended, string implementing, string named)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            $"public interface K : {extended} {{ override var Target: String get() = \"K\" }}",
+            "import System; class D : Recluse(), K; func Use() { D().Target }",
+            $"SILK2315 1:57: '{implementing}' implements '{named}.Target' only for '{named}'; use it on '(... as {named})'");
+
+    /// <summary>
+    /// A member of Silk that is not <c>public</c> cannot implement the interface (rule 4.11). An abstract class leaves that to
+    /// its subclasses, and does not have the explicit implementation as a member either.
+    /// </summary>
+    [Theory]
+    [InlineData("IGreeter, IDisposable, J")]
+    [InlineData("J, IGreeter, IDisposable")]
+    public Task UseOnAnAbstractClassBesideAMemberThatIsNotPublic_MeansTheDefaultOfAnotherInterface(string listed) => AssertRunsWithLibraryAsync(
+        $$"""
+        {{Interfaces}}
+        public open class C : Hermit() { protected let Target = "C"; protected func Dispose() { } }
+        """,
+        $$"""
+        abstract class A : C(), {{listed}}
+        class D : A(), IGreeter, IDisposable, E {
+            override let IGreeter.Target = "greeter"
+            override func IDisposable.Dispose() { }
+            override let E.Target = "D"
+            override func E.Dispose() { Print("D disposed") }
+        }
+        func Main() { let a: A = D(); Print(a.Target); a.Dispose() }
+        """,
+        "D\nD disposed\n",
         TestReferences.WithLibrary);
 
     /// <summary>
@@ -207,4 +323,15 @@ public sealed class ExplicitDotNetMemberTests
             "public open class C : Hermit() { protected let Target = \"C\" }",
             "import System; class D : C(), IGreeter; func Use() { D().Target }",
             "SILK2340 1:31: 'C.Target' cannot implement 'IGreeter.Target' because it is protected; implement it explicitly, as 'override let IGreeter.Target'");
+
+    /// <summary>
+    /// Runs <paramref name="assert"/> with a reference to <paramref name="library"/>, which has a class <c>C</c>, and to a class
+    /// <c>M</c> of another language that extends it.
+    /// </summary>
+    private static async Task WithClassBetweenAsync(string library, Func<CompilationOptions, Task> assert)
+    {
+        using var compiled = new SilkLibrary("Lib", $"import System\n{library}\nfunc Main() {{ }}", TestReferences.WithLibrary);
+        using var between = SilkLibrary.OfAnotherLanguage("Between", "public open class M : C()\nfunc Main() { }", compiled.Options);
+        await assert(between.Options);
+    }
 }
