@@ -319,8 +319,9 @@ internal sealed partial class Binder
         if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
             return new TypeLookup(name, new(LookupLevel.Import), [imported]);
 
-        // Only a header that needs itself uses the name of an import that waits for it, so it is reported (see 'BindListedType').
-        if (!areImportsBound)
+        // Only a header that needs itself uses the name of an import that waits for it, so it is reported (see 'BindListedType'),
+        // unless another import has a generic type of the name.
+        if (!areImportsBound && import is null)
             return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]);
 
         // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.

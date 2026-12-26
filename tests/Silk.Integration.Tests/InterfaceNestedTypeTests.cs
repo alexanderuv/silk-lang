@@ -317,6 +317,16 @@ public sealed class InterfaceNestedTypeTests
         "SILK2079 4:10: Cannot import 'D.Wood': 'D.Wood' does not exist");
 
     /// <summary>
+    /// An import that waits for the header does not hide a generic type that another one imports.
+    /// </summary>
+    [Theory]
+    [InlineData("import System.ICupboard.Pouch\nimport C.Pouch\ninterface C : ICupboard, Pouch", "SILK2221 3:26: 'C' can list only interfaces, and 'Pouch' is not an interface")]
+    [InlineData("import C.Pouch\nimport System.ICupboard.Pouch\ninterface C : ICupboard, Pouch", "SILK2221 3:26: 'C' can list only interfaces, and 'Pouch' is not an interface")]
+    [InlineData("import System.ICupboard.Pouch\nimport C.Pouch\nclass C : Closet(), Pouch", "SILK2015 3:21: A generic type is not yet supported by the compiler")]
+    public void HeaderThatNamesAnImportedGenericType_IsReported(string source, string expected)
+        => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
     /// An import that a header needs meanwhile is still bound once.
     /// </summary>
     [Fact]
