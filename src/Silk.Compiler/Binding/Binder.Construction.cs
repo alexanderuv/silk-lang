@@ -7,6 +7,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -40,7 +41,7 @@ internal sealed partial class Binder
         // abandoned there may have been one.
         if (type.PrimaryConstructor is not null
             && syntax.Call is null
-            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || FindConstructorOf<SuperExpression>(node) is not null))
+            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || FindBaseCall(node) is not null))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -135,6 +136,15 @@ internal sealed partial class Binder
         => syntax is CallExpression { Callee: var callee }
             && WithoutParentheses(callee) is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } member
             && WithoutParentheses(target) is TTarget ? member : null;
+
+    /// <summary>
+    /// Gets where <paramref name="syntax"/> names the base constructor if it is a call of one outside a header:
+    /// <c>super(...)</c>, or <c>super.init(...)</c>, which means the same.
+    /// </summary>
+    private static TextSpan? FindBaseCall(SyntaxNode syntax)
+        => syntax is CallExpression { Callee: var callee } && WithoutParentheses(callee) is SuperExpression super
+            ? super.Span
+            : FindConstructorOf<SuperExpression>(syntax)?.MemberName.Span;
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> is <c>.init(...)</c>, where the <c>self</c> is missing.

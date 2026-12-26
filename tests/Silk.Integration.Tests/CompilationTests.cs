@@ -1762,6 +1762,7 @@ public sealed class CompilationTests
                 $"{Binder.ConstructorLeavesPropertyUnassigned.Id} 18:39: This constructor must assign property 'P' on every path",
                 $"{Binder.OverridableMemberInConstruction.Id} 19:34: Using 'Draw' during construction runs a subclass's override before the subclass's own properties are assigned",
                 $"{Binder.BaseCallOutsideHeader.Id} 20:51: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+                $"{Binder.BaseCallOutsideHeader.Id} 21:40: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
             ]
         },
         {
