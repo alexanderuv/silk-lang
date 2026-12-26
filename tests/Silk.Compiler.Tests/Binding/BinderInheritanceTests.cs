@@ -23,6 +23,30 @@ public sealed class BinderInheritanceTests
             $"{modifiers}class A\nclass B : A()\nfunc Main() {{ B().Missing; let a: A = B() }}",
             "SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
 
+    /// <summary>
+    /// A class with an abstract member is meant to be <c>abstract</c>, and could then be extended, have <c>open</c> members and
+    /// leave out those of its interfaces.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract func F()", "override func F() { }")]
+    [InlineData("abstract let F: Int", "override let F: Int = 1")]
+    [InlineData("abstract var F: Int", "override var F: Int = 1")]
+    [InlineData("abstract func F(); open func G() { }", "override func F() { }; override func G() { }")]
+    [InlineData("abstract func F()", "override func F() { }; override func H() { }", " : I")]
+    [InlineData("abstract func F()", "")]
+    public void ClassWithAnAbstractMember_IsReportedOnlyForThat(string inBase, string inSubclass, string interfaces = "")
+        => AssertErrors(
+            $"interface I {{ func H() }}\nclass A{interfaces} {{\n{inBase} }}\nclass B : A() {{ {inSubclass} }}\nfunc Main() {{ B().F }}",
+            "SILK2193 3:1: 'F' is 'abstract', but class 'A' is not; declare the class 'abstract'");
+
+    [Theory]
+    [InlineData("abstract class C { abstract func F() }")]
+    [InlineData("func F() { }")]
+    public void ClassWithoutAnAbstractMember_CannotBeExtended(string member)
+        => AssertErrors(
+            $"class A {{ {member} }}\nclass B : A()\nfunc Main() {{ }}",
+            "SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
+
     [Theory]
     [InlineData("open final", "1:6: 'open' and 'final' cannot be combined")]
     [InlineData("open abstract", "1:6: 'open' and 'abstract' cannot be combined")]

@@ -36,15 +36,18 @@ internal sealed class ClassSymbol(
     public bool CanBeExtended { get; } = Has(declaration, ModifierKind.Open) || Has(declaration, ModifierKind.Abstract) || Has(declaration, ModifierKind.Sealed);
 
     /// <summary>
-    /// Gets whether the class is <c>abstract</c>, or may be because it has an unknown modifier
-    /// (<see cref="Declaration.HasUnknownModifier"/>). It may then leave out members.
+    /// Gets whether the class is <c>abstract</c>, or may be meant to be: it has an unknown modifier
+    /// (<see cref="Declaration.HasUnknownModifier"/>) or an <c>abstract</c> member, which has been reported. It may then leave
+    /// out members.
     /// </summary>
-    public bool MayBeAbstract => IsAbstract || Declaration.HasUnknownModifier;
+    public bool MayBeAbstract { get; } = Has(declaration, ModifierKind.Abstract) || declaration.HasUnknownModifier || declaration.Members.Any(static member
+        => member is FunctionDeclaration { ExplicitInterface: null, Modifiers: var ofMethod } && Has(ofMethod, ModifierKind.Abstract)
+            || member is PropertyDeclaration { ExplicitInterface: null, Modifiers: var ofProperty } && Has(ofProperty, ModifierKind.Abstract));
 
     /// <summary>
-    /// Gets whether another class can extend this one, or may be able to because this one has an unknown modifier.
+    /// Gets whether another class can extend this one, or may be able to because this one <see cref="MayBeAbstract"/>.
     /// </summary>
-    public bool MayBeExtended => CanBeExtended || Declaration.HasUnknownModifier;
+    public bool MayBeExtended => CanBeExtended || MayBeAbstract;
 
     /// <summary>
     /// Gets the class that this one extends, which is a <see cref="ClassSymbol"/>, a
@@ -269,5 +272,7 @@ internal sealed class ClassSymbol(
         _firstNestedTypes.TryAdd(type.Name, type);
     }
 
-    private static bool Has(ClassDeclaration declaration, ModifierKind kind) => declaration.Modifiers.Any(modifier => modifier.Kind == kind);
+    private static bool Has(ClassDeclaration declaration, ModifierKind kind) => Has(declaration.Modifiers, kind);
+
+    private static bool Has(IEnumerable<Modifier> modifiers, ModifierKind kind) => modifiers.Any(modifier => modifier.Kind == kind);
 }

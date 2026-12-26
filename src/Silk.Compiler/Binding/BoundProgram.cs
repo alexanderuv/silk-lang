@@ -14,6 +14,7 @@ internal sealed class BoundProgram(
     IReadOnlyList<BoundFunction> functions,
     BoundFunction? mainFunction,
     IReadOnlyDictionary<SyntaxNode, BoundExpression> conditionals,
+    IReadOnlyList<(PropertySymbol Property, Diagnostic Error)> overridesOfNotOpen,
     DiagnosticBag diagnostics,
     GlobalScope globalScope,
     string @namespace,
@@ -59,6 +60,12 @@ internal sealed class BoundProgram(
     /// rejected, of which the tree has only a <see cref="BoundErrorExpression"/>.
     /// </summary>
     public IReadOnlyDictionary<SyntaxNode, BoundExpression> Conditionals { get; } = conditionals;
+
+    /// <summary>
+    /// Gets the errors of the properties that override one that is not <c>open</c>, each with that one. If it turns out to be
+    /// unassigned, it may be meant to be <c>abstract</c> (see <see cref="Analysis.FlowAnalysisResult.DiagnosticsWith"/>).
+    /// </summary>
+    public IReadOnlyList<(PropertySymbol Property, Diagnostic Error)> OverridesOfNotOpen { get; } = overridesOfNotOpen;
 
     /// <summary>
     /// Gets the diagnostics generated during binding.

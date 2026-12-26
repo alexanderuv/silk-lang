@@ -61,6 +61,12 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);
 
     /// <summary>
+    /// Adds the diagnostics from another bag that are not among <paramref name="excluded"/>.
+    /// </summary>
+    internal void AddRangeExcept(DiagnosticBag other, IReadOnlySet<Diagnostic> excluded)
+        => _diagnostics.AddRange(other._diagnostics.Where(diagnostic => !excluded.Contains(diagnostic)));
+
+    /// <summary>
     /// Removes every diagnostic after the first <paramref name="count"/>.
     /// </summary>
     internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);

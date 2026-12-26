@@ -401,6 +401,37 @@ public sealed class BinderPropertyOverrideTests
         => AssertErrors($"abstract class A {{ {property} }}\nclass B : A() {{ override let P: Int = 2 }}{Main}", error);
 
     /// <summary>
+    /// A property that construction leaves unassigned may be meant to be abstract, so only that is reported, also where
+    /// a subclass overrides it.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract", "let P: Int", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block, or be marked 'abstract'")]
+    [InlineData("abstract", "var P: Int\nprotected set", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block, or be marked 'abstract'")]
+    [InlineData("abstract", "let P: Int\ninit() { }", "SILK2146 3:1: This constructor must assign property 'P' on every path")]
+    [InlineData("open", "let P: Int", "SILK2138 2:5: Property 'P' must be assigned by an initializer or an 'init' block")]
+    // It gets a value, or no error of its own.
+    [InlineData("abstract", "let P: Int; init { P = 1 }", "SILK2196 1:30: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
+    [InlineData("abstract", "let P: Int; init { while true { } }", "SILK2196 1:30: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
+    public void OverrideOfAnUnassignedProperty_IsNotReported(string modifier, string property, string error)
+        => AssertErrors($"class B : A() {{ override {property[..3]} P: Int = 2 }}; {modifier} class A {{\n{property} }}{Main}", error);
+
+    /// <summary>
+    /// The advice to mark an unassigned property <c>abstract</c> is given only where that is allowed.
+    /// </summary>
+    [Theory]
+    [InlineData("open let P: Int", ", or be marked 'abstract'")]
+    [InlineData("private let P: Int", "")]
+    [InlineData("final let P: Int", "")]
+    [InlineData("var P: Int\nprivate set", "")]
+    [InlineData("var P: Int\nget() = field + 1", "")]
+    [InlineData("let P: Int; init { if true { P = 1 } }", "")]
+    public void UnassignedPropertyOfAnAbstractClass_CanBeMarkedAbstract(string property, string advice)
+    {
+        var (_, diagnostics, _) = Analyze($"abstract class A {{\n{property} }}{Main}");
+        Assert.Equal($"SILK2138: Property 'P' must be assigned by an initializer or an 'init' block{advice}", Assert.Single(diagnostics).ToString());
+    }
+
+    /// <summary>
     /// The properties of a .NET base class are overridden like those of a class of the program.
     /// </summary>
     [Theory]
