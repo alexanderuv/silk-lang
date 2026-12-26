@@ -324,6 +324,7 @@ internal sealed partial class Binder
                 : new MethodSymbol(declaringType, name, parameters, returnType, declaration, explicitName: explicitName);
         }
 
+        DeclareIfTypeUnknown(function);
         // An override in a class may have the visibility of what it overrides, which is not known yet (see BindOverrides).
         if (function is not MethodSymbol { IsOverride: true, DeclaringType: ClassSymbol })
             CheckShownTypes(function, declaration);
@@ -1419,7 +1420,7 @@ internal sealed partial class Binder
             return new BoundErrorExpression(syntax);
         }
 
-        if (context.EnclosingType is { } enclosing && HasFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
+        if (context.EnclosingType is { } enclosing && MayMeanFailedMember(enclosing, name) || context.Scope.MayMeanFailedFunction(name))
             return BindCallOfFailed(syntax, context);
 
         var functions = LookupFunctionLevels(name, context);
@@ -1540,8 +1541,8 @@ internal sealed partial class Binder
         var list = ArgumentList.Of(syntax, name);
         if (BindArguments(list, candidates, context) is not { } call)
             return new BoundErrorExpression(syntax);
-        // Another member of the name in the same type, which has been reported, may be the one that is meant.
-        if (call.Function is MethodSymbol { DeclaringType: var declaring } && HasFailedMember(declaring, call.Function.Name))
+        // To choose may have inferred a type that is not known.
+        if (candidates.CalledOn is { } calledOn && MayMeanFailedMember(calledOn, call.Function.Name))
             return new BoundErrorExpression(syntax);
         if (typeOrValue is not null)
         {

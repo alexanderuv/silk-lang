@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
+using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Declarations;
@@ -165,6 +166,7 @@ internal sealed partial class Binder
         }
 
         var property = new PropertySymbol(type, syntax, shape, propertyType, explicitName);
+        DeclareIfTypeUnknown(property);
         // An override has the visibility of what it overrides, which is not known yet (see BindPropertyOverride).
         if (!property.IsOverride)
             CheckWrittenType(property);
@@ -251,8 +253,6 @@ internal sealed partial class Binder
     {
         if (property.Name == type.Name)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberNamedLikeItsType, property.DeclaredAt, type.Name);
-        if (property.Name == type.Name || IsNameOfMethodOfAny(property.Name))
-            _failedOverrides.Add(property);
 
         if (IsNameOfCommonMember(property.Name, type))
             _diagnostics.Report(DiagnosticDescriptors.Binder.PropertyNamedLikeCommonMember, property.DeclaredAt, property.Name, type.KindName);
@@ -340,11 +340,12 @@ internal sealed partial class Binder
         var isUnknown = value switch
         {
             PropertySymbol { DeclaringType: null } => MayMeanUnknownMember(syntax.Name, context),
-            PropertySymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
-            MethodSymbol { DeclaringType: var type } => HasFailedMember(type, syntax.Name),
+            PropertySymbol or MethodSymbol or MetadataValueMember or MetadataMethod => MayMeanFailed(context.EnclosingType) || MayMeanFailed(DeclaringTypeOfMember(value)),
             _ => false,
         };
         return isUnknown ? new VariableSymbol(syntax.Name, TypeSymbol.Error, isMutable: true) : value;
+
+        bool MayMeanFailed(DeclaredTypeSymbol? type) => type is not null && MayMeanFailedMember(type, syntax.Name);
     }
 
     /// <summary>

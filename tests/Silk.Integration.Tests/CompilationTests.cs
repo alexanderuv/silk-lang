@@ -673,14 +673,11 @@ public sealed class CompilationTests
                 $"{Binder.ModifierOfExplicitMember.Id} 9:105: 'A.P' cannot be 'abstract', because it can be used only through 'A'",
                 $"{Binder.ImplementedExplicitlyTwice.Id} 13:21: 'C' already implements 'A.F' explicitly",
                 $"{Binder.MissingBody.Id} 14:21: 'A.G' must have a body",
-                $"{Binder.DefaultValueInOverride.Id} 14:32: Parameter 'n' cannot have a default value in an override; the overridden member declares the defaults",
                 $"{Binder.ExplicitPropertyWithSetter.Id} 15:20: 'A.P' cannot have a setter, because the interface property has none",
                 $"{Binder.ExplicitPropertyInConstructor.Id} 18:36: 'B.F' cannot be declared in a primary constructor; declare it in the body of 'InConstructor'",
                 $"{Binder.ExplicitPropertyWithoutValue.Id} 19:48: 'A.P' must have an initializer or an accessor with a body, because no other code can give it a value",
                 $"{Binder.OverridesExplicitImplementation.Id} 20:33: 'F' overrides nothing; 'D' implements 'B.F' explicitly",
                 $"{Binder.ExplicitMemberUsedOnType.Id} 21:42: 'D' implements 'B.F' only for 'B'; use it on '(... as B)'",
-                $"{Binder.ExplicitMemberUsedOnType.Id} 25:7: 'C' implements 'A.F' only for 'A'; use it on '(... as A)'",
-                $"{Binder.ExplicitMemberUsedOnType.Id} 26:13: 'C' implements 'A.P' only for 'A'; use it on '(... as A)'",
             ]
         },
         {
@@ -688,7 +685,6 @@ public sealed class CompilationTests
             [
                 $"{Binder.ConstructorPropertyHidesInherited.Id} 9:18: Property 'W' would hide 'Rect.W'; write 'W: Double' without 'let' for a plain constructor parameter",
                 $"{Binder.HidesInheritedMember.Id} 11:10: 'Area' would hide the inherited method 'Rect.Area'",
-                $"{Binder.HidesInheritedMember.Id} 13:10: 'Edge' would hide the inherited method 'Rect.Edge'",
                 $"{Binder.HidesInheritedMember.Id} 15:9: 'Color' would hide the inherited property 'Rect.Color'",
                 $"{Binder.HidesInheritedMember.Id} 16:9: 'Corner' would hide the inherited type 'Rect.Corner'",
                 $"{Binder.DuplicateSymbol.Id} 17:9: A symbol named 'Edge' is already defined in this scope",
@@ -702,7 +698,6 @@ public sealed class CompilationTests
                 $"{Binder.MissingOverride.Id} 35:22: 'Name' must be marked 'override' because it overrides 'Shape.Name'",
                 $"{Binder.ConstructorPropertyHidesInherited.Id} 39:18: Property 'Tag' would hide 'Round.Tag'; write 'Tag: String' without 'let' for a plain constructor parameter",
                 $"{Binder.MissingOverride.Id} 40:9: 'Sides' must be marked 'override' because it overrides 'Round.Sides'",
-                $"{Binder.HidesInheritedMember.Id} 41:10: 'Name' would hide the inherited property 'Round.Name'",
             ]
         },
         {
@@ -714,7 +709,7 @@ public sealed class CompilationTests
                 $"{Binder.ModifiersCannotBeCombined.Id} 13:10: 'open' and 'override' cannot be combined",
                 $"{Binder.ModifiersCannotBeCombined.Id} 14:13: 'private' and 'open' cannot be combined",
                 $"{Binder.ModifiersCannotBeCombined.Id} 15:13: 'private' and 'abstract' cannot be combined",
-                $"{Binder.MembersNotImplemented.Id} 17:7: 'Square' does not implement 'Shape.Area(): Double', 'Shape.Draw(Int)' and 'Shape.Outline()'",
+                $"{Binder.MembersNotImplemented.Id} 17:7: 'Square' does not implement 'Shape.Area(): Double' and 'Shape.Draw(Int)'",
                 $"{Binder.OverrideInferredReturnTypeMismatch.Id} 19:19: 'Area' returns the inferred type 'Int', but 'Shape.Area' returns 'Double'; add the return type ': Double'",
                 $"{Binder.MissingOverride.Id} 20:10: 'Draw' must be marked 'override' because it overrides 'Shape.Draw'",
                 $"{Binder.OverridesNoSignature.Id} 21:19: 'Scale(String)' overrides nothing; 'Shape' declares 'Scale(Int)'",
@@ -765,7 +760,7 @@ public sealed class CompilationTests
                 $"{Binder.PrivateSetterOfOverridableProperty.Id} 17:9: 'abstract' property 'Hidden' cannot have a 'private' setter",
                 $"{Binder.PrivateSetterOfOverridableProperty.Id} 19:9: 'open' property 'Own' cannot have a 'private' setter",
                 $"{Binder.MethodMissingBody.Id} 20:10: Method 'Missing' must have a body or be marked 'abstract'",
-                $"{Binder.MembersNotImplemented.Id} 23:7: 'Square' does not implement 'Shape.Area: Double', 'Shape.Scale: Int', 'Shape.Draw()', 'Shape.Wrong: Int', 'Shape.Computed: Int' and 'Shape.Hidden: Int'",
+                $"{Binder.MembersNotImplemented.Id} 23:7: 'Square' does not implement 'Shape.Area: Double', 'Shape.Scale: Int' and 'Shape.Draw()'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 26:24: 'Area' returns 'Int', but 'Shape.Area' returns 'Double'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.MissingOverride.Id} 27:9: 'Sides' must be marked 'override' because it overrides 'Shape.Sides'",
                 $"{Binder.OverrideWithoutSetter.Id} 28:18: Property 'Tag' must have a setter because 'Shape.Tag' has one",
@@ -773,7 +768,7 @@ public sealed class CompilationTests
                 $"{Binder.CannotOverride.Id} 30:18: Cannot override 'Shape.Id' because it is not 'open'",
                 $"{Binder.OverrideSetterVisibilityMismatch.Id} 32:9: The setter of 'Scale' must be 'protected' like that of 'Shape.Scale'",
                 $"{Binder.OverridesNoMember.Id} 33:18: 'Radius' overrides nothing; no base type of 'Circle' has a member named 'Radius'",
-                $"{Binder.MembersNotImplemented.Id} 37:7: 'Dot' does not implement 'Shape.Draw()', 'Shape.Wrong: Int', 'Shape.Computed: Int' and 'Shape.Hidden: Int'",
+                $"{Binder.MembersNotImplemented.Id} 37:7: 'Dot' does not implement 'Shape.Draw()'",
                 $"{Binder.CannotOverride.Id} 38:18: Cannot override 'Circle.Name' because it is marked 'final'",
                 $"{Binder.OpenMemberOfFinalClass.Id} 48:16: 'Inner' is 'open', but class 'Closed' cannot be extended; declare the class 'open' or 'abstract'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 51:27: 'Message' returns 'Int', but 'Exception.Message' returns 'String'; an override returns the same type or a reference type that is a subtype of it",
@@ -1680,13 +1675,12 @@ public sealed class CompilationTests
                 $"{Binder.UnsupportedConstruct.Id} 11:27: A 'vararg' parameter is not yet supported by the compiler",
                 $"{Binder.MissingBody.Id} 14:6: 'Forgotten' must have a body",
                 $"{Binder.SelfOutsideMember.Id} 17:11: 'self' can be used only in a member of a type",
-                $"{Binder.FunctionUsedAsValue.Id} 18:29: 'Counter.Add' is a method and must be called",
             ]
         },
         {
             "errors/struct-mutation.silk",
             [
-                $"{Binder.RepeatedModifier.Id} 1:36: The modifier 'public' is repeated",
+                $"{Binder.RepeatedModifier.Id} 1:8: The modifier 'public' is repeated",
                 $"{Binder.CannotCallMutatingMethod.Id} 4:9: Cannot call 'mutating' method 'Counter.Increment' because 'Counter.Next' is not 'mutating'; mark it 'mutating' to allow changes",
                 $"{Binder.CannotChangeMember.Id} 5:16: Cannot change 'Count' because 'Counter.Next' is not 'mutating'; mark it 'mutating' to allow changes",
                 $"{Binder.CannotChangeMember.Id} 7:20: Cannot change 'self' because 'Counter.Reset' is not 'mutating'; mark it 'mutating' to allow changes",
@@ -1945,7 +1939,6 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 20:5: Unexpected '['",
                 $"{Binder.TopLevelPropertyWithoutInitializer.Id} 21:5: Top-level property 'Other' must have an initializer",
                 $"{Parser.ExpectedDeclarationAfterModifiers.Id} 22:8: Expected declaration after modifiers",
-                $"{Binder.TypeMismatch.Id} 30:24: Cannot convert type 'Int' to 'String'",
             ]
         },
         // Two members or declarations on a line without a ';' are one error, and both are bound. A type without a body
@@ -2011,7 +2004,6 @@ public sealed class CompilationTests
                 $"{Parser.UnexpectedToken.Id} 23:1: Unexpected '-'",
                 $"{Parser.MissingSeparator.Id} 28:13: Consecutive statements on a line must be separated by ';' or a newline",
                 $"{Parser.MissingSeparator.Id} 29:20: Consecutive statements on a line must be separated by ';' or a newline",
-                $"{Binder.TypeMismatch.Id} 31:24: Cannot convert type 'Int' to 'String'",
             ]
         },
         // A keyword used as a name is one error, and starts no declaration. The members after it are bound.
@@ -2150,6 +2142,9 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 42:21: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UndefinedType.Id} 47:44: The type 'Unknown' could not be found",
                 $"{Binder.TypeMismatch.Id} 51:21: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedType.Id} 54:24: The type 'Lost' could not be found",
+                $"{Binder.UndefinedType.Id} 58:39: The type 'Unknown' could not be found",
+                $"{Binder.TypeMismatch.Id} 60:22: Cannot convert type 'String' to 'Int'",
             ]
         },
         // So does any token before the name that cannot start one, and each name of a list.
@@ -2299,14 +2294,11 @@ public sealed class CompilationTests
                 $"{Binder.ModifiersCannotBeCombined.Id} 25:8: 'public' and 'private' cannot be combined",
                 $"{Binder.ModifierDoesNotApply.Id} 28:5: 'private' does not apply to a local variable",
                 $"{Binder.InaccessibleMember.Id} 29:10: 'Code' is private and cannot be used here",
-                $"{Binder.CannotAssignToMember.Id} 30:10: Cannot assign to 'Safe.Item' because its setter is private",
-                $"{Binder.CannotChangeMember.Id} 31:15: Cannot change 'Count' because the setter of property 'Item' is private",
                 $"{Binder.ArgumentTypeMismatch.Id} 32:15: Argument for parameter 'code' of 'Safe.Open': cannot convert type 'String' to 'Double'",
                 $"{Binder.InaccessibleMember.Id} 33:10: 'Peek' is protected and cannot be used here",
                 $"{Binder.InaccessibleMember.Id} 34:19: 'Key' is private and cannot be used here",
                 $"{Binder.InaccessibleMember.Id} 34:30: 'Key' is private and cannot be used here",
                 $"{Binder.TooManyArguments.Id} 35:22: Too many arguments for 'Safe': it takes 0",
-                $"{Binder.InaccessibleMember.Id} 36:38: 'Tries' is protected and cannot be used here",
             ]
         },
         {

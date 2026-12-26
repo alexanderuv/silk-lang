@@ -18,39 +18,29 @@ internal sealed partial class Binder
     private readonly OrderedDictionary<Symbol, (DeclaredTypeSymbol Type, TextSpan Span)> _membersBesideInferred = [];
 
     /// <summary>
-    /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member.
-    /// Its methods, and what its properties override, have been checked (see <see cref="CheckOverride"/> and
-    /// <see cref="CheckPropertyOverride"/>).
+    /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member, and adds their
+    /// names to <paramref name="failed"/>. Its methods, and what its properties override, have been checked (see
+    /// <see cref="CheckOverride"/> and <see cref="CheckPropertyOverride"/>).
     /// </summary>
-    private void CheckHidingMembers(DeclaredTypeSymbol type)
+    private void CheckHidingMembers(DeclaredTypeSymbol type, HashSet<string> failed)
     {
-        foreach (var property in type.Properties)
-        {
-            if (property.IsOverride || _failedOverrides.Contains(property))
-                continue;
-
-            var hidesMember = IsNameReported(property.Name)
-                ? FindMemberHiddenBy(type, property) is not null
-                : ReportHidingMember(type, property, property.DeclaredAt);
-            if (hidesMember)
-                _failedOverrides.Add(property);
-        }
-
+        foreach (var property in type.Properties.Where(property => !property.IsOverride && !failed.Contains(property.Name)))
+            Check(property, property.DeclaredAt);
         foreach (var nested in (type as ClassSymbol)?.NestedTypes.DistinctBy(static nested => nested.Name) ?? [])
-        {
-            if (!IsNameReported(nested.Name))
-                ReportHidingMember(type, nested, nested.Declaration.Name.Span);
-        }
+            Check(nested, nested.Declaration.Name.Span);
 
-        // It is that of the type, of a member that every type of the kind has, or of another member of the type.
-        bool IsNameReported(string name)
-            => name == type.Name || IsNameOfMethodOfAny(name) || IsNameOfCommonMember(name, type) || HasFailedMember(type, name) || type.Methods.Any(method => method.Name == name);
+        void Check(Symbol member, TextSpan span)
+        {
+            // A nested type with the name of the class or of a method of 'Any' has been reported.
+            if (member.Name != type.Name && !IsNameOfMethodOfAny(member.Name) && !IsUnchecked(type, member.Name) && ReportHidingMember(type, member, span))
+                failed.Add(member.Name);
+        }
     }
 
     /// <summary>
     /// Reports that <paramref name="member"/>, a method, property or nested type of <paramref name="type"/> that is
     /// named at <paramref name="span"/>, would hide an inherited member. Which of the two a use of the name means is
-    /// not known then, so the uses report nothing more.
+    /// not known then, so the name has failed (see <see cref="DeclareFailedMember"/>).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
@@ -81,7 +71,6 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
         }
 
-        DeclareNameWithError(type, name);
         return true;
     }
 
@@ -93,12 +82,14 @@ internal sealed partial class Binder
     {
         foreach (var (member, (type, span)) in _membersBesideInferred)
         {
-            if (!ReportHidingMember(type, member, span) || member is not ValueSymbol value)
+            // An override of nothing has failed for that only, and is no longer one if it hides the inherited member.
+            var isOverrideOfNothing = member is ValueSymbol value && _overridesOfNothing.ContainsKey(value);
+            if (!isOverrideOfNothing && IsUnchecked(type, member.Name) || !ReportHidingMember(type, member, span))
                 continue;
 
-            _failedOverrides.Add(value);
-            // It is no longer an override of nothing.
-            _overridesOfNothing.Remove(value);
+            DeclareFailedMember(type, member.Name);
+            if (isOverrideOfNothing)
+                _overridesOfNothing.Remove((ValueSymbol)member);
         }
     }
 

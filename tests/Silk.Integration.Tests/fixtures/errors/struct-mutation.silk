@@ -1,4 +1,4 @@
-struct Counter(let Id: Int, public public var Count: Int) {
+public public struct Counter(let Id: Int, var Count: Int) {
     mutating func Increment() { Count += 1 }
     func Next(): Int {
         Increment()

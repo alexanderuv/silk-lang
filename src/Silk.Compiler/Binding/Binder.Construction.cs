@@ -71,7 +71,7 @@ internal sealed partial class Binder
             .. type.Properties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
-                && !(HasFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
+                && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
                 && (property.Declaration is null || !MayHaveOtherConstructors(type))),
         ];
         return new BoundDeclaredType(type, constructors, initializers, propertiesToAssign);

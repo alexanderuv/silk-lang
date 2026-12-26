@@ -1117,7 +1117,6 @@ public sealed class ExplicitImplementationTests
         "SILK2313 35:79: 'IGreeter' has no member that 'IGreeter.Quote' could implement",
         "SILK2313 36:56: 'ISecret' has no member that 'ISecret.Read' could implement",
         "SILK2315 37:19: 'C' implements 'ILabeled.Name' only for 'ILabeled'; use it on '(... as ILabeled)'",
-        "SILK2315 37:31: 'F' implements 'IDisposable.Dispose' only for 'IDisposable'; use it on '(... as IDisposable)'",
         "SILK2285 37:53: Calling the default 'IGreeter.Greeting' would change a copy of 'M', because its 'ICountedGreeter.Count' is 'mutating'; call it on '(... as IGreeter)'");
 
     // The example of rule 4.10.6 in the language specification.

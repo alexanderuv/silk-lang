@@ -239,10 +239,9 @@ public sealed class BaseConstructorTests
         "SILK2014 5:25: The type 'Nope' could not be found",
         "SILK2002 6:29: The function 'Other' does not exist",
         "SILK2014 7:28: The type 'Nope' could not be found",
-        "SILK2191 7:49: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists",
         "SILK2191 8:48: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
 
-    /// <summary>The type is meant also if it has been reported itself. A property that no type is named like is still not one.</summary>
+    /// <summary>The type is meant also if it has been reported itself. Nothing is reported about the use of any property without a known type.</summary>
     [Fact]
     public void PropertyNamedLikeItsReportedType_LeavesTheTypeToTheArguments() => AssertDiagnostics("""
         import System.Versoin
@@ -257,6 +256,5 @@ public sealed class BaseConstructorTests
         "SILK2079 1:15: Cannot import 'System.Versoin': 'System.Versoin' does not exist",
         "SILK2014 4:25: The type 'Lost' could not be found",
         "SILK2014 6:26: The type 'Lost' could not be found",
-        "SILK2191 6:47: 'Other' cannot be used in the arguments of the base constructor, which run before the object exists",
         "SILK2003 7:20: A symbol named 'Twice' is already defined in this scope");
 }

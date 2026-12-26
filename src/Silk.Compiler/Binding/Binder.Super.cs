@@ -153,7 +153,7 @@ internal sealed partial class Binder
         switch (hiddenOverride ?? function)
         {
             case MetadataMethod hidden when hidden == hiddenOverride:
-                ReportHiddenOnSuper(hidden, function, name);
+                ReportHiddenOnSuper(hidden, function, super, name);
                 return false;
             case MetadataMethod { DeclaringType.IsInterface: true } method when !CheckRunsOnSuper(method, super, name):
                 return false;
@@ -169,14 +169,14 @@ internal sealed partial class Binder
                 ReportUnsupported(name, "Using a member of 'Any' on 'super' of an interface");
                 return false;
             case MethodSymbol { IsAbstract: true }:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, function.EnclosingType!.Name, function.Name);
+                ReportAbstractOnSuper(super, function.EnclosingType!.Name, function.Name, name);
                 return false;
             // A virtual call would run the override that no program can name, but this one would skip it.
             case MetadataMethod { NamedBy: { Obstacle: { } obstacle } implementation }:
                 ReportObstacle(name, implementation.DeclaringType, implementation.MemberName, obstacle);
                 return false;
             case MetadataMethod { IsAbstract: true } method:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, method.DeclaringType.SilkName, method.Name);
+                ReportAbstractOnSuper(super, method.DeclaringType.SilkName, method.Name, name);
                 return false;
             default:
                 return true;
@@ -215,13 +215,24 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports the use at <paramref name="span"/> of the member <paramref name="name"/> of <paramref name="owner"/> on
+    /// <paramref name="super"/>, although it is <c>abstract</c>, unless the header of the type that the code is in has an error, so
+    /// that the type may inherit an implementation.
+    /// </summary>
+    private void ReportAbstractOnSuper(BoundSelfExpression super, string owner, string name, TextSpan span)
+    {
+        if (super.Type is not DeclaredTypeSymbol { HasUnknownSupertypes: true })
+            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, span, owner, name);
+    }
+
+    /// <summary>
     /// Reports the use at <paramref name="name"/> of <paramref name="named"/> on <c>super</c>, where <paramref name="running"/>
     /// takes its place: an override in an interface of a library that the program cannot use, so .NET allows no call of it.
     /// </summary>
-    private void ReportHiddenOnSuper(FunctionSymbol running, ValueSymbol named, TextSpan name)
+    private void ReportHiddenOnSuper(FunctionSymbol running, ValueSymbol named, BoundSelfExpression super, TextSpan name)
     {
         if (running.IsAbstract)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, OwnerOf(named).Name, named.Name);
+            ReportAbstractOnSuper(super, OwnerOf(named).Name, named.Name, name);
         else
             ReportUnsupported(name, "Using a member on 'super' that an interface which the program cannot use overrides");
     }
@@ -239,7 +250,7 @@ internal sealed partial class Binder
             return true;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, type.Name, member.Name);
+        ReportAbstractOnSuper(super, type.Name, member.Name, name);
         return false;
     }
 
@@ -258,7 +269,7 @@ internal sealed partial class Binder
             return true;
         }
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, member.DeclaringType.SilkName, member.MemberName);
+        ReportAbstractOnSuper(super, member.DeclaringType.SilkName, member.MemberName, name);
         return false;
     }
 
@@ -284,7 +295,7 @@ internal sealed partial class Binder
                 return true;
             if (running is MetadataMethod && running != named && !CanUse((NamedTypeSymbol)super.Type, running.ContainingType))
             {
-                ReportHiddenOnSuper(running, member, name);
+                ReportHiddenOnSuper(running, member, super, name);
                 return false;
             }
 
@@ -300,7 +311,7 @@ internal sealed partial class Binder
             if (method.Obstacle is { } obstacle)
                 ReportObstacle(name, property.DeclaringType, property.MemberName, obstacle);
             else if (method.IsAbstract)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfSuper, name, property.DeclaringType.SilkName, property.MemberName);
+                ReportAbstractOnSuper(super, property.DeclaringType.SilkName, property.MemberName, name);
             else
                 return true;
 

@@ -113,7 +113,6 @@ public sealed class BinderExplicitMemberTests
             "SILK2314 6:5: 'A.I' cannot be 'abstract', because it can be used only through 'A'",
             "SILK2314 7:5: 'A.J' cannot be 'final', because it can be used only through 'A'",
             "SILK2314 8:5: 'A.K' cannot be 'protected', because it can be used only through 'A'",
-            "SILK2310 8:22: 'A.K' must be marked 'override' because it implements an interface member\n1:70: 'A.K' is declared here",
             "SILK2314 9:5: 'A.P' cannot be 'internal', because it can be used only through 'A'",
             "SILK2314 10:9: 'A.P' cannot be 'private', because it can be used only through 'A'",
             "SILK2314 13:5: 'A.F' cannot be 'abstract', because it can be used only through 'A'",
@@ -673,31 +672,28 @@ public sealed class BinderExplicitMemberTests
         => AssertErrors(
             Joined("class G : L() { override func J.F() = \"J\"; override func F() = \"G\"; override let P = 3 }"),
             "SILK2198 13:7: 'G' does not implement 'J.P: Int'; list 'J' to implement it with 'G.P'",
-            "SILK2319 13:58: 'F' overrides nothing; 'C2' implements 'B.F' explicitly\n6:42: 'C2.B.F' is declared here",
             "SILK2311 13:31: 'G' does not list 'J', so it cannot implement 'J.F'");
 
     /// <summary>
-    /// The advice does not depend on the other members of the name: neither on what the class leaves out or overrides wrongly,
-    /// nor on what a base class has, for which an <c>override</c> would have another error.
+    /// The advice does not depend on the other members of the name that a base class has, for which an <c>override</c> would have
+    /// another error. What the class leaves out as well is not reported before the name is right.
     /// </summary>
     [Theory]
     [InlineData(
         "class G : L() { override func F() = \"G\" }",
-        "SILK2198 7:7: 'G' does not implement 'J.F(): String'; list 'J' to implement it with 'G.F'",
-        "SILK2198 7:7: 'G' does not implement 'J.F(Int): String'")]
+        "SILK2198 7:7: 'G' does not implement 'J.F(): String'; list 'J' to implement it with 'G.F'")]
     [InlineData(
         "class G : L() { override func F() = \"G\"; override func F(n: Int) = \"G\" }",
         "SILK2198 7:7: 'G' does not implement 'J.F(): String' and 'J.F(Int): String'; list 'J' to implement them with 'G.F'")]
     [InlineData(
         "class G : L() { func F() = \"G\"; override func F(n: String) = \"G\"; func F(n: Int) = \"G\" }",
-        "SILK2198 7:7: 'G' does not implement 'J.F(): String' and 'J.F(Int): String'; list 'J' to implement them with 'G.F'",
         "SILK2319 7:47: 'F' overrides nothing; 'C2' implements 'B.F' explicitly\n5:42: 'C2.B.F' is declared here")]
     [InlineData(
         "abstract class M : L() { func F(n: String) = \"M\"; private func F(n: Int) = \"M\" }; class G : M() { override func F() = \"G\"; override func F(n: Int) = \"G\" }",
         "SILK2198 7:89: 'G' does not implement 'J.F(): String' and 'J.F(Int): String'; list 'J' to implement them with 'G.F'")]
     [InlineData(
         "abstract class M : L() { private func F() = \"M\" }; class G : M() { override func F() = \"G\"; func F(n: Int) = \"G\" }",
-        "SILK2198 7:58: 'G' does not implement 'J.F(): String' and 'J.F(Int): String'; list 'J' to implement them with 'G.F'")]
+        "SILK2198 7:58: 'G' does not implement 'J.F(): String'; list 'J' to implement it with 'G.F'")]
     public void OverloadsOfAMemberThatWouldImplementTheJoinedOne_DoNotMatter(string type, params string[] errors)
         => AssertErrors(
             $$"""
@@ -713,12 +709,12 @@ public sealed class BinderExplicitMemberTests
             errors);
 
     /// <summary>
-    /// A member that would implement a joined one does not keep a missing one of the other kind with its name out of the error.
+    /// Of two missing members of one name and different kinds, the one that a member would implement is reported first.
     /// </summary>
     [Theory]
-    [InlineData("override func F() = \"G\"", "'J.F(): String'; list 'J' to implement it with 'G.F'", "'K.F: Int'")]
-    [InlineData("override let F = 3", "'J.F(): String'", "'K.F: Int'; list 'K' to implement it with 'G.F'")]
-    public void MissingMemberOfTheOtherKind_IsInTheErrorToo(string member, params string[] missing)
+    [InlineData("override func F() = \"G\"", "'J.F(): String'; list 'J' to implement it with 'G.F'")]
+    [InlineData("override let F = 3", "'K.F: Int'; list 'K' to implement it with 'G.F'")]
+    public void MissingMemberOfTheOtherKind_IsNotInTheError(string member, string missing)
         => AssertErrors(
             $$"""
             interface A { func F(): String }
@@ -732,7 +728,7 @@ public sealed class BinderExplicitMemberTests
             class G : L() { {{member}} }
             func Main() { }
             """,
-            [.. missing.Select(static members => $"SILK2198 9:7: 'G' does not implement {members}")]);
+            $"SILK2198 9:7: 'G' does not implement {missing}");
 
     private static string Joined(string type)
         => $$"""

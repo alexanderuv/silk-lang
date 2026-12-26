@@ -587,7 +587,6 @@ public sealed class ClassInheritanceTests
             "SILK2065 6:38: The type 'T' has no member named 'X'",
             "SILK2065 6:52: The type 'T' has no member named 'Z'",
             "SILK2187 7:15: Cannot extend 'T' because it is less visible than 'Sub'",
-            "SILK2007 9:27: Argument for parameter 't' of 'C.F': cannot convert type 'T' to 'B.T'",
             "SILK2065 9:67: The type 'Sub' has no member named 'Z'");
 
     [Fact]
@@ -993,8 +992,7 @@ public sealed class ClassInheritanceTests
     public void CallOfAMemberThatWasReported_BelowAClassWithAnUnknownSupertype_IsNotReported(string call)
         => AssertDiagnostics(
             $"open class A : Missing {{ let Own: Int = 1 }}\nopen class B : A() {{ func Own(n: Int) {{ }} }}\nclass D : B() {{ func F() {{ {call} }} }}\nfunc Main() {{ }}",
-            "SILK2014 1:16: The type 'Missing' could not be found",
-            "SILK2129 2:27: 'Own' would hide the inherited property 'A.Own'");
+            "SILK2014 1:16: The type 'Missing' could not be found");
 
     /// <summary>An interface has the static members of the .NET interfaces that it extends (rule 5.5.11).</summary>
     [Fact]

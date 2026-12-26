@@ -22,6 +22,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     public int Count => _diagnostics.Count;
 
     /// <summary>
+    /// Gets whether any diagnostic after the first <paramref name="count"/> is an error.
+    /// </summary>
+    internal bool HasErrorsAfter(int count) => _diagnostics.Skip(count).Any(static d => d.Severity == DiagnosticSeverity.Error);
+
+    /// <summary>
     /// Reports a diagnostic and returns it.
     /// </summary>
     /// <param name="descriptor">The kind of diagnostic to report.</param>

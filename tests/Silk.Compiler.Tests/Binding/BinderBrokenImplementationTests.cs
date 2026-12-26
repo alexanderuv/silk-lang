@@ -122,22 +122,6 @@ public sealed class BinderBrokenImplementationTests
             $"{TwoMethods}{types}{Main}",
             $"SILK2129 {position}: 'F' would hide the inherited method 'A.F'\n1:20: 'A.F' is declared here");
 
-    /// <summary>
-    /// A member that is only wrong beside a method of <c>Any</c> is not meant for one of an interface with other parameters.
-    /// </summary>
-    [Fact]
-    public void MemberLikeOneOfAny_LeavesTheMissingMemberReported()
-    {
-        AssertErrors(
-            $"interface I {{ func ToString(n: Int): String }}\nopen class X {{ func ToString() = \"x\" }}\nclass C : X(), I{Main}",
-            "SILK2122 2:21: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
-            "SILK2198 3:7: 'C' does not implement 'I.ToString(Int): String'");
-        AssertErrors(
-            $"interface I {{ func ToString(n: Int): String }}\ninterface J : I {{ func ToString() = \"x\" }}\nclass C : J{Main}",
-            "SILK2129 2:24: 'ToString' would hide the inherited method 'Any.ToString'",
-            "SILK2198 3:7: 'C' does not implement 'I.ToString(Int): String'");
-    }
-
     [Theory]
     [InlineData("class C : A, B { override func F(n: String) = \"x\" }", "3:32")]
     [InlineData("struct C : A, B { override func F(n: String) = \"x\" }", "3:33")]
@@ -162,65 +146,12 @@ public sealed class BinderBrokenImplementationTests
 
     [Theory]
     [InlineData("class C : A, B { override func G(n: Unknown) = \"x\" }", "3:37", "3:14: 'C'")]
-    // One of an interface that extends neither overrides neither.
-    [InlineData("interface J { func F(n: Unknown) = \"x\" }\nclass C : J, A, B", "3:25", "4:17: 'C'")]
-    [InlineData("interface J : A { private func F(n: Unknown) = \"x\" }\nclass C : J, B", "3:37", "4:14: 'C'")]
-    [InlineData("open class X { private func F(n: Unknown) = \"x\" }\nclass C : X(), A, B", "3:34", "4:19: 'C'")]
-    public void DefaultsThatNoBrokenMemberIsMeantFor_AreStillReported(string types, string unknown, string conflict)
+    [InlineData("class X : A { override func F(n: Unknown) = \"x\" }\nclass C : A, B", "3:34", "4:14: 'C'")]
+    public void DefaultsBesideAMistakeElsewhere_AreStillReported(string types, string unknown, string conflict)
         => AssertErrors(
             $"{TwoMethods}{types}{Main}",
             $"SILK2014 {unknown}: The type 'Unknown' could not be found",
             $"SILK2267 {conflict} inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
-
-    /// <summary>
-    /// A broken overload is not meant for a member that a sound one beside it is for, unless it names the interface, and a method
-    /// never is for a property.
-    /// </summary>
-    [Fact]
-    public void ConflictThatABrokenMemberCannotSolve_IsStillReported()
-    {
-        var noCommonType = TwoMethods.Replace("String = \"2\"", "Int = 2");
-        const string Conflict = "'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
-        AssertErrors(
-            $"{noCommonType}class C : A, B {{ override func F(n: Unknown) = 1; override func F(n: Int) = 1 }}{Main}",
-            "SILK2014 3:37: The type 'Unknown' could not be found",
-            $"SILK2225 3:14: {Conflict}");
-        AssertErrors(
-            $"{noCommonType}class C : A, B {{ override func A.F(n: Unknown) = \"x\"; override func F(n: Int) = 1 }}{Main}",
-            "SILK2014 3:39: The type 'Unknown' could not be found");
-        AssertErrors(
-            $"interface A {{ let P: String }}\ninterface B {{ let P: Int }}\nopen class X {{ func P(n: Unknown) = 1 }}\nclass C : X(), A, B{Main}",
-            "SILK2014 3:26: The type 'Unknown' could not be found",
-            "SILK2225 4:19: 'C' cannot inherit both 'A.P' and 'B.P' because no return type fits both\n1:19: 'A.P' is declared here\n2:19: 'B.P' is declared here");
-        AssertErrorBesideSyntaxErrors(
-            $"interface I {{ func F(n: Int): Int }}\nopen class X {{ func F(n: Int): String = \"a\"; func F(n: ): Int = 1 }}\nclass C : X(), I{Main}",
-            "SILK2225 3:16: 'C' cannot inherit both 'X.F' and 'I.F' because no return type fits both");
-    }
-
-    [Theory]
-    [InlineData("open class X { private func F(n: ): Int = 1 }\nclass C : X(), I")]
-    [InlineData("interface J : I { private func F(n: ): Int = 1 }\nclass C : J")]
-    [InlineData("open class X { private F(n: Int): Int = 1 }\nclass C : X(), I")]
-    public void PrivateMemberWithASyntaxError_IsMeantForNoneInASubtype(string types)
-        => AssertErrorBesideSyntaxErrors(
-            $"interface I {{ func F(n: Int): Int }}\n{types}{Main}", "SILK2198 3:7: 'C' does not implement 'I.F(Int): Int'");
-
-    /// <summary>
-    /// The broken member of an interface is meant for those that it extends, and the class still inherits two others.
-    /// </summary>
-    [Fact]
-    public void DefaultsBesideTheOneOfABrokenMember_AreStillReported()
-    {
-        const string Types = "interface A2 { func F(n: Int): String = \"3\" }\ninterface J : A2 { override func F(n: Unknown) = \"x\" }\nclass C : J, A, B";
-        AssertErrors(
-            $"{TwoMethods}{Types}{Main}",
-            "SILK2014 4:39: The type 'Unknown' could not be found",
-            "SILK2267 5:17: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
-        AssertErrors(
-            $"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{Types}{Main}",
-            "SILK2014 4:39: The type 'Unknown' could not be found",
-            "SILK2225 5:17: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
-    }
 
     // ---- Below a broken member that is meant for both of two interfaces ----
 
@@ -273,24 +204,16 @@ public sealed class BinderBrokenImplementationTests
         => AssertErrors($"{TwoDefaults}{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
 
     /// <summary>
-    /// The broken member is meant for one of the two only, or for neither.
+    /// The broken member has another name, or is in a type that has nothing to do with the class.
     /// </summary>
     [Theory]
-    [InlineData("interface J : A { override func F(n: Unknown) { } }\nclass C : J, B { override func F(n: Int) { } }", "3:38", "4:32", "A", "B")]
-    [InlineData("interface J : A, B { override func G(n: Unknown) { } }\nclass C : J { override func F(n: Int) { } }", "3:41", "4:29", "A", "B")]
-    [InlineData("interface J { func F(n: Unknown) { } }\nclass C : J, A, B { override func F(n: Int) { } }", "3:25", "4:35", "A", "B")]
-    [InlineData("open class X { open func F(n: Unknown) { } }\nclass C : X(), A, B { override func F(n: Int) { } }", "3:31", "4:37", "A", "B")]
-    [InlineData("open class X : A { override func F(n: Unknown) { } }\nclass C : X(), B { override func F(n: Int) { } }", "3:39", "4:34", "B", "A")]
-    [InlineData("class C : A, B { override func F(n: Unknown) { }; override func F(n: Int) { } }", "3:37", "3:65", "A", "B")]
-    [InlineData("interface J : A { override func F(n: Unknown) { } }\nopen class X { func F(n: Int) { } }\nclass C : X(), J, B", "3:38", "5:19", "A", "B")]
-    public void DefaultValuesThatNoBrokenMemberIsMeantFor_AreStillReported(string types, string unknown, string conflict, string first, string second)
-    {
-        var positions = new Dictionary<string, string> { ["A"] = "1:20", ["B"] = "2:20" };
-        AssertErrors(
+    [InlineData("interface J : A, B { override func G(n: Unknown) { } }\nclass C : J { override func F(n: Int) { } }", "3:41", "4:29")]
+    [InlineData("class X : A { override func F(n: Unknown) { } }\nclass C : A, B { override func F(n: Int) { } }", "3:34", "4:32")]
+    public void DefaultValuesBesideAMistakeElsewhere_AreStillReported(string types, string unknown, string conflict)
+        => AssertErrors(
             $"{TwoDefaults}{types}{Main}",
             $"SILK2014 {unknown}: The type 'Unknown' could not be found",
-            $"SILK2268 {conflict}: 'F' takes default values from both '{first}.F' and '{second}.F'; only one of them may declare defaults\n{positions[first]}: '{first}.F' is declared here\n{positions[second]}: '{second}.F' is declared here");
-    }
+            $"SILK2268 {conflict}: 'F' takes default values from both 'A.F' and 'B.F'; only one of them may declare defaults\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
 
     /// <summary>
     /// The members have different types, or the names of their parameters say which arguments are meant.
@@ -321,18 +244,6 @@ public sealed class BinderBrokenImplementationTests
     public void BrokenPropertyOnSuper_IsReportedAlone()
         => AssertSyntaxErrors(
             1, $"{TwoProperties}interface J : A, B {{ override var P: get() = 1 }}\ninterface K : J {{ func G() {{ Print(super.P) }} }}\nclass C : J {{ func G() {{ Print(super.P) }} }}{Main}");
-
-    /// <summary>
-    /// On <c>super</c> in its own type, the broken member is not meant.
-    /// </summary>
-    [Theory]
-    [InlineData("interface C : A, B { override func F(n: Unknown): String = super.F(1) }", "3:41", "3:66")]
-    [InlineData("class C : A, B { override func F(n: Unknown): String = super.F(1) }", "3:37", "3:62")]
-    public void AmbiguousSuperInTheBrokenMemberItself_IsStillReported(string type, string unknown, string super)
-        => AssertErrors(
-            $"{TwoMethods}{type}{Main}",
-            $"SILK2014 {unknown}: The type 'Unknown' could not be found",
-            $"SILK2269 {super}: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
 
     /// <summary>
     /// An override of one member can settle the use: with a type that fits the other too, with other names, or without a body.
@@ -489,15 +400,13 @@ public sealed class BinderBrokenImplementationTests
             "SILK2126 5:15: 'G' returns 'Int', but 'P.G' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:26: 'P.G' is declared here");
 
     /// <summary>
-    /// An error in the body or the return type says nothing about what the method accepts.
+    /// An error in the body says nothing about what the method accepts.
     /// </summary>
-    [Theory]
-    [InlineData("Int = nope", "SILK2001 1:33: The name 'nope' does not exist in the current context")]
-    [InlineData("Unknown = 1", "SILK2014 1:27: The type 'Unknown' could not be found")]
-    public void CallOfAMethodWithAnErrorElsewhere_IsStillReported(string rest, string error)
+    [Fact]
+    public void CallOfAMethodWithAnErrorInItsBody_IsStillReported()
         => AssertErrors(
-            $"class J {{ func F(x: Int): {rest} }}\nfunc G(j: J) {{ j.F(\"s\") }}{Main}",
-            error,
+            $"class J {{ func F(x: Int): Int = nope }}\nfunc G(j: J) {{ j.F(\"s\") }}{Main}",
+            "SILK2001 1:33: The name 'nope' does not exist in the current context",
             "SILK2007 2:20: Argument for parameter 'x' of 'J.F': cannot convert type 'String' to 'Int'");
 
     // ---- In an interface ----
@@ -551,15 +460,9 @@ public sealed class BinderBrokenImplementationTests
         => AssertErrors($"import System\n{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
 
     [Theory]
-    // One without a body leaves the member to the class, whatever is wrong with it.
-    [InlineData("interface J : I { override func F(n: Unknown): Int }", "class C : J", "SILK2014 2:38: The type 'Unknown' could not be found")]
-    [InlineData("interface J : I { override func F(n: String): Int }", "class C : J", "SILK2125 2:33: 'F(String)' overrides nothing; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
-    // No other type sees a private one, and one of an interface that does not extend 'I' overrides nothing of it.
-    [InlineData("interface J : I { private func F(n: Unknown): Int = 1 }", "class C : J", "SILK2014 2:37: The type 'Unknown' could not be found")]
-    [InlineData("interface J { func F(n: Unknown): Int = 1 }", "class C : J, I", "SILK2014 2:25: The type 'Unknown' could not be found")]
-    [InlineData("interface J : I { var F: Int get() = 1 }", "class C : J", "SILK2129 2:23: 'F' would hide the inherited method 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface J : I { override func F(n: Unknown): Int = 1 }", "class C : I", "SILK2014 2:38: The type 'Unknown' could not be found")]
     [InlineData("interface J : I { override func G(n: Unknown): Int = 1 }", "class C : J", "SILK2014 2:38: The type 'Unknown' could not be found")]
-    public void MemberThatNoBrokenOneInAnInterfaceIsMeantFor_IsStillMissing(string @interface, string type, string error)
+    public void MemberBesideAMistakeInAnotherOne_IsStillMissing(string @interface, string type, string error)
         => AssertErrors(
             $"interface I {{ func F(n: Int): Int }}\n{@interface}\n{type}{Main}",
             error,

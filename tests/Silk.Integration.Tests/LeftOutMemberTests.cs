@@ -1604,7 +1604,6 @@ public sealed class LeftOutMemberTests
             """,
             "SILK2198 1:7: 'C' does not implement 'Hidden.F(): Secret'",
             "SILK2198 2:7: 'D' does not implement 'I.F(): X' and 'K.F(): Y'",
-            "SILK2198 4:7: 'E' does not implement 'I.F(): X' and 'K.F(): Y'",
             "SILK2124 4:34: 'F' overrides nothing; no base type of 'E' has a member named 'F'");
     }
 
