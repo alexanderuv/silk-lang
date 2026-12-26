@@ -594,8 +594,8 @@ internal sealed partial class Binder
             {
                 // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
-                    && !isStatic
-                    && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
+                    && (isStatic ? member.IsStatic && ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, site.Scope)
+                        : type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
                         : InheritingTypeOf(type) is { } inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
                         : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
                 return isAmbiguous ? null : member;

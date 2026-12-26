@@ -1832,12 +1832,12 @@ internal static class DiagnosticDescriptors
 
         /// <summary>
         /// Members with the same name and parameters that a type inherits from several interfaces, one of them with a body
-        /// (rule 4.11). Arguments: the type, the member's name and two of the interfaces.
+        /// (rule 4.11). Arguments: the type, the member's name, two of the interfaces, and what to do.
         /// </summary>
         public static readonly DiagnosticDescriptor SeveralDefaults = new(
             id: "SILK2267",
             title: "Member inherited from several interfaces",
-            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'; override it to choose one",
+            messageFormat: "'{0}' inherits '{1}' from both '{2}' and '{3}'; {4}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
@@ -2066,6 +2066,16 @@ internal static class DiagnosticDescriptors
             id: "SILK2340",
             title: "Member that is not public for an interface member",
             messageFormat: "'{0}' cannot implement '{1}' because it is {2}; {3}",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A static property, field or constant that an interface has from two unrelated ones (rule 5.5.11). Arguments: its
+        /// name and the two interfaces.
+        /// </summary>
+        public static readonly DiagnosticDescriptor AmbiguousStaticMember = new(
+            id: "SILK2350",
+            title: "Ambiguous static member",
+            messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; use it through one of these interfaces",
             severity: DiagnosticSeverity.Error);
     }
 

@@ -72,7 +72,8 @@ internal sealed partial class Binder
     /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
     /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
     /// public members can be used. An interface can have a property and a method of the name from two others. It is the
-    /// property then, because a call finds the method itself (rule 4.9.1).
+    /// property then, because a call finds the method itself (rule 4.9.1). Of a static property and one that is not, from two
+    /// unrelated interfaces, it is the one that the use at <paramref name="site"/> can mean.
     /// </summary>
     private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
@@ -81,6 +82,8 @@ internal sealed partial class Binder
 
         FoundMember? hidden = null;
         FoundMember? ofMethods = null;
+        // The first static property of interfaces where the use is on a value, or the first other one where it is through the type.
+        FoundMember? ofOtherKind = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
             if (HasMethodInLibrary(type.Definition, declaring, name) || site is { } use && ProtectedMethodsOf(declaring, name, use).Any())
@@ -91,20 +94,31 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (declaring.FindOtherMember(name) is not { } member
-                || member.Kind == MetadataMemberKind.PropertyOrField
-                    && declaring.FindValueMember(name) is var value
-                    && (IsReplacedInInterfaces(type.Definition!, value) || IsLeftOut(value)))
+            if (declaring.FindOtherMember(name) is not { } member || ofOtherKind?.Declaring.AllInterfaces.Contains(declaring) is true)
+                continue;
+
+            var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
+            if (value is not null
+                && (IsReplacedInInterfaces(type.Definition!, value) || IsHiddenByStatic(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
             {
                 continue;
             }
 
             var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
+            if (found.IsUsable && declaring.IsInterface && value is not null && site is { } place && value.IsStatic != place.IsThroughType)
+            {
+                ofOtherKind ??= found;
+                continue;
+            }
+
             if (found.IsUsable && (ofMethods is null || member.Kind == MetadataMemberKind.PropertyOrField))
                 return found;
             if (hidden is null || site is { } here && FindClassOfReceiver(hidden.AsHidden(), here) is null && FindClassOfReceiver(found.AsHidden(), here) is not null)
                 hidden = found;
         }
+
+        if (ofOtherKind is not null)
+            return ofOtherKind;
 
         // Those of interfaces come after the members of every class (rule 4.10.3). A use through the type itself means none of
         // them, so it takes no types to find out which of them there are.
@@ -220,6 +234,8 @@ internal sealed partial class Binder
         if (!site.IsThroughType)
             ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
         ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
+        if (type.Type is InterfaceSymbol extending)
+            ofInterfaces = [.. ofInterfaces, .. StaticMethodsOfInterfaces(extending, name, scope)];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
             levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
@@ -279,6 +295,7 @@ internal sealed partial class Binder
     private bool HasVisibleMember(NamedType type, string name, UseSite site)
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
             || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
+            || FindInterfaceWithStatic(type, name, site) is not null
             || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
 
     /// <summary>
@@ -388,7 +405,8 @@ internal sealed partial class Binder
         // Where the name can mean several inherited properties, it does not mean a type as well, whatever type the first one
         // has. Reading it reports the ambiguity, unless the class has been reported for it.
         var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
-            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null);
+            && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
+                || inherited is MetadataValueMember { IsStatic: true } @static && FindAmbiguousStaticMember(user, @static, context.Scope) is not null);
         if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
             return new ValueOrTypeMeaning(syntax, only);
 

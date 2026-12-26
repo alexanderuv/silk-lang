@@ -455,7 +455,7 @@ internal sealed partial class Binder
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         NamedTypeSymbol? closest = null;
-        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn)];
+        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member))];
         var properties = members.FindAll(static member => member is ValueMemberSymbol);
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
@@ -504,7 +504,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET interface, itself declares a public member <paramref name="name"/> that is
-    /// used on an object, also one that no program can use. A type does not inherit the static ones (rule 4.10.3).
+    /// used on an object, also one that no program can use. For the static ones, see <see cref="FindInterfaceWithStatic"/>.
     /// </summary>
     private static bool DeclaresInstanceMember(MetadataTypeSymbol type, string name)
         => type.Methods.Any(method => IsNamed(method, name) && !method.IsStatic)
@@ -1216,7 +1216,9 @@ internal sealed partial class Binder
         var overridden = FindMembersToImplement(member, type);
         if (!overridden.IsEmpty)
         {
-            if (BindOverrideInInterface(member, overridden, type))
+            // An override of a member that a static one hides would hide that one in turn.
+            var hidesStatic = overridden.Any(hidden => IsHiddenByStatic(type, hidden)) && ReportHidingMember(type, member, span);
+            if (!hidesStatic && BindOverrideInInterface(member, overridden, type))
                 return;
         }
         else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
