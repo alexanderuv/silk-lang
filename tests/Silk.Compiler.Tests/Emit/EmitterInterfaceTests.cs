@@ -623,11 +623,11 @@ public sealed class EmitterInterfaceTests
                 Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfD"));
                 Assert.Empty(ImplementationsOf(reader, "Other"));
 
-                // It lists the interface, as C# requires, exactly if it implements a member of it.
+                // It does not list the interface for a bridge: the runtime would match its methods with the other members, too.
                 Assert.Empty(ImplementationsOf(reader, "OfWhole"));
                 Assert.Empty(MetadataTestHelper.FindType(reader, "OfWhole").GetInterfaceImplementations());
                 Assert.Equal(["A.F$left -> F"], ImplementationsOf(reader, "OfOfW"));
-                Assert.Single(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
+                Assert.Empty(MetadataTestHelper.FindType(reader, "OfOfW").GetInterfaceImplementations());
                 // Below a class that is not abstract, the runtime does not look again.
                 Assert.Empty(ImplementationsOf(reader, "OfOfI"));
                 Assert.Equal(["A.F", "A.F$super"], MethodsOf(reader, "C"));
