@@ -1025,7 +1025,7 @@ public sealed class BinderOverloadTests
     }
 
     [Fact]
-    public void Call_TiedOutsideAnErroneousParameterTypeTheyShare_StillReportsTheAmbiguity()
+    public void Call_TiedOutsideAnErroneousParameterTypeTheyShare_ReportsOnlyTheTypes()
     {
         var (program, _) = Bind("""
             func Add(a: Int, b: Long, c: Bad) { }
@@ -1037,11 +1037,7 @@ public sealed class BinderOverloadTests
             """);
 
         Assert.Equal(
-            [
-                DiagnosticDescriptors.Binder.UndefinedType,
-                DiagnosticDescriptors.Binder.UndefinedType,
-                DiagnosticDescriptors.Binder.AmbiguousCall,
-            ],
+            [DiagnosticDescriptors.Binder.UndefinedType, DiagnosticDescriptors.Binder.UndefinedType],
             program.Diagnostics.Select(d => d.Descriptor));
     }
 

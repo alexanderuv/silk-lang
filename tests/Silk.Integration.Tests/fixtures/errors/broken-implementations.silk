@@ -41,3 +41,12 @@ func Use(meter: Meter, tape: Tape) {
     tape.Measure()
     let size: Int = "large"
 }
+
+interface Printer { func Copy(pages: Int, times: Int = 1) }
+interface Scanner : Printer {
+    override func Copy(sheets: Int, times: Unknown)
+}
+func Scan(scanner: Scanner) {
+    scanner.Copy(sheets: 2)
+    let size: Int = "large"
+}

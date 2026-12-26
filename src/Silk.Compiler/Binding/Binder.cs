@@ -1483,9 +1483,14 @@ internal sealed partial class Binder
     /// </summary>
     private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
     {
-        foreach (var argument in syntax.Arguments)
-            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
+        BindArgumentsOfFailed(syntax.Arguments, context);
         return new BoundErrorExpression(syntax);
+    }
+
+    private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
+    {
+        foreach (var argument in arguments)
+            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
     }
 
     /// <summary>
@@ -1595,7 +1600,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
     /// and converts the arguments to the types of its parameters. A .NET function also gets the
-    /// default of each argument that is left out.
+    /// default of each argument that is left out. If the declaration of any candidate has an error, the call may mean that
+    /// one, or fit another one or none only because of the error. Only errors in the arguments are reported then.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
     /// <param name="candidates">
@@ -1607,6 +1613,12 @@ internal sealed partial class Binder
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
+        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration)))
+        {
+            BindArgumentsOfFailed(list.Arguments, context);
+            return null;
+        }
+
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
@@ -1640,12 +1652,8 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (!resolution.FollowsFromErrors
-                && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
-            {
+            else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
-            }
 
             return null;
         }
