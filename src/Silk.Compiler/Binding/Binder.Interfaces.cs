@@ -1523,10 +1523,7 @@ internal sealed partial class Binder
         ];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedDotNetBase = dotNetBase;
-        while (checkedDotNetBase is { Kind: MetadataTypeKind.AbstractClass })
-            checkedDotNetBase = checkedDotNetBase.SilkBaseClass;
-        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
+        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)CheckedLibraryClassOf(type))?.AllInterfaces ?? [];
         // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
         // But a property with a setter needs the type of each (rule 4.9.1).
         Dictionary<ValueSymbol, ValueSymbol> unfitting = [];
@@ -1691,6 +1688,18 @@ internal sealed partial class Binder
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+    }
+
+    /// <summary>
+    /// Gets the closest base class of <paramref name="type"/> from a library that can be created, and so has a member for each one
+    /// of its interfaces, or <see langword="null"/> if there is none.
+    /// </summary>
+    private static MetadataTypeSymbol? CheckedLibraryClassOf(DeclaredTypeSymbol type)
+    {
+        var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
+        while (baseClass is { Kind: MetadataTypeKind.AbstractClass })
+            baseClass = baseClass.SilkBaseClass;
+        return baseClass;
     }
 
     /// <summary>

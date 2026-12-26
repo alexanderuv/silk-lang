@@ -1642,7 +1642,8 @@ internal sealed partial class Binder
             }
             else if (!resolution.FollowsFromErrors
                 && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
+                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope)
+                && !MayMeanUnfitting())
             {
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
             }
@@ -1656,6 +1657,13 @@ internal sealed partial class Binder
             RecordInferenceUse(call.Span, function);
         _ = function.ReturnType;
         ReportHeldInferenceDiagnostics(function);
+
+        // This compares the type of the function, which is known now.
+        if (resolution.IsApplicable && MayMeanUnfitting())
+        {
+            CheckArgumentsHaveValues();
+            return null;
+        }
 
         var defaults = resolution.Defaults;
         var namedBy = resolution.NamedBy ?? function;
@@ -1695,6 +1703,9 @@ internal sealed partial class Binder
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)
             : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol };
+
+        // The class that the call is made on may be reported for the member that the call means.
+        bool MayMeanUnfitting() => candidates.CalledOn is { } calledOn && MayMeanUnfittingMember(resolution.Best, calledOn, ArgumentNames(list.Arguments));
 
         // One without a value fits no function, known or not.
         void CheckArgumentsHaveValues()

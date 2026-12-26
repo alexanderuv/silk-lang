@@ -343,6 +343,64 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether a call for which <paramref name="chosen"/> are the best candidates would mean an inherited member that cannot
+    /// implement an interface method, if it had the default values of that. The class that lists the interface is reported for
+    /// it (see <see cref="LacksImplementation"/>), and what the call means once that is corrected is not known.
+    /// </summary>
+    /// <param name="chosen">The candidates. There are several if the call is ambiguous.</param>
+    /// <param name="calledOn">The type that the call is made on.</param>
+    /// <param name="names">The names of the arguments (see <see cref="ArgumentNames"/>).</param>
+    private bool MayMeanUnfittingMember(ImmutableArray<FunctionSymbol> chosen, NamedType calledOn, string?[] names)
+    {
+        if (chosen.IsEmpty || InheritingTypeOf(calledOn) is not DeclaredTypeSymbol { IsInterface: false } type)
+            return false;
+
+        var baseType = calledOn with { PlainSuperOf = null };
+        var isPlainSuper = calledOn.PlainSuperOf is not null;
+        foreach (var method in InterfaceMembersOf(type, chosen[0].Name).OfType<FunctionSymbol>())
+        {
+            if (MembersLike(type, method, includesOwn: !isPlainSuper).FirstOrDefault() is FunctionSymbol { HasDefaults: false } unfitting
+                && chosen.Any(function => ComesFirst(unfitting, function))
+                && !FitOf(unfitting, unfitting, names).Mapping.Succeeded
+                && method.DefaultsDeclarations.Any(defaults => FitOf(unfitting, unfitting, names, defaults).Mapping.Succeeded && IsReportedFor(method, defaults)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+
+        // On 'super', the error can also be about the base class. If it is not, the member keeps the default values that it has there.
+        bool IsReportedFor(FunctionSymbol method, FunctionSymbol defaults)
+            => isPlainSuper
+                ? baseType.Type is DeclaredTypeSymbol baseClass && InterfaceMembersOf(baseClass, method.Name).Contains(method) && LacksImplementation(baseClass, method)
+                    || LacksImplementation(type, method) && !DefaultsInInterfacesOf(baseType, method.Name).Contains(defaults)
+                : LacksImplementation(type, method);
+
+        // A use outside the classes does not mean one that is not 'public', but another further up.
+        bool ComesFirst(FunctionSymbol unfitting, FunctionSymbol other)
+            => other == unfitting
+                || !IsStatic(other) && (other.ContainingType is not { IsInterface: false } declaring || _core.IsSubtype(OwnerOf(unfitting), declaring));
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="method"/>, one of its
+    /// interfaces, that cannot implement it, because of its type or because it is not <c>public</c>. That is reported (see
+    /// <see cref="FindMissingInterfaceMembers"/>), so it is never the case in an abstract class or if a class of a library has
+    /// settled what implements the method. While a type that tells is not known yet, the member counts as one that can.
+    /// </summary>
+    private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
+        => type is not ClassSymbol { IsAbstract: true }
+            && !_failedOverrides.Contains(method)
+            && DeclarationObstacleOf(method) is null
+            && MembersLike(type, method).FirstOrDefault() is { } closest
+            && CanCompareTypes([closest, method])
+            && FindFittingMember(type, method) is null
+            && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true
+            && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(method.ContainingType) is not true
+            && !IsImplementedByDotNet(type, method);
+
+    /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
     /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
     /// </summary>

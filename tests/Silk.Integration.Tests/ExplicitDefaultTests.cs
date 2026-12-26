@@ -519,6 +519,45 @@ public sealed class ExplicitDefaultTests
         $"SILK2050 {position}: No argument for parameter 'n' of '{owner}.F'");
 
     /// <summary>
+    /// A class can have a member that does not fit an interface method beside an explicit implementation of it, and a subclass can
+    /// then implement the method again. The member has no default values on <c>super</c>.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnSuper_IsNotThatOfAMethodImplementedAgain() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(n: Int = 8): String }
+        public open class V { func F() = "none" }
+        public open class X : V() { open func F(n: Int): Any = "X$n" }
+        public open class P : X(), B { override func B.F(n: Int) = "P$n" }
+        """,
+        """
+        class C : P(), B { override func F(n: Int): String = "C$n"; func T() = "${super.F()} ${self.F()}" }
+        class D : X(), B { override func F(n: Int): String = "D$n"; func T() = "${super.F()} ${self.F()}" }
+        func Main() { Print("${C().T()}, ${D().T()}") }
+        """,
+        "none C8, none D8\n");
+
+    /// <summary>
+    /// A class that inherits a member which does not fit an interface method, or is not <c>public</c>, is reported for that alone,
+    /// and not for the calls that may mean the member with the default values of the method.
+    /// </summary>
+    [Theory]
+    [InlineData("Other", "SILK2198 1:7: 'C' does not implement 'B.F(Int): String'")]
+    [InlineData("Hidden", "SILK2340 1:21: 'Hidden.F(Int)' cannot implement 'B.F(Int)' because it is protected; implement it explicitly, as 'override func B.F'")]
+    public void CallThatMayMeanAnUnfittingBaseMember_IsNotReported(string baseClass, string error) => AssertDiagnosticsAsInOneProgram(
+        """
+        public interface B { func F(n: Int = 8): String }
+        public open class V { func F(): Int = 1 }
+        public open class Other : V() { open func F(n: Int): Any = n }
+        public open class Hidden : V() { protected open func F(n: Int) = "$n" }
+        """,
+        $$"""
+        class C : {{baseClass}}(), B { func T(): Int = super.F(); func U(): Int = self.F(); func W(): String = self.F() }
+        func G(c: C): String = c.F()
+        """,
+        error);
+
+    /// <summary>
     /// A call on <c>super</c> can be bound before it is known whether the member of the base class fits the interface.
     /// </summary>
     [Theory]
