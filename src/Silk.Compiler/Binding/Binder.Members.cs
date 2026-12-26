@@ -200,7 +200,7 @@ internal sealed partial class Binder
         var name = syntax.MemberName.Span;
         var site = UseSite.Of(type, isStatic, context.Scope);
         var owner = FindOwner(type, syntax.Name, site);
-        if (owner.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
+        if (MayMeanFailedMember(type, syntax.Name))
             return null;
 
         if (HasMethod(owner, syntax.Name, site))
@@ -362,6 +362,8 @@ internal sealed partial class Binder
         var isStatic = receiver is null;
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
+        if (MayMeanFailedMember(type, callee.Name))
+            return BindCallOfFailed(syntax, context);
 
         var site = UseSite.Of(type, isStatic, context.Scope);
 
@@ -369,13 +371,10 @@ internal sealed partial class Binder
         mayMeanUnknown |= InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
             && MayCallUnknownMethod(inheriting, callee.Name, isStatic && typeOrValue is null);
 
-        // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
-        // or that the class inherits from a type that is not known.
-        var declared = type.Type as DeclaredTypeSymbol;
-        var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
+        // On a value, 'init' may be a member of that name (rule 5.5.8), also one that the class inherits from a type that is
+        // not known.
         if (callee.MemberName.Kind == TokenKind.InitKeyword
-            && declared is not null
-            && !isFailedMember
+            && type.Type is DeclaredTypeSymbol
             && !mayMeanUnknown
             && !HasVisibleMember(type, callee.Name, site)
             && !FindHiddenMembers(type, callee.Name, site).Any())
@@ -383,9 +382,6 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);
         }
-
-        if (isFailedMember)
-            return new BoundErrorExpression(syntax);
 
         var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));

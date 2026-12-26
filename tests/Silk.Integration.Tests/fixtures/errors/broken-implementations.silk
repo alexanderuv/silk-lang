@@ -50,3 +50,12 @@ func Scan(scanner: Scanner) {
     scanner.Copy(sheets: 2)
     let size: Int = "large"
 }
+
+class Clock : Printer, Lost {
+    func Copy(pages: Int): String = ""
+}
+class Copier : Printer {
+    override func Printer.Copy(pages: Unknown, times: Int) { }
+    func Copy(pages: Int, times: Int) { }
+    let Pages: Int = "none"
+}

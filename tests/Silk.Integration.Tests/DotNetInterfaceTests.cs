@@ -1480,7 +1480,7 @@ public sealed class DotNetInterfaceTests
     [InlineData("interface C : IDisposable { func Dispose() }", "SILK2122 2:34: 'Dispose' must be marked 'override' because it overrides 'IDisposable.Dispose'")]
     [InlineData("interface C : IA, IGauge; interface IA { func Raise(by: Int = 7, note: String): Int }; func F(c: C) { c.Raise(note: \"\") }", "SILK2227 2:105: 'Raise' is ambiguous between 'IA.Raise' and 'IGauge.Raise'; convert the value to one of these interfaces first")]
     [InlineData("class C(let N: Int) : IGreeter { override let Target: String\ninit { Print(Greeting); Target = \"\" } }", "SILK2144 3:14: 'Greeting' cannot be used until property 'Target' is assigned")]
-    [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2223 2:26: 'Sum' must be marked 'override' because it implements 'ISummer.Sum'", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
+    [InlineData("class C : ISummer { func Sum(vararg numbers: Int): Int = 5 }", "SILK2015 2:30: A 'vararg' parameter is not yet supported by the compiler")]
     public void WrongImplementation_IsReported(string declaration, params string[] errors)
         => AssertDiagnostics(WithLibrary, $"import System\n{declaration}\nfunc Main() {{ }}", errors);
 

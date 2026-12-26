@@ -148,11 +148,10 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("abstract class A {\nabstract let P: Int; init {\nself.P = 1 } }", 6)]
     [InlineData("abstract class A {\nabstract let P: Int; init() {\nP = 1 } }", 1)]
     [InlineData("abstract class A : B() {\nabstract override let P: Int; init {\nP = 1 } }", 1)]
-    [InlineData("class A {\nabstract let P: Int; init {\nP = 1 } }", 1, "SILK2193 2:1: 'P' is 'abstract', but class 'A' is not; declare the class 'abstract'")]
-    public void AssignmentOfAnAbstractLetInConstructionCode_IsAnError(string type, int column, params string[] others)
+    public void AssignmentOfAnAbstractLetInConstructionCode_IsAnError(string type, int column)
         => AssertErrors(
             $"{type}\nopen class B {{ open let P: Int = 1 }}{Main}",
-            [$"SILK2022 3:{column}: Cannot assign to 'P' because it is declared with 'let'; declare it with 'var' to allow changes", .. others]);
+            $"SILK2022 3:{column}: Cannot assign to 'P' because it is declared with 'let'; declare it with 'var' to allow changes");
 
     [Fact]
     public void AbstractProperty_HasAccessorsWithoutBodies_AndNoBackingField()
@@ -321,34 +320,27 @@ public sealed class BinderPropertyOverrideTests
     }
 
     /// <summary>
-    /// An override that does not fit the first property either is reported with that one.
+    /// An override that does not fit the first property either is not reported before the one in the middle is right.
     /// </summary>
     [Theory]
     [InlineData("let P: Int = 2", "SILK2122 3:26: 'P' must be marked 'override' because it overrides 'A.P'")]
     [InlineData("override let P: Int = 2", "SILK2211 3:35: Property 'P' must have a setter because 'A.P' has one")]
     [InlineData("override var P: Int = 2\ninternal set", "SILK2213 4:1: The setter of 'P' must be 'protected' like that of 'A.P'")]
-    public void WrongOverrideBelowAPropertyWithAnError_IsComparedWithTheFirstProperty(string inMiddle, string error)
-    {
-        var line = inMiddle.Count(static c => c == '\n') + 4;
-        AssertErrors(
+    public void WrongOverrideBelowAPropertyWithAnError_IsNotReported(string inMiddle, string error)
+        => AssertErrors(
             $"open class A {{ open var P: Int = 1\nprotected set }}\nopen class B : A() {{ {inMiddle} }}\nclass C : B() {{ override let P: Int = 3 }}\nclass D : B() {{ override var P: Int = 3\ninternal set }}\nclass E : B() {{ override var P: String = \"\" }}{Main}",
-            $"{error}\n1:25: 'A.P' is declared here",
-            $"SILK2211 {line}:30: Property 'P' must have a setter because 'A.P' has one\n1:25: 'A.P' is declared here",
-            $"SILK2213 {line + 2}:1: The setter of 'P' must be 'protected' like that of 'A.P'\n1:25: 'A.P' is declared here",
-            $"SILK2210 {line + 3}:33: Property 'P' must have type 'Int' like 'A.P', because it has a setter\n1:25: 'A.P' is declared here");
-    }
+            $"{error}\n1:25: 'A.P' is declared here");
 
     /// <summary>
-    /// A property without <c>override</c> is reported once, with the first property.
+    /// Only the first of two properties without <c>override</c> is reported.
     /// </summary>
     [Theory]
     [InlineData("let P: String = \"\"")]
     [InlineData("final let P: Int = 2")]
-    public void PropertyWithoutOverrideBelowAnother_IsReportedWithTheFirstProperty(string inMiddle)
+    public void PropertyWithoutOverrideBelowAnother_IsNotReported(string inMiddle)
         => AssertErrors(
             $"open class A {{ open let P: Int = 1 }}\nopen class B : A() {{\n{inMiddle} }}\nclass C : B() {{ let P: Int = 3 }}{Main}",
-            $"SILK2122 3:{inMiddle.IndexOf('P', StringComparison.Ordinal) + 1}: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here",
-            "SILK2122 4:21: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here");
+            $"SILK2122 3:{inMiddle.IndexOf('P', StringComparison.Ordinal) + 1}: 'P' must be marked 'override' because it overrides 'A.P'\n1:25: 'A.P' is declared here");
 
     /// <summary>
     /// The visibility of a setter does not come from the property in the middle, neither further down nor at a use.
@@ -379,15 +371,13 @@ public sealed class BinderPropertyOverrideTests
             error);
 
     /// <summary>
-    /// The first property may be one of .NET, which cannot be overridden yet. One that lacks <c>override</c> is still
-    /// reported with it.
+    /// The first property may be one of .NET.
     /// </summary>
     [Fact]
     public void OverrideBelowAPropertyThatShouldOverrideOneOfDotNet_IsNotReported()
         => AssertErrors(
             "open class B : System.IO.StringWriter() { let Encoding: Int = 1 }\nclass C : B() { override let Encoding: System.Text.Encoding = System.Text.Encoding.UTF8 }\nclass D : B() { let Encoding: Int = 1 }" + Main,
-            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'",
-            "SILK2122 3:21: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
+            "SILK2122 1:47: 'Encoding' must be marked 'override' because it overrides 'StringWriter.Encoding'");
 
     /// <summary>
     /// Which members the class inherits, or which setter the property has, is not known.

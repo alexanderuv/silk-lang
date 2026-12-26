@@ -33,8 +33,8 @@ internal sealed partial class Binder
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
     // The methods and properties that have been reported for their names or for what they override or hide, and the overrides
-    // that only such a one could be compared with. The overrides below them are not compared with them, and a call that has
-    // one of the methods among its candidates reports nothing about its choice (see HasErrorInDeclaration).
+    // that only such a one could be compared with. Their names have failed too (see DeclareFailedMember), so
+    // nothing below them is compared with them.
     private readonly HashSet<ValueSymbol> _failedOverrides = [];
     // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
     // which of the members their class could use to implement what it leaves out. The error for that then replaces them.
@@ -43,7 +43,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what the properties and methods of every class and struct override, and adds the methods to their types, once
     /// the members of all types are declared. A base class comes before its subclasses, because an override can have its
-    /// visibility from there (rule 4.9.2).
+    /// visibility from there (rule 4.9.2), and because nothing is compared with a member that has been reported there.
     /// </summary>
     private void BindOverrides()
     {
@@ -58,18 +58,24 @@ internal sealed partial class Binder
             {
                 BindExplicitMembers(current);
                 CheckInheritedInterfaceMembers(current);
-                foreach (var property in current.Properties)
-                    BindPropertyOverride(property, current);
-                foreach (var (method, isNameFree) in _methodsToAdd.GetValueOrDefault(current, []))
-                {
-                    if (current is ClassSymbol @class)
-                        BindOverride(method, isNameFree, @class);
-                    else
-                        BindOverrideInStruct(method, isNameFree, current);
-                }
 
-                CheckHidingMembers(current);
+                // Another overload is still checked, so the names fail only at the end.
+                HashSet<string> failed = [];
+                foreach (var property in current.Properties)
+                    Check(property, () => BindPropertyOverride(property, current));
+                foreach (var (method, isNameFree) in _methodsToAdd.GetValueOrDefault(current, []))
+                    Check(method, () => current is ClassSymbol @class ? BindOverride(method, isNameFree, @class) : BindOverrideInStruct(method, isNameFree, current));
+
+                CheckHidingMembers(current, failed);
+                foreach (var name in failed)
+                    DeclareFailedMember(current, name);
                 DeclareMethodsOfAny(current);
+
+                void Check(ValueSymbol member, Func<bool> check)
+                {
+                    if (!CheckAgainstInherited(current, member, check))
+                        failed.Add(member.Name);
+                }
             }
         }
     }
@@ -77,7 +83,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds what <paramref name="method"/> overrides, and adds it to <paramref name="type"/>, its class.
     /// </summary>
-    private void BindOverride(MethodSymbol method, bool isNameFree, ClassSymbol type)
+    /// <returns>Whether nothing is reported about that. An inferred type is checked when it is inferred.</returns>
+    private bool BindOverride(MethodSymbol method, bool isNameFree, ClassSymbol type)
     {
         var (closest, compared) = FindOverridden(method, type);
 
@@ -99,16 +106,16 @@ internal sealed partial class Binder
             CheckShownTypes(method, DeclarationOf(method));
 
         // Whether a call means this method or the one that every class has is not known.
-        if (HidesMethodOfAny(method) || !isValid && HasSignatureOfAny(method))
-            DeclareNameWithError(type, method.Name);
-        else
+        if (!HidesMethodOfAny(method) && !HasSignatureOfAny(method) || isValid && !IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced: null);
+        return isValid;
     }
 
     /// <summary>
     /// Finds what <paramref name="method"/> implements or replaces, and adds it to <paramref name="type"/>, its struct.
     /// </summary>
-    private void BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
+    /// <returns><inheritdoc cref="BindOverride" path="/returns"/></returns>
+    private bool BindOverrideInStruct(MethodSymbol method, bool isNameFree, DeclaredTypeSymbol type)
     {
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
@@ -121,10 +128,9 @@ internal sealed partial class Binder
         CheckDefaultValues(method);
 
         // Whether a call means this method or the one that every type of the kind has is not known.
-        if (HidesMethodOfAny(method) || !isValid && replaced is not null)
-            DeclareNameWithError(type, method.Name);
-        else
+        if (!HidesMethodOfAny(method) && replaced is null || isValid && !IsUnchecked(type, method.Name))
             type.AddMethod(method, replaced);
+        return isValid;
     }
 
     /// <summary>
@@ -615,6 +621,9 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
     {
+        if (DeclaringTypeOfMember(member) is { } declaring && IsUnchecked(declaring, NameOf(member)))
+            return true;
+
         while (_failedOverrides.Contains(overridden))
         {
             if (OverriddenBy(overridden) is not { } next)
@@ -650,6 +659,9 @@ internal sealed partial class Binder
         if (type is null || (syntax?.Span ?? declaredAt) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
+        // Before that, the other checks of the type go on (see BindOverrides).
+        if (_areAllDeclared)
+            DeclareFailedMember(type, NameOf(member));
         var owner = NamedOwnerOf(overridden);
         var names = new TypeNames([actual, expected, owner]);
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
@@ -786,7 +798,7 @@ internal sealed partial class Binder
         foreach (var together in symbols.ToLookup(member => unlisted.GetValueOrDefault(member).Interface))
             ReportNotImplemented(type, [.. together], together.Key, [.. unlisted.Where(other => together.Contains(other.Key)).Select(static other => other.Value.Own).Distinct()]);
 
-        bool IsFailed(ValueSymbol member) => subclasses.Exists(subclass => HasFailedOverride(subclass, member.Name));
+        bool IsFailed(ValueSymbol member) => MayMeanFailedMember(type, member.Name) || subclasses.Exists(subclass => HasFailedOverride(subclass, member.Name));
 
         // An override below a property that failed is not linked to it, but a property of its name overrides it or is reported.
         bool IsOverridden(ValueSymbol member)

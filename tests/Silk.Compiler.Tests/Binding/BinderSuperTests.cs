@@ -230,7 +230,7 @@ public sealed class BinderSuperTests
     /// angle brackets.
     /// </summary>
     [Theory]
-    [InlineData("super.Q(); super.Q; super.Q = 1; super<J>.X()", "SILK2234 5:43: Cannot call 'J.X' with 'super' because it is abstract")]
+    [InlineData("super.Q(); super.Q; super.Q = 1; super<J>.X()")]
     [InlineData("super<J>.Q()", "SILK2065 5:10: The type 'J' has no member named 'Q'")]
     [InlineData("super<J>.Q", "SILK2065 5:10: The type 'J' has no member named 'Q'")]
     [InlineData("super<J>.Q = 1", "SILK2065 5:10: The type 'J' has no member named 'Q'")]

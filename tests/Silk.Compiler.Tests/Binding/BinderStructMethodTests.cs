@@ -136,10 +136,9 @@ public sealed class BinderStructMethodTests
     [Theory]
     [InlineData("Equals(self)")]
     [InlineData("Equals(1, 1)")]
-    public void PropertyNamedLikeACommonMember_HidesAllMethodsOfTheName(string call) => AssertErrors(
+    public void PropertyNamedLikeACommonMember_IsNotReportedAtItsUses(string call) => AssertErrors(
         $"struct S(let Equals: Int) {{ func Use() {{\n{call}\n}} }}\nfunc Main() {{ }}",
-        "SILK2121 1:14: A property cannot be named 'Equals', because every struct has a member with that name",
-        "SILK2058 2:1: 'Equals' is a property of type 'Int' and cannot be called");
+        "SILK2121 1:14: A property cannot be named 'Equals', because every struct has a member with that name");
 
     [Theory]
     [InlineData("ReferenceEquals", "Any")]

@@ -106,15 +106,13 @@ public sealed class BinderHiddenMemberTests
             $"SILK2129 2:22: 'F' would hide the inherited {kind} 'A.F'\n{declaredAt}: 'A.F' is declared here");
 
     /// <summary>
-    /// A name that hides a member in a class between them is reported there, and a class further down is compared with
-    /// the property that was hidden.
+    /// A name that hides a member in a class between them is reported there, and nothing further down is compared with either.
     /// </summary>
     [Fact]
-    public void ClassBelowAHiddenProperty_IsComparedWithThat()
+    public void ClassBelowAHiddenProperty_IsNotReported()
         => AssertErrors(
             "open class A { open let F: Int = 1 }\nopen class B : A() { func F() { } }\nclass C : B() { let F: Int = 2 }\nclass D : B() { override let F: Int = 2 }" + Main,
-            "SILK2129 2:27: 'F' would hide the inherited property 'A.F'\n1:25: 'A.F' is declared here",
-            "SILK2122 3:21: 'F' must be marked 'override' because it overrides 'A.F'\n1:25: 'A.F' is declared here");
+            "SILK2129 2:27: 'F' would hide the inherited property 'A.F'\n1:25: 'A.F' is declared here");
 
     [Fact]
     public void PropertyOfThePrimaryConstructor_ThatHidesAMemberOfAnotherKind_IsReportedWithThatKind()
@@ -190,14 +188,13 @@ public sealed class BinderHiddenMemberTests
         => AssertErrors($"open class A {{\n{inBase}; class B : A() {{\n{inNested} }} }}{Main}", error);
 
     /// <summary>
-    /// The first member is the one that a class further down would still hide once the one in the middle has another name.
+    /// What a class further down would hide once the one in the middle has another name is not reported yet.
     /// </summary>
     [Fact]
-    public void MemberBelowOneThatHides_IsComparedWithTheFirstOne()
+    public void MemberBelowOneThatHides_IsReportedOnlyForOtherNames()
         => AssertErrors(
             "open class A { func F() { } }\nopen class B : A() { let F: Int = 1; let G: Int = 2 }\nclass C : B() { func F() { }; func G() { } }" + Main,
             "SILK2129 2:26: 'F' would hide the inherited method 'A.F'\n1:21: 'A.F' is declared here",
-            "SILK2129 3:22: 'F' would hide the inherited method 'A.F'\n1:21: 'A.F' is declared here",
             "SILK2129 3:36: 'G' would hide the inherited property 'B.G'\n2:42: 'B.G' is declared here");
 
     /// <summary>
@@ -229,15 +226,13 @@ public sealed class BinderHiddenMemberTests
         => AssertErrors($"abstract class A {{\n{inBase} }}; class B : A() {{\n{inSubclass} }}{Main}", error);
 
     /// <summary>
-    /// The members of a class that is not known may be anything, but those of the classes before it are known.
+    /// The members of a class that is not known may be anything.
     /// </summary>
     [Fact]
-    public void ClassWithAnUnknownBaseClass_IsComparedWithTheKnownOnes()
+    public void ClassWithAnUnknownBaseClass_IsNotComparedWithTheKnownOnes()
         => AssertErrors(
             "open class A : Missing() { func F() { }; let P: Int = 1 }\nclass B : A() { func F() { }; let G: Int = 1; let P: Int = 1 }" + Main,
-            "SILK2014 1:16: The type 'Missing' could not be found",
-            "SILK2129 2:22: 'F' would hide the inherited method 'A.F'\n1:33: 'A.F' is declared here",
-            "SILK2129 2:51: 'P' would hide the inherited property 'A.P'\n1:46: 'A.P' is declared here");
+            "SILK2014 1:16: The type 'Missing' could not be found");
 
     /// <summary>
     /// The members of .NET are not in the program, so there is no note.

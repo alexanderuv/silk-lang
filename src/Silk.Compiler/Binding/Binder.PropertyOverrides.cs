@@ -18,16 +18,17 @@ internal sealed partial class Binder
     /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
     /// depends on the visibility that it has from there (rule 4.9.2).
     /// </summary>
-    private void BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
+    /// <returns>Whether nothing is reported, except about an inferred type or a hidden member (see <see cref="CheckHidingMembers"/>).</returns>
+    private bool BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
     {
         if (!CheckPropertyOverride(property, type, out var overridden))
             _failedOverrides.Add(property);
         if (!property.IsOverride)
-            return;
+            return !_failedOverrides.Contains(property);
 
         CheckWrittenType(property);
         if (!CheckSetterVisibility(property))
-            return;
+            return false;
 
         var known = property.Implemented.Where(implemented => !_failedOverrides.Contains(implemented));
         ValueMemberSymbol[] inherited = overridden is null ? [.. known] : [overridden, .. known];
@@ -40,6 +41,8 @@ internal sealed partial class Binder
         {
             CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
         }
+
+        return !_failedOverrides.Contains(property);
     }
 
     /// <summary>

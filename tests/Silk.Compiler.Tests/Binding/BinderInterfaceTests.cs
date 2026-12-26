@@ -556,7 +556,7 @@ public sealed class BinderInterfaceTests
     [InlineData("class C : B(), L, R { override func L.F() = 3 }")]
     [InlineData("abstract class D : B(), A; class C : D(), A { override func A.F() = 3 }")]
     [InlineData("class C : B(), A { override func F() = 3; override func A.F() = 4 }")]
-    [InlineData("class C : B(), A { override func F(): String = \"\" }", "SILK2126 5:39: 'F' returns 'String', but 'B.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n4:36: 'B.F' is declared here", "SILK2340 5:34: 'C.F' cannot implement 'A.F' because it is protected; implement it explicitly, as 'override func A.F'")]
+    [InlineData("class C : B(), A { override func F(): String = \"\" }", "SILK2126 5:39: 'F' returns 'String', but 'B.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n4:36: 'B.F' is declared here")]
     public void MemberThatIsNotPublic_CannotImplementOneWithADefault(string declaration, params string[] errors)
         => AssertErrors(
             $$"""
@@ -671,25 +671,22 @@ public sealed class BinderInterfaceTests
             "SILK2198 5:7: 'D' does not implement 'J.P: Int'");
 
     /// <summary>
-    /// An override with the wrong visibility is not called <c>protected</c> as well: the member that it overrides is.
+    /// An override with the wrong visibility is not called <c>protected</c> as well.
     /// </summary>
     [Theory]
     [InlineData(
         "class C : B(), I { override public func F() { } }",
-        "SILK2163 3:29: 'F' must be 'protected' like 'B.F'\n2:36: 'B.F' is declared here",
-        "SILK2340 3:16: 'B.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'\n2:36: 'B.F' is declared here")]
+        "SILK2163 3:29: 'F' must be 'protected' like 'B.F'\n2:36: 'B.F' is declared here")]
     [InlineData(
         "class C : B(), J { override public let P: Int = 2 }",
-        "SILK2163 3:29: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
-        "SILK2340 3:16: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
+        "SILK2163 3:29: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here")]
     [InlineData(
         "class C(override public let P: Int) : B(), J",
-        "SILK2163 3:18: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here",
-        "SILK2340 3:44: 'B.P' cannot implement 'J.P' because it is protected; implement it explicitly, as 'override let J.P'\n2:64: 'B.P' is declared here")]
-    public void OverrideWithAnotherVisibility_IsNotTheReason(string declaration, params string[] errors)
+        "SILK2163 3:18: 'P' must be 'protected' like 'B.P'\n2:64: 'B.P' is declared here")]
+    public void OverrideWithAnotherVisibility_IsReportedAlone(string declaration, string error)
         => AssertErrors(
             $"interface I {{ func F() {{ }} }}; interface J {{ let P: Int }}\nopen class B {{ protected open func F() {{ }}; protected open let P: Int = 1 }}\n{declaration}{Main}",
-            errors);
+            error);
 
     /// <summary>
     /// The error for a <c>protected</c> .NET member gives the same reason.
@@ -774,8 +771,8 @@ public sealed class BinderInterfaceTests
             "SILK2067 4:60: 'C.P' is not static; use it through a value of type 'C'");
 
     /// <summary>
-    /// A member of a class that is reported is not compared with an override below it, which is compared with the
-    /// interface member that the reported one was meant to implement.
+    /// A member of a class that is reported is not compared with an override below it, and neither is the interface member that
+    /// the reported one was meant to implement.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int", "func F(): String = \"\"", "SILK2223 2:6: 'F' must be marked 'override' because it implements 'I.F'")]
@@ -795,13 +792,11 @@ public sealed class BinderInterfaceTests
     [InlineData("var F: Int", "override let F: Int = 2", "SILK2211 2:14: Property 'F' must have a setter because 'I.F' has one")]
     [InlineData("var F: Int", "var F: Int = 2\ninternal set", "SILK2223 2:5: 'F' must be marked 'override' because it implements 'I.F'")]
     [InlineData("var F: Int", "override var F: Int = 2\ninternal set", "SILK2213 3:1: The setter of 'F' must be 'public' like that of 'I.F'")]
-    public void OverrideBelowAWrongImplementation_IsComparedWithTheInterfaceMember(string ofInterface, string inBase, string error)
+    public void OverrideBelowAWrongImplementation_IsNotReported(string ofInterface, string inBase, string error)
     {
         var isMethod = ofInterface.StartsWith("func", StringComparison.Ordinal);
         var keyword = isMethod ? "func" : ofInterface[..3];
         var parentheses = isMethod ? "()" : "";
-        var line = inBase.Count(static c => c == '\n') + 6;
-        var note = $"\n1:{(isMethod ? 20 : 19)}: 'I.F' is declared here";
 
         // The classes are nested, so that they also see a member that is 'private' by mistake.
         AssertErrors(
@@ -813,16 +808,11 @@ public sealed class BinderInterfaceTests
             func H(c: C): Int = c.F{{parentheses}} }
             class D : A() { override {{keyword}} F{{parentheses}}: Bool = true } }{{Main}}
             """,
-            [
-                error + note,
-                (keyword == "var"
-                    ? $"SILK2210 {line}:33: Property 'F' must have type 'Int' like 'I.F', because it has a setter"
-                    : $"SILK2126 {line}:{(isMethod ? 36 : 33)}: 'F' returns 'Bool', but 'I.F' returns 'Int'; {Returns}") + note,
-            ]);
+            $"{error}\n1:{(isMethod ? 20 : 19)}: 'I.F' is declared here");
     }
 
     /// <summary>
-    /// A member without <c>override</c> is reported once, with the interface member.
+    /// Only the first of two members without <c>override</c> is reported.
     /// </summary>
     [Theory]
     [InlineData("func F(): Int", "func F(): String = \"\"")]
@@ -831,20 +821,19 @@ public sealed class BinderInterfaceTests
     [InlineData("let F: Int", "let F: String = \"\"")]
     [InlineData("let F: Int", "final let F: Int = 2")]
     [InlineData("let F: Int", "abstract let F: String")]
-    public void MemberWithoutOverrideBelowAWrongImplementation_IsReportedWithTheInterfaceMember(string ofInterface, string inBase)
+    public void MemberWithoutOverrideBelowAWrongImplementation_IsNotReported(string ofInterface, string inBase)
     {
         var column = ofInterface.IndexOf('F', StringComparison.Ordinal);
         AssertErrors(
             $"interface I {{ {ofInterface} }}\nabstract class A : I {{\n{inBase} }}\nclass B : A() {{ {ofInterface} = 3 }}\nfunc H(b: B): Int = b.{(ofInterface.Contains('(', StringComparison.Ordinal) ? "F()" : "F")}{Main}",
-            $"SILK2223 3:{inBase.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' must be marked 'override' because it implements 'I.F'\n1:{column + 15}: 'I.F' is declared here",
-            $"SILK2223 4:{column + 17}: 'F' must be marked 'override' because it implements 'I.F'\n1:{column + 15}: 'I.F' is declared here");
+            $"SILK2223 3:{inBase.IndexOf('F', StringComparison.Ordinal) + 1}: 'F' must be marked 'override' because it implements 'I.F'\n1:{column + 15}: 'I.F' is declared here");
     }
 
     /// <summary>
-    /// The override in the middle fits the interface member, so one below it is compared with that override.
+    /// Also where the override in the middle fits the interface member, one below it is not compared with that override.
     /// </summary>
     [Fact]
-    public void OverrideBelowOneThatFitsTheInterface_IsComparedWithThatOne()
+    public void OverrideBelowOneThatFitsTheInterface_IsNotReportedEither()
         => AssertErrors(
             """
             interface I { func F(): Any }; open class A : I { private func F(): Any = 1
@@ -852,9 +841,7 @@ public sealed class BinderInterfaceTests
             class C : B() { private override func F(): String = "" }
             class D : B() { override func F(): Any = 1 } }
             """ + Main,
-            "SILK2223 1:64: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here",
-            "SILK2163 3:17: 'F' must be 'public' like 'B.F'\n2:36: 'B.F' is declared here",
-            $"SILK2126 4:36: 'F' returns 'Any', but 'B.F' returns 'String'; {Returns}\n2:36: 'B.F' is declared here");
+            "SILK2223 1:64: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here");
 
     /// <summary>
     /// A member whose name is taken still implements the interface member, and is not compared with the overrides below it.
@@ -867,7 +854,8 @@ public sealed class BinderInterfaceTests
         => AssertErrors($"interface I {{ {ofInterface} }}\nopen class A : I {{ {inBase} }}\nclass B : A() {{ override {below} = 1 }}\nclass C : A(){Main}", error);
 
     /// <summary>
-    /// A member of an interface that is reported is not compared with those that implement it, and none has to.
+    /// A member of an interface that is reported is not compared with those that implement it, and none has to. Neither does one
+    /// have to implement the member of the name that the interface inherits.
     /// </summary>
     [Theory]
     [InlineData("func F(): String", "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n1:20: 'I.F' is declared here")]
@@ -875,8 +863,7 @@ public sealed class BinderInterfaceTests
     public void InterfaceMemberWithAnError_IsNotComparedWithImplementations(string member, string error)
         => AssertErrors(
             $"interface I {{ func F(): Int }}\ninterface J : I {{ {member} }}\nclass A : J {{ override func F(): Int = 1 }}\nclass B : I, J {{ override func F(): Int = 1 }}\nclass C : J{Main}",
-            error,
-            "SILK2198 5:7: 'C' does not implement 'I.F(): Int'");
+            error);
 
     /// <inheritdoc cref="InterfaceMemberWithAnError_IsNotComparedWithImplementations"/>
     [Theory]
@@ -899,16 +886,15 @@ public sealed class BinderInterfaceTests
         => AssertErrors($"interface I {{ {ofInterface} }}\nopen class Z {{ {first} }}\nopen class A : Z() {{ {second} }}\nclass B : A(), I{Main}", error);
 
     /// <summary>
-    /// An abstract member with an error is implemented by the override below it, whether that is linked to it or not.
+    /// An abstract member with an error is not missing, and is not compared with the override below it.
     /// </summary>
     [Theory]
     [InlineData("A", "abstract class A : I { abstract let F: String }", "SILK2223 2:37: 'F' must be marked 'override' because it implements 'I.F'\n1:19: 'I.F' is declared here")]
     [InlineData("F", "abstract class F { abstract let F: String }", "SILK2102 2:33: A member cannot have the name of its type, 'F'")]
-    public void OverrideBelowAnAbstractPropertyWithAnError_ImplementsIt(string name, string declaration, string error)
+    public void AbstractPropertyWithAnError_IsNotMissing(string name, string declaration, string error)
         => AssertErrors(
             $"interface I {{ let F: Int }}\n{declaration}\nclass B : {name}(), I {{ override let F: Int = 1 }}\nclass C : {name}(), I{Main}",
-            error,
-            $"SILK2198 4:7: 'C' does not implement '{name}.F: String'");
+            error);
 
     /// <summary>
     /// Only a <c>public</c> member implements one of an interface, so a wrong modifier does not make the uses errors.
@@ -922,24 +908,7 @@ public sealed class BinderInterfaceTests
         => AssertErrors($"interface I {{ {ofInterface} }}; class A : I {{\n{inClass} }}\nfunc H(a: A) {{ {use} }}{Main}", error);
 
     /// <summary>
-    /// An override that implements a member of an interface is <c>public</c>, also below a <c>private</c> method with an
-    /// error, below which the visibility is not known otherwise.
-    /// </summary>
-    [Fact]
-    public void ImplementationBelowAPrivateMethodWithAnError_HasAKnownVisibility()
-        => AssertErrors(
-            """
-            interface I { func F(): Int }
-            open class A { private func F(): Int
-            open class B : A(), I { override func F(): Int = 1 }
-            class C : B() { private override func F(): Int = 2; func H(c: C): Int = c.F() } }
-            """ + Main,
-            "SILK2195 2:29: Method 'F' must have a body or be marked 'abstract'",
-            "SILK2163 4:17: 'F' must be 'public' like 'B.F'\n3:39: 'B.F' is declared here");
-
-    /// <summary>
-    /// Whatever the order of the declarations is, two interfaces with a wrong member are inherited together, and the errors
-    /// are about the member that is right.
+    /// Whatever the order of the declarations is, a wrong member of an interface is the only one that is reported.
     /// </summary>
     [Fact]
     public void InterfaceMemberWithAnError_IsKnownInEveryInterface()
@@ -950,8 +919,7 @@ public sealed class BinderInterfaceTests
             interface I { func F(): Int }
             class A : J { func F(): Int = 1 }
             """ + Main,
-            "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n3:20: 'I.F' is declared here",
-            "SILK2223 4:20: 'F' must be marked 'override' because it implements 'I.F'\n3:20: 'I.F' is declared here");
+            "SILK2122 2:24: 'F' must be marked 'override' because it overrides 'I.F'\n3:20: 'I.F' is declared here");
 
     /// <summary>
     /// The setter of an interface property with an error does not say which visibility that of the class has.
@@ -981,17 +949,15 @@ public sealed class BinderInterfaceTests
             "SILK2163 2:20: 'F' must be 'public' like 'I.F'\n1:20: 'I.F' is declared here");
 
     /// <summary>
-    /// The setter of an interface property is <c>public</c>, whatever wrong modifier it has.
+    /// The setter of an interface property with a wrong modifier is not compared with those that implement it.
     /// </summary>
     [Theory]
     [InlineData("internal")]
     [InlineData("private")]
-    public void SetterOfAnInterfaceWithAModifier_IsPublic(string modifier)
+    public void SetterOfAnInterfaceWithAModifier_IsNotCompared(string modifier)
         => AssertErrors(
             $"interface I {{ var P: Int\n{modifier} set }}\nclass A : I {{ override var P: Int = 1\nprivate set }}\nclass B : I {{ override var P: Int = 1\ninternal set }}\nclass C : I {{ override var P: Int = 1 }}\nfunc F(i: I) {{ i.P = 2 }}{Main}",
-            $"SILK2109 2:1: '{modifier}' does not apply to an interface member",
-            "SILK2213 4:1: The setter of 'P' must be 'public' like that of 'I.P'\n1:19: 'I.P' is declared here",
-            "SILK2213 6:1: The setter of 'P' must be 'public' like that of 'I.P'\n1:19: 'I.P' is declared here");
+            $"SILK2109 2:1: '{modifier}' does not apply to an interface member");
 
     /// <summary>
     /// A class that an interface cannot list counts as a supertype of the interface and of those that extend it, together with

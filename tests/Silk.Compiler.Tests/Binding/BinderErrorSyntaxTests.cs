@@ -1917,9 +1917,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("var X: Int = 1")]
     [InlineData("var X = 1")]
     [InlineData("var X: Int\nset(v) { }")]
-    public void PropertyWithUnknownAccessors_KeepsItsType(string property)
-    {
-        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors($$"""
+    public void PropertyWithUnknownAccessors_HasAnUnknownType(string property)
+        => AssertOnlySyntaxErrors($$"""
             class A {
             {{property}}
             static get() = 1
@@ -1927,10 +1926,7 @@ public sealed class BinderErrorSyntaxTests
             func Main() {
                 let s: String = A().X
             }
-            """).Diagnostics);
-
-        Assert.Same(DiagnosticDescriptors.Binder.TypeMismatch, diagnostic.Descriptor);
-    }
+            """);
 
     [Theory]
     [InlineData("class A {\nvar X: Int\nset(v) { field = v }\nstatic get() = 1\n}\nfunc Main() { A().X = 1 }")]

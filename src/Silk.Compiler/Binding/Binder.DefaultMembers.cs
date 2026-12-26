@@ -370,6 +370,7 @@ internal sealed partial class Binder
         foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
         {
             if (!HasErrorInDeclaration(function)
+                && !MayMeanFailedMember(type, function.Name)
                 && !HasUnfittingMember(type, function.Name)
                 && !DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
             {
@@ -542,7 +543,7 @@ internal sealed partial class Binder
         if (defaults.Length < 2)
             return false;
 
-        if (!MayMeanMemberWithError(inheriting, defaults, isSuper: true, site.Scope))
+        if (!(inheriting is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)) && !MayMeanMemberWithError(inheriting, defaults, isSuper: true, site.Scope))
             ReportAmbiguousSuper(property.Name, defaults, span);
         return true;
     }
@@ -787,7 +788,7 @@ internal sealed partial class Binder
                 .Where(member => !IsOnlyInInterface(type, member, includesOwn: false) && !IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
-        foreach (var named in inherited.GroupBy(static member => member.Name))
+        foreach (var named in inherited.GroupBy(static member => member.Name).Where(named => !MayMeanFailedMember(type, named.Key)))
         {
             List<ValueSymbol> remaining = [.. named];
             while (remaining is [var first, ..])
@@ -893,7 +894,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (HasFailedMember(type, member.Name) || MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (IsUnchecked(type, member.Name) || MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -962,6 +963,9 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportSeveralImplementations(DeclaredTypeSymbol type, string name, ValueSymbol first, ValueSymbol second)
     {
+        if (IsUnchecked(type, name))
+            return;
+
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
         _diagnostics.Report(
