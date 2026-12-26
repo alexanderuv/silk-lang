@@ -235,7 +235,7 @@ internal sealed partial class Binder
                 member = (FunctionSymbol)NamedOnSuper(running, site);
             }
 
-            if (member is { HasDefaults: false })
+            if (member is { HasDefaults: false } && !IsUnrelatedInDotNet(inheriting, declared, member))
                 (found ??= []).TryAdd(member, declared);
         }
 
@@ -525,7 +525,7 @@ internal sealed partial class Binder
     private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, FunctionSymbol method)
         => FindMemberLike(type, method) is FunctionSymbol member
             ? [.. member.DefaultsDeclarations
-                .Concat(DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member))
+                .Concat(DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member).Where(declared => !IsUnrelatedInDotNet(type, declared, member)))
                 .Distinct()]
             : [];
 
@@ -654,7 +654,8 @@ internal sealed partial class Binder
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
-        var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => !IsOnlyInInterface(type, member, includesOwn: false)))
+        var inherited = WithoutOverridden(InterfaceMembersOf(type)
+                .Where(member => !IsOnlyInInterface(type, member, includesOwn: false) && !IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
