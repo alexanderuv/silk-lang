@@ -1618,7 +1618,8 @@ internal sealed partial class Binder
     /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
     /// and converts the arguments to the types of its parameters. A .NET function also gets the
     /// default of each argument that is left out. If the declaration of any candidate has an error, the call may mean that
-    /// one, or fit another one or none only because of the error. Only errors in the arguments are reported then.
+    /// one, or fit another one or none only because of the error. The same is so if the type that the call is made on has a
+    /// candidate that cannot implement a method of its interfaces. Only errors in the arguments are reported then.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
     /// <param name="candidates">
@@ -1630,7 +1631,8 @@ internal sealed partial class Binder
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
-        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration)))
+        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))
+            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && HasUnfittingMember(calledOn, first.Name))
         {
             BindArgumentsOfFailed(list.Arguments, context);
             return null;
