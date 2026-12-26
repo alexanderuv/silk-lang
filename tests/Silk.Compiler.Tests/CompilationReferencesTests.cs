@@ -381,6 +381,28 @@ public sealed class CompilationReferencesTests : IDisposable
     }
 
     /// <summary>
+    /// So whether a struct of the program is formattable, which decides its text, is always known.
+    /// </summary>
+    [Theory]
+    [InlineData("struct S : Thing", 11)]
+    [InlineData("interface I : Thing; struct S : I", 14)]
+    public void InterfaceThatExtendsOneThatIsNotReferenced_CannotBeImplemented(string declarations, int position)
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        File.WriteAllBytes(path, new TestAssembly("Lib")
+        {
+            Types = [("System", "Thing")],
+            TypeReferences = [("Other", "Other.Space", "Missing")],
+            IsInterface = true,
+            Interface = MetadataTokens.TypeReferenceHandle(1),
+        }.Build());
+
+        Assert.Equal(
+            [$"SILK2070 {position}: The type 'Other.Space.Missing' is defined in the assembly 'Other', which is not referenced"],
+            CompileWithErrors($"{declarations}\nfunc Main() {{ Print(S()) }}", CompilationOptions.Default with { ReferencePaths = [path] }));
+    }
+
+    /// <summary>
     /// The interfaces of a .NET base class are supertypes of the class too, so a missing one may be the target.
     /// </summary>
     [Fact]

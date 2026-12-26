@@ -684,6 +684,19 @@ public sealed class EmitterStructTests
         => Assert.Equal(["ldarga.s 0", "call ToString", "call Console::WriteLine", "ret"],
             ILReader.Instructions("struct S(let N: Int)\nfunc F(s: S) { Print(s) }\nfunc Main() { }", "F"));
 
+    /// <summary>Only the runtime boxes the struct, for the body that the interface has. A struct that can change is copied.</summary>
+    [Theory]
+    [InlineData("let", new string[0], "ldarga.s 0")]
+    [InlineData("var", new[] { "ldarg.0", "stloc.0" }, "ldloca.s 0")]
+    public void Text_OfAFormattableStruct_IsACallOnAnAddress_WithoutBoxing(string kind, string[] copy, string address)
+        => Assert.Equal(
+            [
+                .. copy, address, "ldnull", "call CultureInfo::get_InvariantCulture", "constrained. S", "callvirt IFormattable::ToString",
+                "dup", "brtrue label", "pop", "ldstr \"\"", "call Console::WriteLine", "ret",
+            ],
+            ILReader.Instructions(
+                $"struct S({kind} N: Int) : IFormatsItself\nfunc F(s: S) {{ Print(s) }}\nfunc Main() {{ }}", "F", TestReferences.WithLibrary));
+
     [Theory]
     [InlineData("ToString")]
     [InlineData("Copy")]

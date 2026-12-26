@@ -611,7 +611,7 @@ Every value has exactly one text form. It is used everywhere a value becomes tex
 | `Char` | The character itself | `A` |
 | `null` | The keyword `null` | `null` |
 | `Any`, `AnyObject`, an interface or a type parameter | The text form of the value it holds | `true` |
-| Silk struct | Its name, then each stored property as `Name=value` (rule 3.12.2) | `Point(X=1, Y=2)` |
+| Silk struct that does not implement `System.IFormattable` | Its name, then each stored property as `Name=value` (rule 3.12.2) | `Point(X=1, Y=2)` |
 | .NET enum | The member's name | `Monday` |
 | Any other type that implements `System.IFormattable` | Its default format in the invariant culture | `01/15/2024 00:00:00` |
 | Any other type | The result of `ToString()`, or nothing when that is null | |
@@ -628,7 +628,7 @@ A class that does not override `ToString()` has its full .NET name as its text, 
 
 > **Rule 3.12.1:** The text form of a nullable value is `null` when it is null, and otherwise the text form of the value it holds.
 
-> **Rule 3.12.2:** A struct's text form is what its `ToString` returns. The generated `ToString` gives the struct's name without its namespace, then each stored property in the order of [rule 4.4.5](04-declarations.md#42-structs), separated by `, `, in parentheses. A property's value is the one that reading the property gives, in its own text form, and a null is `null`. A struct named `Empty` without stored properties is `Empty()`.
+> **Rule 3.12.2:** A struct's text form is what its `ToString` returns, unless it implements `System.IFormattable`. It then has the text form that the table gives such types, as a class does, also when it overrides `ToString`. The generated `ToString` gives the struct's name without its namespace, then each stored property in the order of [rule 4.4.5](04-declarations.md#42-structs), separated by `, `, in parentheses. A property's value is the one that reading the property gives, in its own text form, and a null is `null`. A struct named `Empty` without stored properties is `Empty()`.
 
 ```silk
 struct User(let Name: String, let Nick: String?, let Active: Bool)

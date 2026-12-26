@@ -46,7 +46,7 @@ internal sealed class TextConversion(CoreTypes core)
                 return new BoundBlockExpression(syntax, block.Statements, ToText(last, syntax));
         }
 
-        if (value.Type is StructSymbol type)
+        if (value.Type is StructSymbol type && !_core.IsSubtype(type, _core.Formattable))
             return TextOfDeclaredStruct(value, type, syntax);
 
         return value.Type.ToStringConversion switch
@@ -118,8 +118,8 @@ internal sealed class TextConversion(CoreTypes core)
 
     /// <summary>
     /// Returns the text of <paramref name="value"/>, of the struct <paramref name="type"/> that the
-    /// program declares: what its <c>ToString</c> returns, or nothing if that is null. The method
-    /// changes nothing, so it needs no copy of a struct that has an address.
+    /// program declares and that is not formattable: what its <c>ToString</c> returns, or nothing if
+    /// that is null. The method changes nothing, so it needs no copy of a struct that has an address.
     /// </summary>
     private BoundExpression TextOfDeclaredStruct(BoundExpression value, StructSymbol type, SyntaxNode syntax)
     {
@@ -142,9 +142,10 @@ internal sealed class TextConversion(CoreTypes core)
     }
 
     /// <summary>
-    /// Returns the text of <paramref name="value"/>, a .NET struct or enum. Its method runs on a
-    /// copy, unless the type says that it changes nothing. A struct that may be formattable through
-    /// an interface that is not referenced is boxed, to find out when the program runs.
+    /// Returns the text of <paramref name="value"/>, a .NET struct or enum, or a formattable struct
+    /// that the program declares. Its method runs on a copy, unless the type says that it changes
+    /// nothing. A .NET struct that may be formattable through an interface that is not referenced is
+    /// boxed, to find out when the program runs.
     /// </summary>
     private BoundExpression TextOfStruct(BoundExpression value, SyntaxNode syntax)
     {
@@ -152,8 +153,14 @@ internal sealed class TextConversion(CoreTypes core)
         if (!isFormattable && !IsKnownNotFormattable(value.Type))
             return TextOfObject(new BoundConversionExpression(value, TypeSymbol.Any, syntax), syntax);
 
-        if (value is { IsPlace: true, Type: MetadataTypeSymbol { IsReadOnly: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum } })
+        if (value is
+            {
+                IsPlace: true,
+                Type: StructSymbol { IsReadOnly: true } or MetadataTypeSymbol { IsReadOnly: true } or MetadataTypeSymbol { Kind: MetadataTypeKind.Enum },
+            })
+        {
             return OwnText(value, isFormattable, syntax);
+        }
 
         var variable = new VariableSymbol("<value>", value.Type);
         return new BoundBlockExpression(syntax,
