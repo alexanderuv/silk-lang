@@ -1926,8 +1926,8 @@ internal sealed partial class Binder
     private readonly record struct ArgumentList(SyntaxNode Syntax, TextSpan Name, Token Open, SeparatedList<Argument> Arguments, Token Close)
     {
         /// <summary>
-        /// Gets whether the program leaves out the whole call, one of the base constructor. It then has no position or text
-        /// that the function could be told (rule 10.4.4).
+        /// Gets whether the program leaves out the whole call, one of the base constructor. The function is then told nothing
+        /// about the call: its parameters take their default values (rule 10.4.4).
         /// </summary>
         public bool IsCallLeftOut { get; private init; }
 
