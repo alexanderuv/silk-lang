@@ -1709,9 +1709,10 @@ internal sealed partial class Binder
                 boundArguments[i] = BindArgumentConversion(parameter, function, namedBy, boundArguments[i]);
             }
 
-            argumentsOk &= boundArguments[i] is not BoundErrorExpression;
+            argumentsOk &= boundArguments[i].Type != TypeSymbol.Error;
         }
 
+        // Another function may be the one that is meant, so the result has an unknown type.
         if (!argumentsOk)
             return null;
 
