@@ -41,7 +41,7 @@ internal sealed partial class Binder
         // abandoned there may have been one.
         if (type.PrimaryConstructor is not null
             && syntax.Call is null
-            && !Contains(syntax.Body, static node => node is ErrorExpression || IsMeantAsDelegation(node) || FindBaseCall(node) is not null))
+            && !Contains(syntax.Body, node => node is ErrorExpression || IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
         {
             var descriptor = parameters.Count == 0
                 ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
@@ -112,7 +112,7 @@ internal sealed partial class Binder
         }
 
         var defaults = BindDefaultValues(constructor, [.. syntax.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, IsMeantAsDelegation);
+        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
         var context = BindingContext.ForFunction(constructor, DeclareParameters(constructor));
         var call = syntax.Call switch
         {
@@ -147,20 +147,32 @@ internal sealed partial class Binder
             : FindConstructorOf<SuperExpression>(syntax)?.MemberName.Span;
 
     /// <summary>
+    /// Gets where <paramref name="syntax"/>, in the body of a constructor of <paramref name="type"/>, names another
+    /// constructor if it is a call of one: <c>self(...)</c>, or <c>self.init(...)</c>, which means the same there.
+    /// </summary>
+    private static TextSpan? FindDelegationInBody(SyntaxNode syntax, DeclaredTypeSymbol type)
+        => syntax is CallExpression { Callee: var callee }
+            && WithoutParentheses(callee) is SelfExpression self
+            && (self.Label is not { Value: string name } || name == type.Name)
+            ? self.Span
+            : FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span;
+
+    /// <summary>
     /// Gets whether <paramref name="syntax"/> is <c>.init(...)</c>, where the <c>self</c> is missing.
     /// </summary>
     private static bool IsDelegationWithoutSelf(SyntaxNode? syntax)
         => syntax is CallExpression { Callee: ImplicitMemberExpression { MemberName.Kind: TokenKind.InitKeyword } };
 
     /// <summary>
-    /// Gets whether <paramref name="syntax"/> is <c>self.init(...)</c>, or a statement or the body of a <c>when</c>
-    /// entry that is <c>.init(...)</c>. Neither is allowed, but both mean another constructor of the type.
+    /// Gets whether <paramref name="syntax"/>, in the body of a constructor of <paramref name="type"/>, is
+    /// <c>self(...)</c> or <c>self.init(...)</c>, or a statement or the body of a <c>when</c> entry that is
+    /// <c>.init(...)</c>. None is allowed, but all mean another constructor of the type.
     /// </summary>
-    private static bool IsMeantAsDelegation(SyntaxNode syntax) => syntax switch
+    private static bool IsMeantAsDelegation(SyntaxNode syntax, DeclaredTypeSymbol type) => syntax switch
     {
         ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
         WhenEntry entry => IsDelegationWithoutSelf(entry.Body),
-        _ => FindConstructorOf<SelfExpression>(syntax) is not null,
+        _ => FindDelegationInBody(syntax, type) is not null,
     };
 
     /// <summary>

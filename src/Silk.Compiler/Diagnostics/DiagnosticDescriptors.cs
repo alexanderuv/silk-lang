@@ -1336,7 +1336,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "A constructor of '{0}' must call another one with ': self(...)' because '{0}' has a primary constructor; for code that always runs, write 'init {{ ... }}'",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A call of a constructor on <c>self</c> or another value, which only the header of a constructor can call (rule 4.6).</summary>
+        /// <summary>A call of a constructor on <c>self</c> or another value, or <c>self(...)</c> in the body of a constructor: only the header of one can call another (rule 4.6).</summary>
         public static readonly DiagnosticDescriptor ConstructorCalledOutsideHeader = new(
             id: "SILK2150",
             title: "Constructor called outside a header",
