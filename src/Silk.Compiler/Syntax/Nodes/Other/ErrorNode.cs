@@ -48,6 +48,11 @@ internal sealed class ErrorNode(
         : null;
 
     /// <summary>
+    /// Gets whether the construct starts with modifiers, and <c>private</c> is one of them.
+    /// </summary>
+    public bool IsPrivate => SkippedTokens.TakeWhile(static token => Parser.IsModifier(token.Kind)).Any(static token => token.Kind == TokenKind.PrivateKeyword);
+
+    /// <summary>
     /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>
     /// in an interpolation opens none after the end of the interpolation.
     /// </summary>

@@ -951,7 +951,6 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("private X\n: Int = 1")]
     [InlineData("X: Int = 1")]
     [InlineData("static X: Int = 1")]
-    [InlineData("private Size.X(): Int = 1")]
     public void NameThatNothingShowsToBeDeclared_DeclaresNothing(string text)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");

@@ -1,0 +1,29 @@
+interface Shape {
+    func Area(scale: Int): Int
+    let Name: String
+}
+interface Square : Shape {
+    override func Area(scale: Unknown): Int = 4
+}
+class Tile : Square {
+    override Shape.Name: String = "tile"
+}
+struct Flag : Square
+
+interface Left { func Text(n: Int): String = "left" }
+interface Right { func Text(n: Int): String = "right" }
+class Both : Left, Right {
+    override func Text(n: Unknown): String = "both"
+}
+open class Named {
+    let Name: = "named"
+}
+class Disc : Named(), Shape
+
+func Main() {
+    Print(Tile().Area(2))
+    Print(Both().Text(1))
+    let shape: Shape = Disc()
+    Print(shape.Name)
+    let size: Int = "large"
+}

@@ -74,7 +74,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, span, notes, name, kind, owner);
         }
 
-        DeclareFailedMember(type, name);
+        DeclareNameWithError(type, name);
         return true;
     }
 
