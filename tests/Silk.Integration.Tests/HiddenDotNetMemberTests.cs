@@ -806,6 +806,33 @@ public sealed class HiddenDotNetMemberTests
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(WithLibrary, LibraryWithOverridesThatDoNotImplement, program, error);
 
     /// <summary>
+    /// A class whose base class already implements the interface with a hidden member keeps that. Its own member of the name is
+    /// then sound although it could not implement the interface, so calls of the name mean it as usual.
+    /// </summary>
+    [Fact]
+    public Task CallOfAMemberBesideTheHiddenOneThatABaseClassKeeps_MeansTheMember()
+        => LibraryInterfaceTests.AssertRunsWithLibraryAsync(
+            """
+            public interface R { func Play(): String }
+            public open class Hidden : System.SecretTape(), R
+            """,
+            """
+            open class K : Hidden() {
+                protected override func Play(): String = "secret"
+                func Play(s: String): String = s
+                func T() = "${self.Play()} ${Play()} ${super.Play()} ${self.Play("a")} ${Play("b")}"
+            }
+            class Below : K() { func U() = "${self.Play()} ${Play()} ${super.Play()} ${super.Play("c")}" }
+            func Main() {
+                Print(K().T())
+                Print(Below().U())
+                Print("${K().Play("d")} ${Below().Play("e")} ${(K() as R).Play()}")
+            }
+            """,
+            "secret secret SecretTape.Play a b\nsecret secret secret c\nd e Tape.Play\n",
+            WithLibrary);
+
+    /// <summary>
     /// An abstract class that lists the interface leaves the member to its subclasses then, whether they list the interface or
     /// not. So it does where the override lacks a setter, or has one that is not <c>public</c>.
     /// </summary>
