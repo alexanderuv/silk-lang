@@ -27,3 +27,17 @@ func Main() {
     Print(shape.Name)
     let size: Int = "large"
 }
+
+interface Ruler { func Measure(unit: Int = 1) }
+interface Scale { func Measure(unit: Int = 10) }
+interface Meter : Ruler, Scale {
+    override func Measure(unit: Unknown) { }
+}
+class Tape : Meter {
+    override func Measure(unit: Int) { }
+}
+func Use(meter: Meter, tape: Tape) {
+    meter.Measure()
+    tape.Measure()
+    let size: Int = "large"
+}
