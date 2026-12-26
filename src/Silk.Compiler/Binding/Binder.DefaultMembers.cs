@@ -41,7 +41,7 @@ internal sealed partial class Binder
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
-        var members = InterfaceMembersOf(type, name, includesOwn);
+        var members = InheritedFromInterfaces(type, name, includesOwn);
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper

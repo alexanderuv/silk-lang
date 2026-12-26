@@ -942,7 +942,7 @@ public sealed class DotNetInterfaceTests
             "SILK2267 9:26: 'C' inherits 'Greeting' from both 'IQuietGreeter' and 'Polite'; override it to choose one",
             "SILK2015 10:64: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
             "SILK2198 12:7: 'F' does not implement 'Assignable.Target: String'",
-            "SILK2015 13:59: Using a member on 'super' that a .NET type implements explicitly is not yet supported by the compiler",
+            "SILK2315 13:59: 'Hermit' implements 'IGreeter.Target' only for 'IGreeter'; use it on '(... as IGreeter)'",
             "SILK2198 15:7: 'H' does not implement 'Textual.Clone(): String'",
             "SILK2267 16:20: 'I' inherits 'Target' from both 'IWorldGreeter' and 'IMarsGreeter'; override it to choose one");
 
