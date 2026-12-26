@@ -21,6 +21,9 @@ internal sealed partial class Binder
 {
     // The 'this' and 'base' in calls that call no constructor with 'self' or 'super' instead, or that something has as its name.
     private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
+    // The types with a 'this' in the code that creates their objects, where nothing known has that name. It is meant as 'self',
+    // and may assign or read any property.
+    private readonly HashSet<DeclaredTypeSymbol> _constructedWithUndefinedThis = [];
 
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
@@ -81,7 +84,8 @@ internal sealed partial class Binder
         // a member that failed is not bound, and may mean the property of that name.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
-            .. type.AllProperties.Where(property => property.HasBackingField
+            .. type.AllProperties.Where(property => !_constructedWithUndefinedThis.Contains(type)
+                && property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
                 && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
@@ -92,8 +96,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
-    /// <paramref name="name"/>, alone or after <c>self.</c> or a <c>this.</c> meant as that. A compound assignment
-    /// reads it first, so it does not give it its first value.
+    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
+    /// does not give it its first value.
     /// </summary>
     private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
     {
@@ -103,7 +107,7 @@ internal sealed partial class Binder
         bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
         {
             IdentifierExpression identifier => identifier.Name == name,
-            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression or IdentifierExpression { Name: "this" },
+            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
             _ => false,
         };
     }

@@ -1398,11 +1398,8 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                // A 'this' is bound as the 'self' that it means, so that what it assigns counts as assigned.
-                var keyword = FindKeywordMeantBy(name, memberName, context);
-                return ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, keyword) && keyword is "self"
-                    ? SelfAt(syntax, context.EnclosingType!, context)
-                    : new BoundErrorExpression(syntax);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context));
+                return new BoundErrorExpression(syntax);
         }
     }
 

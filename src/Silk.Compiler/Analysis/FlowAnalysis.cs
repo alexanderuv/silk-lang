@@ -764,7 +764,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         if (syntax is Argument { Expression: IdentifierExpression { Name: var name } })
             _state.Assigned.UnionWith(_tracked.Where(value => value.Name == name));
-        else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && (IsSelf(target) || target is IdentifierExpression { Name: "this" }))
+        else if (syntax is Argument { Expression: MemberAccessExpression { Name: var member, Target: var target } } && IsSelf(target))
             _state.Assigned.UnionWith(_properties.Where(property => property.Name == member));
 
         foreach (var child in syntax.Children)

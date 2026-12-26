@@ -618,11 +618,13 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
-    /// <returns>Whether nothing is known that has the name, and so <paramref name="keyword"/> is meant if there is one.</returns>
-    private bool ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
     {
+        if (name is "this" && context is { IsConstruction: true, EnclosingType: { } constructed })
+            _constructedWithUndefinedThis.Add(constructed);
+
         if (MayInheritUnknownMember(name, context))
-            return true;
+            return;
 
         if (context.EnclosingType is { } type
             && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, span, new UseSite(context.Scope, type))
@@ -631,20 +633,15 @@ internal sealed partial class Binder
                 || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
-            return false;
+            return;
         }
 
         if (IsInternalType(name))
-        {
             ReportInternalType(span, name);
-            return false;
-        }
-
-        if (keyword is not null)
+        else if (keyword is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
             _diagnostics.Report(undefined, span, name);
-        return true;
     }
 
     /// <summary>

@@ -97,6 +97,8 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C(let A: Int) : Missing { init() { base(1) } }")]
     [InlineData("class C : Missing { init() { base(1) }; func F() { this.F(); base.F() } }")]
     [InlineData("class C : Missing { let A: Int; init(n: Int) { this.A = n } }")]
+    [InlineData("class C : Missing { let A: Int; init() { Print(this); let a = this.A; A = a } }")]
+    [InlineData("class C : Missing { func F() { let s: String = this; if this == 1 { } }; func G(): Int = this }")]
     public void ThisOrBaseWithAnUnknownBaseClass_ReportsOnlyThatClass(string declaration)
         => AssertErrors(declaration + Main, $"SILK2014 1:{declaration.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found");
 
@@ -121,7 +123,8 @@ public sealed class BinderThisAndBaseTests
         => AssertErrors($"class C {{ init() {{ Print(this); base.ToString() }} }}{Main}", $"SILK2237 1:26: {ThisIsSelf}", $"SILK2237 1:33: {BaseIsSuper}");
 
     /// <summary>
-    /// A property that is assigned after <c>this.</c> counts as assigned, as it does after <c>self.</c>.
+    /// A <c>this</c> that is meant as <c>self</c> may assign any property, so nothing is reported about properties that are not
+    /// assigned, or are used before.
     /// </summary>
     [Theory]
     [InlineData("class C { let X: Int; init(x: Int) { this.X = x } }", 38)]
@@ -130,21 +133,20 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C : B { let X: Int; init(x: Int) : super(x) { this.X = x } }", 53)]
     [InlineData("class C { let X: Int; init(x: Int) { if x > 1 { this.X = x } else { self.X = 1 } } }", 49)]
     [InlineData("class C { let X: Int; init { this.X = 2 } }", 30)]
+    [InlineData("class C { let X: Int; init() { Print(this); X = 1 } }", 38)]
+    [InlineData("class C { let X: Int; init() { let y = this.X; X = y } }", 40)]
     [InlineData("class C { let X: Int; init() { (this).X = 2 } }", 33)]
-    [InlineData("class C { let X: Int; init(x: Int) { this.X = x }; func F(): Int { let c = this; return c.X } }", 38, 76)]
-    public void AssignmentAfterThis_GivesAPropertyItsValue(string declaration, params int[] columns)
+    public void ThisInAConstructor_CausesNoErrorAboutUnassignedProperties(string declaration, params int[] columns)
         => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", [.. columns.Select(static column => $"SILK2237 1:{column}: {ThisIsSelf}")]);
 
     /// <summary>
-    /// In a call that is wrong itself, <c>this(...)</c>, <c>base(...)</c> and an assignment through <c>this</c> are not known to
-    /// be missing.
+    /// The arguments of a call that is wrong itself are not bound, and may have a call of a constructor.
     /// </summary>
     [Theory]
     [InlineData("class C(let A: Int) { init() { Missing(this(1)) } }", 32)]
     [InlineData("class C(let A: Int) { init() { Missing(this.init(1)) } }", 32)]
     [InlineData("class C(let A: Int) { init() { Missing(base(1)) } }", 32)]
     [InlineData("class C : B { init() { Missing(base(1)) } }", 24)]
-    [InlineData("class C { let X: Int; init() { Missing(&this.X) } }", 32)]
     public void ThisOrBaseInACallOfAnUnknownFunction_ReportsOnlyThatFunction(string declaration, int column)
         => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", $"SILK2002 1:{column}: The function 'Missing' does not exist");
 
