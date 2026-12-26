@@ -1372,6 +1372,7 @@ internal sealed partial class Binder
         if (!_conflictingMembers.TryGetValue(type, out var conflicting))
             _conflictingMembers.Add(type, conflicting = []);
         conflicting.Add(member);
+        _undecidedMembers.Add((type, member.Name));
     }
 
     /// <summary>

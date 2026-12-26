@@ -200,7 +200,7 @@ internal sealed partial class Binder
         var name = syntax.MemberName.Span;
         var site = UseSite.Of(type, isStatic, context.Scope);
         var owner = FindOwner(type, syntax.Name, site);
-        if (MayMeanFailedMember(type, syntax.Name))
+        if (MayMeanFailedMember(type, syntax.Name, name))
             return null;
 
         if (HasMethod(owner, syntax.Name, site))
@@ -366,7 +366,7 @@ internal sealed partial class Binder
         var isStatic = receiver is null;
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
-        if (MayMeanFailedMember(type, callee.Name))
+        if (MayMeanFailedMember(type, callee.Name, callee.MemberName.Span))
             return BindCallOfFailed(syntax, context);
 
         var site = UseSite.Of(type, isStatic, context.Scope);

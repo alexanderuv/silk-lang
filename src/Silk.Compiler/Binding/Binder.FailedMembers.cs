@@ -1,6 +1,7 @@
 using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Lexer;
 using Silk.Compiler.Symbols;
+using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
 
@@ -14,6 +15,14 @@ internal sealed partial class Binder
     // override, implement or hide. Of a member that is not supported or that the parser abandoned, only the name is known. An
     // error in a default value does not count, because those are bound only with the bodies.
     private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _failedMembers = [];
+
+    // The names of the members that each type has been reported for because it leaves them out, or because it inherits several
+    // and must choose. What it declares once that is corrected is what 'super' means in its subtypes.
+    private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _undecidedMembers = [];
+
+    // The members used on 'super' so far, with where they are named, or null once '_undecidedMembers' is complete. A body that is
+    // bound to infer a type can come before.
+    private List<(NamedType Type, string Name, TextSpan Span)>? _earlyUsesOnSuper = [];
 
     /// <summary>
     /// Runs <paramref name="declare"/>, which declares the member <paramref name="name"/> of <paramref name="type"/>, and
@@ -72,6 +81,48 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayMeanFailedMember(NamedType type, string name)
         => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayMeanFailedMember(inheriting, name);
+
+    /// <summary>
+    /// Gets whether the member <paramref name="name"/> of <paramref name="type"/>, named at <paramref name="span"/>, may be a
+    /// failed one, or on <c>super</c> one that a type above leaves out or must choose, so that nothing is reported about the use.
+    /// </summary>
+    private bool MayMeanFailedMember(NamedType type, string name, TextSpan span)
+    {
+        if (type.IsSuper)
+            _earlyUsesOnSuper?.Add((type, name, span));
+        return MayMeanFailedMember(type, name) || type.IsSuper && IsUndecidedOnSuper(type, name);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, that of <c>super</c>, or one of its supertypes has been reported for the member
+    /// <paramref name="name"/> because it leaves it out or must choose one. The type that the code is in does not count.
+    /// </summary>
+    private bool IsUndecidedOnSuper(NamedType type, string name)
+    {
+        if (_undecidedMembers.Count == 0)
+            return false;
+
+        var above = type.PlainSuperOf is { } user ? SelfAndSupertypesOf(user).Skip(1)
+            : type.Type is DeclaredTypeSymbol listed ? SelfAndSupertypesOf(listed)
+            : [];
+        return above.Any(inherited => _undecidedMembers.Contains((inherited, name)));
+    }
+
+    /// <summary>
+    /// Takes back what has been reported about the uses on <c>super</c> that were bound before every type was checked, if they
+    /// turn out to be undecided (see <see cref="IsUndecidedOnSuper"/>).
+    /// </summary>
+    private void ForgetErrorsOfUndecidedMembers()
+    {
+        DiagnosticBag[] reported = [_programDiagnostics, .. _heldInferenceDiagnostics.Values];
+        foreach (var (_, _, span) in _earlyUsesOnSuper!.Where(use => IsUndecidedOnSuper(use.Type, use.Name)))
+        {
+            foreach (var diagnostics in reported)
+                diagnostics.RemoveIn(span, count: 0);
+        }
+
+        _earlyUsesOnSuper = null;
+    }
 
     /// <summary>
     /// Gets whether nothing is reported about how the members <paramref name="name"/> of <paramref name="type"/> go with each

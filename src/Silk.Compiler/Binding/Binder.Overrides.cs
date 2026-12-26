@@ -704,6 +704,7 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportNotImplemented(DeclaredTypeSymbol type, ValueSymbol[] missing, string? toList, ValueSymbol[] implementing)
     {
+        _undecidedMembers.UnionWith(missing.Select(member => (type, member.Name)));
         var names = new TypeNames(
             [type, .. missing.SelectMany(static member => member is FunctionSymbol method ? TypesIn(method) : [OwnerOf(member)]), .. missing.Select(TypeOf)]);
         var advice = "";

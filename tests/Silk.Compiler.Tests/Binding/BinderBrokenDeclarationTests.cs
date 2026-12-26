@@ -103,6 +103,73 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2014 3:29: The type 'Nope' could not be found",
             "SILK2014 4:29: The type 'Nope' could not be found");
 
+    // ---- A member that a type leaves out, or must choose ----
+
+    /// <summary>
+    /// The member that is missing would be the one that runs, whether the type of the use is written or inferred.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class S { abstract func F(): Int }\nopen class R : S()", "override func F(): Int = super.F() * 2", "S.F(): Int")]
+    [InlineData("abstract class S { abstract func F(): Int }\nopen class R : S()", "override func F() = super.F() * 2", "S.F(): Int")]
+    [InlineData("abstract class S { abstract func F(): Int }\nopen class R : S()", "override func F(): Int = 1; func G(): String = super<R>.F().Missing", "S.F(): Int")]
+    [InlineData("abstract class S { abstract func F(): Int }\nopen class R : S()", "override func F(): Int = 1; func G() = Id(super.F()); func H() = Id(G())", "S.F(): Int")]
+    [InlineData("interface S { func F(): Int }\nopen class R : S", "override func F(): Int = super.F() * 2", "S.F(): Int")]
+    [InlineData("interface S { func F(): Int }\nopen class R : S", "override func F() = super.F() * 2", "S.F(): Int")]
+    [InlineData("abstract class S { abstract let P: Int }\nopen class R : S()", "override let P: Int = 1; func G(): Int = super.P * 2", "S.P: Int")]
+    [InlineData("interface S { var P: Int }\nopen class R : S", "override var P: Int = 1; func G() { super.P = super.P + 1; super.P += 1; super.P++ }", "S.P: Int")]
+    [InlineData("interface S { let P: Int }\nopen class R : S", "override let P = super.P * 2", "S.P: Int")]
+    [InlineData("\nopen class R : System.IDisposable", "override func Dispose() { super.Dispose() }", "IDisposable.Dispose()")]
+    public void MemberThatABaseClassLeavesOut_IsNotReportedOnSuper(string types, string member, string missing)
+        => AssertErrors(
+            $"{types}\nclass C : R() {{ {member} }}\nclass D : R() {{ {member} }}\nfunc Id(n: Int): Int = n{Main}",
+            $"SILK2198 2:12: 'R' does not implement '{missing}'");
+
+    /// <summary>
+    /// An override in the type above would decide which of the members a use means.
+    /// </summary>
+    [Theory]
+    [InlineData("interface J : A, B", "interface K : J")]
+    [InlineData("interface J : A, B", "interface M : J\ninterface K : M")]
+    [InlineData("interface J : A, B", "class K : J")]
+    [InlineData("interface J : A, B", "struct K : J")]
+    [InlineData("open class J : A, B", "class K : J()")]
+    public void MemberThatATypeInheritsFromSeveral_IsNotReportedOnSuperBelow(string j, string k)
+    {
+        var second = j.IndexOf('B', StringComparison.Ordinal) + 1;
+        foreach (var type in (string[])[": String", ""])
+        {
+            AssertErrors(
+                $"interface A {{ func F(): String = \"a\" }}\ninterface B {{ func F(): String = \"b\" }}\n{j}\n{k} {{ override func F(){type} = \"k\" + super.F() }}{Main}",
+                $"SILK2267 3:{second}: 'J' inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+        }
+
+        AssertErrors(
+            $"interface A {{ var P: String get() = \"a\" }}\ninterface B {{ var P: String get() = \"b\" }}\n{j}\n{k} {{ override var P: String get() = \"k\" + super.P }}{Main}",
+            $"SILK2267 3:{second}: 'J' inherits 'P' from both 'A' and 'B'; override it to choose one\n1:19: 'A.P' is declared here\n2:19: 'B.P' is declared here");
+    }
+
+    /// <summary>
+    /// Only what a type above lacks may be meant: not a member of another name, one of another interface that is named, nor one of
+    /// the type that the code is in.
+    /// </summary>
+    [Fact]
+    public void MemberThatNoTypeAboveLacks_IsStillReportedOnSuper()
+        => AssertErrors(
+            $$"""
+            interface I { func F(): Int; func G(): Int }; interface A { func H() { } }; interface B { func H() { } }
+            open class R : I { override func G(): Int = 1; func U(): Int = super.F() }
+            abstract class C : R(), I { func U1() = super<I>.F(); func U2(): String = super.G() }
+            interface J : A, B { func U() = super.H() }
+            abstract class D : I { func U() = super.F() }{{Main}}
+            """,
+            "SILK2198 2:12: 'R' does not implement 'I.F(): Int'",
+            "SILK2234 2:70: Cannot call 'I.F' with 'super' because it is abstract",
+            "SILK2234 3:50: Cannot call 'I.F' with 'super' because it is abstract",
+            "SILK2009 3:75: Cannot convert type 'Int' to 'String'",
+            "SILK2267 4:18: 'J' inherits 'H' from both 'A' and 'B'; override it to choose one\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
+            "SILK2269 4:39: 'super.H' could mean 'A.H' or 'B.H'; name one with 'super<T>'\n1:66: 'A.H' is declared here\n1:96: 'B.H' is declared here",
+            "SILK2234 5:41: Cannot call 'I.F' with 'super' because it is abstract");
+
     // ---- A broken header ----
 
     [Theory]
@@ -174,6 +241,15 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2014 4:14: The type 'Nope' could not be found",
             "SILK2066 4:56: 'Engine' is protected and cannot be used here",
             "SILK2066 5:36: 'Engine' is protected and cannot be used here");
+
+    /// <summary>
+    /// A header that is still being bound because its own class inherits the type that it names is not a broken one.
+    /// </summary>
+    [Fact]
+    public void ProtectedNestedType_InAClassWhoseHeaderNeedsIt_IsReported()
+        => AssertErrors(
+            $"open class Q {{ interface Deep }}\nopen class Animal {{ protected open class Engine : Q() }}\nclass Outer : Outer.J.Deep {{ open class J : Animal.Engine() }}{Main}",
+            "SILK2066 3:52: 'Engine' is protected and cannot be used here");
 
     [Fact]
     public void BrokenHeader_SilencesNothingElsewhere()
