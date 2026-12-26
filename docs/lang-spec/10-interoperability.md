@@ -323,7 +323,7 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 > - a member with a generic, nullable, delegate or `ref struct` type in its signature, or with something there that Silk has no form for ([rule 10.4.3](#rules-for-net-members))
 > - a member that a generic type declares
 >
-> A member with an array parameter has a limit of its own: the type `Array<T>` cannot be written yet. Such a member that a type must implement, as those of `System.IO.Stream`, is reported as not implemented, and declaring it is an error that says that a generic type is not yet supported.
+> The type `Array<T>` cannot be written yet either, so no program can declare a member that needs it written, such as one with an array parameter or a computed property of an array type. Declaring one is an error that says that a generic type is not yet supported, and a type that must implement one, such as a class that extends `System.IO.Stream`, gets the error for a member that is not implemented. A method that only returns an array can leave its type to be inferred.
 >
 > A C# interface can give a member of an interface that it extends a body, or take its body away, by declaring it explicitly (`string IBase.F() => "";`). Rules 4.10.4 and 4.11 apply as if it were an override in Silk.
 >

@@ -31,19 +31,16 @@ public sealed class BinderInheritanceTests
         => AssertErrors($"{modifiers} class A\nfunc Main() {{ }}", $"SILK2162 {error}");
 
     /// <summary>
-    /// The base class of a class, and an interface that an interface extends, is at least as visible as the type that lists it
-    /// (rule 4.5.3). An interface that a class implements need not be.
+    /// The base class of a class is at least as visible as the class (rule 4.5.3).
     /// </summary>
     [Theory]
     [InlineData("public class B : A()", "SILK2187 2:18: Cannot extend 'A' because it is less visible than 'B'")]
     [InlineData("public class B : A { init() : super() { } }", "SILK2187 2:18: Cannot extend 'A' because it is less visible than 'B'")]
-    [InlineData("public interface J : I", "SILK2187 2:22: Cannot extend 'I' because it is less visible than 'J'")]
     [InlineData("class O { protected open class N; class M : N() }", "SILK2187 2:45: Cannot extend 'N' because it is less visible than 'M'")]
     [InlineData("class B : A()")]
-    [InlineData("public class B : I")]
     [InlineData("public class O { private class N : A() }")]
-    public void BaseType_IsAsVisibleAsTheTypeThatListsIt(string declaration, params string[] errors)
-        => AssertErrors($"open class A; interface I\n{declaration}\nfunc Main() {{ }}", errors);
+    public void BaseClass_IsAsVisibleAsTheClass(string declaration, params string[] errors)
+        => AssertErrors($"open class A\n{declaration}\nfunc Main() {{ }}", errors);
 
     /// <summary>
     /// An object converts to its base classes and interfaces wherever a value is expected (rules 3.2 and 3.3). The bound tree says

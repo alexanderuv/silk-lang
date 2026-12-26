@@ -1035,7 +1035,7 @@ internal sealed partial class Binder
     {
         /// <summary>Gets the member, which cannot be used, for an error.</summary>
         public HiddenMember AsHidden()
-            => new(Declaring.SilkType, Member?.Visibility ?? throw new UnreachableException("Only a method that can be used has no description."));
+            => new(Declaring.SilkType, Member?.Visibility ?? throw new UnreachableException("Only a method that can be used has no description."), Member: null);
     }
 
     /// <summary>The methods of a name, which can only be called.</summary>

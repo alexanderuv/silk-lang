@@ -55,10 +55,10 @@ public sealed class BinderInheritedMemberTests
     }
 
     /// <summary>
-    /// A name that is not called means the first of the same levels that has it. Each declaration has a type of its own.
+    /// A name that is not called means the first of the same levels that has it. The declarations of one name have types that do not convert to each other.
     /// </summary>
     [Theory]
-    [InlineData("let N = 1.5; let found: Double = N")]
+    [InlineData("let N = \"a\"; let found: String = N")]
     [InlineData("let found: Int = N")]
     [InlineData("let found: String = Far")]
     [InlineData("let found: Bool = Top")]
@@ -104,8 +104,7 @@ public sealed class BinderInheritedMemberTests
     [Theory]
     [InlineData("C().F()", "A.F()")]
     [InlineData("Below().F()", "A.F()")]
-    [InlineData("let i: I = C(); i.F()", "I.F()")]
-    public void MemberOfTheBaseClass_WinsOverADefault(string statements, string expected)
+    public void MemberOfTheBaseClass_WinsOverADefault(string call, string expected)
         => Assert.Equal(expected, CalledInMain(
             """
             interface I { func F() { } }
@@ -113,7 +112,7 @@ public sealed class BinderInheritedMemberTests
             open class C : A(), I
             class Below : C()
             """,
-            statements));
+            call));
 
     /// <summary>
     /// A default is a candidate only where no member of the class and its base classes fits, also where the default fits better

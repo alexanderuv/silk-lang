@@ -37,6 +37,19 @@ public sealed class BinderOverrideTests
         => AssertNoDiagnostics($"public abstract class A {{ {inBase} }}\npublic abstract class B : A() {{ {inSubclass} }}\nclass Hidden{Main}");
 
     /// <summary>
+    /// The note is at the <c>private</c> method with the parameter types of the override, also where a closer class has another
+    /// overload, and otherwise at the closest one.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Int", "1:29: 'A.F' is declared here")]
+    [InlineData("s: String", "2:35: 'B.F' is declared here")]
+    [InlineData("b: Bool", "2:35: 'B.F' is declared here")]
+    public void OverrideOfOneOfSeveralPrivateMethods_IsReportedWithANoteAtTheOneThatFits(string parameter, string note)
+        => AssertErrors(
+            $"open class A {{ private func F(n: Int) {{ }} }}\nopen class B : A() {{ private func F(s: String) {{ }} }}\nclass C : B() {{ override func F({parameter}) {{ }} }}{Main}",
+            $"SILK2066 3:31: 'F' is private and cannot be used here\n{note}");
+
+    /// <summary>
     /// The position is that of the member's name, or of the modifier or type at fault.
     /// </summary>
     [Theory]

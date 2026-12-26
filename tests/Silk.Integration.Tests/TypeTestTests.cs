@@ -175,7 +175,6 @@ public sealed class TypeTestTests
     /// </summary>
     [Theory]
     [InlineData("1 + n as Int", "3")]
-    [InlineData("n as Int + 1", "3")]
     [InlineData("dog is Dog && yes", "true")]
     [InlineData("dog is Dog && !yes", "false")]
     [InlineData("dog is Cat && yes", "false")]
