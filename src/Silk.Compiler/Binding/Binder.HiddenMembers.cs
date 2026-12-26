@@ -32,8 +32,12 @@ internal sealed partial class Binder
         void Check(Symbol member, TextSpan span)
         {
             // A nested type with the name of the class or of a method of 'Any' has been reported.
-            if (member.Name != type.Name && !IsNameOfMethodOfAny(member.Name) && !IsUnchecked(type, member.Name) && ReportHidingMember(type, member, span))
+            if (member.Name != type.Name
+                && !IsNameOfMethodOfAny(member.Name)
+                && (IsUnchecked(type, member.Name) ? FindMemberHiddenBy(type, member) is not null : ReportHidingMember(type, member, span)))
+            {
                 failed.Add(member.Name);
+            }
         }
     }
 

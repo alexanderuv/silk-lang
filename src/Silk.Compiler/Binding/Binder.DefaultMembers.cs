@@ -15,9 +15,6 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The members that implement or override a method of an interface whose return type is inferred. The types are compared
-    // once every body is bound.
-    private readonly List<ValueSymbol> _implementationsOfInferred = [];
     // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
     // the call ends, the function that it calls, that method, and the type that the call is made on, which has the interface.
     private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
@@ -310,10 +307,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> is reported once every body is bound because of what it overrides.
+    /// Gets whether <paramref name="member"/> is reported because its type does not fit what it overrides, as far as the types are known.
     /// </summary>
     private bool IsReportedOverride(ValueSymbol member)
-        => OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
+        => OverriddenBy(member) is { } overridden
+            && CanCompareTypes([member, overridden])
+            && TypeOf(member) != TypeOf(overridden)
+            && !IsSubtypeForOverride(TypeOf(member), TypeOf(overridden));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
@@ -1003,17 +1003,4 @@ internal sealed partial class Binder
         => type.Interfaces.LastOrDefault(listed => _core.IsSubtype(listed, inherited)) is { } listed
             ? _listedInterfaces[(type, listed)]
             : type.Declaration.Name.Span;
-
-    /// <summary>
-    /// Compares the types of the members that implement or override one whose type is inferred, once every body is bound.
-    /// </summary>
-    private void CheckImplementationsOfInferred()
-    {
-        foreach (var member in _implementationsOfInferred)
-        {
-            _ = ImplementedBy(member)
-                .Where(implemented => MustFit(member, implemented))
-                .All(implemented => CheckOverrideType(member, TypeOf(member), implemented, _programDiagnostics));
-        }
-    }
 }

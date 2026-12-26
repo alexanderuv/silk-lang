@@ -26,10 +26,10 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<MethodSymbol>> _methodsToAdd = [];
     // The methods and properties whose types are inferred, each with the member it overrides.
     private readonly Dictionary<ValueSymbol, ValueSymbol> _overrides = [];
-    // The overrides of a member whose own type is inferred, and those further down that override them, base
-    // classes first. The types are compared as soon as all of them are known, at the latest once every body is bound,
-    // because the body or initializer of either member may use the other.
-    private readonly OrderedDictionary<ValueSymbol, ValueSymbol> _overridesOfInferred = [];
+    // The members that override or implement one whose own type is inferred, and those further down that override or implement
+    // them, base types first. Each has the member of the base class that it is compared with, if there is one. The types are
+    // compared as soon as all of them are known (see InferOverriddenTypes).
+    private readonly OrderedDictionary<ValueSymbol, ValueSymbol?> _overridesOfInferred = [];
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
     // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
@@ -467,12 +467,18 @@ internal sealed partial class Binder
         var isInferred = IsTypeInferred(member);
         if (isInferred)
             _overrides.Add(member, overridden);
-        if (!IsTypeInferred(overridden) && !_overridesOfInferred.ContainsKey(overridden))
+        if (!IsCheckedOnceInferred(overridden))
             return isInferred || CheckOverrideType(member, TypeOf(member), overridden, _diagnostics);
 
         _overridesOfInferred.Add(member, overridden);
         return true;
     }
+
+    /// <summary>
+    /// Gets whether the type of <paramref name="overridden"/> is inferred, or that of a member which it overrides or implements, so
+    /// that whether it fits is not known at first.
+    /// </summary>
+    private bool IsCheckedOnceInferred(ValueSymbol overridden) => IsTypeInferred(overridden) || _overridesOfInferred.ContainsKey(overridden);
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, just inferred for <paramref name="member"/>, fits what the member
@@ -520,14 +526,13 @@ internal sealed partial class Binder
     /// Checks that <paramref name="actual"/>, written in the declaration of <paramref name="member"/> or inferred
     /// from its body or initializer, is that of <paramref name="overridden"/> or a reference type that is a subtype of it
     /// (rule 4.9.1), or reports to <paramref name="diagnostics"/> that it is not. Where a property has a setter, only the
-    /// same type fits. Nothing is reported if the name <see cref="IsUnchecked"/>, as it is after an error about an inferred type.
+    /// same type fits. If the name <see cref="IsUnchecked"/>, nothing is reported, but the name fails all the same, so that the
+    /// uses of the member report nothing either.
     /// </summary>
     private bool CheckOverrideType(ValueSymbol member, TypeSymbol actual, ValueSymbol overridden, DiagnosticBag diagnostics)
     {
         if (DeclaringTypeOfMember(member) is not { } type)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
-        if (IsUnchecked(type, NameOf(member)))
-            return true;
 
         var expected = TypeOf(overridden);
         var property = member as PropertySymbol;
@@ -540,6 +545,13 @@ internal sealed partial class Binder
             return true;
         }
 
+        // Until all members are declared, the other checks of the type go on (see BindOverrides).
+        var isUnchecked = IsUnchecked(type, NameOf(member));
+        if (_areAllDeclared)
+            DeclareFailedMember(type, NameOf(member));
+        if (isUnchecked)
+            return false;
+
         // The annotation helps only where it makes the value of the body fit. The message is about a return type, so a
         // property gets the general one.
         var fitsWithAnnotation = member is FunctionSymbol { IsReturnTypeInferred: true } method
@@ -551,9 +563,6 @@ internal sealed partial class Binder
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
-        // Before that, the other checks of the type go on (see BindOverrides).
-        if (_areAllDeclared)
-            DeclareFailedMember(type, NameOf(member));
         var owner = NamedOwnerOf(overridden);
         var names = new TypeNames([actual, expected, owner]);
         var notes = NotesAt(DeclaredAtOf(overridden), names.Of(owner), overridden.Name);
@@ -584,24 +593,20 @@ internal sealed partial class Binder
         => actual is { HasValue: true, IsValueType: false } && (_core.IsSubtype(actual, expected) || MayDeriveFrom(actual, expected));
 
     /// <summary>
-    /// Infers the types of the overridden members before those of their overrides, so that an override that does
-    /// not fit is reported before its type is used, unless the body or initializer of the one uses the other.
+    /// Infers the types of the overridden and implemented members before those that override or implement them, and compares
+    /// them, so that one that does not fit is reported before it is used, unless the body or initializer of the one uses the other.
     /// </summary>
     private void InferOverriddenTypes()
     {
         foreach (var (member, overridden) in _overridesOfInferred)
-            _ = (TypeOf(overridden), TypeOf(member));
-    }
-
-    /// <summary>
-    /// Compares the types of the overrides that could not be compared before every body was bound.
-    /// </summary>
-    private void CheckOverridesOfInferred()
-    {
-        foreach (var member in _overridesOfInferred.Keys)
+        {
+            if (overridden is not null)
+                _ = TypeOf(overridden);
+            foreach (var implemented in ImplementedBy(member))
+                _ = TypeOf(implemented);
+            _ = TypeOf(member);
             TryCheckOverridesUpTo(member);
-        CheckImplementationsOfInferred();
-        CheckMembersBesideExplicit();
+        }
     }
 
     /// <summary>
@@ -611,10 +616,10 @@ internal sealed partial class Binder
     /// <returns>Whether every type that this needs is known.</returns>
     private bool TryCheckOverridesUpTo(ValueSymbol member)
     {
-        Stack<(ValueSymbol Member, ValueSymbol Overridden)> pending = [];
-        for (var current = member; ;)
+        Stack<(ValueSymbol Member, ValueSymbol? Overridden)> pending = [];
+        for (var current = member; current is not null;)
         {
-            if (!IsTypeKnown(current))
+            if (!IsTypeKnown(current) || !ImplementedBy(current).All(IsTypeKnown))
                 return false;
             if (_checkedOverridesOfInferred.Contains(current) || !_overridesOfInferred.TryGetValue(current, out var overridden))
                 break;
@@ -627,7 +632,8 @@ internal sealed partial class Binder
         foreach (var (current, overridden) in pending)
         {
             _checkedOverridesOfInferred.Add(current);
-            CheckOverrideType(current, TypeOf(current), overridden, _programDiagnostics);
+            if (overridden is null || CheckOverrideType(current, TypeOf(current), overridden, _programDiagnostics))
+                FitsImplemented(current, TypeOf(current), _programDiagnostics);
         }
 
         return true;
