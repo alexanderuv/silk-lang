@@ -151,7 +151,7 @@ internal sealed partial class Binder
             {
                 ReportUndeclarableMember(type, dotNet, name.Member, reason, span);
             }
-            else if (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
+            else if (!HasFailedParameterType(member) && (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !named.Any(HasFailedParameterType)))
             {
                 var similar = named.Length > 0 ? named : @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
@@ -1178,7 +1178,8 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            ReportSeveralImplementations(type, member.Name, first, second);
+            if (!MayHaveMemberFor(type, member))
+                ReportSeveralImplementations(type, member.Name, first, second);
         }
     }
 

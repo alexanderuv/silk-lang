@@ -1132,7 +1132,8 @@ internal sealed partial class Binder
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
     /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of
-    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first.
+    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first. One that
+    /// a member with an error may be meant to solve is not (see <see cref="MayHaveMemberFor"/>).
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
@@ -1156,14 +1157,66 @@ internal sealed partial class Binder
             }
         }
 
-        foreach (var (first, second, listed) in conflicts.OrderBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First)))
+        var ordered = conflicts
+            .OrderBy(conflict => MayBeSolved(conflict.First, conflict.Second))
+            .ThenBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First));
+        foreach (var (first, second, listed) in ordered)
         {
             if (IsInConflict(type, second))
                 continue;
 
             DeclareConflict(type, second);
-            ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
+            if (!MayBeSolved(first, second))
+                ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
+
+        bool MayBeSolved(ValueSymbol first, ValueSymbol second) => MayHaveMemberFor(type, first) || MayHaveMemberFor(type, second);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a member with an error that may be meant to implement or override
+    /// <paramref name="member"/>, one of an interface. The type can declare it or inherit it from a base class or from an
+    /// interface that extends the one of <paramref name="member"/>. It has the name of <paramref name="member"/>, and one of
+    /// these is true:
+    /// <list type="bullet">
+    /// <item>Only its name is known (see <see cref="DeclareFailedMember"/>), or it is a parameter of the primary constructor (see
+    /// <see cref="HasParameterMeantAsOverride"/>).</item>
+    /// <item>It has a parameter of an unknown type, as the generated <c>Copy</c> of a struct can have from the constructor.</item>
+    /// <item>It is one of an interface, and is reported because it overrides nothing. For those of classes, see
+    /// <see cref="CheckAbstractMembers"/>.</item>
+    /// </list>
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="member">The interface member.</param>
+    /// <param name="needsBody">
+    /// Whether an inherited one of an interface counts only with a body. Without one, it leaves the member to the type.
+    /// </param>
+    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool needsBody = false)
+    {
+        if (GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
+            return true;
+
+        return SelfAndSupertypesOf(type)
+            .Where(declaring => declaring is not InterfaceSymbol || declaring.AllInterfaces.Contains(member.ContainingType))
+            .Any(declaring => HasUnknownMember(declaring) || MembersNamedLikeIt(declaring).Any(own => HasError(own) && (declaring == type || MayBeMeant(own))));
+
+        // One that hides an inherited member is known, and is not meant to override any.
+        bool HasUnknownMember(DeclaredTypeSymbol declaring)
+            => HasParameterMeantAsOverride(declaring, member.Name)
+                || HasFailedMember(declaring, member.Name) && !MembersNamedLikeIt(declaring).Any(own => !IsMarkedOverride(own) && _failedOverrides.Contains(own));
+
+        // The methods of a class are added to it only after its interfaces have been compared.
+        IEnumerable<ValueSymbol> MembersNamedLikeIt(DeclaredTypeSymbol declaring)
+            => declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
+                .Concat<ValueSymbol>(declaring.Properties)
+                .Where(own => own.Name == member.Name);
+
+        bool HasError(ValueSymbol own) => HasFailedParameterType(own) || own.ContainingType is InterfaceSymbol && _overridesOfNothing.ContainsKey(own);
+
+        bool MayBeMeant(ValueSymbol own) => VisibilityOf(own) != Visibility.Private && !(needsBody && own.ContainingType is InterfaceSymbol && IsAbstract(own));
+
+        // Two parameters of the constructor with one name have been reported.
+        static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
     }
 
     /// <summary>
@@ -1351,7 +1404,7 @@ internal sealed partial class Binder
             {
                 // One with an error may be meant to implement it, and so may one of the other kind (rule 4.10.7). One that the .NET
                 // class leaves out is reported itself.
-                if (!HasMethodWithFailedParameterType(member)
+                if (!MayHaveMemberFor(type, member, needsBody: true)
                     && !HasMatchOfOtherKind(member)
                     && !IsReportedOfDotNetClass(member)
                     && (FindMemberLike(type, member) is not { } own
@@ -1368,7 +1421,7 @@ internal sealed partial class Binder
             if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || IsOnlyInInterface(type, member))
                 continue;
 
-            // One whose own parameter types have an error may be meant to implement it.
+            // One with an error may be meant to implement it.
             if (_failedOverrides.Contains(member)
                 || !unfitting.ContainsKey(member)
                     && (implemented.Contains(member)
@@ -1377,8 +1430,7 @@ internal sealed partial class Binder
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
-                || HasMethodWithFailedParameterType(member)
-                || GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
+                || MayHaveMemberFor(type, member, needsBody: true))
             {
                 continue;
             }
@@ -1419,9 +1471,6 @@ internal sealed partial class Binder
         }
 
         return missing;
-
-        bool HasMethodWithFailedParameterType(ValueSymbol member)
-            => InheritedMethodsOf(type, member.Name).Concat(type.Methods.Where(own => own.Name == member.Name)).Any(static method => method is MethodSymbol && HasFailedParameterType(method));
 
         // Whether a class of the program has a member of the name that is reported itself. It may be meant for an interface member
         // that no program can name.
@@ -1492,9 +1541,6 @@ internal sealed partial class Binder
             => DeclaringTypeOfMember(own) is { } declaring
                 && !IsMarkedOverride(own)
                 && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
-
-        // The generated 'Copy' has the parameters of the constructor, also when those have an error.
-        static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
     }
 
     /// <summary>

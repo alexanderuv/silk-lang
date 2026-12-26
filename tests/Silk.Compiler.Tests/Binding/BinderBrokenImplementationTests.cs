@@ -1,0 +1,298 @@
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Members that have been reported, or that the parser abandoned, and that may be meant to implement or override a member of an
+/// interface. That one is not reported as missing or as inherited from several interfaces then.
+/// </summary>
+public sealed class BinderBrokenImplementationTests
+{
+    private const string Main = "\nfunc Main() { }";
+    private const string TwoMethods = "interface A { func F(n: Int): String = \"1\" }\ninterface B { func F(n: Int): String = \"2\" }\n";
+    private const string TwoProperties = "interface A { var P: Int get() = 1 }\ninterface B { var P: Int get() = 2 }\n";
+
+    // ---- Beside members of several interfaces ----
+
+    [Theory]
+    [InlineData("class C : A, B { override func F(n: Unknown) = \"x\" }", "3:37")]
+    [InlineData("struct C : A, B { override func F(n: Unknown) = \"x\" }", "3:38")]
+    [InlineData("interface C : A, B { override func F(n: Unknown) = \"x\" }\nclass D : C\nstruct E : C", "3:41")]
+    [InlineData("interface C : A, B { override func F(n: Unknown): String }\nabstract class D : C", "3:41")]
+    [InlineData("class C : A, B { override func A.F(n: Unknown) = \"x\" }", "3:39")]
+    [InlineData("struct C : A, B { override func A.F(n: Unknown) = \"x\" }", "3:40")]
+    [InlineData("interface C : A, B { override func A.F(n: Unknown) = \"x\" }\nclass D : C\nstruct E : C", "3:43")]
+    [InlineData("interface C : A { override func A.F(n: Unknown) = \"x\" }\nclass D : C, B", "3:40")]
+    [InlineData("open class X { func F(n: Unknown) = \"x\" }\nclass C : X(), A, B", "3:26")]
+    [InlineData("open class X { func F(n: Unknown) = \"x\" }\nopen class Y : X()\nclass C : Y(), A, B", "3:26")]
+    [InlineData("open class X : A { override func F(n: Unknown) = \"x\" }\nclass C : X(), B", "3:39")]
+    [InlineData("open class C : A, B { override func F(n: Unknown) = \"x\" }\nclass D : C()\nclass E : C(), A, B", "3:42")]
+    public void MethodWithAnUnknownParameterType_IsReportedAlone(string types, string position)
+    {
+        var error = $"SILK2014 {position}: The type 'Unknown' could not be found";
+        AssertErrors($"{TwoMethods}{types}{Main}", error);
+        // No return type fits both.
+        AssertErrors($"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{types}{Main}", error);
+        // Nor does one whose type is inferred.
+        AssertErrors($"{TwoMethods.Replace(": String = \"1\"", " = \"1\"").Replace(": String = \"2\"", " = 2")}{types}{Main}", error);
+    }
+
+    [Theory]
+    [InlineData("class C : A, B { override func F(n: ) = \"x\" }", "class C : A, B { override let P: = 1 }")]
+    [InlineData("struct C : A, B { override func F(n: ) = \"x\" }", "struct C : A, B { override let P: = 1 }")]
+    [InlineData("interface C : A, B { override func F(n: ) = \"x\" }\nclass D : C", "interface C : A, B { override var P: get() = 1 }\nclass D : C")]
+    [InlineData("class C : A, B { override func A.F(n: ) = \"x\" }", "class C : A, B { override let A.P: = 1 }")]
+    [InlineData("struct C : A, B { override func A.F(n: ) = \"x\" }", "struct C : A, B { override let A.P: = 1 }")]
+    [InlineData("interface C : A, B { override func A.F(n: ) = \"x\" }\nstruct D : C", "interface C : A, B { override var A.P: get() = 1 }\nstruct D : C")]
+    [InlineData("class C : A, B { override A.F(n: Int) = \"x\" }", "class C : A, B { override A.P: Int = 1 }")]
+    [InlineData("open class X { func F(n: ) = \"x\" }\nclass C : X(), A, B", "open class X { let P: = 1 }\nclass C : X(), A, B")]
+    [InlineData("open class X { func F(n: ) = \"x\" }\nopen class Y : X()\nclass C : Y(), A, B", "open class X { let P: = 1 }\nopen class Y : X()\nclass C : Y(), A, B")]
+    public void MemberWithASyntaxError_IsReportedAlone(string method, string property)
+    {
+        AssertSyntaxErrors(1, $"{TwoMethods}{method}{Main}");
+        AssertSyntaxErrors(1, $"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{method}{Main}");
+        AssertSyntaxErrors(1, $"{TwoProperties}{property}{Main}");
+        AssertSyntaxErrors(1, $"{TwoProperties.Replace("Int get() = 2", "String get() = \"2\"")}{property}{Main}");
+    }
+
+    /// <summary>
+    /// A type with an explicit default of each of two interfaces has to choose one too.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : L, R { override func F(n: Unknown) = 3 }", "4:37")]
+    [InlineData("class C : L, R { override func I.F(n: Unknown) = 3 }", "4:39")]
+    [InlineData("interface C : L, R { override func F(n: Unknown) = 3 }\nclass D : C", "4:41")]
+    [InlineData("open class X { func F(n: Unknown) = 3 }\nclass C : X(), L, R", "4:26")]
+    public void MemberMeantToSettleExplicitDefaults_IsReportedAlone(string types, string position)
+        => AssertErrors(
+            $"interface I {{ func F(n: Int): Int }}\ninterface L : I {{ override func I.F(n: Int) = 1 }}\ninterface R : I {{ override func I.F(n: Int) = 2 }}\n{types}{Main}",
+            $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// Nothing is ambiguous where the broken member may be the one that is meant.
+    /// </summary>
+    [Fact]
+    public void UsesBesideABrokenMember_AreNotReported()
+        => AssertErrors(
+            $$"""
+            {{TwoMethods}}class C : A, B { override func F(n: Unknown) = "x" }
+            struct S : A, B { override func F(n: Unknown) = "x" }
+            interface J : A, B { override func F(n: Unknown) = "x" }
+            class D : J
+            open class X { func F(n: Unknown) = "x" }
+            class E : X(), A, B
+            func Main() { Print(C().F(1)); Print(S().F(1)); Print((D() as J).F(1)); Print(D().F(1)); Print(E().F(1)) }
+            """,
+            "SILK2014 3:37: The type 'Unknown' could not be found",
+            "SILK2014 4:38: The type 'Unknown' could not be found",
+            "SILK2014 5:41: The type 'Unknown' could not be found",
+            "SILK2014 7:26: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// The generated <c>Copy</c> of a struct has the parameters of the constructor.
+    /// </summary>
+    [Fact]
+    public void GeneratedCopyWithAnUnknownParameterType_IsReportedAlone()
+        => AssertErrors(
+            $"interface A {{ func Copy(X: Int): Int = 1 }}\ninterface B {{ func Copy(X: Int): Int = 2 }}\nstruct S(let X: Unknown) : A, B{Main}",
+            "SILK2014 3:17: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// The default values of several interfaces belong to the member that is meant to implement them, not to the inherited one.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfSeveralInterfaces_AreNotReportedBesideABrokenMember()
+        => AssertErrors(
+            $"interface A {{ func F(n: Int = 1) }}\ninterface B {{ func F(n: Int = 2) }}\nopen class X {{ func F(n: Int) {{ }} }}\nclass C : X(), A, B {{ func F(n: Unknown) {{ }} }}{Main}",
+            "SILK2014 4:33: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// A parameter of the constructor is a property only with <c>let</c> or <c>var</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("class C(override P: Int) : A, B", "3:9")]
+    [InlineData("struct C(override P: Int) : A, B", "3:10")]
+    [InlineData("open class X(override P: Int)\nclass C : X(1), A, B", "3:14")]
+    [InlineData("interface I { let P: Int }; open class X(override P: Int); class C : X(1), I", "3:42")]
+    public void ParameterMeantAsAProperty_IsReportedAlone(string types, string position)
+        => AssertErrors(
+            $"{TwoProperties}{types}{Main}",
+            $"SILK2109 {position}: 'override' does not apply to a constructor parameter without 'let' or 'var'");
+
+    [Theory]
+    [InlineData("class C : A, B { override func G(n: Unknown) = \"x\" }", "3:37", "3:14: 'C'")]
+    // One of an interface that extends neither overrides neither.
+    [InlineData("interface J { func F(n: Unknown) = \"x\" }\nclass C : J, A, B", "3:25", "4:17: 'C'")]
+    [InlineData("interface J : A { private func F(n: Unknown) = \"x\" }\nclass C : J, B", "3:37", "4:14: 'C'")]
+    [InlineData("open class X { private func F(n: Unknown) = \"x\" }\nclass C : X(), A, B", "3:34", "4:19: 'C'")]
+    public void DefaultsThatNoBrokenMemberIsMeantFor_AreStillReported(string types, string unknown, string conflict)
+        => AssertErrors(
+            $"{TwoMethods}{types}{Main}",
+            $"SILK2014 {unknown}: The type 'Unknown' could not be found",
+            $"SILK2267 {conflict} inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
+    /// <summary>
+    /// The broken member of an interface is meant for those that it extends, and the class still inherits two others.
+    /// </summary>
+    [Fact]
+    public void DefaultsBesideTheOneOfABrokenMember_AreStillReported()
+    {
+        const string Types = "interface A2 { func F(n: Int): String = \"3\" }\ninterface J : A2 { override func F(n: Unknown) = \"x\" }\nclass C : J, A, B";
+        AssertErrors(
+            $"{TwoMethods}{Types}{Main}",
+            "SILK2014 4:39: The type 'Unknown' could not be found",
+            "SILK2267 5:17: 'C' inherits 'F' from both 'A' and 'B'; override it to choose one\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+        AssertErrors(
+            $"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{Types}{Main}",
+            "SILK2014 4:39: The type 'Unknown' could not be found",
+            "SILK2225 5:17: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+    }
+
+    // ---- In an interface ----
+
+    [Theory]
+    [InlineData("override func F(n: Unknown): Int = 1", "SILK2014 2:38: The type 'Unknown' could not be found")]
+    [InlineData("override func I.F(n: Unknown): Int = 1", "SILK2014 2:40: The type 'Unknown' could not be found")]
+    [InlineData("override func F(n: Unknown): Int { return 1 }", "SILK2014 2:38: The type 'Unknown' could not be found")]
+    [InlineData("override func F(n: String): Int = 1", "SILK2125 2:33: 'F(String)' overrides nothing; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
+    [InlineData("override func I.F(n: String): Int = 1", "SILK2313 2:35: 'I' has no member that 'I.F' could implement\n1:20: 'I.F' is declared here")]
+    public void BrokenOverrideInAnInterface_IsReportedAlone(string member, string error)
+        => AssertErrors(
+            $"""
+            interface I {"{"} func F(n: Int): Int {"}"}
+            interface J : I {"{"} {member} {"}"}
+            class C : J
+            struct S : J
+            interface K : J
+            open class B : K
+            class D : B()
+            abstract class E : J
+            class F : E(), I
+            func Main() {"{"} Print(C().F(1)); Print(S().F(1)) {"}"}
+            """,
+            error);
+
+    [Theory]
+    [InlineData("override func F(n: ): Int = 1", "override var P: get() = 1")]
+    [InlineData("override func I.F(n: ): Int = 1", "override var I.P: get() = 1")]
+    [InlineData("override F(n: Int): Int = 1", "override P: Int get() = 1")]
+    [InlineData("override I.F(n: Int): Int = 1", "override I.P: Int get() = 1")]
+    public void OverrideWithASyntaxErrorInAnInterface_IsReportedAlone(string method, string property)
+    {
+        AssertSyntaxErrors(1, $"interface I {{ func F(n: Int): Int }}\ninterface J : I {{ {method} }}\nclass C : J\nstruct S : J{Main}");
+        AssertSyntaxErrors(1, $"interface I {{ let P: Int }}\ninterface J : I {{ {property} }}\nclass C : J\nstruct S : J{Main}");
+    }
+
+    [Theory]
+    [InlineData("override var P: Unknown get() = 1", "2:35")]
+    [InlineData("override var I.P: Unknown get() = 1", "2:37")]
+    public void OverrideOfAnUnknownTypeInAnInterface_IsReportedAlone(string property, string position)
+        => AssertErrors(
+            $"interface I {{ let P: Int }}\ninterface J : I {{ {property} }}\nclass C : J\nstruct S : J{Main}",
+            $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    /// <inheritdoc cref="BrokenOverrideInAnInterface_IsReportedAlone"/>
+    [Theory]
+    [InlineData("class C : IDisposable { override func IDisposable.Dispose(n: Unknown) { } }", "2:62")]
+    [InlineData("interface J : IDisposable { override func Dispose(n: Unknown) { } }\nclass C : J", "2:54")]
+    [InlineData("interface J : IDisposable { override func IDisposable.Dispose(n: Unknown) { } }\nclass C : J", "2:66")]
+    public void BrokenImplementationOfADotNetMember_IsReportedAlone(string types, string position)
+        => AssertErrors($"import System\n{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    [Theory]
+    // One without a body leaves the member to the class, whatever is wrong with it.
+    [InlineData("interface J : I { override func F(n: Unknown): Int }", "class C : J", "SILK2014 2:38: The type 'Unknown' could not be found")]
+    [InlineData("interface J : I { override func F(n: String): Int }", "class C : J", "SILK2125 2:33: 'F(String)' overrides nothing; 'I' declares 'F(Int)'\n1:20: 'I.F' is declared here")]
+    // No other type sees a private one, and one of an interface that does not extend 'I' overrides nothing of it.
+    [InlineData("interface J : I { private func F(n: Unknown): Int = 1 }", "class C : J", "SILK2014 2:37: The type 'Unknown' could not be found")]
+    [InlineData("interface J { func F(n: Unknown): Int = 1 }", "class C : J, I", "SILK2014 2:25: The type 'Unknown' could not be found")]
+    [InlineData("interface J : I { var F: Int get() = 1 }", "class C : J", "SILK2129 2:23: 'F' would hide the inherited method 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData("interface J : I { override func G(n: Unknown): Int = 1 }", "class C : J", "SILK2014 2:38: The type 'Unknown' could not be found")]
+    public void MemberThatNoBrokenOneInAnInterfaceIsMeantFor_IsStillMissing(string @interface, string type, string error)
+        => AssertErrors(
+            $"interface I {{ func F(n: Int): Int }}\n{@interface}\n{type}{Main}",
+            error,
+            "SILK2198 3:7: 'C' does not implement 'I.F(Int): Int'");
+
+    // ---- In a base class ----
+
+    [Theory]
+    [InlineData("func F(n: ): Int = 1", "let P: = 1")]
+    [InlineData("open func F(n: Int) Int { return 1 }", "open let P Int = 1")]
+    [InlineData("public F(n: Int): Int = 1", "public P: Int = 1")]
+    public void MemberWithASyntaxErrorInABaseClass_IsReportedAlone(string method, string property)
+    {
+        foreach (var subclass in new[] { "class C : B(), I", "open class M : B()\nclass C : M(), I", "abstract class M : B(), I\nclass C : M()" })
+        {
+            AssertSyntaxErrors(1, $"interface I {{ func F(n: Int): Int }}\nopen class B {{ {method} }}\n{subclass}{Main}");
+            AssertSyntaxErrors(1, $"interface I {{ let P: Int }}\nopen class B {{ {property} }}\n{subclass}{Main}");
+        }
+    }
+
+    // ---- Missing beside a broken one ----
+
+    [Theory]
+    [InlineData("class C : I { override func F(n: ): Int = 1 }", "3:7")]
+    [InlineData("struct C : I { override func F(n: ): Int = 1 }", "3:8")]
+    [InlineData("class C : I { override I.F(n: Int): Int = 1 }", "3:7")]
+    [InlineData("interface J : I { override func F(n: ): Int = 1 }; class C : J", "3:58")]
+    [InlineData("interface J : I { override I.F(n: Int): Int = 1 }; struct C : J", "3:59")]
+    [InlineData("open class B { func F(n: ): Int = 1 }; class C : B(), I", "3:46")]
+    public void MemberWithAnotherName_IsStillMissing(string types, string position)
+        => AssertErrorBesideSyntaxErrors(
+            $"interface I {{ func F(n: Int): Int\nfunc G(): Int; let P: Int }}\n{types}{Main}",
+            $"SILK2198 {position}: 'C' does not implement 'I.G(): Int' and 'I.P: Int'");
+
+    // ---- An explicit implementation without its keyword ----
+
+    [Theory]
+    [InlineData("override I.F(n: Int): Int = 1")]
+    [InlineData("override I.F(n: Int): Int { return n }")]
+    [InlineData("override I.F(\nn: Int\n): Int = 1")]
+    [InlineData("public I.F(n: Int): Int = 1")]
+    [InlineData("override Int I.F(n: Int) { return n }")]
+    [InlineData("override func Int I.F(n: Int) { return n }")]
+    [InlineData("override N.I.F(n: Int): Int = 1")]
+    [InlineData("override I<Int>.F(n: Int): Int = 1")]
+    [InlineData("override I.P: Int = 1", "let P: Int")]
+    [InlineData("override I.P = 1", "let P: Int")]
+    [InlineData("override I.P { get; set; }", "let P: Int")]
+    [InlineData("override I.P: Int\nget() = 1", "let P: Int")]
+    [InlineData("override I.P: Int\nget() = 1\nset(v) { }", "var P: Int")]
+    public void ExplicitImplementationWithoutItsKeyword_IsReportedAlone(string member, string ofInterface = "func F(n: Int): Int")
+    {
+        foreach (var kind in new[] { "class", "struct" })
+            AssertSyntaxErrors(1, $"namespace N\ninterface I {{ {ofInterface} }}\n{kind} C : I {{\n{member}\n}}{Main}");
+    }
+
+    /// <summary>
+    /// Like one with its keyword, it is a declaration of its own, which ends a broken one before it, and has no name that a use
+    /// could mean.
+    /// </summary>
+    [Fact]
+    public void ExplicitImplementationsWithoutTheirKeywords_AreDeclarationsOfTheirOwn()
+    {
+        AssertSyntaxErrors(3, $"interface I {{ func F(): Int; let P: Int; func G(): Int }}\nclass C : I {{\nlet X: Int =\noverride I.F(): Int = 1\noverride I.P: Int = 1\noverride func G(): Int = 2\nfunc H(): Int = G() + X\n}}{Main}");
+        AssertErrorBesideSyntaxErrors(
+            $"class C {{\npublic String.F(): Int = 1\nfunc G(): Int = H()\n}}{Main}",
+            "SILK2002 3:17: The function 'H' does not exist");
+    }
+
+    /// <summary>
+    /// As with the keyword, the member may be meant to be one of the type, so its uses there report nothing. Outside a type, the
+    /// name after the dot alone means nothing.
+    /// </summary>
+    [Fact]
+    public void NameAfterTheInterfaceWithoutAKeyword_IsDeclaredOnlyInAType()
+    {
+        AssertSyntaxErrors(2, $"class C {{\nprivate Size.X(): Int = 1\nprivate Size.Y: Int = 1\n}}\nfunc Main() {{ Print(C().X()); Print(C().Y) }}");
+        AssertErrorBesideSyntaxErrors("private Size.X(): Int = 1\nfunc Main() { X() }", "SILK2002 2:15: The function 'X' does not exist");
+    }
+
+    private static void AssertErrorBesideSyntaxErrors(string source, string expected)
+    {
+        var diagnostic = Assert.Single(AnalyzeWithSyntaxErrors(source).Diagnostics);
+        var (line, column) = Silk.Compiler.Text.SourceText.From(source).GetLineAndColumn(diagnostic.Span.Start);
+        Assert.Equal(expected, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
+    }
+}
