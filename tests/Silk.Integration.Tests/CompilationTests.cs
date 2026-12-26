@@ -2148,6 +2148,8 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 28:21: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UndefinedType.Id} 34:33: The type 'Unknown' could not be found",
                 $"{Binder.TypeMismatch.Id} 42:21: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedType.Id} 47:44: The type 'Unknown' could not be found",
+                $"{Binder.TypeMismatch.Id} 51:21: Cannot convert type 'String' to 'Int'",
             ]
         },
         // So does any token before the name that cannot start one, and each name of a list.

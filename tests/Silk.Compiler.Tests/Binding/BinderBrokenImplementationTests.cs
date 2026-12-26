@@ -387,6 +387,94 @@ public sealed class BinderBrokenImplementationTests
             $"SILK2227 4:18: {AmbiguousF}");
     }
 
+    // ---- Calls by the parameter names of a broken override ----
+
+    /// <summary>
+    /// Once it is corrected, the override has the default values of what it overrides.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "interface J : A { override func F(x: Int, b: Unknown) }", "2:46")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "class J : A { override func F(x: Int, b: Unknown) { } }", "2:42")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "struct J : A { override func F(x: Int, b: Unknown) { } }", "2:43")]
+    [InlineData("open class A { open func F(a: Int, b: Int = 1) { } }", "class J : A() { override func F(x: Int, b: Unknown) { } }", "2:44")]
+    [InlineData("open class A { open func F(a: Int, b: Int = 1) { } }", "open class X : A() { override func F(m: Int, n: Int) { } }; class J : X() { override func F(x: Int, b: Unknown) { } }", "2:104")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1); func F(s: String) }", "interface J : A { override func F(x: Unknown, b: Int) }", "2:38")]
+    public void CallThatOmitsAnArgumentOfABrokenOverride_IsNotReported(string a, string j, string position)
+        => AssertErrors($"{a}\n{j}\nfunc G(j: J) {{ j.F(x: 1); j.F(1); j.F(x: 1, b: 2) }}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    [Fact]
+    public void CallThatOmitsAnArgumentOfABrokenOverride_IsNotReportedWithoutAReceiverOrOnSuper()
+        => AssertErrors(
+            $"open class A {{ open func F(a: Int, b: Int = 1) {{ }} }}\nopen class J : A() {{ override func F(x: Int, b: Unknown) {{ }}; func G() {{ F(x: 1); self.F(x: 1) }} }}\nclass K : J() {{ func H() {{ F(x: 1); super.F(x: 1) }} }}{Main}",
+            "SILK2014 2:49: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// One that overrides nothing may be corrected by the type of a parameter, or by one more or less anywhere.
+    /// </summary>
+    [Theory]
+    [InlineData("x: Int, b: String", "j.F(x: 1); j.F(x: 1, b: 2)")]
+    [InlineData("x: String", "j.F(x: 1); j.F(x: 1, b: 2)")]
+    [InlineData("y: Int", "j.F(a: 1, y: 2)")]
+    [InlineData("x: Int, b: Int, c: Int", "j.F(x: 1)")]
+    [InlineData("c: Int, x: Int, b: Int", "j.F(x: 1); j.F(b: 1, x: 2)")]
+    [InlineData("x: Int, c: Int, b: Int", "j.F(x: 1); j.F(x: 1, b: 2)")]
+    public void CallByTheNamesOfAnOverrideOfNothing_IsNotReported(string parameters, string calls)
+        => AssertErrors(
+            $"interface A {{ func F(a: Int, b: Int = 1) }}\ninterface J : A {{ override func F({parameters}) }}\nfunc G(j: J) {{ {calls} }}{Main}",
+            $"SILK2125 2:33: 'F({string.Join(", ", parameters.Split(", ").Select(static parameter => parameter.Split(": ")[1]))})' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here");
+
+    [Fact]
+    public void CallByTheNamesOfAnOverrideOfAMethodThatIsNotOpen_IsNotReported()
+        => AssertErrors(
+            $"open class A {{ func F(a: Int, b: Int = 1) {{ }} }}\nclass J : A() {{ override func F(x: Int, b: Int) {{ }} }}\nfunc G(j: J) {{ j.F(x: 1) }}{Main}",
+            "SILK2196 2:31: Cannot override 'A.F' because it is not 'open'\n1:21: 'A.F' is declared here");
+
+    /// <summary>
+    /// The method that such an override is meant for may have default values, but it does not change the names of the parameters.
+    /// </summary>
+    [Theory]
+    [InlineData("private func F(a: Int, b: Int = 1) { }", "SILK2066 2:31: 'F' is private and cannot be used here\n1:29: 'A.F' is declared here")]
+    [InlineData("func G() { }", "SILK2124 2:31: 'F' overrides nothing; no base type of 'J' has a member named 'F'")]
+    public void CallThatOmitsAnArgumentOfAnOverrideOfNoKnownMethod_IsNotReported(string member, string error)
+        => AssertErrors(
+            $"open class A {{ {member} }}\nclass J : A() {{ override func F(x: Int, b: Int) {{ }}; func H() {{ F(x: 1) }} }}\nfunc G(j: J) {{ j.F(x: 1); j.F(1); j.F(z: 1, b: 1) }}{Main}",
+            error,
+            "SILK2047 3:39: 'J.F' has no parameter named 'z'");
+
+    [Fact]
+    public void ArgumentWithoutAValueInACallByTheNamesOfABrokenOverride_IsReportedAlone()
+        => AssertErrors(
+            $"interface A {{ func F(a: Int, b: Int = 1) }}\ninterface J : A {{ override func F(x: Int, b: Unknown) }}\nfunc G(j: J) {{ j.F(x: Main()) }}{Main}",
+            "SILK2014 2:46: The type 'Unknown' could not be found",
+            "SILK2016 3:23: An expression of type 'Unit' does not produce a value");
+
+    /// <summary>
+    /// What such a call is used for, and an argument whose type depends on the parameter, are not reported either.
+    /// </summary>
+    [Fact]
+    public void UsesOfACallByTheNamesOfABrokenOverride_AreNotReported()
+        => AssertErrors(
+            $"import System\ninterface A {{ func F(a: DayOfWeek, b: Int = 1): Int }}\ninterface J : A {{ override func F(x: DayOfWeek, b: Unknown): Int }}\nfunc G(j: J): Int {{ let n = j.F(x: .Monday); return n + j.F(x: true ? .Monday : .Friday) }}{Main}",
+            "SILK2014 3:52: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// These fail however the override is corrected, or it is not meant for the method with the default value.
+    /// </summary>
+    [Theory]
+    [InlineData("override func F(x: Int, b: Unknown)", "z: 1")]
+    [InlineData("override func F(x: Int, b: Unknown)", "b: 1")]
+    [InlineData("override func F(x: Int, b: Unknown)", "x: \"1\"")]
+    [InlineData("override func F(x: Int, y: Unknown)", "x: 1, b: 2")]
+    [InlineData("override func F(a: Int, b: Int); override func F(x: Int, y: Unknown)", "x: 1")]
+    public void CallThatNoCorrectedOverrideAccepts_IsStillReported(string members, string arguments)
+    {
+        var errors = Analyze($"interface A {{ func F(a: Int, b: Int = 1) }}\ninterface J : A {{ {members} }}\nfunc G(j: J) {{ j.F({arguments}) }}{Main}").Diagnostics;
+        Assert.Collection(
+            errors,
+            unknown => Assert.Equal("SILK2014", unknown.Descriptor.Id),
+            call => Assert.Equal("SILK2055 No overload of 'J.F' accepts these arguments", $"{call.Descriptor.Id} {call.Message}"));
+    }
+
     // ---- In an interface ----
 
     [Theory]

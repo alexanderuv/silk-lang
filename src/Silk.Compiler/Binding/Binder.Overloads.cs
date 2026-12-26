@@ -176,9 +176,11 @@ internal sealed partial class Binder
 
         // A name with a single candidate refers to it whatever the arguments, unless it is also
         // the name of a type whose constructors are not known, or may be that of another function,
-        // or the arguments can have the parameter names of another declaration of the candidate.
+        // or the arguments can have the parameter names of another declaration of the candidate, or the
+        // candidate is an override of a method that is not known, which may have default values.
         var resolution = candidates is { Levels: [[var only]], Unusable.IsEmpty: true, UnresolvedType: null, MayMissInherited: false, MayMissConstructors: false }
             && only is not MetadataFunction { Hiders.IsEmpty: false }
+            && !OverridesNothing(only)
             && (ArgumentNames(arguments).All(static name => name is null) || SameMethodDeclarations(only, candidates).Count == 1)
             ? OverloadResolution.Of(ClosestNaming(only, ArgumentNames(arguments), candidates))
             : ResolveOverloadByTrials(arguments, candidates, context);
@@ -355,7 +357,9 @@ internal sealed partial class Binder
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
     /// it, and so does a call that fits exactly one candidate by arity and names, so the
-    /// call reports its argument problems against that function. A tie that an erroneous
+    /// call reports its argument problems against that function. Nothing is chosen, and nothing
+    /// reported, if a candidate is an override with an error that could accept the call once it
+    /// is corrected (see <see cref="FitsOfCorrectedOverrides"/>). A tie that an erroneous
     /// argument or parameter type, or an unsupported parameter modifier, may cause is not
     /// broken by defaults; it fails as following from that error. The call is instead about
     /// an unusable method when one would accept the arguments, or when only unusable
@@ -450,6 +454,10 @@ internal sealed partial class Binder
             };
         }
 
+        List<Fit> corrected = [.. FitsOfCorrectedOverrides(candidates, names)];
+        if (corrected.Exists(AcceptsAll))
+            return new(null, [], FollowsFromErrors: true, MayMeanBrokenOverride: true);
+
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
 
         // Where only hidden members accept the arguments, the call is of a member that hides one,
@@ -480,8 +488,69 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+                [.. fitting, .. corrected], boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
     }
+
+    /// <summary>
+    /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of the overrides with an error among
+    /// <paramref name="candidates"/> once these are corrected. Such an override then has the parameter types and the default
+    /// values of a method that it inherits, which the result has as its function, with parameter names of its own. If the method
+    /// that it is meant for is not known, each of its parameters may have a default value.
+    /// </summary>
+    private IEnumerable<Fit> FitsOfCorrectedOverrides(Candidates candidates, string?[] names)
+    {
+        ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
+        foreach (var broken in all.Where(function => HasFailedParameterType(function) || _failedOverrides.Contains(function)))
+        {
+            foreach (var inherited in all.Where(function => IsMeantFor(broken, function)))
+            {
+                foreach (var fit in CorrectedNames(broken, inherited).SelectMany(corrected => FitsByNames(inherited, corrected)))
+                    yield return fit;
+            }
+
+            if (IsOverrideOfUnknown(broken) && FitOf(broken, broken, names) is var withDefaults
+                && withDefaults.Mapping.Errors.All(static error => error.Kind == ArgumentMappingErrorKind.MissingArgument))
+            {
+                yield return withDefaults;
+            }
+        }
+
+        bool IsInherited(FunctionSymbol function, DeclaredTypeSymbol type)
+            => function.ContainingType is { } declaring && declaring != type && _core.IsSubtype(type, declaring);
+
+        // A method is not meant for one that another method of its type already overrides.
+        bool IsMeantFor(FunctionSymbol broken, FunctionSymbol inherited)
+            => broken.ContainingType is DeclaredTypeSymbol type
+                && IsInherited(inherited, type)
+                && !type.Methods.Any(own => own != broken && own.Name == broken.Name && AreSameMember(own, inherited));
+
+        bool IsOverrideOfUnknown(FunctionSymbol broken)
+            => OverridesNothing(broken)
+                && broken.ContainingType is DeclaredTypeSymbol type
+                && !all.Any(function => IsInherited(function, type) || function.ContainingType == type && !OverridesNothing(function));
+
+        // Where it has too many or too few parameters, those to remove or to add can be at any place.
+        static IEnumerable<string[]> CorrectedNames(FunctionSymbol broken, FunctionSymbol inherited)
+        {
+            string[] own = [.. broken.Parameters.Select(static parameter => parameter.Name)];
+            string[] others = [.. inherited.Parameters.Select(static parameter => parameter.Name)];
+            var (removed, added) = (Math.Max(0, own.Length - others.Length), Math.Max(0, others.Length - own.Length));
+            var places = removed + added == 0 ? 1 : Math.Min(own.Length, others.Length) + 1;
+            return Enumerable.Range(0, places).Select(place => (string[])[.. own[..place], .. others[place..(place + added)], .. own[(place + removed)..]]);
+        }
+
+        // The parameters of the inherited method are the same but for the names, so each argument gets the name of its own there.
+        List<Fit> FitsByNames(FunctionSymbol inherited, string[] corrected)
+            => Array.TrueForAll(names, name => name is null || corrected.Contains(name))
+                ? FitsOf(inherited, [.. names.Select(name => name is null ? null : inherited.Parameters[corrected.IndexOf(name)].Name)], candidates)
+                : [];
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="function"/> is marked <c>override</c>, but overrides and implements nothing.
+    /// </summary>
+    private static bool OverridesNothing(FunctionSymbol function)
+        => function is MethodSymbol { IsOverride: true, Overridden: null, Implemented.IsEmpty: true };
 
     /// <summary>
     /// Gets the candidates on <c>super</c> that accept the arguments, by level, without the abstract methods of interfaces if
@@ -1143,6 +1212,9 @@ internal sealed partial class Binder
     /// Whether the call is ambiguous because it omits an argument for which <paramref name="Best"/>, declarations of one method in
     /// several interfaces, have different default values.
     /// </param>
+    /// <param name="MayMeanBrokenOverride">
+    /// Whether no overload fits, but an override with an error may accept the arguments once it is corrected.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1153,7 +1225,8 @@ internal sealed partial class Binder
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
         FunctionSymbol? Defaults = null,
-        bool HasSeveralDefaults = false)
+        bool HasSeveralDefaults = false,
+        bool MayMeanBrokenOverride = false)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);

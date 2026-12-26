@@ -1718,12 +1718,13 @@ internal sealed partial class Binder
             : type.IsErroneous || !resolution.FollowsFromErrors;
 
     /// <summary>
-    /// Gets whether a call may be one of a function that is not known, because the base type of a class, or a
-    /// constructor, has been reported, and that function may have what accepts the arguments. Functions that
-    /// a call is ambiguous between are further in than a constructor, unless they include one.
+    /// Gets whether a call may be one of a function that is not known, because the base type of a class, a
+    /// constructor, or an override has been reported, and that function may have what accepts the arguments. Functions
+    /// that a call is ambiguous between are further in than a constructor, unless they include one.
     /// </summary>
     private static bool MayReferToUnknownFunction(OverloadResolution resolution, Candidates candidates)
-        => resolution is { Function: null } or { IsApplicable: false }
+        => resolution.MayMeanBrokenOverride
+            || resolution is { Function: null } or { IsApplicable: false }
             && (candidates.MayMissInherited
                 || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(IsConstructor)));
 
