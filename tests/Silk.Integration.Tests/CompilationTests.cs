@@ -2135,6 +2135,19 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
             ]
         },
+        // An interface member that a broken one may implement is not missing, and the others still are.
+        {
+            "errors/broken-implementations.silk",
+            [
+                $"{Binder.UndefinedType.Id} 6:31: The type 'Unknown' could not be found",
+                $"{Parser.ExpectedMemberDeclaration.Id} 9:14: Expected member declaration",
+                $"{Binder.MembersNotImplemented.Id} 11:8: 'Flag' does not implement 'Shape.Name: String'",
+                $"{Binder.UndefinedType.Id} 16:27: The type 'Unknown' could not be found",
+                $"{Parser.ExpectedType.Id} 19:15: Expected type, got '='",
+                $"{Binder.MembersNotImplemented.Id} 21:7: 'Disc' does not implement 'Shape.Area(Int): Int'",
+                $"{Binder.TypeMismatch.Id} 28:21: Cannot convert type 'String' to 'Int'",
+            ]
+        },
         // So does any token before the name that cannot start one, and each name of a list.
         {
             "errors/stray-token-before-name.silk",

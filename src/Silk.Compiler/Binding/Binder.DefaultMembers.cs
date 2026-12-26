@@ -669,7 +669,7 @@ internal sealed partial class Binder
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.
-                if (ofBaseClass.Contains(same[^1]) || same.Exists(_failedOverrides.Contains) || HasFailedMember(type, first.Name) || IsInConflict(type, first))
+                if (ofBaseClass.Contains(same[^1]) || same.Exists(_failedOverrides.Contains) || IsInConflict(type, first))
                     continue;
 
                 CheckInheritedTogether(type, same);
@@ -678,7 +678,9 @@ internal sealed partial class Binder
                     && FindMemberLike(type, method) is FunctionSymbol member
                     && !type.Methods.Contains(member)
                     && FindDefaultsTogether(type, method) is [var one, var other, ..]
-                    && !HasSeveralDefaultsInBaseClass(type, method))
+                    && !HasSeveralDefaultsInBaseClass(type, method)
+                    && !HasFailedMember(type, first.Name)
+                    && !MayHaveMemberFor(type, first))
                 {
                     ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }
@@ -757,7 +759,6 @@ internal sealed partial class Binder
             }
 
             if (HasMemberLike(type, member) && FindSettlingInterface(type, member) is null
-                || HasFailedMember(type, member.Name)
                 || IsInConflict(type, member)
                 || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface))
             {
@@ -765,7 +766,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (HasFailedMember(type, member.Name) || MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -778,11 +779,12 @@ internal sealed partial class Binder
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
     /// name and parameters, if it must override them, also where no program can (rule 10.5.4), or cannot inherit them together.
     /// An interface may inherit those that no one member can override, and the uses of its members say which one is meant (rule
-    /// 4.9.1).
+    /// 4.9.1). Nor are those reported that a member with an error may be meant for (see <see cref="MayHaveMemberFor"/>), only
+    /// the others if these conflict as well.
     /// </summary>
     private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members)
     {
-        if (members.Count == 1)
+        if (members.Count < 2)
             return;
 
         // Without an inferred type, what no one member can implement in a class or struct has been reported (see
@@ -815,8 +817,15 @@ internal sealed partial class Binder
 
         void AddConflict(Action report)
         {
-            DeclareConflict(type, members[0]);
-            report();
+            var others = members.FindAll(member => !MayHaveMemberFor(type, member));
+            if (others.Count < members.Count)
+                CheckInheritedTogether(type, others);
+            else if (!HasFailedMember(type, members[0].Name)) // One of another kind that hides them has been reported.
+                report();
+
+            // Their uses report nothing either way.
+            if (!IsInConflict(type, members[0]))
+                DeclareConflict(type, members[0]);
         }
     }
 

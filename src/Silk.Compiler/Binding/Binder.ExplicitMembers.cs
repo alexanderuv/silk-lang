@@ -50,7 +50,7 @@ internal sealed partial class Binder
             return new ExplicitTarget(new ExplicitName(written, @interface.FullName, member), @interface);
 
         // The member may be meant to be one of the type. Its uses report nothing more.
-        DeclareFailedMember(type, member);
+        DeclareFailedMember(type, member, isExplicit: true);
         if (!isOverride)
         {
             if (named != TypeSymbol.Error)
@@ -118,7 +118,7 @@ internal sealed partial class Binder
         BindModifiers(parameter.Modifiers);
         _diagnostics.Report(
             DiagnosticDescriptors.Binder.ExplicitPropertyInConstructor, parameter.Name.Span, $"{WrittenName(explicitInterface.Type)}.{name}", type.Name);
-        DeclareFailedMember(type, name);
+        DeclareFailedMember(type, name, isExplicit: true);
     }
 
     /// <summary>
@@ -151,14 +151,14 @@ internal sealed partial class Binder
             {
                 ReportUndeclarableMember(type, dotNet, name.Member, reason, span);
             }
-            else if (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !HasFailedParameterType(member) && !named.Any(HasFailedParameterType))
+            else if (!HasFailedParameterType(member) && (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !named.Any(HasFailedParameterType)))
             {
                 var similar = named.Length > 0 ? named : @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
                     DiagnosticDescriptors.Binder.ExplicitMemberImplementsNothing, span, [.. similar.SelectMany(other => NotesAt(other, type))], name.Interface, name.Name);
             }
 
-            DeclareFailedMember(type, name.Member);
+            DeclareFailedMember(type, name.Member, isExplicit: true);
             return false;
         }
 
@@ -1202,7 +1202,8 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            ReportSeveralImplementations(type, member.Name, first, second);
+            if (!MayHaveMemberFor(type, member))
+                ReportSeveralImplementations(type, member.Name, first, second);
         }
     }
 
