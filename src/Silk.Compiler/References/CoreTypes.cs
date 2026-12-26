@@ -174,10 +174,12 @@ internal sealed class CoreTypes
     /// <summary>
     /// Gets whether every value of <paramref name="type"/> is also one of
     /// <paramref name="supertype"/>, boxed if it is not an object: <c>Any</c> (rule 3.5), or a
-    /// base class or interface (rules 3.3 and 3.1). A type is a supertype of itself.
+    /// base class or interface (rules 3.3 and 3.1). A type is a supertype of itself. A nullable type is related to no
+    /// other here: the binder adds the conversions of rules 3.6 and 3.7.
     /// </summary>
     public bool IsSubtype(TypeSymbol type, TypeSymbol supertype) => supertype switch
     {
+        _ when type is NullableTypeSymbol => type == supertype,
         PrimitiveTypeSymbol => type.HasValue && (type == supertype || supertype == TypeSymbol.Any),
         MetadataTypeSymbol target => FindDotNetSupertype(type)?.Supertypes.Types.Contains(target) is true
             || target.IsInterface && type is DeclaredTypeSymbol declared && declared.IsOrImplements(target),

@@ -78,7 +78,7 @@ internal sealed partial class Binder
     /// has the same name and signature, the first in the source if there are several.
     /// </summary>
     private FunctionSymbol? FindDuplicate(FunctionSymbol function)
-        => OverloadsOf(function).Where(other => HaveSameSignature(other, function)).MinBy(static other => DeclarationSpan(other).Start);
+        => OverloadsOf(function).Where(other => HaveSameDotNetSignature(other, function)).MinBy(static other => DeclarationSpan(other).Start);
 
     /// <summary>
     /// Gets the functions declared so far under the name of <paramref name="function"/>, where it is
@@ -100,7 +100,15 @@ internal sealed partial class Binder
     /// the same parameter types and modifiers in the same order. A parameter whose type
     /// failed to bind has already been reported, so it never makes a duplicate.
     /// </summary>
-    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second)
+    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second) => HaveSameSignature(first, second, static type => type);
+
+    /// <summary>
+    /// Gets whether two functions have the <see cref="HaveSameSignature(FunctionSymbol, FunctionSymbol)">same signature</see>
+    /// for .NET, where the <c>?</c> of a reference type does not count (rule 4.17.1).
+    /// </summary>
+    private static bool HaveSameDotNetSignature(FunctionSymbol first, FunctionSymbol second) => HaveSameSignature(first, second, static type => type.DotNetType);
+
+    private static bool HaveSameSignature(FunctionSymbol first, FunctionSymbol second, Func<TypeSymbol, TypeSymbol> comparedType)
     {
         if (first.Parameters.Count != second.Parameters.Count)
             return false;
@@ -108,7 +116,7 @@ internal sealed partial class Binder
         for (var i = 0; i < first.Parameters.Count; i++)
         {
             var (parameter, other) = (first.Parameters[i], second.Parameters[i]);
-            if (parameter.Type == TypeSymbol.Error || parameter.Type != other.Type)
+            if (parameter.Type == TypeSymbol.Error || comparedType(parameter.Type) != comparedType(other.Type))
                 return false;
 
             if (parameter.IsVararg != other.IsVararg || parameter.ReferenceKind != other.ReferenceKind)
@@ -268,10 +276,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that an argument for <paramref name="parameter"/> of <paramref name="function"/>
     /// converts to: that of the parameter, but a .NET one of an array that may hold nulls also takes
-    /// one that does not (rule 10.1.4).
+    /// one that does not (rule 10.1.4). <c>Print</c> takes every value, also null.
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
-        => function is MetadataFunction && parameter.Type is ArrayTypeSymbol array ? array.ForArgument : parameter.Type;
+        => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
+            : function is MetadataFunction && parameter.Type is ArrayTypeSymbol array ? array.ForArgument : parameter.Type;
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
@@ -288,7 +297,7 @@ internal sealed partial class Binder
 
         ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
             ? ExpressionUse.Printed
-            : ExpressionUse.Expecting(ArgumentType(function, parameter));
+            : ExpressionUse.Expecting(ArgumentType(function, parameter)) with { IsForDotNet = function is MetadataFunction };
     }
 
     /// <summary>

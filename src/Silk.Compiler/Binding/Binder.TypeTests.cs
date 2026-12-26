@@ -36,9 +36,9 @@ internal sealed partial class Binder
     {
         var isNegated = bang is not null;
         var operatorSpan = TextSpan.FromBounds((bang ?? isKeyword).Span.Start, isKeyword.Span.End);
-        var hasValue = CheckHasValue(value);
+        var hasValue = CheckHasOwnType(value);
         var type = BindTestedType(typeSyntax, isNegated ? "!is" : "is", context.Scope);
-        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error || !CheckMayBe(value.Type, type, operatorSpan))
+        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error || ReportNullableOperand(value, operatorSpan) || !CheckMayBe(value.Type, type, operatorSpan))
             return new BoundErrorExpression(syntax);
 
         if (!isNegated && coveredTypes?.Exists(covered => _core.IsSubtype(type, covered)) is true)
@@ -65,10 +65,14 @@ internal sealed partial class Binder
         var value = BindExpression(syntax.Expression, context);
         var hasValue = CheckHasValue(value);
         var type = BindTestedType(syntax.Type, "as", context.Scope);
+        var operatorSpan = syntax.AsKeyword.Span;
         if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
+        if (value.Type == TypeSymbol.Null)
+            return BindNullConversion(value, type);
+        if (ReportNullableOperand(value, operatorSpan))
+            return new BoundErrorExpression(syntax);
 
-        var operatorSpan = syntax.AsKeyword.Span;
         if (value.Type.IsNumeric && type.IsNumeric && value.Type != type)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CastBetweenNumbers, operatorSpan, NumericConversion.NameFor(type), value.Type.Name, type.Name);
@@ -90,6 +94,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Reports that testing or casting <paramref name="value"/> at <paramref name="operatorSpan"/> is not yet supported if it
+    /// may be null.
+    /// </summary>
+    private bool ReportNullableOperand(BoundExpression value, TextSpan operatorSpan)
+    {
+        if (value.Type is not NullableTypeSymbol)
+            return false;
+
+        ReportUnsupported(operatorSpan, "A type test or cast of a value that may be null");
+        return true;
+    }
+
+    /// <summary>
     /// Returns <paramref name="value"/> as an object, boxed if it is not one.
     /// </summary>
     private static BoundExpression ToObject(BoundExpression value)
@@ -101,6 +118,13 @@ internal sealed partial class Binder
     /// </summary>
     private TypeSymbol BindTestedType(TypeSyntax syntax, string @operator, Scope scope)
     {
+        if (syntax is NullableTypeSyntax nullable)
+        {
+            if (BindElementType(nullable, scope) != TypeSymbol.Error)
+                ReportUnsupported(syntax.Span, "A nullable type");
+            return TypeSymbol.Error;
+        }
+
         if (NamesOf(syntax) is not { } names)
             return BindType(syntax, scope);
 

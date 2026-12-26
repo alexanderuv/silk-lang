@@ -594,10 +594,10 @@ internal sealed partial class Binder
     private bool HaveAmbiguousTypes(ValueSymbol first, ValueSymbol second)
     {
         var (one, other) = (TypeOf(first), TypeOf(second));
-        if (one == TypeSymbol.Error || other == TypeSymbol.Error)
+        if (one == TypeSymbol.Error || other == TypeSymbol.Error || DifferByBoxing(first, second) || DifferByBoxing(second, first))
             return false;
 
-        return !CanHaveOneImplementation(first, second) && !DifferByBoxing(first, second) && !DifferByBoxing(second, first)
+        return !CanHaveOneImplementation(first, second)
             || one != other && !_core.IsSubtype(one, other) && !_core.IsSubtype(other, one) && !MayDeriveFrom(one, other) && !MayDeriveFrom(other, one);
     }
 
@@ -635,6 +635,13 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span)
     {
+        // Rule 4.9.1 says which one is meant.
+        if (DifferByNull(first, second))
+        {
+            ReportUnsupported(span, "A use of an inherited member that has different types, at least one of them nullable, in two interfaces");
+            return;
+        }
+
         var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
         _diagnostics.Report(
@@ -650,7 +657,8 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="member"/> has a more specific type than <paramref name="other"/>, as far as both are known.
     /// </summary>
     private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
-        => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other) && _core.IsSubtype(TypeOf(member), TypeOf(other));
+        => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other)
+            && (_core.IsSubtype(TypeOf(member), TypeOf(other)) || DifferByBoxing(member, other));
 
     /// <summary>
     /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
@@ -1416,6 +1424,16 @@ internal sealed partial class Binder
                 QualifiedName(general),
                 $"its type and the type of '{QualifiedName(specific)}' differ by boxing, which is not yet supported");
         }
+        else if (DifferByNull(first, second))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotImplement,
+                span,
+                notes,
+                names.Of(type),
+                QualifiedName(second),
+                $"its type differs from the type of '{QualifiedName(first)}', and at least one of them is nullable, which is not yet supported");
+        }
         else
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.NoCommonReturnType, span, notes, names.Of(type), QualifiedName(first), QualifiedName(second));
@@ -1464,7 +1482,7 @@ internal sealed partial class Binder
             && !HasSetter(general)
             && TypeOf(specific) is { IsValueType: true } type
             && type != TypeOf(general)
-            && _core.IsSubtype(type, TypeOf(general));
+            && _core.IsSubtype(type, TypeOf(general).NonNullable);
 
     /// <summary>
     /// Finds the abstract members of the interfaces that <paramref name="type"/>, a struct or a class that can be created,

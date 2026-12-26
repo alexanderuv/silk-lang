@@ -294,12 +294,12 @@ public sealed class NullabilityTests
         "SILK2068 4:10: 'Person.Height' needs Nullable<T>, which is not yet supported by the compiler");
 
     [Fact]
-    public void NullLiteral_IsNotYetSupported() => AssertErrors("""
+    public void NullForAMember_IsNotYetSupported() => AssertErrors("""
         Person.LengthOf(null)
         Person().Nickname = null
         """,
-        "SILK2015 2:17: The 'null' literal is not yet supported by the compiler",
-        "SILK2015 3:21: The 'null' literal is not yet supported by the compiler");
+        "SILK2015 2:17: Giving a .NET member a value that may be null is not yet supported by the compiler",
+        "SILK2015 3:21: Giving a .NET member a value that may be null is not yet supported by the compiler");
 
     [Fact]
     public async Task ValueOfAMemberWithoutAnnotations_IsUsedAsNotNull_WithoutAWarning()

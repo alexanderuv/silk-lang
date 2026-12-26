@@ -24,7 +24,7 @@ internal sealed partial class Binder
     private BoundExpression BindImplicitMember(ImplicitMemberExpression syntax, CallExpression? call, BindingContext context, ExpressionUse use)
     {
         var error = new BoundErrorExpression(call ?? (Expression)syntax);
-        var expected = use.MemberType;
+        var expected = use.MemberType?.NonNullable;
 
         // A place that takes no value, such as that of a 'return' in a function without a type, says nothing either.
         if (expected is null || expected == TypeSymbol.Unit || expected == TypeSymbol.Nothing)

@@ -234,7 +234,9 @@ internal sealed partial class Binder
         var scope = _memberScopes[type];
         if (NamesOf(syntax) is not { } names)
         {
-            _ = BindType(syntax, scope);
+            // A name with '?' is a type, but no other can derive from it.
+            if (BindType(syntax, scope) != TypeSymbol.Error)
+                ReportUnsupported(syntax.Span, "A nullable type");
             return null;
         }
 

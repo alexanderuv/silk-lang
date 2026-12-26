@@ -348,10 +348,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the type of the elements of <paramref name="type"/> if that is an array, also one of arrays, and otherwise the
-    /// type itself.
+    /// type itself, without its <c>?</c>.
     /// </summary>
     private static TypeSymbol WithoutArrays(TypeSymbol type)
     {
+        type = type.NonNullable;
         while (type is ArrayTypeSymbol array)
             type = array.ElementType;
         return type;

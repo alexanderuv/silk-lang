@@ -185,7 +185,8 @@ internal sealed class TextConversion(CoreTypes core)
     /// </summary>
     private BoundBlockExpression TextOfObject(BoundExpression value, SyntaxNode syntax)
     {
-        var type = value.Type;
+        // Null is tested for below, also where the type says that there is none.
+        var type = value.Type.NonNullable;
         var variable = new VariableSymbol("<value>", type);
 
         var isFormattable = _core.IsSubtype(type, _core.Formattable);

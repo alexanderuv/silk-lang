@@ -1,0 +1,221 @@
+using Silk.Compiler.Symbols;
+using static Silk.Compiler.Tests.Binding.BinderTestHelper;
+
+namespace Silk.Compiler.Tests.Binding;
+
+/// <summary>
+/// Nullable reference types and <c>null</c>: what converts to them, and what cannot be done with a value that may be null.
+/// </summary>
+public sealed class BinderNullableTypeTests
+{
+    private const string Declarations = """
+        interface Shape { func Area(): Int }
+        open class Square(var Tag: String?) : Shape { override func Area(): Int = 1 }
+        class Tile : Square(null)
+        func S(): String? = null
+        func T(s: String) { }
+        func C(): Bool = true
+        func P(s: Shape?) { }
+
+        """;
+
+    private const int Line = 8;
+
+    private const string LikeADefault = "A method that differs from an interface method with a body only in what is nullable";
+
+    /// <summary>
+    /// Binds the statements after <see cref="Declarations"/>; errors in them are in line <see cref="Line"/>, from column 15.
+    /// </summary>
+    private static void AssertErrorsIn(string statements, params string[] expected)
+        => AssertErrors($"{Declarations}func Main() {{ {statements} }}", expected);
+
+    private static string Unsupported(string what, int line, int column) => $"SILK2015 {line}:{column}: {what} is not yet supported by the compiler";
+
+    [Theory]
+    [InlineData("String?")]
+    [InlineData("Any?")]
+    [InlineData("Square?")]
+    [InlineData("Shape?")]
+    [InlineData("Exception?")]
+    [InlineData("System.IO.Stream?")]
+    [InlineData("IDisposable?")]
+    public void ReferenceType_IsNullableEverywhere(string type)
+    {
+        var program = AssertNoDiagnostics($$"""
+            {{Declarations}}interface I { let A: {{type}}
+              func F(a: {{type}}): {{type}} }
+            class K(let A: {{type}}) { var B: {{type}} = null }
+            struct V(let A: {{type}}, var B: {{type}})
+            let top: {{type}} = null
+            func F(a: {{type}}, b: {{type}} = null): {{type}} { return a }
+            func Main() { var x: {{type}} = null; x = F(null); F(x, V(x, null).A); K(x).B = null }
+            """);
+
+        var parameter = program.Functions.Single(static function => function.Symbol is { Name: "F", Parameters.Count: 2 }).Symbol.Parameters[0];
+        Assert.IsType<NullableTypeSymbol>(parameter.Type);
+        Assert.Equal(type[(type.LastIndexOf('.') + 1)..], parameter.Type.Name);
+    }
+
+    [Theory]
+    [InlineData("let a: String? = \"a\"; let b: Any? = a")]
+    [InlineData("let a: Square? = Tile(); let b: Shape? = a; let c: Any? = b")]
+    [InlineData("let a: Any? = 5; let b: Any? = true; let c: IFormattable? = 1.5")]
+    [InlineData("P(null); P(Square(\"a\")); let t: Tile? = null; P(t)")]
+    [InlineData("let a: Shape? = C() ? Tile() : null; let b: Any? = if C() { 5 } else { S() }")]
+    [InlineData("let a = C() ? S() : \"a\"; let b: String? = a")]
+    public void Value_ConvertsToANullableType(string statements) => AssertErrorsIn(statements);
+
+    [Theory]
+    [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]
+    [InlineData("let a: Any? = 5; let b: Int = a", "SILK2009 8:45: Cannot convert type 'Any?' to 'Int'")]
+    [InlineData("let a: Int = null", "SILK2353 8:28: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
+    [InlineData("if null { }", "SILK2353 8:18: 'null' cannot be converted to 'Bool'; only a nullable type can hold it")]
+    public void NullableValue_ConvertsToNoOtherType(string statement, string error) => AssertErrorsIn(statement, error);
+
+    [Theory]
+    [InlineData("func F(a: Int = null) { }", "SILK2353 8:17: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
+    [InlineData("func F() = null", "SILK2354 8:12: The type of 'F' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("func F() = C() ? null : null", "SILK2354 8:12: The type of 'F' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("let a = null", "SILK2354 8:9: The type of 'a' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("class K { let A = null }", "SILK2354 8:19: The type of 'A' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("class K : Shape { override func Area() = null }", "SILK2354 8:42: The type of 'Area' cannot be inferred from 'null'; add a type annotation")]
+    [InlineData("func F(u: Unit?) { }", "SILK2356 8:11: 'Unit' cannot be made nullable")]
+    [InlineData("func F(): Nothing? = null", "SILK2356 8:11: 'Nothing' cannot be made nullable")]
+    [InlineData("func F() { 5 is Unit? }", "SILK2356 8:17: 'Unit' cannot be made nullable")]
+    [InlineData("func F() { null as Nothing? }", "SILK2356 8:20: 'Nothing' cannot be made nullable")]
+    [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
+    [InlineData("struct V(let A: V?)", "SILK2015 8:17: A nullable value type is not yet supported by the compiler")]
+    [InlineData("class K : Shape? { }", "SILK2015 8:11: A nullable type is not yet supported by the compiler")]
+    public void WrongDeclaration_IsOneError(string declaration, string error)
+        => AssertErrors($"{Declarations}{declaration}\nfunc Main() {{ }}", error);
+
+    [Theory]
+    [InlineData("null.Length", 15)]
+    [InlineData("null[0]", 15)]
+    [InlineData("null()", 15)]
+    [InlineData("-null", 16)]
+    [InlineData("null + 1", 15)]
+    [InlineData("null && true", 15)]
+    [InlineData("null is String", 15)]
+    [InlineData("when null { else -> { } }", 20)]
+    [InlineData("for i in 0..<null { }", 28)]
+    public void NullWithoutAType_IsOneError(string statement, int column)
+        => AssertErrorsIn(statement, $"SILK2355 {Line}:{column}: 'null' has no type here; use it where a nullable type is expected");
+
+    [Fact]
+    public void VariableWithoutAKnownType_CausesNoMoreErrors()
+        => AssertErrorsIn("let x = null; x.F(); T(x); Print(x); x + 1", "SILK2354 8:23: The type of 'x' cannot be inferred from 'null'; add a type annotation");
+
+    [Theory]
+    [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
+    [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'")]
+    [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'")]
+    public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
+
+    [Theory]
+    [InlineData("Print(S())", "The text of a value that may be null", 21)]
+    [InlineData("Print(null)", "The text of a value that may be null", 21)]
+    [InlineData("Print(\"${S()}\")", "The text of a value that may be null", 24)]
+    [InlineData("\"a\" + S()", "The text of a value that may be null", 21)]
+    [InlineData("S() == null", "'==' on a value that may be null", 19)]
+    [InlineData("\"a\" !== S()", "'!==' on a value that may be null", 19)]
+    [InlineData("S() ?? \"a\"", "'??' on a value that may be null", 19)]
+    [InlineData("S() is String", "A type test or cast of a value that may be null", 19)]
+    [InlineData("S() as String", "A type test or cast of a value that may be null", 19)]
+    [InlineData("\"a\" as String?", "A nullable type", 22)]
+    [InlineData("let a = C() ? \"a\" : null", "A conditional with branches of different types, one of which may be null,", 27)]
+    [InlineData("\"a\".Contains(C() ? null : \"b\")", "A conditional with branches of different types, one of which may be null,", 32)]
+    [InlineData("Console.WriteLine(C() ? null : null)", "Giving a .NET member a value that may be null", 33)]
+    [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())", "Giving a .NET member a value that may be null", 48)]
+    [InlineData("Console.Out.NewLine = C() ? \"a\" : null", "Giving a .NET member a value that may be null", 49)]
+    [InlineData("Math.Abs(C() ? null : 5)", "A conditional with branches of different types, one of which may be null,", 28)]
+    [InlineData("String.IsNullOrEmpty(S())", "Giving a .NET member a value that may be null", 36)]
+    [InlineData("Console.WriteLine(null)", "Giving a .NET member a value that may be null", 33)]
+    [InlineData("Console.Out.NewLine = S()", "Giving a .NET member a value that may be null", 37)]
+    [InlineData("let v: Version?; Version.TryParse(\"1\", &v)", "Giving a .NET member a value that may be null", 55)]
+    public void LaterPartOfNullSafety_IsNotYetSupported(string statement, string what, int column)
+        => AssertErrorsIn(statement, Unsupported(what, Line, column));
+
+    /// <summary>
+    /// What is wrong with a use of null does not hide that the thing used is unknown, and the other way around.
+    /// </summary>
+    [Fact]
+    public void ArgumentOfAnUnknownFunction_IsOneError()
+        => AssertErrorsIn("Missing(null); Missing(C() ? null : 5)",
+            "SILK2002 8:15: The function 'Missing' does not exist",
+            "SILK2002 8:30: The function 'Missing' does not exist");
+
+    [Theory]
+    [InlineData("func F(a: Shape) { }\nfunc F(a: Shape?) { }", "SILK2054 9:6: Function 'F(Shape?)' is already declared; overloads must differ in parameter types\n8:6: Previous declaration of 'F(a: Shape)'")]
+    [InlineData("class K { var A: Any? = null\nfunc set_A(value: Any) { } }", "SILK2103 9:6: Method 'set_A' has the same signature as an accessor of property 'A'")]
+    [InlineData("struct V { func Equals(other: Any?): Bool = true }", "SILK2123 8:17: 'Equals(Any?)' is defined for every struct and cannot be declared")]
+    [InlineData("class K { func Equals(other: Any?): Bool = true }", "SILK2122 8:16: 'Equals' must be marked 'override' because it overrides 'Any.Equals'")]
+    [InlineData("class K { override func Equals(other: Any?): Bool = true }", "SILK2015 8:25: Overriding 'Equals' is not yet supported by the compiler")]
+    public void MethodsThatDotNetCannotTellApart_AreAnError(string declarations, string error)
+        => AssertErrors($"{Declarations}{declarations}\nfunc Main() {{ }}", error);
+
+    [Theory]
+    [InlineData("func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'\n1:26: 'A.F' is declared here")]
+    [InlineData("func F(s: String): String = \"\"", "SILK2015 2:45: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
+    [InlineData("func F(s: String) = \"\"", "SILK2015 2:31: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
+    public void Override_HasTheNullabilityOfTheOverriddenMethod(string method, string error)
+        => AssertErrors($"open class A {{ open func F(s: String): String? = null }}\nclass B : A() {{ override {method} }}\nfunc Main() {{ }}", error);
+
+    /// <summary>
+    /// .NET would take the method of the class for the implementation, although in Silk its parameter differs.
+    /// </summary>
+    [Fact]
+    public void MethodLikeADefaultOne_IsNotYetSupported()
+        => AssertErrors(
+            "interface I { func F(s: String?) { } }\ninterface J { func F(s: String) }\nclass A : I, J { override func F(s: String) { } }\nclass B : I, J { override func F(s: String) { }\noverride func I.F(s: String?) { } }\nfunc Main() { }",
+            Unsupported(LikeADefault, 3, 32));
+
+    /// <summary>
+    /// The method can be one of a base class, also of .NET. It is reported once, where it first takes the place of the default.
+    /// </summary>
+    [Theory]
+    [InlineData("class B : System.IO.StringWriter(), W", 2, 7)]
+    [InlineData("class B : System.IO.StringWriter(), W { override func W.Write(format: String?, arg: Any?) { } }", 0, 0)]
+    [InlineData("open class A { open func Write(format: String, arg: Any) { } }\nclass B : A(), W { override func Write(format: String, arg: Any) { } }", 3, 34)]
+    [InlineData("open class A : W { open func Write(format: String, arg: Any) { } }\nclass B : A(), W", 2, 30)]
+    [InlineData("open class A { open func Write(format: String, arg: Any): Int = 1 }\nclass B : A(), W", 0, 0)]
+    public void InheritedMethodLikeADefaultOne_IsReportedOnce(string classes, int line, int column)
+        => AssertErrors(
+            $"interface W {{ func Write(format: String?, arg: Any?) {{ }} }}\n{classes}\nfunc Main() {{ }}",
+            line == 0 ? [] : [Unsupported(LikeADefault, line, column)]);
+
+    /// <summary>
+    /// Rule 4.9.1 allows one member for both, so the message says that it is not supported yet.
+    /// </summary>
+    [Fact]
+    public void InheritedMembersThatDifferInNull_AreNotYetSupported()
+        => AssertErrors(
+            "interface I { func F(): String? }\ninterface J { func F(): String }\ninterface K : I, J\nfunc G(k: K) { k.F() }\nopen class A { func F(): String = \"\" }\nclass B : A(), I\nfunc Main() { }",
+            Unsupported("A use of an inherited member that has different types, at least one of them nullable, in two interfaces", 4, 18),
+            "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and at least one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
+
+    [Fact]
+    public void DotNetMethodThatTakesNull_CannotBeOverriddenYet()
+        => AssertErrors(
+            "class W : System.IO.StringWriter() { override func Write(value: String?) { } }\nfunc Main() { }",
+            "SILK2196 1:52: Cannot override 'StringWriter.Write' because its signature has a nullable type, which is not yet supported");
+
+    [Fact]
+    public void InheritedMembersThatDifferByBoxing_AreLikeThoseOfAny()
+        => AssertErrors(
+            "interface I { func F(): Any?; let P: Any? }\ninterface J { func F(): Int; let P: Int }\ninterface K : I, J\nfunc G(k: K): Int = k.F() + k.P\nclass C : I, J { override func F(): Int = 1; override let I.P: Any? = null; override let P: Int = 2 }\nfunc Main() { }",
+            "SILK2226 5:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
+
+    [Fact]
+    public void PrivateType_IsShownByItsNullableType()
+        => AssertErrors(
+            "private class Secret\npublic func F(): Secret? = null\nfunc Main() { }",
+            "SILK2160 2:18: 'F' is 'public' but shows the type 'Secret', which is 'private'");
+
+    [Fact]
+    public void Variable_IsAssignedOnEveryPathOnce()
+        => AssertErrorsIn(
+            "let a: String?; if C() { a = null } else { a = \"a\" }; let b: String? = a; a = null; var c: String?; let d = c",
+            "SILK2031 8:89: Cannot assign to 'a' because it is declared with 'let' and may already have been assigned",
+            "SILK2030 8:123: Variable 'c' must be assigned before it is used");
+}

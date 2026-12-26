@@ -446,6 +446,9 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
+        if (!CheckCanInferFrom(value, property.Name, _programDiagnostics))
+            return TypeSymbol.Error;
+
         if (value.Type != TypeSymbol.Unit)
         {
             CheckShownType(_programDiagnostics, property.Name, KnownVisibilityOf(property), property.DeclaringType, value.Type, property.DeclaredAt);

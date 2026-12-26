@@ -576,7 +576,7 @@ internal sealed partial class Binder
     /// protected ones have no parameters.
     /// </summary>
     private bool HidesMethodOfAny(MethodSymbol method)
-        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameSignature(inherited, method))
+        => _core.MethodsOfAny.Any(inherited => !inherited.IsVirtual && inherited.Name == method.Name && HaveSameDotNetSignature(inherited, method))
             || method.Parameters.Count == 0 && IsProtectedMethodOfAny(method.Name);
 
     /// <summary>
@@ -614,7 +614,7 @@ internal sealed partial class Binder
         if (!property.HasSetter || property.IsSetterUnknown)
             return null;
         if (property.IsTypeKnown)
-            return property.Setter is { } setter && HaveSameSignature(setter, function) ? property : null;
+            return property.Setter is { } setter && HaveSameDotNetSignature(setter, function) ? property : null;
 
         _possibleSetterClashes.Add((function, property));
         return null;
@@ -629,7 +629,7 @@ internal sealed partial class Binder
         foreach (var (function, property) in _possibleSetterClashes)
         {
             _ = property.Type;
-            if (property.Setter is { } setter && HaveSameSignature(setter, function))
+            if (property.Setter is { } setter && HaveSameDotNetSignature(setter, function))
                 ReportAccessorClash(function, property);
         }
     }

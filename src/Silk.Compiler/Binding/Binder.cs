@@ -9,6 +9,7 @@ using Silk.Compiler.Syntax.Nodes.Declarations;
 using Silk.Compiler.Syntax.Nodes.Expressions;
 using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
+using Silk.Compiler.Syntax.Nodes.Types;
 using Silk.Compiler.Text;
 
 namespace Silk.Compiler.Binding;
@@ -158,6 +159,7 @@ internal sealed partial class Binder
             CheckMembersOfOtherKind(type);
             CheckDefaultsLikeLeftOut(type);
             CheckAbstractMembers(type);
+            CheckMethodsLikeDefaults(type);
         }
 
         ForgetErrorsOfClassesMeantToBeAbstract();
@@ -421,6 +423,9 @@ internal sealed partial class Binder
             case not null when NamesOf(typeSyntax) is { } names:
                 return BindTypeName(typeSyntax, names, scope);
 
+            case NullableTypeSyntax nullable:
+                return BindNullableType(nullable, scope);
+
             default:
                 ReportUnsupported(typeSyntax.Span, Capitalize(typeSyntax.DescriptionWithArticle));
                 return TypeSymbol.Error;
@@ -488,6 +493,8 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         // Like the type itself, these are found only once, so they are reported for good even from a trial.
+        if (ReturnedValueOf(function) is { } returned && !CheckCanInferFrom(returned, symbol.Name, _programDiagnostics))
+            return TypeSymbol.Error;
         CheckShownType(_programDiagnostics, symbol.Name, KnownVisibilityOf(symbol, declaration.Modifiers), symbol.EnclosingType, bodyType, declaration.Name.Span);
         return FitsOverridden(symbol, bodyType) ? bodyType : TypeSymbol.Error;
     }
@@ -926,7 +933,7 @@ internal sealed partial class Binder
             }
             else
             {
-                type = CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
+                type = CheckCanInferFrom(boundInitializer, name, _diagnostics) && CheckHasValue(boundInitializer) ? boundInitializer.Type : TypeSymbol.Error;
             }
         }
         else if (declaredType is not null)
@@ -1128,8 +1135,7 @@ internal sealed partial class Binder
                 return new BoundLiteralExpression(syntax, ConstantValue.Create(false));
 
             case LiteralKind.Null:
-                ReportUnsupported(syntax.Span, "The 'null' literal");
-                return new BoundErrorExpression(syntax);
+                return new BoundTypedConstantExpression(syntax, value: null, TypeSymbol.Null);
 
             default:
                 throw new UnreachableException($"Literal kind {syntax.Kind} holds a value of type '{syntax.Value?.GetType().Name ?? "null"}'.");
@@ -1161,7 +1167,7 @@ internal sealed partial class Binder
         }
 
         var operand = BindExpression(syntax.Operand, context);
-        if (operand.Type == TypeSymbol.Error || !CheckHasValue(operand))
+        if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
 
         // A negated numeric literal is itself a literal, so `-2147483648` is an Int
@@ -1220,7 +1226,7 @@ internal sealed partial class Binder
         // Error operands were already reported; Unit operands are reported here.
         if (left.Type == TypeSymbol.Error || right.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
-        if (!CheckHasValue(left) | !CheckHasValue(right))
+        if (!CheckHasValue(left) | !CheckHasValue(right) || !CheckNullableOperands(kind, operatorSpan, spelling, left, right))
             return new BoundErrorExpression(syntax);
 
         var (binary, whyNoCommonType) = OperatorTable.ApplyBinary(syntax, kind, left, right);
@@ -1325,7 +1331,7 @@ internal sealed partial class Binder
 
                 case InterpolatedStringInterpolation interpolation:
                     var value = BindExpression(interpolation.Expression, context);
-                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasValue(value);
+                    hasErrors |= value.Type == TypeSymbol.Error || !CheckHasText(value);
                     parts.Add(value);
                     break;
             }
@@ -1691,7 +1697,7 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (!resolution.FollowsFromErrors)
+            else if (!resolution.FollowsFromErrors && !(resolution.Best.IsEmpty && ReportNullForDotNet(boundArguments, candidates)))
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
 
             return null;
@@ -1721,7 +1727,7 @@ internal sealed partial class Binder
             else if (function.Intrinsic == Intrinsic.Print)
             {
                 // The argument is not converted to Any, so that a number is not boxed for its text.
-                argumentsOk &= CheckHasValue(boundArguments[i]);
+                argumentsOk &= CheckHasText(boundArguments[i]);
                 continue;
             }
             else
@@ -1818,7 +1824,7 @@ internal sealed partial class Binder
         if (!couldBeAFunction)
         {
             var value = BindExpression(callee, context);
-            if (value.Type == TypeSymbol.Error)
+            if (value.Type == TypeSymbol.Error || value.Type == TypeSymbol.Null && !CheckHasOwnType(value))
                 return new BoundErrorExpression(syntax);
 
             if (value.Type is not FunctionTypeSymbol)
@@ -1906,6 +1912,9 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ArgumentNeedsReference, argument.Syntax!.Span, name, namedBy.DisplayName);
             return new BoundErrorExpression(argument.Syntax);
         }
+
+        if (function is MetadataFunction && ReportNullForDotNet(argument, parameter.Type))
+            return new BoundErrorExpression(argument.Syntax);
 
         return BindConversion(argument, ArgumentType(function, parameter), () =>
         {

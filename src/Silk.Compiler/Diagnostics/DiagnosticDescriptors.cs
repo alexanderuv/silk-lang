@@ -2090,6 +2090,52 @@ internal static class DiagnosticDescriptors
             title: "Ambiguous static member",
             messageFormat: "'{0}' is ambiguous between '{1}.{0}' and '{2}.{0}'; use it through one of these interfaces",
             severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A member of a value that may be null, which has none of its own (rule 7.3.1). Arguments: the member, and the type.
+        /// </summary>
+        public static readonly DiagnosticDescriptor MemberOfNullable = new(
+            id: "SILK2351",
+            title: "Member of a value that may be null",
+            messageFormat: "Cannot use '{0}' on a value of type '{1}' because it may be null; use '?.', '!!' or check for null first",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>A subscript of a value that may be null (rule 7.3.1). Argument: the type.</summary>
+        public static readonly DiagnosticDescriptor SubscriptOfNullable = new(
+            id: "SILK2352",
+            title: "Subscript of a value that may be null",
+            messageFormat: "Cannot index a value of type '{0}' because it may be null; use '?[', '!!' or check for null first",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>null</c> where a type that is not nullable is expected (rule 5.5). Argument: the type.</summary>
+        public static readonly DiagnosticDescriptor NullToNonNullable = new(
+            id: "SILK2353",
+            title: "Null for a type that is not nullable",
+            messageFormat: "'null' cannot be converted to '{0}'; only a nullable type can hold it",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
+        /// A variable, property or function without a type annotation whose value is <c>null</c> (rule 5.5). Argument: its name.
+        /// </summary>
+        public static readonly DiagnosticDescriptor TypeInferredFromNull = new(
+            id: "SILK2354",
+            title: "Type inferred from null",
+            messageFormat: "The type of '{0}' cannot be inferred from 'null'; add a type annotation",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>null</c> where nothing gives it a type (rule 5.5).</summary>
+        public static readonly DiagnosticDescriptor NullWithoutType = new(
+            id: "SILK2355",
+            title: "Null without a type",
+            messageFormat: "'null' has no type here; use it where a nullable type is expected",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary><c>Unit?</c> or <c>Nothing?</c> (rule 3.7.1). Argument: the type without its <c>?</c>.</summary>
+        public static readonly DiagnosticDescriptor TypeCannotBeNullable = new(
+            id: "SILK2356",
+            title: "Type that cannot be made nullable",
+            messageFormat: "'{0}' cannot be made nullable",
+            severity: DiagnosticSeverity.Error);
     }
 
     /// <summary>

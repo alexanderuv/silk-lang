@@ -107,7 +107,7 @@ internal sealed partial class Binder
     {
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
+        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameDotNetSignature(common, method));
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         CheckDefaultValues(method);
@@ -238,7 +238,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
-    /// parameter types, as <see cref="HasParametersOf"/> compares them.
+    /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except that a .NET parameter
+    /// that takes null is still like one of the program that does not.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -247,8 +248,22 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
     {
+        return HaveSameDotNetParameters(first, second, extended) && !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
+
+        static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
+            => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
+                && !(other is MetadataMethod dotNet ? dotNet.AcceptsNull(pair.Second) : pair.Second.Type is NullableTypeSymbol));
+    }
+
+    /// <summary>
+    /// Gets whether .NET takes <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, for
+    /// methods with the same parameters. The <c>?</c> of a reference type does not count there.
+    /// </summary>
+    /// <inheritdoc cref="HaveSameParameters" path="/param"/>
+    private bool HaveSameDotNetParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended)
+    {
         if (first is not MetadataFunction && second is not MetadataFunction)
-            return HaveSameSignature(first, second);
+            return HaveSameDotNetSignature(first, second);
         if (first.Parameters.Count != second.Parameters.Count || IsGeneric(first) || IsGeneric(second))
             return false;
 
@@ -267,7 +282,7 @@ internal sealed partial class Binder
                 : method.Parameters.Select(IdentityOf);
 
         string? IdentityOf(ParameterSymbol parameter)
-            => this.IdentityOf(parameter.Type) is { } type
+            => this.IdentityOf(parameter.Type.DotNetType) is { } type
                 ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
                 : null;
     }
@@ -334,7 +349,7 @@ internal sealed partial class Binder
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
     /// </summary>
     private bool HasSignatureOfAny(FunctionSymbol method)
-        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameSignature(ofAny, method));
+        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameDotNetSignature(ofAny, method));
 
     /// <summary>
     /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
@@ -562,6 +577,12 @@ internal sealed partial class Binder
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
+
+        if (!hasSetter && IsSubtypeOfNullable(actual, expected))
+        {
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, "An override whose type differs from an overridden nullable type");
+            return false;
+        }
 
         var owner = NamedOwnerOf(overridden);
         var names = new TypeNames([actual, expected, owner]);

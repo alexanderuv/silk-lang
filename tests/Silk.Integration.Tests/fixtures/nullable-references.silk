@@ -1,0 +1,105 @@
+// A nullable type of a class, an interface, a .NET type, 'String' or 'Any' holds a value or null, wherever a type is
+// written. A struct prints null for a property that is null.
+import System.IO
+
+interface Shape {
+    let Label: String?
+    func Neighbor(name: String?): Shape?
+}
+
+open class Square(var Tag: String?, var Next: Square?) : Shape {
+    override let Label: String? = Tag
+    var Extra: Any? = null
+
+    override func Neighbor(name: String?): Shape? {
+        return Next
+    }
+}
+
+class Tile(tag: String?) : Square(tag, null)
+
+class Dot : Shape {
+    override let Label: String? = null
+    override func Neighbor(name: String?): Shape? = HasDots ? self : Tile("near")
+}
+
+struct Box(let Text: String?, var Item: Any?, let Shape: Shape?, let Writer: TextWriter?)
+
+let first: String? = "first"
+var none: String? = null
+let HasDots = false
+
+func Echo(text: String?): String? = text
+func Widen(tile: Tile?): Square? { return tile }
+func WithDefaults(a: String? = "a", b: String? = null) = Box(a, b, null, null)
+func Pick(hasValue: Bool): String? = hasValue ? "picked" : null
+func PickAny(hasValue: Bool): Any? { return if hasValue { 5 } else { null } }
+func PickShape(n: Int): Shape? = when n {
+    0 -> null
+    1 -> Tile("tile")
+    else -> Square("square", null)
+}
+
+// Each path assigns the variable once.
+func Later(hasValue: Bool): String? {
+    let text: String?
+    if hasValue { text = "later" } else { text = null }
+    return text
+}
+
+func Overload(text: String?) = "String?"
+func Overload(value: Any?) = "Any?"
+
+func Main() {
+    let some: String? = "local"
+    let nothing: String? = null
+    var changed: String?
+    changed = "assigned"
+    Print(Box(some, changed, null, null))
+    changed = null
+    Print(Box(nothing, changed, null, null))
+    Print(Box(first, none, null, null))
+    Print(Box("a", true, Tile("t"), StringWriter()))
+
+    Print(Box(Echo("argument"), Echo(null), Widen(Tile("t")), null))
+    Print(Box(Echo(nothing), 1.5, Widen(null), null))
+    Print(WithDefaults())
+    Print(WithDefaults(null, "b"))
+    Print(Box(Pick(true), Pick(false), PickShape(0), null))
+    Print(Box(null, PickAny(true), PickShape(1), null))
+    Print(Box(null, PickAny(false), PickShape(2), null))
+    Print(Box(Later(true), Later(false), null, null))
+
+    let square = Square("s", Tile("t"))
+    square.Extra = 'c'
+    Print(Box(square.Tag, square.Extra, square.Neighbor(null), null))
+    square.Tag = null
+    square.Next = null
+    square.Extra = null
+    Print(Box(square.Tag, square.Extra, square.Neighbor("n"), null))
+    Print(Box(square.Label, null, null, null))
+
+    // The branches are of classes that only have the interface in common.
+    Print(Box(null, null, HasDots ? Dot() : Tile("branch"), null))
+    Print(Box(null, null, Dot().Neighbor(null), null))
+
+    // A value has the type of its variable, and a conditional that of its branches.
+    let copy = some
+    let chosen = true ? some : "other"
+    Print(Box(copy, chosen, null, null))
+
+    // The members that every struct has take null like any other value.
+    let box = Box("a", 1, null, null)
+    Print(box.Copy(Text: null))
+    Print("${box == Box("a", 1, null, null)} ${box == box.Copy(Text: null)} ${box.GetHashCode() == Box("a", 1, null, null).GetHashCode()}")
+
+    Print("${Overload("a")} ${Overload(null)} ${Overload(nothing)} ${Overload(5)}")
+
+    // '.Parse' is that of the type without its '?', and a variable can have the name of its type.
+    let Version: Version? = .Parse("1.2")
+    Print(Box(null, Version, null, null))
+
+    // A value that nobody uses may be null.
+    null
+    true ? null : null
+}

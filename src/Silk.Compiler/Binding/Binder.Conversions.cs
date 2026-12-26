@@ -33,6 +33,9 @@ internal sealed partial class Binder
         if (type == TypeSymbol.Nothing)
             return expression;
 
+        if (type == TypeSymbol.Null)
+            return BindNullConversion(expression, targetType);
+
         if (!CheckHasValue(expression))
             return new BoundErrorExpression(expression.Syntax);
 
@@ -60,7 +63,7 @@ internal sealed partial class Binder
             _diagnostics.Report(DiagnosticDescriptors.Binder.ExplicitConversionRequired, expression.Syntax!.Span,
                 type.Name, targetType.Name, Conversions.WhyNotImplicit(type, targetType), NumericConversion.NameFor(targetType));
         }
-        else if (_core.FindMissingSupertype(type, targetType) is { } missing)
+        else if ((type is not NullableTypeSymbol || targetType is NullableTypeSymbol) && _core.FindMissingSupertype(type.NonNullable, targetType.NonNullable) is { } missing)
         {
             // Only a conversion to one known type says so. Where no overload fits, or branches have
             // no common type, the types that were tried are reported instead.
@@ -110,8 +113,14 @@ internal sealed partial class Binder
     /// <paramref name="to"/>: by a conversion between built-in types, or because
     /// <paramref name="to"/> is <c>Any</c>, a base class or an interface of <paramref name="from"/>.
     /// <paramref name="to"/> may also be a supertype that is not known (see <see cref="MayDeriveFrom"/>).
+    /// To a nullable type, what converts without the <c>?</c> of both converts too (rule 3.8.1), and a nullable type converts
+    /// to no other (rule 3.7).
     /// </summary>
     private bool IsImplicitConversion(TypeSymbol from, TypeSymbol to)
+        => to is NullableTypeSymbol { UnderlyingType: var underlying } ? IsImplicitConversion(from.NonNullable, underlying)
+            : from is not NullableTypeSymbol && IsImplicitToNonNullable(from, to);
+
+    private bool IsImplicitToNonNullable(TypeSymbol from, TypeSymbol to)
         => Conversions.IsImplicit(from, to)
             || _core.IsSubtype(from, to)
             || MayDeriveFrom(from, to);
@@ -122,7 +131,8 @@ internal sealed partial class Binder
     /// class, or a type that was listed although it cannot be a supertype.
     /// </summary>
     private bool MayDeriveFrom(TypeSymbol type, TypeSymbol supertype)
-        => type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
+        => supertype is NullableTypeSymbol { UnderlyingType: var underlying } ? MayDeriveFrom(type.NonNullable, underlying)
+            : type is DeclaredTypeSymbol { HasUnknownSupertypes: true } declared
             && (supertype.IsInterface
                 || type is ClassSymbol && supertype is ClassSymbol or MetadataTypeSymbol { IsValueType: false }
                 // It has 'Any' in any case.
