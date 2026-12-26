@@ -640,6 +640,38 @@ public sealed class ClassInheritanceTests
             "SILK2067 3:95: 'A.Maybe' is not static; use it through a value of type 'A'");
 
     /// <summary>
+    /// The error names what the method needs (rule 10.4.3), whether or not its parameters take the arguments, and is the
+    /// same with and without a receiver.
+    /// </summary>
+    [Theory]
+    [InlineData("AddClaims()", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("AddClaims(1, 2)", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("AddClaims(other: 1)", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("AddClaims(true ? .A : 1, .B)", "SILK2068", "'ClaimsIdentity.AddClaims' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Fill(1)", "SILK2069", "'Abacus.Fill' cannot be used from Silk because it uses an array with more than one dimension")]
+    [InlineData("Slide()", "SILK2068", "'Abacus.Slide' needs Nullable<T>, which is not yet supported by the compiler")]
+    [InlineData("Shift()", "SILK2068", "'Abacus.Shift' needs generic types, which is not yet supported by the compiler")]
+    [InlineData("Shift(1)", "SILK2069", "'Abacus.Shift' cannot be used from Silk because it uses an array with more than one dimension")]
+    [InlineData("Reckon(1)", "SILK2068", "'ICounts.Reckon' needs generic types, which is not yet supported by the compiler")]
+    public void InheritedDotNetMethodThatAProgramCannotUse_IsReportedAsSuch(string call, string code, string message)
+    {
+        var baseClass = call.StartsWith("AddClaims", StringComparison.Ordinal) ? "System.Security.Claims.ClaimsIdentity" : "Abacus";
+        AssertDiagnostics(
+            WithLibrary,
+            $"class C : {baseClass}(), ICounts {{\nfunc F() {{\n{call}\nself.{call}\n}}\n}}\nfunc Main() {{ }}",
+            $"{code} 3:1: {message}",
+            $"{code} 4:6: {message}");
+    }
+
+    [Fact]
+    public void InheritedStaticDotNetMethodThatAProgramCannotUse_IsReportedAsSuch()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class C : Abacus() { func F() { Total(); Abacus.Total() } }\nfunc Main() { }",
+            "SILK2068 1:33: 'Abacus.Total' needs generic types, which is not yet supported by the compiler",
+            "SILK2068 1:49: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
+
+    /// <summary>
     /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
     /// or, when they are static, through the class.
     /// </summary>

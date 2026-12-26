@@ -679,3 +679,29 @@ public class Locker
     /// <summary>Can be used only by subclasses in its own assembly.</summary>
     private protected int this[int index] => this["a"] + index;
 }
+
+/// <summary>An interface with a default member that a program cannot use yet.</summary>
+public interface ICounts
+{
+    /// <summary>Takes a list.</summary>
+    string Reckon(int start, List<int> counts) => "ICounts";
+}
+
+/// <summary>A class with methods that a program cannot use, or not yet.</summary>
+public class Abacus
+{
+    /// <summary>Takes an array with two dimensions.</summary>
+    public string Fill(int start, int[,] beads) => "Abacus";
+
+    /// <summary>Can be called only by subclasses.</summary>
+    protected string Slide(int? row) => "Abacus";
+
+    /// <summary>Is static.</summary>
+    public static string Total(List<int> rows) => "Abacus";
+
+    /// <summary>Takes a list.</summary>
+    public string Shift(int row, List<int> beads) => "Abacus";
+
+    /// <summary>Takes an array with two dimensions.</summary>
+    public string Shift(int[,] beads) => "Abacus";
+}
