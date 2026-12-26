@@ -72,13 +72,29 @@ internal sealed partial class Binder
             .Select(declaring => NamedTypeOf(declaring.FindNestedType(name)!));
 
     /// <summary>
-    /// Gets the .NET interfaces that <paramref name="type"/>, an interface, is or extends, without those that only override a
-    /// property <paramref name="name"/> or have only a generic type of the name, neither of which hides a nested type.
+    /// Finds the public generic type <paramref name="name"/> that <paramref name="outer"/>, a .NET type, declares or inherits
+    /// and that no other member hides.
     /// </summary>
-    private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type, string name)
+    private MetadataTypeSymbol? FindGenericNestedType(NamedType outer, string name, Scope scope)
+        => outer.Definition is not { } definition ? null
+            : definition.IsInterface
+            ? InterfacesWith(DotNetInterfacesOf(outer, name, withGeneric: true), name, scope)
+                .Select(declaring => declaring.FindGenericNestedType(name))
+                .FirstOrDefault(static generic => generic is not null)
+            : FindMember(outer, name) is
+                { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
+                ? declaring.FindGenericNestedType(name)
+                : null;
+
+    /// <summary>
+    /// Gets the .NET interfaces that <paramref name="type"/>, an interface, is or extends, without those that only override a
+    /// property <paramref name="name"/> or, unless <paramref name="withGeneric"/>, have only a generic type of the name, neither
+    /// of which hides a nested type.
+    /// </summary>
+    private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type, string name, bool withGeneric = false)
         => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
             .OfType<MetadataTypeSymbol>()
-            .Where(declaring => declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType }
+            .Where(declaring => (withGeneric || declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType })
                 && declaring.FindValueMember(name) is not MetadataProperty { Implemented.IsEmpty: false });
 
     /// <summary>

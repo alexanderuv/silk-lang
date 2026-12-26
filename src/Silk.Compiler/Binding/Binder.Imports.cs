@@ -43,35 +43,63 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds the imports that declare <paramref name="name"/> and were postponed, once.
+    /// Binds the imports that declare <paramref name="name"/> and were postponed, each once.
     /// </summary>
-    private void BindPostponedImports(string name)
+    /// <returns>Whether all are bound. One that needs a header which is being bound is not, and waits for the end of it.</returns>
+    private bool BindPostponedImports(string name)
     {
-        if (!_areImportsBound || !_postponedImports.Remove(name, out var imports))
-            return;
+        if (!_areImportsBound || !_postponedImports.TryGetValue(name, out var imports))
+            return true;
 
-        foreach (var import in imports)
-            BindImport(import);
+        ImmutableArray<DeclaredTypeSymbol> askedBefore = [.. _askedInProgress];
+        // A header that one of them needs may need the others.
+        foreach (var import in imports.ToList())
+        {
+            if (imports.Contains(import) && BindImport(import))
+                imports.Remove(import);
+        }
+
+        // If one of them has failed, that is reported, and the header may mean what it should import.
+        if (_importedTypes.ContainsKey(name))
+        {
+            _askedInProgress.Clear();
+            _askedInProgress.UnionWith(askedBefore);
+        }
+
+        return imports.Count == 0;
     }
 
     /// <summary>
     /// Makes what <paramref name="import"/> names available: a type or else a namespace, by its
     /// full name (rule 4.3).
     /// </summary>
-    private void BindImport(ImportDirective import)
+    /// <returns>
+    /// Whether that is done, also after an error. It is not if what the name means depends on a header that is still to be
+    /// bound or is being bound.
+    /// </returns>
+    private bool BindImport(ImportDirective import)
     {
         string[] names = [.. import.Name.Parts.Select(static part => part.Value as string ?? "")];
         var nameToken = import.Alias ?? import.Name.Parts[^1];
         var name = nameToken.Value as string ?? "";
 
         _importNeedsBaseTypes = false;
+        ImmutableArray<DeclaredTypeSymbol> askedBefore = [.. _askedInProgress];
+        _askedInProgress.Clear();
         var imported = FindTypeToImport(names);
+        var needsHeaderInProgress = _askedInProgress.Count > 0;
+        _askedInProgress.UnionWith(askedBefore);
+
+        // A header that it needs may have needed it too, and bound it.
+        if (_areImportsBound && !_postponedImports[name].Contains(import))
+            return true;
+
         if (_importNeedsBaseTypes && !_areImportsBound)
         {
             if (!_postponedImports.TryGetValue(name, out var postponed))
                 _postponedImports.Add(name, postponed = []);
             postponed.Add(import);
-            return;
+            return false;
         }
 
         if (imported is { } type)
@@ -79,7 +107,7 @@ internal sealed partial class Binder
             if (_declaredTypes.TryGetValue(name, out var declared) && type.Any.Type != declared && !_uncertainTypes.Contains(name))
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, nameToken.Span, name);
-                return;
+                return true;
             }
 
             // An import that failed leaves its name to one that does not.
@@ -87,7 +115,7 @@ internal sealed partial class Binder
                 _importedTypes[name] = type;
             else if (earlier != type)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ImportedNameTaken, nameToken.Span, name, earlier.Any.FullName);
-            return;
+            return true;
         }
 
         if (HasNamespace(import.Name.FullName))
@@ -96,10 +124,14 @@ internal sealed partial class Binder
             {
                 if (!_importedNamespaces.Contains(import.Name.FullName))
                     _importedNamespaces.Add(import.Name.FullName);
-                return;
+                return true;
             }
 
             _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceAlias, nameToken.Span, import.Name.FullName);
+        }
+        else if (needsHeaderInProgress)
+        {
+            return false;
         }
         else
         {
@@ -107,6 +139,7 @@ internal sealed partial class Binder
         }
 
         _importedTypes.TryAdd(name, new ImportedType(new NamedType(TypeSymbol.Error, null), null));
+        return true;
     }
 
     /// <summary>
@@ -135,12 +168,12 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => FindAmbiguousNestedType(outer, FindNestedType(outer, name, _topLevelScope), _topLevelScope, isTypeName: true) is not null ? null
-            : outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
-            : FindMember(outer, name) is
-                { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
-                ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
-                : null;
+    {
+        var nested = FindNestedType(outer, name, _topLevelScope);
+        return FindAmbiguousNestedType(outer, nested, _topLevelScope, isTypeName: true) is null
+            ? ImportedType.From(nested, FindGenericNestedType(outer, name, _topLevelScope) is { } generic ? NamedTypeOf(generic) : null)
+            : null;
+    }
 
     /// <summary>
     /// Reports why <paramref name="import"/>, whose name consists of <paramref name="names"/>,
@@ -282,9 +315,14 @@ internal sealed partial class Binder
         if (FindType(_namespace, name, isGeneric) is { } own)
             return new TypeLookup(name, new(LookupLevel.Program), [own]);
 
-        BindPostponedImports(name);
+        var areImportsBound = BindPostponedImports(name);
         if (_importedTypes.TryGetValue(name, out var import) && (isGeneric ? import.Generic : import.Type) is { } imported)
             return new TypeLookup(name, new(LookupLevel.Import), [imported]);
+
+        // Only a header that needs itself uses the name of an import that waits for it, so it is reported (see 'BindListedType'),
+        // unless another import has a generic type of the name.
+        if (!areImportsBound && import is null)
+            return new TypeLookup(name, new(LookupLevel.Import), [new NamedType(TypeSymbol.Error, null)]);
 
         // The type `Nothing` is not in scope, because it cannot be written yet, so it is found by its name.
         if (!isGeneric && (name == TypeSymbol.Nothing.Name ? TypeSymbol.Nothing : _topLevelScope.LookupType(name)) is { } builtIn)

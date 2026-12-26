@@ -46,7 +46,7 @@ internal sealed partial class Binder
             .ToList();
         foreach (var (type, onCycle) in cycles)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, _listedInterfaces[(type, onCycle[0])], type.Name);
+            ReportBaseTypeCycle(type, _listedInterfaces[(type, onCycle[0])]);
             type.DefineInterfaces(type.Interfaces.RemoveRange(onCycle), listsUnknownTypes: true);
         }
 
@@ -63,29 +63,24 @@ internal sealed partial class Binder
     /// </summary>
     private void BindHeaderOnce(InterfaceSymbol type)
     {
-        if (AskForHeader(type) || !_interfacesWithHeader.Add(type))
+        if (!_interfacesWithHeader.Add(type))
             return;
 
         // What it inherits is not known before the end.
         type.DefineInterfaces([], listsUnknownTypes: true);
         _headersInProgress.Add(type);
-        var reported = _diagnostics.Count;
         List<NamedTypeSymbol> listed = [];
-        DelegationSpecifier? unknown = null;
+        var listsUnknownTypes = false;
         foreach (var specifier in type.Declaration.DelegationSpecifiers)
         {
             if (BindListedType(specifier.Type, type) is { } found)
                 ListInterface(found, specifier, type, listed);
             else
-                unknown ??= specifier;
+                listsUnknownTypes = true;
         }
 
-        type.DefineInterfaces([.. listed], listsUnknownTypes: unknown is not null);
+        type.DefineInterfaces([.. listed], listsUnknownTypes);
         _headersInProgress.RemoveAt(_headersInProgress.Count - 1);
-
-        // As for a class (see 'BaseTypeOf').
-        if (_askedInProgress.Remove(type) && unknown is not null && _diagnostics.Count == reported)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, unknown.Type.Span, type.Name);
     }
 
     /// <summary>
@@ -112,6 +107,7 @@ internal sealed partial class Binder
                 pending.Enqueue(extended);
         }
 
+        AskForHeadersOf(seen);
         return type.AllInterfaces;
     }
 
