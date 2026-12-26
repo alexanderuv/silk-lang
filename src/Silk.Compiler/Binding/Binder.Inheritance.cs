@@ -16,10 +16,11 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The classes whose headers are being bound, each because a name in the one before may mean a type that it inherits.
-    private readonly List<ClassSymbol> _baseTypesInProgress = [];
-    // Those of them that were asked for their base class meanwhile, which was not known yet.
-    private readonly HashSet<ClassSymbol> _classesAskedInProgress = [];
+    // The classes and interfaces whose headers are being bound, each because a name in the one before may mean a type that it
+    // inherits.
+    private readonly List<DeclaredTypeSymbol> _headersInProgress = [];
+    // Those of them that were asked for their supertypes meanwhile, which were not known yet.
+    private readonly HashSet<DeclaredTypeSymbol> _askedInProgress = [];
     // The class of the program that each class lists as its base class, also where this makes a cycle.
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
     // The types that each header lists but cannot, which have been reported.
@@ -79,19 +80,16 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        if (_baseTypesInProgress.IndexOf(type) is >= 0 and var first)
-        {
-            _classesAskedInProgress.UnionWith(_baseTypesInProgress[first..]);
+        if (AskForHeader(type))
             return TypeSymbol.Error;
-        }
 
-        _baseTypesInProgress.Add(type);
+        _headersInProgress.Add(type);
         var reported = _diagnostics.Count;
         BindHeader(type);
-        _baseTypesInProgress.RemoveAt(_baseTypesInProgress.Count - 1);
+        _headersInProgress.RemoveAt(_headersInProgress.Count - 1);
 
         // A name in the header leads to a type only if the class inherits it from that type itself.
-        if (_classesAskedInProgress.Remove(type)
+        if (_askedInProgress.Remove(type)
             && type.BaseType == TypeSymbol.Error
             && _diagnostics.Count == reported
             && !_listedBaseClasses.ContainsKey(type))
@@ -100,6 +98,19 @@ internal sealed partial class Binder
         }
 
         return type.BaseType ?? throw new UnreachableException($"The header of '{type.Name}' is bound.");
+    }
+
+    /// <summary>
+    /// Gets whether the header of <paramref name="type"/> is being bound, and notes then that it was needed, with those that are
+    /// bound because of it.
+    /// </summary>
+    private bool AskForHeader(DeclaredTypeSymbol type)
+    {
+        if (_headersInProgress.IndexOf(type) is not (>= 0 and var first))
+            return false;
+
+        _askedInProgress.UnionWith(_headersInProgress[first..]);
+        return true;
     }
 
     /// <summary>
@@ -339,7 +350,7 @@ internal sealed partial class Binder
             ? HasFailedMember(declared, name)
                 || declared.FindProperty(name) is { } property && IsVisible(property.Visibility, declared, site)
                 || declared.FindMethods(name).Any(method => !declared.IsMethodOfAny(method) && IsVisible(method, site))
-                || FindOwnNestedType(type, name, site.Scope) is not null
+                || declared is not InterfaceSymbol && FindOwnNestedType(type, name, site.Scope) is not null
             : FindMember(type, name, site) is { IsUsable: true };
 
     /// <summary>
@@ -418,7 +429,7 @@ internal sealed partial class Binder
     /// inherit static ones (rule 4.10.3), but an interface may have those of a .NET one (rule 5.5.11).
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => type.HasUnknownSupertypes && (!isStatic || type is not StructSymbol)
+        => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 
@@ -445,14 +456,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/>, called at <paramref name="context"/>, may mean a method that the
-    /// type around it inherits and that is not known, or the constructor of a type that a class around it inherits so.
+    /// type around it inherits and that is not known, or the constructor of a type that a class or interface around it inherits so.
     /// </summary>
     private bool MayCallUnknownMethod(string name, BindingContext context)
     {
         if (context.EnclosingType is { } type && MayCallUnknownMethod(type, name, isStatic: context.RunsBeforeObject))
             return true;
 
-        foreach (var around in ClassesAround(context.Scope))
+        foreach (var around in TypesWithNestedAround(context.Scope))
         {
             // A nested type that is known hides those of the name further out.
             if (HierarchyOf(NamedTypeOf(around)).Any(declaring => FindOwnNestedType(declaring, name, context.Scope) is not null))
@@ -492,8 +503,19 @@ internal sealed partial class Binder
             || MayInheritUnknownTypes(context.Scope);
 
     /// <summary>
-    /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class around it
-    /// inherits and that is not known, because its base class has been reported.
+    /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class or interface around it
+    /// inherits and that is not known, because one of its supertypes has been reported.
     /// </summary>
-    private static bool MayInheritUnknownTypes(Scope scope) => ClassesAround(scope).Any(static type => type.HasUnknownSupertypes);
+    private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(HasUnknownSupertypes);
+
+    /// <summary>
+    /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Where that is so because the header
+    /// of an interface is still being bound, the interface is reported unless something else is (see <see cref="AskForHeader"/>).
+    /// </summary>
+    private bool HasUnknownSupertypes(DeclaredTypeSymbol type)
+    {
+        foreach (var inProgress in _headersInProgress.Intersect(type.AllInterfaces.OfType<InterfaceSymbol>()))
+            AskForHeader(inProgress);
+        return type.HasUnknownSupertypes;
+    }
 }

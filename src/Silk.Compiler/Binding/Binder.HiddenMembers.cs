@@ -167,7 +167,14 @@ internal sealed partial class Binder
         if (FindStaticHiddenBy(type, member) is { } @static)
             return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName, null);
 
-        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member));
+        if (type is InterfaceSymbol
+            && InterfacesWith(type.AllInterfaces, name, _memberScopes[type]).FirstOrDefault(
+                inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
+        {
+            return (around, null, Type, null);
+        }
+
+        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member) && !IsHiddenInDotNet(type, inherited));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
         bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || HasParametersOf(inherited, method, type);
@@ -175,7 +182,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="member"/> of a type would hide <paramref name="inherited"/>, one of an interface with its
-    /// name. An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be marked
+    /// name. An interface declares no nested types. A member of the kind of the inherited one implements it instead, or must be marked
     /// <c>override</c> to do so.
     /// </summary>
     private bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)

@@ -491,8 +491,8 @@ internal sealed partial class Binder
         }
 
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
-        if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
-            .SelectMany(declaring => FindHiddenMembers(declaring, name, new UseSite(_memberScopes[type], type)))
+        var site = new UseSite(_memberScopes[type], type);
+        if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && HaveSameSignature(method, overriding) ? 0 : 1) is { } inaccessible)
         {
             var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);

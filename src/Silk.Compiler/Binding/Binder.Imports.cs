@@ -19,11 +19,11 @@ internal sealed partial class Binder
     private readonly Dictionary<string, ImportedType> _importedTypes = new(StringComparer.Ordinal);
     // The imported namespaces, in source order.
     private readonly List<string> _importedNamespaces = [];
-    // The imports whose types a class may inherit, by the names that they declare. Which class it extends is
+    // The imports whose types a class or interface may inherit, by the names that they declare. What it extends is
     // known only after the imports, so each is bound when a header needs it, or else after the others.
     private readonly Dictionary<string, List<ImportDirective>> _postponedImports = new(StringComparer.Ordinal);
     private bool _areImportsBound;
-    // Whether the import that is being bound depends on what a class inherits.
+    // Whether the import that is being bound depends on what a class or interface inherits.
     private bool _importNeedsBaseTypes;
     // The namespace of the file, empty for the root one.
     private string _namespace = "";
@@ -135,7 +135,8 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
+        => FindAmbiguousNestedType(outer, FindNestedType(outer, name, _topLevelScope), _topLevelScope, isTypeName: true) is not null ? null
+            : outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
             : FindMember(outer, name) is
                 { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
                 ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
@@ -155,6 +156,13 @@ internal sealed partial class Binder
         while (known > 0 && (type = FindTypeToImport(names.AsSpan(..known))?.Any) is null && !HasNamespace(string.Join('.', names[..known])))
             known--;
 
+        if (type is not null
+            && FindNestedType(type, names[known], _topLevelScope) is { } nested
+            && ReportAmbiguousNestedType(type, nested, parts[known].Span, _topLevelScope, isTypeName: true))
+        {
+            return;
+        }
+
         if (type?.Type is DeclaredTypeSymbol declared)
         {
             // Its members are not bound yet, and the generated 'Copy' of a struct is not there either.
@@ -169,12 +177,13 @@ internal sealed partial class Binder
 
                 known++;
             }
-            else if (declared is ClassSymbol && MayInheritUnknownMember(declared, name, isStatic: true))
+            else if (declared is ClassSymbol or InterfaceSymbol && MayInheritUnknownMember(declared, name, isStatic: true))
             {
-                // The class may inherit the type from one that is reported.
+                // The class or interface may inherit the type from one that is reported.
                 return;
             }
-            else if (ReportHiddenMember(declared, name, parts[known].Span, new UseSite(_topLevelScope, Receiver: null)))
+            else if (ReportHiddenMember(declared, name, parts[known].Span, new UseSite(_topLevelScope, Receiver: null))
+                || ReportUnusableInheritedMember(declared, name, parts[known].Span, _topLevelScope))
             {
                 return;
             }
@@ -223,8 +232,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the innermost type <paramref name="name"/> that is not a top-level one: a type nested in a
-    /// class around <paramref name="scope"/> (rule 4.6.6), or an erroneous one that a function, or a
-    /// type as a type parameter, declares.
+    /// class around <paramref name="scope"/> or that an interface around it inherits (rule 4.6.6), or an erroneous one that a
+    /// function, or a type as a type parameter, declares.
     /// </summary>
     private TypeLookup? LookUpNestedType(string name, Scope scope)
     {
@@ -236,6 +245,13 @@ internal sealed partial class Binder
             if (current is TypeBodyScope { Type: ClassSymbol { BaseType: var baseType } around } && baseType != TypeSymbol.Any && FindInheritedType(around) is var (depth, inherited))
             {
                 return new TypeLookup(name, level.Level == LookupLevel.Member ? new(LookupLevel.Inherited, depth) : level, [inherited]);
+            }
+
+            if (current is TypeBodyScope { Type: InterfaceSymbol extending }
+                && NestedTypesOfInterface(NamedTypeOf(extending), name, scope).ToImmutableArray() is { IsEmpty: false } ofInterfaces)
+            {
+                // The methods of the interfaces come before the constructors, as only they can be called in C#.
+                return new TypeLookup(name, new(LookupLevel.Inherited, LookupLevels.ExtendedInterfaces + 1), ofInterfaces);
             }
 
             if (current is TypeScope)
@@ -355,12 +371,12 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// The types that a simple name refers to: one, or those of several imported namespaces,
-    /// between which the name is ambiguous.
+    /// The types that a simple name refers to: one, or those of several imported namespaces or inherited interfaces, between
+    /// which the name is ambiguous.
     /// </summary>
     /// <param name="Name">The simple name.</param>
     /// <param name="Level">The level the types were found at.</param>
-    /// <param name="Types">The types, at least one, in the order of the imports.</param>
+    /// <param name="Types">The types, at least one, in the order of the imports or interfaces.</param>
     private readonly record struct TypeLookup(string Name, LookupPosition Level, ImmutableArray<NamedType> Types)
     {
         /// <summary>Gets whether the name can mean more than one type.</summary>
