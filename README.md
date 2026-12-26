@@ -50,3 +50,7 @@ docs/                Language specification and runtime-semantics notes
 grammar/             Authoritative grammar
 plan/                Roadmap (index of vertical issues)
 ```
+
+## License
+
+Silk is available under the [MIT License](LICENSE).
