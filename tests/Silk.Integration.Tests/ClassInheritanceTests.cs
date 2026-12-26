@@ -672,6 +672,52 @@ public sealed class ClassInheritanceTests
             "SILK2068 1:49: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
     /// <summary>
+    /// A type of the header that is not known may be an interface with a default of the name, which the call then means
+    /// (rule 4.10.3).
+    /// </summary>
+    [Theory]
+    [InlineData("AddClaims()")]
+    [InlineData("self.AddClaims()")]
+    [InlineData("super.AddClaims()")]
+    [InlineData("C().AddClaims()")]
+    public void DotNetMethodThatAProgramCannotUse_OnAClassWithAnUnknownSupertype_IsNotReported(string call)
+        => AssertDiagnostics(
+            $"import System.Security.Claims.ClaimsIdentity\nclass C : ClaimsIdentity(), Missing {{ func F() {{ {call} }} }}\nfunc Main() {{ }}",
+            "SILK2014 2:29: The type 'Missing' could not be found");
+
+    /// <summary>An interface gives a class no static method (rule 4.10.3), so its call means the one of the base class.</summary>
+    [Fact]
+    public void StaticDotNetMethodThatAProgramCannotUse_OnAClassWithAnUnknownSupertype_IsReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class C : Abacus(), Missing { func F() { C.Total() } }\nfunc Main() { }",
+            "SILK2014 1:21: The type 'Missing' could not be found",
+            "SILK2068 1:44: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
+
+    /// <summary>The errors of the arguments do not depend on which method the call means.</summary>
+    [Fact]
+    public void ArgumentsOfACallThatMayMeanAnUnknownMethod_AreChecked()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class C : Abacus(), Missing\nstruct S : ICounts, Missing\nfunc Main() { C().Shift(1 + true); S().Reckon(1 + true) }",
+            "SILK2014 1:21: The type 'Missing' could not be found",
+            "SILK2014 2:21: The type 'Missing' could not be found",
+            "SILK2020 3:27: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'",
+            "SILK2020 3:49: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'");
+
+    /// <summary>A default of the name runs, though the base class has a method of it that no program can use (rule 4.10.3).</summary>
+    [Fact]
+    public Task DefaultBesideADotNetMethodThatAProgramCannotUse_Runs()
+        => AssertRunsAsync(
+            """
+            import System.Security.Claims.ClaimsIdentity
+            interface Claimed { func AddClaims() { Print("default") } }
+            class C : ClaimsIdentity(), Claimed { func F() { AddClaims(); self.AddClaims(); super.AddClaims() } }
+            func Main() { C().F(); C().AddClaims() }
+            """,
+            "default\ndefault\ndefault\ndefault\n");
+
+    /// <summary>
     /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
     /// or, when they are static, through the class.
     /// </summary>
