@@ -523,11 +523,13 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The methods, or none if <paramref name="type"/> has no such member.</returns>
     private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, FunctionSymbol method)
-        => FindMemberLike(type, method) is FunctionSymbol member
-            ? [.. member.DefaultsDeclarations
-                .Concat(DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member).Where(declared => !IsUnrelatedInDotNet(type, declared, member)))
-                .Distinct()]
-            : [];
+    {
+        if (FindMemberLike(type, method) is not FunctionSymbol member)
+            return [];
+
+        var ofInterfaces = DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member);
+        return [.. member.DefaultsDeclarations.Concat(ofInterfaces.Where(declared => !IsUnrelatedInDotNet(type, declared, member))).Distinct()];
+    }
 
     /// <summary>
     /// Gets whether the member like <paramref name="method"/> that the base class of <paramref name="type"/> in the program has
@@ -795,7 +797,7 @@ internal sealed partial class Binder
             return;
         }
 
-        // One that the .NET base class implements explicitly is implemented for its own interface only, and conflicts with no other.
+        // Each is checked, because the .NET base class can implement one for an interface of its own and not the others.
         var unimplemented = members.FindAll(member => !HasMemberLike(type, member));
         if (unimplemented.Count < 2 || unimplemented.Find(member => !IsAbstractIn(type, member)) is not { } @default)
             return;

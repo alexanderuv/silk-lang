@@ -372,8 +372,7 @@ internal sealed partial class Binder
     {
         if (ClosestOutsideSilk(type) is not { IsInterface: false } dotNet
             || !SlotsOf(member).All(slot => slot is MetadataMethod method && dotNet.Implements(method))
-            || !dotNet.Supertypes.Types.Contains(member.ContainingType)
-                && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType)))
+            || !dotNet.Supertypes.Types.Contains(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
         {
             return false;
         }
@@ -388,6 +387,11 @@ internal sealed partial class Binder
         return alike is [var closest, ..] && !IsPublicInstanceMember(closest) && IsBelowDotNet(type, closest)
             ? type is ClassSymbol { IsAbstract: true }
             : alike.FirstOrDefault(IsPublicInstanceMember) is not { } own || IsUnrelated(own);
+
+        // An inferred type is not known before everything is declared that the body can use. It counts as the same until then.
+        bool HasMoreSpecificTypeThanOverridden()
+            => (_areAllDeclared || IsTypeKnown(member))
+                && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
 
         bool IsUnrelated(ValueSymbol own) => IsUnrelatedInDotNet(type, member, own);
     }
@@ -406,7 +410,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="dotNet"/>, a class that is not from Silk, implements <paramref name="member"/>, one of an
     /// interface of its own, with another member than <paramref name="own"/>, its public one like it. An explicit implementation
-    /// that only calls the public one is none.
+    /// that only calls the public one does not count as another.
     /// </summary>
     private static bool RunsAnother(MetadataTypeSymbol dotNet, ValueSymbol member, ValueSymbol own)
         => MethodsToMatch(member, own)

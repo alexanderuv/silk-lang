@@ -450,6 +450,47 @@ public sealed class ExplicitDotNetMemberTests
             error);
 
     /// <summary>
+    /// The type of an override in an interface can be inferred from a body that uses what is declared later, wherever the class
+    /// is that lists the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : Hermit(), K", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K", "Later().Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K, J", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K { override func Dispose() { Print(\"D\") } }", "Clean()", "D")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }", "Later().Clean()", "hermit disposed")]
+    public Task OverrideInAnInterfaceWithAnInferredType_CanUseWhatIsDeclaredLater(string type, string body, string expected)
+    {
+        var types = $$"""
+            public interface K : IDisposable { override func Dispose() = {{body}} }
+            public interface J { func Dispose(): Int = 5 }
+            public {{type}}
+            public class Later { func Clean() { Print("later") } }
+            public func Clean() { Print("clean") }
+            """;
+        return AssertRunsWithLibraryAsync(types, "func Main() { (D() as IDisposable).Dispose() }", $"{expected}\n", TestReferences.WithLibrary);
+    }
+
+    /// <summary>
+    /// An inferred type that is more specific than that of the C# interface makes the override a member of the class, also for a
+    /// use whose own type is being inferred.
+    /// </summary>
+    [Fact]
+    public Task MoreSpecificInferredOverrideInAnInterface_IsAMemberOfTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface T : ICloneable { override func Clone() = Text() }
+        public abstract class C : Original(), T { func Use() = Clone() }
+        public func Text() = "T"
+        """,
+        """
+        class D : C(), T { override func Clone(): String = "D" }
+        func Main() { let copy: String = (D() as C).Use(); Print(copy) }
+        """,
+        "D\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
     /// A public method does not get the default values of a method that the C# class implements explicitly beside it (rule
     /// 4.9.3). One of Silk that overrides it implements the interface method again.
     /// </summary>
