@@ -1,0 +1,39 @@
+interface Named {
+    let Name: String
+}
+
+// 'abstract' is missing on the properties.
+abstract class Shape {
+    let Name: String
+    var Sides: Int
+    private let Id: Int
+    let Color: String = "red"
+}
+class Square : Shape() {
+    override let Name: String = "square"
+    override var Sides: Int = 4
+    override let Color: String = "blue"
+}
+
+// 'abstract' is missing on the class.
+class Animal : Named {
+    abstract func Sound(): String
+    open func Legs(): Int = 4
+}
+class Dog : Animal() {
+    override let Name: String = "dog"
+    override func Sound(): String = "woof"
+    override func Legs(): Int = 3
+}
+class Holder {
+    abstract let Content: String
+}
+class Box : Holder() {
+    override let Content: String = "box"
+}
+
+func Main() {
+    Print(Square().Name)
+    Print(Dog().Sound())
+    Print(Box().Content)
+}

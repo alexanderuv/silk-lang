@@ -217,6 +217,7 @@ internal sealed partial class Binder
             functions: boundFunctions,
             mainFunction: mainFunction,
             conditionals: _conditionals,
+            overridesOfUnassigned: _overridesOfUnassigned,
             diagnostics: _programDiagnostics,
             globalScope: _globalScope,
             @namespace: _namespace,

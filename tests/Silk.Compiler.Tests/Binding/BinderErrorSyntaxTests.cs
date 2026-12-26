@@ -2148,9 +2148,7 @@ public sealed class BinderErrorSyntaxTests
             {{body}}
             }
             """));
-        IEnumerable<Diagnostic> diagnostics = [.. program.Diagnostics, .. FlowAnalysis.Analyze(Lowerer.Lower(program)).Diagnostics];
-
-        Assert.Empty(diagnostics);
+        Assert.Empty(FlowAnalysis.Analyze(Lowerer.Lower(program)).DiagnosticsWith(program));
     }
 
     /// <summary>

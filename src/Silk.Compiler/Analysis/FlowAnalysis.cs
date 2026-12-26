@@ -72,6 +72,9 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     // The calls of setters that FlowAnalysisResult.FirstAssignments has.
     private readonly HashSet<BoundCallExpression> _firstAssignments = [];
 
+    // The properties that FlowAnalysisResult.UnassignedProperties has.
+    private readonly HashSet<PropertySymbol> _unassigned = [];
+
     // Whether the code creates an object that may be one of a subclass, whose overrides then run too early.
     private readonly bool _mayRunOverrides;
 
@@ -117,6 +120,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         var diagnostics = new DiagnosticBag();
         HashSet<BoundCallExpression> firstAssignments = [];
+        HashSet<PropertySymbol> unassigned = [];
         var constructors = program.Types.SelectMany(static type => type.Constructors);
         foreach (var value in constructors.Concat<BoundCallable>(program.Functions).SelectMany(static callable => callable.Defaults))
         {
@@ -128,7 +132,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
         new FlowAnalysis(diagnostics, properties: []).Visit(program.Properties.Initializers);
 
         foreach (var type in program.Types)
-            firstAssignments.UnionWith(AnalyzeConstruction(type, diagnostics));
+        {
+            var construction = AnalyzeConstruction(type, diagnostics);
+            firstAssignments.UnionWith(construction._firstAssignments);
+            unassigned.UnionWith(construction._unassigned);
+        }
 
         foreach (var function in program.Functions)
         {
@@ -149,7 +157,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             }
         }
 
-        return new FlowAnalysisResult(diagnostics, firstAssignments);
+        return new FlowAnalysisResult(diagnostics, firstAssignments, unassigned);
     }
 
     /// <summary>
@@ -172,8 +180,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// once, and the body of each of these constructors goes on from where they end. In one that delegates,
     /// the other constructor has assigned every property.
     /// </summary>
-    /// <returns>Those of <see cref="FlowAnalysisResult.FirstAssignments"/> that the code has.</returns>
-    private static HashSet<BoundCallExpression> AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
+    /// <returns>
+    /// The analysis, which has those of <see cref="FlowAnalysisResult.FirstAssignments"/> and
+    /// <see cref="FlowAnalysisResult.UnassignedProperties"/> that the code has.
+    /// </returns>
+    private static FlowAnalysis AnalyzeConstruction(BoundDeclaredType type, DiagnosticBag diagnostics)
     {
         var analysis = new FlowAnalysis(diagnostics, type);
         foreach (var property in type.Symbol.PrimaryConstructor?.Properties ?? [])
@@ -220,7 +231,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             analysis.CheckEveryPropertyIsAssigned(end: null);
         }
 
-        return analysis._firstAssignments;
+        return analysis;
     }
 
     /// <summary>
@@ -819,7 +830,11 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             span,
             value.Name);
         if (_reporting)
+        {
             _reportedUses.Add(span);
+            if (value is PropertySymbol property)
+                _unassigned.Add(property);
+        }
 
         // Report each one once per path.
         _state.Assigned.Add(value);
@@ -870,12 +885,19 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     {
         foreach (var property in UnassignedProperties())
         {
+            if (_reporting)
+                _unassigned.Add(property);
+
             if (_constructor?.Syntax is { } constructor)
                 Report(DiagnosticDescriptors.Binder.ConstructorLeavesPropertyUnassigned, end?.Span ?? constructor.InitKeyword.Span, property.Name);
             else
-                Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name);
+                Report(DiagnosticDescriptors.Binder.PropertyNotInitialized, property.DeclaredAt, property.Name, AdviceFor(property));
         }
     }
+
+    // One that is assigned on some paths is meant to have a value.
+    private string AdviceFor(PropertySymbol property)
+        => property.CanBeMarkedAbstract && !_state.MaybeAssigned.Contains(property) ? ", or be marked 'abstract'" : "";
 
     private IEnumerable<PropertySymbol> UnassignedProperties()
         => _state.IsReachable ? _properties.Where(property => !_state.Assigned.Contains(property)) : [];

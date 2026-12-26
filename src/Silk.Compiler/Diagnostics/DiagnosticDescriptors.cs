@@ -1240,11 +1240,14 @@ internal static class DiagnosticDescriptors
             messageFormat: "Property '{0}' must have an initializer because it has a backing field and a custom setter",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A property that construction leaves unassigned (rule 4.6.3). Argument: the property's name.</summary>
+        /// <summary>
+        /// A property that construction leaves unassigned (rule 4.6.3). Arguments: the property's name, and the advice to mark it
+        /// <c>abstract</c>, or nothing.
+        /// </summary>
         public static readonly DiagnosticDescriptor PropertyNotInitialized = new(
             id: "SILK2138",
             title: "Property is not assigned",
-            messageFormat: "Property '{0}' must be assigned by an initializer or an 'init' block",
+            messageFormat: "Property '{0}' must be assigned by an initializer or an 'init' block{1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>A setter whose parameter is written with another type than the property's (rule 4.22.5). Argument: the property's type.</summary>

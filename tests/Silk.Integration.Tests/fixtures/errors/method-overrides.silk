@@ -44,8 +44,8 @@ class Neon : Sign() {
 class Poster : Label() {
     override func Text(size: Int = 2): String = "poster"
 }
-class Closed {
-    open func Speak() { }
+class Closed { open func Speak() { } }
+class Concrete {
     abstract func Listen()
 }
 abstract class Printed {
