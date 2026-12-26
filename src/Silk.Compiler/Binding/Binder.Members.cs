@@ -19,18 +19,30 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a member used as a value: a property, field or constant. A type or a namespace is no value.
     /// </summary>
-    private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context)
+    private BoundExpression BindMemberAccessExpression(MemberAccessExpression syntax, BindingContext context, ExpressionUse use)
     {
         switch (ResolveMember(syntax, memberName: null, context))
         {
             case null:
                 return new BoundErrorExpression(syntax);
             case (NamedType or NamespaceMeaning) and var meaning:
-                ReportNotAValue(meaning, syntax);
+                ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             case var member:
-                return BindMemberRead(syntax, syntax.MemberName.Span, member, context);
+                return ReadMemberAfterDot(syntax, member, context, use);
         }
+    }
+
+    /// <summary>
+    /// Reads <paramref name="member"/>, which <paramref name="syntax"/> was found to mean, or reports why it has no value.
+    /// </summary>
+    private BoundExpression ReadMemberAfterDot(MemberAccessExpression syntax, Meaning member, BindingContext context, ExpressionUse use)
+    {
+        var count = _diagnostics.Count;
+        var value = CheckNotNull(BindMemberRead(syntax, syntax.MemberName.Span, member, context), use);
+        if (value.Type == TypeSymbol.Error && member is ValueMemberMeaning { Receiver: null } or MethodMeaning { Method: MetadataMethod { IsStatic: true } })
+            ForgetErrorsOfUnknownName(syntax, count, context);
+        return value;
     }
 
     /// <summary>
@@ -261,25 +273,31 @@ internal sealed partial class Binder
             target = methods.Count > 0 ? ReadValue(both.Syntax, context) : ChooseByMember(both, callee.Name, context);
         }
 
+        // The name before the dot may also mean a member that is not known.
+        var mayMeanUnknown = target is NamedType && StartsWithUnknownName(callee.Target, context);
         switch (target)
         {
             case NamespaceMeaning @namespace:
-                switch (ResolveInNamespace(@namespace, callee, memberName: null, context.Scope))
+                var count = _diagnostics.Count;
+                switch (ResolveInNamespace(@namespace, callee, memberName: null, context))
                 {
+                    case null:
+                        ForgetErrorsOfUnknownName(callee, count, context);
+                        break;
                     case NamedType type:
-                        return BindConstructorCall(syntax, callee.MemberName.Span, type, context);
+                        return BindConstructorCall(syntax, callee.MemberName.Span, type, context, StartsWithUnknownName(callee, context));
                     case { } meaning:
-                        ReportNotAValue(meaning, callee);
+                        ReportNotAValue(meaning, callee, context);
                         break;
                 }
 
                 break;
             case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
                 if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope))
-                    return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
+                    return BindConstructorCall(syntax, callee.MemberName.Span, nested, context, mayMeanUnknown);
                 break;
             case NamedType type:
-                return BindMethodCall(syntax, callee, type, receiver: null, context);
+                return BindMethodCall(syntax, callee, type, receiver: null, context, mayMeanUnknown: mayMeanUnknown);
             // The type of a value that `?.` is applied to is not looked into, because it says nothing yet about null.
             case ValueMeaning when callee.IsSafeNavigation:
                 ReportUnsupported(callee.Span, "Calling a member");
@@ -311,6 +329,7 @@ internal sealed partial class Binder
     /// What is before the dot if it is both a type and a value of it, and the type has static methods of the name. Its
     /// other methods are then candidates too, and there is no <paramref name="receiver"/> yet.
     /// </param>
+    /// <param name="mayMeanUnknown">Whether the name of the type may also mean a member that is not known.</param>
     private BoundExpression BindMethodCall(
         CallExpression syntax,
         MemberExpression callee,
@@ -318,16 +337,17 @@ internal sealed partial class Binder
         BoundExpression? receiver,
         BindingContext context,
         Func<FunctionSymbol, bool>? isCandidate = null,
-        ValueOrTypeMeaning? typeOrValue = null)
+        ValueOrTypeMeaning? typeOrValue = null,
+        bool mayMeanUnknown = false)
     {
         var isStatic = receiver is null;
-        if (isStatic && ReportTypeKeyword(callee))
+        if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
 
         var site = UseSite.Of(type, isStatic, context.Scope);
 
         // Where the name before the dot is also a value, an instance method may be meant (rule 6.26.3).
-        var mayMeanUnknown = InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
+        mayMeanUnknown |= InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
             && MayCallUnknownMethod(inheriting, callee.Name, isStatic && typeOrValue is null);
 
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
@@ -384,10 +404,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a call of a constructor of <paramref name="type"/>, which the call names at
-    /// <paramref name="name"/>.
+    /// <paramref name="name"/>. Nothing is reported about the type if the name <paramref name="mayMeanUnknown"/>, a member that is
+    /// not known, and the type does not fit the call.
     /// </summary>
-    private BoundExpression BindConstructorCall(CallExpression syntax, TextSpan name, NamedType type, BindingContext context)
+    private BoundExpression BindConstructorCall(CallExpression syntax, TextSpan name, NamedType type, BindingContext context, bool mayMeanUnknown = false)
     {
+        if (mayMeanUnknown && !CanCreate(type, syntax.Arguments.Count))
+            return BindCallOfFailed(syntax, context);
+
         if (type.Definition?.Obstacle is { } obstacle)
         {
             ReportUnsupported(name, DescribeType(obstacle));
@@ -403,7 +427,7 @@ internal sealed partial class Binder
         // One that the parser abandoned has been reported, and may be visible. The arguments are checked even when no other is.
         var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
         {
-            MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
+            MayMissConstructors = mayMeanUnknown || type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
         };
         if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);

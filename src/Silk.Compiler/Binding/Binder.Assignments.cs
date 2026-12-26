@@ -132,9 +132,17 @@ internal sealed partial class Binder
                     case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
                         return BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                        return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
+                        var count = _diagnostics.Count;
+                        if (CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context))
+                            return new MemberTarget(assigned, receiver);
+
+                        if (receiver is null)
+                            ForgetErrorsOfUnknownName(member, count, context);
+                        return null;
                     case (NamedType or NamespaceMeaning) and var meaning:
-                        ReportNotAValue(meaning, target);
+                        ReportNotAValue(meaning, target, context);
+                        return null;
+                    case MethodMeaning when StartsWithUnknownName(member, context):
                         return null;
                 }
 
@@ -255,6 +263,15 @@ internal sealed partial class Binder
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
+        var count = _diagnostics.Count;
+        var target = FindNameTarget(identifier, context, isRead);
+        if (target is null)
+            ForgetErrorsOfUnknownName(identifier, count, context);
+        return target;
+    }
+
+    private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
+    {
         switch (LookUpValue(identifier, context))
         {
             case VariableSymbol { IsMutable: true } variable:
@@ -296,7 +313,7 @@ internal sealed partial class Binder
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, identifier);
+                ReportNotAValue(meaning, identifier, context);
                 return null;
             case null:
                 ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);

@@ -349,7 +349,7 @@ internal sealed partial class Binder
                 var meaning = ResolveMember(member, syntax.Name, context);
                 _nestingDepth--;
                 return meaning is null or NamedType or NamespaceMeaning ? meaning
-                    : AsMeaning(CheckNotNull(BindMemberRead(member, member.MemberName.Span, meaning, context), ExpressionUse.Value));
+                    : AsMeaning(ReadMemberAfterDot(member, meaning, context, ExpressionUse.Value));
 
             case SuperExpression super when !syntax.IsSafeNavigation:
                 return AsMeaning(BindSuperExpression(super, context, isMemberUsed: true));
@@ -408,7 +408,9 @@ internal sealed partial class Binder
         var isAmbiguous = value is ValueMemberSymbol inherited && context.EnclosingType is { } user
             && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
                 || inherited is MetadataValueMember { IsStatic: true } @static && FindAmbiguousStaticMember(user, @static, context.Scope) is not null);
-        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && only.Type == valueType)
+        // A property whose type is not known may have that type. The code can use the type also where there is no object yet.
+        var mayHaveAnyType = valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } && context.RunsBeforeObject;
+        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType || mayHaveAnyType))
             return new ValueOrTypeMeaning(syntax, only);
 
         var isTypeCloser = value is PropertySymbol { DeclaringType: null } && lookup is { Level.Level: < LookupLevel.Program };
@@ -444,7 +446,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
     private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
-        => AsMeaning(CheckNotNull(BindIdentifierExpression(syntax, context), ExpressionUse.Value));
+        => AsMeaning(BindName(syntax, context, ExpressionUse.Value));
 
     /// <summary>
     /// Decides between the value and the type that <paramref name="meaning"/> stands for by the member
@@ -527,12 +529,24 @@ internal sealed partial class Binder
     private Meaning? ResolveMember(MemberAccessExpression syntax, string? memberName, BindingContext context)
     {
         var target = ResolveTarget(syntax, context);
-        switch (target is ValueOrTypeMeaning both ? ChooseByMember(both, syntax.Name, context) : target)
+        var count = _diagnostics.Count;
+        var found = ResolveMemberOf(target is ValueOrTypeMeaning both ? ChooseByMember(both, syntax.Name, context) : target, syntax, memberName, context);
+        if (found is null && target is NamedType or NamespaceMeaning)
+            ForgetErrorsOfUnknownName(syntax, count, context);
+        return found;
+    }
+
+    /// <summary>
+    /// Finds what <see cref="ResolveMember"/> does, where <paramref name="target"/> is what is before the dot.
+    /// </summary>
+    private Meaning? ResolveMemberOf(Meaning? target, MemberAccessExpression syntax, string? memberName, BindingContext context)
+    {
+        switch (target)
         {
             case null:
                 return null;
             case NamespaceMeaning @namespace:
-                return ResolveInNamespace(@namespace, syntax, memberName, context.Scope);
+                return ResolveInNamespace(@namespace, syntax, memberName, context);
             case NamedType type when FindNestedType(type, syntax.Name, context.Scope) is { } nested:
                 return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope) ? null
                     : memberName is null ? nested
@@ -553,14 +567,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the type or namespace that <paramref name="syntax"/> names in
     /// <paramref name="namespace"/>, or reports that there is none. The other parameters are those of
-    /// <see cref="ResolveMember"/>, of whose context only the scope matters.
+    /// <see cref="ResolveMember"/>.
     /// </summary>
-    private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName, Scope scope)
+    private Meaning? ResolveInNamespace(NamespaceMeaning @namespace, MemberAccessExpression syntax, string? memberName, BindingContext context)
     {
         var fullName = $"{@namespace.Name}.{syntax.Name}";
         var isNamespace = HasNamespace(fullName);
         if (FindType(@namespace.Name, syntax.Name) is { } type
-            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, new UseSite(scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
+            && (syntax.TypeArguments is not null || memberName is null || IsTypeKeyword(memberName) || HasVisibleMember(type, memberName, new UseSite(context.Scope, Receiver: null)) || !isNamespace || !NamespaceHas(fullName, memberName)))
         {
             // A declaration that failed has been reported.
             return type.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
@@ -695,12 +709,13 @@ internal sealed partial class Binder
     private static ValueMeaning? AsMeaning(BoundExpression value) => value.Type == TypeSymbol.Error ? null : new ValueMeaning(value);
 
     /// <summary>
-    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed.
+    /// Reports that <paramref name="syntax"/> names a type or a namespace where a value is needed, unless it may name a value that
+    /// is not known.
     /// </summary>
-    private void ReportNotAValue(Meaning meaning, Expression syntax)
+    private void ReportNotAValue(Meaning meaning, Expression syntax, BindingContext context)
     {
         // The name of an import that failed has been reported there.
-        if (meaning is NamedType type && type.Type == TypeSymbol.Error)
+        if (meaning is NamedType type && type.Type == TypeSymbol.Error || StartsWithUnknownName(syntax, context))
             return;
 
         _diagnostics.Report(

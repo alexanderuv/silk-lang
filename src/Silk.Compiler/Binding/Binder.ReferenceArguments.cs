@@ -32,10 +32,10 @@ internal sealed partial class Binder
                     case ValueMemberMeaning { Member: MetadataProperty { Getter.Method.Obstacle: null } property, Receiver: var receiver }:
                         return ReadMember(member, property, receiver);
                     case ValueMemberMeaning:
-                        ReportNotAVariable(operand, "a property");
+                        ReportNotAVariable(operand, "a property", context);
                         break;
                     case (NamedType or NamespaceMeaning) and var meaning:
-                        ReportNotAValue(meaning, operand);
+                        ReportNotAValue(meaning, operand, context);
                         break;
                     case { } method:
                         return BindMemberRead(member, member.MemberName.Span, method, context);
@@ -50,7 +50,7 @@ internal sealed partial class Binder
                     case IndexerTarget { Property.Getter.Method.Obstacle: null } indexer:
                         return ReadIndexer(index, indexer);
                     case not null:
-                        ReportNotAVariable(operand, "a subscript");
+                        ReportNotAVariable(operand, "a subscript", context);
                         break;
                 }
 
@@ -99,7 +99,7 @@ internal sealed partial class Binder
 
         if (DescribeNonVariable(operand, variable, context) is { } description)
         {
-            ReportNotAVariable(operand, description);
+            ReportNotAVariable(operand, description, context);
             return error;
         }
 
@@ -161,8 +161,11 @@ internal sealed partial class Binder
         _ => "an expression",
     };
 
-    private void ReportNotAVariable(Expression operand, string description)
-        => _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceNeedsVariable, operand.Span, description);
+    private void ReportNotAVariable(Expression operand, string description, BindingContext context)
+    {
+        if (!StartsWithUnknownName(operand, context))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceNeedsVariable, operand.Span, description);
+    }
 
     /// <summary>
     /// Gets the name of <paramref name="variable"/> in a message.

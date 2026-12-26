@@ -476,6 +476,33 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether <paramref name="use"/> starts with a simple name that may mean a member that is not known, as in a call of it
+    /// (see <see cref="MayCallUnknownMethod(string, BindingContext)"/>). What is known about the name then says nothing about a use
+    /// that it does not fit. A local, a parameter and a member that the type itself declares are always meant.
+    /// </summary>
+    private bool StartsWithUnknownName(Expression use, BindingContext context) => use switch
+    {
+        MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
+        IdentifierExpression name => LookUpValue(name, context) switch
+        {
+            null => true,
+            VariableSymbol or ParameterSymbol or BackingFieldSymbol => false,
+            var member => member.ContainingType is not { } type || type != context.EnclosingType,
+        } && MayCallUnknownMethod(name.Name, context),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Takes back what has been reported in <paramref name="use"/>, which nothing known fits, after the first
+    /// <paramref name="count"/> diagnostics if it <see cref="StartsWithUnknownName"/>.
+    /// </summary>
+    private void ForgetErrorsOfUnknownName(Expression use, int count, BindingContext context)
+    {
+        if (_diagnostics.Count > count && StartsWithUnknownName(use, context))
+            _diagnostics.RemoveIn(use.Span, count);
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a property or a nested type <paramref name="name"/>, with which it
     /// would be an error if it inherited a method of the name (rule 4.9.4). An <c>override</c> hides none in an interface, nor in a
     /// class where it overrides a property of a base class, or may override one of a base class that is not known.
