@@ -494,12 +494,14 @@ internal sealed partial class Binder
     {
         var site = UseSite.Of(receiver, context.Scope);
         var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
+        // As in C#, one that comes from an interface is not a property of the object that is created (rule 4.7.3).
+        var isCreated = receiver is BoundSelfExpression && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
             MetadataProperty { Setter: { } hidden } property when !IsVisible(hidden, site)
                 => $"{(isNamed ? $"the setter of {subject}" : "its setter")} is {DescribeVisibility(property, static declared => declared.Setter, site)}",
-            MetadataProperty { Setter.Method.IsInitOnly: true } => $"{subject} can only be set while the object is created",
+            MetadataProperty { Setter.Method.IsInitOnly: true } when !isCreated => $"{subject} can only be set while the object is created",
             MetadataField { IsConstant: true } => $"{subject} is a constant",
             MetadataField { IsReadOnly: true } => $"{subject} is a read-only field",
             _ => null,
