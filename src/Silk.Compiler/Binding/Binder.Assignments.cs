@@ -388,8 +388,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
-    /// why it may not (rules 4.4 and 4.16.4), unless it is in a member that is not known, or that the change is
-    /// not yet supported. It also reports what the setters that store a changed copy back tell a program that uses them.
+    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. Why it may not is not
+    /// reported if it may be in a member that is not known. It also reports what the setters that store a
+    /// changed copy back tell a program that uses them.
     /// </summary>
     /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
     /// <param name="span">Where the error is reported.</param>
@@ -457,7 +458,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which cannot change, may be in a property or field that is not known, so that the
-    /// reason may not apply. What is before the last struct that cannot change accepts the change, and does not matter.
+    /// reason may not apply. It looks from <paramref name="value"/> to the left, as long as what holds it cannot change either.
+    /// What is further left accepts the change.
     /// </summary>
     private bool MayBeInUnknownMember(BoundExpression? value, BindingContext context)
     {

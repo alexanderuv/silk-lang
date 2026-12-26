@@ -161,6 +161,23 @@ public sealed class UnknownSupertypeValueTests
             "SILK2014 6:15: The type 'Missing' could not be found",
             "SILK2067 7:58: 'S.Size' is not static; use it through a value of type 'S'");
 
+    /// <summary>
+    /// The code of a nested class has no object of the class around it, whose base class is known, so the name alone means
+    /// nothing that the unknown interface may have.
+    /// </summary>
+    [Fact]
+    public void MemberOfTheClassAroundANestedClass_IsReportedIfTheBaseClassIsKnown()
+        => AssertDiagnostics(
+            """
+            class W : System.IO.StringWriter(), Missing {
+            class In { func F() { Null; Encoding } }
+            }
+            func Main() { }
+            """,
+            "SILK2014 1:37: The type 'Missing' could not be found",
+            "SILK2072 2:23: 'W.Null' is static; use it through the type 'W'",
+            "SILK2067 2:29: 'W.Encoding' is not static; use it through a value of type 'W'");
+
     /// <summary>They are no members (rule 5.5.8).</summary>
     [Fact]
     public void KeywordAfterAType_IsReported()
