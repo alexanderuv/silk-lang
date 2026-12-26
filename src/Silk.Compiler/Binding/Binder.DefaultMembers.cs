@@ -800,7 +800,7 @@ internal sealed partial class Binder
             return;
 
         // One that is named like an accessor is reported, or an accessor that is named like it.
-        if (type is not InterfaceSymbol && members.Exists(member => FindMatchOfOtherKind(type, member) is not null))
+        if (type is not InterfaceSymbol && unimplemented.Exists(member => FindMatchOfOtherKind(type, member) is not null))
             return;
 
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);

@@ -139,6 +139,8 @@ public sealed class KeptDotNetImplementationTests
     [InlineData("public open class C : Hermit(), IDisposable, IGreeter, J0", "class D : C(), J1", "1:16")]
     [InlineData("public open class C : Hermit(), J0", "class D : C(), IDisposable, IGreeter, J1", "1:39")]
     [InlineData("", "class D : Hermit(), IDisposable, IGreeter, J0, A", "1:48", "A")]
+    [InlineData("public abstract class C : Hermit(), E", "class D : C(), J0, IDisposable, IGreeter, J1", "1:43")]
+    [InlineData("public abstract class C : Hermit(), E, IDisposable, IGreeter", "abstract class D : C(), J0, J1", "1:29")]
     public void DefaultsBesideAnExplicitImplementation_AreAConflict(string classes, string program, string position, string other = "J1")
         => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
             TestReferences.WithLibrary,
@@ -164,6 +166,26 @@ public sealed class KeptDotNetImplementationTests
             """,
             program,
             $"SILK2267 {position}: 'D' inherits 'Greeting' from both 'G0' and 'G1'; override it to choose one");
+
+    /// <summary>
+    /// The conflict is also reported if another class has a method that .NET would take for the getter which the C# class
+    /// implements. That one is only wrong once the class has chosen.
+    /// </summary>
+    [Theory]
+    [InlineData("J0, J1", "J1")]
+    [InlineData("J0, A", "A")]
+    public void DefaultsBesideAnAccessorOfTheExplicitImplementation_AreAConflict(string listed, string other)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            """
+            public interface E { let Target: Any }
+            public interface A { let Target: Any }
+            public interface J0 : E { override var Target: Any get() = "J0" }
+            public interface J1 : E { override var Target: Any get() = "J1" }
+            public open class C : Hermit() { open func get_Target(): String = "C" }
+            """,
+            $"class D : C(), IGreeter, {listed}",
+            $"SILK2267 1:30: 'D' inherits 'Target' from both 'J0' and '{other}'; override it to choose one");
 
     /// <summary>
     /// The class need not choose between a default and what the C# class implements explicitly, in whatever order it lists the
@@ -197,6 +219,66 @@ public sealed class KeptDotNetImplementationTests
         }
         """,
         $"hermit {output}\nhermit disposed\n{output}\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The default of <c>J</c> is for the member that the C# class implements, so it is no conflict beside <c>S</c>, whose more
+    /// specific type that implementation does not fit. An abstract class leaves the members of <c>S</c> to its subclasses.
+    /// </summary>
+    [Theory]
+    [InlineData("S, J")]
+    [InlineData("J, S")]
+    public Task DefaultForTheExplicitImplementation_IsNoConflictWithAMoreSpecificOne(string listed) => AssertRunsWithLibraryAsync(
+        """
+        public interface S : ILoader { override var Origin: String get() = "S"; override func Load(): String = "S" }
+        public interface J : ILoader { override var Origin: Any get() = "J"; override func Load(): Any = "J" }
+        """,
+        $$"""
+        abstract class C : ExplicitLoader(), {{listed}}
+        class D : C(), J { override let Origin: String = "D"; override func Load(): String = "D" }
+        func Main() {
+            let d = D()
+            Print("${(d as ILoader).Origin} ${(d as S).Origin} ${(d as J).Origin}")
+            Print("${(d as ILoader).Load()} ${(d as S).Load()} ${(d as J).Load()}")
+        }
+        """,
+        "D D D\nD D D\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A class that is not abstract must implement the member of <c>S</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("var Origin: {0} get()", "S, J", "Origin: String")]
+    [InlineData("var Origin: {0} get()", "J, S", "Origin: String")]
+    [InlineData("func Load(): {0}", "S, J", "Load(): String")]
+    [InlineData("func Load(): {0}", "J, S", "Load(): String")]
+    public void MoreSpecificMemberBesideAnExplicitImplementation_MustBeImplemented(string member, string listed, string missing)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            $$"""
+            public interface S : ILoader { override {{member.Replace("{0}", "String", StringComparison.Ordinal)}} = "S" }
+            public interface J : ILoader { override {{member.Replace("{0}", "Any", StringComparison.Ordinal)}} = "J" }
+            """,
+            $"class D : ExplicitLoader(), {listed}",
+            $"SILK2198 1:7: 'D' does not implement 'S.{missing}'");
+
+    /// <summary>
+    /// An abstract class of a library can list the C# interface again, and leave out a member like that of another interface.
+    /// </summary>
+    [Fact]
+    public Task MemberLeftOutBesideAnExplicitImplementation_IsNoConflict() => AssertRunsWithLibraryAsync(
+        """
+        public interface E { let Greeting: String }
+        public interface A { let Greeting: String }
+        public abstract class C : Grump(), A, IGreeter
+        """,
+        """
+        abstract class M : C(), E
+        class D : M() { override let Greeting: String = "D" }
+        func Main() { let d = D(); Print("${(d as IGreeter).Greeting} ${(d as E).Greeting} ${(d as A).Greeting}") }
+        """,
+        "D D D\n",
         TestReferences.WithLibrary);
 
     private const string Conflicting = """
