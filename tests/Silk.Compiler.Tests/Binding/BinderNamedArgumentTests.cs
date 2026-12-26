@@ -257,4 +257,26 @@ public sealed class BinderNamedArgumentTests
         Assert.Contains(program.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier);
         Assert.Contains(program.Diagnostics, d => d.Descriptor == DiagnosticDescriptors.Binder.UnknownArgumentName);
     }
+
+    /// <summary>
+    /// The type of the parameter that the argument is meant for is not known, so its branches need no common type.
+    /// </summary>
+    [Theory]
+    [InlineData("Draw(shpe: c ? Rect() : Circle(), n: 1)", "SILK2047 7:6: 'Draw' has no parameter named 'shpe'")]
+    [InlineData("Draw(Rect(), 1, if c { Rect() } else { Circle() })", "SILK2006 7:17: Too many arguments for 'Draw': it takes 2")]
+    [InlineData("Page(Mian: c ? Rect() : Circle())", "SILK2047 7:6: 'Page' has no parameter named 'Mian'")]
+    public void ConditionalArgumentWithoutAParameter_NeedsNoCommonType(string call, string error)
+        => BinderTestHelper.AssertErrors(
+            $$"""
+            interface Shape
+            class Rect : Shape
+            class Circle : Shape
+            class Page(var Main: Shape)
+            func Draw(shape: Shape, n: Int) { }
+            func Go(c: Bool) {
+            {{call}}
+            }
+            func Main() { }
+            """,
+            error);
 }

@@ -24,8 +24,8 @@ internal sealed partial class Binder
         var target = BindAssignmentTarget(syntax.Target, SpanOf(syntax.OperatorTokens), context, isRead: assignment.Compound is not null);
         if (target is null)
         {
-            // The value is bound only for its own errors.
-            BindExpression(syntax.Value, context, ExpressionUse.Misplaced);
+            // The value is bound only for its own errors, those that it has whatever the type of the target is.
+            BindExpression(syntax.Value, context, ExpressionUse.Expecting(TypeSymbol.Error));
             return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
         }
 

@@ -275,8 +275,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
-    /// <paramref name="function"/> it fills, or taking its own type when it fills none or that of
-    /// <c>Print</c>, which has the type <c>Any</c> only to accept every value. One that fills none is reported.
+    /// <paramref name="function"/> it fills, or taking its own type when it fills that of <c>Print</c>, which has
+    /// the type <c>Any</c> only to accept every value. One that fills none is reported, and its type is not known.
     /// The arguments use the parameter names of <paramref name="namedBy"/>.
     /// </summary>
     private static ExpressionUse[] ArgumentUses(FunctionSymbol function, FunctionSymbol namedBy, SeparatedList<Argument> arguments)
@@ -284,7 +284,7 @@ internal sealed partial class Binder
         var parameterForArgument = ArgumentMapping.Map(namedBy.Parameters, ArgumentNames(arguments)).ParameterForArgument;
         return [.. arguments.Select((_, i) => i < parameterForArgument.Length && parameterForArgument[i] >= 0
             ? UseFor(function.Parameters[parameterForArgument[i]])
-            : ExpressionUse.Misplaced)];
+            : ExpressionUse.Expecting(TypeSymbol.Error))];
 
         ExpressionUse UseFor(ParameterSymbol parameter) => function.Intrinsic == Intrinsic.Print
             ? ExpressionUse.Printed
