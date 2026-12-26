@@ -30,8 +30,9 @@ internal enum ToStringConversion
 
     /// <summary>
     /// The text that a method of the value gives, <c>IFormattable.ToString(null, CultureInfo.InvariantCulture)</c>
-    /// or else <c>ToString()</c>, for <c>Any</c> and every .NET type. The value of a reference type
-    /// may also be null or a boxed <c>Bool</c>, which have texts of their own.
+    /// or else <c>ToString()</c>, for <c>Any</c>, every .NET type and every type that the program
+    /// declares. The value of a reference type may also be null or a boxed <c>Bool</c>, which have
+    /// texts of their own.
     /// </summary>
     OwnMethod,
 }
