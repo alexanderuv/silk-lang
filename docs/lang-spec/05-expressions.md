@@ -133,7 +133,7 @@ super<Interface>.Method() // The default of a listed interface
 >
 > - It looks in the base classes first, the nearest one first, and then at the defaults of all interfaces that the type has, without those that another one overrides. It chooses among overloads as any other call does ([rule 4.17.6](04-declarations.md#members-and-base-classes)), but an abstract interface method counts only when no default fits. When several defaults with the same parameters fit, or several default properties, it is an error that asks for `super<T>`.
 > - If the default is in an interface that the code cannot see, it still runs, but the call has the type, the parameter names and the setter of the member that it overrides and that the code can see.
-> - `super<T>` names the base class or an interface that the type itself lists.
+> - `super<T>` names the base class or an interface that the type itself lists. In a class, `super<I>` for an interface `I` cannot reach a member of `Any` yet, such as `super<I>.ToString()`. `super.ToString()` can.
 > - Properties are read and assigned the same way. Omitted arguments take their default values.
 > - Calling an abstract member this way is an error.
 > - In a struct and in an interface, only defaults of interfaces can be reached, and in a struct [rule 4.4.1.2](04-declarations.md#structs-and-interfaces) applies.

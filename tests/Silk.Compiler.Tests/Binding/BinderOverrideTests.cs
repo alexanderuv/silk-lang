@@ -37,6 +37,19 @@ public sealed class BinderOverrideTests
         => AssertNoDiagnostics($"public abstract class A {{ {inBase} }}\npublic abstract class B : A() {{ {inSubclass} }}\nclass Hidden{Main}");
 
     /// <summary>
+    /// The note is at the <c>private</c> method with the parameter types of the override, also where a closer class has another
+    /// overload, and otherwise at the closest one.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Int", "1:29: 'A.F' is declared here")]
+    [InlineData("s: String", "2:35: 'B.F' is declared here")]
+    [InlineData("b: Bool", "2:35: 'B.F' is declared here")]
+    public void OverrideOfOneOfSeveralPrivateMethods_IsReportedWithANoteAtTheOneThatFits(string parameter, string note)
+        => AssertErrors(
+            $"open class A {{ private func F(n: Int) {{ }} }}\nopen class B : A() {{ private func F(s: String) {{ }} }}\nclass C : B() {{ override func F({parameter}) {{ }} }}{Main}",
+            $"SILK2066 3:31: 'F' is private and cannot be used here\n{note}");
+
+    /// <summary>
     /// The position is that of the member's name, or of the modifier or type at fault.
     /// </summary>
     [Theory]
@@ -44,7 +57,10 @@ public sealed class BinderOverrideTests
     [InlineData("func F() { }", "override func F() { }", "SILK2196 3:15: Cannot override 'A.F' because it is not 'open'\n2:6: 'A.F' is declared here")]
     [InlineData("final func F() { }", "override func F() { }", "SILK2196 3:15: Cannot override 'A.F' because it is marked 'final'\n2:12: 'A.F' is declared here")]
     [InlineData("func F() { }", "override func G() { }", "SILK2124 3:15: 'G' overrides nothing; no base type of 'B' has a member named 'G'")]
-    [InlineData("private func F() { }", "override func F() { }", "SILK2066 3:15: 'F' is private and cannot be used here")]
+    [InlineData("private func F() { }", "override func F() { }", "SILK2066 3:15: 'F' is private and cannot be used here\n2:14: 'A.F' is declared here")]
+    [InlineData("private let F: Int = 1", "override func F() { }", "SILK2066 3:15: 'F' is private and cannot be used here\n2:13: 'A.F' is declared here")]
+    [InlineData("private class F", "override func F() { }", "SILK2066 3:15: 'F' is private and cannot be used here\n2:15: 'A.F' is declared here")]
+    [InlineData("private func F(s: String) { }\nprivate func F(n: Int) { }", "override func F(n: Int) { }", "SILK2066 4:15: 'F' is private and cannot be used here\n3:14: 'A.F' is declared here")]
     [InlineData("open func F(n: Int) { }", "override func F(s: String) { }", "SILK2125 3:15: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n2:11: 'A.F' is declared here")]
     [InlineData("func F() { }\nopen func F(n: Int) { }", "override func F(s: String) { }", "SILK2125 4:15: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n3:11: 'A.F' is declared here")]
     [InlineData("let F: Int = 1", "override func F(): Int = 1", "SILK2129 3:15: 'F' would hide the inherited property 'A.F'\n2:5: 'A.F' is declared here")]
