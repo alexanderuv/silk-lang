@@ -19,6 +19,12 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
+    // The 'this' and 'base' in calls that call no constructor with 'self' or 'super' instead, or that something has as its name.
+    private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
+    // The types with a 'this' in the code that creates their objects, where no usable value has that name (see
+    // 'ReportUndefinedName'). It may be meant as 'self', and assign or read any property.
+    private readonly HashSet<DeclaredTypeSymbol> _constructedWithUndefinedThis = [];
+
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
     /// reports that an earlier one, the primary one included, has the same parameter types (rule 4.17.1).
@@ -36,18 +42,27 @@ internal sealed partial class Binder
         }
 
         type.AddConstructor(constructor);
+    }
 
-        // A 'super(...)' in the header is reported itself, and so is a call in the body. Code that the parser
-        // abandoned there may have been one.
-        if (type.PrimaryConstructor is not null
-            && syntax.Call is null
-            && !Contains(syntax.Body, node => node is ErrorExpression || IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
+    /// <summary>
+    /// Reports that <paramref name="constructor"/> calls no other one in its header, <paramref name="syntax"/>, although its
+    /// type has a primary constructor (rule 4.6). A <c>super(...)</c> there is reported itself, and so is a call in the body,
+    /// which is bound already. Code that the parser abandoned there may have been one.
+    /// </summary>
+    private void CheckDelegates(ConstructorSymbol constructor, ConstructorDeclaration syntax)
+    {
+        var type = constructor.DeclaringType;
+        if (type.PrimaryConstructor is null
+            || syntax.Call is not null
+            || Contains(syntax.Body, node => node is ErrorExpression || IsMeantAsDelegation(node, type) || FindBaseCall(node) is not null))
         {
-            var descriptor = parameters.Count == 0
-                ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
-                : DiagnosticDescriptors.Binder.ConstructorMustDelegate;
-            _diagnostics.Report(descriptor, syntax.InitKeyword.Span, type.Name);
+            return;
         }
+
+        var descriptor = constructor.Parameters.Count == 0
+            ? DiagnosticDescriptors.Binder.ConstructorWithoutParametersMustDelegate
+            : DiagnosticDescriptors.Binder.ConstructorMustDelegate;
+        _diagnostics.Report(descriptor, syntax.InitKeyword.Span, type.Name);
     }
 
     /// <summary>
@@ -69,7 +84,8 @@ internal sealed partial class Binder
         // a member that failed is not bound, and may mean the property of that name.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
-            .. type.AllProperties.Where(property => property.HasBackingField
+            .. type.AllProperties.Where(property => !_constructedWithUndefinedThis.Contains(type)
+                && property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
                 && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))
@@ -112,16 +128,21 @@ internal sealed partial class Binder
         }
 
         var defaults = BindDefaultValues(constructor, [.. syntax.Parameters.Select(static parameter => parameter.DefaultValue)]);
-        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
         var context = BindingContext.ForFunction(constructor, DeclareParameters(constructor));
         var call = syntax.Call switch
         {
+            null => null,
             { IsDelegation: true } delegation => BindDelegation(delegation, type, context),
-            null when delegates => null,
             var baseCall => BindBaseCall(type, syntax, baseCall, context),
         };
         DeclareTypesOf(syntax.Body, context);
         var body = BindStatements(syntax.Body.Statements, context);
+
+        // Only the bound body tells what its calls of 'this' and 'base' mean, and so whether a call is left out of the header.
+        var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
+        CheckDelegates(constructor, syntax);
+        if (syntax.Call is null && !delegates)
+            call = BindBaseCall(type, syntax, call: null, context);
         return new BoundConstructor(constructor, defaults, ConstantsOf(defaults), call, new BoundBlockStatement(syntax.Body, body), delegates);
     }
 
@@ -131,18 +152,50 @@ internal sealed partial class Binder
     /// <see cref="SuperExpression"/>. It always means a constructor (rule 4.6). With the name in backticks, it is a
     /// call of a method, and without a call, a property.
     /// </summary>
-    private static MemberAccessExpression? FindConstructorOf<TTarget>(SyntaxNode syntax)
+    private MemberAccessExpression? FindConstructorOf<TTarget>(SyntaxNode syntax)
         where TTarget : Expression
         => syntax is CallExpression { Callee: var callee }
             && WithoutParentheses(callee) is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } member
-            && WithoutParentheses(target) is TTarget ? member : null;
+            && IsMeantAs<TTarget>(WithoutParentheses(target)) ? member : null;
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is a <typeparamref name="TKeyword"/>, a <see cref="SelfExpression"/> or
+    /// <see cref="SuperExpression"/>, or the name of the same in C#, unless <see cref="FindOtherNameInCall"/> found that it is
+    /// an ordinary name. In code that is not bound, because of another error, it may be meant.
+    /// </summary>
+    private bool IsMeantAs<TKeyword>(Expression syntax)
+        where TKeyword : Expression
+        => syntax is TKeyword
+            || syntax is IdentifierExpression name
+                && name.Name == (typeof(TKeyword) == typeof(SelfExpression) ? "this" : "base")
+                && !_ordinaryNames.Contains(name);
+
+    /// <summary>
+    /// Finds the <c>this</c> or <c>base</c> of <paramref name="syntax"/> if nothing in scope has that name and the call, with
+    /// <c>self</c> or <c>super</c> instead, would be one of a constructor: <c>this(...)</c> in the body of a constructor, or
+    /// <c>this.init(...)</c>. Any other one is remembered as an ordinary name.
+    /// </summary>
+    /// <returns>The name, or <see langword="null"/> if the call is no such one.</returns>
+    private IdentifierExpression? FindOtherNameInCall(CallExpression syntax, BindingContext context)
+    {
+        var callee = WithoutParentheses(syntax.Callee);
+        var ofInit = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } ? WithoutParentheses(target) : null;
+        if ((ofInit ?? callee) is not IdentifierExpression { Name: "this" or "base" } name)
+            return null;
+
+        if ((ofInit is not null || context.IsInConstructorBody) && IsUndefined(name, context))
+            return name;
+
+        _ordinaryNames.Add(name);
+        return null;
+    }
 
     /// <summary>
     /// Gets where <paramref name="syntax"/> names the base constructor if it is a call of one outside a header:
     /// <c>super(...)</c>, or <c>super.init(...)</c>, which means the same.
     /// </summary>
-    private static TextSpan? FindBaseCall(SyntaxNode syntax)
-        => syntax is CallExpression { Callee: var callee } && WithoutParentheses(callee) is SuperExpression super
+    private TextSpan? FindBaseCall(SyntaxNode syntax)
+        => syntax is CallExpression { Callee: var callee } && WithoutParentheses(callee) is var super && IsMeantAs<SuperExpression>(super)
             ? super.Span
             : FindConstructorOf<SuperExpression>(syntax)?.MemberName.Span;
 
@@ -150,10 +203,11 @@ internal sealed partial class Binder
     /// Gets where <paramref name="syntax"/>, in the body of a constructor of <paramref name="type"/>, names another
     /// constructor if it is a call of one: <c>self(...)</c>, or <c>self.init(...)</c>, which means the same there.
     /// </summary>
-    private static TextSpan? FindDelegationInBody(SyntaxNode syntax, DeclaredTypeSymbol type)
+    private TextSpan? FindDelegationInBody(SyntaxNode syntax, DeclaredTypeSymbol type)
         => syntax is CallExpression { Callee: var callee }
-            && WithoutParentheses(callee) is SelfExpression self
-            && (self.Label is not { Value: string name } || name == type.Name)
+            && WithoutParentheses(callee) is var self
+            && IsMeantAs<SelfExpression>(self)
+            && (self is not SelfExpression { Label.Value: string name } || name == type.Name)
             ? self.Span
             : FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span;
 
@@ -168,7 +222,7 @@ internal sealed partial class Binder
     /// <c>self(...)</c> or <c>self.init(...)</c>, or a statement or the body of a <c>when</c> entry that is
     /// <c>.init(...)</c>. None is allowed, but all mean another constructor of the type.
     /// </summary>
-    private static bool IsMeantAsDelegation(SyntaxNode syntax, DeclaredTypeSymbol type) => syntax switch
+    private bool IsMeantAsDelegation(SyntaxNode syntax, DeclaredTypeSymbol type) => syntax switch
     {
         ExpressionStatement statement => IsDelegationWithoutSelf(statement.Expression),
         WhenEntry entry => IsDelegationWithoutSelf(entry.Body),

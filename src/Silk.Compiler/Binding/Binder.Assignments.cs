@@ -314,7 +314,10 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, identifier, context);
                 return null;
             case null:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);
+                // Only a member that may change a struct assigns 'self', and not as it creates the struct (rule 4.4.4).
+                var canAssignSelf = context is { EnclosingType: StructSymbol, IsConstruction: false } && !isRead && FindReasonNotToChangeSelf(context) is null;
+                var keyword = canAssignSelf ? FindKeywordMeantBy(identifier.Name, memberName: null, context) : null;
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context, keyword);
                 return null;
             default:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);

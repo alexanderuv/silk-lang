@@ -19,4 +19,5 @@ class Unassigned : Base { let P: Int; init() : super(1) { } }
 open class RunsOverride { init { Draw() }; open func Draw() { } }
 class OnlyStatement : Base { init(x: Int) { super.init(x) } }
 class AsInJava : Base { init(x: Int) { super(x) } }
+class AsInCSharp : Base { init(x: Int) { base(x) }; func Text() = base.ToString() }
 func Main() { }
