@@ -327,8 +327,7 @@ public sealed class BinderStructTests
             func Main() { let n: Int = P(1); let p: P = P(1); P(true ? 1 : 2) + 1; P(A: 1).A; P() + 1; P(1, 2) }
             """,
             "SILK2009 1:23: Cannot convert type 'String' to 'Int'",
-            "SILK2054 2:7: Function 'P(Int)' is already declared; overloads must differ in parameter types\n1:6: Previous declaration of 'P(a: Int)'",
-            "SILK2055 4:92: No overload of 'P' accepts these arguments\n1:6: Candidate: P(a: Int)\n3:6: Candidate: P()\n2:7: Candidate: P(A: Int)");
+            "SILK2054 2:7: Function 'P(Int)' is already declared; overloads must differ in parameter types\n1:6: Previous declaration of 'P(a: Int)'");
 
     [Fact]
     public void FunctionWithoutParameters_IsADuplicateOfAnImplicitConstructor()

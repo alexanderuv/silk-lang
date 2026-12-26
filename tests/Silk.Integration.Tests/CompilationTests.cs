@@ -834,7 +834,6 @@ public sealed class CompilationTests
                 $"{Binder.UnreachableCode.Id} 33:9: Unreachable code",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
                 $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must call another one with ': self(...)' because 'Kept' has a primary constructor",
-                $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
             ]
         },
         // The branches of a conditional are followed although it has no value.
@@ -2148,6 +2147,8 @@ public sealed class CompilationTests
                 $"{Binder.TypeMismatch.Id} 28:21: Cannot convert type 'String' to 'Int'",
                 $"{Binder.UndefinedType.Id} 34:33: The type 'Unknown' could not be found",
                 $"{Binder.TypeMismatch.Id} 42:21: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedType.Id} 47:44: The type 'Unknown' could not be found",
+                $"{Binder.TypeMismatch.Id} 51:21: Cannot convert type 'String' to 'Int'",
             ]
         },
         // So does any token before the name that cannot start one, and each name of a list.

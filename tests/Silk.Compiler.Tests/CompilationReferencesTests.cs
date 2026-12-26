@@ -499,6 +499,24 @@ public sealed class CompilationReferencesTests : IDisposable
             IlVerifier.AssertVerifies([.. output.Image], path);
     }
 
+    /// <summary>
+    /// The compiler gives them all the same empty name, which is no error in a declaration of the program.
+    /// </summary>
+    [Fact]
+    public void MethodWithSeveralUnnamedParameters_CanBeCalled()
+    {
+        var path = Path.Combine(_directory.FullPath, "Lib.dll");
+        // static void M(int, int)
+        File.WriteAllBytes(path, new TestAssembly("Lib") { Types = [("", "Thing")], Methods = [("M", [0x00, 0x02, 0x01, 0x08, 0x08])] }.Build());
+
+        var output = new InMemoryAssemblyOutput();
+        var diagnostics = new Compilation(
+            SourceText.From("func Main() { Thing.M(1, 2) }"), "program", CompilationOptions.Default with { ReferencePaths = [path] }).Compile(output);
+
+        Assert.Empty(diagnostics);
+        IlVerifier.AssertVerifies([.. output.Image], path);
+    }
+
     [Fact]
     public void MissingMethodTheCompilerNeeds_IsAnErrorNamingTheFile()
     {
