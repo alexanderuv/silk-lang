@@ -533,10 +533,10 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordInferenceUse(TextSpan span, ValueSymbol used)
     {
-        if (_beingInferred.Count == 0)
+        // The binding that keeps a trial's result records the use again, and can choose another overload once types are known.
+        if (_beingInferred.Count == 0 || _trialDepth > 0)
             return;
 
-        // A trial binds the use to the same symbol as the binding it is a trial for.
         var user = _beingInferred[^1];
         if (!_inferenceUses.TryAdd(span, new InferenceUse(user, used, span, user is FunctionSymbol caller && _defaultsBeingBound.Contains(caller))))
             Debug.Assert(_inferenceUses[span].Used == used, $"A use of '{used.Name}' was bound to another symbol before.");
@@ -1697,7 +1697,8 @@ internal sealed partial class Binder
             return null;
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
-        if (defaults is not null && _beingInferred.Count > 0 && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+        // The binding that keeps a trial's result chooses again, so a trial assumes nothing.
+        if (defaults is not null && _trialDepth == 0 && _beingInferred.Count > 0 && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
