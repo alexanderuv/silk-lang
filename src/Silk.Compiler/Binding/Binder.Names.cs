@@ -842,6 +842,11 @@ internal sealed partial class Binder
                 return [];
             }
 
+            // A type that has been reported may extend any class, so code below it may use the protected types of that one, or have
+            // another one of the name.
+            if (!types.IsEmpty && IsBelowBrokenHeader(scope))
+                return [];
+
             if (testOperator is not null && types is [.., var target] && !IsWithoutValues(target) && HasMemberOfObject(target, parts[next], scope))
             {
                 var type = string.Join('.', parts[..next]);

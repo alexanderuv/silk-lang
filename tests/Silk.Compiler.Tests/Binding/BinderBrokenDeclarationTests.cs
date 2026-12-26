@@ -131,6 +131,50 @@ public sealed class BinderBrokenDeclarationTests
     public void UseOfAMemberThatDoesNotFit_BelowABrokenHeader_IsNotReported(string types, string use, string position)
         => AssertErrors($"{types}\nfunc T(c: C) {{ {use} }}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
+    /// <summary>
+    /// The type that is missing may extend the one around a protected nested type, or have another one of its name. That is so
+    /// wherever the type is written, as in a call of its constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("func T(o: Any): Bool = o is Animal.Engine")]
+    [InlineData("func T(o: Any) { o !is Animal.Engine; o as Animal.Engine }")]
+    [InlineData("func T(o: Any): Int = when o { is Animal.Engine -> 1; else -> 2 }")]
+    [InlineData("private func T(e: Animal.Engine): Animal.Engine { let x: Animal.Engine = e; return x }")]
+    [InlineData("private let E: Animal.Engine = Animal.Engine()")]
+    [InlineData("private class Inner : Animal.Engine()")]
+    [InlineData("private class Inner { func T(o: Any): Bool = o is Animal.Engine }")]
+    [InlineData("func T(o: Any): Bool = o is System.ComponentModel.TypeConverter.SimplePropertyDescriptor")]
+    public void ProtectedNestedType_BelowABrokenHeader_IsNotReported(string member)
+    {
+        AssertErrors($"open class Animal {{ protected open class Engine }}\nclass Dog : Nope() {{ {member} }}{Main}", "SILK2014 2:13: The type 'Nope' could not be found");
+        AssertErrors(
+            $"class Animal {{ protected open class Engine }}\nclass Dog : Animal() {{ {member} }}{Main}",
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses");
+        AssertErrors(
+            $"open class Animal {{ protected open class Engine }}; open class Cat\nclass Dog : Cat(), Animal() {{ {member} }}{Main}",
+            "SILK2188 2:20: Class 'Dog' can have only one base class; it already extends 'Cat'");
+    }
+
+    /// <summary>
+    /// A class whose header is right inherits nothing that is not known, and neither do a struct and the types beside it.
+    /// </summary>
+    [Fact]
+    public void ProtectedNestedType_IsReportedWhereNoHeaderAroundIsBroken()
+        => AssertErrors(
+            $$"""
+            open class Animal { protected open class Engine }; class Broken : Nope()
+            class Dog { func T(o: Any): Bool = o is Animal.Engine }
+            class Cat : Animal.Engine()
+            struct Cow : Nope { func T(o: Any): Bool = o is Animal.Engine }
+            func T(o: Any): Bool = o is Animal.Engine{{Main}}
+            """,
+            "SILK2014 1:67: The type 'Nope' could not be found",
+            "SILK2066 2:48: 'Engine' is protected and cannot be used here",
+            "SILK2066 3:20: 'Engine' is protected and cannot be used here",
+            "SILK2014 4:14: The type 'Nope' could not be found",
+            "SILK2066 4:56: 'Engine' is protected and cannot be used here",
+            "SILK2066 5:36: 'Engine' is protected and cannot be used here");
+
     [Fact]
     public void BrokenHeader_SilencesNothingElsewhere()
         => AssertErrors(
