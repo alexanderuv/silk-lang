@@ -186,6 +186,7 @@ public sealed class BinderDefaultArgumentTests
     [InlineData("class Log { init(Encoding: Encoding = Encoding.GetEncoding(1)) { } }", "Encoding")]
     [InlineData("func Log(Encoding: Encoding = Encoding.UTF8.EncodingName) { }", "Encoding")]
     [InlineData("func Log(Encoding: Encoding = Encoding()) { }", "Encoding")]
+    [InlineData("class Log(let N: Int = Encoding.Size, let Encoding: Encoding = Encoding.UTF8)", "Encoding")]
     [InlineData("class Color(let N: Int)\nclass Log(let Color: Colr = Color(1))", "Colr")]
     [InlineData("func Log(Int32: Int23 = Int32.MaxValue) { }", "Int23")]
     public void DefaultNamingAParameterOfAnUnknownType_IsNotReported(string declaration, string type)

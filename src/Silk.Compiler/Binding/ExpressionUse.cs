@@ -74,8 +74,8 @@ internal readonly record struct ExpressionUse(
     public static ExpressionUse ComparedWith(TypeSymbol type) => Value with { MemberType = type };
 
     /// <summary>
-    /// Gets the use of a value in a place that has been reported, such as an argument for a
-    /// parameter that does not exist. It takes its own type, and is bound only for its own errors.
+    /// Gets the use of a value in a place that has been reported, such as one that a
+    /// constructor returns. It takes its own type, and is bound only for its own errors.
     /// </summary>
     public static ExpressionUse Misplaced => Value with { MemberType = TypeSymbol.Error };
 }
