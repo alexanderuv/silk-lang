@@ -979,7 +979,7 @@ internal sealed partial class Binder
 
         if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name);
+            AddErrorOfFinalClass(type, _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name));
             valid.Remove(open);
         }
 

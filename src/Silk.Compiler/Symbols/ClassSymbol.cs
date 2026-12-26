@@ -37,12 +37,17 @@ internal sealed class ClassSymbol(
 
     /// <summary>
     /// Gets whether the class is <c>abstract</c>, or may be meant to be: it has an unknown modifier
-    /// (<see cref="Declaration.HasUnknownModifier"/>) or an <c>abstract</c> member, which has been reported. It may then leave
-    /// out members.
+    /// (<see cref="Declaration.HasUnknownModifier"/>) or an <c>abstract</c> member, which has been reported, or
+    /// <see cref="DeclareMayBeAbstract"/> has been called. It may then leave out members.
     /// </summary>
-    public bool MayBeAbstract { get; } = Has(declaration, ModifierKind.Abstract) || declaration.HasUnknownModifier || declaration.Members.Any(static member
+    public bool MayBeAbstract { get; private set; } = Has(declaration, ModifierKind.Abstract) || declaration.HasUnknownModifier || declaration.Members.Any(static member
         => member is FunctionDeclaration { ExplicitInterface: null, Modifiers: var ofMethod } && Has(ofMethod, ModifierKind.Abstract)
             || member is PropertyDeclaration { ExplicitInterface: null, Modifiers: var ofProperty } && Has(ofProperty, ModifierKind.Abstract));
+
+    /// <summary>
+    /// Gets whether the class is marked <c>final</c>, so that it is not meant to be <c>abstract</c>.
+    /// </summary>
+    public bool IsMarkedFinal { get; } = Has(declaration, ModifierKind.Final);
 
     /// <summary>
     /// Gets whether another class can extend this one, or may be able to because this one <see cref="MayBeAbstract"/>.
@@ -115,6 +120,11 @@ internal sealed class ClassSymbol(
         BaseType = baseType;
         BaseSpecifier = specifier;
     }
+
+    /// <summary>
+    /// Sets <see cref="MayBeAbstract"/>, once it is known that the class leaves out a member that it must implement.
+    /// </summary>
+    public void DeclareMayBeAbstract() => MayBeAbstract = true;
 
     /// <inheritdoc/>
     protected override IEnumerable<NamedTypeSymbol> ListedInterfaces

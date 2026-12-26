@@ -741,6 +741,10 @@ public sealed class CompilationTests
                 $"{Binder.CannotOverride.Id} 15:18: Cannot override 'Shape.Color' because it is not 'open'",
                 $"{Binder.AbstractMemberOfConcreteClass.Id} 20:5: 'Sound' is 'abstract', but class 'Animal' is not; declare the class 'abstract'",
                 $"{Binder.AbstractMemberOfConcreteClass.Id} 29:5: 'Content' is 'abstract', but class 'Holder' is not; declare the class 'abstract'",
+                $"{Binder.MembersNotImplemented.Id} 39:7: 'Round' does not implement 'Figure.Area(): Double'",
+                $"{Binder.MembersNotImplemented.Id} 46:7: 'Tagged' does not implement 'Named.Name: String'",
+                $"{Binder.MembersNotImplemented.Id} 52:13: 'Closed' does not implement 'Figure.Area(): Double'",
+                $"{Binder.FinalClassExtended.Id} 53:16: Class 'Closed' is final and cannot be extended; declare it 'open' to allow subclasses",
             ]
         },
         {

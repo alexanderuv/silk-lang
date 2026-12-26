@@ -27,6 +27,10 @@ internal sealed partial class Binder
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
     // The types that each header lists but cannot, which have been reported.
     private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
+    // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
+    private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
+    // The names of the members that each class has been reported for because it leaves them out.
+    private readonly Dictionary<ClassSymbol, HashSet<string>> _leftOutMembers = [];
 
     /// <summary>
     /// Finds the base class and the interfaces of every type of the program, once every type name is
@@ -53,7 +57,7 @@ internal sealed partial class Binder
                 type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
             }
             else if (!listed.MayBeExtended)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name);
+                AddErrorOfFinalClass(listed, _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name));
         }
 
         foreach (var type in classes)
@@ -62,6 +66,57 @@ internal sealed partial class Binder
         BindStructHeaders();
         foreach (var type in _typesInOrder)
             CheckRequiredDotNetMembers(type);
+    }
+
+    private void AddErrorOfFinalClass(ClassSymbol type, Diagnostic error)
+    {
+        if (!_errorsOfFinalClasses.TryGetValue(type, out var errors))
+            _errorsOfFinalClasses.Add(type, errors = []);
+        errors.Add(error);
+    }
+
+    /// <summary>
+    /// Adds <paramref name="names"/> to the <see cref="_leftOutMembers"/> of <paramref name="type"/>.
+    /// </summary>
+    /// <returns>Whether any of them is new.</returns>
+    private bool AddLeftOutMembers(ClassSymbol type, IEnumerable<string> names)
+    {
+        if (!_leftOutMembers.TryGetValue(type, out var known))
+            _leftOutMembers.Add(type, known = new(StringComparer.Ordinal));
+
+        var count = known.Count;
+        known.UnionWith(names);
+        return known.Count > count;
+    }
+
+    /// <summary>
+    /// Takes back that a class cannot be extended, at its subclasses and at its <c>open</c> members, if it leaves out a member:
+    /// it may be meant to be <c>abstract</c>. So may a subclass that leaves out the same member, which is not reported again
+    /// for that. A class that is marked <c>final</c> is not meant to be <c>abstract</c>.
+    /// </summary>
+    private void ForgetErrorsOfClassesMeantToBeAbstract()
+    {
+        HashSet<Diagnostic> forgotten = [];
+        Queue<ClassSymbol> pending = new(_leftOutMembers.Keys);
+        while (pending.TryDequeue(out var type))
+        {
+            if (type.IsMarkedFinal)
+                continue;
+
+            type.DeclareMayBeAbstract();
+            forgotten.UnionWith(_errorsOfFinalClasses.GetValueOrDefault(type, []));
+            foreach (var (subclass, _) in _listedBaseClasses.Where(entry => entry.Value == type))
+            {
+                string[] inherited = [.. _leftOutMembers[type].Where(name => !Implements(subclass, name))];
+                if (inherited.Length > 0 && AddLeftOutMembers(subclass, inherited))
+                    pending.Enqueue(subclass);
+            }
+        }
+
+        _programDiagnostics.Remove(forgotten);
+
+        bool Implements(ClassSymbol type, string name)
+            => HasFailedMember(type, name) || type.Methods.Concat<ValueSymbol>(type.Properties).Any(member => NameOf(member) == name && !IsAbstract(member));
     }
 
     /// <summary>
