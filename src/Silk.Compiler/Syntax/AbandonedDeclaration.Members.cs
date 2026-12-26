@@ -57,8 +57,8 @@ internal readonly partial record struct AbandonedDeclaration
     }
 
     /// <summary>
-    /// Reads the member, top-level declaration or local at <paramref name="start"/> that has neither a keyword of Silk nor a modifier, or returns
-    /// <see langword="null"/> when there is none. It has one of these forms:
+    /// Reads the member, top-level declaration or local at <paramref name="start"/> that has neither a keyword of Silk
+    /// nor a modifier, or returns <see langword="null"/> when there is none. It has one of these forms:
     /// <list type="bullet">
     /// <item>A word and a name, with a <c>:</c>, <c>(</c>, <c>&lt;</c>, <c>=</c>, <c>{</c> or the end of the line after
     /// them, as in <c>fun F()</c> or <c>val X: Int</c>.</item>

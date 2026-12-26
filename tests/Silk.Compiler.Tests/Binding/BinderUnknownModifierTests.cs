@@ -135,6 +135,17 @@ public sealed class BinderUnknownModifierTests
         => AssertSyntaxErrors(1, "class A {\nstatic class B { open func F() { } }\nclass C : B() { override func F() { } }\n}\nfunc Main() { A.C().F() }");
 
     [Fact]
+    public void NestedClassAfterAnUnknownModifier_MayHoldAnObjectOfTheOuterClass()
+        => AssertSyntaxErrors(1, """
+            class Items {
+                var Size: Int = 0
+                func Clear() { }
+                inner class Node { func Remove() { Size -= 1; Clear() } }
+            }
+            func Main() { Items().Node().Remove() }
+            """);
+
+    [Fact]
     public void MethodAfterAnUnknownModifier_MayBeAnOperator()
         => AssertSyntaxErrors(1, "struct V(let X: Int) { oprator func Plus(other: V): V = other }\nfunc Main() { let v = V(1) + V(2) }");
 
@@ -144,6 +155,8 @@ public sealed class BinderUnknownModifierTests
     [InlineData("overide func F() { let n: Int = \"a\" }")]
     [InlineData("overide let X: Int = \"a\"")]
     [InlineData("static class B { func F(): Int = \"a\" }")]
+    [InlineData("static class B { class C { func F() { Missing() } } }")]
+    [InlineData("inner class B { func F() { Missing() } }")]
     [InlineData("overide func F() { }\nfunc G(): Int = \"a\"")]
     // Which modifier the other declarations lack is known.
     [InlineData("overide func F() { }\nfunc G(): Int")]
@@ -158,8 +171,9 @@ public sealed class BinderUnknownModifierTests
     public void OtherErrorsOfAClassAfterAnUnknownModifier_AreReported(string declarations, string id)
         => Assert.Equal(id, Assert.Single(AnalyzeWithSyntaxErrors($"class I\n{declarations}\nfunc Main() {{ }}").Diagnostics).Descriptor.Id);
 
-    [Theory]
-    [InlineData("var X: Int func F(): Int", "SILK2195")]
-    public void DeclarationAfterATypeWithoutASeparator_HasNoUnknownModifier(string members, string id)
-        => Assert.Contains(AnalyzeWithSyntaxErrors($"class A {{ {members} }}\nfunc Main() {{ }}").Diagnostics, diagnostic => diagnostic.Descriptor.Id == id);
+    [Fact]
+    public void DeclarationAfterATypeWithoutASeparator_HasNoUnknownModifier()
+        => Assert.Contains(
+            AnalyzeWithSyntaxErrors("class A { var X: Int func F(): Int }\nfunc Main() { }").Diagnostics,
+            static diagnostic => diagnostic.Descriptor == DiagnosticDescriptors.Binder.MethodMissingBody);
 }

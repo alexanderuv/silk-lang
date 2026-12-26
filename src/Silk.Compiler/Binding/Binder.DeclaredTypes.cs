@@ -731,7 +731,7 @@ internal sealed partial class Binder
         {
             var site = new UseSite(context.Scope, outer);
             DeclaredTypeSymbol[] declaring = [.. SelfAndSupertypesOf(outer)];
-            if (declaring.Any(declared => HasFailedMember(declared, name)) || outer.Declaration.HasUnknownModifier)
+            if (declaring.Any(declared => HasFailedMember(declared, name)))
                 return true;
 
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
@@ -748,7 +748,9 @@ internal sealed partial class Binder
                 return true;
             }
 
-            _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
+            // An unknown modifier may be the 'static' of the outer class, or an 'inner' that gives the nested one an object of it.
+            if (!outer.Declaration.HasUnknownModifier && !inner.Declaration.HasUnknownModifier)
+                _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, outer.Name, name);
             return true;
         }
 

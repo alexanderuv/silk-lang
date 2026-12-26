@@ -820,10 +820,10 @@ internal sealed partial class Parser
         SkipAbandoned(textStart, RecoveryScope.Statement);
         var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
-        var isWithoutSilkKeyword = statements[^1] is ExpressionStatement { Expression: not ErrorExpression }
+        var isDeclarationAfterWord = statements[^1] is ExpressionStatement { Expression: not ErrorExpression }
             && AbandonedDeclaration.FromStatement(TokensFrom(start)) is not null;
         var isRest = textStart == _bareReturnEnd
-            || isWithoutSilkKeyword
+            || isDeclarationAfterWord
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
         // The body of a function or type is due before the text, so no braces from there on are it.
@@ -832,8 +832,9 @@ internal sealed partial class Parser
             MissOpenBrace(textStart);
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
-        // that is read as a statement, which has no body after the text.
-        if (isAfterHeader || isWithoutSilkKeyword || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
+        // that is read as a statement, which has no body after the text. A declaration after a word that Silk does not have,
+        // as in 'int f()', was skipped from its name only, so its body on the next line is looked for from the word on.
+        if (isAfterHeader || isDeclarationAfterWord || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);

@@ -613,8 +613,9 @@ internal sealed partial class Binder
             if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
                 return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall);
 
-            // A nested type is used through its type, like a static member. One that failed has been reported.
-            if (nested.Type != TypeSymbol.Error)
+            // A nested type is used through its type, like a static member. One that failed has been reported, and one with an
+            // unknown modifier may be used through a value, as an 'inner class' is.
+            if (nested.Type != TypeSymbol.Error && nested.Type is not DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
                 ReportWrongKind(memberName, name, type, isStatic: false, context);
             return null;
         }

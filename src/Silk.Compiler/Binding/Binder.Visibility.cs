@@ -294,7 +294,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant, if it has an unknown one, or if it has that of a member which is not known.
+    /// own, are errors that hide which one was meant, if it has an unknown one, or if it has that of a member which is
+    /// not known.
     /// </summary>
     private Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
         => ((Declaration?)function.Declaration ?? (function as ConstructorSymbol)?.Syntax) is { HasUnknownModifier: true }
