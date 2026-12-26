@@ -3,6 +3,7 @@ using Silk.Compiler.Diagnostics;
 using Silk.Compiler.Symbols;
 using Silk.Compiler.Syntax;
 using Silk.Compiler.Syntax.Nodes.Expressions;
+using Silk.Compiler.Syntax.Nodes.Other;
 using Silk.Compiler.Syntax.Nodes.Statements;
 
 namespace Silk.Compiler.Binding;
@@ -22,7 +23,7 @@ internal sealed partial class Binder
     /// <param name="use">
     /// How the value is used: where it is, the bodies must unify, and <c>else</c> is
     /// required unless the entries cover every value of a <c>Bool</c> subject, or may do so
-    /// because the type of the subject is not known.
+    /// because the type of the subject is not known or is <c>sealed</c>, which is not supported yet.
     /// </param>
     private FlexibleValue BindWhen(WhenExpression syntax, BindingContext context, ExpressionUse use)
     {
@@ -62,8 +63,10 @@ internal sealed partial class Binder
                 tests.Add(new FlexibleWhenEntry(entry, conditions, body));
         }
 
-        // The type of the subject has been reported, and the entries may cover its values, or not.
-        var mayBeExhaustive = elseBody is null && tests.Count > 0 && subject?.Type == TypeSymbol.Error;
+        // The type of the subject, or its 'sealed', has been reported, and the entries may cover its values, or not.
+        var mayBeExhaustive = elseBody is null && tests.Count > 0
+            && (subject?.Type == TypeSymbol.Error
+                || subject?.Type is DeclaredTypeSymbol { Declaration.Modifiers: var modifiers } && modifiers.Any(static modifier => modifier.Kind == ModifierKind.Sealed));
 
         // A Bool subject tested against both true and false is covered whatever its
         // value, so if every earlier entry fails the last one must match.

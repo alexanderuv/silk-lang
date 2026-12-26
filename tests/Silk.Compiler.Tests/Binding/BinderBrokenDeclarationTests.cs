@@ -285,4 +285,86 @@ public sealed class BinderBrokenDeclarationTests
             "SILK2198 4:7: 'E' does not implement 'I.F(): Int'",
             "SILK2014 5:11: The type 'Nope' could not be found",
             "SILK2009 5:65: Cannot convert type 'Int' to 'String'");
+
+    // ---- A type nested in an interface ----
+
+    [Theory]
+    [InlineData("func T() { let p = Shape.Part(1); let q: Shape.Part = p; Print(p.N) }")]
+    [InlineData("func T(o: Any, s: Shape) { o is Shape.Part; o as Shape.Part; s.Part }")]
+    [InlineData("class C : Shape { func T(): Int { let p: Part = Part(1); return p.N } }")]
+    [InlineData("struct S : Shape { func T(): Int { let p: Part = Part(1); return p.N } }")]
+    [InlineData("interface J : Shape { func T(): Int { let p: Part = Part(1); return p.N } }")]
+    [InlineData("open class B : Shape\nclass C : B() { func T(): Int { let p: Part = Part(1); return p.N } }")]
+    [InlineData("interface J : Shape\nfunc T() { let p: J.Part = J.Part(1) }")]
+    [InlineData("class C : Shape\nfunc T() { let p: C.Part = C.Part(1) }")]
+    [InlineData("class C : Shape.Part(1)")]
+    public void UseOfATypeInAnInterface_IsNotReported(string use)
+        => AssertErrors($"interface Shape {{ class Part(let N: Int) }}\n{use}{Main}", "SILK2224 1:25: An interface cannot have a nested type");
+
+    [Fact]
+    public void ImportOfATypeInAnInterface_IsNotReported()
+        => AssertErrors(
+            $"import Shape.Part\ninterface Shape {{ class Part(let N: Int) }}\nfunc T() {{ let p: Part = Part(1) }}{Main}",
+            "SILK2224 2:25: An interface cannot have a nested type");
+
+    [Fact]
+    public void OtherNamesOfAnInterfaceWithAType_AreStillReported()
+        => AssertErrors(
+            $"interface Shape {{ class Part }}\nclass C : Shape {{ func T(x: Shape.Nope, y: Nope) {{ Shape.Nope(); Nope() }} }}\nfunc T(p: Part) {{ Part() }}{Main}",
+            "SILK2224 1:25: An interface cannot have a nested type",
+            "SILK2014 2:29: The type 'Shape.Nope' could not be found",
+            "SILK2014 2:44: The type 'Nope' could not be found",
+            "SILK2065 2:58: The type 'Shape' has no member named 'Nope'",
+            "SILK2002 2:66: The function 'Nope' does not exist",
+            "SILK2014 3:11: The type 'Part' could not be found",
+            "SILK2002 3:19: The function 'Part' does not exist");
+
+    // ---- A struct that lists a class ----
+
+    [Theory]
+    [InlineData("func T() { let t: Dog.Tag = Dog.Tag(1); Print(t.N); Dog.F(); Print(Dog.P) }", "")]
+    [InlineData("func T(o: Any) { o is Dog.Tag; o as Dog.Tag }", "")]
+    [InlineData("", " { func T(): Int { let t: Tag = Tag(1); return t.N + F() + P } }")]
+    [InlineData("interface Source { func Get(): Animal; let Q: Animal }\nclass D : Source { override func Get(): Dog = Dog(); override let Q: Dog = Dog() }", "")]
+    [InlineData("interface Source { func Get(): Animal }\nclass D : Source { override func Get() = Dog() }", "")]
+    [InlineData("open class Source { open func Get(): Animal = Animal() }\nclass D : Source() { override func Get(): Dog = Dog() }", "")]
+    public void UseOfAStructThatListsAClass_IsNotReported(string use, string body)
+        => AssertErrors(
+            $"open class Animal {{ class Tag(let N: Int) }}\nstruct Dog : Animal{body}\n{use}{Main}",
+            "SILK2221 2:14: 'Dog' can list only interfaces, and 'Animal' is not an interface");
+
+    /// <summary>
+    /// Another class is no supertype of the struct, and an interface gives a struct no static members, also one that is not known.
+    /// </summary>
+    [Fact]
+    public void UseThatTheListedClassDoesNotExplain_IsStillReported()
+        => AssertErrors(
+            $$"""
+            open class Animal { class Tag }; class Other
+            struct Dog : Animal; struct Cat : Nope
+            interface Source { func Get(): Other }
+            class D : Source { override func Get(): Dog = Dog() }
+            func T() { Cat.F(); let t: Cat.Tag = 1 }{{Main}}
+            """,
+            "SILK2221 2:14: 'Dog' can list only interfaces, and 'Animal' is not an interface",
+            "SILK2014 2:35: The type 'Nope' could not be found",
+            "SILK2126 4:41: 'Get' returns 'Dog', but 'Source.Get' returns 'Other'; an override returns the same type or a reference type that is a subtype of it\n3:25: 'Source.Get' is declared here",
+            "SILK2065 5:16: The type 'Cat' has no member named 'F'",
+            "SILK2014 5:28: The type 'Cat.Tag' could not be found");
+
+    // ---- A type with the modifier 'sealed' ----
+
+    /// <summary>
+    /// The entries may cover every value, so the <c>when</c> needs no <c>else</c>, and what follows it may never run.
+    /// </summary>
+    [Theory]
+    [InlineData("func T(s: Shape): Double = when s { is Circle -> 3.0 }")]
+    [InlineData("func T(s: Shape): Int { when s { is Circle -> return 1 } }")]
+    [InlineData("func T(s: Shape): Int { let x: Int; when s { is Circle -> x = 1 }; return x }")]
+    public void WhenOnASealedType_NeedsNoElse(string use)
+    {
+        const string Error = "SILK2015 1:1: The modifier 'sealed' is not yet supported by the compiler";
+        AssertErrors($"sealed interface Shape\nclass Circle : Shape\n{use}{Main}", Error);
+        AssertErrors($"sealed class Shape\nclass Circle : Shape()\n{use}{Main}", Error);
+    }
 }
