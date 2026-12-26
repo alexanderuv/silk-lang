@@ -69,7 +69,7 @@ internal readonly partial record struct AbandonedDeclaration
         return isDeclaration
             ? new AbandonedDeclaration(
                 IsFunctionName(tokens, name) ? TokenKind.FuncKeyword : TokenKind.VarKeyword,
-                NamesWithoutKeyword(tokens, row, isDeclared: true),
+                NamesWithoutKeyword(tokens, row),
                 IsAssignable: true)
             : null;
     }

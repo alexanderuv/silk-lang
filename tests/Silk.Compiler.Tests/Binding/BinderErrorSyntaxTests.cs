@@ -375,6 +375,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("val Version = 1", "Version")]
     [InlineData("fun Random(): Int = 1", "Random()")]
     [InlineData("private val Version: Int = 1", "Version")]
+    [InlineData("private val Config = Config()", "Config")]
     [InlineData("open fun Config(): Config = Config()", "Config()")]
     public void UseOfAMemberWithoutASilkKeyword_AddsNoDiagnostic(string member, string use)
     {
