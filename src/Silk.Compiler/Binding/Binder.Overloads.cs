@@ -536,7 +536,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the interface methods that <paramref name="function"/>, one of <paramref name="candidates"/>, stands for: those of
-    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c>, another hides it,
+    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or static, another hides it,
     /// or it is not among them.
     /// On <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
     /// function that is not one of an interface.
@@ -546,7 +546,7 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function is MetadataFunction { Hiders.IsEmpty: false }
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || IsStatic(function) || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
             : [.. candidates.InterfaceMembers.Where(member => AreOneMethod(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))

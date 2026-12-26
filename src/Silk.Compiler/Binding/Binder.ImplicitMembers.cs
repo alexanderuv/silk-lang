@@ -120,7 +120,7 @@ internal sealed partial class Binder
         if (type == TypeSymbol.Error)
             return true;
 
-        // The program cannot declare static members yet, and those that a class inherits from one of .NET have other types.
+        // The program cannot declare static members yet, and those that a type inherits from one of .NET have other types.
         if (type is DeclaredTypeSymbol declared)
             return HasFailedMember(declared, syntax.Name) || MayInheritUnknownMember(declared, syntax.Name, isStatic: true);
 

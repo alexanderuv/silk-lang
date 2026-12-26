@@ -346,9 +346,9 @@ internal sealed partial class Binder
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
 
         // Where no program can use any of them, a method that is not known may be meant. A static one never is: the base class that
-        // these are from is known, and a class does not inherit the static members of an interface (rule 4.10.3). Where the
+        // these are from is known, and only an interface inherits the static members of an interface (rule 4.10.3). Where the
         // name before the dot is also a value, an instance method may be meant (rule 6.26.3).
-        var mayMeanUnknown = mayMissInherited && (!isStatic || typeOrValue is not null) && !candidates.Unusable.IsEmpty;
+        var mayMeanUnknown = mayMissInherited && (!isStatic || typeOrValue is not null || declared is InterfaceSymbol) && !candidates.Unusable.IsEmpty;
         if (!candidates.Levels.IsEmpty || mayMeanUnknown)
         {
             candidates = InheritingTypeOf(type) is { } inheritor
@@ -593,8 +593,8 @@ internal sealed partial class Binder
             {
                 // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
-                    && !isStatic
-                    && (type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
+                    && (isStatic ? ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, site.Scope)
+                        : type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
                         : InheritingTypeOf(type) is { } inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
                         : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
                 return isAmbiguous ? null : member;

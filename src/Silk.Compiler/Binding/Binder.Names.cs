@@ -94,7 +94,7 @@ internal sealed partial class Binder
             if (declaring.FindOtherMember(name) is not { } member
                 || member.Kind == MetadataMemberKind.PropertyOrField
                     && declaring.FindValueMember(name) is var value
-                    && (IsReplacedInInterfaces(type.Definition!, value) || IsLeftOut(value)))
+                    && (IsReplacedInInterfaces(type.Definition!, value) || IsHiddenStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
             {
                 continue;
             }
@@ -220,6 +220,8 @@ internal sealed partial class Binder
         if (!site.IsThroughType)
             ofInterfaces = [.. ofInterfaces.Where(method => !leftOut.Any(other => AreSameMember(method, other) && !SaysAtLeast(method, other)))];
         ofInterfaces = [.. ofInterfaces, .. leftOut.Where(method => !ofInterfaces.Any(other => AreSameMember(method, other)))];
+        if (type.Type is InterfaceSymbol extending)
+            ofInterfaces = [.. ofInterfaces, .. StaticMethodsOfInterfaces(extending, name, scope)];
         // The last level of a .NET class is that of `Any`.
         if (!ofInterfaces.IsEmpty || InheritingTypeOf(type) is not null)
             levels.Insert(isDotNet ? levels.Count - 1 : levels.Count, ofInterfaces);
@@ -279,6 +281,7 @@ internal sealed partial class Binder
     private bool HasVisibleMember(NamedType type, string name, UseSite site)
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
             || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
+            || FindInterfaceWithStatic(type, name, site) is not null
             || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
 
     /// <summary>

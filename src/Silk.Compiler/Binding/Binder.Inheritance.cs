@@ -318,8 +318,17 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The type, or <paramref name="type"/> if none has it, whose only member of the name can then be one of <c>Any</c>.</returns>
     private NamedType FindOwner(NamedType type, string name, UseSite site)
-        => HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site))
-            ?? (InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is { } inherited ? NamedTypeOf(inherited) : type);
+    {
+        if (HierarchyOf(type).FirstOrDefault(declaring => DeclaresMember(declaring, name, site)) is { } own)
+            return own;
+
+        // A static member and one that is not can come from two interfaces.
+        var withStatic = FindInterfaceWithStatic(type, name, site);
+        var owner = site.IsThroughType && withStatic is not null
+            ? withStatic
+            : InheritingTypeOf(type) is { } inheriting ? FindInterfaceWith(inheriting, name, type.IsSuper, site) ?? withStatic : null;
+        return owner is null ? type : NamedTypeOf(owner);
+    }
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a member <paramref name="name"/> that the code
@@ -344,6 +353,7 @@ internal sealed partial class Binder
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
             ?? (FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
+            ?? (FindInterfaceWithStatic(NamedTypeOf(type), name, site) is { } withStatic ? FindValue(NamedTypeOf(withStatic)) : null)
             ?? own.FirstOrDefault();
 
         ValueSymbol? FindValue(NamedType declaring)
@@ -375,16 +385,16 @@ internal sealed partial class Binder
     /// </summary>
     private ValueMemberMeaning? ResolveInheritedMember(MetadataValueMember member, IdentifierExpression syntax, BindingContext context)
     {
+        var span = syntax.Identifier.Span;
         if (member.Obstacle is { } obstacle)
         {
-            ReportObstacle(syntax.Identifier.Span, member.DeclaringType, member.Name, obstacle);
+            ReportObstacle(span, member.DeclaringType, member.Name, obstacle);
             return null;
         }
 
         if (member.IsStatic)
-            return new ValueMemberMeaning(member, null);
+            return ReportAmbiguousStaticMember(context.EnclosingType!, member, span, context.Scope) ? null : new ValueMemberMeaning(member, null);
 
-        var span = syntax.Identifier.Span;
         return BindSelfExpression(syntax, context, usedByName: member) is BoundSelfExpression { Type: DeclaredTypeSymbol type } self
             && !ReportAmbiguousProperty(type, member, span, new UseSite(context.Scope, type))
             && CheckDefaultOnStruct(member, self, span, context.Scope)
@@ -395,10 +405,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known,
     /// from a type that has been reported, or one that has been reported itself. A struct does not
-    /// inherit static ones (rule 4.10.3).
+    /// inherit static ones (rule 4.10.3), but an interface does.
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => type.HasUnknownSupertypes && (!isStatic || type is ClassSymbol)
+        => type.HasUnknownSupertypes && (!isStatic || type is not StructSymbol)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 

@@ -462,7 +462,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a .NET interface, itself declares a public member <paramref name="name"/> that is
-    /// used on an object, also one that no program can use. A type does not inherit the static ones (rule 4.10.3).
+    /// used on an object, also one that no program can use. For the static ones, see <see cref="FindInterfaceWithStatic"/>.
     /// </summary>
     private static bool DeclaresInstanceMember(MetadataTypeSymbol type, string name)
         => type.Methods.Any(method => IsNamed(method, name) && !method.IsStatic)

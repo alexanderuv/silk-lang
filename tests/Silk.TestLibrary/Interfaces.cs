@@ -1183,6 +1183,51 @@ public interface IOtherStaticDeck
 /// <summary>An interface that extends two with the same static method.</summary>
 public interface IStaticDecks : IStaticDeck, IOtherStaticDeck;
 
+/// <summary>An interface that hides static members of another one, and has more kinds of them.</summary>
+public interface IStaticCase : IStaticDeck
+{
+    /// <summary>Is a constant.</summary>
+    const int Size = 4;
+
+    /// <summary>Is a field.</summary>
+    static int Used;
+
+    /// <summary>Hides the one of <see cref="IStaticDeck"/>.</summary>
+    new static int Count => 520;
+
+    /// <summary>Has a setter.</summary>
+    static int Open { get; set; } = 1;
+
+    /// <summary>Hides the one of <see cref="IStaticDeck"/>.</summary>
+    new static string Name(int value) => $"IStaticCase {value}";
+
+    /// <summary>Is another overload, which is not static.</summary>
+    string Name(string value) => $"object {value}";
+}
+
+/// <summary>An interface that lists one before the other that hides its members.</summary>
+public interface IStaticShelf : IStaticDeck, IStaticCase;
+
+/// <summary>An unrelated interface with a static property that <see cref="IStaticDeck"/> has too.</summary>
+public interface IStaticPile
+{
+    /// <summary>Is another property than that of <see cref="IStaticDeck"/>.</summary>
+    static int Count => 3;
+}
+
+/// <summary>An interface that extends two with the same static property.</summary>
+public interface IStaticPiles : IStaticDeck, IStaticPile;
+
+/// <summary>An interface that hides static members with ones that are not.</summary>
+public interface IObjectDeck : IStaticDeck
+{
+    /// <summary>Is not static.</summary>
+    new int Count { get; }
+
+    /// <summary>Is not static.</summary>
+    new string Name(int value);
+}
+
 /// <summary>An interface with members that <see cref="ISecondRack"/> has too.</summary>
 public interface IFirstRack
 {

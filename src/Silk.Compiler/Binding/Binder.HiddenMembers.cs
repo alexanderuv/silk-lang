@@ -140,6 +140,14 @@ internal sealed partial class Binder
             return (withEvent, null, EventKindName, null);
         }
 
+        if (type is InterfaceSymbol extending)
+        {
+            if (StaticValuesOf(type.AllInterfaces, name, _memberScopes[type]) is [var value, ..])
+                return (value.DeclaringType, value, value.KindName, null);
+            if (StaticMethodsOfInterfaces(extending, name, _memberScopes[type]).FirstOrDefault(method => method.Hiders.IsEmpty && Hides(method)) is { } hidden)
+                return (hidden.DeclaringType, null, Method, null);
+        }
+
         // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
         // marked 'override' to do so.
         var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
