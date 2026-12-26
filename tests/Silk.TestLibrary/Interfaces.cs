@@ -1523,3 +1523,31 @@ public interface ICountedPile
     /// <summary>Has no body.</summary>
     int Count { get; }
 }
+
+/// <summary>An interface with a method that is not static.</summary>
+public interface IShortReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    string Spin(int turns) => $"IShortReel {turns}";
+}
+
+/// <summary>An interface with a static overload of a method that is not static.</summary>
+public interface IStaticShortReel : IShortReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    static string Spin(double turns) => $"IStaticShortReel {turns}";
+}
+
+/// <summary>An unrelated interface with a method that is not static.</summary>
+public interface ILongReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    string Spin(long turns) => $"ILongReel {turns}";
+}
+
+/// <summary>An unrelated interface with a static overload of a method that is not static.</summary>
+public interface IStaticLongReel : ILongReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    static string Spin(object turns) => $"IStaticLongReel {turns}";
+}

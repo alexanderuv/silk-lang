@@ -256,6 +256,25 @@ public sealed class StaticInterfaceMemberTests
         "30 K 1, 30 K 2\n",
         WithLibrary);
 
+    /// <summary>
+    /// A static overload comes before those of the interface that its own extends (rule 4.17.6), also where another interface has
+    /// such a pair, whose overloads that are not static would come before it.
+    /// </summary>
+    [Fact]
+    public Task StaticOverload_ComesBeforeThoseOfTheExtendedInterface() => AssertRunsAsync(
+        """
+        interface I : IStaticShortReel { func One(): String = Spin(1) }
+        interface J : IStaticShortReel, IStaticLongReel { func Both(): String = Spin(1) }
+        interface K : IStaticShortReel, ILongReel { func Mixed(): String = Spin(1) }
+        class C : I, J, K
+        func Main() {
+            let J: J = C()
+            Print("${C().One()}, ${J.Both()}, ${J.Spin(2)}, ${C().Mixed()}")
+        }
+        """,
+        "IStaticShortReel 1, IStaticShortReel 1, IStaticShortReel 2, ILongReel 1\n",
+        WithLibrary);
+
     [Fact]
     public void MemberHiddenByAStaticOne_IsNotUsedOnAValueOfAnInterface() => AssertDiagnostics(
         WithLibrary,

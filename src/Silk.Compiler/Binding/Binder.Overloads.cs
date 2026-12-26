@@ -514,23 +514,24 @@ internal sealed partial class Binder
         var declarations = methods.ConvertAll(static several => several
             .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])
             .ToList());
-        return [.. applicable.Where((fit, i) => !declarations[i].TrueForAll(IsExtended) && !(IsStatic(fit.Function) ? IsAfterMethodOfObject(fit.Function) : IsExtendedByStatic(methods[i])))];
+
+        // Those of the two kinds are never one method, so it matters which interfaces declare them, and not what they override.
+        // Only the methods of objects that are not left out themselves come before a static one, so that one is always left.
+        List<int> closest = [.. Enumerable.Range(0, applicable.Count).Where(i => !declarations[i].TrueForAll(IsExtended) && !IsExtendedByStatic(methods[i]))];
+        return [.. closest.Where(i => !closest.Exists(other => ComesBeforeStatic(methods[other], applicable[i].Function))).Select(i => applicable[i])];
 
         bool IsExtended(FunctionSymbol declaration)
             => declarations.Exists(others => others.Exists(other => IsStatic(other) == IsStatic(declaration) && IsInExtending(other, declaration)));
 
-        // Those of the two kinds are never one method, so it matters which interfaces declare them, and not what they override.
-        bool IsAfterMethodOfObject(FunctionSymbol @static)
-            => @static.ContainingType is { IsInterface: true } type
-                && methods.Exists(others => others.TrueForAll(other => !IsStatic(other)
-                    && other.ContainingType is { IsInterface: true } declaring
-                    && declaring != type
-                    && !type.AllInterfaces.Contains(declaring)));
-
         bool IsExtendedByStatic(List<FunctionSymbol> ofObjects)
             => applicable.Exists(other => IsStatic(other.Function)
                 && other.Function.ContainingType is { IsInterface: true } type
-                && ofObjects.TrueForAll(method => method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
+                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
+
+        static bool ComesBeforeStatic(List<FunctionSymbol> ofObjects, FunctionSymbol function)
+            => IsStatic(function)
+                && function.ContainingType is { IsInterface: true } type
+                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { IsInterface: true } declaring && declaring != type);
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
