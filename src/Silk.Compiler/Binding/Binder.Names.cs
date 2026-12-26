@@ -345,7 +345,7 @@ internal sealed partial class Binder
                 var count = _diagnostics.Count;
                 var named = ResolveIdentifier(identifier, syntax.Name, context);
                 if (named is null)
-                    ForgetErrorsOfUnknownName(identifier, count, context);
+                    ForgetErrorsOfUnknownMember(identifier, receiver: null, count, context);
                 return named;
 
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
@@ -540,7 +540,7 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         var found = ResolveMemberOf(target is ValueOrTypeMeaning both ? ChooseByMember(both, syntax.Name, context) : target, syntax, memberName, context);
         if (found is null && target is NamedType or NamespaceMeaning)
-            ForgetErrorsOfUnknownName(syntax, count, context);
+            ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return found;
     }
 
@@ -1107,7 +1107,8 @@ internal sealed partial class Binder
 
     /// <summary>The methods of a name, which can only be called.</summary>
     /// <param name="Method">The first of them.</param>
-    private sealed record MethodMeaning(FunctionSymbol Method) : Meaning;
+    /// <param name="Receiver">The value whose methods they are, or <see langword="null"/> for static ones.</param>
+    private sealed record MethodMeaning(FunctionSymbol Method, BoundExpression? Receiver) : Meaning;
 
     /// <summary>
     /// A type.

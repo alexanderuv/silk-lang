@@ -31,8 +31,8 @@ internal sealed partial class Binder
                         return new BoundFieldExpression(member, field, receiver);
                     case ValueMemberMeaning { Member: MetadataProperty { Getter.Method.Obstacle: null } property, Receiver: var receiver }:
                         return ReadMember(member, property, receiver);
-                    case ValueMemberMeaning property:
-                        if (!IsStatic(property) || !StartsWithUnknownName(member, context))
+                    case ValueMemberMeaning { Receiver: var owner }:
+                        if (!MayUseUnknownMember(member, owner, context))
                             ReportNotAVariable(operand, "a property");
                         break;
                     case (NamedType or NamespaceMeaning) and var meaning:
@@ -100,8 +100,7 @@ internal sealed partial class Binder
 
         if (DescribeNonVariable(operand, variable, context) is { } description)
         {
-            // It is a property if it is used by its name alone or through its type.
-            if (operand is not IdentifierExpression && variable is not BoundCallExpression { Receiver: null } || !StartsWithUnknownName(operand, context))
+            if (!MayUseUnknownMember(operand, (variable as BoundCallExpression)?.Receiver, context))
                 ReportNotAVariable(operand, description);
             return error;
         }
