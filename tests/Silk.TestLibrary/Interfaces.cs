@@ -230,6 +230,29 @@ public interface INumberOrigin : IOrigin
     new int Value { get; }
 }
 
+/// <summary>An interface with overloads of the method that compares any two objects.</summary>
+public interface IMatcher
+{
+    /// <summary>Has no body.</summary>
+    bool Equals(int number);
+
+    /// <summary>Compares with a text.</summary>
+    bool Equals(string text) => text == "IMatcher";
+}
+
+/// <summary>An interface with the names and parameters of methods that every class inherits and none can override.</summary>
+public interface IIdentity
+{
+    /// <summary>Is static in <see cref="object"/>.</summary>
+    bool Equals(object first, object second);
+
+    /// <summary>Is static in <see cref="object"/>.</summary>
+    bool ReferenceEquals(object first, object second);
+
+    /// <summary>Is protected in <see cref="object"/>.</summary>
+    object MemberwiseClone();
+}
+
 /// <summary>Members that use objects only through their interfaces and base classes.</summary>
 public static class Clients
 {
@@ -242,6 +265,9 @@ public static class Clients
 
     /// <summary>Copies an object.</summary>
     public static object Copy(ICloneable value) => value.Clone();
+
+    /// <summary>Compares an object with a number and with a text.</summary>
+    public static string Match(IMatcher matcher) => $"{matcher.Equals(1)} {matcher.Equals("IMatcher")}";
 
     /// <summary>Uses every member of an <see cref="IGauge"/>.</summary>
     public static string Read(IGauge gauge)
