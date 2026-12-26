@@ -179,12 +179,59 @@ public sealed class StaticInterfaceMemberTests
     public void StaticMemberHiddenByAVirtualOne_IsNotUsed() => AssertDiagnostics(
         WithLibrary,
         """
-        interface I : IVirtualDeck { func T() { Count } }
-        func Main() { IVirtualDeck.Count; I.Count }
+        interface I : IVirtualDeck, IStaticDeck { func T() { Count; Name(1) } }
+        interface J : IStaticDeck, IVirtualDeck
+        func Main() {
+            IVirtualDeck.Count; I.Count; J.Count
+            IVirtualDeck.Name(1); I.Name(1); J.Name(1)
+        }
         """,
-        "SILK2069 1:41: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
-        "SILK2069 2:28: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
-        "SILK2069 2:37: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter");
+        "SILK2069 1:54: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 1:61: 'IVirtualDeck.Name' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 4:18: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 4:27: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 4:36: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 5:18: 'IVirtualDeck.Name' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 5:29: 'IVirtualDeck.Name' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 5:40: 'IVirtualDeck.Name' cannot be used from Silk because it can only be called through a type parameter");
+
+    /// <summary>
+    /// A static member hides one that is not static in the interface that its own extends, in each use of an interface. A class
+    /// has the hidden one.
+    /// </summary>
+    [Fact]
+    public Task StaticMemberThatHidesOneThatIsNot_IsUsed() => AssertRunsAsync(
+        """
+        interface I : IStaticOverPile { func All(): String = "$Count ${Name(1)}" }
+        class C : I
+        func Main() {
+            let I: I = C()
+            Print("${I.All()}, ${I.Count} ${I.Name(2)}, ${C().Count} ${C().Name(3)}")
+            Print("${IPileBeforeStatic.Count} ${IPileBeforeStatic.Name(4)}")
+        }
+        """,
+        """
+        12 IStaticOverPile 1, 12 IStaticOverPile 2, 11 IObjectPile 3
+        12 IStaticOverPile 4
+
+        """,
+        WithLibrary);
+
+    [Fact]
+    public void MemberHiddenByAStaticOne_IsNotUsedOnAValueOfAnInterface() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : IObjectPile, IStaticOverPile
+        func Use(i: I, last: IPileBeforeStatic) {
+            i.Count; i.Name(1)
+            last.Count; last.Name(1)
+        }
+        func Main() { }
+        """,
+        "SILK2072 3:7: 'I.Count' is static; use it through the type 'I'",
+        "SILK2072 3:16: 'I.Name' is static; use it through the type 'I'",
+        "SILK2072 4:10: 'IPileBeforeStatic.Count' is static; use it through the type 'IPileBeforeStatic'",
+        "SILK2072 4:22: 'IStaticOverPile.Name' is static; use it through the type 'IStaticOverPile'");
 
     /// <summary>
     /// An interface may override the member that hides a static one.
@@ -261,7 +308,8 @@ public sealed class StaticInterfaceMemberTests
         "SILK2350 1:52: 'DayOfWeek' is ambiguous between 'IStaticPile.DayOfWeek' and 'IStaticDay.DayOfWeek'; use it through one of these interfaces");
 
     /// <summary>
-    /// An interface inherits the static members of those it extends, so it cannot hide one (rule 4.9.4). A class does not.
+    /// An interface inherits the static members of those it extends, so it cannot hide one, not even with an
+    /// override of a member that the static one hides (rule 4.9.4). A class does not.
     /// </summary>
     [Fact]
     public void MemberOfAnInterfaceThatHidesAStaticOne_IsReported() => AssertDiagnostics(
@@ -269,19 +317,24 @@ public sealed class StaticInterfaceMemberTests
         """
         interface I : IStaticCase { let Count: Int; func Size(); func Name(value: Int): String; func Name(value: Bool): String }
         interface J : IStaticDeck { let Name: String }
+        interface K : IStaticOverPile { override let Count: Int; override func Name(value: Int): String }
         class C(let Count: Int) : IStaticDeck { func Name(value: Int): String = "" }
-        func Main() { I.Count; I.Name(1); J.Name(1) }
+        class D(override let Count: Int) : IStaticOverPile { override func Name(value: Int): String = "" }
+        class E : K
+        func Main() { I.Count; I.Name(1); J.Name(1); K.Count; K.Name(1) }
         """,
         "SILK2129 1:33: 'Count' would hide the inherited property 'IStaticCase.Count'",
         "SILK2129 1:50: 'Size' would hide the inherited constant 'IStaticCase.Size'",
         "SILK2129 1:63: 'Name' would hide the inherited method 'IStaticCase.Name'",
-        "SILK2129 2:33: 'Name' would hide the inherited method 'IStaticDeck.Name'");
+        "SILK2129 2:33: 'Name' would hide the inherited method 'IStaticDeck.Name'",
+        "SILK2129 3:46: 'Count' would hide the inherited property 'IStaticOverPile.Count'",
+        "SILK2129 3:72: 'Name' would hide the inherited method 'IStaticOverPile.Name'");
 
     /// <summary>
     /// An interface that cannot be found may have the member that is meant, static or not.
     /// </summary>
     [Fact]
-    public void MissingInterface_MayHaveTheStaticMember() => AssertDiagnostics(
+    public void MissingInterface_MayHaveTheMember() => AssertDiagnostics(
         WithLibrary,
         """
         interface I : IStaticDeck, Missing { func T() { Nope; Nope(); Name(""); self.Name(1); self.Count } }

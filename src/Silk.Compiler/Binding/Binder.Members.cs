@@ -637,14 +637,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
     /// declares. An override that no program can use leaves the property it overrides, whose accessors
-    /// run the override, unless it is used on <c>super</c>. A static property overrides none, though the metadata of one that is
-    /// <c>static virtual</c> looks as if it did.
+    /// run the override, unless it is used on <c>super</c>.
     /// </summary>
     private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
     {
         var member = declaring.FindValueMember(name)
             ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
-        if (member.Obstacle is null || isSuper || member.IsStatic)
+        if (member.Obstacle is null || isSuper)
             return member;
 
         for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)

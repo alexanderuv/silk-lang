@@ -1246,7 +1246,23 @@ public interface IVirtualDeck : IStaticDeck
 {
     /// <summary>Is static and virtual.</summary>
     new static virtual int Count => 9;
+
+    /// <summary>Is static and virtual.</summary>
+    new static virtual string Name(int value) => $"IVirtualDeck {value}";
 }
+
+/// <summary>An interface with static members that hide ones that are not.</summary>
+public interface IStaticOverPile : IObjectPile
+{
+    /// <summary>Is static.</summary>
+    new static int Count => 12;
+
+    /// <summary>Is static.</summary>
+    new static string Name(int value) => $"IStaticOverPile {value}";
+}
+
+/// <summary>An interface that lists one before the other that hides its members with static ones.</summary>
+public interface IPileBeforeStatic : IObjectPile, IStaticOverPile;
 
 /// <summary>An interface that extends two with the same static property.</summary>
 public interface IStaticPiles : IStaticDeck, IStaticPile;

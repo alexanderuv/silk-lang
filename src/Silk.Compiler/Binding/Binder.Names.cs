@@ -99,7 +99,7 @@ internal sealed partial class Binder
 
             var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
             if (value is not null
-                && (IsReplacedInInterfaces(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
+                && (IsReplacedInInterfaces(type.Definition!, value) || IsHiddenByStatic(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
             {
                 continue;
             }

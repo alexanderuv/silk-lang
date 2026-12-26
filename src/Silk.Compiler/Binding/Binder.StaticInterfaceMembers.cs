@@ -80,6 +80,39 @@ internal sealed partial class Binder
             && !StaticValuesOf(type.AllInterfaces.Prepend(type), value.Name, scope).Contains(value);
 
     /// <summary>
+    /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
+    /// that it extends, because a static member of an interface between the two hides it (rule 4.17.6). A class or struct still
+    /// has it, since it does not inherit the static one.
+    /// </summary>
+    private bool IsHiddenByStatic(NamedTypeSymbol type, ValueSymbol member)
+    {
+        return type.IsInterface
+            && member.ContainingType is MetadataTypeSymbol { IsInterface: true } declaring
+            && type.AllInterfaces.Prepend(type).OfType<MetadataTypeSymbol>().Any(other => other.AllInterfaces.Contains(declaring) && CanUse(type, other) && HasStaticLike(other));
+
+        bool HasStaticLike(MetadataTypeSymbol hiding) => member is FunctionSymbol
+            ? hiding.Methods.Any(method => IsNamed(method, member.Name) && method.IsStatic && AreSameMember(method, member))
+            : hiding.FindOtherMember(member.Name) is { IsPublic: true, Kind: MetadataMemberKind.PropertyOrField }
+                && hiding.FindValueMember(member.Name) is { IsStatic: true };
+    }
+
+    /// <summary>
+    /// Finds the static member that <paramref name="type"/> inherits, if it is an interface, and that <paramref name="member"/>,
+    /// one that it declares, would hide (rule 4.9.4).
+    /// </summary>
+    private ValueSymbol? FindStaticHiddenBy(DeclaredTypeSymbol type, Symbol member)
+    {
+        if (type is not InterfaceSymbol extending)
+            return null;
+
+        var scope = _memberScopes[type];
+        return StaticValuesOf(type.AllInterfaces, member.Name, scope) is [var value, ..]
+            ? value
+            : StaticMethodsOfInterfaces(extending, member.Name, scope)
+                .FirstOrDefault(hidden => hidden.Hiders.IsEmpty && (member is not FunctionSymbol method || HasParametersOf(hidden, method, type)));
+    }
+
+    /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, a static property, field or constant that
     /// <paramref name="type"/> has from an interface, if it also has another one from an unrelated interface.
     /// </summary>
