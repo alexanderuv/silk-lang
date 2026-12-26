@@ -45,6 +45,11 @@ internal sealed class ClassSymbol(
             || member is PropertyDeclaration { ExplicitInterface: null, Modifiers: var ofProperty } && Has(ofProperty, ModifierKind.Abstract));
 
     /// <summary>
+    /// Gets whether the class is marked <c>final</c>, so that it is not meant to be <c>abstract</c>.
+    /// </summary>
+    public bool IsMarkedFinal { get; } = Has(declaration, ModifierKind.Final);
+
+    /// <summary>
     /// Gets whether another class can extend this one, or may be able to because this one <see cref="MayBeAbstract"/>.
     /// </summary>
     public bool MayBeExtended => CanBeExtended || MayBeAbstract;

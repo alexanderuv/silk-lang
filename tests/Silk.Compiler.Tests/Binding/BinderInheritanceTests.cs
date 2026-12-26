@@ -47,6 +47,71 @@ public sealed class BinderInheritanceTests
             $"class A {{ {member} }}\nclass B : A()\nfunc Main() {{ }}",
             "SILK2186 2:11: Class 'A' is final and cannot be extended; declare it 'open' to allow subclasses");
 
+    /// <summary>
+    /// A class that leaves out a member may be meant to be <c>abstract</c>, and could then be extended and have <c>open</c>
+    /// members, so only what it leaves out is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : R() { override func F() { } }")]
+    [InlineData("class C : R() { override func F() { }; override func G() { } }; class D : R() { override func F() { } }", "open func G() { }; open let P: Int = 1")]
+    [InlineData("class C : R() { }")]
+    [InlineData("class C", "open func G() { }")]
+    [InlineData("class M : R() { open func H() { } }; class C : M() { override func F() { } }")]
+    [InlineData("open class M : R(); class N : M(); class C : N() { override func F() { } }")]
+    [InlineData("abstract class M : R() { abstract override func F() }; class N : M(); class C : N() { override func F() { } }")]
+    [InlineData("class M : R() { func F(n: Int) { }; open func H() { } }; class C : M() { override func F() { } }")]
+    [InlineData("interface J { func H() }; class M : R(), J { override func F() { } }; class C : M() { override func H() { } }")]
+    public void ClassThatLeavesOutAMember_IsReportedOnlyForThat(string others, string members = "")
+    {
+        AssertErrors(
+            $"{others}; abstract class A {{ abstract func F() }}\nclass R : A() {{ {members} }}\nfunc Main() {{ }}",
+            "SILK2198 2:7: 'R' does not implement 'A.F()'");
+        AssertErrors(
+            $"{others}; interface A {{ func F() }}\nclass R : A {{ {members} }}\nfunc Main() {{ }}",
+            "SILK2198 2:7: 'R' does not implement 'A.F()'");
+    }
+
+    /// <summary>
+    /// A class below one that leaves out a member may leave it out as well, also where that one can be extended.
+    /// </summary>
+    [Fact]
+    public void ClassBelowAnOpenOneThatLeavesOutAMember_MayBeAbstract()
+        => AssertErrors(
+            """
+            abstract class A { abstract func F(); abstract let P: Int }
+            open class R : A()
+            class M : R() { override func F() { } }
+            class C : M() { override let P: Int = 1 }
+            func Main() { }
+            """,
+            "SILK2198 2:12: 'R' does not implement 'A.F()' and 'A.P: Int'");
+
+    /// <summary>
+    /// A class that is marked <c>final</c>, or that is not below one that leaves out a member, is not meant to be
+    /// <c>abstract</c>.
+    /// </summary>
+    [Fact]
+    public void FinalOrOtherClass_CannotBeExtendedBesideOneThatLeavesOutAMember()
+        => AssertErrors(
+            """
+            abstract class A { abstract func F() }
+            final class R : A() {
+                open func G() { }
+            }
+            class S : R() { override func F() { } }
+            class T : S()
+            class U : A()
+            class V : A() { override func F() { } }
+            class W : V()
+            func Main() { }
+            """,
+            "SILK2186 5:11: Class 'R' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 6:11: Class 'S' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2186 9:11: Class 'V' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2192 3:5: 'G' is 'open', but class 'R' cannot be extended; declare the class 'open' or 'abstract'",
+            "SILK2198 2:13: 'R' does not implement 'A.F()'",
+            "SILK2198 7:7: 'U' does not implement 'A.F()'");
+
     [Theory]
     [InlineData("open final", "1:6: 'open' and 'final' cannot be combined")]
     [InlineData("open abstract", "1:6: 'open' and 'abstract' cannot be combined")]
