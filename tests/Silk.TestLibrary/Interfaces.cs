@@ -95,6 +95,38 @@ public interface IRenamedGreeter : INamelessGreeter
     string? IGreeter.Nick => "renamed";
 }
 
+/// <summary>An interface that gives the same member another body.</summary>
+public interface INicknamedGreeter : IGreeter
+{
+    string? IGreeter.Nick => "nicknamed";
+}
+
+/// <summary>A class that explicitly implements a member that Silk cannot declare.</summary>
+public class Nicknamed : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "nicknamed";
+
+    string? IGreeter.Nick => "own";
+}
+
+/// <summary>An abstract class that leaves such a member to the interface.</summary>
+public abstract class Nameless : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "nameless";
+}
+
+/// <summary>A class with a member that does not fit the one that it leaves to the interface.</summary>
+public class Parrot : IGreeter
+{
+    /// <inheritdoc/>
+    public string Target => "parrot";
+
+    /// <summary>Is unrelated to <see cref="IGreeter.Greeting"/>.</summary>
+    public int Greeting => 7;
+}
+
 /// <summary>A class that implements members of its interfaces only explicitly.</summary>
 public class Hermit : IGreeter, IDisposable
 {
@@ -223,6 +255,16 @@ public static class Clients
 
     /// <summary>Greets through the interface.</summary>
     public static string Greet(IGreeter greeter) => $"{greeter.Greeting} {greeter.Greet()}";
+
+    /// <summary>Gets the nickname through the interface.</summary>
+    public static string NickOf(IGreeter greeter) => greeter.Nick ?? "none";
+
+    /// <summary>Changes the text through the interface, and reads it again.</summary>
+    public static string Rewrite(INote note, string text)
+    {
+        note.Text = text;
+        return note.Text ?? "none";
+    }
 
     /// <summary>Reads both values.</summary>
     public static string Values(ITextOrigin source) => $"{source.Value} {((IOrigin)source).Value}";

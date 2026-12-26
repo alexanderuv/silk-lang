@@ -311,3 +311,37 @@ public class Rack : IRack;
 
 /// <summary>A class with the bodies of its interface.</summary>
 public class DeepBin : IDeepBin;
+
+/// <summary>An interface with a property that may be null and can be set.</summary>
+public interface INote
+{
+    /// <summary>Gets or sets the text.</summary>
+    string? Text { get => "note"; set { } }
+}
+
+/// <summary>An interface that gives the property another body.</summary>
+public interface IRedNote : INote
+{
+    string? INote.Text { get => "red"; set { } }
+}
+
+/// <summary>An interface that gives the property yet another body.</summary>
+public interface IBlueNote : INote
+{
+    string? INote.Text { get => "blue"; set { } }
+}
+
+/// <summary>An interface with a member like that of <see cref="IRecord"/>.</summary>
+public interface IFiled
+{
+    /// <summary>Gets the key.</summary>
+    object Id { get; }
+}
+
+/// <summary>An interface that implements both.</summary>
+public interface IFiledRecord : IRecord, IFiled
+{
+    object IRecord.Id => "record";
+
+    object IFiled.Id => "file";
+}

@@ -371,9 +371,51 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2126 4:48: 'Read' returns 'Bool', but 'INumberSource.Read' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2223 5:31: 'Read' must be marked 'override' because it implements 'INumberSource.Read'",
             "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
-            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
+            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly for one of them",
             "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
             "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
+
+    /// <summary>
+    /// A body settles nothing about a member that an <c>abstract</c> base class has, nor about an override of that. So a member of
+    /// the class that does not fit it is an error, not unrelated.
+    /// </summary>
+    [Fact]
+    public void BodyBesideAnOverrideOfAMemberOfTheBaseClass_DoesNotSettleIt()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface S : ITextSource { override func Read(): String = "s" }
+            open class A { func Read(): Bool = true }
+            abstract class B : A(), ITextSource
+            class C : B(), S, IMixedSource
+            func Main() { }
+            """,
+            "SILK2225 5:16: 'C' cannot inherit both 'A.Read' and 'S.Read' because no return type fits both");
+
+    /// <summary>
+    /// Nor does a body settle an override whose type is more specific, if .NET takes a member of the class for what it overrides:
+    /// that member would run for the override too, whose type it does not fit.
+    /// </summary>
+    [Fact]
+    public void BodyBesideAMemberThatDotNetTakesForWhatIsOverridden_DoesNotSettleTheOverride()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface S : IRecord { override let Id: String }
+            interface T : IRecord {
+                override var Id: String
+                    get() = "t"
+            }
+            open class A { open let Id: Any = 5 }
+            class B : A(), S, IFiledRecord
+            class C : A(), T, IFiledRecord
+            class D : A(), T, IFiledRecord { override let IRecord.Id: String = "d" }
+            func Main() { }
+            """,
+            "SILK2198 8:7: 'B' does not implement 'S.Id: String'",
+            "SILK2198 9:7: 'C' does not implement 'T.Id: String'");
 
     /// <summary>
     /// A member with an error may be meant to choose one of two bodies, or to be what is left to do, as for interfaces of Silk.

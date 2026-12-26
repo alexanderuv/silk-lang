@@ -1208,13 +1208,16 @@ internal sealed partial class Binder
                 || FindExplicitImplementation(type, member) is not { } running
                 || running.ContainingType is not { IsInterface: true } declaring
                 || declaring == type
-                || IsInConflict(type, member))
+                || IsInConflict(type, member)
+                || IsKeptByDotNet(type, member)
+                || OnlyLacksOverride(type, member))
             {
                 continue;
             }
 
             DeclareConflict(type, member);
-            ReportSeveralImplementations(type, member.Name, first, second);
+            if (!IsReportedInBaseClass(type, member))
+                ReportSeveralImplementations(type, member, first, second);
         }
     }
 
