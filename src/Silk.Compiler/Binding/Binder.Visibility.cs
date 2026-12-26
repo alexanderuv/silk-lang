@@ -294,17 +294,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant, or what it should override is.
+    /// own, are errors that hide which one was meant, or if it has that of a member which is not known.
     /// </summary>
-    private static Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, function.EnclosingType) || function is MethodSymbol { IsVisibilityKnown: false } ? null : function.Visibility;
+    private Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
+        => Visibility.IsUnknown(modifiers, function.EnclosingType) || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(function) ? null : function.Visibility;
 
     /// <summary>
     /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide
-    /// which one was meant.
+    /// which one was meant, or if it has that of a member which is not known.
     /// </summary>
-    private static Visibility? KnownVisibilityOf(PropertySymbol property)
-        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType) ? null : property.Visibility;
+    private Visibility? KnownVisibilityOf(PropertySymbol property)
+        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType) || property.IsOverride && IsUncheckedOverride(property) ? null : property.Visibility;
+
+    private bool IsUncheckedOverride(ValueSymbol member) => DeclaringTypeOfMember(member) is { } type && IsUnchecked(type, NameOf(member));
 
     /// <summary>
     /// Checks that <paramref name="shown"/>, a type that a declaration shows, is visible everywhere the

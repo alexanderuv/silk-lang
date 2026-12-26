@@ -121,12 +121,10 @@ internal sealed partial class Binder
         return isSuper ? [.. found.Select(method => (FunctionSymbol)NamedOnSuper(method, site)).Distinct()] : [.. found];
 
         bool AreDistinct(FunctionSymbol first, FunctionSymbol second)
-            => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || !HasFailed(first) && !HasFailed(second) && HaveNoMostSpecific(first));
-
-        bool HasFailed(FunctionSymbol method) => _failedOverrides.Contains(method);
+            => !IsInConflict(type, first) && (HaveOtherDefaults(first, second) || HaveNoMostSpecific(first));
 
         bool HaveNoMostSpecific(FunctionSymbol method)
-            => FindMostSpecific(members.FindAll(member => !HasFailed(member) && AreOneMethod(member, method))) is null;
+            => FindMostSpecific(members.FindAll(member => AreOneMethod(member, method))) is null;
 
         bool CanRunOnSuper(FunctionSymbol method)
             => !method.IsAbstract
@@ -312,20 +310,19 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> is reported because of what it overrides, now or once every body is bound.
+    /// Gets whether <paramref name="member"/> is reported once every body is bound because of what it overrides.
     /// </summary>
     private bool IsReportedOverride(ValueSymbol member)
-        => _failedOverrides.Contains(member)
-            || OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
+        => OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
     /// <paramref name="type"/>, and those that .NET cannot implement apart from it, or <see langword="null"/> if a type that
-    /// tells is not known yet. Those that have been reported do not count.
+    /// tells is not known yet.
     /// </summary>
     private bool? FitsShared(ValueSymbol member, FunctionSymbol method, NamedTypeSymbol type)
     {
-        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(method, type).Where(other => !_failedOverrides.Contains(other))];
+        var shared = FindSharedMembers(method, type);
         return CanCompareTypes(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
     }
 
@@ -349,7 +346,6 @@ internal sealed partial class Binder
     /// </summary>
     private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
         => type is not ClassSymbol { IsAbstract: true }
-            && !_failedOverrides.Contains(method)
             && DeclarationObstacleOf(method) is null
             && MembersLike(type, method).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, method) is not null || CanCompareTypes([closest, method]) && FindFittingMember(type, method) is null)
@@ -528,7 +524,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of
     /// <paramref name="type"/>, if it is a default property and the type inherits another one (rule 5.5.9). Nothing is reported if
-    /// that may be so only because of a member with an error (see <see cref="MayMeanMemberWithError"/>).
+    /// the type may inherit one that settles which is meant (see <see cref="IsUnchecked"/>).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
     private bool ReportAmbiguousSuperProperty(NamedType type, ValueMemberSymbol property, TextSpan span, UseSite site)
@@ -543,7 +539,7 @@ internal sealed partial class Binder
         if (defaults.Length < 2)
             return false;
 
-        if (!(inheriting is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)) && !MayMeanMemberWithError(inheriting, defaults, isSuper: true, site.Scope))
+        if (inheriting is not DeclaredTypeSymbol declared || !IsUnchecked(declared, property.Name))
             ReportAmbiguousSuper(property.Name, defaults, span);
         return true;
     }
@@ -628,16 +624,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that at most one of the methods that <paramref name="method"/> overrides and implements declares default values,
-    /// or reports two that do (rule 4.9.3). Those that a base class or an interface also has together are reported there, or not at
-    /// all if that may be so only because of a member with an error (see <see cref="MayHaveOneOfDefaults"/>).
+    /// or reports two that do (rule 4.9.3). Those that a base class or an interface also has together are reported there.
     /// </summary>
     private void CheckDefaultValues(MethodSymbol method)
     {
         if (method.DefaultsDeclarations.Take(2).ToArray() is not [var first, var second]
             || method.Overridden is { } overridden && overridden.DefaultsDeclarations.Skip(1).Any()
             || method.Implemented.Any(static implemented => implemented.DefaultsDeclarations.Skip(1).Any())
-            || HasSeveralDefaultsInBaseClass(method.DeclaringType, method)
-            || MayHaveOneOfDefaults(method.DeclaringType, [.. method.DefaultsDeclarations], isImplemented: true))
+            || HasSeveralDefaultsInBaseClass(method.DeclaringType, method))
         {
             return;
         }
@@ -797,7 +791,7 @@ internal sealed partial class Binder
                 remaining.RemoveAll(same.Contains);
 
                 // The members of the base class come first, so the last one is new if any is.
-                if (ofBaseClass.Contains(same[^1]) || same.Exists(_failedOverrides.Contains) || IsInConflict(type, first))
+                if (ofBaseClass.Contains(same[^1]) || IsInConflict(type, first))
                     continue;
 
                 CheckInheritedTogether(type, same);
@@ -805,10 +799,8 @@ internal sealed partial class Binder
                     && first is FunctionSymbol method
                     && FindMemberLike(type, method) is FunctionSymbol member
                     && !type.Methods.Contains(member)
-                    && FindDefaultsTogether(type, method) is [var one, var other, ..] together
-                    && !HasSeveralDefaultsInBaseClass(type, method)
-                    && !HasFailedMember(type, first.Name)
-                    && !MayHaveOneOfDefaults(type, together))
+                    && FindDefaultsTogether(type, method) is [var one, var other, ..]
+                    && !HasSeveralDefaultsInBaseClass(type, method))
                 {
                     ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }
@@ -894,7 +886,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (IsUnchecked(type, member.Name) || MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (IsUnchecked(type, member.Name) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -907,8 +899,7 @@ internal sealed partial class Binder
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
     /// name and parameters, if it must override them, also where no program can (rule 10.5.4), or cannot inherit them together.
     /// An interface may inherit those that no one member can override, and the uses of its members say which one is meant (rule
-    /// 4.9.1). Nor are those reported that a member with an error may be meant for (see <see cref="MayHaveMemberFor"/>), only
-    /// the others if these conflict as well.
+    /// 4.9.1).
     /// </summary>
     private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members)
     {
@@ -923,7 +914,11 @@ internal sealed partial class Binder
                 continue;
 
             if (type is not InterfaceSymbol)
-                AddConflict(() => ReportConflict(type, other, member, SpanOfListed(type, OwnerOf(members[^1]))));
+            {
+                ReportConflict(type, other, member, SpanOfListed(type, OwnerOf(members[^1])));
+                DeclareConflict(type, members[0]);
+            }
+
             return;
         }
 
@@ -937,24 +932,9 @@ internal sealed partial class Binder
             return;
 
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
-        AddConflict(() =>
-        {
-            if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
-                ReportSeveralImplementations(type, first.Name, first, second);
-        });
-
-        void AddConflict(Action report)
-        {
-            var others = members.FindAll(member => !MayHaveMemberFor(type, member));
-            if (others.Count < members.Count)
-                CheckInheritedTogether(type, others);
-            else if (!HasFailedMember(type, members[0].Name)) // One of another kind that hides them has been reported.
-                report();
-
-            // Their uses report nothing either way.
-            if (!IsInConflict(type, members[0]))
-                DeclareConflict(type, members[0]);
-        }
+        if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
+            ReportSeveralImplementations(type, first.Name, first, second);
+        DeclareConflict(type, members[0]);
     }
 
     /// <summary>
@@ -1025,11 +1005,11 @@ internal sealed partial class Binder
             : type.Declaration.Name.Span;
 
     /// <summary>
-    /// Compares the types of the members that implement or override one whose type is inferred with that, once every body is bound.
+    /// Compares the types of the members that implement or override one whose type is inferred, once every body is bound.
     /// </summary>
     private void CheckImplementationsOfInferred()
     {
-        foreach (var member in _implementationsOfInferred.Where(member => !_failedOverrides.Contains(member)))
+        foreach (var member in _implementationsOfInferred)
         {
             _ = ImplementedBy(member)
                 .Where(implemented => MustFit(member, implemented))

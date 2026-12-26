@@ -468,14 +468,14 @@ internal sealed partial class Binder
         // What it overrides is known only once the base classes and interfaces have their methods (see BindOverrides).
         if (!_methodsToAdd.TryGetValue(type, out var methods))
             _methodsToAdd.Add(type, methods = []);
-        methods.Add((method, isNameFree));
+        methods.Add(method);
     }
 
     /// <summary>
     /// Checks that no property beside <paramref name="function"/>, a method or a top-level function that is
     /// named at <paramref name="span"/> and not declared yet, has its name or an accessor with its .NET
     /// name and parameters, or reports it (rules 4.4.7 and 4.22.7). The properties are declared before the
-    /// functions, wherever they are in the source. A property that is reported is not compared with its overrides.
+    /// functions, wherever they are in the source.
     /// </summary>
     /// <returns>Whether the function can have the name. If not, it is reported itself; a property after it is reported instead.</returns>
     private bool IsNameFree(FunctionSymbol function, TextSpan span)
@@ -488,8 +488,6 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, span, function.Name);
             else if (!ScopeOf(function).LookupLocalValueCandidates(function.Name).Any(static value => value is FunctionSymbol))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateSymbol, sameName.DeclaredAt, function.Name);
-            if (isFirst)
-                _failedOverrides.Add(sameName);
             return isFirst;
         }
 
@@ -544,7 +542,7 @@ internal sealed partial class Binder
         }
         else if (!method.Implemented.IsEmpty)
         {
-            return CheckImplementation(method, declaration, type, mayHideMember: true);
+            return CheckImplementation(method, declaration, type);
         }
         else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
         {

@@ -97,10 +97,7 @@ internal sealed partial class Binder
     private void AddExplicitMember(DeclaredTypeSymbol type, ValueSymbol member, ExplicitTarget target)
     {
         if (target.Interface is not { } @interface)
-        {
-            _failedOverrides.Add(member);
             return;
-        }
 
         if (!_explicitMembersToAdd.TryGetValue(type, out var members))
             _explicitMembersToAdd.Add(type, members = []);
@@ -148,12 +145,11 @@ internal sealed partial class Binder
         ValueSymbol[] named = [.. PublicMembersOf(@interface).Where(other => other.Name == name.Member)];
         if (Array.Find(named, other => AreSameMember(other, member)) is not { } target)
         {
-            // One that has been reported may be the one that is meant.
             if (@interface is MetadataTypeSymbol dotNet && FindUndeclarableLike(dotNet, name.Member, member) is { } reason)
             {
                 ReportUndeclarableMember(type, dotNet, name.Member, reason, span);
             }
-            else if (!HasFailedParameterType(member) && (@interface is not DeclaredTypeSymbol declared || !HasFailedMember(declared, name.Member) && !named.Any(HasFailedParameterType)))
+            else
             {
                 var similar = named.Length > 0 ? named : @interface.AllInterfaces.SelectMany(PublicMembersOf).Where(other => other.Name == name.Member);
                 _diagnostics.Report(
@@ -604,7 +600,7 @@ internal sealed partial class Binder
             return false;
 
         // One with an error is reported itself, and what implements it is not known.
-        if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error))
+        if (shared.Any(static other => TypeOf(other) == TypeSymbol.Error))
             return false;
 
         // 'FindClassImplementations' passes over what the type inherits from the .NET class if the type is the first to list the
@@ -613,8 +609,8 @@ internal sealed partial class Binder
         if (implementing.IsEmpty)
         {
             // The type can also have a member that fits only some of them, and so implements none.
-            if (FindExplicitImplementation(type, member) is { } @default)
-                return !_failedOverrides.Contains(@default) && ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
+            if (FindExplicitImplementation(type, member) is not null)
+                return ofDotNet.SelectMany(SlotsOf).OfType<MetadataMethod>().Any(dotNet.Implements);
 
             implementing = [.. shared.Where(HasSlotOfSilk).Select(other => FindFittingMember(type, other)).OfType<ValueSymbol>().Distinct()];
         }
@@ -651,7 +647,7 @@ internal sealed partial class Binder
 
         // One with an error is reported itself, and what implements it is not known.
         var shared = FindSharedMembers(member, type);
-        if (shared.Any(other => _failedOverrides.Contains(other) || TypeOf(other) == TypeSymbol.Error)
+        if (shared.Any(static other => TypeOf(other) == TypeSymbol.Error)
             || FindClassImplementations(type, shared, includesInherited: true).Any(own => IsBelowDotNet(type, own)))
         {
             return false;
@@ -1218,8 +1214,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (!MayHaveMemberFor(type, member))
-                ReportSeveralImplementations(type, member.Name, first, second);
+            ReportSeveralImplementations(type, member.Name, first, second);
         }
     }
 
