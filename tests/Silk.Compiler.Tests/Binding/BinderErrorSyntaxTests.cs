@@ -347,6 +347,85 @@ public sealed class BinderErrorSyntaxTests
         AssertOnlySyntaxErrors($"{Declarations}\nfunc Main() {{ Print(X + Y + Z + F(1) + G() + H()) }}");
     }
 
+    // ---- A member with a word that Silk does not have, or without a keyword ----
+
+    [Theory]
+    [InlineData("fun Q()", "Q()")]
+    [InlineData("fun Q(): Int = 1", "Q()")]
+    [InlineData("fun Q(n: Int): Int {\nlet x = n\nreturn x\n}", "Q(1)")]
+    [InlineData("void Q() { }", "Q()")]
+    [InlineData("List<Int> Q() { return [1] }", "Q()")]
+    [InlineData("fun Q { }", "Q()")]
+    [InlineData("val Q: Int", "Q")]
+    [InlineData("val Q = 1", "Q")]
+    [InlineData("val Q", "Q")]
+    [InlineData("val Q;", "Q")]
+    [InlineData("Int Q = 1", "Q")]
+    [InlineData("Int? Q = 1", "Q")]
+    [InlineData("static Q: Int = 1", "Q")]
+    [InlineData("Q: Int", "Q")]
+    [InlineData("Q: Int = 1", "Q")]
+    // Each member of a run is declared, also after a broken one that has a modifier or a keyword.
+    [InlineData("val P: Int = 1\nfun Q(\nn: Int\n): Int {\nreturn n\n}", "Q(A().P)")]
+    [InlineData("P: Int; Q: Int", "Q + A().P")]
+    [InlineData("open fun P(): Int = 1\nfun Q(): Int = 1", "Q() + A().P()")]
+    [InlineData("func P() Int { return 1 }\nval Q: Int = 1", "Q + A().P()")]
+    // So is a name that is also that of a type.
+    [InlineData("val Config: Config", "Config")]
+    [InlineData("val Version = 1", "Version")]
+    [InlineData("fun Random(): Int = 1", "Random()")]
+    [InlineData("private val Version: Int = 1", "Version")]
+    [InlineData("private val Config = Config()", "Config")]
+    [InlineData("open fun Config(): Config = Config()", "Config()")]
+    public void UseOfAMemberWithoutASilkKeyword_AddsNoDiagnostic(string member, string use)
+    {
+        foreach (var type in new[] { "class A", "struct A" })
+            AssertSyntaxErrors(1, $"class Config\n{type} {{\n{member}\nfunc G() {{ Print({use}); Print(self.{use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
+        AssertSyntaxErrors(1, $"class Config\ninterface I {{\n{member}\n}}\nfunc F(i: I) {{ Print(i.{use.Replace("A()", "i", StringComparison.Ordinal)}) }}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("class Node(val Value: Int)")]
+    [InlineData("class Node(val Value: Int) { }")]
+    [InlineData("struct Node(val Value: Int) { }")]
+    public void MemberWithoutASilkKeyword_AfterABrokenNestedType_IsDeclared(string type)
+        => AssertSyntaxErrors(1, $"class A {{\n{type}\nfun F(): Int = 1\nval X: Int = 1\n}}\nfunc Main() {{ Print(A().F() + A().X); A.Node(1) }}");
+
+    [Theory]
+    [InlineData("fun Area(): Double", "override func Area(): Double = 2.0")]
+    [InlineData("Area: Double", "override let Area: Double = 2.0")]
+    [InlineData("func Area(): Double", "fun Area(): Double = 2.0")]
+    [InlineData("let Area: Double", "val Area: Double = 2.0")]
+    public void MemberWithoutASilkKeyword_MayBeOverriddenOrImplementAnother(string member, string implementation)
+        => AssertSyntaxErrors(1, $"interface Shape {{ {member} }}\nclass Rect : Shape {{ {implementation} }}\nfunc Main() {{ let s: Shape = Rect() }}");
+
+    [Theory]
+    [InlineData("constructor(n: Int) : super(n) { }")]
+    [InlineData("constructor(\nn: Int\n) : super(n) {\nPrint(n)\n}")]
+    [InlineData("private constructor(n: Int) : super(n) { }")]
+    [InlineData("(n: Int) : super(n) { }")]
+    [InlineData("fun F() { }\nconstructor(n: Int) : super(n) { }")]
+    public void ConstructorWithoutInit_MayBeCalled(string constructor)
+    {
+        AssertSyntaxErrors(1, $"open class A(let N: Int)\nclass B : A {{\n{constructor}\n}}\nfunc Main() {{ Print(B(1).N) }}");
+        foreach (var keyword in new[] { "class", "struct" })
+            AssertSyntaxErrors(1, $"{keyword} B {{\nlet N: Int\nfunc G() {{ }}\n{constructor}\n}}\nfunc Main() {{ B(1); Print(B(1, 2).N) }}");
+    }
+
+    [Theory]
+    [InlineData("Q = 1")]
+    [InlineData("Q()")]
+    [InlineData("Q")]
+    [InlineData("fun\nQ = 1")]
+    [InlineData("fun P() {\nval Q: Int = 1\n}")]
+    [InlineData("fun P(\nQ: Int\n) { }")]
+    public void NameThatNoMemberWithoutASilkKeywordHas_IsNotDeclared(string text)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().Q) }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.UnknownMember, Assert.Single(diagnostics).Descriptor);
+    }
+
     // ---- A declaration with tokens before its name that cannot start one ----
 
     [Theory]
@@ -949,8 +1028,6 @@ public sealed class BinderErrorSyntaxTests
     [Theory]
     [InlineData("private X")]
     [InlineData("private X\n: Int = 1")]
-    [InlineData("X: Int = 1")]
-    [InlineData("static X: Int = 1")]
     public void NameThatNothingShowsToBeDeclared_DeclaresNothing(string text)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors($"class A {{\n{text}\n}}\nfunc Main() {{ Print(A().X) }}");
@@ -971,6 +1048,8 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("public B: Int = 1")]
     [InlineData("public Create(n: Int): B { return B(n) }")]
     [InlineData("B(n: Int, m: Int) { }")]
+    [InlineData("fun F2(\nn: Int\n) { }")]
+    [InlineData("(")]
     public void MemberThatIsNoConstructor_LeavesCreationsAndAssignmentsToBeChecked(string declaration)
     {
         // Right after 'N', text without a name of its own might be an accessor of it.
@@ -1074,7 +1153,6 @@ public sealed class BinderErrorSyntaxTests
     [Theory]
     [InlineData("let Int\nX = 5")]
     [InlineData("const Int\nX = 5")]
-    [InlineData("Int X = 5")]
     [InlineData("static Int X = 5")]
     [InlineData("public static Int\nX = 5")]
     [InlineData("static Int infix X = 5")]

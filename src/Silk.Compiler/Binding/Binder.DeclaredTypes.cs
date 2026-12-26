@@ -339,23 +339,20 @@ internal sealed partial class Binder
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
         {
+            // The parser has reported a type that it abandoned. Other members may follow the type in the same node.
             var nested = NameOfType(member);
-            if (nested is not null || member is ExtensionDeclaration)
+            if (member is not ErrorNode && (nested is not null || member is ExtensionDeclaration))
             {
                 // It has members of its own, which are bound like those of any other type.
                 if (type is ClassSymbol && member is TypeDeclaration)
                     continue;
 
-                // The parser has reported one that it abandoned.
-                if (member is not ErrorNode)
-                {
-                    if (type is ClassSymbol)
-                        ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
-                    else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
-                        ReportNotInInterface(nestedSpan, "a nested type");
-                    else if (nested is { } nestedName)
-                        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
-                }
+                if (type is ClassSymbol)
+                    ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
+                else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
+                    ReportNotInInterface(nestedSpan, "a nested type");
+                else if (nested is { } nestedName)
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
 
                 BindModifiers(member.Children.OfType<Modifier>());
                 continue;
@@ -1085,15 +1082,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that a member in the body of a type declares: none or one, or several when the
-    /// parser abandoned it and <paramref name="isType"/> does not say which one is its name. A member that implements one of
-    /// an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
+    /// parser abandoned it with other members, or <paramref name="isType"/> does not say which one is its name. A
+    /// member that implements one of an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
     /// </summary>
     private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
     {
         FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } => [],
         FunctionDeclaration { Name.Value: string name } => [name],
         PropertyDeclaration { Name.Value: string name } => [name],
-        ErrorNode { Declaration: { IsType: false, IsExplicit: false } declaration } => declaration.NamesUnless(isType),
+        ErrorNode abandoned => abandoned.Members
+            .Where(static declared => declared is { IsType: false, IsExplicit: false })
+            .SelectMany(declared => declared.NamesUnless(isType)),
         _ => [],
     };
 
@@ -1105,7 +1104,10 @@ internal sealed partial class Binder
     {
         FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
         PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
-        ErrorNode { Declaration.NamesAfterDot: var names } => names.Select(static name => name.Value).OfType<string>(),
+        ErrorNode abandoned => abandoned.Members
+            .SelectMany(static declared => declared.NamesAfterDot)
+            .Select(static name => name.Value)
+            .OfType<string>(),
         _ => [],
     };
 }
