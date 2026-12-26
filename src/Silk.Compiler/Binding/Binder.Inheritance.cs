@@ -446,12 +446,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself declares a property or a nested type <paramref name="name"/>, with which it
-    /// would be an error if it inherited a method of the name (rule 4.9.4). An <c>override</c> of a property of a base class
-    /// is none that hides a member.
+    /// would be an error if it inherited a method of the name (rule 4.9.4). An <c>override</c> hides none in an interface, nor in a
+    /// class where it overrides a property of a base class, or may override one of a base class that is not known.
     /// </summary>
     private bool HidesInheritedMethods(DeclaredTypeSymbol type, string name)
-        => !HasFailedMember(type, name)
-            && (type.FindProperty(name) is { Overridden: null } || _bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol);
+    {
+        if (HasFailedMember(type, name))
+            return false;
+        if (type.FindProperty(name) is not { } property)
+            return _bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol;
+
+        return !property.IsOverride
+            || type is not InterfaceSymbol
+                && property.Overridden is null
+                && !SelfAndSupertypesOf(type).Any(static inherited => inherited is ClassSymbol { HasUnknownBaseClass: true });
+    }
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a

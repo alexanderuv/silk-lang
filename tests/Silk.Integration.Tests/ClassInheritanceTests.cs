@@ -944,6 +944,47 @@ public sealed class ClassInheritanceTests
             $"open class B {{ open let Own: Int = 1 }}\nclass C : B(), Missing {{ override let Own: Int = 2; func F() {{ {call} }} }}\nfunc Main() {{ }}",
             "SILK2014 2:16: The type 'Missing' could not be found");
 
+    [Theory]
+    [InlineData("interface T : P, Missing { override var Own: Int get() = 1; func F() { CALL } }", "Own()")]
+    [InlineData("interface T : P, Missing { override var Own: Int get() = 1; func F() { CALL } }", "self.Own()")]
+    [InlineData("interface T : P, Missing { override var Own: Int get() = 1 }; class D : T { func F() { CALL } }", "Own()")]
+    [InlineData("interface T : P, Missing { override var Own: Int get() = 1 }; struct S : T { func F() { CALL } }", "self.Own()")]
+    [InlineData("class C : Missing(), P { override let Own: Int = 1; func F() { CALL } }", "Own()")]
+    [InlineData("class C : Missing(), P { override let Own: Int = 1; func F() { CALL } }", "self.Own()")]
+    [InlineData("open class A : Missing(); class C : A() { override let Own: Int = 1; func F() { CALL } }", "Own()")]
+    public void CallOfAPropertyWhoseOverrideHidesNoMethod_BesideAnUnknownSupertype_IsNotReported(string declaration, string call)
+    {
+        var source = $"interface P {{ var Own: Int get() = 0 }}; func Own(text: String) {{ }}; {declaration.Replace("CALL", call, StringComparison.Ordinal)}\nfunc Main() {{ }}";
+        AssertDiagnostics(source, $"SILK2014 1:{source.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found");
+    }
+
+    [Fact]
+    public Task DefaultBesideAPropertyWhoseOverrideHidesNoMethod_Runs()
+        => AssertRunsAsync(
+            """
+            interface P { var Own: Int get() = 0 }
+            interface Other { func Own() { Print("Own") } }
+            open class B { open let Own: Int = 0 }
+            interface T : P, Other { override var Own: Int get() = 1; func F() { Own(); self.Own() } }
+            class D : T { func G() { Own() } }
+            class C : B(), Other { override let Own: Int = 1; func F() { Own(); self.Own() } }
+            func Main() { D().F(); D().G(); C().F() }
+            """,
+            "Own\nOwn\nOwn\nOwn\nOwn\n");
+
+    /// <summary>
+    /// The <c>override</c> of only an interface's property hides a method, in a struct and in a class whose base classes are
+    /// known.
+    /// </summary>
+    [Theory]
+    [InlineData("struct T : P")]
+    [InlineData("class T : B(), P")]
+    public void CallOfAPropertyThatOverridesOneOfAnInterface_BesideAnUnknownInterface_IsReported(string header)
+        => AssertDiagnostics(
+            $"open class B; interface P {{ var Own: Int get() = 0 }}\n{header}, Missing {{ override var Own: Int get() = 1\nfunc F() {{\nself.Own()\n}} }}\nfunc Main() {{ }}",
+            $"SILK2014 2:{header.Length + 3}: The type 'Missing' could not be found",
+            "SILK2058 4:6: 'Own' is a property of type 'Int' and cannot be called");
+
     /// <summary>Which member of the name is meant is not known after an error about them, whatever a base class lists.</summary>
     [Theory]
     [InlineData("Own()")]
