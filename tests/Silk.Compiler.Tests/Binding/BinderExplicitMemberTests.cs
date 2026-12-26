@@ -969,15 +969,15 @@ public sealed class BinderExplicitMemberTests
             "SILK2014 3:48: The type 'Unknown' could not be found");
 
     /// <summary>
-    /// A class is reported if the member that it inherits cannot implement an interface method. A call that would need the default
-    /// values of the method to mean that member can mean another one once the class is corrected, so its result is not reported.
+    /// A class is reported if the member that it inherits cannot implement an interface method. What a call of that name means is
+    /// not known until the class is corrected, so its result is not reported.
     /// </summary>
     [Theory]
     [InlineData("func T(): Int = super.F()")]
     [InlineData("func T(): Int = self.F(); func U(): String = self.F()")]
     [InlineData("func T(): Int = F(); func U(): String = F()")]
     [InlineData("func T(): Int = 1", "D().F()")]
-    public void CallThatMayMeanAMemberThatDoesNotFitTheInterface_IsNotReported(string members, string call = "D().T()")
+    public void CallOnAClassWhoseMemberDoesNotFitTheInterface_IsNotReported(string members, string call = "D().T()")
     {
         const string Error = "SILK2198 4:7: 'D' does not implement 'B.F(Int): String'";
         const string NotPublic = "SILK2340 4:16: 'X.F(Int)' cannot implement 'B.F(Int)' because it is protected; implement it explicitly, as 'override func B.F'\n3:42: 'X.F' is declared here";
@@ -996,47 +996,76 @@ public sealed class BinderExplicitMemberTests
     }
 
     /// <summary>
-    /// So it is below a class that was reported for the member.
+    /// A call on <c>super</c> can depend on an error of the base class or of the type itself.
     /// </summary>
-    [Fact]
-    public void CallThatMayMeanAMemberThatDoesNotFitTheInterface_IsNotReportedBelowTheReportedClass()
+    [Theory]
+    [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P() { func T(): Int = super.F(); func U(): String = self.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
+    [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P() { override func F(n: Int): String = \"D\"; func T(): Int = super.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
+    [InlineData("open func F(n: Int): Any = n", "open class P : X(), B\nclass D : P(), B { override func B.F(n: Int) = \"D\"; func T(): Int = super.F() }", "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'")]
+    [InlineData("open func F(n: Int): Any = n", "abstract class P : X(), B\nclass D : P() { func T(): String = super.F() }", "SILK2198 5:7: 'D' does not implement 'B.F(Int): String'")]
+    [InlineData(
+        "protected open func F(n: Int) = \"X$n\"",
+        "abstract class P : X(), B\nclass D : P() { func T(): Int = super.F() }",
+        "SILK2340 5:7: 'X.F(Int)' cannot implement 'B.F(Int)' because it is protected; list 'B' and implement it explicitly, as 'override func B.F'\n3:42: 'X.F' is declared here")]
+    public void CallOnSuperOfAClassWhoseMemberDoesNotFitTheInterface_IsNotReported(string member, string classes, string error)
         => AssertErrors(
-            """
+            $$"""
             interface B { func F(n: Int = 8): String }
             open class V { func F(): Int = 1 }
-            open class X : V() { open func F(n: Int): Any = n }
-            open class P : X(), B
-            class D : P() { func T(): Int = super.F(); func U(): String = self.F() }
-            class E : P() { override func F(n: Int): String = "E"; func T(): Int = super.F() }
+            open class X : V() { {{member}} }
+            {{classes}}
             func Main() { }
             """,
-            "SILK2198 4:12: 'P' does not implement 'B.F(Int): String'");
+            error);
 
     /// <summary>
-    /// Errors in the arguments are still reported, and so are those of a call that means the same member with or without the default
-    /// values.
+    /// The type of a member that is not <c>public</c> does not matter, so it is not reported either where a type is not known yet.
+    /// </summary>
+    [Fact]
+    public void CallOnAClassWhoseMemberIsNotPublic_IsNotReportedBeforeTheTypesAreKnown()
+        => AssertErrors(
+            """
+            class D : X(), B { func Q() = super.F(); func R(): Int = Q() }
+            open class V { func F(): Int = 1 }
+            open class X : V() { protected open func F(n: Int): String = "X$n" }
+            interface B { func F(n: Int = 8) = "B$n" }
+            func Main() { }
+            """,
+            "SILK2340 1:16: 'X.F(Int)' cannot implement 'B.F(Int)' because it is protected; implement it explicitly, as 'override func B.F'\n3:42: 'X.F' is declared here");
+
+    /// <summary>
+    /// A missing argument is not reported if it turns out only after the call was bound that the member does not fit.
+    /// </summary>
+    [Fact]
+    public void DefaultValueOnSuper_IsNotMissedForAnInferredMemberThatDoesNotFit()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int = 3) = "I${D().T()}" }
+            open class M { open func F(n: Int): Any = n }
+            class D : M(), I { func T() = super.F() }
+            func Main() { }
+            """,
+            "SILK2198 3:7: 'D' does not implement 'I.F(Int): String'");
+
+    /// <summary>
+    /// Errors in the arguments are still reported, and so are those of calls that another name or type decides.
     /// </summary>
     [Fact]
     public void CallBesideAMemberThatDoesNotFitTheInterface_IsStillReported()
         => AssertErrors(
             """
-            interface B { func F(a: Int, n: Int = 8): String }
-            open class X { open func F(a: Int, n: Int): Any = n }
-            class D : X(), B {
-                func F() = true
-                func OfArgument() { self.F(Missing()); self.F(Print("")) }
-                func OfCall(): Int = super.F(1, 2)
-                func OfOverload(): Int = self.F()
-                func OfType() { super.F("a") }
-            }
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            open class X { open func F(n: Int): Any = n; open func G(n: Int) = "X$n" }
+            class D : X(), B { func T(): Int = self.F(Missing()); func U(): Int = super.G() }
+            func OnBase(x: X): Int = x.F()
+            func OnInterface(b: B): Int = b.F()
             func Main() { }
             """,
-            "SILK2198 3:7: 'D' does not implement 'B.F(Int, Int): String'",
-            "SILK2002 5:32: The function 'Missing' does not exist",
-            "SILK2016 5:51: An expression of type 'Unit' does not produce a value",
-            "SILK2009 6:26: Cannot convert type 'Any' to 'Int'",
-            "SILK2009 7:30: Cannot convert type 'Bool' to 'Int'",
-            "SILK2007 8:29: Argument for parameter 'a' of 'X.F': cannot convert type 'String' to 'Int'");
+            "SILK2198 3:7: 'D' does not implement 'B.F(Int): String'",
+            "SILK2002 3:43: The function 'Missing' does not exist",
+            "SILK2009 3:71: Cannot convert type 'String' to 'Int'",
+            "SILK2050 4:30: No argument for parameter 'n' of 'X.F'",
+            "SILK2009 5:31: Cannot convert type 'String' to 'Int'");
 
     /// <summary>
     /// Without a written type, the member has the type of the one that it names, also where another interface narrows that.

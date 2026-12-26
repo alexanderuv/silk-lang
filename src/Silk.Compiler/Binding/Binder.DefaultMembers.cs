@@ -291,15 +291,14 @@ internal sealed partial class Binder
         return member is null
             || member.ContainingType == type
             || IsReportedOverride(member)
-            || FitsShared(member, method, type) is not false
-            || declared is not null && MayHaveMemberFor(declared, method);
+            || FitsShared(member, method, type) is not false;
     }
 
     /// <summary>
     /// Gets whether <paramref name="method"/>, one of an interface of <paramref name="type"/>, would be a member of the type
     /// without what the type declares itself: no base class or interface implements it explicitly, and the member that the type
-    /// inherits, if there is one, is public and fits. That one also counts if it or the type is reported for an error that may
-    /// be all that is wrong, and until the types are known (see <see cref="CheckAssumedDefaults"/>).
+    /// inherits, if there is one, is public and fits. That one also counts if it is reported because of what it overrides, and
+    /// until the types are known (see <see cref="CheckAssumedDefaults"/>).
     /// </summary>
     private bool IsImplementedWithoutOwn(DeclaredTypeSymbol type, FunctionSymbol method)
     {
@@ -307,21 +306,13 @@ internal sealed partial class Binder
         if (MembersLike(type, method, includesOwn: false).FirstOrDefault() is not { } inherited)
             return !isOnlyInInterface;
 
-        var closest = MembersLike(type, method).First();
-        if (IsReportedOverride(inherited) || _failedOverrides.Contains(closest))
+        if (IsReportedOverride(inherited))
             return true;
 
         var fits = FitsShared(inherited, method, type);
-        if (isOnlyInInterface)
-        {
-            return fits is null
-                ? _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited)
-                : LacksOverride(inherited, method);
-        }
-
-        // A type that can be created is reported if it has no other member that implements the method.
-        var isAbstract = type is ClassSymbol { IsAbstract: true };
-        return IsPublicInstanceMember(inherited) ? fits is not false || closest == inherited && !isAbstract : !isAbstract;
+        return isOnlyInInterface
+            ? fits is null && _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited)
+            : fits is not false && IsPublicInstanceMember(inherited);
     }
 
     /// <summary>
@@ -343,16 +334,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the type that a call of <paramref name="candidates"/> is made on is reported because its member of the name
-    /// cannot implement a method of its interfaces (see <see cref="LacksImplementation"/>). Whether that member has the default
-    /// values of the method, or is the one that the call means, is then not known. A call on <c>super</c> can depend on an error
-    /// of the base class or of the type that the code is in.
+    /// Gets whether <paramref name="calledOn"/>, the type that a method <paramref name="name"/> is called on, is reported because
+    /// its member of the name cannot implement a method of its interfaces (see <see cref="LacksImplementation"/>). Whether that
+    /// member has the default values of the method, or is the one that the call means, is then not known. A call on <c>super</c>
+    /// can depend on an error of the base class or of the type that the code is in.
     /// </summary>
-    private bool IsOnTypeWithoutImplementation(Candidates candidates)
-        => candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] }
-            && new[] { calledOn.Type, calledOn.PlainSuperOf }.OfType<DeclaredTypeSymbol>()
-                .Where(static type => !type.IsInterface)
-                .Any(type => InterfaceMembersOf(type, first.Name).OfType<FunctionSymbol>().Any(method => LacksImplementation(type, method)));
+    private bool HasUnfittingMember(NamedType calledOn, string name)
+        => new[] { calledOn.Type, calledOn.PlainSuperOf }.OfType<DeclaredTypeSymbol>()
+            .Where(static type => !type.IsInterface)
+            .Any(type => InterfaceMembersOf(type, name).OfType<FunctionSymbol>().Any(method => LacksImplementation(type, method)));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="method"/>, one of its
@@ -372,14 +362,19 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
-    /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
+    /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound, and neither
+    /// were the errors because of which nothing is reported about a call (see <see cref="BindArguments"/>).
     /// </summary>
     private void CheckAssumedDefaults()
     {
         foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
         {
-            if (!DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
+            if (!HasErrorInDeclaration(function)
+                && !HasUnfittingMember(type, function.Name)
+                && !DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
+            {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
+            }
         }
     }
 

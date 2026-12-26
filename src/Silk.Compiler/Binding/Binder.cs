@@ -1614,7 +1614,8 @@ internal sealed partial class Binder
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
-        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration)) || IsOnTypeWithoutImplementation(candidates))
+        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration))
+            || candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] } && HasUnfittingMember(calledOn, first.Name))
         {
             BindArgumentsOfFailed(list.Arguments, context);
             return null;
