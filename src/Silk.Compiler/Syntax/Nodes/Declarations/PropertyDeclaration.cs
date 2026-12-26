@@ -56,6 +56,7 @@ internal sealed class PropertyDeclaration(
         {
             NestingDepth = NestingDepth,
             HasUnknownAccessors = true,
+            HasUnknownModifier = HasUnknownModifier,
         };
 
     public override TextSpan Span

@@ -385,6 +385,66 @@ public sealed class BinderErrorSyntaxTests
     }
 
     [Theory]
+    [InlineData("fun Q(): Int = 1", "Q()")]
+    [InlineData("fun Q(n: Int): Int {\nlet x = n\nreturn x\n}", "Q(1)")]
+    [InlineData("void Q() { }", "Q()")]
+    [InlineData("val Q: Int = 3", "Q")]
+    [InlineData("val Q = 3", "Q")]
+    [InlineData("val Q", "Q")]
+    [InlineData("val Q;", "Q")]
+    [InlineData("Int Q = 1", "Q")]
+    [InlineData("Q: Int = 1", "Q")]
+    [InlineData("val Version = 1", "Version")]
+    [InlineData("fun P(): Int = 1\nval Q: Int = P()", "Q + P()")]
+    [InlineData("func P() Int { return 1 }\nval Q: Int = 1", "Q + P()")]
+    public void UseOfATopLevelDeclarationWithoutASilkKeyword_AddsNoDiagnostic(string declaration, string use)
+    {
+        AssertSyntaxErrors(1, $"{declaration}\nfunc Main() {{ Print({use}) }}");
+        AssertSyntaxErrors(1, $"func Main() {{ Print({use}) }}\n{declaration}");
+    }
+
+    [Theory]
+    [InlineData("fun Main() { Print(\"hi\") }")]
+    [InlineData("fun Main() {\nPrint(\"hi\")\n}")]
+    [InlineData("fun Main(args: String[]) { }")]
+    [InlineData("void Main() { }")]
+    [InlineData("val X: Int = 1\nfun Main() { Print(X) }")]
+    public void MainWithoutASilkKeyword_IsNotMissing(string source) => AssertSyntaxErrors(1, source);
+
+    [Theory]
+    [InlineData("fun q(): Int = 1", "q()")]
+    [InlineData("fun q(n: Int): Int {\nlet x = n\nreturn x\n}", "q(1)")]
+    [InlineData("val q: Int = 3", "q")]
+    [InlineData("val q = 3", "q")]
+    [InlineData("val q", "q")]
+    [InlineData("val q;", "q")]
+    [InlineData("Int q = 1", "q")]
+    [InlineData("String q = \"a\"", "q")]
+    [InlineData("q: Int = 1", "q")]
+    [InlineData("int q()\n{\nreturn 1\n}", "q()")]
+    [InlineData("static func q(): Int\n{\nreturn 1\n}", "q()")]
+    [InlineData("static let q = 1", "q")]
+    [InlineData("static readonly let q = 1", "q")]
+    [InlineData("static func q(): Int = 1", "q()")]
+    [InlineData("final val q = 1", "q")]
+    public void UseOfALocalDeclarationWithoutASilkKeyword_AddsNoDiagnostic(string declaration, string use)
+    {
+        AssertSyntaxErrors(1, $"func Main() {{\n{declaration}\nPrint({use})\n}}");
+        AssertSyntaxErrors(1, $"class A {{\nfunc F() {{\nif true {{\n{declaration}\nPrint({use})\n}}\n}}\n}}\nfunc Main() {{ }}");
+    }
+
+    [Theory]
+    [InlineData("Q = 1")]
+    [InlineData("Q()")]
+    [InlineData("fun P() {\nval Q: Int = 1\n}")]
+    public void NameThatNoTopLevelDeclarationWithoutASilkKeywordHas_IsNotDeclared(string text)
+    {
+        var (_, diagnostics) = AnalyzeWithSyntaxErrors($"{text}\nfunc Main() {{ Print(Q) }}");
+
+        Assert.Same(DiagnosticDescriptors.Binder.UndefinedIdentifier, Assert.Single(diagnostics).Descriptor);
+    }
+
+    [Theory]
     [InlineData("class Node(val Value: Int)")]
     [InlineData("class Node(val Value: Int) { }")]
     [InlineData("struct Node(val Value: Int) { }")]
@@ -1637,7 +1697,7 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("func F( { }")]
     [InlineData("func () { }")]
     [InlineData("import\nfunc F() { }")]
-    [InlineData("fun Main() { }")]
+    [InlineData("fun F() { }")]
     public void AbandonedConstructThatDeclaresNoMain_ReportsTheMissingMain(string source)
     {
         var (_, diagnostics) = AnalyzeWithSyntaxErrors(source);

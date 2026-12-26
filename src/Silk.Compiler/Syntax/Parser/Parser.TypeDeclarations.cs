@@ -516,7 +516,7 @@ internal sealed partial class Parser
                 : SkipRun(RecoveryScope.TypeMember, DiagnosticDescriptors.Parser.ExpectedMemberDeclaration);
             if (member is ErrorNode broken)
                 member = TakeCloseBraces(broken, start, indentation);
-            AddDeclaration(members, semicolons, member, RecoveryScope.TypeMember);
+            AddDeclaration(members, semicolons, member, start, RecoveryScope.TypeMember);
             EndDeclaration(semicolons, member, RecoveryScope.TypeMember, keyword.Kind);
         }
 

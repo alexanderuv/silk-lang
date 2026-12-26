@@ -564,13 +564,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets why the code at <paramref name="context"/> cannot change <c>self</c>, or
-    /// <see langword="null"/> if it creates the value, or is in the body of a <c>mutating</c> member or
-    /// of any member of a class or an interface.
+    /// <see langword="null"/> if it creates the value, or is in the body of a member that is <c>mutating</c>, or may be
+    /// because it has an unknown modifier, or of any member of a class or an interface.
     /// </summary>
     private static Unchangeable? FindReasonNotToChangeSelf(BindingContext context) => context switch
     {
         { DefaultOf: not null } => "a default value cannot change 'self'",
-        { Function.IsMutating: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol or InterfaceSymbol } => null,
+        { Function.IsMutating: true } or { Function.Declaration.HasUnknownModifier: true } or { IsConstruction: true } or { EnclosingType: ClassSymbol or InterfaceSymbol } => null,
         { Function: AccessorSymbol accessor } => new Unchangeable(accessor),
         { Function.DisplayName: var method } => $"'{method}' is not 'mutating'; mark it 'mutating' to allow changes",
     };

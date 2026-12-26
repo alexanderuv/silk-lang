@@ -294,17 +294,29 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the visibility of <paramref name="function"/>, or <see langword="null"/> if <paramref name="modifiers"/>, its
-    /// own, are errors that hide which one was meant, or if it has that of a member which is not known.
+    /// own, are errors that hide which one was meant, if it has an unknown one, or if it has that of a member which is
+    /// not known.
     /// </summary>
     private Visibility? KnownVisibilityOf(FunctionSymbol function, IReadOnlyList<Modifier> modifiers)
-        => Visibility.IsUnknown(modifiers, function.EnclosingType) || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(function) ? null : function.Visibility;
+        => ((Declaration?)function.Declaration ?? (function as ConstructorSymbol)?.Syntax) is { HasUnknownModifier: true }
+            || Visibility.IsUnknown(modifiers, function.EnclosingType)
+            || function is MethodSymbol { IsOverride: true } && IsUncheckedOverride(function)
+                ? null
+                : function.Visibility;
 
     /// <summary>
     /// Gets the visibility of <paramref name="property"/>, or <see langword="null"/> if its modifiers are errors that hide
     /// which one was meant, or if it has that of a member which is not known.
     /// </summary>
     private Visibility? KnownVisibilityOf(PropertySymbol property)
-        => Visibility.IsUnknown(property.Modifiers, property.DeclaringType) || property.IsOverride && IsUncheckedOverride(property) ? null : property.Visibility;
+        => HasUnknownVisibility(property) || property.IsOverride && IsUncheckedOverride(property) ? null : property.Visibility;
+
+    /// <summary>
+    /// Gets whether the modifiers of <paramref name="property"/> do not tell which visibility it was meant to have, because
+    /// they have been reported.
+    /// </summary>
+    private static bool HasUnknownVisibility(PropertySymbol property)
+        => property.Declaration is { HasUnknownModifier: true } || Visibility.IsUnknown(property.Modifiers, property.DeclaringType);
 
     private bool IsUncheckedOverride(ValueSymbol member) => DeclaringTypeOfMember(member) is { } type && IsUnchecked(type, NameOf(member));
 
@@ -416,8 +428,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool CheckSetterVisibility(PropertySymbol property)
     {
-        // Which visibility the property was meant to have may not be known, because its modifiers have been reported.
-        if (Visibility.IsUnknown(property.Modifiers, property.DeclaringType)
+        if (HasUnknownVisibility(property)
             || FindSetterVisibility(property) is not { Kind.Visibility: { } visibility } modifier
             || visibility.IsLessThan(property.Visibility))
         {

@@ -35,19 +35,18 @@ internal sealed class ErrorNode(
     public bool IsAtType { get; } = isAtType;
 
     /// <summary>
-    /// Gets the declaration the abandoned construct started, if it started one. After a <c>var</c>, an
-    /// assignment to it may be right, whatever its own keyword is.
+    /// Gets the declaration the abandoned construct started, if it started one.
     /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens) is { } declaration
-        ? declaration with { IsAssignable = declaration.IsAssignable || IsAfterVar }
-        : null;
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens);
 
     /// <summary>
-    /// Gets the members that the construct declares in the body of a type (<see cref="AbandonedDeclaration.MembersIn"/>).
-    /// They are read only once, because each creation of a type asks for those of all its broken members.
+    /// Gets what the construct declares in the body of a type or at the top level (<see cref="AbandonedDeclaration.MembersIn"/>).
+    /// After a <c>var</c>, an assignment to one may be right, whatever its own keyword is. They are read only once, because
+    /// each creation of a type asks for those of all its broken members.
     /// </summary>
-    public ImmutableArray<AbandonedDeclaration> Members
-        => field.IsDefault ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens)] : field;
+    public ImmutableArray<AbandonedDeclaration> Members => field.IsDefault
+        ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens).Select(member => member with { IsAssignable = member.IsAssignable || IsAfterVar })]
+        : field;
 
     /// <summary>
     /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>

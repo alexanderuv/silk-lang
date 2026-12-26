@@ -679,10 +679,23 @@ internal sealed partial class Parser
     /// a property that may be an accessor of it (<see cref="MayBeAccessor"/>) leaves unknown which it has.
     /// The rest of a function or property after its <c>;</c>, as in <c>func F(); { }</c>, abandons it too
     /// (<see cref="IsRestAfterSemicolon"/>), with that <c>;</c>, the last of <paramref name="semicolons"/>.
+    /// A declaration right after an error node that ends in a name, on its line, has an unknown modifier
+    /// (<see cref="Declaration.HasUnknownModifier"/>).
     /// </summary>
+    /// <param name="declarations">The declarations or members before it.</param>
+    /// <param name="semicolons">The <c>;</c> after them.</param>
+    /// <param name="node">The declaration, member or error node.</param>
+    /// <param name="firstToken">The index of its first token.</param>
+    /// <param name="scope">Where it is.</param>
     private void AddDeclaration(
-        ImmutableArray<SyntaxNode>.Builder declarations, ImmutableArray<Token>.Builder semicolons, SyntaxNode node, RecoveryScope scope)
+        ImmutableArray<SyntaxNode>.Builder declarations, ImmutableArray<Token>.Builder semicolons, SyntaxNode node, int firstToken, RecoveryScope scope)
     {
+        if (node is Declaration declaration
+            && declarations is [.., ErrorNode]
+            && IsIdentifier(_tokens[firstToken - 1].Kind)
+            && !_tokens[firstToken - 1].IsLastOnLineBefore(_tokens[firstToken]))
+            declaration.HasUnknownModifier = true;
+
         if (node is ErrorNode { SkippedTokens: [_, ..] skipped } error
             && declarations is [.., var previous]
             && IsRestOf(previous, skipped, scope))
@@ -794,8 +807,9 @@ internal sealed partial class Parser
     /// Skips what follows the last of <paramref name="statements"/>, which started at token
     /// <paramref name="start"/>, on its line, as one error statement with one diagnostic over the skipped
     /// tokens. When they start no declaration and may be the rest of the one before them
-    /// (<see cref="MayContinue"/>), or are the broken value of a <c>return</c>
-    /// (<see cref="_bareReturnEnd"/>), the error statement holds the statement before them too. A body on the
+    /// (<see cref="MayContinue"/>), are the broken value of a <c>return</c>
+    /// (<see cref="_bareReturnEnd"/>), or are a declaration together with the word before them, as in <c>val x = 1</c>
+    /// (<see cref="AbandonedDeclaration.FromStatement"/>), the error statement holds the statement before them too. A body on the
     /// next line belongs to it when either statement is the broken header of the body (<see cref="IsAtBody"/>).
     /// A declaration after stray tokens (<see cref="IsAtDeclarationAfterStrays"/>) is not skipped, except after
     /// the header of a function or type.
@@ -806,7 +820,10 @@ internal sealed partial class Parser
         SkipAbandoned(textStart, RecoveryScope.Statement);
         var message = Report(DiagnosticDescriptors.Parser.MissingSeparator, SpanFrom(textStart), NounOf(RecoveryScope.Statement));
         var text = TokensFrom(textStart);
+        var isDeclarationAfterWord = statements[^1] is ExpressionStatement { Expression: not ErrorExpression }
+            && AbandonedDeclaration.FromStatement(TokensFrom(start)) is not null;
         var isRest = textStart == _bareReturnEnd
+            || isDeclarationAfterWord
             || (StartsNoDeclaration(text, RecoveryScope.Statement) && MayContinue(statements[^1], text[0].Kind));
 
         // The body of a function or type is due before the text, so no braces from there on are it.
@@ -815,8 +832,9 @@ internal sealed partial class Parser
             MissOpenBrace(textStart);
 
         // An error statement that ends on its line is a type that the declaration in the text abandoned, or a member
-        // that is read as a statement, which has no body after the text.
-        if (isAfterHeader || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
+        // that is read as a statement, which has no body after the text. A declaration after a word that Silk does not have,
+        // as in 'int f()', was skipped from its name only, so its body on the next line is looked for from the word on.
+        if (isAfterHeader || isDeclarationAfterWord || statements[^1] is ExpressionStatement { Expression: ErrorExpression { Declaration.IsType: true } })
             SkipAbandoned(start, RecoveryScope.Statement);
         if (isRest)
             statements.RemoveAt(statements.Count - 1);
@@ -1218,7 +1236,7 @@ internal sealed partial class Parser
             return false;
 
         if (_bodyScan is not { } scan || scan.Start != start || scan.Position > _position)
-            _bodyScan = scan = new BodyScan(start, AbandonedDeclaration.From(TokensFrom(start)));
+            _bodyScan = scan = new BodyScan(start, AbandonedDeclaration.FromStatement(TokensFrom(start)));
         if (!scan.IsFunction && !scan.IsType)
             return false;
 

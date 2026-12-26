@@ -221,6 +221,7 @@ internal sealed partial class Binder
         // Each of these has been reported.
         if (syntax.Type is null
             || syntax.ByKeyword is not null
+            || syntax.HasUnknownModifier
             || syntax.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract))
         {
             return false;
