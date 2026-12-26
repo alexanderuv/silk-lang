@@ -80,6 +80,9 @@ internal sealed partial class Binder
         _askedInProgress.Clear();
         var imported = FindTypeToImport(names);
         var needsHeaderInProgress = _askedInProgress.Count > 0;
+        // If another import of the name has failed, that is reported, and the header may mean what it should import.
+        if (_importedTypes.ContainsKey(name))
+            _askedInProgress.Clear();
         _askedInProgress.UnionWith(askedBefore);
         if (_importNeedsBaseTypes && !_areImportsBound)
         {
@@ -157,7 +160,7 @@ internal sealed partial class Binder
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
         => FindAmbiguousNestedType(outer, FindNestedType(outer, name, _topLevelScope), _topLevelScope, isTypeName: true) is not null ? null
             : outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
-            : FindMember(outer, name) is
+            : FindMember(outer, name, UseSite.Of(outer, isStatic: true, _topLevelScope)) is
                 { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
                 ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
                 : null;

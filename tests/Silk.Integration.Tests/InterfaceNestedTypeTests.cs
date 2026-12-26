@@ -106,6 +106,8 @@ public sealed class InterfaceNestedTypeTests
     [Fact]
     public Task MemberBesideANestedTypeInACSharpInterface_ComesFirst() => AssertRunsAsync(
         """
+        import System.IChestCupboard.Drawer
+        import System.ICupboardChest.Wood
         interface I : ICupboardChest
         class C : I, IChestCupboard
         func Use(a: ICupboardChest, b: IChestCupboard, i: I): String
@@ -113,10 +115,10 @@ public sealed class InterfaceNestedTypeTests
         func Main() {
             let ICupboardChest: ICupboardChest = C()
             Print("${Use(C(), C(), C())}, ${ICupboardChest.Drawer} ${ICupboardChest.Drawer.Equals(46)} ${ICupboardChest.Wood()}")
-            Print("${IChestCupboard.Drawer.Size} ${IChestCupboard.Wood.Oak}")
+            Print("${IChestCupboard.Drawer.Size} ${IChestCupboard.Wood.Oak} ${Drawer.Size} ${Wood.Pine}")
         }
         """,
-        "46 46 46, 47 47 47, 48 48 48, 46 true 48\n7 Oak\n",
+        "46 46 46, 47 47 47, 48 48 48, 46 true 48\n7 Oak 7 Pine\n",
         WithLibrary);
 
     [Fact]
@@ -253,6 +255,12 @@ public sealed class InterfaceNestedTypeTests
     [InlineData("import B.ILock\ninterface B : Missing, A\ninterface A : ILock", "SILK2014 2:15: The type 'Missing' could not be found")]
     [InlineData("class C : Missing(), A\ninterface A : C.ILock", "SILK2014 1:11: The type 'Missing' could not be found")]
     [InlineData("interface A : B.ILock, Failed\ninterface B : ICupboard, A\nclass Failed\nclass Failed", "SILK2003 4:7: A symbol named 'Failed' is already defined in this scope")]
+    [InlineData("import Foo.ILock\nimport B.ILock\ninterface B : ICupboard, ILock", "SILK2079 1:8: Cannot import 'Foo.ILock': 'Foo' does not exist")]
+    [InlineData("import C.ILock\nimport Foo.ILock\nclass C : Closet(), ILock", "SILK2079 2:8: Cannot import 'Foo.ILock': 'Foo' does not exist")]
+    [InlineData("import A.N\nimport B.N\ninterface A\ninterface B : N", "SILK2079 1:10: Cannot import 'A.N': 'A.N' does not exist")]
+    [InlineData("import B.N\nimport A.N\ninterface A\ninterface B : N", "SILK2079 2:10: Cannot import 'A.N': 'A.N' does not exist")]
+    [InlineData("open class S : S.I { interface I : Typo }", "SILK2014 1:36: The type 'Typo' could not be found")]
+    [InlineData("interface I : S.J\nopen class S : I { interface J : Typo }", "SILK2014 2:34: The type 'Typo' could not be found")]
     public void HeaderBesideAnotherError_IsNotReported(string source, string expected)
         => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
 
