@@ -1400,12 +1400,12 @@ internal sealed partial class Binder
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
-        var ofBase = FindConstructorOf<SuperExpression>(syntax);
-        if (context.EnclosingType is not null && (ofBase ?? FindConstructorOf<SelfExpression>(syntax)) is { } constructor)
+        var ofBase = FindBaseCall(syntax);
+        if (context.EnclosingType is not null && (ofBase ?? FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span) is { } constructor)
         {
             _diagnostics.Report(
                 ofBase is null ? DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader : DiagnosticDescriptors.Binder.BaseCallOutsideHeader,
-                constructor.MemberName.Span);
+                constructor);
             return new BoundErrorExpression(syntax);
         }
 
