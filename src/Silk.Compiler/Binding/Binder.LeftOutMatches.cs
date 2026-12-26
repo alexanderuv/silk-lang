@@ -122,9 +122,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass: { LeftOutMembers.IsEmpty: false } dotNetBase } @class)
             return [];
 
-        var checkedBase = BaseClassOf(type);
-        while (checkedBase is { IsAbstract: true })
-            checkedBase = BaseClassOf(checkedBase);
+        var checkedBase = CheckedBaseClassOf(type);
         return type.AllInterfaces.SelectMany(PublicMembersOf)
             .Where(member => dotNetBase.LeftOutMembers.Any(leftOut => leftOut is FunctionSymbol == member is FunctionSymbol && StandsInDotNetFor(leftOut, member))
                 // One that no class can implement is reported itself.

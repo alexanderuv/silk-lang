@@ -1557,9 +1557,7 @@ internal sealed partial class Binder
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
         // reported for those that it lacks, so its subclasses are not reported for them again.
-        var checkedBase = BaseClassOf(type);
-        while (checkedBase is { IsAbstract: true })
-            checkedBase = checkedBase.BaseType as ClassSymbol;
+        var checkedBase = CheckedBaseClassOf(type);
 
         // What a member of a class with an error was meant to implement is not missing.
         HashSet<ValueSymbol> implemented =
@@ -1581,10 +1579,7 @@ internal sealed partial class Binder
         ];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedDotNetBase = dotNetBase;
-        while (checkedDotNetBase is { Kind: MetadataTypeKind.AbstractClass })
-            checkedDotNetBase = checkedDotNetBase.SilkBaseClass;
-        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)checkedDotNetBase)?.AllInterfaces ?? [];
+        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)CheckedLibraryClassOf(type))?.AllInterfaces ?? [];
         // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
         // But a property with a setter needs the type of each (rule 4.9.1).
         Dictionary<ValueSymbol, ValueSymbol> unfitting = [];
@@ -1749,6 +1744,30 @@ internal sealed partial class Binder
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+    }
+
+    /// <summary>
+    /// Gets the closest base class of <paramref name="type"/> in the program that can be created, which was checked itself, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    private static ClassSymbol? CheckedBaseClassOf(DeclaredTypeSymbol type)
+    {
+        var baseClass = BaseClassOf(type);
+        while (baseClass is { IsAbstract: true })
+            baseClass = BaseClassOf(baseClass);
+        return baseClass;
+    }
+
+    /// <summary>
+    /// Gets the closest base class of <paramref name="type"/> from a library that can be created, and so has a member for each one
+    /// of its interfaces, or <see langword="null"/> if there is none.
+    /// </summary>
+    private static MetadataTypeSymbol? CheckedLibraryClassOf(DeclaredTypeSymbol type)
+    {
+        var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
+        while (baseClass is { Kind: MetadataTypeKind.AbstractClass })
+            baseClass = baseClass.SilkBaseClass;
+        return baseClass;
     }
 
     /// <summary>
