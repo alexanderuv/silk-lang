@@ -492,7 +492,8 @@ public sealed class ExplicitDefaultTests
 
     /// <summary>
     /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
-    /// because of its type, or where the type itself implements the interface explicitly.
+    /// because of its type, or where the type itself implements the interface explicitly. An abstract class can have an unrelated
+    /// member beside the interface, so that is so on <c>self</c> there too.
     /// </summary>
     [Theory]
     [InlineData("class C : X(), B { override func F(n: Int): String = super.F() }", "1:62", "X")]
@@ -504,7 +505,7 @@ public sealed class ExplicitDefaultTests
     [InlineData("class C : Below(), B { override func B.F(n: Int) = \"C\"; func G(): Any = super.F() }", "1:81", "Other")]
     [InlineData("class C : Below(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
     [InlineData("class C : Plain(), B { override func B.F(n: Int) = \"C\"; func G() = super.F() }", "1:76", "Plain")]
-    public void DefaultValueOnSuperOfAnUnrelatedMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
+    public void DefaultValueOfAnUnrelatedBaseMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
         TestReferences.WithLibrary,
         """
         public interface B { func F(n: Int = 8): String }
