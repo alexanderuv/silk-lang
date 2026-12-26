@@ -458,12 +458,26 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known,
     /// from a type that has been reported, or one that has been reported itself. A struct does not
-    /// inherit static ones (rule 4.10.3), but an interface may have those of a .NET one (rule 5.5.11).
+    /// inherit static ones (rule 4.10.3) unless it <see cref="ListsClass"/>, but an interface may have those of a .NET one (rule 5.5.11).
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol)
+        => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol || ListsClass(type))
+            || MayMeanTypeInInterface(type, name)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is a struct whose header lists a type that is no interface, which has been
+    /// reported. It may be meant to be a class, which has the static members and nested types of the one that it extends.
+    /// </summary>
+    private bool ListsClass(TypeSymbol type) => type is StructSymbol @struct && _rejectedSupertypes.ContainsKey(@struct);
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> is or has an interface with a type <paramref name="name"/> in its body, where none can
+    /// be. It has been reported, so its uses report nothing more, also those in a class, which would not inherit it (rule 4.6.6).
+    /// </summary>
+    private bool MayMeanTypeInInterface(DeclaredTypeSymbol type, string name)
+        => SelfAndSupertypesOf(type).Any(declaring => declaring is InterfaceSymbol && _bodyScopes[declaring].LookupLocalType(name) is not null);
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
@@ -576,20 +590,24 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a
     /// member that the type around it inherits and that is not known, or a type (see
-    /// <see cref="MayInheritUnknownTypes"/>). Where there is no <c>self</c> yet, the name can mean only a static one.
+    /// <see cref="MayInheritUnknownType"/>). Where there is no <c>self</c> yet, the name can mean only a static one.
     /// </summary>
     private bool MayInheritUnknownMember(string name, BindingContext context)
         => context.EnclosingType is { } type && MayInheritUnknownMember(type, name, isStatic: context.RunsBeforeObject)
-            || MayInheritUnknownTypes(context.Scope);
+            || MayInheritUnknownType(name, context.Scope);
 
     /// <summary>
-    /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class or interface around it
-    /// inherits and that is not known, because one of its supertypes has been reported. A class inherits none from its interfaces
-    /// (rule 4.6.6), but an unknown type that it lists beside its base class may be a class.
+    /// Gets whether the simple type name <paramref name="name"/> in <paramref name="scope"/> may mean a type that one around it
+    /// inherits and that is not known, because one of its supertypes, or the type of that name, has been reported. A class inherits
+    /// none from its interfaces (rule 4.6.6), but an unknown type that it lists beside its base class may be a class.
     /// </summary>
-    private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(type => type is ClassSymbol
-        ? HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true } or ClassSymbol { ListsUnknownTypes: true })
-        : HasUnknownSupertypes(type));
+    private bool MayInheritUnknownType(string name, Scope scope) => TypesAround(scope).Any(type
+        => MayMeanTypeInInterface(type, name) || type switch
+        {
+            ClassSymbol => HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true } or ClassSymbol { ListsUnknownTypes: true }),
+            StructSymbol => ListsClass(type),
+            _ => HasUnknownSupertypes(type),
+        });
 
     /// <summary>
     /// Gets whether <paramref name="scope"/> is that of code in a class whose header, or that of a class it extends, has been

@@ -587,10 +587,11 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a member of type <paramref name="actual"/> can override one of the supertype <paramref name="expected"/>
-    /// (rule 4.9.1): a value of it is already one of the other, without boxing.
+    /// (rule 4.9.1): a value of it is already one of the other, without boxing. A struct that <see cref="ListsClass"/> may be
+    /// meant to be a class.
     /// </summary>
     private bool IsSubtypeForOverride(TypeSymbol actual, TypeSymbol expected)
-        => actual is { HasValue: true, IsValueType: false } && (_core.IsSubtype(actual, expected) || MayDeriveFrom(actual, expected));
+        => actual.HasValue && (!actual.IsValueType || ListsClass(actual)) && (_core.IsSubtype(actual, expected) || MayDeriveFrom(actual, expected));
 
     /// <summary>
     /// Infers the types of the overridden and implemented members before those that override or implement them, and compares
