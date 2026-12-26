@@ -669,14 +669,7 @@ internal sealed partial class Binder
                 if (ofBaseClass.Contains(same[^1]) || same.Exists(_failedOverrides.Contains) || IsInConflict(type, first))
                     continue;
 
-                // A member with an error may be meant for some of them. The others can still conflict, but nothing is reported
-                // about all of them.
-                if (same.Count > 1)
-                {
-                    CheckInheritedTogether(type, same.FindAll(member => !MayHaveMemberFor(type, member)));
-                    CheckInheritedTogether(type, same, isReported: false);
-                }
-
+                CheckInheritedTogether(type, same);
                 if (type is not InterfaceSymbol
                     && first is FunctionSymbol method
                     && FindMemberLike(type, method) is FunctionSymbol member
@@ -782,9 +775,10 @@ internal sealed partial class Binder
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
     /// name and parameters, if it must override them, also where no program can (rule 10.5.4), or cannot inherit them together.
     /// An interface may inherit those that no one member can override, and the uses of its members say which one is meant (rule
-    /// 4.9.1). Unless <paramref name="isReported"/>, that is only recorded, so that their uses report nothing either.
+    /// 4.9.1). Nor are those reported that a member with an error may be meant for (see <see cref="MayHaveMemberFor"/>), only
+    /// the others if these conflict as well.
     /// </summary>
-    private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members, bool isReported = true)
+    private void CheckInheritedTogether(DeclaredTypeSymbol type, List<ValueSymbol> members)
     {
         if (members.Count < 2)
             return;
@@ -819,12 +813,15 @@ internal sealed partial class Binder
 
         void AddConflict(Action report)
         {
-            if (IsInConflict(type, members[0]))
-                return;
-
-            DeclareConflict(type, members[0]);
-            if (isReported)
+            var others = members.FindAll(member => !MayHaveMemberFor(type, member));
+            if (others.Count < members.Count)
+                CheckInheritedTogether(type, others);
+            else
                 report();
+
+            // Their uses report nothing either way.
+            if (!IsInConflict(type, members[0]))
+                DeclareConflict(type, members[0]);
         }
     }
 

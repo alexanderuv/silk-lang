@@ -1235,41 +1235,57 @@ internal sealed partial class Binder
     /// interface that extends the one of <paramref name="member"/>. It has the name of <paramref name="member"/>, and one of
     /// these is true:
     /// <list type="bullet">
-    /// <item>Only its name is known (see <see cref="DeclareFailedMember"/>), or it is a parameter of the primary constructor (see
-    /// <see cref="HasParameterMeantAsOverride"/>).</item>
-    /// <item>It has a parameter of an unknown type, as the generated <c>Copy</c> of a struct can have from the constructor.</item>
-    /// <item>It is one of an interface, and is reported because it overrides nothing. For those of classes, see
-    /// <see cref="CheckAbstractMembers"/>.</item>
+    /// <item>Only its name is known (see <see cref="DeclareFailedMember"/>), so that it can be of either kind, and without a
+    /// body.</item>
+    /// <item>It is a parameter of the primary constructor (see <see cref="HasParameterMeantAsOverride"/>).</item>
+    /// <item>It is a method, as <paramref name="member"/> is, and has a parameter of an unknown type. The generated <c>Copy</c>
+    /// of a struct can have one from the constructor.</item>
+    /// <item>It is reported because it overrides nothing, and has other parameters than <paramref name="member"/>.</item>
     /// </list>
+    /// Unless it has an interface before its name, it is not meant for <paramref name="member"/> if its type also declares
+    /// another one with the parameters of that.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The interface member.</param>
-    /// <param name="needsBody">
-    /// Whether an inherited one of an interface counts only with a body. Without one, it leaves the member to the type.
+    /// <param name="isLeftOut">
+    /// Whether <paramref name="member"/> is reported as left out otherwise. An inherited member without a body in an interface
+    /// then does not count, because it leaves <paramref name="member"/> to the type. What an override of nothing in a class is
+    /// meant for is decided in <see cref="CheckAbstractMembers"/>.
     /// </param>
-    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool needsBody = false)
+    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut = false)
     {
         if (GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
             return true;
 
         return SelfAndSupertypesOf(type)
             .Where(declaring => declaring is not InterfaceSymbol || declaring.AllInterfaces.Contains(member.ContainingType))
-            .Any(declaring => HasUnknownMember(declaring) || MembersNamedLikeIt(declaring).Any(own => HasError(own) && (declaring == type || MayBeMeant(own))));
+            .Any(MayDeclareIt);
 
-        // One that hides an inherited member is known, and is not meant to override any.
-        bool HasUnknownMember(DeclaredTypeSymbol declaring)
-            => HasParameterMeantAsOverride(declaring, member.Name)
-                || HasFailedMember(declaring, member.Name) && !MembersNamedLikeIt(declaring).Any(own => !IsMarkedOverride(own) && _failedOverrides.Contains(own));
+        bool MayDeclareIt(DeclaredTypeSymbol declaring)
+        {
+            if (_failedMembers.Contains((declaring, member.Name, IsExplicit: true, IsPrivate: false)))
+                return true;
 
-        // The methods of a class are added to it only after its interfaces have been compared.
-        IEnumerable<ValueSymbol> MembersNamedLikeIt(DeclaredTypeSymbol declaring)
-            => declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
-                .Concat<ValueSymbol>(declaring.Properties)
-                .Where(own => own.Name == member.Name);
+            // The methods of a class are added to it only after its interfaces have been compared.
+            ValueSymbol[] named =
+            [
+                .. declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
+                    .Concat<ValueSymbol>(declaring.Properties)
+                    .Where(own => own.Name == member.Name),
+            ];
+            return !Array.Exists(named, own => AreSameMember(own, member))
+                && (_failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: false))
+                    || declaring == type && _failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: true))
+                    || HasParameterMeantAsOverride(declaring, member.Name)
+                    || Array.Exists(named, own => HasError(own) && (declaring == type || IsInheritedFrom(declaring, own))));
+        }
 
-        bool HasError(ValueSymbol own) => HasFailedParameterType(own) || own.ContainingType is InterfaceSymbol && _overridesOfNothing.ContainsKey(own);
+        bool HasError(ValueSymbol own)
+            => HasFailedParameterType(own) && member is FunctionSymbol
+                || _overridesOfNothing.ContainsKey(own) && !(isLeftOut && own.ContainingType is not InterfaceSymbol);
 
-        bool MayBeMeant(ValueSymbol own) => VisibilityOf(own) != Visibility.Private && !(needsBody && own.ContainingType is InterfaceSymbol && IsAbstract(own));
+        bool IsInheritedFrom(DeclaredTypeSymbol declaring, ValueSymbol own)
+            => VisibilityOf(own) != Visibility.Private && !(isLeftOut && declaring is InterfaceSymbol && IsAbstract(own));
 
         // Two parameters of the constructor with one name have been reported.
         static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
@@ -1460,7 +1476,7 @@ internal sealed partial class Binder
             {
                 // One with an error may be meant to implement it, and so may one of the other kind (rule 4.10.7). One that the .NET
                 // class leaves out is reported itself.
-                if (!MayHaveMemberFor(type, member, needsBody: true)
+                if (!MayHaveMemberFor(type, member, isLeftOut: true)
                     && !HasMatchOfOtherKind(member)
                     && !IsReportedOfDotNetClass(member)
                     && (FindMemberLike(type, member) is not { } own
@@ -1486,7 +1502,7 @@ internal sealed partial class Binder
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member))
-                || MayHaveMemberFor(type, member, needsBody: true))
+                || MayHaveMemberFor(type, member, isLeftOut: true))
             {
                 continue;
             }
