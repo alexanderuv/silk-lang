@@ -13,6 +13,9 @@ internal sealed partial class Binder
 {
     // What the errors call a .NET event.
     private const string EventKindName = "event";
+    // The members that hide an inherited one only if its type, which is inferred, is not that of what it overrides, with their
+    // types and where they are named.
+    private readonly OrderedDictionary<Symbol, (DeclaredTypeSymbol Type, TextSpan Span)> _membersBesideInferred = [];
 
     /// <summary>
     /// Reports the properties and nested types of <paramref name="type"/> that would hide an inherited member.
@@ -53,7 +56,11 @@ internal sealed partial class Binder
     private bool ReportHidingMember(DeclaredTypeSymbol type, Symbol member, TextSpan span)
     {
         if (FindMemberHiddenBy(type, member) is not var (declaring, hidden, kind, declaredAt))
+        {
+            if (!_areAllDeclared && InterfaceMembersOf(type, member.Name).Any(inherited => !IsTypeKnown(inherited) && IsHiddenInInterface(inherited, member) && IsApartInDotNet(type, inherited)))
+                _membersBesideInferred.TryAdd(member, (type, span));
             return false;
+        }
 
         var name = member.Name;
         var owner = TypeNames.Of(type, declaring).Second;
@@ -76,6 +83,23 @@ internal sealed partial class Binder
 
         DeclareNameWithError(type, name);
         return true;
+    }
+
+    /// <summary>
+    /// Reports the members that hide an inherited one whose type had to be inferred to tell, once that is possible (see
+    /// <see cref="IsApartInDotNet"/>).
+    /// </summary>
+    private void CheckMembersBesideInferred()
+    {
+        foreach (var (member, (type, span)) in _membersBesideInferred)
+        {
+            if (!ReportHidingMember(type, member, span) || member is not ValueSymbol value)
+                continue;
+
+            _failedOverrides.Add(value);
+            // It is no longer an override of nothing.
+            _overridesOfNothing.Remove(value);
+        }
     }
 
     /// <summary>
@@ -140,14 +164,19 @@ internal sealed partial class Binder
             return (withEvent, null, EventKindName, null);
         }
 
-        // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
-        // marked 'override' to do so.
-        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
-            && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol));
+        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
         bool Hides(FunctionSymbol inherited) => member is not FunctionSymbol method || HasParametersOf(inherited, method, type);
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> of a type would hide <paramref name="inherited"/>, one of an interface with its
+    /// name. An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be marked
+    /// <c>override</c> to do so.
+    /// </summary>
+    private bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)
+        => !_failedOverrides.Contains(inherited) && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use a member of <paramref name="declaring"/>, one of its base classes,

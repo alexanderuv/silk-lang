@@ -620,8 +620,7 @@ internal sealed partial class Binder
 
         return implementing
             .Where(own => !IsBelowDotNet(type, own))
-            .Any(own => ofDotNet.SelectMany(other => MethodsToMatch(other, own))
-                .Any(pair => pair is { Member: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot)));
+            .Any(own => ofDotNet.Any(other => RunsAnother(dotNet, other, own)));
 
         bool HasSlotOfSilk(ValueSymbol other) => SlotsOf(other).Any(slot => !dotNet.Supertypes.Types.Contains(slot.ContainingType));
     }
