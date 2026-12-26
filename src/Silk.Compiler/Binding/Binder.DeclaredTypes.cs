@@ -984,7 +984,8 @@ internal sealed partial class Binder
         }
 
         // A property of the primary constructor is never 'abstract', whatever the class is.
-        if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract && !type.MayBeAbstract)
+        if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract
+            && type is { IsAbstract: false, Declaration.HasUnknownModifier: false })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name);
             valid.Remove(@abstract);

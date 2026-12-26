@@ -725,11 +725,22 @@ public sealed class CompilationTests
                 $"{Binder.OverrideReturnTypeMismatch.Id} 39:26: 'Any' returns 'Int', but 'Label.Any' returns 'Any'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.CannotOverride.Id} 42:19: Cannot override 'Sign.Text' because it is marked 'final'",
                 $"{Binder.DefaultValueInOverride.Id} 45:36: Parameter 'size' cannot have a default value in an override; the overridden member declares the defaults",
-                $"{Binder.OpenMemberOfFinalClass.Id} 48:5: 'Speak' is 'open', but class 'Closed' cannot be extended; declare the class 'open' or 'abstract'",
-                $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Closed' is not; declare the class 'abstract'",
+                $"{Binder.OpenMemberOfFinalClass.Id} 47:16: 'Speak' is 'open', but class 'Closed' cannot be extended; declare the class 'open' or 'abstract'",
+                $"{Binder.AbstractMemberOfConcreteClass.Id} 49:5: 'Listen' is 'abstract', but class 'Concrete' is not; declare the class 'abstract'",
                 $"{Binder.MembersNotImplemented.Id} 54:7: 'Page' does not implement 'Printed.ToString(): String'",
                 $"{Binder.OverrideReturnTypeMismatch.Id} 56:28: 'Flush' returns 'Int', but 'TextWriter.Flush' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it",
                 $"{Binder.MissingOverride.Id} 68:10: 'Next' must be marked 'override' because it overrides 'Counter.Next'",
+            ]
+        },
+        {
+            "errors/forgotten-abstract.silk",
+            [
+                $"{Binder.PropertyNotInitialized.Id} 7:9: Property 'Name' must be assigned by an initializer or an 'init' block, or be marked 'abstract'",
+                $"{Binder.PropertyNotInitialized.Id} 8:9: Property 'Sides' must be assigned by an initializer or an 'init' block, or be marked 'abstract'",
+                $"{Binder.PropertyNotInitialized.Id} 9:17: Property 'Id' must be assigned by an initializer or an 'init' block",
+                $"{Binder.CannotOverride.Id} 15:18: Cannot override 'Shape.Color' because it is not 'open'",
+                $"{Binder.AbstractMemberOfConcreteClass.Id} 20:5: 'Sound' is 'abstract', but class 'Animal' is not; declare the class 'abstract'",
+                $"{Binder.AbstractMemberOfConcreteClass.Id} 29:5: 'Content' is 'abstract', but class 'Holder' is not; declare the class 'abstract'",
             ]
         },
         {

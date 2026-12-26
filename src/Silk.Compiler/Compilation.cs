@@ -109,10 +109,8 @@ public sealed class Compilation
             var loweredProgram = Lowerer.Lower(boundProgram);
 
             // Phase 4: Flow analysis, reported with the binder's diagnostics
-            semanticDiagnostics = new DiagnosticBag();
-            semanticDiagnostics.AddRange(boundProgram.Diagnostics);
             var flow = FlowAnalysis.Analyze(loweredProgram);
-            semanticDiagnostics.AddRange(flow.Diagnostics);
+            semanticDiagnostics = flow.DiagnosticsWith(boundProgram);
 
             var diagnostics = DiagnosticBag.MergeInSourceOrder(parser.Diagnostics, semanticDiagnostics);
             if (diagnostics.HasErrors)
