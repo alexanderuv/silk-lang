@@ -82,7 +82,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
     /// that it extends, because a static member of an interface between the two hides it (rule 4.17.6). A class or struct still
-    /// has it, since it does not inherit the static one.
+    /// has it, since it does not inherit the static one, and <c>super</c> still runs it, since an explicit override may need it.
     /// </summary>
     private bool IsHiddenByStatic(NamedTypeSymbol type, ValueSymbol member)
     {

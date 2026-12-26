@@ -413,7 +413,7 @@ internal sealed partial class Binder
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         NamedTypeSymbol? closest = null;
-        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn)];
+        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member))];
         var properties = members.FindAll(static member => member is ValueMemberSymbol);
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
@@ -558,11 +558,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, without the members that a use on
     /// <paramref name="type"/> does not mean, because a class of another language, or one further up, implements them
-    /// explicitly (see <see cref="FindDotNetClassWithExplicit"/>), or because a static member hides them (see
-    /// <see cref="IsHiddenByStatic"/>). The type can still implement those again.
+    /// explicitly (see <see cref="FindDotNetClassWithExplicit"/>). The type can still implement those again.
     /// </summary>
     private IEnumerable<ValueSymbol> InheritedFromInterfaces(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => InterfaceMembersOf(type, name, includesOwn).Where(member => FindDotNetClassWithExplicit(type, member, includesOwn) is null && !IsHiddenByStatic(type, member));
+        => InterfaceMembersOf(type, name, includesOwn).Where(member => FindDotNetClassWithExplicit(type, member, includesOwn) is null);
 
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, with all members of the interfaces that
@@ -1172,8 +1171,8 @@ internal sealed partial class Binder
         if (!overridden.IsEmpty)
         {
             // An override of a member that a static one hides would hide that one in turn.
-            var mayHideStatic = overridden.Any(hidden => IsHiddenByStatic(type, hidden));
-            if (BindOverrideInInterface(member, overridden, type) && !(mayHideStatic && ReportHidingMember(type, member, span)))
+            var hidesStatic = overridden.Any(hidden => IsHiddenByStatic(type, hidden)) && ReportHidingMember(type, member, span);
+            if (!hidesStatic && BindOverrideInInterface(member, overridden, type))
                 return;
         }
         else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))

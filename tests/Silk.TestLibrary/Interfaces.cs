@@ -1516,3 +1516,10 @@ public class Unmixed : IMixer;
 
 /// <summary>A struct that leaves the defaults of its interface as they are.</summary>
 public struct UnmixedValue : IMixer;
+
+/// <summary>An unrelated interface with the property of <see cref="IObjectPile"/>.</summary>
+public interface ICountedPile
+{
+    /// <summary>Has no body.</summary>
+    int Count { get; }
+}

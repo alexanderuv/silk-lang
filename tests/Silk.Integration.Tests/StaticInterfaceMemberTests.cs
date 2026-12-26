@@ -217,6 +217,45 @@ public sealed class StaticInterfaceMemberTests
         """,
         WithLibrary);
 
+    /// <summary>
+    /// An interface can override a member that a static one hides only explicitly, and run it on <c>super</c>.
+    /// </summary>
+    [Fact]
+    public Task MemberHiddenByAStaticOne_IsOverriddenExplicitly() => AssertRunsAsync(
+        """
+        interface I : IStaticOverPile, ICountedPile {
+            override func IObjectPile.Name(value: Int): String = "I, ${super.Name(value)}"
+            override var IObjectPile.Count: Int get() = super.Count + 1
+        }
+        class C : I { override let ICountedPile.Count: Int = 5 }
+        func Main() {
+            let pile: IObjectPile = C()
+            Print("${pile.Name(1)} ${pile.Count} ${(C() as ICountedPile).Count} ${I.Count}")
+        }
+        """,
+        "I, IObjectPile 1 12 5 12\n",
+        WithLibrary);
+
+    /// <summary>
+    /// An override in an unrelated interface comes before the static member, also where that hides what it overrides.
+    /// </summary>
+    [Fact]
+    public Task OverrideInAnUnrelatedInterface_ComesBeforeAStaticMember() => AssertRunsAsync(
+        """
+        interface K : IObjectPile {
+            override func Name(value: Int): String = "K $value"
+            override var Count: Int get() = 30
+        }
+        interface I : K, IStaticOverPile { func All(): String = "$Count ${Name(1)}" }
+        class C : I
+        func Main() {
+            let I: I = C()
+            Print("${I.All()}, ${I.Count} ${I.Name(2)}")
+        }
+        """,
+        "30 K 1, 30 K 2\n",
+        WithLibrary);
+
     [Fact]
     public void MemberHiddenByAStaticOne_IsNotUsedOnAValueOfAnInterface() => AssertDiagnostics(
         WithLibrary,
@@ -321,6 +360,8 @@ public sealed class StaticInterfaceMemberTests
         class C(let Count: Int) : IStaticDeck { func Name(value: Int): String = "" }
         class D(override let Count: Int) : IStaticOverPile { override func Name(value: Int): String = "" }
         class E : K
+        interface L : IStaticOverPile { let Count: Int; func Name(value: Int): String }
+        interface M : IStaticOverPile, ICountedPile
         func Main() { I.Count; I.Name(1); J.Name(1); K.Count; K.Name(1) }
         """,
         "SILK2129 1:33: 'Count' would hide the inherited property 'IStaticCase.Count'",
@@ -328,7 +369,10 @@ public sealed class StaticInterfaceMemberTests
         "SILK2129 1:63: 'Name' would hide the inherited method 'IStaticCase.Name'",
         "SILK2129 2:33: 'Name' would hide the inherited method 'IStaticDeck.Name'",
         "SILK2129 3:46: 'Count' would hide the inherited property 'IStaticOverPile.Count'",
-        "SILK2129 3:72: 'Name' would hide the inherited method 'IStaticOverPile.Name'");
+        "SILK2129 3:72: 'Name' would hide the inherited method 'IStaticOverPile.Name'",
+        "SILK2129 7:37: 'Count' would hide the inherited property 'IStaticOverPile.Count'",
+        "SILK2129 7:54: 'Name' would hide the inherited method 'IStaticOverPile.Name'",
+        "SILK2267 8:32: 'M' inherits 'Count' from both 'IObjectPile' and 'ICountedPile'; implement it explicitly for one of them");
 
     /// <summary>
     /// An interface that cannot be found may have the member that is meant, static or not.

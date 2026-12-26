@@ -509,25 +509,28 @@ internal sealed partial class Binder
         if (applicable.Count < 2)
             return applicable;
 
-        var declarations = applicable.ConvertAll(fit => DeclarationsOf(fit.Function));
-        List<Fit> closest = [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
-        var ofObjects = closest.FindAll(static fit => !IsStatic(fit.Function)).ConvertAll(fit => DeclarationsOf(fit.Function));
-        return closest.FindAll(fit => !IsStatic(fit.Function) || !ofObjects.Exists(others => AreOfOtherInterfaces(others, fit.Function)));
-
-        static bool AreOfOtherInterfaces(List<FunctionSymbol> declarations, FunctionSymbol function)
-            => function.ContainingType is { IsInterface: true } type
-                && declarations.TrueForAll(other => other.ContainingType is { IsInterface: true } declaring && declaring != type);
-
+        var methods = applicable.ConvertAll(fit => InterfaceMethodsFor(fit.Function, candidates) is { Count: > 0 } several ? several : [fit.Function]);
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
-        List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            =>
-            [
-                .. (InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods ? methods : [function])
-                    .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method]),
-            ];
+        var declarations = methods.ConvertAll(static several => several
+            .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])
+            .ToList());
+        return [.. applicable.Where((fit, i) => !declarations[i].TrueForAll(IsExtended) && !(IsStatic(fit.Function) ? IsAfterMethodOfObject(fit.Function) : IsExtendedByStatic(methods[i])))];
 
         bool IsExtended(FunctionSymbol declaration)
-            => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
+            => declarations.Exists(others => others.Exists(other => IsStatic(other) == IsStatic(declaration) && IsInExtending(other, declaration)));
+
+        // Those of the two kinds are never one method, so it matters which interfaces declare them, and not what they override.
+        bool IsAfterMethodOfObject(FunctionSymbol @static)
+            => @static.ContainingType is { IsInterface: true } type
+                && methods.Exists(others => others.TrueForAll(other => !IsStatic(other)
+                    && other.ContainingType is { IsInterface: true } declaring
+                    && declaring != type
+                    && !type.AllInterfaces.Contains(declaring)));
+
+        bool IsExtendedByStatic(List<FunctionSymbol> ofObjects)
+            => applicable.Exists(other => IsStatic(other.Function)
+                && other.Function.ContainingType is { IsInterface: true } type
+                && ofObjects.TrueForAll(method => method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
