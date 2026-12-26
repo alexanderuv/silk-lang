@@ -744,8 +744,8 @@ internal sealed partial class Binder
         bodyType = null;
         if (syntax is ExpressionFunctionBody exprBody)
         {
-            // An inferred return type is the body's own type, so nothing is expected of it.
-            var use = symbol.IsReturnTypeInferred ? ExpressionUse.Value : ExpressionUse.Expecting(symbol.ReturnType);
+            // An inferred return type is the body's own type.
+            var use = symbol.IsReturnTypeInferred ? ExpressionUse.Inferring(symbol) : ExpressionUse.Expecting(symbol.ReturnType);
             var expression = BindExpression(exprBody.Expression, context, use);
             bodyType = expression.Type;
 
@@ -1354,7 +1354,9 @@ internal sealed partial class Binder
                 return new BoundVariableExpression(syntax, variable);
             // A default is computed in parameter order, so only earlier parameters hold their values.
             case ParameterSymbol parameter when context.DefaultOf is { } owner && parameter.Ordinal >= owner.Ordinal:
-                _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
+                // One whose type is not known may be named like that type, which the default can use.
+                if (parameter.Type != TypeSymbol.Error)
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.DefaultRefersToLaterParameter, nameSpan, owner.Name, parameter.Name);
                 return new BoundErrorExpression(syntax);
             case ParameterSymbol parameter:
                 return new BoundParameterExpression(syntax, parameter);
