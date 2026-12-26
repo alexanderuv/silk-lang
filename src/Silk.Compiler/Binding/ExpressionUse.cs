@@ -26,8 +26,11 @@ namespace Silk.Compiler.Binding;
 /// Whether the branches of a conditional need no common type. Without one, the conditional has
 /// type <c>Any</c>, and each branch keeps its own type until it is converted to that.
 /// </param>
+/// <param name="IsForDotNet">
+/// Whether a .NET member takes the value, so that its <paramref name="ExpectedType"/> does not say yet whether it takes null.
+/// </param>
 internal readonly record struct ExpressionUse(
-    bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false, bool AllowsMixedBranches = false)
+    bool IsValueUsed, TypeSymbol? ExpectedType, bool IsDiscardedInTheEnd = false, bool AllowsMixedBranches = false, bool IsForDotNet = false)
 {
     /// <summary>
     /// Gets the type that a member with a leading dot, <c>.Monday</c>, is one of (rule 5.5.13), or

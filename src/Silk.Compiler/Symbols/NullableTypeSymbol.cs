@@ -31,11 +31,18 @@ internal sealed class NullableTypeSymbol : TypeSymbol
     /// A function type is parenthesized, so <c>((Int) -&gt; Bool)?</c> is told apart
     /// from <c>(Int) -&gt; Bool?</c>.
     /// </remarks>
-    public override string Name
-        => UnderlyingType is FunctionTypeSymbol ? $"({UnderlyingType.Name})?" : $"{UnderlyingType.Name}?";
+    public override string Name => NameOf(UnderlyingType.Name);
+
+    /// <summary>
+    /// Gets the name of this type when that of its <see cref="UnderlyingType"/> is <paramref name="underlyingType"/>.
+    /// </summary>
+    public string NameOf(string underlyingType) => UnderlyingType is FunctionTypeSymbol ? $"({underlyingType})?" : $"{underlyingType}?";
 
     /// <inheritdoc/>
     public override bool IsValueType => UnderlyingType.IsValueType;
+
+    /// <inheritdoc/>
+    public override ToStringConversion ToStringConversion => UnderlyingType.ToStringConversion;
 
     /// <inheritdoc/>
     public override bool Equals(TypeSymbol? other)

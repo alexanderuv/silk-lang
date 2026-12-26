@@ -34,7 +34,11 @@ internal sealed partial class Binder
         // `x op= e` means `x = x op e`, so only a plain assignment converts e to x's type.
         if (assignment.Compound is not { } compound)
         {
-            var assigned = BindConversion(BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type)), target.Type);
+            var isForDotNet = target is MemberTarget { Member: MetadataValueMember } or IndexerTarget or ElementTarget;
+            var value = BindExpression(syntax.Value, context, ExpressionUse.Expecting(target.Type) with { IsForDotNet = isForDotNet });
+            var assigned = isForDotNet && ReportNullForDotNet(value, target.Type)
+                ? new BoundErrorExpression(syntax.Value)
+                : BindConversion(value, target.Type);
             if (ChangesCopy(target))
             {
                 // Nothing between a variable and the assignment changes it.

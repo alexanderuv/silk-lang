@@ -186,13 +186,29 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         if (use.ExpectedType is { HasValue: true } expectedType)
-            return expectedType;
+        {
+            if (!use.IsForDotNet || values.Find(v => MayTakeAsNullable(expectedType, v.Type)) is not { } nullable)
+                return expectedType;
+
+            ReportNullForDotNet(nullable is FlexibleBlock { Value: { } value } ? value.Syntax : nullable.Syntax);
+            return TypeSymbol.Error;
+        }
 
         // A nested conditional without a common type has type Any, and leaves this one without a
         // common type too, even when each of its branches converts to the type of another branch.
-        var type = use.AllowsMixedBranches && values.Any(static v => v.Type == TypeSymbol.Any) ? TypeSymbol.Any : CommonType(values);
+        var mayBeNull = values.Any(static v => v.Type is NullableTypeSymbol);
+        var type = use.AllowsMixedBranches && !mayBeNull && values.Any(static v => v.Type == TypeSymbol.Any) ? TypeSymbol.Any : CommonType(values);
         if (type is not null)
             return type;
+
+        // An argument of a call that has been reported may be meant for a parameter that takes every branch.
+        if (mayBeNull)
+        {
+            if (use is not { AllowsMixedBranches: true, MemberType: ErrorTypeSymbol })
+                ReportUnsupported(keywordSpan, "A conditional with branches of different types, one of which may be null,");
+            return TypeSymbol.Error;
+        }
+
         if (use.AllowsMixedBranches)
             return TypeSymbol.Any;
 
@@ -567,6 +583,8 @@ internal sealed partial class Binder
             return CheckHasValue(Settle(bound));
         if (bound.Type.IsInteger)
             return true;
+        if (bound.Type == TypeSymbol.Null)
+            return CheckHasOwnType(Settle(bound));
 
         ReportNotAnInteger(bound.Syntax.Span, bound.Type);
         return false;

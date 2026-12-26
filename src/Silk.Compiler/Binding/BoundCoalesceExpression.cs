@@ -18,7 +18,7 @@ internal sealed class BoundCoalesceExpression : BoundExpression, ILoweredNode
     /// <exception cref="ArgumentException">An operand is not a <c>String</c>.</exception>
     public BoundCoalesceExpression(SyntaxNode syntax, BoundExpression left, BoundExpression right)
     {
-        if (left.Type != TypeSymbol.String)
+        if (left.Type.NonNullable != TypeSymbol.String)
             throw new ArgumentException($"The operand is of type '{left.Type.Name}', not 'String'.", nameof(left));
         if (right.Type != TypeSymbol.String)
             throw new ArgumentException($"The operand is of type '{right.Type.Name}', not 'String'.", nameof(right));

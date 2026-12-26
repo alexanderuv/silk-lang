@@ -107,6 +107,12 @@ internal sealed partial class Binder
 
         if (!IsExactType(variable.Type, parameter.Type))
         {
+            if (variable.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsExactType(underlying, parameter.Type))
+            {
+                ReportNullForDotNet(operand);
+                return error;
+            }
+
             var typeNames = new TypeNames([variable.Type, .. TypesIn(namedBy)]);
             _diagnostics.Report(DiagnosticDescriptors.Binder.ReferenceTypeMismatch, operand.Span,
                 name, NameOf(namedBy, typeNames), typeNames.Of(parameter.Type), typeNames.Of(variable.Type));

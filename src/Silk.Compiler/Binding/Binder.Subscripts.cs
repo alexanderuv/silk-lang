@@ -58,8 +58,14 @@ internal sealed partial class Binder
             return null;
         }
 
-        if (!CheckHasValue(receiver))
+        if (!CheckHasOwnType(receiver))
             return null;
+
+        if (receiver.Type is NullableTypeSymbol)
+        {
+            _diagnostics.Report(DiagnosticDescriptors.Binder.SubscriptOfNullable, syntax.Target.Span, receiver.Type.Name);
+            return null;
+        }
 
         var list = ArgumentList.Of(syntax);
         if (receiver.Type is ArrayTypeSymbol array)

@@ -117,6 +117,12 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     public static readonly PrimitiveTypeSymbol Nothing = new(SpecialType.Nothing, ToStringConversion.None, NumericKind.None, 0);
 
     /// <summary>
+    /// The type <c>Nothing?</c> of <c>null</c> where nothing gives it another one (rule 5.5). It converts to every
+    /// nullable type and to no other. No annotation can name it, and no variable has it.
+    /// </summary>
+    public static readonly NullableTypeSymbol Null = new(Nothing);
+
+    /// <summary>
     /// The error type used for error recovery during binding.
     /// </summary>
     public static readonly ErrorTypeSymbol Error = new();
@@ -186,6 +192,16 @@ internal abstract class TypeSymbol : Symbol, IEquatable<TypeSymbol>
     /// Gets whether this is an interface, of the program or of .NET.
     /// </summary>
     public virtual bool IsInterface => false;
+
+    /// <summary>
+    /// Gets this type without its <c>?</c>.
+    /// </summary>
+    public TypeSymbol NonNullable => this is NullableTypeSymbol { UnderlyingType: var underlying } ? underlying : this;
+
+    /// <summary>
+    /// Gets the type that .NET has for this one: a nullable reference type is the same type there as the one without <c>?</c>.
+    /// </summary>
+    public TypeSymbol DotNetType => IsValueType ? this : NonNullable;
 
     /// <summary>
     /// Gets whether this is a numeric type.

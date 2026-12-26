@@ -107,7 +107,7 @@ internal sealed partial class Binder
     {
         var toImplement = FindMembersToImplement(method, type);
         Implement(method, type, toImplement.Where(static other => DeclarationObstacleOf(other) is null), compared: null);
-        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameSignature(common, method));
+        var replaced = type.CommonMethods.FirstOrDefault(common => common.Name == method.Name && HaveSameDotNetSignature(common, method));
         var isValid = !ReportUndeclarableDefault(method, InterfaceMembersLike(method, type).Concat(toImplement), DeclarationOf(method).Name.Span, type)
             && CheckOverrideInStruct(method, DeclarationOf(method), replaced);
         CheckDefaultValues(method);
@@ -259,7 +259,15 @@ internal sealed partial class Binder
             return false;
         }
 
+        // What .NET declares keeps its nullability in an override (rule 4.9.1).
+        if (TakesMoreNulls(first, second) || TakesMoreNulls(second, first))
+            return false;
+
         return IdentitiesOf(first).Zip(IdentitiesOf(second)).All(static pair => pair.First is not null && pair.First == pair.Second);
+
+        static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
+            => other is MetadataMethod dotNet
+                && method.Parameters.Zip(dotNet.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol && !dotNet.AcceptsNull(pair.Second));
 
         IEnumerable<string?> IdentitiesOf(FunctionSymbol method)
             => method is MetadataFunction dotNet
@@ -267,7 +275,7 @@ internal sealed partial class Binder
                 : method.Parameters.Select(IdentityOf);
 
         string? IdentityOf(ParameterSymbol parameter)
-            => this.IdentityOf(parameter.Type) is { } type
+            => this.IdentityOf(parameter.Type.DotNetType) is { } type
                 ? $"{type}{(parameter.IsVararg ? "[]" : "")}{(parameter.ReferenceKind == ReferenceKind.Ref ? "&" : "")}"
                 : null;
     }
@@ -334,7 +342,7 @@ internal sealed partial class Binder
     /// Gets whether <c>Any</c> has a public method with the name and parameters of <paramref name="method"/>.
     /// </summary>
     private bool HasSignatureOfAny(FunctionSymbol method)
-        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameSignature(ofAny, method));
+        => _core.MethodsOfAny.Any(ofAny => ofAny.Name == method.Name && HaveSameDotNetSignature(ofAny, method));
 
     /// <summary>
     /// Reports that <paramref name="method"/>, an <c>override</c> named at <paramref name="span"/>, overrides nothing,
@@ -562,6 +570,13 @@ internal sealed partial class Binder
         var syntax = member is FunctionSymbol function ? function.Declaration?.ReturnType : property?.TypeSyntax;
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
+
+        // Rule 4.9.1 allows an override that never returns null.
+        if (!hasSetter && !actual.IsValueType && expected is NullableTypeSymbol && IsImplicitConversion(actual, expected))
+        {
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, "An override whose type is not nullable like the overridden one");
+            return false;
+        }
 
         var owner = NamedOwnerOf(overridden);
         var names = new TypeNames([actual, expected, owner]);

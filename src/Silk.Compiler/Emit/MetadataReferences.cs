@@ -75,6 +75,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public EntityHandle GetType(TypeSymbol type)
     {
+        type = type.DotNetType;
         switch (type)
         {
             case MetadataTypeSymbol metadataType:
@@ -367,6 +368,7 @@ internal sealed class MetadataReferences(MetadataBuilder metadata, CoreTypes cor
     /// </summary>
     public void Encode(SignatureTypeEncoder encoder, TypeSymbol type)
     {
+        type = type.DotNetType;
         switch (type)
         {
             case MetadataTypeSymbol named:

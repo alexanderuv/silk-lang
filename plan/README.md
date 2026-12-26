@@ -128,8 +128,13 @@ The parser and `grammar/silk.ebnf` disagreed in five places. Each is assigned to
   - `as?` and nullable, generic and function types after `is` and `as` are reported once as not yet supported.
   - Classes and structs implement .NET interfaces such as `IDisposable`, interfaces extend them, and classes override the methods and properties of .NET classes: `class MyError(message: String, let Code: Int) : Exception(message) { override var Message: String get() = "${super.Message} ($Code)" }`. All the rules for Silk members apply. A call of an override may omit what the .NET method has a default value for, and the default members of a C# interface are inherited. A .NET member that Silk cannot declare yet, such as an event, an indexer, a generic method, or one with an `out` parameter or a nullable type, cannot be overridden, and a type cannot have an interface or an abstract base class that requires one. The error names the member and the reason.
   - Overriding `Equals(other: Any?)` is reported once as not yet supported. So are generic interfaces, in a class a member of `Any` on `super<I>` for an interface `I`, and on `super` a member of a .NET interface that another .NET interface gives a body. A member inherited from a generic .NET class implements an interface member, unless its signature uses a generic type or the class needs a bridge that would have to name the generic class.
+- **Null safety (V8, begun):**
+  - `String?`, `Any?` and every other nullable reference type can be written for a local, parameter, return value, property and interface member, and holds a value or `null`. A `T` converts to `T?`, a `Square?` to `Shape?`, and everything to `Any?`, but a `T?` never to a type without `?`. A value that may be null has no members and no subscripts.
+  - `null` takes the nullable type that its place expects. Where nothing gives it one, as in `let x = null` and `null.ToString()`, it is an error, and so are `Unit?` and `Nothing?`.
+  - Overloads that differ only in the `?` of a reference type are an error.
+  - Not yet supported: nullable value types, `?.`, `?[`, `??`, `!!`, comparisons with a value that may be null and its text, `is` and `as` with one, smart casts, conditionals such as `c ? "a" : null` without an expected type, overriding a member of type `T?` with one of type `T`, and giving a .NET member a value that may be null.
 - **Diagnostics:** report real `line:col` positions. Anything else is rejected with a "not yet supported" error instead of producing a broken assembly.
-- **Next:** V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
+- **Next:** the rest of V8 (null safety). Bitwise operators were deferred out of V1; ranges become values with the standard library (V14).
 
 ## Architecture
 

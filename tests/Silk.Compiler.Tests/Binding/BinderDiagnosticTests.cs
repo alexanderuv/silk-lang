@@ -246,7 +246,7 @@ public sealed class BinderDiagnosticTests
             func F(x: Int?) { }
             func Main() { }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
-        Assert.Equal("A nullable type is not yet supported by the compiler", d.Message);
+        Assert.Equal("A nullable value type is not yet supported by the compiler", d.Message);
     }
 
     [Fact]
@@ -257,17 +257,6 @@ public sealed class BinderDiagnosticTests
             func Main() { }
             """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 1, 11);
         Assert.Equal("A generic type is not yet supported by the compiler", d.Message);
-    }
-
-    [Fact]
-    public void UnsupportedNullLiteral_IsDescribedInWords()
-    {
-        var d = AssertSingleError("""
-            func Main() {
-                Print(null)
-            }
-            """, DiagnosticDescriptors.Binder.UnsupportedConstruct, 2, 11);
-        Assert.Equal("The 'null' literal is not yet supported by the compiler", d.Message);
     }
 
     [Fact]

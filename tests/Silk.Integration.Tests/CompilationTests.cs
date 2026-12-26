@@ -265,6 +265,33 @@ public sealed class CompilationTests
 
             """
         },
+        // A null reference is stored, passed and returned like a value.
+        {
+            "nullable-references.silk",
+            """
+            Box(Text=local, Item=assigned, Shape=null, Writer=null)
+            Box(Text=null, Item=null, Shape=null, Writer=null)
+            Box(Text=first, Item=null, Shape=null, Writer=null)
+            Box(Text=a, Item=true, Shape=Tile, Writer=)
+            Box(Text=argument, Item=null, Shape=Tile, Writer=null)
+            Box(Text=null, Item=1.5, Shape=null, Writer=null)
+            Box(Text=a, Item=null, Shape=null, Writer=null)
+            Box(Text=null, Item=b, Shape=null, Writer=null)
+            Box(Text=picked, Item=null, Shape=null, Writer=null)
+            Box(Text=null, Item=5, Shape=Tile, Writer=null)
+            Box(Text=null, Item=null, Shape=Square, Writer=null)
+            Box(Text=later, Item=null, Shape=null, Writer=null)
+            Box(Text=s, Item=c, Shape=Tile, Writer=null)
+            Box(Text=null, Item=null, Shape=null, Writer=null)
+            Box(Text=s, Item=null, Shape=null, Writer=null)
+            Box(Text=local, Item=local, Shape=null, Writer=null)
+            Box(Text=null, Item=1, Shape=null, Writer=null)
+            true false true
+            String? String? String? Any?
+            Box(Text=null, Item=1.2, Shape=null, Writer=null)
+
+            """
+        },
         { "numeric-conversions.silk", "1666666666.6666667\n2\n200\n33\n255\n46\n705032704 4294967295 0.1\n" },
         // The defaults are those of the first declaration.
         {
@@ -1063,7 +1090,7 @@ public sealed class CompilationTests
                 $"{Binder.MemberMayBeNull.Id} 11:11: 'Exception.InnerException' may return null, and nullable values are not yet supported by the compiler",
                 $"{Binder.MemberMayBeNull.Id} 12:11: 'Exception.Source' may return null, and nullable values are not yet supported by the compiler",
                 $"{Binder.MemberMayBeNull.Id} 13:14: 'Exception.HelpLink' may return null, and nullable values are not yet supported by the compiler",
-                $"{Binder.UnsupportedConstruct.Id} 16:20: The 'null' literal is not yet supported by the compiler",
+                $"{Binder.UnsupportedConstruct.Id} 16:20: Giving a .NET member a value that may be null is not yet supported by the compiler",
             ]
         },
         {
@@ -1514,6 +1541,31 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedType.Id} 31:14: The type 'Person.Dog' could not be found",
                 $"{Binder.UnknownMember.Id} 31:34: The type 'Person' has no member named 'Dog'",
                 $"{Binder.TypeMismatch.Id} 33:12: Cannot convert type 'String' to 'Int'",
+            ]
+        },
+        // Each is one error, and nothing follows from it.
+        {
+            "errors/nullable-references.silk",
+            [
+                $"{Binder.DefaultValueTypeMismatch.Id} 7:29: Default value of parameter 'text' of 'Default': cannot convert type 'String?' to 'String'",
+                $"{Binder.TypeMismatch.Id} 8:32: Cannot convert type 'String?' to 'String'",
+                $"{Binder.TypeMismatch.Id} 11:24: Cannot convert type 'String?' to 'String'",
+                $"{Binder.TypeMismatch.Id} 13:12: Cannot convert type 'String?' to 'String'",
+                $"{Binder.ArgumentTypeMismatch.Id} 14:10: Argument for parameter 'text' of 'Take': cannot convert type 'String?' to 'String'",
+                $"{Binder.ArgumentTypeMismatch.Id} 15:13: Argument for parameter 'value' of 'TakeAny': cannot convert type 'String?' to 'Any'",
+                $"{Binder.ArgumentTypeMismatch.Id} 16:12: Argument for parameter 'Name' of 'Holder': cannot convert type 'String?' to 'String'",
+                $"{Binder.TypeMismatch.Id} 17:39: Cannot convert type 'String?' to 'String'",
+                $"{Binder.TypeMismatch.Id} 18:20: Cannot convert type 'String?' to 'Any'",
+                $"{Binder.NullToNonNullable.Id} 21:24: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.NullToNonNullable.Id} 22:12: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.NullToNonNullable.Id} 23:10: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.NullToNonNullable.Id} 24:16: 'null' cannot be converted to 'String'; only a nullable type can hold it",
+                $"{Binder.TypeInferredFromNull.Id} 26:13: The type of 'x' cannot be inferred from 'null'; add a type annotation",
+                $"{Binder.NullWithoutType.Id} 27:5: 'null' has no type here; use it where a nullable type is expected",
+                $"{Binder.MemberOfNullable.Id} 28:13: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 29:13: Cannot use 'Trim' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.SubscriptOfNullable.Id} 30:5: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first",
+                $"{Binder.UnassignedVariable.Id} 33:25: Variable 'unassigned' must be assigned before it is used",
             ]
         },
         // The line break cuts off three strings, one inside the other; only the innermost is reported.

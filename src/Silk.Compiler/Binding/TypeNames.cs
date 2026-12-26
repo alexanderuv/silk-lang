@@ -34,6 +34,7 @@ internal sealed class TypeNames
     public string Of(TypeSymbol type) => type switch
     {
         ArrayTypeSymbol array => array.NameOf(Of(array.ElementType)),
+        NullableTypeSymbol nullable => nullable.NameOf(Of(nullable.UnderlyingType)),
         _ when !_shared.Contains(type.Name) => type.Name,
         NamedTypeSymbol named => named.FullName,
         // It has no value, but .NET has a name for it, which a program can write.
@@ -42,5 +43,5 @@ internal sealed class TypeNames
         _ => type.Name,
     };
 
-    private static TypeSymbol WithoutArrays(TypeSymbol type) => type is ArrayTypeSymbol array ? WithoutArrays(array.ElementType) : type;
+    private static TypeSymbol WithoutArrays(TypeSymbol type) => type.NonNullable is ArrayTypeSymbol array ? WithoutArrays(array.ElementType) : type.NonNullable;
 }

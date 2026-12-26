@@ -12,6 +12,6 @@ func Main() {
     error.Source += "!"
     if error.HelpLink == "" { }
 
-    // Neither can the literal.
+    // Neither can null be given to a .NET member.
     error.Source = null
 }

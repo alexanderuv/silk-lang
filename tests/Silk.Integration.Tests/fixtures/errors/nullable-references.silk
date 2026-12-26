@@ -1,0 +1,34 @@
+// A value that may be null never reaches a type without '?', and has no members.
+struct Holder(let Name: String)
+
+func Maybe(): String? = null
+func Take(text: String) { }
+func TakeAny(value: Any) { }
+func Default(text: String = Maybe()) { }
+func Return(): String { return Maybe() }
+
+func Main() {
+    let text: String = Maybe()
+    var name = "a"
+    name = Maybe()
+    Take(Maybe())
+    TakeAny(Maybe())
+    Holder(Maybe())
+    let branch: String = true ? "a" : Maybe()
+    let any: Any = Maybe()
+
+    // Neither does the literal.
+    let none: String = null
+    name = null
+    Take(null)
+    let cast = null as String
+
+    let x = null
+    null.ToString()
+    Maybe().Length
+    Maybe().Trim()
+    Maybe()[0]
+
+    let unassigned: String?
+    let read: String? = unassigned
+}

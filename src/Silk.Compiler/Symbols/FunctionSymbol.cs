@@ -181,7 +181,7 @@ internal class FunctionSymbol(
 
     /// <summary>
     /// Gets whether the signature has the same types in .NET as that of <paramref name="other"/>, neither of which .NET
-    /// declares. The elements of an array have no nullability there. A type with an error is the same as no other.
+    /// declares. Reference types and the elements of an array have no nullability there. A type with an error is the same as no other.
     /// </summary>
     public bool HasSameTypesAs(FunctionSymbol other)
     {
@@ -192,7 +192,7 @@ internal class FunctionSymbol(
         static bool AreSame(TypeSymbol first, TypeSymbol second) => (first, second) switch
         {
             (ArrayTypeSymbol one, ArrayTypeSymbol two) => one.WithoutNullability == two.WithoutNullability,
-            _ => first != TypeSymbol.Error && first == second,
+            _ => first != TypeSymbol.Error && first.DotNetType == second.DotNetType,
         };
     }
 
