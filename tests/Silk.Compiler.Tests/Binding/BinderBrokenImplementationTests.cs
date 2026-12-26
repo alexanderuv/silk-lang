@@ -4,12 +4,13 @@ namespace Silk.Compiler.Tests.Binding;
 
 /// <summary>
 /// Members that have been reported, or that the parser abandoned, and that may be meant to implement or override a member of an
-/// interface. That one is not reported as missing or as inherited from several interfaces then.
+/// interface. That one is not reported as missing or as inherited from several interfaces then, nor are its uses as ambiguous.
 /// </summary>
 public sealed class BinderBrokenImplementationTests
 {
     private const string Main = "\nfunc Main() { }";
     private const string TwoMethods = "interface A { func F(n: Int): String = \"1\" }\ninterface B { func F(n: Int): String = \"2\" }\n";
+    private const string TwoDefaults = "interface A { func F(n: Int = 1) }\ninterface B { func F(n: Int = 2) }\n";
     private const string TwoProperties = "interface A { var P: Int get() = 1 }\ninterface B { var P: Int get() = 2 }\n";
 
     // ---- Beside members of several interfaces ----
@@ -218,6 +219,132 @@ public sealed class BinderBrokenImplementationTests
             $"{TwoMethods.Replace("String = \"2\"", "Int = 2")}{Types}{Main}",
             "SILK2014 4:39: The type 'Unknown' could not be found",
             "SILK2225 5:17: 'C' cannot inherit both 'A.F' and 'B.F' because no return type fits both\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+    }
+
+    // ---- Below a broken member that is meant for both of two interfaces ----
+
+    /// <summary>
+    /// The default values of both, and a use that could mean either, belong to the broken member.
+    /// </summary>
+    [Theory]
+    [InlineData("interface J : A, B { override func F(n: Unknown) { } }", "SILK2014 3:41: The type 'Unknown' could not be found")]
+    [InlineData("interface J : A, B { override func F(n: Unknown) }", "SILK2014 3:41: The type 'Unknown' could not be found")]
+    [InlineData("interface J : A, B { override func F(n: String) { } }", "SILK2125 3:36: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n1:20: 'A.F' is declared here")]
+    [InlineData("open class J : A, B { override func F(n: Unknown) { } }", "SILK2014 3:42: The type 'Unknown' could not be found")]
+    public void DefaultValuesBelowABrokenMember_AreNotReported(string j, string error)
+    {
+        var listed = j.StartsWith("open class", StringComparison.Ordinal) ? "J()" : "J";
+        AssertErrors(
+            $$"""
+            {{TwoDefaults}}{{j}}
+            class C : {{listed}} { override func F(n: Int) { } }
+            abstract class D : {{listed}} { func G() { F(); self.F() } }
+            func G(j: J, d: D) { j.F(); d.F() }
+            func Main() { C().F() }
+            """,
+            error);
+    }
+
+    [Theory]
+    [InlineData("interface J : A, B { override func F(n: ) { } }")]
+    [InlineData("interface J : A, B { override F(n: Int) { } }")]
+    public void DefaultValuesBelowAMemberWithASyntaxError_AreNotReported(string j)
+        => AssertSyntaxErrors(
+            1, $"{TwoDefaults}{j}\nclass C : J {{ override func F(n: Int) {{ }} }}\nstruct S : J {{ override func F(n: Int) {{ }} }}\nfunc G(j: J) {{ j.F() }}\nfunc Main() {{ C().F(); S().F() }}");
+
+    /// <summary>
+    /// The class inherits its member, and the broken one is not of the first interface.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfAnInheritedMemberBelowABrokenOne_AreNotReported()
+        => AssertErrors(
+            $"{TwoDefaults}interface Z {{ func F(n: Int) }}\ninterface J : A, B {{ override func F(n: Unknown) {{ }} }}\nopen class X {{ func F(n: Int) {{ }} }}\nclass C : X(), Z, J{Main}",
+            "SILK2014 4:41: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// With an explicit implementation of one, the other member has only the default values of the second.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A, B { override func A.F(n: Unknown) { }; override func F(n: Int) { } }", "3:39")]
+    [InlineData("open class X : A { override func A.F(n: Unknown) { } }\nclass C : X(), B { override func F(n: Int) { } }", "3:41")]
+    [InlineData("abstract class X : A, B { override func A.F(n: Unknown) { } }\nclass C : X() { override func F(n: Int) { } }", "3:48")]
+    public void DefaultValuesBesideABrokenExplicitImplementation_AreNotReported(string types, string position)
+        => AssertErrors($"{TwoDefaults}{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// The broken member is meant for one of the two only, or for neither.
+    /// </summary>
+    [Theory]
+    [InlineData("interface J : A { override func F(n: Unknown) { } }\nclass C : J, B { override func F(n: Int) { } }", "3:38", "4:32", "A", "B")]
+    [InlineData("interface J : A, B { override func G(n: Unknown) { } }\nclass C : J { override func F(n: Int) { } }", "3:41", "4:29", "A", "B")]
+    [InlineData("interface J { func F(n: Unknown) { } }\nclass C : J, A, B { override func F(n: Int) { } }", "3:25", "4:35", "A", "B")]
+    [InlineData("open class X { open func F(n: Unknown) { } }\nclass C : X(), A, B { override func F(n: Int) { } }", "3:31", "4:37", "A", "B")]
+    [InlineData("open class X : A { override func F(n: Unknown) { } }\nclass C : X(), B { override func F(n: Int) { } }", "3:39", "4:34", "B", "A")]
+    [InlineData("class C : A, B { override func F(n: Unknown) { }; override func F(n: Int) { } }", "3:37", "3:65", "A", "B")]
+    [InlineData("interface J : A { override func F(n: Unknown) { } }\nopen class X { func F(n: Int) { } }\nclass C : X(), J, B", "3:38", "5:19", "A", "B")]
+    public void DefaultValuesThatNoBrokenMemberIsMeantFor_AreStillReported(string types, string unknown, string conflict, string first, string second)
+    {
+        var positions = new Dictionary<string, string> { ["A"] = "1:20", ["B"] = "2:20" };
+        AssertErrors(
+            $"{TwoDefaults}{types}{Main}",
+            $"SILK2014 {unknown}: The type 'Unknown' could not be found",
+            $"SILK2268 {conflict}: 'F' takes default values from both '{first}.F' and '{second}.F'; only one of them may declare defaults\n{positions[first]}: '{first}.F' is declared here\n{positions[second]}: '{second}.F' is declared here");
+    }
+
+    /// <summary>
+    /// The members have different types, or the names of their parameters say which arguments are meant.
+    /// </summary>
+    [Fact]
+    public void OtherAmbiguousUsesOfABrokenMember_AreNotReported()
+    {
+        AssertErrors(
+            $"interface A {{ func F(n: Int): Int }}\ninterface B {{ func F(n: Int): String }}\ninterface J : A, B {{ override func F(n: String): Int = 1 }}\nfunc G(j: J) {{ j.F(1) }}{Main}",
+            "SILK2125 3:36: 'F(String)' overrides nothing; 'A' declares 'F(Int)'\n1:20: 'A.F' is declared here");
+        AssertErrors(
+            $"interface A {{ func F(a: Int, b: Int) }}\ninterface B {{ func F(b: Int, a: Int) }}\ninterface J : A, B {{ override func F(a: Int) {{ }} }}\nfunc G(j: J) {{ j.F(a: 1, b: 2) }}{Main}",
+            "SILK2125 3:36: 'F(Int)' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here");
+        foreach (var name in new[] { "P", "A.P" })
+        {
+            AssertSyntaxErrors(
+                1, $"interface A {{ let P: Int }}\ninterface B {{ let P: String }}\ninterface J : A, B {{ override var {name}: get() = 1 }}\ninterface K : J {{ func G() {{ Print(P); Print(self.P) }} }}\nfunc G(k: K) {{ Print(k.P) }}{Main}");
+        }
+    }
+
+    [Theory]
+    [InlineData("interface J : A, B { override func F(n: Unknown) = \"x\" }\ninterface K : J { func G() = super.F(1) }\nclass C : J { func G() = super.F(1) }", "3:41")]
+    [InlineData("open class X : A, B { override func F(n: Unknown) = \"x\" }\nclass C : X() { func G() = super.F(1) }", "3:42")]
+    public void BrokenMemberOnSuper_IsReportedAlone(string types, string position)
+        => AssertErrors($"{TwoMethods}{types}{Main}", $"SILK2014 {position}: The type 'Unknown' could not be found");
+
+    [Fact]
+    public void BrokenPropertyOnSuper_IsReportedAlone()
+        => AssertSyntaxErrors(
+            1, $"{TwoProperties}interface J : A, B {{ override var P: get() = 1 }}\ninterface K : J {{ func G() {{ Print(super.P) }} }}\nclass C : J {{ func G() {{ Print(super.P) }} }}{Main}");
+
+    /// <summary>
+    /// On <c>super</c> in its own type, the broken member is not meant.
+    /// </summary>
+    [Theory]
+    [InlineData("interface C : A, B { override func F(n: Unknown): String = super.F(1) }", "3:41", "3:66")]
+    [InlineData("class C : A, B { override func F(n: Unknown): String = super.F(1) }", "3:37", "3:62")]
+    public void AmbiguousSuperInTheBrokenMemberItself_IsStillReported(string type, string unknown, string super)
+        => AssertErrors(
+            $"{TwoMethods}{type}{Main}",
+            $"SILK2014 {unknown}: The type 'Unknown' could not be found",
+            $"SILK2269 {super}: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
+
+    [Fact]
+    public void UseThatNoBrokenMemberIsMeantFor_IsStillReported()
+    {
+        const string Ambiguous = "'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
+        AssertErrors(
+            $"{TwoDefaults}interface J : A {{ override func F(n: Unknown) {{ }} }}\ninterface K : J, B\nfunc G(k: K) {{ k.F() }}{Main}",
+            "SILK2014 3:38: The type 'Unknown' could not be found",
+            $"SILK2227 5:18: {Ambiguous}");
+        AssertErrors(
+            $"{TwoDefaults}interface J : A, B {{ override func G(n: Unknown) {{ }} }}\nfunc G(j: J) {{ j.F() }}{Main}",
+            "SILK2014 3:41: The type 'Unknown' could not be found",
+            $"SILK2227 4:18: {Ambiguous}");
     }
 
     // ---- In an interface ----

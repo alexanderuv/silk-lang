@@ -494,7 +494,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
     /// it from an interface and another one from a second interface, and the use can mean each. Nothing is reported if the
-    /// two have been, as members that <paramref name="type"/> cannot inherit together.
+    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if the use may mean one with an error
+    /// instead (see <see cref="MayMeanMemberWithError"/>).
     /// </summary>
     /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
@@ -504,7 +505,8 @@ internal sealed partial class Binder
         if (FindAmbiguousProperty(type, property, site) is not { } other)
             return false;
 
-        ReportAmbiguousMember(property, other, span);
+        if (!MayMeanMemberWithError(type, [property, other], isSuper: false, site.Scope))
+            ReportAmbiguousMember(property, other, span);
         return true;
     }
 
@@ -1254,43 +1256,83 @@ internal sealed partial class Binder
     /// meant for is decided in <see cref="CheckAbstractMembers"/>.
     /// </param>
     private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut = false)
+        => HasGeneratedMethodWithError(type, member.Name)
+            || SelfAndSupertypesOf(type).Any(declaring => MayDeclareMemberFor(declaring, type, member, isLeftOut));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a member with an error because of which it may have only one of
+    /// <paramref name="members"/>, which have the same name and parameters and of which at least one is of an interface: a single
+    /// type declares it and it may be meant for several of them, or it implements one explicitly, so that only the others are
+    /// left. What is wrong with several of them together is then not reported, as in <see cref="MayHaveMemberFor"/>.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="members">The members.</param>
+    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
+    /// <param name="isImplemented">
+    /// Whether <paramref name="type"/> declares one without an error for them. One of a base class is then meant only for those of
+    /// the interfaces that this class has.
+    /// </param>
+    private bool MayHaveOneMemberFor(DeclaredTypeSymbol type, IReadOnlyCollection<ValueSymbol> members, bool includesOwn = true, bool isImplemented = false)
     {
-        if (GeneratedMethodsOf(type, member.Name).Any(static method => HasFailedParameterType(method) || HasParameterTwice(method)))
+        var name = members.First().Name;
+        return includesOwn && HasGeneratedMethodWithError(type, name)
+            || SelfAndSupertypesOf(type).Any(declaring => (includesOwn || declaring != type)
+                && members.Count(member => (!isImplemented || declaring.AllInterfaces.Contains(member.ContainingType))
+                    && MayDeclareMemberFor(declaring, type, member, isLeftOut: false)) > (HasFailedExplicit(declaring, name) ? 0 : 1));
+    }
+
+    /// <summary>
+    /// Gets whether a use of <paramref name="members"/>, members of several interfaces that <paramref name="type"/> has, may mean
+    /// one with an error that takes their place (see <see cref="MayHaveOneMemberFor"/>). On a <c>super</c> in the code of the type,
+    /// as <paramref name="isSuper"/> and <paramref name="scope"/> say, it cannot mean one of the type itself.
+    /// </summary>
+    private bool MayMeanMemberWithError(NamedTypeSymbol? type, IReadOnlyCollection<ValueSymbol> members, bool isSuper, Scope scope)
+        => type is DeclaredTypeSymbol declared && MayHaveOneMemberFor(declared, members, includesOwn: !(isSuper && IsIn(declared, scope)));
+
+    /// <summary>
+    /// Gets whether <paramref name="declaring"/>, which is <paramref name="type"/> or a supertype of it, declares a member with an
+    /// error that <paramref name="type"/> has and that may be meant for <paramref name="member"/> (see
+    /// <see cref="MayHaveMemberFor"/>).
+    /// </summary>
+    private bool MayDeclareMemberFor(DeclaredTypeSymbol declaring, DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut)
+    {
+        if (declaring is InterfaceSymbol && !declaring.AllInterfaces.Contains(member.ContainingType))
+            return false;
+        if (HasFailedExplicit(declaring, member.Name))
             return true;
 
-        return SelfAndSupertypesOf(type)
-            .Where(declaring => declaring is not InterfaceSymbol || declaring.AllInterfaces.Contains(member.ContainingType))
-            .Any(MayDeclareIt);
-
-        bool MayDeclareIt(DeclaredTypeSymbol declaring)
-        {
-            if (_failedMembers.Contains((declaring, member.Name, IsExplicit: true, IsPrivate: false)))
-                return true;
-
-            // The methods of a class are added to it only after its interfaces have been compared.
-            ValueSymbol[] named =
-            [
-                .. declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
-                    .Concat<ValueSymbol>(declaring.Properties)
-                    .Where(own => own.Name == member.Name),
-            ];
-            return !Array.Exists(named, own => AreSameMember(own, member))
-                && (_failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: false))
-                    || declaring == type && _failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: true))
-                    || HasParameterMeantAsOverride(declaring, member.Name)
-                    || Array.Exists(named, own => HasError(own) && (declaring == type || IsInheritedFrom(declaring, own))));
-        }
+        // The methods of a class are added to it only after its interfaces have been compared.
+        ValueSymbol[] named =
+        [
+            .. declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
+                .Concat<ValueSymbol>(declaring.Properties)
+                .Where(own => own.Name == member.Name),
+        ];
+        return !Array.Exists(named, own => AreSameMember(own, member))
+            && (_failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: false))
+                || declaring == type && _failedMembers.Contains((declaring, member.Name, IsExplicit: false, IsPrivate: true))
+                || HasParameterMeantAsOverride(declaring, member.Name)
+                || Array.Exists(named, own => HasError(own) && (declaring == type || IsInherited(own))));
 
         bool HasError(ValueSymbol own)
             => HasFailedParameterType(own) && member is FunctionSymbol
-                || _overridesOfNothing.ContainsKey(own) && !(isLeftOut && own.ContainingType is not InterfaceSymbol);
+                || _overridesOfNothing.ContainsKey(own) && !(isLeftOut && declaring is not InterfaceSymbol);
 
-        bool IsInheritedFrom(DeclaredTypeSymbol declaring, ValueSymbol own)
-            => VisibilityOf(own) != Visibility.Private && !(isLeftOut && declaring is InterfaceSymbol && IsAbstract(own));
-
-        // Two parameters of the constructor with one name have been reported.
-        static bool HasParameterTwice(MethodSymbol method) => method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count;
+        bool IsInherited(ValueSymbol own) => VisibilityOf(own) != Visibility.Private && !(isLeftOut && declaring is InterfaceSymbol && IsAbstract(own));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares a member with an error that has an interface before <paramref name="name"/>.
+    /// </summary>
+    private bool HasFailedExplicit(DeclaredTypeSymbol type, string name) => _failedMembers.Contains((type, name, IsExplicit: true, IsPrivate: false));
+
+    /// <summary>
+    /// Gets whether the compiler generates a method <paramref name="name"/> for <paramref name="type"/> whose parameters have an
+    /// error: an unknown type, or the name of another one. Both have been reported at the constructor.
+    /// </summary>
+    private static bool HasGeneratedMethodWithError(DeclaredTypeSymbol type, string name)
+        => GeneratedMethodsOf(type, name).Any(static method => HasFailedParameterType(method)
+            || method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count);
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interfaces of both <paramref name="member"/> and <paramref name="other"/>
