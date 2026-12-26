@@ -96,6 +96,7 @@ public sealed class BinderThisAndBaseTests
     [InlineData("class C(let A: Int) : Missing { init() { this(1) } }")]
     [InlineData("class C(let A: Int) : Missing { init() { base(1) } }")]
     [InlineData("class C : Missing { init() { base(1) }; func F() { this.F(); base.F() } }")]
+    [InlineData("class C : Missing { let A: Int; init(n: Int) { this.A = n } }")]
     public void ThisOrBaseWithAnUnknownBaseClass_ReportsOnlyThatClass(string declaration)
         => AssertErrors(declaration + Main, $"SILK2014 1:{declaration.IndexOf("Missing", StringComparison.Ordinal) + 1}: The type 'Missing' could not be found");
 
@@ -118,6 +119,46 @@ public sealed class BinderThisAndBaseTests
     [Fact]
     public void ThisOrBaseInAConstructor_IsAnErrorThatNamesTheKeyword()
         => AssertErrors($"class C {{ init() {{ Print(this); base.ToString() }} }}{Main}", $"SILK2237 1:26: {ThisIsSelf}", $"SILK2237 1:33: {BaseIsSuper}");
+
+    /// <summary>
+    /// A property that is assigned after <c>this.</c> counts as assigned, as it does after <c>self.</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("class C { let X: Int; init(x: Int) { this.X = x } }", 38)]
+    [InlineData("struct C { let X: Int; init(x: Int) { this.X = x } }", 39)]
+    [InlineData("class C { let X: Int; let Y: Int; init(x: Int) { this.X = x; this.Y = x } }", 50, 62)]
+    [InlineData("class C : B { let X: Int; init(x: Int) : super(x) { this.X = x } }", 53)]
+    [InlineData("class C { let X: Int; init(x: Int) { if x > 1 { this.X = x } else { self.X = 1 } } }", 49)]
+    [InlineData("class C { let X: Int; init { this.X = 2 } }", 30)]
+    [InlineData("class C { let X: Int; init() { (this).X = 2 } }", 33)]
+    [InlineData("class C { let X: Int; init(x: Int) { this.X = x }; func F(): Int { let c = this; return c.X } }", 38, 76)]
+    public void AssignmentAfterThis_GivesAPropertyItsValue(string declaration, params int[] columns)
+        => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", [.. columns.Select(static column => $"SILK2237 1:{column}: {ThisIsSelf}")]);
+
+    /// <summary>
+    /// In a call that is wrong itself, <c>this(...)</c>, <c>base(...)</c> and an assignment through <c>this</c> are not known to
+    /// be missing.
+    /// </summary>
+    [Theory]
+    [InlineData("class C(let A: Int) { init() { Missing(this(1)) } }", 32)]
+    [InlineData("class C(let A: Int) { init() { Missing(this.init(1)) } }", 32)]
+    [InlineData("class C(let A: Int) { init() { Missing(base(1)) } }", 32)]
+    [InlineData("class C : B { init() { Missing(base(1)) } }", 24)]
+    [InlineData("class C { let X: Int; init() { Missing(&this.X) } }", 32)]
+    public void ThisOrBaseInACallOfAnUnknownFunction_ReportsOnlyThatFunction(string declaration, int column)
+        => AssertErrors($"{declaration}\nopen class B(n: Int){Main}", $"SILK2002 1:{column}: The function 'Missing' does not exist");
+
+    /// <summary>
+    /// Outside a class, <c>super</c> reaches the defaults of interfaces (rule 5.5.9).
+    /// </summary>
+    [Theory]
+    [InlineData("struct S : I { override func A() { base.D() } }", $"SILK2237 1:36: {BaseIsSuper}")]
+    [InlineData("struct S : I { override func D(): Int = base.D() + 1; override func A() { } }", $"SILK2237 1:41: {BaseIsSuper}")]
+    [InlineData("interface S : I { func F() { Print(base.P) } }", $"SILK2237 1:36: {BaseIsSuper}")]
+    [InlineData("interface S : I { func F() { base.A() } }", $"SILK2001 1:30: {NoBase}")]
+    [InlineData("interface S : I { func F() { base.ToString() } }", $"SILK2001 1:30: {NoBase}")]
+    public void BaseOutsideAClass_NamesSuperForADefaultOfAnInterface(string declaration, string error)
+        => AssertErrors($"{declaration}\ninterface I {{ func A(); func D(): Int = 1; var P: Int get() = 1 }}{Main}", error);
 
     /// <summary>
     /// Only a struct that may change can be assigned as a whole (rule 4.4.4).

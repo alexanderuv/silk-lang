@@ -19,8 +19,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The 'this' and 'base' that nothing in scope has as its name, in calls that would be ones of a constructor in C#.
-    private readonly HashSet<IdentifierExpression> _otherNamesOfSelfAndSuper = [];
+    // The 'this' and 'base' in calls that call no constructor with 'self' or 'super' instead, or that something has as its name.
+    private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
 
     /// <summary>
     /// Declares the additional constructor <paramref name="syntax"/> of <paramref name="type"/>, or
@@ -92,8 +92,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a constructor or an <c>init</c> block of <paramref name="type"/> assigns
-    /// <paramref name="name"/>, alone or after <c>self.</c>. A compound assignment reads it first, so it
-    /// does not give it its first value.
+    /// <paramref name="name"/>, alone or after <c>self.</c> or a <c>this.</c> meant as that. A compound assignment
+    /// reads it first, so it does not give it its first value.
     /// </summary>
     private static bool MayAssignInConstruction(DeclaredTypeSymbol type, string name)
     {
@@ -103,7 +103,7 @@ internal sealed partial class Binder
         bool IsAssignment(SyntaxNode syntax) => syntax is AssignmentStatement { Kind: AssignmentOperatorKind.Assign, Target: var assigned } && assigned switch
         {
             IdentifierExpression identifier => identifier.Name == name,
-            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression,
+            MemberAccessExpression { Name: var member, Target: var target } => member == name && WithoutParentheses(target) is SelfExpression or IdentifierExpression { Name: "this" },
             _ => false,
         };
     }
@@ -156,32 +156,34 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="syntax"/> is a <typeparamref name="TKeyword"/>, a <see cref="SelfExpression"/> or
-    /// <see cref="SuperExpression"/>, or the name of the same in C# in a call that <see cref="NoteOtherNameInCall"/> has seen.
+    /// <see cref="SuperExpression"/>, or the name of the same in C#, unless <see cref="FindOtherNameInCall"/> found that it is
+    /// an ordinary name. In code that is not bound, because of another error, it may be meant.
     /// </summary>
     private bool IsMeantAs<TKeyword>(Expression syntax)
         where TKeyword : Expression
         => syntax is TKeyword
             || syntax is IdentifierExpression name
-                && _otherNamesOfSelfAndSuper.Contains(name)
-                && name.Name == (typeof(TKeyword) == typeof(SelfExpression) ? "this" : "base");
+                && name.Name == (typeof(TKeyword) == typeof(SelfExpression) ? "this" : "base")
+                && !_ordinaryNames.Contains(name);
 
     /// <summary>
-    /// Remembers the <c>this</c> or <c>base</c> of <paramref name="syntax"/> if nothing in scope has that name and the call,
-    /// with <c>self</c> or <c>super</c> instead, would be one of a constructor: <c>this(...)</c> in the body of a
-    /// constructor, or <c>this.init(...)</c>.
+    /// Finds the <c>this</c> or <c>base</c> of <paramref name="syntax"/> if nothing in scope has that name and the call, with
+    /// <c>self</c> or <c>super</c> instead, would be one of a constructor: <c>this(...)</c> in the body of a constructor, or
+    /// <c>this.init(...)</c>. Any other one is remembered as an ordinary name.
     /// </summary>
     /// <returns>The name, or <see langword="null"/> if the call is no such one.</returns>
-    private IdentifierExpression? NoteOtherNameInCall(CallExpression syntax, BindingContext context)
+    private IdentifierExpression? FindOtherNameInCall(CallExpression syntax, BindingContext context)
     {
         var callee = WithoutParentheses(syntax.Callee);
-        var target = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var ofInit } ? WithoutParentheses(ofInit)
-            : context.IsInConstructorBody ? callee
-            : null;
-        if (target is not IdentifierExpression { Name: "this" or "base" } name || !IsUndefined(name, context))
+        var isOfInit = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword };
+        if ((isOfInit ? WithoutParentheses(((MemberAccessExpression)callee).Target) : callee) is not IdentifierExpression { Name: "this" or "base" } name)
             return null;
 
-        _otherNamesOfSelfAndSuper.Add(name);
-        return name;
+        if ((isOfInit || context.IsInConstructorBody) && IsUndefined(name, context))
+            return name;
+
+        _ordinaryNames.Add(name);
+        return null;
     }
 
     /// <summary>

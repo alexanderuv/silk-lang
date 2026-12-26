@@ -44,7 +44,7 @@ class AsInJava {
 }
 class AsInCSharp {
     let X: Int
-    init(x: Int) { X = x }
+    init(x: Int) { this.X = x }
     init() { this(0) }
     func Shift(): Int = this.X + 1
 }

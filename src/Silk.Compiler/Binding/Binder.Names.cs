@@ -446,15 +446,18 @@ internal sealed partial class Binder
 
         return value is null && !IsInternalType(name) && _core.References.HasInternalNamespace(name)
             ? new NamespaceMeaning(name) { ReportUndefined = () => BindIdentifierExpression(syntax, context) }
-            : ReadValue(syntax, context);
+            : ReadValue(syntax, context, memberName);
     }
 
     /// <summary>
     /// Reads the value that <paramref name="syntax"/>, before a dot, names.
     /// </summary>
+    /// <param name="syntax">The name.</param>
+    /// <param name="context">The context of the expression.</param>
+    /// <param name="memberName">The name after the dot, for what to report if there may be no value.</param>
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
-    private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
-        => AsMeaning(BindName(syntax, context, ExpressionUse.Value, isBeforeDot: true));
+    private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context, string? memberName = null)
+        => AsMeaning(BindName(syntax, context, ExpressionUse.Value, memberName));
 
     /// <summary>
     /// Decides between the value and the type that <paramref name="meaning"/> stands for by the member
@@ -615,10 +618,11 @@ internal sealed partial class Binder
     /// <param name="name">The name.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
+    /// <returns>Whether nothing is known that has the name, and so <paramref name="keyword"/> is meant if there is one.</returns>
+    private bool ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
     {
         if (MayInheritUnknownMember(name, context))
-            return;
+            return true;
 
         if (context.EnclosingType is { } type
             && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, span, new UseSite(context.Scope, type))
@@ -627,28 +631,44 @@ internal sealed partial class Binder
                 || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
-            return;
+            return false;
         }
 
         if (IsInternalType(name))
+        {
             ReportInternalType(span, name);
-        else if (keyword is not null)
+            return false;
+        }
+
+        if (keyword is not null)
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
             _diagnostics.Report(undefined, span, name);
+        return true;
     }
 
     /// <summary>
     /// Gets the keyword for what <paramref name="name"/> means in C#, <c>self</c> for <c>this</c> and <c>super</c> for
-    /// <c>base</c>, if it can be written instead at <paramref name="context"/>. Outside a class, <c>super</c> has no members of
-    /// <c>Any</c>, which are those that <c>base</c> has there in C# (rule 5.5.9).
+    /// <c>base</c>, if it can be written instead at <paramref name="context"/>. That takes a member for <c>super</c>, and
+    /// outside a class it reaches only the defaults of interfaces (rule 5.5.9).
     /// </summary>
-    private static string? FindKeywordMeantBy(string name, bool isBeforeDot, BindingContext context) => name switch
+    /// <param name="name">The name.</param>
+    /// <param name="memberName">The name after the dot that follows, or <see langword="null"/> if there is none.</param>
+    /// <param name="context">The context of the name.</param>
+    private string? FindKeywordMeantBy(string name, string? memberName, BindingContext context)
     {
-        "this" when context is { EnclosingType: not null, RunsBeforeObject: false } => "self",
-        "base" when isBeforeDot && context is { EnclosingType: ClassSymbol, RunsBeforeObject: false, DefaultOf: null } => "super",
-        _ => null,
-    };
+        if (context is not { EnclosingType: { } type, RunsBeforeObject: false })
+            return null;
+
+        return name switch
+        {
+            "this" => "self",
+            "base" when memberName is not null && context.DefaultOf is null && (type is ClassSymbol || HasDefault(memberName)) => "super",
+            _ => null,
+        };
+
+        bool HasDefault(string member) => EffectiveMembersOf(type, member, isSuper: true, new UseSite(context.Scope, type)).Exists(static found => !IsAbstract(found));
+    }
 
     /// <summary>
     /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used

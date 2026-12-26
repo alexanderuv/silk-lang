@@ -877,6 +877,7 @@ public sealed class CompilationTests
                 $"{Binder.DelegationCycle.Id} 32:21: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.LetAlreadyAssigned.Id} 36:9: Cannot assign to 'Kind' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 43:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.UndefinedNameOfKeyword.Id} 47:20: The name 'this' does not exist in the current context; Silk calls it 'self'",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 48:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
                 $"{Binder.UndefinedNameOfKeyword.Id} 49:25: The name 'this' does not exist in the current context; Silk calls it 'self'",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 53:14: A constructor is called in the header of another one: 'init(...) : self(...)'",

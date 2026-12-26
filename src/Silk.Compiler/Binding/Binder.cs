@@ -1341,17 +1341,17 @@ internal sealed partial class Binder
     /// <param name="syntax">The name.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="use">How the value is used.</param>
-    /// <param name="isBeforeDot">Whether the name is before the <c>.</c> of a member.</param>
-    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use, bool isBeforeDot = false)
+    /// <param name="memberName">The name after the dot that follows, or <see langword="null"/> if there is none.</param>
+    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use, string? memberName = null)
     {
         var count = _diagnostics.Count;
-        var value = CheckNotNull(BindIdentifierExpression(syntax, context, isBeforeDot), use);
+        var value = CheckNotNull(BindIdentifierExpression(syntax, context, memberName), use);
         if (value.Type == TypeSymbol.Error)
             ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return value;
     }
 
-    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context, bool isBeforeDot = false)
+    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context, string? memberName = null)
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
@@ -1397,15 +1397,18 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, FindKeywordMeantBy(name, isBeforeDot, context));
-                return new BoundErrorExpression(syntax);
+                // A 'this' is bound as the 'self' that it means, so that what it assigns counts as assigned.
+                var keyword = FindKeywordMeantBy(name, memberName, context);
+                return ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, keyword) && keyword is "self"
+                    ? SelfAt(syntax, context.EnclosingType!, context)
+                    : new BoundErrorExpression(syntax);
         }
     }
 
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
-        var otherName = NoteOtherNameInCall(syntax, context);
+        var otherName = FindOtherNameInCall(syntax, context);
         var ofBase = FindBaseCall(syntax);
         if (context.EnclosingType is { } around
             && (ofBase ?? (context.IsInConstructorBody ? FindDelegationInBody(syntax, around) : FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span)) is { } constructor)
