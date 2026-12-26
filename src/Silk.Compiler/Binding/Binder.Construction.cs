@@ -68,7 +68,7 @@ internal sealed partial class Binder
         // a member that failed is not bound, and may mean the property of that name.
         ImmutableArray<PropertySymbol> propertiesToAssign =
         [
-            .. type.Properties.Where(property => property.HasBackingField
+            .. type.AllProperties.Where(property => property.HasBackingField
                 && property.Type != TypeSymbol.Error
                 && !_propertiesWithUnknownValues.Contains(property)
                 && !(MayMeanFailedMember(type, property.Name) && MayAssignInConstruction(type, property.Name))

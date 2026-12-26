@@ -132,6 +132,124 @@ public sealed class BinderExplicitMemberTests
             $"SILK2104 2:{kind.Length + 26}: 'A.F' must have a body",
             ofProperty);
 
+    /// <summary>
+    /// The object cannot be used until every property with a backing field is assigned (rule 4.6.3), an explicit one included.
+    /// </summary>
+    [Theory]
+    [InlineData("override var A.Q: Int = 1", "")]
+    [InlineData("override var A.Q = 1", "")]
+    [InlineData("override var A.Q: Int = 1 get() = field", " set(v) { field = v }")]
+    [InlineData("override var A.Q: Int = 1 get() = 2", " set(v) { field = v }")]
+    public void Object_CannotBeUsedBeforeItsExplicitPropertyIsAssigned(string property, string setter)
+        => AssertErrors(
+            $$"""
+            interface A { var Q: Int }
+            class C : A {
+                init { Print((self as A).Q); F() }
+                {{property}}{{setter}}
+                func F() { }
+                init { Print((self as A).Q); F() }
+            }
+            struct S : A {
+                init { Print((self as A).Q); F() }
+                {{property}}{{(setter == "" ? "" : " mutating" + setter)}}
+                func F() { }
+                init { Print((self as A).Q); F() }
+            }
+            func Main() { }
+            """,
+            "SILK2144 3:19: 'self' cannot be used until property 'A.Q' is assigned",
+            "SILK2144 3:34: 'F' cannot be used until property 'A.Q' is assigned",
+            "SILK2144 9:19: 'self' cannot be used until property 'A.Q' is assigned",
+            "SILK2144 9:34: 'F' cannot be used until property 'A.Q' is assigned");
+
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    public void InitializerOfAnExplicitProperty_CannotUseTheObject(string kind)
+        => AssertErrors(
+            $$"""
+            interface A { let P: String; let Q: Int }
+            {{kind}} C : A {
+                override let A.P: String = F()
+                let P: Int = 1
+                override let A.Q = P + (self as A).Q
+                func F(): String = (self as A).P + "1"
+            }
+            func Main() { }
+            """,
+            "SILK2144 3:32: 'F' cannot be used until property 'A.P' is assigned",
+            "SILK2144 5:29: 'self' cannot be used until property 'A.Q' is assigned");
+
+    /// <summary>
+    /// Only the missing value of the property is reported, not also that the object is used before it has one.
+    /// </summary>
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    public void ExplicitPropertyWithoutAnInitializer_IsReportedOnce(string kind)
+        => AssertErrors(
+            $$"""
+            interface A { let P: Int; var Q: Int }
+            {{kind}} C : A {
+                init { Print((self as A).P); F() }
+                override let A.P: Int
+                override var A.Q: Int get() = field set(v) { }
+                init(n: Int) { F() }
+                func F() { }
+            }
+            func Main() { }
+            """,
+            "SILK2318 4:20: 'A.P' must have an initializer or an accessor with a body, because no other code can give it a value",
+            "SILK2137 5:20: Property 'A.Q' must have an initializer because it has a backing field and a custom setter");
+
+    /// <summary>
+    /// The error in the declaration hides what the property is, so nothing is reported about the uses of the object before it.
+    /// </summary>
+    [Theory]
+    [InlineData("override let A.P: Missing = 1", "SILK2014 5:23: The type 'Missing' could not be found")]
+    [InlineData("override let A.R: Int = 1", "SILK2313 5:20: 'A' has no member that 'A.R' could implement")]
+    public void ExplicitPropertyWithAnError_CausesNoOtherErrors(string property, string error)
+        => AssertErrors(
+            $$"""
+            interface A { var P: Int get() = 0 }
+            class C : A {
+                func F() { }
+                init { Print((self as A).P); F() }
+                {{property}}
+            }
+            func Main() { }
+            """,
+            error);
+
+    /// <summary>
+    /// A plain property of the same name is another one, and assigning it does not assign the explicit one.
+    /// </summary>
+    [Fact]
+    public void PlainPropertyOfTheSameName_IsAssignedApart()
+        => AssertErrors(
+            """
+            interface A { let P: Int }
+            class Valid : A {
+                let P: Int
+                override let A.P: Int = 1
+                init { P = 2; F() }
+                func F() { }
+            }
+            class Early : A {
+                let P: Int
+                init { P = 2; F() }
+                override let A.P: Int = P
+                func F() { }
+            }
+            class Unassigned : A { let P: Int; override let A.P: Int = 1 }
+            class Read : A { let P: Int; override let A.P: Int = P; init { P = 1 } }
+            func Main() { }
+            """,
+            "SILK2138 14:28: Property 'P' must be assigned by an initializer or an 'init' block",
+            "SILK2143 15:54: Property 'P' must be assigned before it is used",
+            "SILK2144 10:19: 'F' cannot be used until property 'A.P' is assigned");
+
     [Theory]
     [InlineData("class")]
     [InlineData("struct")]
