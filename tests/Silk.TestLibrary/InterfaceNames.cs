@@ -88,6 +88,8 @@ public interface IStaticChest
 
     /// <summary>Is static.</summary>
     static string Shelf(int number) => $"IStaticChest {number}";
+
+    internal static string Shelf() => Shelf(0);
 }
 
 /// <summary>An interface with members that no other type can use.</summary>

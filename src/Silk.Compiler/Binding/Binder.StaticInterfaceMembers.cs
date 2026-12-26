@@ -104,7 +104,7 @@ internal sealed partial class Binder
     private MetadataTypeSymbol? FindAmbiguousNestedType(NamedType outer, NamedType? nested, Scope scope, bool isTypeName)
         => outer.Type.IsInterface && nested?.Definition is { DeclaringType: { } declaring, Name: var name }
             ? InterfacesWith(DotNetInterfacesOf(outer, name), name, scope).FirstOrDefault(
-                type => type != declaring && type.FindOtherMember(name) is { IsStatic: true, Kind: var kind } && (!isTypeName || kind == MetadataMemberKind.NestedType))
+                type => type != declaring && type.FindOtherMember(name) is { IsPublic: true, IsStatic: true, Kind: var kind } && (!isTypeName || kind == MetadataMemberKind.NestedType))
             : null;
 
     /// <summary>

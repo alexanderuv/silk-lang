@@ -86,7 +86,7 @@ public sealed class InterfaceNestedTypeTests
         """
         interface Maker { func Drawer(): Int = 1; func Wood(size: Int): Int = size }
         interface I : ICupboard, Maker { func All(): String = "${Drawer()} ${Wood(2)} ${Drawer.Size}" }
-        interface J : ICupboard, IStaticChest { func All(): String = "${Shelf(3)} ${Shelf().Describe()} ${J.Shelf(4)}" }
+        interface J : ICupboard, IStaticChest { func All(): String = "${Shelf(3)} ${Shelf().Describe()} ${J.Shelf(4)} ${J.Shelf.Equals(5, 5)}" }
         interface K : ICupboard, IChest
         class C : I
         class D : J
@@ -97,7 +97,7 @@ public sealed class InterfaceNestedTypeTests
             Print("${I.All()}, ${I.Drawer()} ${I.Wood(5)} ${I.Drawer.Size}, ${D().All()}, ${K.Drawer}")
         }
         """,
-        "1 2 7, 1 5 7, IStaticChest 3 Shelf IStaticChest 4, 46\n",
+        "1 2 7, 1 5 7, IStaticChest 3 Shelf IStaticChest 4 true, 46\n",
         WithLibrary);
 
     /// <summary>

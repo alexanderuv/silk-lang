@@ -514,7 +514,7 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasUnknownSupertypes(DeclaredTypeSymbol type)
     {
-        foreach (var inProgress in _headersInProgress.Intersect(type.AllInterfaces.OfType<InterfaceSymbol>()).ToList())
+        foreach (var inProgress in _headersInProgress.Intersect(type.AllInterfaces.OfType<InterfaceSymbol>()))
             AskForHeader(inProgress);
         return type.HasUnknownSupertypes;
     }
