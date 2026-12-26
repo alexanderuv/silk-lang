@@ -534,6 +534,17 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         }
     }
 
+    /// <summary>
+    /// Gets the methods and accessors of interfaces for which this class, or one that it extends, has a bridge to a default or
+    /// an explicit implementation that it inherits. The runtime keeps the bridge in a subclass, whatever default that has. A bridge
+    /// to what this class leaves to its subclasses is none of them.
+    /// </summary>
+    public IEnumerable<MetadataMethod> InheritedBridges
+        => LookupLevels.Types
+            .SelectMany(static level => level)
+            .SelectMany(static declaring => declaring.LeavingBridges.Concat(declaring.ListedBridges))
+            .Where(method => !LeavesToSubclasses(method));
+
     private ImmutableArray<MetadataMethod> FindBridges(Func<MetadataReader, MethodDefinition, bool> isIncluded)
         => Assembly.IsSilk ? [.. Assembly.Read(reader => ReadMethodImplementations(reader, body => isIncluded(reader, body))).Select(static own => own.Overridden)] : [];
 

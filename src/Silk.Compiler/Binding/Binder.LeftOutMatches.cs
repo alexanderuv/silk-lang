@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Silk.Compiler.References;
 using Silk.Compiler.Symbols;
 
@@ -197,9 +198,10 @@ internal sealed partial class Binder
         if (member is null)
             return slot.IsAbstract ? null : new InterfaceDefault(declaring, Body: null);
 
-        var overrides = FindClosestOverrides(InterfacesOfDotNetBase(type).Union(type.AllInterfaces), member);
-        var running = overrides.Count == 0 ? member : overrides.Find(static own => !IsAbstract(own));
-        if (running is null || IsAbstract(running) || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
+        ImmutableArray<NamedTypeSymbol> interfaces = [.. InterfacesOfDotNetBase(type).Union(type.AllInterfaces)];
+        var running = type.AllInterfaces.Contains(declaring) ? FindDefaultAmong(interfaces, member) : FindDefaultApart(interfaces, member);
+        if (running is null
+            || MethodsToMatch(member, running).FirstOrDefault(pair => pair.Member == slot).Implementation is not { } body)
             return null;
 
         return new InterfaceDefault(running.ContainingType!, IsHidden(declaring) || IsHidden(running.ContainingType!) ? null : body);
