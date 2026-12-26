@@ -836,7 +836,7 @@ internal sealed partial class Binder
 
             // The name may be that of a type which a class inherits from one that has been reported.
             if (types is [.., { Type: (ClassSymbol or InterfaceSymbol) and DeclaredTypeSymbol outer }]
-                ? HasUnknownSupertypes(outer)
+                ? !IsOnlyTypeInHeaderOf(outer, syntax) && HasUnknownSupertypes(outer)
                 : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownTypes(scope))
             {
                 return [];

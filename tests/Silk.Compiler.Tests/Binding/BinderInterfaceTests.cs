@@ -739,6 +739,50 @@ public sealed class BinderInterfaceTests
             "SILK2009 3:21: Cannot convert type 'String' to 'Int'");
 
     /// <summary>
+    /// Of two types, the one with the broken header may be the more specific one, whichever interface comes first.
+    /// </summary>
+    [Theory]
+    [InlineData("class Animal\nclass Dog : Animal()", "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses")]
+    [InlineData("class Animal\nclass Dog : Missing()", "SILK2014 2:13: The type 'Missing' could not be found")]
+    [InlineData("interface Animal\nclass Dog : Missing", "SILK2014 2:13: The type 'Missing' could not be found")]
+    [InlineData("interface Animal\ninterface Dog : Missing", "SILK2014 2:17: The type 'Missing' could not be found")]
+    public void MemberOfTwoInterfaces_WithATypeWithABrokenHeader_IsNotReported(string types, string error)
+    {
+        var bark = types.Contains("interface Dog", StringComparison.Ordinal) ? "func Bark()" : "func Bark() { }";
+        foreach (var interfaces in (string[])["Source, Shop", "Shop, Source"])
+        {
+            AssertErrors(
+                $$"""
+                {{types}} { {{bark}} }
+                interface Source { func Get(): Animal; let P: Animal }
+                interface Shop { func Get(): Dog; let P: Dog }
+                interface Both : {{interfaces}}
+                abstract class Box : {{interfaces}} { func F() { Get().Bark(); P.Bark() } }
+                func Take(dog: Dog) { }
+                func T(both: Both, box: Box) { both.Get().Bark(); both.P.Bark(); box.Get().Bark(); box.P.Bark(); Take(both.Get()); let a: Animal = both.P }
+                func Main() { }
+                """,
+                error);
+        }
+    }
+
+    /// <summary>What neither of the two types can have is reported as well.</summary>
+    [Fact]
+    public void MemberOfTwoInterfaces_WithATypeWithABrokenHeader_IsReportedForAnotherType()
+        => AssertErrors(
+            """
+            class Animal
+            class Dog : Animal()
+            interface Source { func Get(): Animal }
+            interface Shop { func Get(): Dog }
+            interface Both : Source, Shop
+            func T(both: Both): Int = both.Get()
+            func Main() { }
+            """,
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2009 6:27: Cannot convert type 'Dog' to 'Int'");
+
+    /// <summary>
     /// The error is at the header, so the uses that need the type listed there report nothing more.
     /// </summary>
     [Theory]

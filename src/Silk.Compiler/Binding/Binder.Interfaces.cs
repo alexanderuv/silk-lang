@@ -542,10 +542,11 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="member"/> says more about the member that implements it than <paramref name="other"/>, a
     /// property of the same name, or a method or indexer that also has the same parameters: it has the accessors of the other
-    /// and one more, or the same ones and a more specific type.
+    /// and one more, or the same ones and a type that is more specific, or may be (see <see cref="MayHaveMoreSpecificType"/>).
     /// </summary>
     private bool HasMoreAccessorsOrMoreSpecificType(ValueSymbol member, ValueSymbol other)
-        => HasAccessorsOf(member, other) && (!HasAccessorsOf(other, member) || HasMoreSpecificType(member, other));
+        => HasAccessorsOf(member, other)
+            && (!HasAccessorsOf(other, member) || HasMoreSpecificType(member, other) || MayHaveMoreSpecificType(member, other));
 
     /// <summary>
     /// Gets whether one of <paramref name="first"/> and <paramref name="second"/>, two members of interfaces, can only be
@@ -643,6 +644,16 @@ internal sealed partial class Binder
     /// </summary>
     private bool HasMoreSpecificType(ValueSymbol member, ValueSymbol other)
         => IsTypeKnown(member) && IsTypeKnown(other) && TypeOf(member) != TypeOf(other) && _core.IsSubtype(TypeOf(member), TypeOf(other));
+
+    /// <summary>
+    /// Gets whether only <paramref name="member"/> can have the more specific type of it and <paramref name="other"/>, because
+    /// of a header that has been reported (see <see cref="MayDeriveFrom"/>). Its uses then report nothing about the supertypes that are not known.
+    /// </summary>
+    private bool MayHaveMoreSpecificType(ValueSymbol member, ValueSymbol other)
+        => IsTypeKnown(member)
+            && IsTypeKnown(other)
+            && MayDeriveFrom(TypeOf(member), TypeOf(other))
+            && !MayDeriveFrom(TypeOf(other), TypeOf(member));
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones

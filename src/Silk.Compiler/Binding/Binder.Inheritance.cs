@@ -242,6 +242,13 @@ internal sealed partial class Binder
         return (NamedTypeSymbol)named.Type;
     }
 
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> is the only type that the header of <paramref name="type"/> lists. A type that it
+    /// names in <paramref name="type"/> is then declared there or does not exist, because it could be inherited only from itself.
+    /// </summary>
+    private static bool IsOnlyTypeInHeaderOf(DeclaredTypeSymbol type, TypeSyntax syntax)
+        => type.Declaration.DelegationSpecifiers is [{ Type: var only }] && only == syntax;
+
     private void AddRejectedSupertype(DeclaredTypeSymbol type, TypeSymbol rejected)
     {
         if (!_rejectedSupertypes.TryGetValue(type, out var supertypes))

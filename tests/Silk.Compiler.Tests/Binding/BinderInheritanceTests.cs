@@ -122,6 +122,24 @@ public sealed class BinderInheritanceTests
             $"SILK2189 {position}: The base types of 'B' lead back to 'B'");
 
     /// <summary>
+    /// A type that is the only one in the header of the type around it could be inherited only from itself, so it does not exist.
+    /// </summary>
+    [Theory]
+    [InlineData("class A : A.Itm { interface Item }", "1:11", "A.Itm")]
+    [InlineData("open class A : A.Itm() { open class Item }", "1:16", "A.Itm")]
+    [InlineData("interface A : A.Itm", "1:15", "A.Itm")]
+    [InlineData("class Outer { class A : Outer.A.Itm { interface Item } }", "1:25", "Outer.A.Itm")]
+    [InlineData("class A : A.Itm.Deep { interface Item }", "1:11", "A.Itm.Deep")]
+    [InlineData("class B : A.Other\nclass A : A.Itm { interface Item }", "2:11", "A.Itm")]
+    [InlineData("import A as B\nclass A : B.Itm { interface Item }", "2:11", "B.Itm")]
+    public void MissingNestedType_AsTheOnlyTypeInItsOwnHeader_IsNotFound(string types, string position, string name)
+        => AssertErrors($"{types}\nfunc Main() {{ }}", $"SILK2014 {position}: The type '{name}' could not be found");
+
+    [Fact]
+    public void NestedType_AsTheOnlyTypeInItsOwnHeader_IsFound()
+        => AssertNoDiagnostics("class A : A.Item { interface Item { func F(): Int = 1 } }\nfunc Main() { let item: A.Item = A(); item.F() }");
+
+    /// <summary>
     /// The class that cannot be listed may be the one that has the types which the body names.
     /// </summary>
     [Theory]
