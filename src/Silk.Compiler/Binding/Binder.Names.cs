@@ -74,8 +74,8 @@ internal sealed partial class Binder
     /// <paramref name="site"/> can use, or, if there is none, the innermost one that it cannot use, which hides nothing.
     /// One that it could use on another object comes before the others. Without a <paramref name="site"/>, only the
     /// public members can be used. An interface can have a property and a method of the name from two others. It is the
-    /// property then, because a call finds the method itself (rule 4.9.1). Of a static property and one that is not, from two
-    /// unrelated interfaces, it is the one that the use at <paramref name="site"/> can mean.
+    /// property then, because a call finds the method itself (rule 4.9.1). Of a static member, or a nested type, and one that
+    /// is not static, from two unrelated interfaces, it is the one that the use at <paramref name="site"/> can mean.
     /// </summary>
     private FoundMember? FindMember(NamedType type, string name, UseSite? site = null)
     {
@@ -84,7 +84,7 @@ internal sealed partial class Binder
 
         FoundMember? hidden = null;
         FoundMember? ofMethods = null;
-        // The first static property of interfaces where the use is on a value, or the first other one where it is through the type.
+        // The first static member or type of interfaces where the use is on a value, or the first other one where it is through the type.
         FoundMember? ofOtherKind = null;
         foreach (var declaring in type.Levels.SelectMany(static level => level))
         {
@@ -107,7 +107,7 @@ internal sealed partial class Binder
             }
 
             var found = new FoundMember(declaring, member, member.IsPublic || site is { } other && IsProtectedMemberUsable(declaring, member, other));
-            if (found.IsUsable && declaring.IsInterface && value is not null && site is { } place && value.IsStatic != place.IsThroughType)
+            if (found.IsUsable && declaring.IsInterface && site is { } place && member.IsStatic != place.IsThroughType)
             {
                 ofOtherKind ??= found;
                 continue;
@@ -119,7 +119,7 @@ internal sealed partial class Binder
                 hidden = found;
         }
 
-        if (ofOtherKind is not null)
+        if (ofOtherKind is not null && (ofMethods is null || ofOtherKind.Member?.Kind == MetadataMemberKind.PropertyOrField))
             return ofOtherKind;
 
         // Those of interfaces come after the members of every class (rule 4.10.3). A use through the type itself means none of
@@ -857,13 +857,18 @@ internal sealed partial class Binder
             }
 
             // The name after those of the types that were found may be there, but not be one a program can use.
-            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
-                .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()])
-                .Select(outer => FindMember(outer, parts[next], new UseSite(scope, Receiver: null)))
+            ImmutableArray<NamedType> outers =
+            [
+                .. (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+                    .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
+            ];
+            var member = outers
+                .Select(outer => FindMember(outer, parts[next], UseSite.Of(outer, isStatic: true, scope)))
                 .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+            var isGeneric = member is { Member.Kind: MetadataMemberKind.GenericNestedType } || outers.Any(outer => FindGenericNestedType(outer, parts[next], scope) is not null);
             if (member is { IsUsable: false, Member: { } hiddenType })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
-            else if (member is { Member.Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
+            else if (isGeneric && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);

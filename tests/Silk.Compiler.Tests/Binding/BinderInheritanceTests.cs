@@ -101,10 +101,37 @@ public sealed class BinderInheritanceTests
     [InlineData("class X : A()\nopen class A : B()\nopen class B : A()", "2:16 A", "3:16 B")]
     [InlineData("class A : A.In() { open class In }", "1:11 A")]
     [InlineData("open class A : B.In()\nclass B : A() { open class In }", "1:16 A", "2:11 B")]
+    [InlineData("open class A : B()\nopen class B : A(), B.Nope", "1:16 A", "2:21 B")]
+    [InlineData("open class B : A(), B.Nope\nopen class A : B()", "1:21 B", "2:16 A")]
     public void CycleOfBaseClasses_IsReportedAtEachTypeInIt(string types, params string[] errors)
         => AssertErrors(
             $"{types}\nfunc Main() {{ A().Missing }}",
             [.. errors.Select(static error => error.Split(' ')).Select(static error => $"SILK2189 {error[0]}: The base types of '{error[1]}' lead back to '{error[1]}'")]);
+
+    /// <summary>
+    /// A header needs itself also if it lists a base class that is found.
+    /// </summary>
+    [Theory]
+    [InlineData("open class B : A(), B.Nope { }", "1:21")]
+    [InlineData("open class B : B.Nope, A() { }", "1:16")]
+    [InlineData("open class B : A(), C.Nope\nopen class C : B()", "1:21")]
+    [InlineData("open class B : A(), B.Nope, B.Other", "1:21")]
+    public void TypeThatAClassWouldInheritFromItself_IsReported(string types, string position)
+        => AssertErrors(
+            $"{types}\nopen class A {{ }}\nfunc Use(b: B.Nope) {{ b.Missing; B().Missing }}\nfunc Main() {{ }}",
+            $"SILK2189 {position}: The base types of 'B' lead back to 'B'");
+
+    /// <summary>
+    /// The class that cannot be listed may be the one that has the types which the body names.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A(), B() { func Use(i: Item) { } }")]
+    [InlineData("open class C : A(), B()\nclass D : C() { func Use(i: Item) { } }")]
+    [InlineData("class C : A(), B() { class In { func Use() { Item() } } }")]
+    public void TypeOfASecondBaseClass_IsNotReported(string types)
+        => AssertErrors(
+            $"{types}\nopen class A\nopen class B {{ open class Item }}\nfunc Main() {{ }}",
+            $"SILK2188 1:{types.IndexOf("B()", StringComparison.Ordinal) + 1}: Class 'C' can have only one base class; it already extends 'A'");
 
     [Fact]
     public void FinalClassOutsideTheCycle_IsReportedAsFinal()

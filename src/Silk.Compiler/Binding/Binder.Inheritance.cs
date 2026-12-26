@@ -21,6 +21,8 @@ internal sealed partial class Binder
     private readonly List<DeclaredTypeSymbol> _headersInProgress = [];
     // Those of them that were asked for their supertypes meanwhile, which were not known yet.
     private readonly HashSet<DeclaredTypeSymbol> _askedInProgress = [];
+    // The types that have been reported because their supertypes lead back to them.
+    private readonly HashSet<DeclaredTypeSymbol> _reportedCycles = [];
     // The class of the program that each class lists as its base class, also where this makes a cycle.
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
     // The types that each header lists but cannot, which have been reported.
@@ -46,7 +48,10 @@ internal sealed partial class Binder
 
             // To make a final class of a cycle 'open' would not help.
             if (components[type] == components[listed])
-                ReportBaseTypeCycle(type, specifier);
+            {
+                ReportBaseTypeCycle(type, specifier.Type.Span);
+                type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
+            }
             else if (!listed.CanBeExtended)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name);
         }
@@ -59,10 +64,14 @@ internal sealed partial class Binder
             CheckRequiredDotNetMembers(type);
     }
 
-    private void ReportBaseTypeCycle(ClassSymbol type, DelegationSpecifier specifier)
+    /// <summary>
+    /// Reports at <paramref name="span"/>, a type in the header of <paramref name="type"/>, that it leads back to
+    /// <paramref name="type"/>, unless that has been reported at another one.
+    /// </summary>
+    private void ReportBaseTypeCycle(DeclaredTypeSymbol type, TextSpan span)
     {
-        _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, specifier.Type.Span, type.Name);
-        type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
+        if (_reportedCycles.Add(type))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, span, type.Name);
     }
 
     /// <summary>
@@ -84,19 +93,8 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
 
         _headersInProgress.Add(type);
-        var reported = _diagnostics.Count;
         BindHeader(type);
         _headersInProgress.RemoveAt(_headersInProgress.Count - 1);
-
-        // A name in the header leads to a type only if the class inherits it from that type itself.
-        if (_askedInProgress.Remove(type)
-            && type.BaseType == TypeSymbol.Error
-            && _diagnostics.Count == reported
-            && !_listedBaseClasses.ContainsKey(type))
-        {
-            ReportBaseTypeCycle(type, type.Declaration.DelegationSpecifiers[0]);
-        }
-
         return type.BaseType ?? throw new UnreachableException($"The header of '{type.Name}' is bound.");
     }
 
@@ -111,6 +109,19 @@ internal sealed partial class Binder
 
         _askedInProgress.UnionWith(_headersInProgress[first..]);
         return true;
+    }
+
+    /// <summary>
+    /// Calls <see cref="AskForHeader"/> for each of <paramref name="types"/>, from which a name may be inherited, unless another
+    /// one of them has been reported, because the name may then come from what is wrong there.
+    /// </summary>
+    private void AskForHeadersOf(IReadOnlyCollection<DeclaredTypeSymbol> types)
+    {
+        if (types.Any(type => type.ListsUnknownTypes && !_headersInProgress.Contains(type)))
+            return;
+
+        foreach (var type in types)
+            AskForHeader(type);
     }
 
     /// <summary>
@@ -161,13 +172,23 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Binds <paramref name="syntax"/>, a type that the header of <paramref name="type"/> lists.
+    /// Binds <paramref name="syntax"/>, a type that the header of <paramref name="type"/> lists. It is reported if it can be
+    /// one only if <paramref name="type"/> inherits it from that type itself.
     /// </summary>
     /// <returns>
     /// An interface or, for a class, also a class of the program or a .NET class that can be extended, or
     /// <see langword="null"/> after reporting that it is none of them.
     /// </returns>
     private NamedTypeSymbol? BindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
+    {
+        var reported = _diagnostics.Count;
+        var listed = FindListedType(syntax, type);
+        if (_askedInProgress.Remove(type) && listed is null && _diagnostics.Count == reported)
+            ReportBaseTypeCycle(type, syntax.Span);
+        return listed;
+    }
+
+    private NamedTypeSymbol? FindListedType(TypeSyntax syntax, DeclaredTypeSymbol type)
     {
         var scope = _memberScopes[type];
         if (NamesOf(syntax) is not { } names)
@@ -531,18 +552,21 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class or interface around it
-    /// inherits and that is not known, because one of its supertypes has been reported.
+    /// inherits and that is not known, because one of its supertypes has been reported. A class inherits none from its interfaces
+    /// (rule 4.6.6), but an unknown type that it lists beside its base class may be a class.
     /// </summary>
-    private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(HasUnknownSupertypes);
+    private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(type => type is ClassSymbol
+        ? HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true } or ClassSymbol { ListsUnknownTypes: true })
+        : HasUnknownSupertypes(type));
 
     /// <summary>
-    /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Where that is so because the header
-    /// of an interface is still being bound, the interface is reported unless something else is (see <see cref="AskForHeader"/>).
+    /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Where that is so only because
+    /// a header is still being bound, that is reported unless something else is (see <see cref="AskForHeadersOf"/>).
     /// </summary>
     private bool HasUnknownSupertypes(DeclaredTypeSymbol type)
     {
-        foreach (var inProgress in _headersInProgress.Intersect(type.AllInterfaces.OfType<InterfaceSymbol>()))
-            AskForHeader(inProgress);
+        if (_headersInProgress.Count > 0)
+            AskForHeadersOf([.. SelfAndSupertypesOf(type)]);
         return type.HasUnknownSupertypes;
     }
 }
