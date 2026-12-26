@@ -20,8 +20,8 @@ internal sealed partial class Binder
     // and must choose. What it declares once that is corrected is what 'super' means in its subtypes.
     private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _undecidedMembers = [];
 
-    // The members used on 'super' so far, with where they are named, or null once '_undecidedMembers' is complete. A body that is
-    // bound to infer a type can come before.
+    // The members used on 'super' so far, with where the errors about each use are, or null once '_undecidedMembers' is complete.
+    // A body that is bound to infer a type can come before.
     private List<(NamedType Type, string Name, TextSpan Span)>? _earlyUsesOnSuper = [];
 
     /// <summary>
@@ -83,9 +83,13 @@ internal sealed partial class Binder
         => InheritingTypeOf(type) is DeclaredTypeSymbol inheriting && MayMeanFailedMember(inheriting, name);
 
     /// <summary>
-    /// Gets whether the member <paramref name="name"/> of <paramref name="type"/>, named at <paramref name="span"/>, may be a
+    /// Gets whether the member <paramref name="name"/> of <paramref name="type"/>, used at <paramref name="span"/>, may be a
     /// failed one, or on <c>super</c> one that a type above leaves out or must choose, so that nothing is reported about the use.
+    /// Until that is known for every type, a use on <c>super</c> is also recorded (see <see cref="ForgetErrorsOfUndecidedMembers"/>).
     /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="span">The name in the program, or the whole call, whose arguments are compared with the parameters.</param>
     private bool MayMeanFailedMember(NamedType type, string name, TextSpan span)
     {
         if (type.IsSuper)
@@ -115,7 +119,7 @@ internal sealed partial class Binder
     private void ForgetErrorsOfUndecidedMembers()
     {
         DiagnosticBag[] reported = [_programDiagnostics, .. _heldInferenceDiagnostics.Values];
-        foreach (var (_, _, span) in _earlyUsesOnSuper!.Where(use => IsUndecidedOnSuper(use.Type, use.Name)))
+        foreach (var (_, _, span) in (_earlyUsesOnSuper ?? []).Where(use => IsUndecidedOnSuper(use.Type, use.Name)))
         {
             foreach (var diagnostics in reported)
                 diagnostics.RemoveIn(span, count: 0);

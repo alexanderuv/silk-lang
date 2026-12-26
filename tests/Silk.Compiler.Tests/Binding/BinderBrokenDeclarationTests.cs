@@ -125,6 +125,25 @@ public sealed class BinderBrokenDeclarationTests
             $"SILK2198 2:12: 'R' does not implement '{missing}'");
 
     /// <summary>
+    /// The member that is missing may have other parameter names, and other methods beside it, also where the call is bound
+    /// before the class that leaves it out is checked.
+    /// </summary>
+    [Theory]
+    [InlineData("super.F(x: n)")]
+    [InlineData("super.F()")]
+    [InlineData("super.F(\"a\")")]
+    [InlineData("super.F(1, 2).Length")]
+    public void ArgumentsOfAMethodThatABaseClassLeavesOut_AreNotCompared(string call)
+        => AssertErrors(
+            $$"""
+            interface I { func F(n: Int): String; func G(): String }
+            class C : R() { override func F(n: Int) = {{call}} }
+            open class R : I { override func G() = "" }
+            class D : R() { override func F(n: Int): String = {{call}}; override func G() = F(1) }{{Main}}
+            """,
+            "SILK2198 3:12: 'R' does not implement 'I.F(Int): String'");
+
+    /// <summary>
     /// An override in the type above would decide which of the members a use means.
     /// </summary>
     [Theory]
@@ -221,6 +240,12 @@ public sealed class BinderBrokenDeclarationTests
             $"open class Animal {{ protected open class Engine }}; open class Cat\nclass Dog : Cat(), Animal() {{ {member} }}{Main}",
             "SILK2188 2:20: Class 'Dog' can have only one base class; it already extends 'Cat'");
     }
+
+    [Fact]
+    public void ProtectedNestedType_InTheHeaderOfAClassBelowABrokenHeader_IsNotReported()
+        => AssertErrors(
+            $"open class Animal {{ protected open class Engine }}\nopen class Mid(b: Any) : Nope()\nclass Dog(o: Any, c: Bool = o is Animal.Engine) : Mid(o as Animal.Engine){Main}",
+            "SILK2014 2:26: The type 'Nope' could not be found");
 
     /// <summary>
     /// A class whose header is right inherits nothing that is not known, and neither do a struct and the types beside it.

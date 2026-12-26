@@ -366,7 +366,7 @@ internal sealed partial class Binder
         var isStatic = receiver is null;
         if (isStatic && !mayMeanUnknown && ReportTypeKeyword(callee))
             return new BoundErrorExpression(syntax);
-        if (MayMeanFailedMember(type, callee.Name, callee.MemberName.Span))
+        if (MayMeanFailedMember(type, callee.Name, syntax.Span))
             return BindCallOfFailed(syntax, context);
 
         var site = UseSite.Of(type, isStatic, context.Scope);
