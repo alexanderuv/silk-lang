@@ -107,7 +107,7 @@ internal sealed partial class Binder
         => ClosestToUsable(
             type.Levels
                 .SelectMany(static level => level)
-                .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility) : null)
+                .Select(static declaring => declaring.FindHiddenIndexerVisibility() is { } visibility ? new HiddenMember(declaring.SilkType, visibility, Member: null) : null)
                 .OfType<HiddenMember>(),
             site);
 }

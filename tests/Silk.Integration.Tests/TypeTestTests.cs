@@ -170,6 +170,25 @@ public sealed class TypeTestTests
         await AssertRunsAsync(Source, "true false\n", library.Options);
     }
 
+    /// <summary>
+    /// A cast binds tighter than <c>+</c>, a test tighter than <c>&amp;&amp;</c>, and both tighter than the ternary.
+    /// </summary>
+    [Theory]
+    [InlineData("1 + n as Int", "3")]
+    [InlineData("dog is Dog && yes", "true")]
+    [InlineData("dog is Dog && !yes", "false")]
+    [InlineData("dog is Cat && yes", "false")]
+    [InlineData("yes && dog !is Cat", "true")]
+    [InlineData("flag as Bool ? \"on\" : \"off\"", "on")]
+    [InlineData("dog is Cat ? \"cat\" : \"other\"", "other")]
+    public Task TestOrCast_BesideAnotherOperator_NeedsNoParentheses(string expression, string expected) => AssertBodyRunsAsync($$"""
+        let n: Any = 2
+        let flag: Any = true
+        let yes = true
+        let dog: Animal = Hound()
+        Print({{expression}})
+        """, $"{expected}\n");
+
     [Fact]
     public Task Cast_IsUsedLikeAnyValue() => AssertBodyRunsAsync("""
         let animal: Animal = Hound()

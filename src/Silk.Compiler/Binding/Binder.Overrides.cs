@@ -490,11 +490,13 @@ internal sealed partial class Binder
             return;
         }
 
+        // The closest one with the same parameter types is the one that is meant, or else the closest of all.
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
-            .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
-            .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
+            .SelectMany(declaring => FindHiddenMembers(declaring, name, new UseSite(_memberScopes[type], type)))
+            .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && HaveSameSignature(method, overriding) ? 0 : 1) is { } inaccessible)
         {
-            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+            var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
         }
         else if (InterfacesOfDotNetBase(type)
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }

@@ -133,6 +133,22 @@ public sealed class ParserControlFlowTests
         Assert.Equal("isTerminal", condition.Name);
     }
 
+    /// <summary>The braces after the tested type are the body, not a trailing lambda.</summary>
+    [Theory]
+    [InlineData("if x is Dog { }", false, "Dog")]
+    [InlineData("if x !is Dog { }", true, "Dog")]
+    [InlineData("if x is Kennel.Dog { }", false, "Kennel.Dog")]
+    public void Parse_IfWithTypeTest_BraceIsBody(string source, bool isNegated, string type)
+    {
+        var ifExpr = Assert.IsType<IfExpression>(ParseExpression(source));
+
+        var condition = Assert.IsType<IsExpression>(ifExpr.Condition);
+        Assert.Equal("x", Assert.IsType<IdentifierExpression>(condition.Expression).Name);
+        Assert.Equal(isNegated, condition.IsNegated);
+        Assert.Equal(type, SourceText.From(source).GetText(condition.Type.Span));
+        Assert.Empty(Assert.IsType<Block>(ifExpr.ThenBranch).Statements);
+    }
+
     [Fact]
     public void Parse_IfWithCallCondition_BraceIsBody()
     {
