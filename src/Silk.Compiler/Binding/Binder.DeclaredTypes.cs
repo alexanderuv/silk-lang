@@ -514,7 +514,12 @@ internal sealed partial class Binder
         var type = method.DeclaringType;
         var span = declaration.Name.Span;
 
-        if (IsGeneratedOperator(method)
+        if (method.IsOverride && type is StructSymbol { ObjectEqualsMethod: var equalsOfAny } && replaced == equalsOfAny)
+        {
+            if (!ReportDefaultValues(declaration, equalsOfAny, type))
+                ReportUnsupported(span, "Overriding 'Equals'");
+        }
+        else if (IsGeneratedOperator(method)
             || replaced is not null and not { Name: "ToString" or "GetHashCode" })
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.CommonMemberDeclared, span, SignatureInItsType(method));
@@ -542,10 +547,6 @@ internal sealed partial class Binder
             _overrides.Add(method, replaced);
             return hasValidModifiers;
         }
-        else if (!method.Implemented.IsEmpty)
-        {
-            return CheckImplementation(method, declaration, type);
-        }
         else if (InheritedMethodsOf(type, method.Name).FirstOrDefault(inherited => HaveSameSignature(inherited, method)) is { } inherited)
         {
             // Those that it can override are among the methods that every struct has.
@@ -555,6 +556,10 @@ internal sealed partial class Binder
                 TypeSymbol.Any.Name,
                 method.Name,
                 FindReasonNotToOverride(inherited) ?? throw new UnreachableException($"A struct can override '{method.Name}'."));
+        }
+        else if (!method.Implemented.IsEmpty)
+        {
+            return CheckImplementation(method, declaration, type);
         }
         else
         {
@@ -816,11 +821,15 @@ internal sealed partial class Binder
     {
         ErrorNode => null,
         FunctionDeclaration { TypeParameters: { } typeParameters } => (ModifierTarget.Method, typeParameters.Span, "A generic method"),
-        // In a class it may be an overload of a base class, which only its types tell (see CheckOverride). With 'Any?', which
-        // cannot be a type yet, it is meant to be that of 'Any'.
-        FunctionDeclaration { ExplicitInterface: null, Name.Value: "Equals" } method
-            when (type is StructSymbol || method.Parameters is [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }])
-                && method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
+        // It may be an overload of a base class or an interface, which only its types tell (see CheckOverride and
+        // CheckOverrideInStruct). With 'Any?', which cannot be a type yet, it is meant to be that of 'Any'.
+        FunctionDeclaration
+        {
+            ExplicitInterface: null,
+            Name.Value: "Equals",
+            Parameters: [{ Type: NullableTypeSyntax { ElementType: SimpleTypeSyntax { Name.Value: "Any" } } }],
+        } method
+            when method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)
             => (ModifierTarget.Method, method.Name.Span, "Overriding 'Equals'"),
         FunctionDeclaration or PropertyDeclaration or ConstructorDeclaration or InitializerBlock => null,
         SubscriptDeclaration => (ModifierTarget.Subscript, member.Span, "A subscript"),

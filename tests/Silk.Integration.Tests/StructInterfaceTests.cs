@@ -570,6 +570,97 @@ public sealed class StructInterfaceTests
             "true true false true false true\n");
 
     /// <summary>
+    /// An <c>Equals</c> with other parameters than the generated ones is an overload (rule 4.4.6), so it implements an
+    /// interface member as in a class. <c>==</c> still compares the properties.
+    /// </summary>
+    [Fact]
+    public Task OverloadOfEquals_ImplementsAnInterfaceMember()
+        => AssertRunsAsync(
+            """
+            interface Matcher {
+                func Equals(): Bool
+                func Equals(x: Int): Bool
+                func Equals(a: Int, b: Int): String
+                func Equals(x: Matcher): Bool = false
+            }
+            struct S(let N: Int) : Matcher {
+                override func Equals(): Bool = N == 0
+                override func Equals(x: Int) = x == N
+                override func Equals(a: Int, b: Int): String = "$a $b"
+                override func Equals(x: Matcher): Bool = x.Equals(N) || super.Equals(x)
+                func ByName(): String = "${Equals(1)} ${Equals(self)} ${Equals("a")}"
+            }
+            func Main() {
+                let s = S(1)
+                let m: Matcher = s
+                Print("${s.Equals()} ${s.Equals(1)} ${s.Equals(1, 2)} ${s.Equals(m)}")
+                Print("${m.Equals()} ${m.Equals(2)} ${m.Equals(3, 4)} ${m.Equals(S(2) as Matcher)}")
+                Print("${s == S(1)} ${s == S(2)} ${s.Equals(S(1))} ${s.ByName()}")
+                let a: Any = s
+                Print("${a == S(1)} ${a.Equals(1)}")
+            }
+            """,
+            """
+            false true 1 2 true
+            false false 3 4 false
+            true false true true true false
+            true false
+
+            """);
+
+    /// <summary>
+    /// The same goes for a C# interface.
+    /// </summary>
+    [Fact]
+    public Task OverloadOfEquals_ImplementsAMemberOfADotNetInterface()
+        => AssertRunsAsync(
+            """
+            struct S(let N: Int) : IMatcher { override func Equals(number: Int): Bool = number == N }
+            struct T(let N: Int) : IMatcher {
+                override func Equals(number: Int): Bool = number != N
+                override func Equals(text: String): Bool = text == "T"
+            }
+            func Main() {
+                Print("${Clients.Match(S(1))} ${S(1).Equals(1)} ${S(1) == S(1)} ${S(1) == S(2)}")
+                Print("${Clients.Match(T(1))} ${T(1).Equals("T")} ${T(1) == T(1)} ${T(1) == T(2)}")
+            }
+            """,
+            """
+            True True true true false
+            False False true true false
+
+            """,
+            TestReferences.WithLibrary);
+
+    /// <summary>
+    /// No type can declare a method like one of <c>Any</c> that is not virtual (rules 4.9.4 and 4.9.6), also when an interface
+    /// has one like it. A struct implements that one explicitly, as a class does.
+    /// </summary>
+    [Theory]
+    [InlineData("struct")]
+    [InlineData("class")]
+    public Task MethodThatAnyDoesNotLetOverride_ImplementsAnInterfaceMemberOnlyExplicitly(string kind)
+    {
+        AssertDiagnostics(TestReferences.WithLibrary, Program(""),
+            "SILK2196 2:15: Cannot override 'Any.Equals' because it is not virtual in .NET",
+            "SILK2196 3:15: Cannot override 'Any.ReferenceEquals' because it is not virtual in .NET",
+            "SILK2196 4:15: Cannot override 'Any.MemberwiseClone' because it is not virtual in .NET");
+        return AssertRunsAsync(Program("IIdentity."), "true false 7\n", TestReferences.WithLibrary);
+
+        string Program(string qualifier) => $$"""
+            {{kind}} S(let N: Int) : IIdentity {
+            override func {{qualifier}}Equals(first: Any, second: Any): Bool = true
+            override func {{qualifier}}ReferenceEquals(first: Any, second: Any): Bool = false
+            override func {{qualifier}}MemberwiseClone(): Any = N
+            }
+            func Main() {
+                let i: IIdentity = S(7)
+                Print("${i.Equals(1, 2)} ${i.ReferenceEquals(i, i)} ${i.MemberwiseClone()}")
+            }
+            """;
+    }
+
+    /// <summary>
     /// The interface can be less visible than the struct that lists it, and its defaults still run.
     /// </summary>
     [Fact]
