@@ -939,6 +939,36 @@ public sealed class BinderExplicitMemberTests
             error);
 
     /// <summary>
+    /// So it is where the type of the member that lacks <c>override</c> is not known yet when the call is bound.
+    /// </summary>
+    [Fact]
+    public void DefaultValueOnSuper_IsNotMissedBelowAnInferredMemberWithoutOverride()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int = 3) = M().G() }
+            open class P : I { override func I.F(n: Int) = "P" }
+            open class M : P(), I { func G() = "${D().T()}"; open func F(n: Int) = Make(n) }
+            class D : M(), I { override func F(n: Int): String = "D"; func T() = super.F() }
+            func Make(n: Int) = "$n"
+            func Main() { }
+            """,
+            "SILK2223 3:60: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here");
+
+    /// <summary>
+    /// A broken member of an abstract class may be meant to implement the interface method, instead of the one that does not fit.
+    /// </summary>
+    [Fact]
+    public void DefaultValueOnAnAbstractClass_IsNotMissedBesideABrokenMember()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int = 3): String }
+            open class X { open func F(n: Int): Any = n }
+            abstract class C : X(), I { override func F(n: Unknown): String = "C"; func G(): Any = self.F() }
+            func Main() { }
+            """,
+            "SILK2014 3:48: The type 'Unknown' could not be found");
+
+    /// <summary>
     /// Without a written type, the member has the type of the one that it names, also where another interface narrows that.
     /// </summary>
     [Fact]

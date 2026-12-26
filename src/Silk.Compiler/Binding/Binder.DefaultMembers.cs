@@ -243,23 +243,56 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the methods whose default values the interface members <paramref name="name"/> of <paramref name="type"/>, a class
-    /// or struct, have. On a plain <c>super</c>, they are those that the base class has, and those of what the inherited member
-    /// implements in the code's type (see <see cref="IsImplementedWithoutOwn"/>).
+    /// Gets the methods whose default values a member <paramref name="name"/> of <paramref name="type"/>, a class or struct, has
+    /// from its interfaces (see <see cref="DefaultsOnClass"/>). On a plain <c>super</c>, they are those that it has on the base
+    /// class, and those of what it implements in the code's type (see <see cref="IsImplementedWithoutOwn"/>).
     /// </summary>
     private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
     {
-        if (InheritingTypeOf(type) is not { } inheriting)
-            return [];
+        if (type.PlainSuperOf is not { } user)
+            return InheritingTypeOf(type) is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
 
-        var methods = InterfaceMembersOf(inheriting, name).OfType<FunctionSymbol>();
-        return type.PlainSuperOf is { } user
-            ? DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
-                .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
-                .Concat(DefaultsOf(methods.Where(method => IsImplementedWithoutOwn(user, method))))
-            : DefaultsOf(methods);
+        return DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
+            .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
+            .Concat(InterfaceMembersOf(user, name).OfType<FunctionSymbol>()
+                .Where(method => IsImplementedWithoutOwn(user, method))
+                .SelectMany(static method => method.DefaultsDeclarations));
+    }
 
-        static IEnumerable<FunctionSymbol> DefaultsOf(IEnumerable<FunctionSymbol> methods) => methods.SelectMany(static method => method.DefaultsDeclarations);
+    /// <summary>
+    /// Gets the methods whose default values the interface members <paramref name="name"/> of <paramref name="type"/>, a class
+    /// or struct, have. An abstract class can inherit a member that does not fit one of them. That member then has only the
+    /// default values that it has on the base class.
+    /// </summary>
+    private IEnumerable<FunctionSymbol> DefaultsOnClass(NamedTypeSymbol type, string name)
+    {
+        var methods = InterfaceMembersOf(type, name).OfType<FunctionSymbol>().ToLookup(method => MayHaveFittingMember(type, method));
+        var fitting = methods[true].SelectMany(static method => method.DefaultsDeclarations);
+        return methods.Contains(false) && SilkBaseClassOf(type) is { } baseClass
+            ? fitting.Concat(methods[false].SelectMany(static method => method.DefaultsDeclarations).Intersect(DefaultsOnClass(baseClass, name)))
+            : fitting;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class or struct, has no member that does not fit <paramref name="method"/>, one of
+    /// its interfaces, or is reported for it. Only an abstract class is not. What a class that is not from Silk runs for its own
+    /// interfaces is not compared (see <see cref="IsUnrelatedInDotNet"/>).
+    /// </summary>
+    private bool MayHaveFittingMember(NamedTypeSymbol type, FunctionSymbol method)
+    {
+        if (type is not (ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Assembly.IsSilk: true })
+            || ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is true)
+        {
+            return true;
+        }
+
+        var declared = type as DeclaredTypeSymbol;
+        var member = declared is null ? FindMemberLike(type, method) : MembersLike(declared, method).FirstOrDefault();
+        return member is null
+            || member.ContainingType == type
+            || IsReportedOverride(member)
+            || FitsShared(member, method, type) is not false
+            || declared is not null && MayHaveMemberFor(declared, method);
     }
 
     /// <summary>
@@ -275,23 +308,38 @@ internal sealed partial class Binder
             return !isOnlyInInterface;
 
         var closest = MembersLike(type, method).First();
-        if (_failedOverrides.Contains(inherited) || _failedOverrides.Contains(closest))
+        if (IsReportedOverride(inherited) || _failedOverrides.Contains(closest))
             return true;
 
-        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(method, type).Where(other => !_failedOverrides.Contains(other))];
-        var areTypesKnown = CanCompareTypes(shared.Append(inherited));
+        var fits = FitsShared(inherited, method, type);
         if (isOnlyInInterface)
         {
-            return areTypesKnown
-                ? LacksOverride(inherited, method) || !FitsTypeOfOverridden(inherited)
-                : _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited);
+            return fits is null
+                ? _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited)
+                : LacksOverride(inherited, method);
         }
 
         // A type that can be created is reported if it has no other member that implements the method.
         var isAbstract = type is ClassSymbol { IsAbstract: true };
-        return IsPublicInstanceMember(inherited)
-            ? !areTypesKnown || shared.All(other => CanImplement(inherited, other)) || closest == inherited && !isAbstract
-            : !isAbstract;
+        return IsPublicInstanceMember(inherited) ? fits is not false || closest == inherited && !isAbstract : !isAbstract;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is reported because of what it overrides, now or once every body is bound.
+    /// </summary>
+    private bool IsReportedOverride(ValueSymbol member)
+        => _failedOverrides.Contains(member)
+            || OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
+    /// <paramref name="type"/>, and those that .NET cannot implement apart from it, or <see langword="null"/> if a type that
+    /// tells is not known yet. Those that have been reported do not count.
+    /// </summary>
+    private bool? FitsShared(ValueSymbol member, FunctionSymbol method, NamedTypeSymbol type)
+    {
+        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(method, type).Where(other => !_failedOverrides.Contains(other))];
+        return CanCompareTypes(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
     }
 
     /// <summary>

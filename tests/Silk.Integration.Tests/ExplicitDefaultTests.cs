@@ -466,6 +466,31 @@ public sealed class ExplicitDefaultTests
         "none\n");
 
     /// <summary>
+    /// A member that does not fit has no default values of the interface on an abstract class either, nor on <c>super</c> in its
+    /// subclasses. It keeps those that it has on the base class.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnAnAbstractClass_ComesOnlyWithAMemberThatFits() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func G(n: Int = 9): Any }
+        public interface B : A { func F(n: Int = 8): String; override func G(n: Int): String }
+        public open class V { func F() = "none" }
+        public open class X : V() { open func F(n: Int): Any = "X$n"; open func G(n: Int): Any = "X$n" }
+        public open class Y : X(), A
+        public abstract class C : Y(), B { func S() = "${self.F()} ${self.G()} ${super.F()} ${super.G()}" }
+        """,
+        """
+        class D : C(), B { override func B.F(n: Int) = "D$n"; override func B.G(n: Int) = "D$n"; func T() = "${super.F()} ${super.G()}" }
+        class E : C(), B { override func F(n: Int): String = "E$n"; override func G(n: Int): String = "E$n"; func T() = "${super.F()} ${super.G()}" }
+        func Main() {
+            let c: C = E()
+            Print("${D().S()}, ${D().T()}")
+            Print("${E().S()}, ${E().T()}, ${c.F()} ${c.G()}")
+        }
+        """,
+        "none X9 none X9, none X9\nnone E9 none X9, none X9, none E9\n");
+
+    /// <summary>
     /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
     /// because of its type, or where the type itself implements the interface explicitly.
     /// </summary>
@@ -475,6 +500,9 @@ public sealed class ExplicitDefaultTests
     [InlineData("class C : X(), B { override func F(n: Int) = super.F() }", "1:54", "X")]
     [InlineData("class C : Other(), J { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
     [InlineData("class C : Other(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("abstract class C : Other(), B { func G(): Any = self.F() }", "1:56", "Other")]
+    [InlineData("class C : Below(), B { override func B.F(n: Int) = \"C\"; func G(): Any = super.F() }", "1:81", "Other")]
+    [InlineData("class C : Below(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
     [InlineData("class C : Plain(), B { override func B.F(n: Int) = \"C\"; func G() = super.F() }", "1:76", "Plain")]
     public void DefaultValueOnSuperOfAnUnrelatedMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
         TestReferences.WithLibrary,
@@ -483,6 +511,7 @@ public sealed class ExplicitDefaultTests
         public interface J : B { override func B.F(n: Int) = "J$n" }
         public open class X : B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
         public open class Other { open func F(n: Int): Any = n }
+        public abstract class Below : Other(), B
         public open class Plain { open func F(n: Int) = "Plain$n" }
         """,
         program,
