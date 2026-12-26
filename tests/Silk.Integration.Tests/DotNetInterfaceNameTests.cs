@@ -89,7 +89,7 @@ public sealed class DotNetInterfaceNameTests
         "SILK2068 3:42: 'IBell.Rung' needs events, which is not yet supported by the compiler");
 
     /// <summary>
-    /// An interface does not have a property that a method hides, static or not. A class still has one that is not static.
+    /// An interface does not have a property that a method or event hides, static or not. A class still has one that is not static.
     /// </summary>
     [Fact]
     public void PropertyHiddenByAMethod_IsNotUsedInAnInterface() => AssertDiagnostics(
@@ -99,6 +99,8 @@ public sealed class DotNetInterfaceNameTests
         interface J : IScore, I { override let Points: Int }
         interface K : IStaticMethodScore
         func Use(i: I, score: IMethodScore) { i.Points; score.Points }
+        interface L : IEventScore { func T() { Points } }
+        interface M : IBothScores { override func Points(): Int = 3; func T(M: M) { M.Points } }
         func Main() { K.Points; IStaticMethodScore.Points }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
@@ -106,8 +108,10 @@ public sealed class DotNetInterfaceNameTests
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
         "SILK2084 4:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2084 4:55: 'IMethodScore.Points' is a method and must be called",
-        "SILK2084 5:17: 'IStaticMethodScore.Points' is a method and must be called",
-        "SILK2084 5:44: 'IStaticMethodScore.Points' is a method and must be called");
+        "SILK2068 5:40: 'IEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2084 6:79: 'M.Points' is a method and must be called",
+        "SILK2084 7:17: 'IStaticMethodScore.Points' is a method and must be called",
+        "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called");
 
     [Fact]
     public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(
@@ -115,13 +119,14 @@ public sealed class DotNetInterfaceNameTests
         interface I : IMethodScore { override var IScore.Points: Int get() = super.Points + 4 }
         interface K : IStaticMethodScore
         class C : I
-        class D : IMethodScore
+        interface J : IMethodScore { func Points(extra: Int): Int = Points() + extra }
+        class D : J
         func Main() {
             let i: I = C()
-            Print("${i.Points()} ${(i as IScore).Points} ${D().Points} ${D().Points()} ${K.Points()}")
+            Print("${i.Points()} ${(i as IScore).Points} ${D().Points} ${D().Points(4)} ${K.Points()}")
         }
         """,
-        "2 5 1 2 20\n",
+        "2 5 1 6 20\n",
         WithLibrary);
 
     /// <summary>

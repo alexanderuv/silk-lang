@@ -429,7 +429,7 @@ internal sealed partial class Binder
     /// inherit static ones (rule 4.10.3), but an interface may have those of a .NET one (rule 5.5.11).
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => type.HasUnknownSupertypes && (!isStatic || type is not StructSymbol)
+        => HasUnknownSupertypes(type) && (!isStatic || type is not StructSymbol)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 
@@ -506,5 +506,16 @@ internal sealed partial class Binder
     /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class or interface around it
     /// inherits and that is not known, because one of its supertypes has been reported.
     /// </summary>
-    private static bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(static type => type.HasUnknownSupertypes);
+    private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(HasUnknownSupertypes);
+
+    /// <summary>
+    /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Where that is so because the header
+    /// of an interface is still being bound, the interface is reported unless something else is (see <see cref="AskForHeader"/>).
+    /// </summary>
+    private bool HasUnknownSupertypes(DeclaredTypeSymbol type)
+    {
+        foreach (var inProgress in _headersInProgress.Intersect(type.AllInterfaces.OfType<InterfaceSymbol>()).ToList())
+            AskForHeader(inProgress);
+        return type.HasUnknownSupertypes;
+    }
 }

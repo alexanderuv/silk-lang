@@ -87,6 +87,59 @@ public sealed class InterfaceNestedTypeTests
         "70 3 3 7\n",
         WithLibrary);
 
+    /// <summary>
+    /// A member of an unrelated interface comes before the type where it can be meant: a method in a call, and also a property on
+    /// a value with the name of its type (rules 5.5.11 and 6.26.3).
+    /// </summary>
+    [Fact]
+    public Task MemberBesideANestedType_ComesFirst() => AssertRunsAsync(
+        """
+        interface Maker { func Drawer(): Int = 1; func Wood(size: Int): Int = size }
+        interface I : ICupboard, Maker { func All(): String = "${Drawer()} ${Wood(2)} ${Drawer.Size}" }
+        interface J : ICupboard, IStaticChest { func All(): String = "${Shelf(3)} ${Shelf().Describe()} ${J.Shelf(4)}" }
+        interface K : ICupboard, IChest
+        class C : I
+        class D : J
+        class E : K
+        func Main() {
+            let I: I = C()
+            let K: K = E()
+            Print("${I.All()}, ${I.Drawer()} ${I.Wood(5)} ${I.Drawer.Size}, ${D().All()}, ${K.Drawer}")
+        }
+        """,
+        "1 2 7, 1 5 7, IStaticChest 3 Shelf IStaticChest 4, 46\n",
+        WithLibrary);
+
+    /// <summary>
+    /// An override hides nothing but what it overrides, also in an interface of another Silk assembly.
+    /// </summary>
+    [Fact]
+    public async Task OverrideInAnotherSilkAssembly_HidesNoOtherMember()
+    {
+        using var library = new SilkLibrary(
+            "Rooms",
+            """
+            namespace Rooms
+            public interface Maker { func Drawer(): Int; let Wood: Int; func Points(): Int }
+            public interface I : ICupboard, IScore, Maker {
+                override func Drawer(): Int = 1
+                override var Wood: Int get() = 2
+                override func Points(): Int = 3
+            }
+            func Main() { }
+            """,
+            WithLibrary);
+        await AssertRunsAsync(
+            """
+            import Rooms
+            interface J : I { func All(): String = "${Drawer.Size} ${Wood} ${J.Wood.Oak} $Points ${Points()}" }
+            class C : J
+            func Main() { Print(C().All()) }
+            """,
+            "7 2 Oak 1 3\n",
+            library.Options);
+    }
+
     [Fact]
     public void WrongUse_IsReported() => AssertDiagnostics(
         WithLibrary,
@@ -160,6 +213,7 @@ public sealed class InterfaceNestedTypeTests
     [InlineData("interface A : ICupboard, B.ILock\ninterface B : A", "SILK2189 1:26: The base types of 'A' lead back to 'A'")]
     [InlineData("class C : I.Shelf()\ninterface I : ICupboard, C.Nope", "SILK2189 2:26: The base types of 'I' lead back to 'I'")]
     [InlineData("interface A : B.ILock, ICupboard\ninterface B : A.Nope, ICupboard", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
+    [InlineData("class A : B\ninterface B : A.Nope\nfunc Use(b: B.Nope) { }", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
     public void HeaderThatNeedsItself_IsReported(string source, string expected)
         => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
 

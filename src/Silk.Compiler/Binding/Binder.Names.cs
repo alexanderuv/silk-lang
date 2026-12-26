@@ -463,7 +463,9 @@ internal sealed partial class Binder
     /// </summary>
     private bool IsUsedThroughType(NamedType type, string name, Scope scope)
     {
-        if (FindNestedType(type, name, scope) is not null)
+        // An instance member of an interface comes before a type nested in an unrelated one.
+        var isNested = FindNestedType(type, name, scope) is not null;
+        if (isNested && !type.Type.IsInterface)
             return true;
 
         var site = UseSite.Of(type, isStatic: false, scope);
@@ -476,7 +478,7 @@ internal sealed partial class Binder
 
         return FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
             ? declaring.FindValueMember(name) is { IsStatic: true }
-            : HasStaticMethod(type, name, scope) || FindInterfaceWithStatic(type, name, site) is not null;
+            : isNested || HasStaticMethod(type, name, scope) || owner.Type != type.Type && FindInterfaceWithStatic(type, name, site) is not null;
     }
 
     /// <summary>
@@ -811,7 +813,7 @@ internal sealed partial class Binder
 
             // The name may be that of a type which a class inherits from one that has been reported.
             if (types is [.., { Type: (ClassSymbol or InterfaceSymbol) and DeclaredTypeSymbol outer }]
-                ? outer.HasUnknownSupertypes
+                ? HasUnknownSupertypes(outer)
                 : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownTypes(scope))
             {
                 return [];

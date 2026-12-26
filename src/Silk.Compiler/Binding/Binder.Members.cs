@@ -250,7 +250,8 @@ internal sealed partial class Binder
         var target = ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {
-            var methods = FindNestedType(both.Type, callee.Name, context.Scope) is null
+            // Of an interface, a method comes before the constructor of a nested type.
+            var methods = both.Type.Type.IsInterface || FindNestedType(both.Type, callee.Name, context.Scope) is null
                 ? MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
                 : [];
             if (methods.Exists(IsStatic))
@@ -273,7 +274,7 @@ internal sealed partial class Binder
                 }
 
                 break;
-            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested:
+            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
                 if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
                 break;

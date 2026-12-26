@@ -250,7 +250,8 @@ internal sealed partial class Binder
             if (current is TypeBodyScope { Type: InterfaceSymbol extending }
                 && NestedTypesOfInterface(NamedTypeOf(extending), name, scope).ToImmutableArray() is { IsEmpty: false } ofInterfaces)
             {
-                return new TypeLookup(name, new(LookupLevel.Inherited, LookupLevels.ExtendedInterfaces), ofInterfaces);
+                // The methods of the interfaces come before the constructors, as only they can be called in C#.
+                return new TypeLookup(name, new(LookupLevel.Inherited, LookupLevels.ExtendedInterfaces + 1), ofInterfaces);
             }
 
             if (current is TypeScope)

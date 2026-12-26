@@ -854,7 +854,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
-    /// interfaces. An interface cannot override one that a static member hides, except explicitly (rule 4.10.3).
+    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3).
     /// </summary>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
         => InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";

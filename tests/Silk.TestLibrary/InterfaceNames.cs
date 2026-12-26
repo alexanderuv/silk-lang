@@ -80,11 +80,14 @@ public interface IChest
     int Drawer => 46;
 }
 
-/// <summary>An unrelated interface with a static property that has the name of a type of <see cref="ICupboard"/>.</summary>
+/// <summary>An unrelated interface with static members that have the names of types of <see cref="ICupboard"/>.</summary>
 public interface IStaticChest
 {
     /// <summary>Is static.</summary>
     static int Drawer => 44;
+
+    /// <summary>Is static.</summary>
+    static string Shelf(int number) => $"IStaticChest {number}";
 }
 
 /// <summary>An interface with members that no other type can use.</summary>
@@ -132,6 +135,13 @@ public interface IMethodScore : IScore
 {
     /// <summary>Hides the one of <see cref="IScore"/>.</summary>
     new int Points() => 2;
+}
+
+/// <summary>An interface that hides the property with an event.</summary>
+public interface IEventScore : IScore
+{
+    /// <summary>Hides the one of <see cref="IScore"/>.</summary>
+    new event Action Points { add { } remove { } }
 }
 
 /// <summary>An unrelated interface with a static property.</summary>

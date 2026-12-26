@@ -48,7 +48,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the .NET ones of <paramref name="interfaces"/> that declare a public member <paramref name="name"/> which no member
-    /// of an interface that extends theirs hides. As in C#, a member of any kind hides one of another kind.
+    /// of an interface that extends theirs hides. As in C#, a member of any kind hides one of another kind, but not a method that
+    /// only overrides others.
     /// </summary>
     private static IEnumerable<MetadataTypeSymbol> InterfacesWith(IEnumerable<NamedTypeSymbol> interfaces, string name, Scope scope)
     {
@@ -57,7 +58,7 @@ internal sealed partial class Binder
 
         bool Declares(NamedTypeSymbol type)
             => type is MetadataTypeSymbol dotNet
-                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => IsNamed(method, name))) && IsVisible(dotNet, scope)
+                ? (dotNet.FindOtherMember(name) is { IsPublic: true } || dotNet.Methods.Any(method => IsNamed(method, name) && method.Implemented.IsEmpty)) && IsVisible(dotNet, scope)
                 : ((DeclaredTypeSymbol)type).FindProperty(name) is { } property && IsVisible(property, new UseSite(scope, Receiver: null));
     }
 
@@ -66,17 +67,19 @@ internal sealed partial class Binder
     /// ones: its own, if it is one of .NET, and those of the .NET interfaces that it extends (rule 4.6.6).
     /// </summary>
     private IEnumerable<NamedType> NestedTypesOfInterface(NamedType type, string name, Scope scope)
-        => InterfacesWith(DotNetInterfacesOf(type), name, scope)
+        => InterfacesWith(DotNetInterfacesOf(type, name), name, scope)
             .Where(declaring => declaring.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType })
             .Select(declaring => NamedTypeOf(declaring.FindNestedType(name)!));
 
     /// <summary>
-    /// Gets the .NET interfaces that <paramref name="type"/>, an interface, is or extends.
+    /// Gets the .NET interfaces that <paramref name="type"/>, an interface, is or extends, without those that only override a
+    /// property <paramref name="name"/> or have only a generic type of the name, neither of which hides a nested type.
     /// </summary>
-    private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type)
-        => type.Type is InterfaceSymbol extending
-            ? InterfacesExtendedBy(extending).OfType<MetadataTypeSymbol>()
-            : type.Definition!.ExtendedInterfaces.Prepend(type.Definition);
+    private IEnumerable<MetadataTypeSymbol> DotNetInterfacesOf(NamedType type, string name)
+        => (type.Type is InterfaceSymbol extending ? InterfacesExtendedBy(extending) : type.Definition!.ExtendedInterfaces.Prepend(type.Definition))
+            .OfType<MetadataTypeSymbol>()
+            .Where(declaring => declaring.FindOtherMember(name) is not { Kind: MetadataMemberKind.GenericNestedType }
+                && declaring.FindValueMember(name) is not MetadataProperty { Implemented.IsEmpty: false });
 
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="nested"/>, a type nested in <paramref name="outer"/>, if
@@ -96,18 +99,13 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds the interface from which <paramref name="outer"/>, if it is an interface too, has another type with the name of
     /// <paramref name="nested"/>, a type nested in it, or, unless <paramref name="isTypeName"/> says that only a type can be
-    /// meant, a static member. The two come from unrelated interfaces.
+    /// meant, a static member other than a method. The two come from unrelated interfaces.
     /// </summary>
     private MetadataTypeSymbol? FindAmbiguousNestedType(NamedType outer, NamedType? nested, Scope scope, bool isTypeName)
-    {
-        return outer.Type.IsInterface && nested?.Definition is { DeclaringType: { } declaring, Name: var name }
-            ? InterfacesWith(DotNetInterfacesOf(outer), name, scope).FirstOrDefault(type => type != declaring && CanBeMeant(type, name))
+        => outer.Type.IsInterface && nested?.Definition is { DeclaringType: { } declaring, Name: var name }
+            ? InterfacesWith(DotNetInterfacesOf(outer, name), name, scope).FirstOrDefault(
+                type => type != declaring && type.FindOtherMember(name) is { IsStatic: true, Kind: var kind } && (!isTypeName || kind == MetadataMemberKind.NestedType))
             : null;
-
-        bool CanBeMeant(MetadataTypeSymbol type, string name) => type.FindOtherMember(name) is { IsPublic: true } member
-            ? member.Kind == MetadataMemberKind.NestedType || !isTypeName && member is { IsStatic: true, Kind: not MetadataMemberKind.GenericNestedType }
-            : !isTypeName && type.Methods.Any(method => IsNamed(method, name) && method.IsStatic);
-    }
 
     /// <summary>
     /// Gets the static methods <paramref name="name"/> of the .NET interfaces that <paramref name="type"/> extends and that the
@@ -135,9 +133,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/> is an interface that does not have <paramref name="member"/>, one of the interfaces
-    /// that it extends, because a member of a .NET interface between the two hides it: a static one or a type, or a method if it is a
-    /// property (rule 4.10.3). A class or struct still has it, and <c>super</c> still runs it, since an explicit override may
-    /// need it.
+    /// that it extends, because a member of a .NET interface between the two hides it: a static one or a type, or a method or
+    /// event if it is a property (rule 4.10.3). A class or struct still has it, and <c>super</c> still runs it, since an explicit
+    /// override may need it.
     /// </summary>
     private bool IsHiddenInDotNet(NamedTypeSymbol type, ValueSymbol member)
     {
@@ -147,8 +145,8 @@ internal sealed partial class Binder
 
         bool Hides(MetadataTypeSymbol hiding) => member is FunctionSymbol
             ? hiding.Methods.Any(method => IsNamed(method, member.Name) && method.IsStatic && AreSameMember(method, member))
-            : hiding.Methods.Any(method => IsNamed(method, member.Name))
-                || hiding.FindOtherMember(member.Name) is { IsPublic: true, IsStatic: true };
+            : hiding.Methods.Any(method => IsNamed(method, member.Name) && method.Implemented.IsEmpty)
+                || hiding.FindOtherMember(member.Name) is { IsPublic: true } and ({ IsStatic: true } or { Kind: MetadataMemberKind.Event });
     }
 
     /// <summary>
