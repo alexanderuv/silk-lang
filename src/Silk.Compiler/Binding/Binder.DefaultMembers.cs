@@ -794,17 +794,19 @@ internal sealed partial class Binder
             return;
         }
 
-        if (members.Find(member => !IsAbstractIn(type, member)) is not { } @default || HasMemberLike(type, members[0]))
+        // One that the .NET base class implements explicitly is implemented for its own interface only, and conflicts with no other.
+        var unimplemented = members.FindAll(member => !HasMemberLike(type, member));
+        if (unimplemented.Count < 2 || unimplemented.Find(member => !IsAbstractIn(type, member)) is not { } @default)
             return;
 
         // One that is named like an accessor is reported, or an accessor that is named like it.
-        if (type is not InterfaceSymbol && members.Exists(member => FindMatchOfOtherKind(type, member) is not null))
+        if (type is not InterfaceSymbol && unimplemented.Exists(member => FindMatchOfOtherKind(type, member) is not null))
             return;
 
-        var (first, second) = @default == members[0] ? (@default, members[1]) : (members[0], @default);
+        var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
         AddConflict(() =>
         {
-            if (!ReportUndeclarableDefault(first, members, SpanOfListed(type, OwnerOf(second)), type))
+            if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
                 ReportSeveralImplementations(type, first.Name, first, second);
         });
 
