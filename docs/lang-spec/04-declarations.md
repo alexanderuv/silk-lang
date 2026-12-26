@@ -564,7 +564,9 @@ class Cat : Animal {
 >
 > Initializers and blocks can read the properties that a base class declares. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. Reading a default property of an interface is such a use, because its getter can use the whole object. An inherited `let` property cannot be assigned.
 >
-> A C# `init` property that the class inherits from a .NET class can be assigned by the class's own `init` blocks and the bodies of its `init(...)` constructors, with or without `: self(...)`, as in C#. They name it alone, or on `self` or `super`, and may assign it more than once. The rules for any other setter apply, such as those for its visibility (Rule 4.5.6) and for changing a struct in the property (Rule 4.4.2). Nothing has to assign it, because the .NET class gives it its value. All other code, and an assignment through another object, cannot assign it. Neither can any code of the class when it comes from an interface.
+> A C# `init` property that the class inherits from a .NET class can be assigned by the class's own `init` blocks and the bodies of its `init(...)` constructors, with or without `: self(...)`, as in C#. They name it alone, or on `self` or `super`, and may assign it more than once. The same holds for a C# subscript with an `init` accessor, on `self`. No other code can assign one, and it cannot be assigned through another object. One that comes from an interface cannot be assigned at all.
+>
+> The rules for any other .NET setter apply too: every property that the class declares must be assigned first (Rule 4.6.3), the accessor must be visible (Rule 4.5.6), and a struct in the property is changed in a copy (Rule 4.4.2). Nothing has to assign an `init` property, because the .NET class gives it its value.
 
 ```csharp
 public class Settings { public int Size { get; init; } = 1; }
