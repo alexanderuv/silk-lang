@@ -592,6 +592,25 @@ internal sealed partial class Binder
         : HasUnknownSupertypes(type));
 
     /// <summary>
+    /// Gets whether <paramref name="scope"/> is that of code in a class whose header, or that of a class it extends, has been
+    /// reported. A header that is still being bound does not count.
+    /// </summary>
+    private bool IsBelowBrokenHeader(Scope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
+        {
+            if (current is TypeScope { Type: ClassSymbol around }
+                && !_headersInProgress.Contains(around)
+                && HierarchyOf(NamedTypeOf(around)).Any(static extended => extended.Type is ClassSymbol { ListsUnknownTypes: true }))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Gets <see cref="DeclaredTypeSymbol.HasUnknownSupertypes"/> of <paramref name="type"/>. Where that is so only because
     /// a header is still being bound, that is reported unless something else is (see <see cref="AskForHeadersOf"/>).
     /// </summary>
