@@ -706,7 +706,19 @@ internal sealed partial class Binder
         if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
             return null;
 
-        return FindClosestOverrides(interfaces, member) is [var first, ..] ? first
+        return FindDefaultApart(interfaces, member);
+    }
+
+    /// <summary>
+    /// Does what <see cref="FindDefaultAmong"/> does for a member that the type has only from a base class which is not from Silk.
+    /// Such a class can implement each member apart, so an override without a body takes away only the defaults of what it
+    /// overrides itself.
+    /// </summary>
+    private static ValueSymbol? FindDefaultApart(ImmutableArray<NamedTypeSymbol> interfaces, ValueSymbol member)
+    {
+        var overrides = FindClosestOverrides(interfaces, member);
+        return overrides.Exists(IsAbstract) ? null
+            : overrides is [var first, ..] ? first
             : IsAbstract(member) ? null : member;
     }
 
@@ -1098,7 +1110,7 @@ internal sealed partial class Binder
         return interfaces.Except(type.AllInterfaces)
             .SelectMany(PublicMembersOf)
             .Where(member => !ImplementedBy(member).Any() && DeclarationObstacleOf(member) is null)
-            .SelectMany(member => FindDefaultAmong(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
+            .SelectMany(member => FindDefaultApart(interfaces, member) is { } running ? MethodsToMatch(member, running) : [])
             .Where(pair => pair.Implementation is { IsAbstract: false }
                 && pair.Member is MetadataMethod slot
                 && HasVirtualMethodLike(type, slot, until: null)

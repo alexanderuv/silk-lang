@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Silk.Testing;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 
@@ -276,6 +277,42 @@ public sealed class JoinedDefaultTests
         const string Output = "C C C C C C\n";
         await AssertRunsWithLibraryAsync($"{library}\n{Last}", program, Output);
         await AssertRunsWithLibrariesAsync([library, Last], program, Output);
+    }
+
+    /// <summary>
+    /// A class in C# can implement one of the two members and leave the other to the default. A subclass that does not list the
+    /// interfaces keeps both (rule 4.11), although it has a member like them, or leaves one out for another interface.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String", "F()", "func F() = \"D\"", "open class C : X() {{ open {0} = \"C\" }}")]
+    [InlineData("func F(): String", "F()", "func F() = \"D\"", "public abstract class M : X(), H; class C : M(), H {{ override func H.F() = \"C\" }}")]
+    [InlineData("let F: String", "F", "var F: String get() = \"D\"", "open class C : X() {{ open {0} = \"C\" }}")]
+    [InlineData("let F: String", "F", "var F: String get() = \"D\"", "public abstract class M : X(), H; class C : M(), H {{ override let H.F = \"C\" }}")]
+    public async Task DefaultBelowAClassThatImplementsThePartApart_Runs(string declared, string use, string @default, string classes)
+    {
+        const string Main = "\nfunc Main() { }";
+        using var library = new SilkLibrary("Lib", $$"""
+            public interface A { {{declared}} }
+            public interface E { {{declared}} }
+            public interface D : A, E { override {{@default}} }
+            public interface T : A { override {{declared}} }
+            """ + Main);
+        // The compiler would implement both members together, so it sees only the first one here.
+        using var apart = new SilkLibrary("Lib", $$"""
+            public interface A { {{declared}} }
+            public interface E
+            public interface D : A, E
+            public interface T : A { override {{declared}} }
+            """ + Main);
+        using var dotNet = SilkLibrary.OfAnotherLanguage("DotNet", $$"""public abstract class X : D, T { override {{declared.Replace("F", "A.F", StringComparison.Ordinal)}} = "X" }""" + Main, apart.Options);
+        await ProgramRunner.AssertRunsAsync(
+            $$"""
+            public interface H { {{declared}} }
+            {{Lines(string.Format(CultureInfo.InvariantCulture, classes, declared))}}
+            func Main() { let c = C(); Print("${(c as A).{{use}}} ${(c as E).{{use}}}") }
+            """,
+            "X D\n",
+            library.Options with { ReferencePaths = [.. library.Options.ReferencePaths, dotNet.Options.ReferencePaths[^1]] });
     }
 
     /// <summary>
