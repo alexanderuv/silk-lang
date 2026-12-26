@@ -149,6 +149,7 @@ internal sealed partial class Binder
 
         // These infer the types of methods and properties, which may use any declaration.
         _areAllDeclared = true;
+        CheckMembersBesideInferred();
         InferMembersBesideExplicit();
         CheckInheritedDefaults();
         InferOverriddenTypes();
@@ -1638,8 +1639,12 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (!resolution.FollowsFromErrors && !resolution.Best.Any(_duplicateConstructors.Contains))
+            else if (!resolution.FollowsFromErrors
+                && !resolution.Best.Any(_duplicateConstructors.Contains)
+                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
+            {
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
+            }
 
             return null;
         }

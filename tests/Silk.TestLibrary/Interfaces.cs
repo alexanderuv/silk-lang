@@ -98,6 +98,52 @@ public class Recluse : Hermit, IGreeter, IAddressed
     string IGreeter.Greet(int times) => $"recluse {times}";
 }
 
+/// <summary>A class with a public member of another type beside each member that it implements explicitly.</summary>
+public class Sociable : IGreeter, IDisposable
+{
+    /// <summary>Is unrelated to <see cref="IGreeter.Target"/>.</summary>
+    public int Target => 7;
+
+    string IGreeter.Target => "sociable";
+
+    /// <summary>Is unrelated to <see cref="IDisposable.Dispose"/>.</summary>
+    public int Dispose() => 8;
+
+    void IDisposable.Dispose() => Console.WriteLine("sociable disposed");
+}
+
+/// <summary>An interface whose method has a default value.</summary>
+public interface IRunner
+{
+    /// <summary>Runs a number of times.</summary>
+    void Run(int times = 3);
+}
+
+/// <summary>A class whose public method does not implement the one of the interface like it.</summary>
+public class TwoWayRunner : IRunner
+{
+    /// <summary>Has no default value.</summary>
+    public virtual void Run(int times) => Console.WriteLine($"public {times}");
+
+    void IRunner.Run(int times) => Console.WriteLine($"explicit {times}");
+}
+
+/// <summary>A class whose explicit implementation only calls the public method.</summary>
+public class ForwardingRunner : IRunner
+{
+    /// <summary>Has no default value.</summary>
+    public void Run(int times) => Console.WriteLine($"public {times}");
+
+    void IRunner.Run(int times) => Run(times);
+}
+
+/// <summary>A class whose public method hides the one that implements the interface.</summary>
+public class HidingRunner : ForwardingRunner
+{
+    /// <summary>Implements nothing.</summary>
+    public new int Run(int times) => times;
+}
+
 /// <summary>A class with members like those of <see cref="IGauge"/>, which it does not implement.</summary>
 public class ManualGauge
 {

@@ -605,8 +605,8 @@ internal sealed partial class Binder
         // A call that fits one method by the names or default values of several declarations is ambiguous between these.
         ImmutableArray<FunctionSymbol> functions = DeclarationsBy(static fit => fit.Function);
         if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && AreOfSeveralInterfaces(withDefaults))
-            functions = withDefaults;
-        else if (functions.Length == 1)
+            return new(null, withDefaults, NamedBy: best[0].NamedBy, HasSeveralDefaults: true);
+        if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
 
@@ -918,6 +918,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether a call with <paramref name="arguments"/> that is ambiguous, as <paramref name="resolution"/> says, may be so only
+    /// because of a member with an error (see <see cref="MayMeanMemberWithError"/>). An override has the default values of what it
+    /// overrides, so one that is meant for a single method leaves a call ambiguous that needs them. Only a call that names an
+    /// argument may not fit the names of the override, and on <c>super</c> the override may have no body.
+    /// </summary>
+    private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
+        => resolution.Best.Length > 1
+            && AreOfSeveralInterfaces(resolution.Best)
+            && candidates.InheritingType is DeclaredTypeSymbol type
+            && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
+                ? MayHaveOneOfDefaults(type, resolution.Best)
+                : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
+
+    /// <summary>
     /// Reports a call that no overload accepts, with a note at every candidate, or one
     /// ambiguous between several equally specific overloads, with a note at each of them.
     /// </summary>
@@ -1136,6 +1150,10 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
+    /// <param name="HasSeveralDefaults">
+    /// Whether the call is ambiguous because it omits an argument for which <paramref name="Best"/>, declarations of one method in
+    /// several interfaces, have different default values.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1145,7 +1163,8 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null)
+        FunctionSymbol? Defaults = null,
+        bool HasSeveralDefaults = false)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);

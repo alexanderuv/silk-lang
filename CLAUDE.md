@@ -23,7 +23,7 @@ CONTEXT.md              Glossary of parser-internal terms
 
 ```bash
 dotnet build
-dotnet test
+dotnet test tests/Silk.Compiler.Tests --filter "FullyQualifiedName~BinderInterfaceTests"
 dotnet run --project src/Silk.Cli -- hello.silk -o out/hello.dll && dotnet out/hello.dll
 ```
 
@@ -41,6 +41,8 @@ Every language feature is tested at two levels:
 
 - **Unit tests** cover one behavior of one phase in isolation (lexer tokens, parser AST shape, binder type checking and resolution, emitter IL).
 - **Integration tests** run the full pipeline (parse → bind → emit → **execute**) on `.silk` programs and assert on runtime output, not just successful compilation.
+
+Locally, run only the tests for the code you changed, with `--filter`. CI runs the full suite on every push to a pull request, so nobody repeats it: not the implementer, the reviewer or whoever merges.
 
 Also:
 - Compiler changes include regression tests, and diagnostics are tested for wording and accuracy.
