@@ -494,8 +494,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
     /// it from an interface and another one from a second interface, and the use can mean each. Nothing is reported if the
-    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if the use may mean one with an error
-    /// instead (see <see cref="MayMeanMemberWithError"/>).
+    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if that may be so only because of a
+    /// member with an error (see <see cref="MayMeanMemberWithError"/>).
     /// </summary>
     /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
@@ -1255,39 +1255,53 @@ internal sealed partial class Binder
     /// then does not count, because it leaves <paramref name="member"/> to the type. What an override of nothing in a class is
     /// meant for is decided in <see cref="CheckAbstractMembers"/>.
     /// </param>
-    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut = false)
-        => HasGeneratedMethodWithError(type, member.Name)
-            || SelfAndSupertypesOf(type).Any(declaring => MayDeclareMemberFor(declaring, type, member, isLeftOut));
+    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
+    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut = false, bool includesOwn = true)
+        => includesOwn && HasGeneratedMethodWithError(type, member.Name)
+            || SelfAndSupertypesOf(type).Any(declaring => (includesOwn || declaring != type) && MayDeclareMemberFor(declaring, type, member, isLeftOut));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> has a member with an error because of which it may have only one of
-    /// <paramref name="members"/>, which have the same name and parameters and of which at least one is of an interface: a single
-    /// type declares it and it may be meant for several of them, or it implements one explicitly, so that only the others are
-    /// left. What is wrong with several of them together is then not reported, as in <see cref="MayHaveMemberFor"/>.
+    /// Gets whether <paramref name="type"/> may have only one of the default values of <paramref name="declarations"/>, which are
+    /// declarations of one method, because of a member with an error. Either a single type declares it and it may be meant for
+    /// several of them, so that their default values are its own error, or it implements one of them explicitly.
     /// </summary>
     /// <param name="type">The type.</param>
-    /// <param name="members">The members.</param>
-    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
+    /// <param name="declarations">The methods with the default values, of which at least one is of an interface.</param>
     /// <param name="isImplemented">
-    /// Whether <paramref name="type"/> declares one without an error for them. One of a base class is then meant only for those of
-    /// the interfaces that this class has.
+    /// Whether <paramref name="type"/> itself declares a sound member that implements them. A broken member of a base class then
+    /// counts only for the members of interfaces that the base class has.
     /// </param>
-    private bool MayHaveOneMemberFor(DeclaredTypeSymbol type, IReadOnlyCollection<ValueSymbol> members, bool includesOwn = true, bool isImplemented = false)
+    private bool MayHaveOneOfDefaults(DeclaredTypeSymbol type, IReadOnlyCollection<FunctionSymbol> declarations, bool isImplemented = false)
     {
-        var name = members.First().Name;
-        return includesOwn && HasGeneratedMethodWithError(type, name)
-            || SelfAndSupertypesOf(type).Any(declaring => (includesOwn || declaring != type)
-                && members.Count(member => (!isImplemented || declaring.AllInterfaces.Contains(member.ContainingType))
-                    && MayDeclareMemberFor(declaring, type, member, isLeftOut: false)) > (HasFailedExplicit(declaring, name) ? 0 : 1));
+        var name = declarations.First().Name;
+        return HasGeneratedMethodWithError(type, name)
+            || SelfAndSupertypesOf(type).Any(declaring => declarations.Count(method => IsMeantFor(declaring, method)) > (HasFailedExplicit(declaring, name) ? 0 : 1));
+
+        bool IsMeantFor(DeclaredTypeSymbol declaring, FunctionSymbol method)
+            => (!isImplemented || declaring.AllInterfaces.Contains(method.ContainingType)) && MayDeclareMemberFor(declaring, type, method, isLeftOut: false);
     }
 
     /// <summary>
-    /// Gets whether a use of <paramref name="members"/>, members of several interfaces that <paramref name="type"/> has, may mean
-    /// one with an error that takes their place (see <see cref="MayHaveOneMemberFor"/>). On a <c>super</c> in the code of the type,
-    /// as <paramref name="isSuper"/> and <paramref name="scope"/> say, it cannot mean one of the type itself.
+    /// Gets whether a use of <paramref name="members"/>, members of several interfaces that <paramref name="type"/> has, may be
+    /// ambiguous only because of a member with an error (see <see cref="MayHaveMemberFor"/>). One that is meant for a single one of
+    /// them can be enough: its type may fit the others, or its parameters may have other names. On a <c>super</c> in the code of
+    /// the type, as <paramref name="isSuper"/> and <paramref name="scope"/> say, a use never means a member of the type itself.
     /// </summary>
-    private bool MayMeanMemberWithError(NamedTypeSymbol? type, IReadOnlyCollection<ValueSymbol> members, bool isSuper, Scope scope)
-        => type is DeclaredTypeSymbol declared && MayHaveOneMemberFor(declared, members, includesOwn: !(isSuper && IsIn(declared, scope)));
+    private bool MayMeanMemberWithError(NamedTypeSymbol type, IEnumerable<ValueSymbol> members, bool isSuper, Scope scope)
+        => type is DeclaredTypeSymbol declared && members.Any(member => MayHaveMemberFor(declared, member, includesOwn: !(isSuper && IsIn(declared, scope))));
+
+    /// <summary>
+    /// Gets whether a call that is ambiguous, as <paramref name="resolution"/> says, may be so only because of a member with an error
+    /// (see <see cref="MayMeanMemberWithError"/>). An override has the default values of what it overrides, so one that is meant for a
+    /// single method leaves a call ambiguous that needs them, except on <c>super</c>, where it may have no body.
+    /// </summary>
+    private bool IsAmbiguousBecauseOfError(OverloadResolution resolution, Candidates candidates, Scope scope)
+        => resolution.Best.Length > 1
+            && AreOfSeveralInterfaces(resolution.Best)
+            && candidates.InheritingType is DeclaredTypeSymbol type
+            && (resolution.HasSeveralDefaults && !candidates.IsSuper
+                ? MayHaveOneOfDefaults(type, resolution.Best)
+                : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
 
     /// <summary>
     /// Gets whether <paramref name="declaring"/>, which is <paramref name="type"/> or a supertype of it, declares a member with an

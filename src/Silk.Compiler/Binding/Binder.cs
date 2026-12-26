@@ -1640,7 +1640,7 @@ internal sealed partial class Binder
             }
             else if (!resolution.FollowsFromErrors
                 && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !(resolution.Best.Length > 1 && AreOfSeveralInterfaces(resolution.Best) && MayMeanMemberWithError(candidates.InheritingType, resolution.Best, candidates.IsSuper, context.Scope)))
+                && !IsAmbiguousBecauseOfError(resolution, candidates, context.Scope))
             {
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
             }

@@ -333,8 +333,39 @@ public sealed class BinderBrokenImplementationTests
             $"SILK2014 {unknown}: The type 'Unknown' could not be found",
             $"SILK2269 {super}: 'super.F' could mean 'A.F' or 'B.F'; name one with 'super<T>'\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here");
 
+    /// <summary>
+    /// An override of one member can settle the use: with a type that fits the other too, with other names, or without a body.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A { func F(n: Int): Animal }; interface B { func F(n: Int): Named }", "override func F(n: Unknown): Dog", "k.F(1)", "4:38")]
+    [InlineData("interface A { func F(a: Int, b: Int) }; interface B { func F(b: Int, a: Int) }", "override func F(b: Int, a: Unknown)", "k.F(a: 1, b: 2)", "4:46")]
+    public void UsesThatABrokenOverrideOfOneMemberMaySettle_AreNotReported(string interfaces, string member, string use, string position)
+        => AssertErrors(
+            $"open class Animal; interface Named\nclass Dog : Animal(), Named\n{interfaces}\ninterface J : A {{ {member} }}\ninterface K : J, B\nabstract class C : J, B\nfunc G(k: K) {{ {use} }}\nfunc H(k: C) {{ {use} }}{Main}",
+            $"SILK2014 {position}: The type 'Unknown' could not be found");
+
     [Fact]
-    public void UseThatNoBrokenMemberIsMeantFor_IsStillReported()
+    public void UsesThatABrokenPropertyOfOneInterfaceMaySettle_AreNotReported()
+    {
+        AssertSyntaxErrors(
+            1, $"open class Animal; interface Named\ninterface A {{ let P: Animal }}\ninterface B {{ let P: Named }}\ninterface J : A {{ override let P: }}\ninterface K : J, B\nfunc G(k: K) {{ Print(k.P) }}{Main}");
+        AssertSyntaxErrors(
+            1, $"{TwoProperties}interface J : A {{ override let P: }}\nclass C : J, B {{ override let P: Int = 1; func G() {{ Print(super.P) }} }}{Main}");
+    }
+
+    [Theory]
+    [InlineData("n: Int", "super.F(1)")]
+    [InlineData("n: Int = 1", "super.F()")]
+    public void SuperThatABrokenOverrideOfOneMemberMaySettle_IsNotReported(string parameter, string use)
+        => AssertErrors(
+            $"interface A {{ func F({parameter}): Int = 1 }}\ninterface B {{ func F(n: Int): Int = 2 }}\ninterface J : A {{ override func F(n: Unknown): Int }}\nclass C : J, B {{ override func F(n: Int): Int = {use} }}{Main}",
+            "SILK2014 3:38: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// An override of one member has its default values, so the call stays ambiguous.
+    /// </summary>
+    [Fact]
+    public void UseThatNoBrokenMemberCanSettle_IsStillReported()
     {
         const string Ambiguous = "'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
         AssertErrors(

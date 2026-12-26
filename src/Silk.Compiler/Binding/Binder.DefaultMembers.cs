@@ -404,7 +404,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> on <c>super</c>, whose members are those of
     /// <paramref name="type"/>, if it is a default property and the type inherits another one (rule 5.5.9). Nothing is reported if
-    /// the use may mean one with an error instead (see <see cref="MayMeanMemberWithError"/>).
+    /// that may be so only because of a member with an error (see <see cref="MayMeanMemberWithError"/>).
     /// </summary>
     /// <returns>Whether there is another one.</returns>
     private bool ReportAmbiguousSuperProperty(NamedType type, ValueMemberSymbol property, TextSpan span, UseSite site)
@@ -505,7 +505,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that at most one of the methods that <paramref name="method"/> overrides and implements declares default values,
     /// or reports two that do (rule 4.9.3). Those that a base class or an interface also has together are reported there, or not at
-    /// all if a member with an error may be meant for them (see <see cref="MayHaveOneMemberFor"/>).
+    /// all if that may be so only because of a member with an error (see <see cref="MayHaveOneOfDefaults"/>).
     /// </summary>
     private void CheckDefaultValues(MethodSymbol method)
     {
@@ -513,7 +513,7 @@ internal sealed partial class Binder
             || method.Overridden is { } overridden && overridden.DefaultsDeclarations.Skip(1).Any()
             || method.Implemented.Any(static implemented => implemented.DefaultsDeclarations.Skip(1).Any())
             || HasSeveralDefaultsInBaseClass(method.DeclaringType, method)
-            || MayHaveOneMemberFor(method.DeclaringType, [.. method.DefaultsDeclarations], isImplemented: true))
+            || MayHaveOneOfDefaults(method.DeclaringType, [.. method.DefaultsDeclarations], isImplemented: true))
         {
             return;
         }
@@ -681,7 +681,7 @@ internal sealed partial class Binder
                     && FindDefaultsTogether(type, method) is [var one, var other, ..] together
                     && !HasSeveralDefaultsInBaseClass(type, method)
                     && !HasFailedMember(type, first.Name)
-                    && !MayHaveOneMemberFor(type, together))
+                    && !MayHaveOneOfDefaults(type, together))
                 {
                     ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
                 }

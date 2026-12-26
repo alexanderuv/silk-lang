@@ -594,8 +594,8 @@ internal sealed partial class Binder
         // A call that fits one method by the names or default values of several declarations is ambiguous between these.
         ImmutableArray<FunctionSymbol> functions = DeclarationsBy(static fit => fit.Function);
         if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && AreOfSeveralInterfaces(withDefaults))
-            functions = withDefaults;
-        else if (functions.Length == 1)
+            return new(null, withDefaults, NamedBy: best[0].NamedBy, HasSeveralDefaults: true);
+        if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
 
@@ -1125,6 +1125,10 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
+    /// <param name="HasSeveralDefaults">
+    /// Whether the call is ambiguous because it omits an argument for which <paramref name="Best"/>, declarations of one method in
+    /// several interfaces, have different default values.
+    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1134,7 +1138,8 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null)
+        FunctionSymbol? Defaults = null,
+        bool HasSeveralDefaults = false)
     {
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);
