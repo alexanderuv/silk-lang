@@ -17,9 +17,8 @@ namespace Silk.Compiler.Binding;
 /// </summary>
 internal sealed partial class Binder
 {
-    // The constructors reported as duplicates of a function of their name that is declared before their
-    // type. Which of the two a call that fits both means is not known.
-    private readonly HashSet<FunctionSymbol> _duplicateConstructors = [];
+    // The functions and constructors that have the name and signature of another one, and those others.
+    private readonly HashSet<FunctionSymbol> _duplicates = [];
 
     /// <summary>
     /// Declares <paramref name="function"/> at the top level or as a member of its type, beside
@@ -40,7 +39,6 @@ internal sealed partial class Binder
             }
 
             ReportDuplicateOverload(overload, function);
-            _duplicateConstructors.Add(overload);
         }
 
         ScopeOf(function).AddValueCandidate(function);
@@ -52,13 +50,27 @@ internal sealed partial class Binder
     /// which is declared before it.
     /// </summary>
     private void ReportDuplicateOverload(FunctionSymbol overload, FunctionSymbol previous)
-        => _diagnostics.Report(
+    {
+        _duplicates.UnionWith([overload, previous]);
+        _diagnostics.Report(
             DiagnosticDescriptors.Binder.DuplicateOverload,
             DeclarationSpan(overload),
             notes: [new DiagnosticNote(
                 DeclarationSpan(previous),
                 $"{(previous is ConstructorSymbol ? "Constructor" : "Previous declaration of")} '{SignatureWithNames(previous, new TypeNames(TypesIn(previous)))}'")],
             SignatureWithTypes(overload));
+    }
+
+    /// <summary>
+    /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters, for what it overrides,
+    /// implements or hides, or because it has the signature of another one, or whether it overrides such a one. What calls it
+    /// is meant to accept is not known then.
+    /// </summary>
+    private bool HasErrorInDeclaration(FunctionSymbol function)
+        => HasFailedParameters(function)
+            || _failedOverrides.Contains(function)
+            || _duplicates.Contains(function)
+            || _membersBesideExplicit.Exists(beside => beside.Member == function) && LacksOverride(function);
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that
@@ -355,10 +367,8 @@ internal sealed partial class Binder
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
     /// it, and so does a call that fits exactly one candidate by arity and names, so the
-    /// call reports its argument problems against that function. Nothing is chosen if the call
-    /// could be one of an override with an error once that is corrected (see
-    /// <see cref="FitsOfCorrectedOverride"/>). A tie that an erroneous
-    /// argument or parameter type, or an unsupported parameter modifier, may cause is not
+    /// call reports its argument problems against that function. A tie that an erroneous
+    /// argument, or an unsupported parameter modifier, may cause is not
     /// broken by defaults; it fails as following from that error. The call is instead about
     /// an unusable method when one would accept the arguments, or when only unusable
     /// methods fit it by arity and names, or when the name has no candidate at all.
@@ -384,28 +394,20 @@ internal sealed partial class Binder
 
         bool IsErroneous(int argument) => boundArguments[argument].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(argument);
 
-        // An argument without a value is reported as such, and a conditional without a type, bound with no overload chosen, as
-        // having incompatible branches.
-        bool IsReportedOnItsOwn(int argument)
-            => boundArguments[argument].Type == TypeSymbol.Unit || hasNoTypeOfItsOwn(argument) && !EndsInImplicitMember(arguments[argument].Expression);
-
         // An argument marked with '&' fits only a 'ref' or 'out' parameter, and any other argument only the others.
-        bool FitsMarker(ParameterSymbol parameter, int argument) => arguments[argument].Ampersand is not null == parameter.TakesVariable;
-
-        bool FitsByMarker(Fit fit, int argument) => FitsMarker(fit.ParameterFor(argument), argument);
+        bool FitsByMarker(Fit fit, int argument) => arguments[argument].Ampersand is not null == fit.ParameterFor(argument).TakesVariable;
 
         // An erroneous argument fits all parameters alike.
-        bool Takes(FunctionSymbol function, ParameterSymbol parameter, int argument)
+        bool Accepts(Fit fit, int argument)
         {
-            if (!FitsMarker(parameter, argument))
+            if (!FitsByMarker(fit, argument))
                 return IsErroneous(argument);
 
+            var parameter = fit.ParameterFor(argument);
             return parameter.TakesVariable
                 ? IsExactType(boundArguments[argument].Type, parameter.Type)
-                : argumentConvertsTo(argument, ArgumentType(function, parameter));
+                : argumentConvertsTo(argument, ArgumentType(fit.Function, parameter));
         }
-
-        bool Accepts(Fit fit, int argument) => Takes(fit.Function, fit.ParameterFor(argument), argument);
 
         bool AcceptsAll(Fit fit) => indices.All(argument => Accepts(fit, argument));
 
@@ -430,9 +432,9 @@ internal sealed partial class Binder
             : null;
 
         // The applicable candidates of the innermost level that has any.
-        List<Fit>? InnermostApplicable(IEnumerable<List<Fit>> byLevel, Predicate<Fit> accepts)
+        List<Fit>? InnermostApplicable(Predicate<Fit> accepts)
         {
-            var applicableByLevel = byLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null));
+            var applicableByLevel = fittingByLevel.Select(fits => fits.FindAll(fit => accepts(fit) && FittingHider(fit) is null));
             if (candidates.IsSuper)
                 applicableByLevel = WithoutAbstractBesideDefault([.. applicableByLevel], candidates);
             return applicableByLevel
@@ -440,26 +442,10 @@ internal sealed partial class Binder
                 .FirstOrDefault(static applicable => applicable.Count > 0);
         }
 
-        // An override with an error that does not accept the call itself may do so once it is corrected.
-        List<List<Fit>> correctedByLevel =
-        [
-            .. levels.Zip(fittingByLevel, (level, fits) => level
-                .Where(function => HasOwnError(function) && !fits.Exists(fit => fit.Function == function && AcceptsAll(fit)))
-                .SelectMany(broken => FitsOfCorrectedOverride(
-                    broken, candidates, names, (inherited, parameter, argument) => IsReportedOnItsOwn(argument) || Takes(inherited, parameter, argument)))
-                .ToList()),
-        ];
-
-        // Gets whether the call would be another one than 'chosen' if those overrides were corrected.
-        bool MayMeanCorrected(FunctionSymbol? chosen)
-            => correctedByLevel.Exists(corrected => corrected.Exists(AcceptsAll))
-                && InnermostApplicable(fittingByLevel.Zip(correctedByLevel, static (fits, corrected) => (List<Fit>)[.. fits, .. corrected]), AcceptsAll) is { } applicable
-                && ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper).Function != chosen;
-
-        var innermostApplicable = InnermostApplicable(fittingByLevel, AcceptsAllByMarker);
+        var innermostApplicable = InnermostApplicable(AcceptsAllByMarker);
         var ignoresMarkers = innermostApplicable is null && indices.Any(IsErroneous);
         if (ignoresMarkers)
-            innermostApplicable = InnermostApplicable(fittingByLevel, AcceptsAll);
+            innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
             var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates.IsSuper);
@@ -467,8 +453,6 @@ internal sealed partial class Binder
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
                 chosen = chosen with { FollowsFromErrors = true };
-            if (MayMeanCorrected(chosen.Function))
-                return OverloadResolution.OfBrokenOverride;
 
             // When only one candidate fits by arity and names, there is no choice.
             return chosen with
@@ -477,9 +461,6 @@ internal sealed partial class Binder
                     && DependsOnUnknownTypes(applicable, chosen, valueTypes),
             };
         }
-
-        if (correctedByLevel.Exists(corrected => corrected.Exists(AcceptsAll)))
-            return OverloadResolution.OfBrokenOverride;
 
         List<Fit> fitting = [.. fittingByLevel.SelectMany(static fits => fits)];
 
@@ -511,113 +492,7 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                [.. fitting, .. correctedByLevel.SelectMany(static corrected => corrected)], arguments.Count, Accepts, IsReportedOnItsOwn));
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/> has been reported for its parameters or for what it overrides, or is below such
-    /// a one.
-    /// </summary>
-    private bool HasOwnError(FunctionSymbol function) => HasFailedParameterType(function) || _failedOverrides.Contains(function);
-
-    /// <summary>
-    /// Gets whether <paramref name="function"/> is an override with an error, and so is each method that it overrides, none of
-    /// which overrides or implements one without. What it is meant for, and so its default values, may not be known.
-    /// </summary>
-    private bool IsOverrideOfNothing(FunctionSymbol function)
-        => function is MethodSymbol { IsOverride: true, Implemented.IsEmpty: true } method
-            && HasOwnError(method)
-            && (method.Overridden is null || IsOverrideOfNothing(method.Overridden));
-
-    /// <summary>
-    /// Gets the ways in which arguments named <paramref name="names"/> fill the parameters of <paramref name="broken"/>, a
-    /// candidate with an error, once that is corrected. It then has the parameter types and the default values of a method that
-    /// it inherits, which the result has as its function, with parameter names of its own. If no such method is known, each of
-    /// its parameters may have a default value.
-    /// </summary>
-    /// <param name="broken">The candidate with an error.</param>
-    /// <param name="candidates">All candidates.</param>
-    /// <param name="names">The names of the arguments (see <see cref="ArgumentNames"/>).</param>
-    /// <param name="takes">Gets whether a parameter of a function takes an argument, by index.</param>
-    private IEnumerable<Fit> FitsOfCorrectedOverride(
-        FunctionSymbol broken, Candidates candidates, string?[] names, Func<FunctionSymbol, ParameterSymbol, int, bool> takes)
-    {
-        if (broken.ContainingType is not DeclaredTypeSymbol type)
-            return [];
-
-        FunctionSymbol[] others = [.. candidates.Levels.SelectMany(static level => level).Where(other => other != broken)];
-        FunctionSymbol[] inherited = [.. others.Where(other => other.ContainingType is { } declaring && declaring != type && _core.IsSubtype(type, declaring))];
-
-        // The other methods of the type, and those of the types below it.
-        FunctionSymbol[] beside = [.. others.Except(inherited).Where(other => other.ContainingType is { } declaring && _core.IsSubtype(declaring, type))];
-        if (inherited.Length > 0)
-        {
-            // The method is not meant for one that another of these overrides.
-            return inherited
-                .Where(meant => !Array.Exists(beside, other => AreSameMember(other, meant)))
-                .SelectMany(meant => NamesIn(meant) is { } translated ? FitsOf(meant, translated, candidates) : []);
-        }
-
-        // Nor is it meant for one that is not known if another override is.
-        var withDefaults = FitOf(broken, broken, names);
-        return IsOverrideOfNothing(broken)
-            && !Array.Exists(beside, other => other is MethodSymbol { IsOverride: true } && (!IsOverrideOfNothing(other) || AreSameMember(other, broken)))
-            && withDefaults.Mapping.HasOnlyMissingArguments
-                ? [withDefaults]
-                : [];
-
-        // Gets the names that the arguments have in the inherited method instead of those in the corrected one.
-        string?[]? NamesIn(FunctionSymbol meant)
-        {
-            var (own, parameters) = (broken.Parameters, meant.Parameters);
-            var mayGetOtherNames = own.Count < parameters.Count;
-            int[] ordinals = [.. names.Select(name => own.FirstOrDefault(parameter => parameter.Name == name)?.Ordinal ?? -1)];
-            if (names.Length > parameters.Count || names.Index().Any(argument => argument.Item is not null && ordinals[argument.Index] < 0 && !mayGetOtherNames))
-                return null;
-
-            // Where the types are right as far as they are known, only the unknown ones are corrected. Otherwise any parameter
-            // may be moved, added or removed, so a named argument is one for each parameter that takes it.
-            var hasRightTypes = own.Count == parameters.Count
-                && own.Zip(parameters).All(static pair => pair.First.Type == TypeSymbol.Error || pair.First.Type == pair.Second.Type);
-            if (!hasRightTypes)
-                ordinals = PlaceByTypes(meant);
-            return ordinals.Length == 0 && names.Length > 0
-                ? null
-                : [.. names.Select((name, i) => name is null ? null : parameters[ordinals[i]].Name)];
-        }
-
-        // Finds a parameter for each argument, so that those left have default values, or gives none if there is no such way.
-        int[] PlaceByTypes(FunctionSymbol meant)
-        {
-            var parameters = meant.Parameters;
-            var defaults = meant.DefaultsDeclarations.FirstOrDefault(meant).Parameters;
-            var filledBy = new int[parameters.Count];
-            Array.Fill(filledBy, -1);
-            return Enumerable.Range(0, parameters.Count).All(argument => Place(argument, []))
-                ? [.. names.Select((_, i) => Array.IndexOf(filledBy, i))]
-                : [];
-
-            // One that is already at a place that fits moves to another if it can. Those after the last argument stand for
-            // the arguments that are left out.
-            bool Place(int argument, HashSet<int> tried)
-            {
-                for (var place = 0; place < filledBy.Length; place++)
-                {
-                    if (!Fits(argument, place) || !tried.Add(place) || filledBy[place] >= 0 && !Place(filledBy[place], tried))
-                        continue;
-
-                    filledBy[place] = argument;
-                    return true;
-                }
-
-                return false;
-            }
-
-            bool Fits(int argument, int place)
-                => argument >= names.Length ? defaults[place] is { HasDefault: true } or { IsVararg: true }
-                    : names[argument] is null ? argument == place
-                    : takes(meant, parameters[place], argument);
-        }
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
     }
 
     /// <summary>
@@ -675,9 +550,7 @@ internal sealed partial class Binder
             // An override in a .NET class is at the level of the base class, so only interfaces are compared.
             (MetadataFunction { DeclaringType.Kind: MetadataTypeKind.Interface } dotNet, MetadataFunction extended)
                 => dotNet.IsInMoreDerivedTypeThan(extended),
-            // Where the type of a parameter is not known, neither is whether the method fits the call.
-            ({ ContainingType: InterfaceSymbol type }, { ContainingType: { IsInterface: true } extended })
-                => type.AllInterfaces.Contains(extended) && !HasFailedParameterType(function),
+            ({ ContainingType: InterfaceSymbol type }, { ContainingType: { IsInterface: true } extended }) => type.AllInterfaces.Contains(extended),
             _ => false,
         };
     }
@@ -742,7 +615,7 @@ internal sealed partial class Binder
         // A call that fits one method by the names or default values of several declarations is ambiguous between these.
         ImmutableArray<FunctionSymbol> functions = DeclarationsBy(static fit => fit.Function);
         if (best[0].FillsFromADefault && DeclarationsBy(static fit => fit.DefaultsFrom) is { Length: > 1 } withDefaults && AreOfSeveralInterfaces(withDefaults))
-            return new(null, withDefaults, NamedBy: best[0].NamedBy, HasSeveralDefaults: true);
+            return new(null, withDefaults, NamedBy: best[0].NamedBy);
         if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
@@ -903,24 +776,27 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a call no overload accepts fails only because of arguments reported
     /// on their own: some candidate that fits by arity and names accepts every other
-    /// argument.
+    /// argument. An argument without a value is reported as having none, and a
+    /// conditional without a type of its own, bound with no overload chosen, as having
+    /// incompatible branches.
     /// </summary>
     private static bool AreArgumentsReportedOnTheirOwnAllThatFail(
         List<Fit> fitting,
-        int argumentCount,
+        IReadOnlyList<BoundExpression> arguments,
         Func<Fit, int, bool> accepts,
-        Func<int, bool> isReportedOnItsOwn)
+        Func<int, bool> hasIncompatibleBranches)
     {
-        var indices = Enumerable.Range(0, argumentCount);
-        return indices.Any(isReportedOnItsOwn)
-            && fitting.Any(fit => indices.All(i => isReportedOnItsOwn(i) || accepts(fit, i)));
+        bool IsReportedOnItsOwn(int i) => arguments[i].Type == TypeSymbol.Unit || hasIncompatibleBranches(i);
+
+        var indices = Enumerable.Range(0, arguments.Count);
+        return indices.Any(IsReportedOnItsOwn)
+            && fitting.Any(fit => indices.All(i => IsReportedOnItsOwn(i) || accepts(fit, i)));
     }
 
     /// <summary>
     /// Gets whether an ambiguity between <paramref name="tied"/> may follow from an error
-    /// already reported: at some argument, the argument or a tied candidate's parameter
-    /// type failed to bind, and the tied candidates' parameter types there may differ.
-    /// Fixing that error could then make the argument match one of them exactly. An
+    /// already reported: some argument failed to bind, and the tied candidates' parameter
+    /// types there differ. Fixing that error could then make it match one of them exactly. An
     /// argument without a type of its own is not an error: it fits each tied candidate.
     /// A tie between candidates whose <c>vararg</c> parameters differ also counts as
     /// following from an error: that modifier is reported as not yet supported, and could
@@ -929,8 +805,7 @@ internal sealed partial class Binder
     private static bool IsAmbiguityFromErrors(List<Fit> tied, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn)
         => tied.Skip(1).Any(fit => !HaveSameVarargParameters(tied[0].Function, fit.Function))
         || Enumerable.Range(0, arguments.Count).Any(i =>
-            ((arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i)) || tied.Any(fit => fit.ParameterTypeFor(i) == TypeSymbol.Error))
-            && tied.Any(first => tied.Any(second => MayHaveDifferentParameterTypes(first, second, i))));
+            arguments[i].Type == TypeSymbol.Error && !hasNoTypeOfItsOwn(i) && tied.Exists(fit => fit.ParameterTypeFor(i) != tied[0].ParameterTypeFor(i)));
 
     /// <summary>
     /// Gets whether two functions have the same <c>vararg</c> parameters: the same types at the
@@ -944,33 +819,6 @@ internal sealed partial class Binder
                 .Select(static parameter => (parameter.Ordinal, parameter.Type));
 
         return Varargs(first).SequenceEqual(Varargs(second));
-    }
-
-    /// <summary>
-    /// Gets whether the parameters argument <paramref name="argument"/> fills in two
-    /// candidates may have different types. Two parameter types that both failed to bind
-    /// are the same only when they are written as the same name.
-    /// </summary>
-    private static bool MayHaveDifferentParameterTypes(Fit first, Fit second, int argument)
-    {
-        var firstType = first.ParameterTypeFor(argument);
-        if (firstType != second.ParameterTypeFor(argument))
-            return true;
-
-        return firstType == TypeSymbol.Error
-            && (WrittenTypeName(first, argument) is not { } name || name != WrittenTypeName(second, argument));
-    }
-
-    /// <summary>
-    /// Gets the name the parameter argument <paramref name="argument"/> fills is declared
-    /// with, when its type is written as a plain name.
-    /// </summary>
-    private static string? WrittenTypeName(Fit fit, int argument)
-    {
-        var parameter = fit.Mapping.ParameterForArgument[argument];
-        return fit.Function.Declaration?.Parameters[parameter].Type is SimpleTypeSyntax { TypeArguments: null } simple
-            ? simple.Name.Value as string
-            : null;
     }
 
     /// <summary>
@@ -1049,21 +897,6 @@ internal sealed partial class Binder
             _ => false,
         };
     }
-
-    /// <summary>
-    /// Gets whether a call with <paramref name="arguments"/> that is ambiguous, as <paramref name="resolution"/> says, may be so only
-    /// because of a member with an error (see <see cref="MayMeanMemberWithError"/>). An override has the default values of what it
-    /// overrides, so one that is meant for a single method leaves a call ambiguous that needs them. Only a call that names an
-    /// argument may not fit the names of the override, and on <c>super</c> the override may have no body.
-    /// </summary>
-    private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
-        => resolution.Best.Length > 1
-            && AreOfSeveralInterfaces(resolution.Best)
-            && candidates.CalledOn is { } calledOn
-            && InheritingTypeOf(calledOn) is DeclaredTypeSymbol type
-            && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
-                ? MayHaveOneOfDefaults(type, resolution.Best)
-                : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
 
     /// <summary>
     /// Reports a call that no overload accepts, with a note at every candidate, or one
@@ -1258,11 +1091,10 @@ internal sealed partial class Binder
     /// </param>
     /// <param name="FollowsFromErrors">
     /// Whether the call fails only as a consequence of errors reported on their own: an
-    /// ambiguity left by an erroneous argument or parameter type, or by an unsupported
+    /// ambiguity left by an erroneous argument, or by an unsupported
     /// parameter modifier (decided before the tie is broken by defaults, so such a tie is
-    /// never broken), no overload fitting only because of arguments without a value or
-    /// conditional arguments without a type of their own, or a call that may be one of an override
-    /// with an error (see <paramref name="MayMeanBrokenOverride"/>). The failure is then not reported.
+    /// never broken), or no overload fitting only because of arguments without a value or
+    /// conditional arguments without a type of their own. The failure is then not reported.
     /// </param>
     /// <param name="Unusable">
     /// When no overload is selected, the .NET method that no program can use and that
@@ -1285,13 +1117,6 @@ internal sealed partial class Binder
     /// It is another one where several interfaces declare the method (rule 4.17.6).
     /// </param>
     /// <param name="Defaults"><inheritdoc cref="Fit" path="/param[@name='Defaults']"/></param>
-    /// <param name="HasSeveralDefaults">
-    /// Whether the call is ambiguous because it omits an argument for which <paramref name="Best"/>, declarations of one method in
-    /// several interfaces, have different default values.
-    /// </param>
-    /// <param name="MayMeanBrokenOverride">
-    /// Whether nothing is selected because the call may be one of an override with an error once that is corrected.
-    /// </param>
     private readonly record struct OverloadResolution(
         FunctionSymbol? Function,
         ImmutableArray<FunctionSymbol> Best,
@@ -1301,13 +1126,8 @@ internal sealed partial class Binder
         bool IsApplicable = true,
         bool DependsOnUnknownTypes = false,
         FunctionSymbol? NamedBy = null,
-        FunctionSymbol? Defaults = null,
-        bool HasSeveralDefaults = false,
-        bool MayMeanBrokenOverride = false)
+        FunctionSymbol? Defaults = null)
     {
-        /// <summary>Gets the outcome for a call that may be one of an override with an error once that is corrected.</summary>
-        public static OverloadResolution OfBrokenOverride { get; } = new(null, [], FollowsFromErrors: true, MayMeanBrokenOverride: true);
-
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);
     }

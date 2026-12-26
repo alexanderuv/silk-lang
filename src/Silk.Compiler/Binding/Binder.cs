@@ -1483,9 +1483,14 @@ internal sealed partial class Binder
     /// </summary>
     private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
     {
-        foreach (var argument in syntax.Arguments)
-            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
+        BindArgumentsOfFailed(syntax.Arguments, context);
         return new BoundErrorExpression(syntax);
+    }
+
+    private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
+    {
+        foreach (var argument in arguments)
+            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
     }
 
     /// <summary>
@@ -1595,7 +1600,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
     /// and converts the arguments to the types of its parameters. A .NET function also gets the
-    /// default of each argument that is left out.
+    /// default of each argument that is left out. If the declaration of any candidate has an error, the call may mean that
+    /// one, or fit another one or none only because of the error. Only errors in the arguments are reported then.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
     /// <param name="candidates">
@@ -1607,6 +1613,12 @@ internal sealed partial class Binder
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
+        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration)))
+        {
+            BindArgumentsOfFailed(list.Arguments, context);
+            return null;
+        }
+
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
@@ -1640,12 +1652,8 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (!resolution.FollowsFromErrors
-                && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
-            {
+            else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
-            }
 
             return null;
         }
@@ -1659,7 +1667,7 @@ internal sealed partial class Binder
 
         var defaults = resolution.Defaults;
         var namedBy = resolution.NamedBy ?? function;
-        if (MapArguments(list, namedBy, defaults ?? function, mayHaveDefaults: IsOverrideOfNothing(function)) is not { } mapping)
+        if (MapArguments(list, namedBy, defaults ?? function) is not { } mapping)
             return null;
 
         var argumentsOk = true;
@@ -1685,7 +1693,7 @@ internal sealed partial class Binder
             argumentsOk &= boundArguments[i] is not BoundErrorExpression;
         }
 
-        if (!argumentsOk || !mapping.Succeeded)
+        if (!argumentsOk)
             return null;
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
@@ -1719,13 +1727,12 @@ internal sealed partial class Binder
             : type.IsErroneous || !resolution.FollowsFromErrors;
 
     /// <summary>
-    /// Gets whether a call may be one of a function that is not known, because the base type of a class, a
-    /// constructor, or an override has been reported, and that function may have what accepts the arguments. Functions
-    /// that a call is ambiguous between are further in than a constructor, unless they include one.
+    /// Gets whether a call may be one of a function that is not known, because the base type of a class, or a
+    /// constructor, has been reported, and that function may have what accepts the arguments. Functions that
+    /// a call is ambiguous between are further in than a constructor, unless they include one.
     /// </summary>
     private static bool MayReferToUnknownFunction(OverloadResolution resolution, Candidates candidates)
-        => resolution.MayMeanBrokenOverride
-            || resolution is { Function: null } or { IsApplicable: false }
+        => resolution is { Function: null } or { IsApplicable: false }
             && (candidates.MayMissInherited
                 || candidates.MayMissConstructors && (!resolution.IsApplicable || resolution.Best.IsEmpty || resolution.Best.Any(IsConstructor)));
 
@@ -1792,13 +1799,12 @@ internal sealed partial class Binder
     /// Matches the arguments of <paramref name="list"/> to the parameters of
     /// <paramref name="function"/>, reporting each argument that does not fit. Returns
     /// the mapping when every argument fits and every parameter left without one has a
-    /// default, or may have one; otherwise <see langword="null"/>.
+    /// default; otherwise <see langword="null"/>.
     /// </summary>
     /// <param name="list">The arguments.</param>
     /// <param name="function">The declaration of the function whose parameter names the arguments use.</param>
     /// <param name="defaults">The declaration whose default values the function has here (see <see cref="Fit"/>).</param>
-    /// <param name="mayHaveDefaults">Whether the function may have default values that are not known (see <see cref="IsOverrideOfNothing"/>).</param>
-    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol defaults, bool mayHaveDefaults)
+    private ArgumentMapping? MapArguments(ArgumentList list, FunctionSymbol function, FunctionSymbol defaults)
     {
         var arguments = list.Arguments;
         var names = ArgumentNames(arguments);
@@ -1806,7 +1812,7 @@ internal sealed partial class Binder
 
         // An argument that fits no parameter was usually meant for one reported missing,
         // so missing arguments are reported only when every argument fits.
-        var argumentsFit = mapping.HasOnlyMissingArguments;
+        var argumentsFit = mapping.Errors.All(error => error.Kind == ArgumentMappingErrorKind.MissingArgument);
 
         foreach (var error in mapping.Errors)
         {
@@ -1832,7 +1838,7 @@ internal sealed partial class Binder
                     _diagnostics.Report(DiagnosticDescriptors.Binder.TooManyArguments, extras,
                         function.DisplayName, function.Parameters.Count);
                     break;
-                case ArgumentMappingErrorKind.MissingArgument when !argumentsFit || mayHaveDefaults:
+                case ArgumentMappingErrorKind.MissingArgument when !argumentsFit:
                     break;
                 case ArgumentMappingErrorKind.MissingArgument:
                     _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, list.Close.Span,
@@ -1843,7 +1849,7 @@ internal sealed partial class Binder
             }
         }
 
-        return mapping.Succeeded || argumentsFit && mayHaveDefaults ? mapping : null;
+        return mapping.Succeeded ? mapping : null;
     }
 
     /// <summary>

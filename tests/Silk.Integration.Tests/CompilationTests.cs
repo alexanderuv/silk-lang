@@ -834,7 +834,6 @@ public sealed class CompilationTests
                 $"{Binder.UnreachableCode.Id} 33:9: Unreachable code",
                 $"{Binder.UsedBeforeObjectAssigned.Id} 38:22: 'self' cannot be used until property 'Self' is assigned",
                 $"{Binder.ConstructorMustDelegate.Id} 39:5: A constructor of 'Kept' must call another one with ': self(...)' because 'Kept' has a primary constructor",
-                $"{Binder.NoMatchingOverload.Id} 43:5: No overload of 'Point' accepts these arguments",
             ]
         },
         // The branches of a conditional are followed although it has no value.

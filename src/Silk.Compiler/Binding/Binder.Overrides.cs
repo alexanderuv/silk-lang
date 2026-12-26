@@ -685,8 +685,10 @@ internal sealed partial class Binder
     /// </summary>
     private void InferOverriddenTypes()
     {
-        foreach (var (member, overridden) in _overridesOfInferred)
-            _ = (TypeOf(overridden), TypeOf(member));
+        foreach (var overridden in _overridesOfInferred.Values)
+            _ = TypeOf(overridden);
+        foreach (var member in _overridesOfInferred.Keys)
+            _ = TypeOf(member);
     }
 
     /// <summary>

@@ -57,12 +57,6 @@ internal sealed class ArgumentMapping
     public bool Succeeded => Errors.IsEmpty;
 
     /// <summary>
-    /// Gets whether every argument fills a parameter, though others may need an argument that
-    /// they do not have.
-    /// </summary>
-    public bool HasOnlyMissingArguments => Errors.All(static error => error.Kind == ArgumentMappingErrorKind.MissingArgument);
-
-    /// <summary>
     /// Matches arguments to <paramref name="parameters"/>.
     /// </summary>
     /// <param name="parameters">The parameters of the function being called.</param>

@@ -1328,10 +1328,10 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a use of <paramref name="members"/>, members of several interfaces that <paramref name="type"/> has, may be
+    /// Gets whether a use of <paramref name="members"/>, properties of several interfaces that <paramref name="type"/> has, may be
     /// ambiguous only because of a member with an error (see <see cref="MayHaveMemberFor"/>). One that is meant for a single one of
-    /// them can be enough: its type may fit the others, or its parameters may have other names. On a <c>super</c> in the code of
-    /// the type, as <paramref name="isSuper"/> and <paramref name="scope"/> say, a use never means a member of the type itself.
+    /// them can be enough, because its type may fit the others. On a <c>super</c> in the code of the type, as
+    /// <paramref name="isSuper"/> and <paramref name="scope"/> say, a use never means a member of the type itself.
     /// </summary>
     private bool MayMeanMemberWithError(NamedTypeSymbol type, IEnumerable<ValueSymbol> members, bool isSuper, Scope scope)
         => type is DeclaredTypeSymbol declared && members.Any(member => MayHaveMemberFor(declared, member, includesOwn: !(isSuper && IsIn(declared, scope))));
@@ -1377,9 +1377,13 @@ internal sealed partial class Binder
     /// Gets whether the compiler generates a method <paramref name="name"/> for <paramref name="type"/> whose parameters have an
     /// error: an unknown type, or the name of another one. Both have been reported at the constructor.
     /// </summary>
-    private static bool HasGeneratedMethodWithError(DeclaredTypeSymbol type, string name)
-        => GeneratedMethodsOf(type, name).Any(static method => HasFailedParameterType(method)
-            || method.Parameters.DistinctBy(static parameter => parameter.Name).Count() < method.Parameters.Count);
+    private static bool HasGeneratedMethodWithError(DeclaredTypeSymbol type, string name) => GeneratedMethodsOf(type, name).Any(HasFailedParameters);
+
+    /// <summary>
+    /// Gets whether a parameter of <paramref name="function"/> has an unknown type or the name of another one.
+    /// </summary>
+    private static bool HasFailedParameters(FunctionSymbol function)
+        => HasFailedParameterType(function) || function.Parameters.DistinctBy(static parameter => parameter.Name).Count() < function.Parameters.Count;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has the interfaces of both <paramref name="member"/> and <paramref name="other"/>

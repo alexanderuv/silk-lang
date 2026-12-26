@@ -1571,17 +1571,16 @@ public sealed class BinderInterfaceTests
             errors);
 
     /// <summary>
-    /// A call on <c>super</c> of an abstract method is reported also where the type of a parameter is not known (rule 5.5.9).
+    /// A call on <c>super</c> of an abstract method is not reported where the type of a parameter is not known.
     /// </summary>
     [Theory]
-    [InlineData("abstract class P : A", "2:41")]
-    [InlineData("interface P : A", "2:36")]
-    [InlineData("interface B : A\nabstract class P : B", "3:41")]
-    public void SuperCallOfAnAbstractMethodWithAnUnknownParameterType_IsReported(string type, string position)
+    [InlineData("abstract class P : A")]
+    [InlineData("interface P : A")]
+    [InlineData("interface B : A\nabstract class P : B")]
+    public void SuperCallOfAnAbstractMethodWithAnUnknownParameterType_IsNotReported(string type)
         => AssertErrors(
             $"interface A {{ func F(x: Undefd) }}\n{type} {{ func T() {{ super.F(1) }} }}{Main}",
-            "SILK2014 1:25: The type 'Undefd' could not be found",
-            $"SILK2234 {position}: Cannot call 'A.F' with 'super' because it is abstract");
+            "SILK2014 1:25: The type 'Undefd' could not be found");
 
     /// <summary>
     /// The names that an override in an interface replaces do not work through it, but those of an unrelated interface do
