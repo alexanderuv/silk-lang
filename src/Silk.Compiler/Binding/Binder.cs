@@ -1489,7 +1489,10 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="syntax">The call.</param>
     /// <param name="name">Where the call names the function.</param>
-    /// <param name="candidates">The candidates, of which at least one can be called, unless the call may be one that is not known.</param>
+    /// <param name="candidates">
+    /// The candidates. There may be none if no program can use the .NET methods of the name, or if the call may be one
+    /// that is not known.
+    /// </param>
     /// <param name="receiver">The value the function is called on, or <see langword="null"/> if there is none.</param>
     /// <param name="context">The context at the call.</param>
     /// <param name="typeOrValue">What is before the dot if the function that is chosen decides whether it is a type or a value.</param>
@@ -1590,7 +1593,10 @@ internal sealed partial class Binder
     /// default of each argument that is left out.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
-    /// <param name="candidates">The candidates, of which at least one can be used, unless the call may be one that is not known.</param>
+    /// <param name="candidates">
+    /// The candidates. There may be none if no program can use the .NET methods of the name, or if the call may be one
+    /// that is not known.
+    /// </param>
     /// <param name="context">The context at the call.</param>
     /// <returns>The function and its arguments, or <see langword="null"/> after reporting why there are none.</returns>
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)

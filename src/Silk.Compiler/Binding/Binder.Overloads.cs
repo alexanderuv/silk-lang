@@ -359,7 +359,7 @@ internal sealed partial class Binder
     /// argument or parameter type, or an unsupported parameter modifier, may cause is not
     /// broken by defaults; it fails as following from that error. The call is instead about
     /// an unusable method when one would accept the arguments, or when only unusable
-    /// methods fit it by arity and names.
+    /// methods fit it by arity and names, or when the name has no candidate at all.
     /// </remarks>
     /// <param name="candidates">The candidates, and the .NET methods of the name that no program can use.</param>
     /// <param name="arguments">The call's arguments.</param>
@@ -469,6 +469,10 @@ internal sealed partial class Binder
             return new(null, [], Unusable: LeastBlocked(blocked.Select(static fit => (MetadataFunction)fit.Function)),
                 IsApplicable: unusableAccepting.Count > 0);
         }
+
+        // Where no program can use anything of the name, that is why the call fails, whatever its arguments are.
+        if (levels.IsEmpty && !unusable.IsEmpty)
+            return new(null, [], Unusable: LeastBlocked(unusable), IsApplicable: false);
 
         if (levels is [[var only]])
             return OverloadResolution.Of(ClosestNaming(only, names, candidates)) with { IsApplicable = false };

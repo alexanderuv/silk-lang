@@ -333,6 +333,14 @@ public class SeparateLoader : ILoader
     object ILoader.Load() => 43;
 }
 
+/// <summary>Implements an interface explicitly, without public members of its names.</summary>
+public class ExplicitLoader : ILoader
+{
+    object ILoader.Origin => 42;
+
+    object ILoader.Load() => 43;
+}
+
 /// <summary>Implements an interface explicitly with the public members of its names.</summary>
 public class ForwardingLoader : ILoader
 {
