@@ -570,7 +570,7 @@ public sealed class StructInterfaceTests
             "true true false true false true\n");
 
     /// <summary>
-    /// An <c>Equals</c> with other parameters than the generated ones is an overload (rule 4.4.6), so it implements an
+    /// An <c>Equals</c> with other parameters than the generated ones is an overload (rule 4.9.4), so it implements an
     /// interface member as in a class. <c>==</c> still compares the properties.
     /// </summary>
     [Fact]
