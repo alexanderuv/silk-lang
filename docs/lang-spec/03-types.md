@@ -478,6 +478,22 @@ A function can also depend on its own type without such a call, and the error th
 
 A default interface member then needs an annotation if its body uses a member of that name on a value of the class, directly or through other functions, and no class of the program declares or overrides that member.
 
+The type of an interface method that has default values and is implemented explicitly can also decide which overload a call means. Without a member that fits it, the class has none of the default values ([rule 4.11](04-declarations.md#diamond-problem-resolution)), and the call can mean another overload:
+
+```silk
+interface Named { func Name(n: Int = 1) = Text(Tag().Id(1)) }  // Error: add a return type annotation
+interface Fixed : Named { override func Named.Name(n: Int) = "fixed" }
+open class Plain { func Name() = "plain" }
+open class Base : Plain() {
+    func Id(n: Int) = Tag().Label()                            // Error: add a return type annotation
+    func Name(n: Int): Any = n
+}
+class Tag : Base(), Fixed { func Label() = Name() }            // Error: add a return type annotation
+func Text(s: String): String = s
+```
+
+`Name()` means `Base.Name` with `n = 1` if that fits `Named.Name`, and `Plain.Name` if not, so the type of `Named.Name` depends on itself. The types of the members with the same name and parameters in the class, its base classes and its interfaces count in the same way. Nothing has to be written where no other overload accepts the call.
+
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
 > **Rule 3.11.1:** A function whose return type is neither `Unit` nor `Nothing` (rule 3.4.2) must not be able to reach the end of its body: every path ends in a `return`, in another expression of type `Nothing` such as `throw`, or in a loop that never exits, such as `while true` without a `break`. Only the literal `true` makes a loop condition constant.

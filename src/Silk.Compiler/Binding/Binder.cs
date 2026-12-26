@@ -455,6 +455,8 @@ internal sealed partial class Binder
 
         // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
         _ = symbol.ReturnType;
+        // A trial can infer it only to choose among overloads, and no call may mean the function (see 'ResolveOverload').
+        ReportHeldInferenceDiagnostics(symbol);
         return _boundFunctions.TryGetValue(symbol, out var bound) ? bound : BindFunction(symbol, out _);
     }
 
@@ -1425,10 +1427,11 @@ internal sealed partial class Binder
             if (context.EnclosingType is { } type)
             {
                 var site = new UseSite(context.Scope, type);
+                var calledOn = NamedTypeOf(type);
                 candidates = candidates with
                 {
-                    InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
-                    InheritingType = type,
+                    InheritedDefaults = FindInheritedDefaults(calledOn, name, site),
+                    CalledOn = (calledOn, name, site),
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
@@ -1688,7 +1691,7 @@ internal sealed partial class Binder
             return null;
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
-        if (defaults is not null && _beingInferred.Count > 0 && candidates.InheritingType is { } inheriting && candidates.FindInheritedDefaults(function) == defaults)
+        if (defaults is not null && _beingInferred.Count > 0 && candidates.CalledOn is { } called && InheritingTypeOf(called.Type) is { } inheriting && candidates.FindInheritedDefaults(function) is not null)
             _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, inheriting)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet

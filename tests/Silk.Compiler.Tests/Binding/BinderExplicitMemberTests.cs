@@ -1022,6 +1022,54 @@ public sealed class BinderExplicitMemberTests
             "SILK2014 9:25: The type 'Unknown' could not be found");
 
     /// <summary>
+    /// The type of an interface method that decides which overload a call means cannot depend on the type of that call, whichever
+    /// type is inferred first.
+    /// </summary>
+    [Theory]
+    [InlineData("func G(n: Int): Any = n", "F", "G")]
+    [InlineData("func G(n: Int): String = \"X\"", "F", "G")]
+    [InlineData("func G(n: Int): Any = n", "G", "F")]
+    public void TypeThatDecidesTheOverloadOfItsOwnCall_IsReported(string member, string first, string second)
+    {
+        var methods = new Dictionary<string, string> { ["F"] = "func F(n: Int = 8): String", ["G"] = "func G(n: Int = 8) = Text(D().F(1))" };
+        AssertErrors(
+            $$"""
+            interface B {
+            {{methods[first]}}
+            {{methods[second]}}
+            }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class V { func G() = "none" }
+            open class X : V() { func F(n: Int) = D().T(); {{member}} }
+            class D : X(), J { func T() = self.G() }
+            func Text(s: String): String = s
+            func Main() { }
+            """,
+            $"SILK2028 {(second == "G" ? 3 : 2)}:6: The return type of 'B.G' cannot be inferred because its body depends on it; add a return type annotation",
+            "SILK2028 7:27: The return type of 'X.F' cannot be inferred because its body depends on it; add a return type annotation",
+            "SILK2028 8:25: The return type of 'D.T' cannot be inferred because its body depends on it; add a return type annotation");
+    }
+
+    /// <summary>
+    /// An error in the body of a member is reported also if its type is inferred only to find out that no call means it.
+    /// </summary>
+    [Fact]
+    public void ErrorInAMemberThatACallPassesOver_IsReported()
+        => AssertErrors(
+            """
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class V { func G() = "none" }
+            open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(if (n > 0) { let m = Missing(); 1 } else { 2 }) }
+            class D : X(), J { func T() = Id(true ? self.G() : "x") }
+            func Make(n: Int): Any = n
+            func Id(s: String) = s
+            func Id(n: Int) = "Int"
+            func Main() { }
+            """,
+            "SILK2002 4:96: The function 'Missing' does not exist");
+
+    /// <summary>
     /// A class that inherits an explicit implementation is not reported for an override in an interface that has an error.
     /// </summary>
     [Fact]

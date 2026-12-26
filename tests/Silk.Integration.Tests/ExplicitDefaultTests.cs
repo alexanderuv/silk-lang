@@ -226,6 +226,68 @@ public sealed class ExplicitDefaultTests
         $"{output}\n");
 
     /// <summary>
+    /// A call without an argument takes the overload that accepts it, although the unrelated member has no written type and the type
+    /// of another member is being inferred from the call. A member that fits has the default value.
+    /// </summary>
+    [Theory]
+    [InlineData("G(n: Int = 8): String", "self.G()", "open func G(n: Int) = Make(n)", "", "none")]
+    [InlineData("G(n: Int = 8) = Text(n)", "self.G()", "open func G(n: Int) = Make(n)", "", "none")]
+    [InlineData("G(n: Int = 8): String", "G()", "open func G(n: Int) = Make(n)", "", "none")]
+    [InlineData("G(n: Int = 8): String", "Id(true ? self.G() : \"x\")", "open func G(n: Int) = Make(n)", "", "none")]
+    [InlineData("G(n: Int = 8): String", "super.G()", "open func G(n: Int) = Make(n)", "override func G(n: Int): Any = n", "none")]
+    [InlineData("G(n: Int = 8): String", "self.G()", "open func G(n: Int) = \"X$n\"", "", "X8")]
+    [InlineData("G(n: Int = 8): String", "super.G()", "open func G(n: Int) = \"X$n\"", "override func G(n: Int): String = \"D\"", "X8")]
+    [InlineData("G(n: Int = 8): String", "self.G()", "open func G(n: Int) = Make(n)", "override func G(n: Int) = \"D$n\"", "D8")]
+    public Task CallInTheInferredTypeOfAnotherMember_IgnoresTheUnrelatedMember(string method, string call, string member, string ofClass, string output) => AssertRunsAsync(
+        $$"""
+        interface B { func F(n: Int = 8): String; func {{method}} }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        open class V { func G() = "none" }
+        open class X : V() { func F(n: Int) = "${D().T()}"; {{member}} }
+        class D : X(), J { func T() = {{call}}; {{ofClass}} }
+        func Make(n: Int): Any = n
+        func Text(n: Int): String = "B"
+        func Id(s: String) = s
+        func Id(n: Int) = "Int"
+        func Main() { Print(D().F(1)) }
+        """,
+        $"{output}\n");
+
+    /// <summary>
+    /// Such a call is not ambiguous with an overload that has a default value of its own, and takes the default value of another
+    /// interface whose method the member does implement.
+    /// </summary>
+    [Theory]
+    [InlineData("func G(n: Int) = Make(n); func G(s: String = \"s\") = s", "s")]
+    [InlineData("func G(n: Int) = n", "9")]
+    public Task CallInTheInferredTypeOfAnotherMember_HasOtherDefaultValues(string members, string output) => AssertRunsAsync(
+        $$"""
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        interface K { func G(n: Int = 9): Int }
+        open class X { func F(n: Int) = "${D().T()}"; {{members}} }
+        class D : X(), J{{(output == "9" ? ", K" : "")}} { func T() = self.G() }
+        func Make(n: Int): Any = n
+        func Main() { Print(D().F(1)) }
+        """,
+        $"{output}\n");
+
+    /// <summary>
+    /// The type of the interface method can depend on such a call only if no other overload accepts it.
+    /// </summary>
+    [Fact]
+    public Task TypeOfTheInterfaceMethod_CanDependOnACallWithoutOtherOverloads() => AssertRunsAsync(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8) = Text(D().F(1)) }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = "X$n" }
+        class D : X(), J { func T() = self.G() }
+        func Text(s: String): String = s
+        func Main() { Print(D().F(1)) }
+        """,
+        "X8\n");
+
+    /// <summary>
     /// The member can turn out not to fit after such a call was bound. It then has no default value, as in any other body.
     /// </summary>
     [Theory]

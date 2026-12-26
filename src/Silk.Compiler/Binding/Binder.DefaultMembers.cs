@@ -215,8 +215,12 @@ internal sealed partial class Binder
     /// some in it, each with that method (rule 4.9.3).
     /// One that names a hidden override on <c>super</c> (see <see cref="NamedOnSuper"/>) has the values of that too.
     /// </summary>
+    /// <param name="type">The type that the methods are called on.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="site">The use.</param>
+    /// <param name="except">Interface methods whose default values do not count, or <see langword="null"/> if all do.</param>
     /// <returns>The methods, or <see langword="null"/> if there are none.</returns>
-    private Dictionary<FunctionSymbol, FunctionSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site)
+    private Dictionary<FunctionSymbol, FunctionSymbol>? FindInheritedDefaults(NamedType type, string name, UseSite site, IReadOnlySet<FunctionSymbol>? except = null)
     {
         if (InheritingTypeOf(type) is not { IsInterface: false } inheriting)
             return null;
@@ -224,6 +228,9 @@ internal sealed partial class Binder
         Dictionary<FunctionSymbol, FunctionSymbol>? found = null;
         foreach (var declared in InterfaceMembersOf(inheriting, name).OfType<FunctionSymbol>().SelectMany(static method => method.DefaultsDeclarations))
         {
+            if (except?.Contains(declared) is true)
+                continue;
+
             // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is not { } user
                 ? FindMemberLike(inheriting, declared) as FunctionSymbol
@@ -243,8 +250,43 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether it is only assumed that a method which a call on <paramref name="type"/> can mean has the default values of
+    /// <paramref name="defaults"/>, one of an interface: another type implements that one explicitly, so the method has them only
+    /// if it fits, and a type that this depends on is not known (see <see cref="InheritsImplementation"/>).
+    /// </summary>
+    private bool AreDefaultsAssumed(NamedType type, FunctionSymbol defaults)
+        => _beingInferred.Count > 0
+            && InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
+            && (HasExplicitMember(inheriting, defaults.Name) || FindBodyBesideAnother(inheriting, defaults) is not null)
+            && !MembersThatDecide(inheriting, defaults, includesOwn: type.PlainSuperOf is null).All(IsTypeKnown);
+
+    /// <summary>
+    /// Infers the types that <see cref="AreDefaultsAssumed"/> depends on. One that depends on the call itself is a cycle.
+    /// </summary>
+    private void InferTypesThatDecide(NamedType type, FunctionSymbol defaults)
+    {
+        foreach (var member in MembersThatDecide((DeclaredTypeSymbol)InheritingTypeOf(type)!, defaults, includesOwn: type.PlainSuperOf is null))
+            _ = TypeOf(member);
+    }
+
+    /// <summary>
+    /// Gets the members whose types decide whether a member of <paramref name="type"/>, a class or struct, implements
+    /// <paramref name="method"/>, one of an interface that another type implements explicitly. An override comes after what it
+    /// overrides (see <see cref="InferOverriddenTypes"/>).
+    /// </summary>
+    /// <param name="type">The class or struct.</param>
+    /// <param name="method">The interface method.</param>
+    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts, which <c>super</c> passes over.</param>
+    private IEnumerable<ValueSymbol> MembersThatDecide(DeclaredTypeSymbol type, ValueSymbol method, bool includesOwn = true)
+        => MembersLike(type, method)
+            .Where(member => includesOwn || member.ContainingType != type)
+            .Reverse()
+            .Concat(FindSharedMembers(method, type));
+
+    /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
-    /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
+    /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound, and no
+    /// other function accepts it.
     /// </summary>
     private void CheckAssumedDefaults()
     {
@@ -604,7 +646,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Infers the types that tell whether a member of a class or struct implements a method with default values which another
     /// type implements explicitly, or is unrelated to it (rule 4.11). A call that is bound to infer another type then has the
-    /// right default values, unless the types depend on one another (see <see cref="CheckAssumedDefaults"/>).
+    /// right default values, unless the types depend on one another (see <see cref="ResolveOverload"/> and
+    /// <see cref="CheckAssumedDefaults"/>).
     /// </summary>
     private void InferMembersBesideExplicit()
     {
@@ -612,8 +655,7 @@ internal sealed partial class Binder
         {
             foreach (var method in type.AllInterfaces.SelectMany(PublicMembersOf).Where(member => member is FunctionSymbol { HasDefaults: true } && HasExplicitMember(type, member.Name)))
             {
-                // An override comes after what it overrides (see 'InferOverriddenTypes').
-                foreach (var member in MembersLike(type, method).Reverse().Concat(FindSharedMembers(method, type)))
+                foreach (var member in MembersThatDecide(type, method))
                     _ = TypeOf(member);
             }
         }

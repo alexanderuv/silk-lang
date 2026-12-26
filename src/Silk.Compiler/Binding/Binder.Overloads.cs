@@ -350,7 +350,9 @@ internal sealed partial class Binder
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and then those that take arguments by value and not through an <c>in</c> or
     /// <c>ref readonly</c> parameter. The call refers to the only one left, or is ambiguous
-    /// between those left, whatever outer levels hold.
+    /// between those left, whatever outer levels hold. Where a candidate accepts the call only with the default values of an
+    /// interface method that it may turn out not to implement, and the call would otherwise mean another one, the types that
+    /// decide it are inferred first.
     /// </summary>
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
@@ -371,6 +373,52 @@ internal sealed partial class Binder
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </param>
     private OverloadResolution ResolveOverload(
+        Candidates candidates,
+        SeparatedList<Argument> arguments,
+        IReadOnlyList<BoundExpression> boundArguments,
+        IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes,
+        Func<int, TypeSymbol, bool> argumentConvertsTo,
+        Func<int, bool> hasNoTypeOfItsOwn)
+    {
+        var names = ArgumentNames(arguments);
+        HashSet<FunctionSymbol> decided = [];
+        while (true)
+        {
+            var resolution = Resolve(candidates);
+            if (candidates.CalledOn is not { } called || !resolution.IsApplicable)
+                return resolution;
+
+            HashSet<FunctionSymbol> assumed =
+            [
+                .. resolution.Best
+                    .Where(function => !FitOf(function, function, names).Mapping.Succeeded)
+                    .Select(candidates.FindInheritedDefaults)
+                    .OfType<FunctionSymbol>()
+                    .Where(defaults => !decided.Contains(defaults) && AreDefaultsAssumed(called.Type, defaults)),
+            ];
+
+            // If nothing else accepts the call, there is no choice, so the types may even depend on it (see CheckAssumedDefaults).
+            if (assumed.Count == 0 || Resolve(WithDefaultsOf(called, except: assumed)) is { IsApplicable: false } or { Best.IsEmpty: true })
+                return resolution;
+
+            foreach (var defaults in assumed)
+                InferTypesThatDecide(called.Type, defaults);
+            decided.UnionWith(assumed);
+            candidates = WithDefaultsOf(called);
+        }
+
+        OverloadResolution Resolve(Candidates among)
+            => ResolveOverloadAmong(among, arguments, boundArguments, valueTypes, argumentConvertsTo, hasNoTypeOfItsOwn);
+
+        Candidates WithDefaultsOf((NamedType Type, string Name, UseSite Site) called, IReadOnlySet<FunctionSymbol>? except = null)
+            => candidates with { InheritedDefaults = FindInheritedDefaults(called.Type, called.Name, called.Site, except) };
+    }
+
+    /// <summary>
+    /// Does what <see cref="ResolveOverload"/> does with the default values that <paramref name="candidates"/> have, also if it
+    /// is only assumed that they have them.
+    /// </summary>
+    private OverloadResolution ResolveOverloadAmong(
         Candidates candidates,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
@@ -926,7 +974,8 @@ internal sealed partial class Binder
     private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
         => resolution.Best.Length > 1
             && AreOfSeveralInterfaces(resolution.Best)
-            && candidates.InheritingType is DeclaredTypeSymbol type
+            && candidates.CalledOn is { } called
+            && InheritingTypeOf(called.Type) is DeclaredTypeSymbol type
             && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
                 ? MayHaveOneOfDefaults(type, resolution.Best)
                 : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
@@ -1093,9 +1142,10 @@ internal sealed partial class Binder
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
-        /// Gets the type whose interfaces the <see cref="InheritedDefaults"/> are from.
+        /// Gets what <see cref="Binder.FindInheritedDefaults"/> found the <see cref="InheritedDefaults"/> for: the type that the
+        /// call is made on, the name and the use.
         /// </summary>
-        public NamedTypeSymbol? InheritingType { get; init; }
+        public (NamedType Type, string Name, UseSite Site)? CalledOn { get; init; }
 
         /// <summary>
         /// Finds the method in <see cref="InheritedDefaults"/> whose default values <paramref name="function"/>, one of the
