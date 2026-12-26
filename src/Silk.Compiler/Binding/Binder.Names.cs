@@ -342,7 +342,11 @@ internal sealed partial class Binder
         switch (syntax.Target)
         {
             case IdentifierExpression identifier when !syntax.IsSafeNavigation:
-                return ResolveIdentifier(identifier, syntax.Name, context);
+                var count = _diagnostics.Count;
+                var named = ResolveIdentifier(identifier, syntax.Name, context);
+                if (named is null)
+                    ForgetErrorsOfUnknownName(identifier, count, context);
+                return named;
 
             case MemberAccessExpression member when !syntax.IsSafeNavigation:
                 _nestingDepth++;

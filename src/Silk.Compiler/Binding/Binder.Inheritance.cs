@@ -504,12 +504,12 @@ internal sealed partial class Binder
     private bool StartsWithUnknownName(Expression use, BindingContext context) => use switch
     {
         MemberAccessExpression member => StartsWithUnknownName(member.Target, context),
-        IdentifierExpression name => LookUpValue(name, context) switch
+        IdentifierExpression name => MayCallUnknownMethod(name.Name, context) && LookUpValue(name, context) switch
         {
             null => true,
             VariableSymbol or ParameterSymbol or BackingFieldSymbol => false,
             var member => member.ContainingType is not { } type || type != context.EnclosingType,
-        } && MayCallUnknownMethod(name.Name, context),
+        },
         _ => false,
     };
 

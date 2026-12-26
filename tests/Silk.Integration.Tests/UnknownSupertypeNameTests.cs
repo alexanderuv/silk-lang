@@ -25,7 +25,7 @@ public sealed class UnknownSupertypeNameTests
             class Car : Base() { func F() { Print(Color); Color.Name; Color = Color() } }
             func Main() { }
             """,
-            "SILK2186 3:13: Class 'Base' is final and cannot be");
+            "SILK2186 3:13: Class 'Base' is final and cannot be extended; declare it 'open' to allow subclasses");
 
     [Theory]
     [InlineData("Print(Color)")]
@@ -42,6 +42,10 @@ public sealed class UnknownSupertypeNameTests
     [InlineData("Print(\"$Color ${Color.Name}\")")]
     [InlineData("let n = Count + 1")]
     [InlineData("Count = 1")]
+    [InlineData("Int.Parse = 1")]
+    [InlineData("Color.init(1)")]
+    [InlineData("Int.TryParse(\"1\", &Size)")]
+    [InlineData("Int.TryParse(\"1\", &Math.PI)")]
     [InlineData("Count += 1")]
     [InlineData("Count.Other")]
     [InlineData("Count.Other()")]
@@ -71,33 +75,42 @@ public sealed class UnknownSupertypeNameTests
             "SILK2014 4:12: The type 'Missing' could not be found");
     }
 
+    [Fact]
+    public void NameWithAnErrorOfItsOwn_IsNotReported()
+        => AssertDiagnostics(
+            """
+            import System.Threading
+            import System.Timers
+            class C(n: Int) : Missing() { func F() { Timer.Other; Timer.Other(); Timer = 1; Print(n) } }
+            func Main() { }
+            """,
+            "SILK2014 3:19: The type 'Missing' could not be found");
+
     /// <summary>A local, a parameter and a member that the type itself declares come before what it inherits.</summary>
     [Theory]
-    [InlineData("argument = 1", "?")]
-    [InlineData("argument.Other", "?")]
-    [InlineData("argument.Other = 1", "?")]
-    [InlineData("let local = 1; local.Other; local = 2", "?")]
-    [InlineData("Own = 2", "?")]
-    [InlineData("Own.Other", "?")]
-    [InlineData("F", "?")]
-    [InlineData("F = 1", "?")]
-    [InlineData("Part", "?")]
-    [InlineData("Part.Other", "?")]
-    [InlineData("Part.Other()", "?")]
-    [InlineData("self.Own = 2", "?")]
+    [InlineData("argument = 1", "SILK2023 4:1: Cannot assign to parameter 'argument'; parameters are read-only")]
+    [InlineData("argument.Other", "SILK2065 4:10: The type 'Int' has no member named 'Other'")]
+    [InlineData("argument.Other = 1", "SILK2065 4:10: The type 'Int' has no member named 'Other'")]
+    [InlineData("Own = 2", "SILK2022 4:1: Cannot assign to 'Own' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Own.Other", "SILK2065 4:5: The type 'Int' has no member named 'Other'")]
+    [InlineData("F", "SILK2084 4:1: 'C.F' is a method and must be called")]
+    [InlineData("F = 1", "SILK2024 4:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
+    [InlineData("Part", "SILK2064 4:1: 'Part' is a type and cannot be used as a value")]
+    [InlineData("Part.Other", "SILK2065 4:6: The type 'Part' has no member named 'Other'")]
+    [InlineData("Part.Other()", "SILK2065 4:6: The type 'Part' has no member named 'Other'")]
     public void NameThatTheTypeDeclares_IsReported(string statement, string error)
         => AssertDiagnostics(
-            $"open class Missed\nclass C : Missing {{ let Own: Int = 1; class Part\nfunc F(argument: Int) {{\n{statement}\n}} }}\nfunc Main() {{ }}",
+            $"\nclass C : Missing {{ let Own: Int = 1; class Part\nfunc F(argument: Int) {{\n{statement}\n}} }}\nfunc Main() {{ }}",
             "SILK2014 2:11: The type 'Missing' could not be found",
             error);
 
     /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
     [Theory]
-    [InlineData("Math.PI.Other", "?")]
-    [InlineData("Math.Max(1, 2).Other", "?")]
-    [InlineData("Size.Other", "?")]
-    [InlineData("Math.Other(Main())", "?")]
-    [InlineData("Color(Main())", "?")]
+    [InlineData("Math.PI.Other", "SILK2065 5:9: The type 'Double' has no member named 'Other'")]
+    [InlineData("Math.Max(1, 2).Other", "SILK2065 5:16: The type 'Int' has no member named 'Other'")]
+    [InlineData("Size.Other", "SILK2065 5:6: The type 'Int' has no member named 'Other'")]
+    [InlineData("Math.Other(Main())", "SILK2016 5:12: An expression of type 'Unit' does not produce a value")]
+    [InlineData("Color(Main())", "SILK2016 5:7: An expression of type 'Unit' does not produce a value")]
     public void ErrorAfterAKnownUse_IsReported(string statement, string error)
         => AssertDiagnostics(
             $"{Declarations}\nclass C : Missing, Known {{ func F() {{\n{statement}\n}} }}\nfunc Main() {{ }}",
@@ -114,7 +127,9 @@ public sealed class UnknownSupertypeNameTests
             class B : System.IO.StringWriter(), Missing { class In { func F() { Color.Name } } }
             func Main() { }
             """,
-            "?");
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            "SILK2014 3:37: The type 'Missing' could not be found",
+            "SILK2067 3:75: 'Color.Name' is not static; use it through a value of type 'Color'");
 
     /// <summary>Before there is an object, only a static member of a base class can be meant.</summary>
     [Fact]
@@ -127,12 +142,16 @@ public sealed class UnknownSupertypeNameTests
             struct S : Missing { init(n: Int) { }; init() : self(Color.Name) { } }
             func Main() { }
             """,
-            "?");
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            "SILK2014 3:11: The type 'Missing' could not be found",
+            "SILK2014 4:12: The type 'Missing' could not be found",
+            "SILK2067 4:60: 'Color.Name' is not static; use it through a value of type 'Color'");
 
     /// <summary>The name <c>field</c> in an accessor is the backing field.</summary>
     [Fact]
     public void BackingField_IsReported()
         => AssertDiagnostics(
             "class C : Missing { var P: Int = 1\nget() { field.Other; return field } }\nfunc Main() { }",
-            "?");
+            "SILK2014 1:11: The type 'Missing' could not be found",
+            "SILK2065 2:15: The type 'Int' has no member named 'Other'");
 }

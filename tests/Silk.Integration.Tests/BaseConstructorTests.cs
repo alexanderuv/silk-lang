@@ -217,4 +217,28 @@ public sealed class BaseConstructorTests
             Print("${point.init} ${point.X}")
         }
         """, "7\n9 base 3\n4\n6 2\n");
+
+    /// <summary>
+    /// A property named like a type may have that type if its own is not known (rule 6.26.3), so a static member of the type can
+    /// be meant where there is no object yet.
+    /// </summary>
+    [Fact]
+    public void PropertyOfAnUnknownTypeNamedLikeAType_LeavesTheTypeToTheArguments() => AssertDiagnostics("""
+        import System.Version
+        open class B(let N: Int)
+        class C : B { let Version: Nope; init() : super(Version.Parse("8.1").Minor) { Version = Version.Parse("8.1") } }
+        class D : B(Version.Parse("8.1").Minor) { let Version: Nope = 1 }
+        struct S { let Version: Nope; init(n: Int = Version.Parse("8.1").Minor) { Version = 1 }; init(s: String) : self(Version.Parse(s).Minor) { } }
+        class E : B { let Version = Other(); init() : super(Version.Parse("8.1").Minor) { } }
+        class F : B { let Version: Nope; init() : super(Version.Minor) { Version = 1 } }
+        class G : B { let Version: Int; init() : super(Version.Parse("8.1").Minor) { Version = 1 } }
+        func Main() { }
+        """,
+        "SILK2014 3:28: The type 'Nope' could not be found",
+        "SILK2014 4:56: The type 'Nope' could not be found",
+        "SILK2014 5:25: The type 'Nope' could not be found",
+        "SILK2002 6:29: The function 'Other' does not exist",
+        "SILK2014 7:28: The type 'Nope' could not be found",
+        "SILK2191 7:49: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists",
+        "SILK2191 8:48: 'Version' cannot be used in the arguments of the base constructor, which run before the object exists");
 }
