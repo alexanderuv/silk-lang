@@ -1,0 +1,33 @@
+interface Shape {
+    val Name: String
+    fun Area(): Double
+}
+class Rect : Shape {
+    val Width: Double
+    constructor(width: Double) {
+        Width = width
+    }
+    override let Name: String = "rect"
+    override func Area(): Double = Width
+    func Valid(): Int = "a"
+}
+open class Animal(let Legs: Int)
+class Dog : Animal {
+    (legs: Int) : super(legs) { }
+    void Bark() { }
+}
+struct Point {
+    X: Int = 1
+    fun Sum(): Int {
+        val y = X
+        return y
+    }
+}
+func Main() {
+    let shape: Shape = Rect(2.0)
+    Print("${shape.Name}: ${shape.Area()}")
+    let dog = Dog(4)
+    dog.Bark()
+    Print(dog.Legs + Point().X + Point().Sum())
+    Print(Point().Z)
+}

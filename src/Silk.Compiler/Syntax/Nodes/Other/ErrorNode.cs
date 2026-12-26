@@ -14,11 +14,6 @@ internal sealed class ErrorNode(
     bool isAfterVar = false,
     bool isAtType = false) : SyntaxNode
 {
-    // Read only once, because each creation of a type asks it of all broken members of the type.
-    private readonly (TokenKind Keyword, string? LastName)? _declared = AbandonedDeclaration.FromErrorNode(skippedTokens) is { } declaration
-        ? (declaration.Keyword, declaration.Names is [.., var last] ? last.Token.Value as string : null)
-        : null;
-
     public override TextSpan Span { get; } = span;
     public string Message { get; } = message;
 
@@ -46,6 +41,13 @@ internal sealed class ErrorNode(
     public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens) is { } declaration
         ? declaration with { IsAssignable = declaration.IsAssignable || IsAfterVar }
         : null;
+
+    /// <summary>
+    /// Gets the members that the construct declares in the body of a type (<see cref="AbandonedDeclaration.MembersIn"/>).
+    /// They are read only once, because each creation of a type asks for those of all its broken members.
+    /// </summary>
+    public ImmutableArray<AbandonedDeclaration> Members
+        => field.IsDefault ? field = [.. AbandonedDeclaration.MembersIn(SkippedTokens)] : field;
 
     /// <summary>
     /// Gets whether the tokens end inside a body that they opened, whose <c>}</c> is missing. A <c>{</c>
@@ -81,14 +83,14 @@ internal sealed class ErrorNode(
     }
 
     /// <summary>
-    /// Gets whether the tokens may declare a constructor, for <see cref="TokenKind.InitKeyword"/>, or a
-    /// subscript, for <see cref="TokenKind.SubscriptKeyword"/>: they start with the keyword, or have it
-    /// later outside any braces, as in <c>func init()</c> or <c>func F init()</c>. With a <c>:</c> or
-    /// <c>=</c> after it, a later one is a name.
+    /// Gets whether the tokens, those of a member of a type, may declare a constructor, for
+    /// <see cref="TokenKind.InitKeyword"/>, or a subscript, for <see cref="TokenKind.SubscriptKeyword"/>: one of
+    /// the <see cref="Members"/> has the keyword, or they have it later outside any braces, as in <c>func init()</c> or
+    /// <c>func F init()</c>. With a <c>:</c> or <c>=</c> after it, a later one is a name.
     /// </summary>
     public bool MayDeclare(TokenKind keyword)
     {
-        if (_declared?.Keyword == keyword)
+        if (Members.Any(member => member.Keyword == keyword))
             return true;
 
         var depth = 0;
@@ -110,11 +112,13 @@ internal sealed class ErrorNode(
     /// <summary>
     /// Gets whether the tokens, those of a member of the type <paramref name="typeName"/>, may declare a
     /// constructor: they may have an <c>init</c> (<see cref="MayDeclare"/>), or they are written like a function
-    /// with the name of the type, as in <c>public A(n: Int) { }</c>. In <c>public A Create()</c> that name is
-    /// the return type.
+    /// with the name of the type, as in <c>public A(n: Int) { }</c>, or the word <c>constructor</c>. In
+    /// <c>public A Create()</c> that name is the return type.
     /// </summary>
     public bool MayDeclareConstructorOf(string typeName)
-        => _declared == (TokenKind.FuncKeyword, typeName) || MayDeclare(TokenKind.InitKeyword);
+        => MayDeclare(TokenKind.InitKeyword)
+            || Members.Any(member => member is { Keyword: TokenKind.FuncKeyword, Names: [.., { Token.Value: string name }] }
+                && (name == typeName || name == AbandonedDeclaration.ConstructorWord));
 
     public override string Description => "invalid syntax";
 

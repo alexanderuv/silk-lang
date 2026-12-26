@@ -1085,15 +1085,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the names that a member in the body of a type declares: none or one, or several when the
-    /// parser abandoned it and <paramref name="isType"/> does not say which one is its name. A member that implements one of
-    /// an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
+    /// parser abandoned it with other members, or <paramref name="isType"/> does not say which one is its name. A
+    /// member that implements one of an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
     /// </summary>
     private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
     {
         FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } => [],
         FunctionDeclaration { Name.Value: string name } => [name],
         PropertyDeclaration { Name.Value: string name } => [name],
-        ErrorNode { Declaration: { IsType: false, IsExplicit: false } declaration } => declaration.NamesUnless(isType),
+        ErrorNode abandoned => abandoned.Members
+            .Where(static declared => declared is { IsType: false, IsExplicit: false })
+            .SelectMany(declared => declared.NamesUnless(isType)),
         _ => [],
     };
 
@@ -1105,7 +1107,10 @@ internal sealed partial class Binder
     {
         FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
         PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
-        ErrorNode { Declaration.NamesAfterDot: var names } => names.Select(static name => name.Value).OfType<string>(),
+        ErrorNode abandoned => abandoned.Members
+            .SelectMany(static declared => declared.NamesAfterDot)
+            .Select(static name => name.Value)
+            .OfType<string>(),
         _ => [],
     };
 }

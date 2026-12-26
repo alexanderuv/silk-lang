@@ -2127,6 +2127,18 @@ public sealed class CompilationTests
                 $"{Binder.TooManyArguments.Id} 27:7: Too many arguments for 'S': it takes 0",
             ]
         },
+        // So does a member with a word of another language, such as 'fun', or with only a name and a type.
+        {
+            "errors/member-without-silk-keyword.silk",
+            [
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 6:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 12:25: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 16:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 20:5: Expected member declaration",
+                $"{Binder.UnknownMember.Id} 32:19: The type 'Point' has no member named 'Z'",
+            ]
+        },
         // An interface member that a broken one may implement is not missing, and the others still are.
         {
             "errors/broken-implementations.silk",
