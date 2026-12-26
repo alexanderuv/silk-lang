@@ -325,6 +325,302 @@ public sealed class ExplicitDotNetMemberTests
             "SILK2340 1:31: 'C.Target' cannot implement 'IGreeter.Target' because it is protected; implement it explicitly, as 'override let IGreeter.Target'");
 
     /// <summary>
+    /// Such a member has nothing to do with one of another interface that has another type, so the class inherits both.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : Hermit(), IGreeter, IDisposable, J")]
+    [InlineData("", "class D : Hermit(), J, IGreeter, IDisposable")]
+    [InlineData("public interface K : IGreeter, IDisposable, J", "class D : Hermit(), K")]
+    [InlineData("public open class C : Hermit(), IGreeter, IDisposable", "class D : C(), J")]
+    [InlineData("public open class C : Hermit(), J", "class D : C(), IGreeter, IDisposable")]
+    [InlineData("public open class C : Hermit(), IGreeter, IDisposable, J", "class D : C()")]
+    [InlineData("public open class D : Hermit(), J, IGreeter, IDisposable", "")]
+    public Task MemberOfAnotherType_ConflictsWithNoOther(string types, string program) => AssertRunsWithLibraryAsync(
+        $"public interface J {{ var Target: Int get() = 5; func Dispose(): Int = 6 }}\n{types}",
+        $$"""
+        {{program}}
+        func Main() {
+            let d = D()
+            Print("${d.Target} ${d.Dispose()} ${(d as J).Target} ${(d as J).Dispose()} ${(d as IGreeter).Target}")
+            (d as IDisposable).Dispose()
+        }
+        """,
+        "5 6 5 6 hermit\nhermit disposed\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The same goes for a type that is inferred, and for one that differs from that of the C# interface only by boxing.
+    /// </summary>
+    [Theory]
+    [InlineData("Hermit", "IDisposable", "Dispose()", "func Dispose() = 5")]
+    [InlineData("Original", "ICloneable", "Clone()", "func Clone(): Int = 5")]
+    [InlineData("Original", "ICloneable", "Clone()", "func Clone() = 5")]
+    public Task MemberOfAnInferredOrAValueType_ConflictsWithNoOther(string baseClass, string @interface, string use, string member)
+        => AssertRunsWithLibraryAsync(
+            $"public interface J {{ {member} }}\npublic open class C : {baseClass}(), J, {@interface}",
+            $$"""
+            class D : {{baseClass}}(), {{@interface}}, J
+            func Main() { Print("${C().{{use}}} ${D().{{use}}}") }
+            """,
+            "5 5\n",
+            TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A public member that the C# class has beside the explicit one is unrelated to it, too, and implements the member of the
+    /// other interface.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : Sociable(), IGreeter, IDisposable, J")]
+    [InlineData("", "class D : Sociable(), J, IGreeter, IDisposable")]
+    [InlineData("public open class C : Sociable(), IGreeter, IDisposable", "class D : C(), J")]
+    [InlineData("public open class C : Sociable(), IGreeter, IDisposable, J", "class D : C()")]
+    public Task PublicMemberBesideTheExplicitOne_ImplementsThatOfAnotherInterface(string types, string program) => AssertRunsWithLibraryAsync(
+        $"public interface J {{ let Target: Int; func Dispose(): Int = 6 }}\n{types}",
+        $$"""
+        {{program}}
+        func Main() {
+            let d = D()
+            Print("${d.Target} ${d.Dispose()} ${(d as J).Target} ${(d as J).Dispose()} ${(d as IGreeter).Target}")
+            (d as IDisposable).Dispose()
+        }
+        """,
+        "7 8 7 8 sociable\nsociable disposed\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// An abstract class can leave the member of the other interface to its subclasses.
+    /// </summary>
+    [Fact]
+    public Task MemberOfAnotherType_IsLeftOutByAnAbstractClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface J { let Target: Int; func Dispose(): Int }
+        public abstract class C : Hermit(), IGreeter, IDisposable, J { func Use() = "$Target ${Dispose()}" }
+        """,
+        """
+        class D : C(), J { override let J.Target: Int = 5; override func J.Dispose(): Int = 6 }
+        func Main() { Print("${D().Use()} ${(D() as IGreeter).Target}"); (D() as IDisposable).Dispose() }
+        """,
+        "5 6 hermit\nhermit disposed\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The same goes for a member that a class of Silk above one of another language implements explicitly.
+    /// </summary>
+    [Theory]
+    [InlineData("I, J")]
+    [InlineData("J, I")]
+    public Task MemberOfAnotherTypeFurtherUp_ConflictsWithNoOther(string listed)
+        => WithClassBetweenAsync(
+            """
+            public interface I { let Target: String; func F(): String }
+            public interface J { var Target: Int get() = 1; func F(): Int = 2 }
+            public open class C : I { override let I.Target = "C"; override func I.F(): String = "CF" }
+            """,
+            options => AssertRunsAsync(
+                $$"""
+                class D : M(), {{listed}}
+                func Main() { let d = D(); Print("${d.Target} ${d.F()} ${(d as I).Target} ${(d as I).F()}") }
+                """,
+                "1 2 C CF\n",
+                options));
+
+    /// <summary>
+    /// The members of the other interfaces are still checked against one another, against what the class must implement, and
+    /// against the members of Silk classes, which would implement both.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : Hermit(), IDisposable, J, K", "SILK2225 1:52: 'D' cannot inherit both 'J.Dispose' and 'K.Dispose' because no return type fits both")]
+    [InlineData("class D : Hermit(), IDisposable, J, J2", "SILK2267 1:52: 'D' inherits 'Dispose' from both 'J' and 'J2'; override it to choose one")]
+    [InlineData("class D : Hermit(), IDisposable, A", "SILK2198 1:22: 'D' does not implement 'A.Dispose(): Int'")]
+    [InlineData("class D : C(), IDisposable, J", "SILK2225 1:44: 'D' cannot inherit both 'IDisposable.Dispose' and 'J.Dispose' because no return type fits both")]
+    [InlineData(
+        "class D : Hermit(), IDisposable, J { override func Dispose(): Int = 1 }",
+        "SILK2126 1:78: 'Dispose' returns 'Int', but 'IDisposable.Dispose' returns 'Unit'; an override returns the same type or a reference type that is a subtype of it")]
+    public void OtherMembers_AreStillChecked(string program, string error)
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            """
+            public interface J { func Dispose(): Int = 5 }
+            public interface J2 { func Dispose(): Int = 6 }
+            public interface K { func Dispose(): String = "K" }
+            public interface A { func Dispose(): Int }
+            public open class C : Hermit() { open func Dispose(): Int = 7 }
+            """,
+            $"import System; {program}",
+            error);
+
+    /// <summary>
+    /// The type of an override in an interface can be inferred from a body that uses what is declared later, wherever the class
+    /// is that lists the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : Hermit(), K", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K", "Later().Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K, J", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K { override func Dispose() { Print(\"D\") } }", "Clean()", "D")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }", "Clean()", "hermit disposed")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }", "Later().Clean()", "hermit disposed")]
+    public Task OverrideInAnInterfaceWithAnInferredType_CanUseWhatIsDeclaredLater(string type, string body, string expected)
+    {
+        var types = $$"""
+            public interface K : IDisposable { override func Dispose() = {{body}} }
+            public interface J { func Dispose(): Int = 5 }
+            public {{type}}
+            public class Later { func Clean() { Print("later") } }
+            public func Clean() { Print("clean") }
+            """;
+        return AssertRunsWithLibraryAsync(types, "func Main() { (D() as IDisposable).Dispose() }", $"{expected}\n", TestReferences.WithLibrary);
+    }
+
+    /// <summary>
+    /// An inferred type that is more specific than that of the C# interface makes the override a member of the class, also for a
+    /// use whose own type is being inferred.
+    /// </summary>
+    [Fact]
+    public Task MoreSpecificInferredOverrideInAnInterface_IsAMemberOfTheClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface T : ICloneable { override func Clone() = Text() }
+        public abstract class C : Original(), T { func Use() = Clone() }
+        public func Text() = "T"
+        """,
+        """
+        class D : C(), T { override func Clone(): String = "D" }
+        func Main() { let copy: String = (D() as C).Use(); Print(copy) }
+        """,
+        "D\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A member of another kind hides such an override (rule 4.9.4), wherever the interface is and whether its type is written.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class D : Original(), K { let Clone = 1 }", "1:55")]
+    [InlineData("class D : Original(), K { let Clone = 1 }", "1:46")]
+    [InlineData("class D : Original(), K { override let Clone: Int = 1 }", "1:55")]
+    [InlineData("abstract class D(let Clone: Int) : Original(), K", "1:37")]
+    [InlineData("abstract class D : Original(), K { class Clone { } }", "1:57")]
+    public void MemberOfAnotherKindBesideAMoreSpecificOverride_IsReported(string program, string position)
+    {
+        foreach (var signature in new[] { "Clone()", "Clone(): String" })
+        {
+            LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+                TestReferences.WithLibrary,
+                $"public interface K : ICloneable {{ override func {signature} = Text() }}; public func Text() = \"k\"",
+                $"import System; {program}",
+                $"SILK2129 {position}: 'Clone' would hide the inherited method 'K.Clone'");
+        }
+    }
+
+    /// <summary>
+    /// A type with an error, also an inferred one, says nothing about the class, so only that error is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : Hermit(), K")]
+    [InlineData("class D : Hermit(), K, J")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }")]
+    public void OverrideInAnInterfaceWithABrokenType_CausesNoOtherError(string type)
+    {
+        const string Start = "import System; interface K : IDisposable { override func Dispose()";
+        const string End = " }; interface J { func Dispose(): Int = 5 }; func Main() { }; ";
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Start}: Foo{End}{type}", "SILK2014 1:69: The type 'Foo' could not be found");
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Start} = Foo(){End}{type}", "SILK2002 1:70: The function 'Foo' does not exist");
+    }
+
+    /// <summary>
+    /// A public method does not get the default values of a method that the C# class implements explicitly beside it (rule
+    /// 4.9.3). One of Silk that overrides it implements the interface method again.
+    /// </summary>
+    [Fact]
+    public void PublicMethodBesideTheExplicitOne_HasNoDefaultValuesOfIt()
+    {
+        const string Error = "No argument for parameter 'times' of 'TwoWayRunner.Run'";
+        LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            "public open class C : TwoWayRunner(), IRunner",
+            """
+            import System
+            class D : TwoWayRunner(), IRunner { func Use() { Run(); self.Run(); super.Run() } }
+            class E : C()
+            class F : TwoWayRunner(), IRunner { override func Run(times: Int) { super.Run() } }
+            func Use() { D().Run(); C().Run(); E().Run(); F().Run() }
+            """,
+            $"SILK2050 2:54: {Error}",
+            $"SILK2050 2:66: {Error}",
+            $"SILK2050 2:79: {Error}",
+            $"SILK2050 4:79: {Error}",
+            $"SILK2050 5:22: {Error}",
+            $"SILK2050 5:33: {Error}",
+            $"SILK2050 5:44: {Error}");
+    }
+
+    /// <summary>
+    /// It has those of another interface method, which it implements. Only one of these may declare any.
+    /// </summary>
+    [Theory]
+    [InlineData("", "class D : TwoWayRunner(), IRunner, J")]
+    [InlineData("", "class D : TwoWayRunner(), J, IRunner")]
+    [InlineData("public open class C : TwoWayRunner(), IRunner", "class D : C(), J")]
+    [InlineData("public open class C : TwoWayRunner(), J", "class D : C(), IRunner")]
+    [InlineData("public open class C : TwoWayRunner(), IRunner, J", "class D : C()")]
+    public Task PublicMethodBesideTheExplicitOne_HasTheDefaultValuesOfAnotherInterface(string types, string program) => AssertRunsWithLibraryAsync(
+        $"public interface J {{ func Run(times: Int = 8) {{ }} }}\n{types}",
+        $$"""
+        {{program}}
+        func Main() { D().Run(); (D() as J).Run(); (D() as IRunner).Run(); D().Run(1) }
+        """,
+        "public 8\npublic 8\nexplicit 3\npublic 1\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// Two other interfaces cannot both declare default values for it.
+    /// </summary>
+    [Fact]
+    public void DefaultValuesOfTwoOtherInterfaces_AreReported()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            "public interface J { func Run(times: Int = 8) }; public interface K { func Run(times: Int = 9) }",
+            "import System; class D : TwoWayRunner(), IRunner, J, K",
+            "SILK2268 1:54: 'Run' takes default values from both 'J.Run' and 'K.Run'; only one of them may declare defaults");
+
+    /// <summary>
+    /// If the explicit implementation only calls the public method, that one implements the interface method and has its default
+    /// values.
+    /// </summary>
+    [Fact]
+    public Task PublicMethodThatTheExplicitOneCalls_HasItsDefaultValues() => AssertRunsWithLibraryAsync(
+        "public open class C : ForwardingRunner(), IRunner",
+        """
+        class D : ForwardingRunner(), IRunner
+        func Main() { C().Run(); D().Run(); (D() as IRunner).Run() }
+        """,
+        "public 3\npublic 3\npublic 3\n",
+        TestReferences.WithLibrary);
+
+    /// <summary>
+    /// A public method that hides the one which implements the interface method is unrelated to it, too: it implements that of
+    /// another interface, and has only its default values.
+    /// </summary>
+    [Theory]
+    [InlineData("IRunner, J")]
+    [InlineData("J, IRunner")]
+    public async Task PublicMethodThatHidesTheImplementation_IsUnrelated(string listed)
+    {
+        const string Interface = "public interface J { func Run(times: Int = 8): Int }";
+        await AssertRunsWithLibraryAsync(
+            $"{Interface}\npublic open class C : HidingRunner(), {listed}",
+            $$"""
+            class D : HidingRunner(), {{listed}}
+            func Main() { Print("${C().Run()} ${D().Run()} ${(D() as J).Run()} ${D().Run(1)}"); (C() as IRunner).Run(); (D() as IRunner).Run() }
+            """,
+            "8 8 8 1\npublic 3\npublic 3\n",
+            TestReferences.WithLibrary);
+        AssertDiagnostics(
+            TestReferences.WithLibrary,
+            "import System; class D : HidingRunner(), IRunner; func Main() { D().Run() }",
+            "SILK2055 1:69: No overload of 'HidingRunner.Run' accepts these arguments");
+    }
+
+    /// <summary>
     /// Runs <paramref name="assert"/> with a reference to <paramref name="library"/>, which has a class <c>C</c>, and to a class
     /// <c>M</c> of another language that extends it.
     /// </summary>

@@ -149,6 +149,7 @@ internal sealed partial class Binder
 
         // These infer the types of methods and properties, which may use any declaration.
         _areAllDeclared = true;
+        CheckMembersBesideInferred();
         InferMembersBesideExplicit();
         CheckInheritedDefaults();
         InferOverriddenTypes();

@@ -235,7 +235,7 @@ internal sealed partial class Binder
                 member = (FunctionSymbol)NamedOnSuper(running, site);
             }
 
-            if (member is { HasDefaults: false })
+            if (member is { HasDefaults: false } && !IsUnrelatedInDotNet(inheriting, declared, member))
                 (found ??= []).TryAdd(member, declared);
         }
 
@@ -523,11 +523,13 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The methods, or none if <paramref name="type"/> has no such member.</returns>
     private FunctionSymbol[] FindDefaultsTogether(DeclaredTypeSymbol type, FunctionSymbol method)
-        => FindMemberLike(type, method) is FunctionSymbol member
-            ? [.. member.DefaultsDeclarations
-                .Concat(DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member))
-                .Distinct()]
-            : [];
+    {
+        if (FindMemberLike(type, method) is not FunctionSymbol member)
+            return [];
+
+        var ofInterfaces = DefaultsOf(type, InterfaceMembersLike(method, type).OfType<FunctionSymbol>(), member);
+        return [.. member.DefaultsDeclarations.Concat(ofInterfaces.Where(declared => !IsUnrelatedInDotNet(type, declared, member))).Distinct()];
+    }
 
     /// <summary>
     /// Gets whether the member like <paramref name="method"/> that the base class of <paramref name="type"/> in the program has
@@ -654,7 +656,8 @@ internal sealed partial class Binder
 
         // One that a base class or an interface implements explicitly conflicts with no other. If the type implements it again,
         // only the type of that member is wrong.
-        var inherited = WithoutOverridden(InterfaceMembersOf(type).Where(member => !IsOnlyInInterface(type, member, includesOwn: false)))
+        var inherited = WithoutOverridden(InterfaceMembersOf(type)
+                .Where(member => !IsOnlyInInterface(type, member, includesOwn: false) && !IsApartInDotNet(type, member, includesOwn: false)))
             .OrderByDescending(ofBaseClass.Contains)
             .ThenByDescending(member => HasDotNetInterface(type, member.ContainingType));
         foreach (var named in inherited.GroupBy(static member => member.Name))
@@ -796,7 +799,7 @@ internal sealed partial class Binder
             return;
         }
 
-        // One that the .NET base class implements explicitly is implemented for its own interface only, and conflicts with no other.
+        // Each is checked, because the .NET base class can implement one for an interface of its own and not the others.
         var unimplemented = members.FindAll(member => !HasMemberLike(type, member));
         if (unimplemented.Count < 2 || unimplemented.Find(member => !IsAbstractIn(type, member)) is not { } @default)
             return;

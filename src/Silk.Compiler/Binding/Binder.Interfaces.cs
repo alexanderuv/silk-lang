@@ -307,7 +307,7 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
     /// and no class of Silk between them has a member like it, which comes first also if it does not fit or is not
     /// <c>public</c> (rule 4.11). One that overrides .NET members in another interface is implemented with them, unless it says
-    /// more than they do, also about null, and the .NET base class does not have that interface.
+    /// more than they do, also about null, and the .NET base class does not have that interface. A type with an error says no more.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -316,7 +316,7 @@ internal sealed partial class Binder
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         // One of a class of a library does not if the library has the interface, and so settled what implements it.
@@ -336,9 +336,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the class that implements <paramref name="member"/>, one of an interface of <paramref name="type"/>, only
-    /// explicitly, so that the type does not inherit the member (rule 4.10.3). It is a class of another language that the type
-    /// extends, or one further up. An override with a more specific type than that of the implemented member is a member of the
-    /// type, which must implement it again.
+    /// explicitly, so that the type does not inherit the member (see <see cref="IsApartInDotNet"/>). It is a class of another
+    /// language that the type extends, or one further up.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The method or property.</param>
@@ -346,40 +345,85 @@ internal sealed partial class Binder
     /// <returns>The class, or <see langword="null"/> if there is none.</returns>
     private MetadataTypeSymbol? FindDotNetClassWithExplicit(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
-        if ((type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk is not { IsInterface: false } dotNet)
+        if (!IsApartInDotNet(type, member, includesOwn))
             return null;
 
-        ImmutableArray<FunctionSymbol> slots = [.. SlotsOf(member)];
-        if (!slots.All(slot => slot is MetadataMethod method && dotNet.Implements(method))
-            || !dotNet.Supertypes.Types.Contains(member.ContainingType)
-                && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType)))
-        {
-            return null;
-        }
-
-        var implementing = dotNet.LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(IsExplicitIn);
-        return implementing is null || HasMemberBefore() ? null : implementing;
+        var slot = SlotsOf(member).First();
+        return ClosestOutsideSilk(type)!.LookupLevels.Types.SelectMany(static level => level).FirstOrDefault(IsExplicitIn);
 
         // A class of Silk also has bridges, to defaults for example, which are no explicit implementations.
         bool IsExplicitIn(MetadataTypeSymbol declaring)
             => declaring.Assembly.IsSilk
-                ? declaring.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slots[0]))
-                : declaring.ExplicitImplementations.Any(own => own.Overridden == slots[0]);
-
-        bool HasMemberBefore()
-        {
-            if (type is not DeclaredTypeSymbol declared)
-                return HasPublicMemberLike(type, member);
-
-            ImmutableArray<ValueSymbol> alike = includesOwn ? [.. MembersLike(declared, member)]
-                : member is FunctionSymbol method ? [.. InheritedMethodsOf(declared, method.Name).Where(own => !IsLeftOut(own) && HasParametersOf(own, method, declared))]
-                : [.. PropertiesToInheritOf(declared, member.Name)];
-            // One of Silk that is not public comes first too, which is reported unless the class is abstract.
-            return alike is [var closest, ..] && !IsPublicInstanceMember(closest) && IsBelowDotNet(type, closest)
-                ? type is not ClassSymbol { IsAbstract: true }
-                : alike.Any(IsPublicInstanceMember);
-        }
+                ? declaring.ExplicitMembers.SelectMany(MethodsOf).Any(own => own.ExplicitlyImplemented.Contains(slot))
+                : declaring.ExplicitImplementations.Any(own => own.Overridden == slot);
     }
+
+    /// <summary>
+    /// Gets whether the closest base class of <paramref name="type"/> that is not from Silk, or the type itself, implements
+    /// <paramref name="member"/>, one of an interface, with something that is no member of the type (rule 4.10.3): an explicit
+    /// implementation, or a public member that another hides. The type then has no member for it, and a public one like it is
+    /// unrelated. An override with a more specific type than that of the implemented member is a member of the type, which must
+    /// implement it again.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="member">The method or property.</param>
+    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
+    private bool IsApartInDotNet(NamedTypeSymbol type, ValueSymbol member, bool includesOwn = true)
+    {
+        if (ClosestOutsideSilk(type) is not { IsInterface: false } dotNet
+            || !SlotsOf(member).All(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            || !dotNet.Supertypes.Types.Contains(member.ContainingType) && HasMoreSpecificTypeThanOverridden())
+        {
+            return false;
+        }
+
+        if (type is not DeclaredTypeSymbol declared)
+            return FindMemberLike(type, member) is not { } found || IsUnrelated(found);
+
+        ImmutableArray<ValueSymbol> alike = includesOwn ? [.. MembersLike(declared, member)]
+            : member is FunctionSymbol method ? [.. InheritedMethodsOf(declared, method.Name).Where(own => !IsLeftOut(own) && HasParametersOf(own, method, declared))]
+            : [.. PropertiesToInheritOf(declared, member.Name)];
+        // One of Silk that is not public comes first too, which is reported unless the class is abstract.
+        return alike is [var closest, ..] && !IsPublicInstanceMember(closest) && IsBelowDotNet(type, closest)
+            ? type is ClassSymbol { IsAbstract: true }
+            : alike.FirstOrDefault(IsPublicInstanceMember) is not { } own || IsUnrelated(own);
+
+        // An inferred type is not known before everything is declared that the body can use. It counts as the same until then,
+        // and 'CheckMembersBesideInferred' asks again. A type with an error, which has been reported, always counts as the same.
+        bool HasMoreSpecificTypeThanOverridden()
+            => (_areAllDeclared || IsTypeKnown(member))
+                && MethodsOf(member).Any(static method => method.ReturnType != TypeSymbol.Error && method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
+
+        bool IsUnrelated(ValueSymbol own) => IsUnrelatedInDotNet(type, member, own);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a member like <paramref name="member"/> that <paramref name="type"/> has, is a public
+    /// one of the closest base class that is not from Silk, or of one further up, which runs another for <paramref name="member"/>
+    /// because it has the interface (see <see cref="RunsAnother"/>).
+    /// </summary>
+    private static bool IsUnrelatedInDotNet(NamedTypeSymbol type, ValueSymbol member, ValueSymbol own)
+        => own.ContainingType is MetadataTypeSymbol { IsInterface: false }
+            && !IsBelowDotNet(type, own)
+            && ClosestOutsideSilk(type) is { } dotNet
+            && RunsAnother(dotNet, member, own);
+
+    /// <summary>
+    /// Gets whether <paramref name="dotNet"/>, a class that is not from Silk, implements <paramref name="member"/>, one of an
+    /// interface of its own, with another member than <paramref name="own"/>, its public one like it. An explicit implementation
+    /// that only calls the public one does not count as another.
+    /// </summary>
+    private static bool RunsAnother(MetadataTypeSymbol dotNet, ValueSymbol member, ValueSymbol own)
+        => MethodsToMatch(member, own)
+            .SelectMany(static pair => pair.Member.CalledThrough.DefaultIfEmpty(pair.Member).Select(slot => (Slot: slot, pair.Implementation)))
+            .Any(pair => pair is { Slot: MetadataMethod slot, Implementation: MetadataMethod method } && dotNet.Implements(slot) && !dotNet.Runs(method, slot));
+
+    /// <summary>
+    /// Gets the closest one of <paramref name="type"/> and its base classes that is not from Silk, or <see langword="null"/> if
+    /// there is none.
+    /// </summary>
+    private static MetadataTypeSymbol? ClosestOutsideSilk(NamedTypeSymbol type)
+        => (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk;
 
     /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
@@ -558,10 +602,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, without the members that a use on
     /// <paramref name="type"/> does not mean, because a class of another language, or one further up, implements them
-    /// explicitly (see <see cref="FindDotNetClassWithExplicit"/>). The type can still implement those again.
+    /// explicitly (see <see cref="IsApartInDotNet"/>). The type can still implement those again.
     /// </summary>
     private IEnumerable<ValueSymbol> InheritedFromInterfaces(NamedTypeSymbol type, string name, bool includesOwn = true)
-        => InterfaceMembersOf(type, name, includesOwn).Where(member => FindDotNetClassWithExplicit(type, member, includesOwn) is null);
+        => InterfaceMembersOf(type, name, includesOwn).Where(member => !IsApartInDotNet(type, member, includesOwn));
 
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, with all members of the interfaces that
@@ -783,7 +827,7 @@ internal sealed partial class Binder
         if (baseClasses.Count == 0)
             return [];
 
-        var dotNet = (type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk;
+        var dotNet = ClosestOutsideSilk(type);
         ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(member, type).Where(other => !IsOfDotNet(other))];
 
         // From the outermost class in, so that what each one keeps is known already.
@@ -1194,7 +1238,7 @@ internal sealed partial class Binder
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
         // Those that are implemented explicitly need no other member.
-        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type)];
+        HashSet<ValueSymbol> known = [.. InterfaceMembersOf(type).Where(member => !IsApartInDotNet(type, member, includesOwn: false))];
         List<ValueSymbol> inherited = [.. InterfacesOfBaseClass(type).SelectMany(PublicMembersOf).Where(known.Contains)];
         List<(ValueSymbol First, ValueSymbol Second, NamedTypeSymbol Listed)> conflicts = [];
         foreach (var listed in type.Interfaces)
