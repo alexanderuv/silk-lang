@@ -133,6 +133,12 @@ internal sealed partial class Binder
                 {
                     _diagnostics.Report(DiagnosticDescriptors.Binder.StructListsOnlyInterfaces, span);
                     listsUnknownTypes = true;
+
+                    // A class that it lists is noted as one that it cannot (see 'FindListedType'), but not reported again.
+                    var diagnostics = _diagnostics;
+                    _diagnostics = new DiagnosticBag();
+                    _ = BindListedType(specifier.Type, type);
+                    _diagnostics = diagnostics;
                 }
                 else if (BindListedType(specifier.Type, type) is { } found)
                 {
@@ -1418,7 +1424,7 @@ internal sealed partial class Binder
     private bool CanHaveOneImplementation(ValueSymbol first, ValueSymbol second)
     {
         var (type, other) = (TypeOf(first), TypeOf(second));
-        if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error || MayDeriveFrom(type, other) || MayDeriveFrom(other, type))
+        if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error || MayBeOneObject(type, other))
             return true;
 
         return !HasSetter(first)

@@ -1228,9 +1228,10 @@ internal sealed partial class Binder
             if (OperatorTable.ApplyEquality(syntax, kind, left, right, _core) is { } equality)
                 return equality;
 
-            // One may be a supertype of the other that has been reported and is not known.
-            if ((kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || !left.Type.IsValueType && !right.Type.IsValueType)
-                && (MayDeriveFrom(left.Type, right.Type) || MayDeriveFrom(right.Type, left.Type)))
+            // One may be a supertype of the other that has been reported and is not known. '===' needs only one object of both.
+            if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals
+                ? MayDeriveFrom(left.Type, right.Type) || MayDeriveFrom(right.Type, left.Type)
+                : !left.Type.IsValueType && !right.Type.IsValueType && MayBeOneObject(left.Type, right.Type))
             {
                 return new BoundErrorExpression(syntax);
             }

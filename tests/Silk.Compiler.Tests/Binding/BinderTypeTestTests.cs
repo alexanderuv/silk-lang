@@ -395,6 +395,52 @@ public sealed class BinderTypeTestTests
             $"interface Shape {{ }}; open class Animal; class Bad : Missing\nfunc Main() {{ }}; func F(bad: Bad, shape: Shape, animal: Animal) {{ {test} }}",
             "SILK2014 1:53: The type 'Missing' could not be found");
 
+    /// <summary>An object of a class that a header extends although it cannot may be of a subclass, which can have any interface.</summary>
+    [Theory]
+    [InlineData("animal is Pet")]
+    [InlineData("animal !is Pet")]
+    [InlineData("animal as Pet")]
+    [InlineData("pet is Animal")]
+    [InlineData("pet as Animal")]
+    [InlineData("animal === pet")]
+    [InlineData("pet !== animal")]
+    [InlineData("when animal { is Pet -> 1 }")]
+    public void ClassThatAHeaderExtendsWithoutOpen_ReportsNothingMore(string test)
+        => AssertErrors(
+            $"interface Pet; class Animal\nclass Dog : Animal(), Pet\nfunc Main() {{ }}; func F(animal: Animal, pet: Pet) {{ {test} }}",
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses");
+
+    [Theory]
+    [InlineData("class Dog : Other(), Animal(), Pet", "SILK2188 2:22: Class 'Dog' can have only one base class; it already extends 'Other'")]
+    [InlineData("struct Dog : Animal, Pet", "SILK2221 2:14: 'Dog' can list only interfaces, and 'Animal' is not an interface")]
+    [InlineData("struct Dog : Animal(), Pet", "SILK2111 2:20: A struct can list only interfaces after ':'")]
+    public void ClassThatAWrongHeaderLists_ReportsNothingMore(string header, string error)
+        => AssertErrors($"interface Pet; class Animal; open class Other\n{header}\nfunc Main() {{ }}; func F(animal: Animal) {{ animal is Pet }}", error);
+
+    [Fact]
+    public void MemberOfAClassThatAHeaderExtendsWithoutOpen_MayImplementOneOfAnInterface()
+        => AssertErrors(
+            """
+            interface Pet; class Animal
+            class Dog : Animal(), Pet
+            interface I { func F(): Animal }; interface J { func F(): Pet }
+            class C : I, J { override func F() = Dog() }
+            func Main() { }
+            """,
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses");
+
+    /// <summary>What is wrong whatever the header says is reported as well.</summary>
+    [Theory]
+    // Rule 5.5.4.1
+    [InlineData("animal == pet", "SILK2020 3:70: Operator '==' cannot be applied to operands of type 'Animal' and 'Pet'")]
+    [InlineData("animal is Cat", "SILK2275 3:70: A value of type 'Animal' can never be a 'Cat'")]
+    [InlineData("cat is Pet", "SILK2275 3:67: A value of type 'Cat' can never be a 'Pet'")]
+    public void OtherErrorBesideAClassThatIsNotOpen_IsReported(string test, string error)
+        => AssertErrors(
+            $"interface Pet; class Animal; class Cat\nclass Dog : Animal(), Pet\nfunc Main() {{ }}; func F(animal: Animal, pet: Pet, cat: Cat) {{ {test} }}",
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses",
+            error);
+
     [Theory]
     [InlineData("when animal { is Dog -> 1; is Dog -> 2 }", "3:28: 'is Dog'")]
     [InlineData("when animal { is Dog, is Dog -> 1 }", "3:23: 'is Dog'")]
