@@ -769,8 +769,9 @@ internal sealed partial class Binder
                 continue;
             }
 
-            // An object of the class would not help with a private member of a base class.
-            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)) && ReportHiddenMember(outer, name, span, site))
+            // An object of the class would not help with a private member of a base class, unless the class inherits another one.
+            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site))
+                && (MayInheritUnknownMember(outer, name, isStatic: false) || ReportHiddenMember(outer, name, span, site)))
             {
                 return true;
             }
@@ -796,7 +797,8 @@ internal sealed partial class Binder
 
         if (!found.IsUsable)
         {
-            ReportInaccessible(span, name, found.AsHidden(), site);
+            if (!MayInheritUnknownMember(outer, name, isStatic: false))
+                ReportInaccessible(span, name, found.AsHidden(), site);
             return true;
         }
 
@@ -1082,7 +1084,8 @@ internal sealed partial class Binder
         }
 
         var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        if (!MayInheritUnknownMember(declared, name, isStatic) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
+        // One that is not known would be the wrong kind to use through the type, but there would be one.
+        if (!MayInheritUnknownMember(declared, name, isStatic: false) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
     }

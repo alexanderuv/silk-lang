@@ -1406,16 +1406,19 @@ internal sealed partial class Binder
 
         var functions = LookupFunctionLevels(name, context);
         var lookup = LookUpType(name, context.Scope);
+        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
+            return new BoundErrorExpression(syntax);
+
+        // A type that the call cannot create says nothing where a method that is not known may be meant.
+        var mayMeanUnknown = MayCallUnknownMethod(name, context);
+        if (mayMeanUnknown && lookup is { IsErroneous: false } && !(lookup is { Types: [var only] } && CanCreate(only, syntax.Arguments.Count)))
+            lookup = null;
 
         // Where the constructors of the type are not known, a call that no function further in accepts may be one of them.
         var furtherIn = lookup is { } unknown && (unknown.IsErroneous || MayHaveOtherConstructors(unknown))
             ? functions.FindAll(level => level.Level.CompareTo(unknown.Level) < 0)
             : functions;
-        if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
-            return new BoundErrorExpression(syntax);
-
-        var mayMeanUnknown = MayCallUnknownMethod(name, context);
-        if (functions.Count > 0)
+        if (functions.Count > 0 || mayMeanUnknown)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
             if (context.EnclosingType is { } type)
@@ -1434,17 +1437,10 @@ internal sealed partial class Binder
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
-            // A type that the call cannot create says nothing if it may mean something else.
-            if (mayMeanUnknown && !(types.Types is [var only] && CanCreate(only, syntax.Arguments.Count)))
-                return BindCallOfFailed(syntax, context);
-
             return GetOnlyType(types, nameSpan) is { } type
-                ? BindConstructorCall(syntax, nameSpan, type, context, mayMeanUnknown)
+                ? BindConstructorCall(syntax, nameSpan, type, context)
                 : BindCallOfFailed(syntax, context);
         }
-
-        if (mayMeanUnknown)
-            return BindCallOfFailed(syntax, context);
 
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.
@@ -1617,7 +1613,10 @@ internal sealed partial class Binder
         }
 
         if (MayReferToUnknownFunction(resolution, candidates))
+        {
+            CheckArgumentsHaveValues();
             return null;
+        }
 
         if (resolution.DependsOnUnknownTypes)
             return null;
@@ -1627,13 +1626,7 @@ internal sealed partial class Binder
             // An argument without a value fits no overload, and says why better than the
             // call's own error, which is reported only when something else fails too.
             if (resolution.Best.IsEmpty)
-            {
-                foreach (var argument in boundArguments)
-                {
-                    if (argument.Type == TypeSymbol.Unit)
-                        CheckHasValue(argument);
-                }
-            }
+                CheckArgumentsHaveValues();
 
             if (resolution.Unusable is { Obstacle: { } obstacle } blocked)
                 ReportObstacle(name, blocked.DeclaringType, blocked.MemberName, obstacle);
@@ -1696,6 +1689,16 @@ internal sealed partial class Binder
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)
             : new ChosenCall(function, boundArguments, mapping.ParameterForArgument) { InheritedDefaults = defaults as MethodSymbol };
+
+        // One without a value fits no function, known or not.
+        void CheckArgumentsHaveValues()
+        {
+            foreach (var argument in boundArguments)
+            {
+                if (argument.Type == TypeSymbol.Unit)
+                    CheckHasValue(argument);
+            }
+        }
     }
 
     /// <summary>

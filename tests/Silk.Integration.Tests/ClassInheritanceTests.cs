@@ -885,6 +885,122 @@ public sealed class ClassInheritanceTests
             $"SILK2014 1:{kind.Length + 6}: The type 'Missing' could not be found",
             $"SILK2058 4:{call.IndexOf("Own", StringComparison.Ordinal) + 1}: 'Own' is a property of type 'Int' and cannot be called");
 
+    /// <summary>A nested type hides a method as a property does. It is static, and a call of its name creates it.</summary>
+    [Theory]
+    [InlineData("Part(1)", "SILK2006 4:6: Too many arguments for 'Part': it takes 0")]
+    [InlineData("Shape()", "SILK2075 4:1: Cannot create 'Shape' because it is an abstract class")]
+    [InlineData("self.Part()", "SILK2072 4:6: 'C.Part' is static; use it through the type 'C'")]
+    [InlineData("C().Part()", "SILK2072 4:5: 'C.Part' is static; use it through the type 'C'")]
+    public void CallOfANestedTypeOfTheClassWithTheUnknownSupertype_IsReported(string call, string error)
+        => AssertDiagnostics(
+            $"class C : Missing {{\nclass Part; abstract class Shape\nfunc F() {{\n{call}\n}} }}\nfunc Main() {{ }}",
+            "SILK2014 1:11: The type 'Missing' could not be found",
+            error);
+
+    /// <summary>
+    /// What a base type declares hides only what that type inherits, not the default of an interface that a class further down
+    /// lists.
+    /// </summary>
+    [Theory]
+    [InlineData("Own()")]
+    [InlineData("self.Own()")]
+    [InlineData("super.Own()")]
+    [InlineData("D().Own()")]
+    [InlineData("Part(1)")]
+    [InlineData("self.Part()")]
+    [InlineData("Size()")]
+    [InlineData("self.Size()")]
+    public void CallOnAClassThatListsAnotherUnknownInterface_IsNotReported(string call)
+        => AssertDiagnostics(
+            $$"""
+            open class C : Missing { let Own: Int = 1; class Part }
+            interface Sized : Missing { var Size: Int get() = 1 }
+            class D : C(), Sized, Other { func F() { {{call}} } }
+            func Main() { }
+            """,
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            "SILK2014 2:19: The type 'Missing' could not be found",
+            "SILK2014 3:23: The type 'Other' could not be found");
+
+    [Fact]
+    public Task DefaultOfAnInterfaceListedBelowOtherThingsOfItsName_Runs()
+        => AssertRunsAsync(
+            """
+            open class C { open let Own: Int = 1; class Part }
+            interface Other { func Own() { Print("Own") }; func Part(n: Int) { Print("Part") } }
+            class D : C(), Other { func F() { Own(); self.Own(); super.Own(); Part(1); self.Part(1) } }
+            class E : C(), Other { override let Own: Int = 2; func F() { Own(); self.Own(); super.Own() } }
+            func Main() { D().F(); E().F() }
+            """,
+            "Own\nOwn\nOwn\nPart\nPart\nOwn\nOwn\nOwn\n");
+
+    [Theory]
+    [InlineData("Own()")]
+    [InlineData("self.Own()")]
+    [InlineData("super.Own()")]
+    [InlineData("C().Own()")]
+    public void CallOfAPropertyThatOverridesOneOfABaseClass_BesideAnUnknownInterface_IsNotReported(string call)
+        => AssertDiagnostics(
+            $"open class B {{ open let Own: Int = 1 }}\nclass C : B(), Missing {{ override let Own: Int = 2; func F() {{ {call} }} }}\nfunc Main() {{ }}",
+            "SILK2014 2:16: The type 'Missing' could not be found");
+
+    /// <summary>Which member of the name is meant is not known after an error about them, whatever a base class lists.</summary>
+    [Theory]
+    [InlineData("Own()")]
+    [InlineData("self.Own()")]
+    [InlineData("D.Own()")]
+    public void CallOfAMemberThatWasReported_BelowAClassWithAnUnknownSupertype_IsNotReported(string call)
+        => AssertDiagnostics(
+            $"open class A : Missing {{ let Own: Int = 1 }}\nopen class B : A() {{ func Own(n: Int) {{ }} }}\nclass D : B() {{ func F() {{ {call} }} }}\nfunc Main() {{ }}",
+            "SILK2014 1:16: The type 'Missing' could not be found",
+            "SILK2129 2:27: 'Own' would hide the inherited property 'A.Own'");
+
+    /// <summary>The type that is not known may have the member, which then needs a value.</summary>
+    [Fact]
+    public void UnknownMemberUsedThroughATypeWithAnUnknownInterface_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface I : Missing
+            struct S : Missing
+            class C : System.IO.StringWriter(), Missing
+            func Main() { I.Other(); S.Other(); C.Other(); S.Other }
+            """,
+            "SILK2014 1:15: The type 'Missing' could not be found",
+            "SILK2014 2:12: The type 'Missing' could not be found",
+            "SILK2014 3:37: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// A private member of a base class is not what the name means in a nested class if the class around it inherits another.
+    /// </summary>
+    [Fact]
+    public void PrivateMemberInAClassNestedInOneWithAnUnknownInterface_IsNotReported()
+        => AssertDiagnostics(
+            """
+            open class B { private let P: Int = 1; private func Q() { } }
+            class C : B(), Missing { class In { func F() { P(); Q(); P } } }
+            func Main() { }
+            """,
+            "SILK2014 2:16: The type 'Missing' could not be found");
+
+    /// <summary>What no function takes, and what no call can have yet, is reported whatever the call means.</summary>
+    [Fact]
+    public void CallThatNoUnknownMethodAccepts_IsReported()
+        => AssertDiagnostics(
+            """
+            class C : System.IO.StringWriter(), Missing { func F(argument: Int) {
+            self.Other(Main())
+            argument(Main())
+            self.NewLine() { }
+            argument() { }
+            } }
+            func Main() { }
+            """,
+            "SILK2014 1:37: The type 'Missing' could not be found",
+            "SILK2016 2:12: An expression of type 'Unit' does not produce a value",
+            "SILK2016 3:10: An expression of type 'Unit' does not produce a value",
+            "SILK2015 4:16: A trailing lambda is not yet supported by the compiler",
+            "SILK2015 5:12: A trailing lambda is not yet supported by the compiler");
+
     /// <summary>A struct inherits the defaults of its interfaces too, whose method a call finds beside a property (rule 4.9.1).</summary>
     [Theory]
     [InlineData("Size()")]

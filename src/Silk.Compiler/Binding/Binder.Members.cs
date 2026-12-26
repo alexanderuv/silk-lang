@@ -205,7 +205,7 @@ internal sealed partial class Binder
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic: false))
+        else if (type.Type is DeclaredTypeSymbol declared && MayCallUnknownMethod(declared, name, isStatic: false))
             return;
         else if (type.HiddenByValue is var (hiddenName, kind))
             _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
@@ -379,10 +379,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds a call of a constructor of <paramref name="type"/>, which the call names at
-    /// <paramref name="name"/>. If <paramref name="mayMeanUnknown"/>, it may be one of a method that is not known, unless a
-    /// constructor accepts it.
+    /// <paramref name="name"/>.
     /// </summary>
-    private BoundExpression BindConstructorCall(CallExpression syntax, TextSpan name, NamedType type, BindingContext context, bool mayMeanUnknown = false)
+    private BoundExpression BindConstructorCall(CallExpression syntax, TextSpan name, NamedType type, BindingContext context)
     {
         if (type.Definition?.Obstacle is { } obstacle)
         {
@@ -400,9 +399,8 @@ internal sealed partial class Binder
         var constructors = SplitCandidates([VisibleConstructorsOf(type, context.Scope)]) with
         {
             MayMissConstructors = type.Type is DeclaredTypeSymbol created && MayHaveOtherConstructors(created),
-            MayMissInherited = mayMeanUnknown,
         };
-        if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors || mayMeanUnknown)
+        if (!constructors.Levels.IsEmpty || constructors.MayMissConstructors)
             return BindCallOfCandidates(syntax, name, constructors, receiver: null, context);
 
         if (type.Type is not DeclaredTypeSymbol declared)

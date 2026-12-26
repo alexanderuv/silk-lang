@@ -82,19 +82,10 @@ internal sealed class ClassSymbol(
     }
 
     /// <summary>
-    /// Gets whether the class or one that it extends has a base class that is not known, because it or the only type that may
-    /// be it has been reported. What is static in it, and its nested types, are then not known either.
+    /// Gets whether the class that this one itself extends is not known, because it, or a type that may be it, has been
+    /// reported. What this one inherits from it, also the static members and nested types, is then not known either.
     /// </summary>
-    public bool HasUnknownBaseClass
-    {
-        get
-        {
-            var type = this;
-            while (type.BaseType is ClassSymbol next)
-                type = next;
-            return type.BaseType is null || type.BaseType == Error;
-        }
-    }
+    public bool HasUnknownBaseClass => BaseType is null || BaseType == Error;
 
     /// <summary>
     /// Sets the class that this one extends and the interfaces that it implements. Following the base classes never leads

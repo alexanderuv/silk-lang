@@ -399,41 +399,59 @@ internal sealed partial class Binder
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
         => type.HasUnknownSupertypes && (!isStatic || type is ClassSymbol)
-            || BaseClassHasFailedMember(type, name)
+            || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 
     /// <summary>
     /// Gets whether a call of <paramref name="name"/> on <paramref name="type"/>, or on a value of it, may mean a method that
-    /// <paramref name="type"/> inherits and that is not known, whatever else has the name. An interface gives a class no
-    /// static method (rule 4.10.3), so only a base class that is not known may have one.
+    /// <paramref name="type"/> inherits and that is not known, whatever else has the name. A class does not inherit the static
+    /// methods of an interface (rule 4.10.3), so only a base class that is not known may have one for it.
     /// </summary>
     private bool MayCallUnknownMethod(DeclaredTypeSymbol type, string name, bool isStatic)
-        => (isStatic
-                ? type is ClassSymbol { HasUnknownBaseClass: true } || BaseClassHasFailedMember(type, name)
-                : MayInheritUnknownMember(type, name, isStatic: false))
-            && !HasPropertyInsteadOfUnknownMember(type, name);
+        => MayInheritUnknownMember(type, name, isStatic: false)
+            && MayInheritMethod(type, name, source => source is ClassSymbol @class
+                ? @class.HasUnknownBaseClass || !isStatic && source.ListsUnknownTypes || source != type && HasFailedMember(source, name)
+                : (!isStatic || type is InterfaceSymbol) && (source.ListsUnknownTypes || source != type && HasFailedMember(source, name)));
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> may inherit a method <paramref name="name"/> from it or a supertype of the program
+    /// that <paramref name="mayGive"/> accepts, because no type that also has it from there hides it (rule 4.9.4).
+    /// </summary>
+    private bool MayInheritMethod(DeclaredTypeSymbol type, string name, Func<DeclaredTypeSymbol, bool> mayGive)
+    {
+        DeclaredTypeSymbol[] types = [.. SelfAndSupertypesOf(type)];
+        return types.Any(source => mayGive(source) && !types.Any(hiding => HidesInheritedMethods(hiding, name) && SelfAndSupertypesOf(hiding).Contains(source)));
+    }
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/>, called at <paramref name="context"/>, may mean a method that the
     /// type around it inherits and that is not known, or the constructor of a type that a class around it inherits so.
     /// </summary>
     private bool MayCallUnknownMethod(string name, BindingContext context)
-        => context.EnclosingType is { } type && MayCallUnknownMethod(type, name, isStatic: context.RunsBeforeObject)
-            || ClassesAround(context.Scope).Any(around => around.HasUnknownBaseClass && !HasPropertyInsteadOfUnknownMember(around, name));
+    {
+        if (context.EnclosingType is { } type && MayCallUnknownMethod(type, name, isStatic: context.RunsBeforeObject))
+            return true;
+
+        foreach (var around in ClassesAround(context.Scope))
+        {
+            // A nested type that is known hides those of the name further out.
+            if (HierarchyOf(NamedTypeOf(around)).Any(declaring => FindOwnNestedType(declaring, name, context.Scope) is not null))
+                return false;
+            if (MayInheritMethod(around, name, static source => source is ClassSymbol { HasUnknownBaseClass: true }))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> has a property <paramref name="name"/> from a type that may itself inherit a member
-    /// which is not known. That member is no method or type of the name, which the property would hide (rule 4.9.4).
+    /// Gets whether <paramref name="type"/> itself declares a property or a nested type <paramref name="name"/>, with which it
+    /// would be an error if it inherited a method of the name (rule 4.9.4). An <c>override</c> of a property of a base class
+    /// is none that hides a member.
     /// </summary>
-    private bool HasPropertyInsteadOfUnknownMember(DeclaredTypeSymbol type, string name)
-        => SelfAndSupertypesOf(type).Any(declared => declared.FindProperty(name) is not null && MayInheritUnknownMember(declared, name, isStatic: false));
-
-    /// <summary>
-    /// Gets whether a class of the program that <paramref name="type"/> extends has a member <paramref name="name"/> that has
-    /// been reported.
-    /// </summary>
-    private bool BaseClassHasFailedMember(DeclaredTypeSymbol type, string name)
-        => HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name));
+    private bool HidesInheritedMethods(DeclaredTypeSymbol type, string name)
+        => !HasFailedMember(type, name)
+            && (type.FindProperty(name) is { Overridden: null } || _bodyScopes[type].LookupLocalType(name) is DeclaredTypeSymbol);
 
     /// <summary>
     /// Gets whether the simple name <paramref name="name"/> at <paramref name="context"/> may mean a
