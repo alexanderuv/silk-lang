@@ -915,7 +915,8 @@ internal sealed partial class Binder
     private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
         => resolution.Best.Length > 1
             && AreOfSeveralInterfaces(resolution.Best)
-            && candidates.InheritingType is DeclaredTypeSymbol type
+            && candidates.CalledOn is { } calledOn
+            && InheritingTypeOf(calledOn) is DeclaredTypeSymbol type
             && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
                 ? MayHaveOneOfDefaults(type, resolution.Best)
                 : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
