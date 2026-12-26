@@ -1568,8 +1568,8 @@ internal sealed partial class Binder
             else if (inherited is not null
                 && OwnObstacleOf(inherited) is null
                 && !CanHaveOneImplementation(inherited, member)
-                && (type.Interfaces.FirstOrDefault(other => _core.IsSubtype(other, OwnerOf(member)) && !checkedInterfaces.Contains(other))
-                    ?? type.Interfaces.FirstOrDefault(other => _core.IsSubtype(other, OwnerOf(member)))) is { } listed)
+                // One that the checked class has too changes nothing, unless it is the only one.
+                && type.Interfaces.Where(listing => _core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
                 ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
                 reported.Add(member);
