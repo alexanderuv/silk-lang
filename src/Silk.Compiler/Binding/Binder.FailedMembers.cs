@@ -11,7 +11,8 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     // The names of the members of each type that have an error in their declarations, or that have been reported for what they
-    // override, implement or hide. Of a member that is not supported or that the parser abandoned, only the name is known.
+    // override, implement or hide. Of a member that is not supported or that the parser abandoned, only the name is known. An
+    // error in a default value does not count, because those are bound only with the bodies.
     private readonly HashSet<(DeclaredTypeSymbol Type, string Name)> _failedMembers = [];
 
     /// <summary>

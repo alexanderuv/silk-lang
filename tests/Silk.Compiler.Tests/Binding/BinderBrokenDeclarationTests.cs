@@ -48,6 +48,21 @@ public sealed class BinderBrokenDeclarationTests
     public void UseOfABrokenMember_HasAnUnknownType(string types, string use, string position)
         => AssertErrors($"{types}\n{use}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
+    /// <summary>
+    /// Whether an override fits an inferred type is known only later, but still before the subclasses are checked and the uses.
+    /// </summary>
+    [Theory]
+    [InlineData("interface I { func F(): String }\nopen class A { open func F() = 1 }\nopen class B : A(), I { override func F() = 2 }\nclass C : B() { override func F(): String = \"\" }", "func T(b: B, c: C): Int = c.F().Length + b.F().Length", "3:39")]
+    [InlineData("interface I { func F(): String }\nopen class A { open func F() = 1 }\nabstract class B : A(), I { override func F(): Int = 2 }\nclass C : B() { override func F() = \"\" }", "func T(b: B): Int = b.F().Length", "3:48")]
+    [InlineData("interface I { let F: String }\nopen class A { open let F = 1 }\nopen class B : A(), I { override let F = 2 }\nclass C : B() { override let F = 3 }", "func T(b: B, c: C): String = c.F + b.F.Length", "3:38")]
+    [InlineData("interface I { let F: String }\nopen class A { open let F = 1 }\nclass B : A(), I { override let F: Int = 2; func G(): String = F }", "func T(b: B): String = b.F", "3:36")]
+    [InlineData("interface I { func F() = \"\" }\n\nopen class B : I { override func F(): Int = 2 }\nclass C : B() { override func F(): String = \"\" }", "func T(b: B): String = b.F()", "3:39")]
+    [InlineData("interface I { func F() = \"\" }\n\ninterface J : I { override func F() = 2 }\nclass C : J { override func F() = \"\" }", "func T(j: J): String = j.F()", "3:33")]
+    public void MemberThatDoesNotFitAnInferredOne_IsReportedAlone(string types, string use, string position)
+        => AssertErrors(
+            $"{types}\n{use}{Main}",
+            $"SILK2126 {position}: 'F' returns 'Int', but 'I.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n1:{types.IndexOf('F', StringComparison.Ordinal) + 1}: 'I.F' is declared here");
+
     [Theory]
     [InlineData("interface M { func F(n: Int): Int }\nclass E : M { override func M.F(n: Int) }", "SILK2104 2:31: 'M.F' must have a body")]
     [InlineData("interface M { func F(n: Int): Int }\nclass E : M { override func F(n: Int) }", "SILK2195 2:29: Method 'F' must have a body or be marked 'abstract'")]
@@ -100,6 +115,19 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("class S : Nope { override func ToString(): Int = 1; func T() { Print(\"${self} ${ToString()}\") } }", "1:11")]
     public void MembersOfATypeWithABrokenHeader_AreNotCompared(string types, string position)
         => AssertErrors($"{types}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
+
+    /// <summary>
+    /// A member that would hide or not fit an inherited one is not reported, and neither are its uses.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A { let P: String = \"\" }\nclass C : A(), Nope { class P }", "let s: String = c.P", "2:16")]
+    [InlineData("open class A { let P: String = \"\" }\nclass C : A(), Nope { let P: Int = 1 }", "let s: String = c.P", "2:16")]
+    [InlineData("interface A { func P(n: Int): Int = 1 }\nclass C : A, Nope { class P { } }", "c.P()", "2:14")]
+    [InlineData("interface A { func P(): Int }\ninterface C : A, Nope { override func P(): String = \"\" }", "let n: Int = c.P()", "2:18")]
+    [InlineData("interface A { let P: Int }\nclass C : A, Nope { override let P: String = \"\" }", "let n: Int = c.P", "2:14")]
+    [InlineData("open class A { open func P() = 1 }\nclass C : A(), Nope { override func P(): String = \"\" }", "let n: Int = c.P()", "2:16")]
+    public void UseOfAMemberThatDoesNotFit_BelowABrokenHeader_IsNotReported(string types, string use, string position)
+        => AssertErrors($"{types}\nfunc T(c: C) {{ {use} }}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
     [Fact]
     public void BrokenHeader_SilencesNothingElsewhere()

@@ -1643,7 +1643,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the type of <paramref name="own"/>, a member of a class, fits what it overrides, if that is anything. If one
-    /// of the types was inferred, one that does not is reported only later (see <see cref="CheckImplementationsOfInferred"/>).
+    /// of the types was inferred, one that does not is reported only later (see <see cref="CheckOverridesOfInferred"/>).
     /// </summary>
     private bool FitsTypeOfOverridden(ValueSymbol own)
         => OverriddenBy(own) is not { } overridden
@@ -1781,7 +1781,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Checks that <paramref name="member"/> has the setter and, if it is written, the type that each of
     /// <paramref name="implemented"/> needs, or reports the first that it does not fit. An inferred type is checked when it is
-    /// inferred, and that of an override of a member with an inferred type once every body is bound.
+    /// inferred, and that of an override of a member with an inferred type after that (see <see cref="TryCheckOverridesUpTo"/>).
     /// </summary>
     private bool CheckTypeAgainst(IEnumerable<ValueSymbol> implemented, ValueSymbol member)
     {
@@ -1794,14 +1794,10 @@ internal sealed partial class Binder
             return false;
         }
 
-        // Whether the one of a base class fits, below which nothing is reported otherwise, is known only once its type is inferred.
-        var overridesInferred = OverriddenBy(member) is { } overridden && IsTypeInferred(overridden);
-        if (overridesInferred || ImplementedBy(member).Any(IsTypeInferred))
-            _implementationsOfInferred.Add(member);
-        if (overridesInferred)
-            return true;
+        if (ImplementedBy(member).Any(IsCheckedOnceInferred))
+            _overridesOfInferred.TryAdd(member, null);
         if (IsTypeKnown(member))
-            return FitsImplemented(member, TypeOf(member), _diagnostics);
+            return _overridesOfInferred.ContainsKey(member) || FitsImplemented(member, TypeOf(member), _diagnostics);
 
         _inferredImplementations.Add(member);
         return true;
@@ -1809,12 +1805,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, that of <paramref name="member"/>, fits every interface member that it implements,
-    /// or reports the first that it does not fit to <paramref name="diagnostics"/>. Those whose own types are inferred are
-    /// compared later (see <see cref="CheckImplementationsOfInferred"/>).
+    /// or reports the first that it does not fit to <paramref name="diagnostics"/>. Those whose own types are not known yet are
+    /// compared later (see <see cref="TryCheckOverridesUpTo"/>).
     /// </summary>
     private bool FitsImplemented(ValueSymbol member, TypeSymbol type, DiagnosticBag diagnostics)
         => ImplementedBy(member)
-            .Where(implemented => !IsTypeInferred(implemented) && MustFit(member, implemented))
+            .Where(implemented => IsTypeKnown(implemented) && MustFit(member, implemented))
             .All(implemented => CheckOverrideType(member, type, implemented, diagnostics));
 
     /// <summary>
