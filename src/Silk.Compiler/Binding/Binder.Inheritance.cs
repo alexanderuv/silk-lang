@@ -329,6 +329,7 @@ internal sealed partial class Binder
             : definition.IsSealed ? "it is a sealed .NET class"
             : definition.Obstacle is not null ? null
             : definition.ConstructorsForSubclasses.IsEmpty ? "it has no accessible constructor"
+            : definition.IsAbstractRecord ? "it is an abstract C# record, which requires a member that only another C# record can have"
             : definition.AbstractMembers.FirstOrDefault(static member => !member.IsAccessible) is { Name: var member } ? ReasonForInaccessible(member)
             : null;
     }

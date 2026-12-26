@@ -325,6 +325,8 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 >
 > The type `Array<T>` cannot be written yet either, so no program can declare a member that needs it written, such as one with an array parameter or a computed property of an array type. Declaring one is an error that says that a generic type is not yet supported, and a type that must implement one, such as a class that extends `System.IO.Stream`, gets the error for a member that is not implemented. A method that only returns an array can leave its type to be inferred.
 >
+> No class can extend a C# record that is `abstract`, because it requires a method that only another C# record can have. The error speaks of the record instead of the method, whose name no program can write. A record that is not `abstract` can be extended like any other class.
+>
 > A C# interface can give a member of an interface that it extends a body, or take its body away, by declaring it explicitly (`string IBase.F() => "";`). Rules 4.10.4 and 4.11 apply as if it were an override in Silk.
 >
 > - **Alone.** The member stays one of the types that have the interface, unlike one that a Silk interface implements explicitly.

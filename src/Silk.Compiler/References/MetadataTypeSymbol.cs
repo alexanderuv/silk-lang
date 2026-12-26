@@ -304,6 +304,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     }
 
     /// <summary>
+    /// Gets whether this is a C# record that is <c>abstract</c>. It has an abstract method that copies the object, and only C# can
+    /// give a method that name, in another record.
+    /// </summary>
+    public bool IsAbstractRecord => AbstractMembers.Any(static member => member.Name == "<Clone>$");
+
+    /// <summary>
     /// Gets the methods and properties that the compiler added to this class and to those that it extends for the members of
     /// interfaces that they leave out (see <see cref="MetadataMethod.IsLeftOut"/>), the closest first, as far as no class between
     /// overrides them with a member that a program can name.

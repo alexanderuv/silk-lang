@@ -389,6 +389,46 @@ public sealed class ClassInheritanceTests
             $"abstract class C : {header} {{ func F() {{ Missing(); self.Missing }} }}\nfunc Main() {{ }}",
             $"SILK2187 1:20: Cannot extend '{name}' because {reason}");
 
+    /// <summary>
+    /// An abstract C# record requires a member that only another record can have, so no class can extend it. That is the only
+    /// error, also for an <c>abstract</c> class, for those below it and for other abstract members that are left out (rule 10.5.4).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Emblem(\"a\")", "1:11: Cannot extend 'Emblem'")]
+    [InlineData("class C : Emblem(\"a\") { override func Points(): Int = Name.Length + self.Name.Length }", "1:11: Cannot extend 'Emblem'")]
+    [InlineData("abstract class B : Emblem(\"a\"); open class C : B(); class D : C()", "1:20: Cannot extend 'Emblem'")]
+    [InlineData("class C : Crest(\"a\")", "1:11: Cannot extend 'Crest'")]
+    [InlineData("class C : Plaque(\"a\")", "1:11: Cannot extend 'Plaque'")]
+    [InlineData("class C : NumberEmblem(1)", "1:11: Cannot extend 'NumberEmblem'")]
+    public void AbstractDotNetRecord_CannotBeExtended(string classes, string error)
+        => AssertDiagnostics(
+            WithLibrary,
+            $"{classes}; func Main() {{ let c = C(); Print(c) }}",
+            $"SILK2187 {error} because it is an abstract C# record, which requires a member that only another C# record can have");
+
+    [Fact]
+    public void OtherDotNetRecordThatNoClassCanExtend_IsAnErrorWithItsOwnReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class C : SealedMedal(\"a\")\nclass D : EmblemOf<Int>(1)\nfunc Main() { }",
+            "SILK2187 1:11: Cannot extend 'SealedMedal' because it is a sealed .NET class",
+            "SILK2015 2:11: A generic type is not yet supported by the compiler");
+
+    /// <summary>
+    /// A record that is not abstract is extended like any other .NET class, also below an abstract one.
+    /// </summary>
+    [Fact]
+    public Task DotNetRecordThatIsNotAbstract_CanBeExtended()
+        => AssertRunsAsync(
+            """
+            class Gold : Medal("gold") { func Shine(): String = "${Describe()} $Name" }
+            abstract class Rare : Medal("rare")
+            class Silver : Rare() { override func Points(): Int = 5 }
+            func Main() { Print(Gold().Shine()); Print(Silver().Describe()); let crest: Crest = Silver(); Print(crest.Points()) }
+            """,
+            "gold 1 Gold gold\nrare 5 Silver\n5\n",
+            WithLibrary);
+
     [Fact]
     public void DotNetClassWithAbstractMembers_IsExtendedOnlyByAnAbstractClass_WithoutThem()
         => AssertDiagnostics(
