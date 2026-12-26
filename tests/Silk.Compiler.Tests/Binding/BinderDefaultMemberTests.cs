@@ -284,6 +284,27 @@ public sealed class BinderDefaultMemberTests
             $"SILK2050 4:{super.Length + 35}: No argument for parameter 'n' of 'A.F'");
 
     /// <summary>
+    /// A cycle of inference runs along the method that the binding after a trial chooses, not the one that the trial chose while
+    /// its type, which does not fit the interface, was not known yet.
+    /// </summary>
+    [Fact]
+    public void CycleThroughACallThatATrialBoundToAnotherMethod_IsReportedWhereItRuns()
+        => AssertErrors(
+            """
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class V { func G() = D().T() }
+            open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(n) }
+            func Make(n: Int): Any = n
+            class D : X(), J { func T() = Id(true ? self.G() : "x") }
+            func Id(s: Any) = "one"
+            func Id(s: String, n: Int) = "two"
+            func Main() { }
+            """,
+            "SILK2028 3:21: The return type of 'V.G' cannot be inferred because its body depends on it; add a return type annotation\n3:27: 'V.G' calls 'D.T' here",
+            "SILK2028 6:25: The return type of 'D.T' cannot be inferred because its body depends on it; add a return type annotation\n6:41: 'D.T' calls 'V.G' here");
+
+    /// <summary>
     /// A chain of interfaces that override one method is checked in a time that does not double with each of them.
     /// </summary>
     [Fact]

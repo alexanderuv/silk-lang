@@ -250,6 +250,44 @@ public sealed class ExplicitDefaultTests
         "SILK2050 1:45: No argument for parameter 'n' of 'X.F'");
 
     /// <summary>
+    /// A call in an argument that decides an overload is bound in a trial first. That can give the unrelated member its type,
+    /// so that the binding after it chooses another method. Only that one counts.
+    /// </summary>
+    [Theory]
+    [InlineData("func G() = \"none\"")]
+    [InlineData("func G(): String = \"none\"")]
+    public Task CallThatATrialBoundToTheUnrelatedMember_IsBoundAgain(string member) => AssertRunsAsync(
+        $$"""
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        open class V { {{member}} }
+        open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(n) }
+        func Make(n: Int): Any = n
+        class D : X(), J { func T() = Id(true ? self.G() : "x") }
+        func Id(s: String) = s
+        func Id(n: Int) = "Int"
+        func Main() { Print("${D().F(1)}") }
+        """,
+        "none\n");
+
+    /// <summary>
+    /// If the binding after the trial leaves out the same argument, that is reported once.
+    /// </summary>
+    [Fact]
+    public void DefaultValueThatATrialAssumedToo_IsReportedOnce() => AssertDiagnostics(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(n) }
+        func Make(n: Int): Any = n
+        class D : X(), J { func T() = Id(true ? self.G() : "x") }
+        func Id(s: Any) = "one"
+        func Id(s: Any, n: Int) = "two"
+        func Main() { Print("${D().F(1)}") }
+        """,
+        "SILK2050 5:48: No argument for parameter 'n' of 'X.G'");
+
+    /// <summary>
     /// The member must fit all the interface members that override one another. .NET would take one that fits only the first of
     /// them, also one of a C# class, and a method for an accessor.
     /// </summary>

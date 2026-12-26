@@ -71,13 +71,39 @@ public interface IOpenCupboard : ICupboard
 {
     /// <summary>Hides the one of <see cref="ICupboard"/>.</summary>
     new int Drawer() => 3;
+
+    /// <summary>Hides the one of <see cref="ICupboard"/> in Silk, but not in C#.</summary>
+    int Pouch() => 4;
 }
 
-/// <summary>An unrelated interface with a property that has the name of a type of <see cref="ICupboard"/>.</summary>
+/// <summary>An unrelated interface with members that are not static and have the names of types of <see cref="ICupboard"/>.</summary>
 public interface IChest
 {
-    /// <summary>Is not static.</summary>
+    /// <summary>Has the name of a class.</summary>
     int Drawer => 46;
+
+    /// <summary>Has the name of a generic class.</summary>
+    int Pouch => 47;
+
+    /// <summary>Has the name of an enum.</summary>
+    int Wood() => 48;
+}
+
+/// <summary>An interface that has the types first.</summary>
+public interface ICupboardChest : ICupboard, IChest;
+
+/// <summary>An interface that has the types last.</summary>
+public interface IChestCupboard : IChest, ICupboard;
+
+/// <summary>A class with a nested interface.</summary>
+public class Closet
+{
+    /// <summary>Is an interface.</summary>
+    public interface ILock
+    {
+        /// <summary>Has a body.</summary>
+        string Turn() => "Closet.ILock";
+    }
 }
 
 /// <summary>An unrelated interface with static members that have the names of types of <see cref="ICupboard"/>.</summary>
@@ -90,7 +116,13 @@ public interface IStaticChest
     static string Shelf(int number) => $"IStaticChest {number}";
 
     internal static string Shelf() => Shelf(0);
+
+    /// <summary>Is static.</summary>
+    static int Pouch() => 45;
 }
+
+/// <summary>An interface that has the static members first and the types last.</summary>
+public interface IStaticChestCupboard : IStaticChest, ICupboard;
 
 /// <summary>An interface with members that no other type can use.</summary>
 public interface ISafe
