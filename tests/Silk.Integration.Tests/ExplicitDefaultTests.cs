@@ -425,6 +425,47 @@ public sealed class ExplicitDefaultTests
         "C1 none, D1 none, E1 none\nG1 X9, none, H1 Again8, L1 Plain8, M1 Plain8\n");
 
     /// <summary>
+    /// The member also has the default values that it has on the base class, whatever the type itself adds or implements
+    /// explicitly.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnSuper_IsThatOfTheBaseClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(n: Int = 8): Any }
+        public interface B : A { override func F(n: Int): String }
+        public open class X { open func F(n: Int): Any = "X$n" }
+        public open class Y : X(), A
+        """,
+        """
+        class C : Y(), A { override func A.F(n: Int) = "C"; func T() = super.F() }
+        class D : Y(), B { override func F(n: Int): String = "D"; func T() = super.F() }
+        open class Z : Y(), B { override func F(n: Int): String = "Z$n ${super.F()}" }
+        class W : Z(), B { override func F(n: Int): String = "W$n ${super.F()}" }
+        func Main() { Print("${C().T()}, ${D().T()}, ${W().F()}") }
+        """,
+        "X8, X8, W8 Z8 X8\n");
+
+    /// <summary>
+    /// A member that is not <c>public</c> implements nothing, and neither does one whose type does not fit. An abstract class can
+    /// have either beside the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("protected open func F(n: Int) = \"X$n\"")]
+    [InlineData("open func F(n: Int): Any = \"X$n\"")]
+    public Task DefaultValueOnSuperOfAnAbstractClass_ComesOnlyWithAMemberThatFits(string member) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface B { func F(n: Int = 8): String }
+        public open class V { func F() = "none" }
+        public open class X : V() { {{member}} }
+        """,
+        """
+        abstract class C : X(), B { func T(): Any = super.F() }
+        class D : C(), B { override func B.F(n: Int) = "D" }
+        func Main() { Print("${D().T()}") }
+        """,
+        "none\n");
+
+    /// <summary>
     /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
     /// because of its type, or where the type itself implements the interface explicitly.
     /// </summary>

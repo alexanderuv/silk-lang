@@ -244,22 +244,54 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the methods whose default values the interface members <paramref name="name"/> of <paramref name="type"/>, a class
-    /// or struct, have. On a plain <c>super</c>, the members that the code's type declares itself do not count. So what a base
-    /// class or an interface implements explicitly is not there, even if the type implements it again, and neither is what the
-    /// inherited member does not fit (see <see cref="CheckAssumedDefaults"/> for types that are not known yet).
+    /// or struct, have. On a plain <c>super</c>, they are those that the base class has, and those of what the inherited member
+    /// implements in the code's type (see <see cref="IsImplementedWithoutOwn"/>).
     /// </summary>
     private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
     {
-        return InheritingTypeOf(type) is not { } inheriting ? [] : InterfaceMembersOf(inheriting, name)
-            .OfType<FunctionSymbol>()
-            .Where(method => type.PlainSuperOf is not { } user || !IsOnlyInInterface(user, method, includesOwn: false) && !InheritsUnfitting(user, method))
-            .SelectMany(static method => method.DefaultsDeclarations);
+        if (InheritingTypeOf(type) is not { } inheriting)
+            return [];
 
-        bool InheritsUnfitting(DeclaredTypeSymbol user, FunctionSymbol method)
-            => FindMemberLike(user, method, includesOwn: false) is { } inherited
-                && FindSharedMembers(method, user) is var shared
-                && CanCompareTypes(shared.Append(inherited))
-                && !shared.All(other => CanImplement(inherited, other));
+        var methods = InterfaceMembersOf(inheriting, name).OfType<FunctionSymbol>();
+        return type.PlainSuperOf is { } user
+            ? DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
+                .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
+                .Concat(DefaultsOf(methods.Where(method => IsImplementedWithoutOwn(user, method))))
+            : DefaultsOf(methods);
+
+        static IEnumerable<FunctionSymbol> DefaultsOf(IEnumerable<FunctionSymbol> methods) => methods.SelectMany(static method => method.DefaultsDeclarations);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, one of an interface of <paramref name="type"/>, would be a member of the type
+    /// without what the type declares itself: no base class or interface implements it explicitly, and the member that the type
+    /// inherits, if there is one, is public and fits. That one also counts if it or the type is reported for an error that may
+    /// be all that is wrong, and until the types are known (see <see cref="CheckAssumedDefaults"/>).
+    /// </summary>
+    private bool IsImplementedWithoutOwn(DeclaredTypeSymbol type, FunctionSymbol method)
+    {
+        var isOnlyInInterface = IsOnlyInInterface(type, method, includesOwn: false);
+        if (MembersLike(type, method, includesOwn: false).FirstOrDefault() is not { } inherited)
+            return !isOnlyInInterface;
+
+        var closest = MembersLike(type, method).First();
+        if (_failedOverrides.Contains(inherited) || _failedOverrides.Contains(closest))
+            return true;
+
+        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(method, type).Where(other => !_failedOverrides.Contains(other))];
+        var areTypesKnown = CanCompareTypes(shared.Append(inherited));
+        if (isOnlyInInterface)
+        {
+            return areTypesKnown
+                ? LacksOverride(inherited, method) || !FitsTypeOfOverridden(inherited)
+                : _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited);
+        }
+
+        // A type that can be created is reported if it has no other member that implements the method.
+        var isAbstract = type is ClassSymbol { IsAbstract: true };
+        return IsPublicInstanceMember(inherited)
+            ? !areTypesKnown || shared.All(other => CanImplement(inherited, other)) || closest == inherited && !isAbstract
+            : !isAbstract;
     }
 
     /// <summary>

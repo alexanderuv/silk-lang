@@ -380,9 +380,7 @@ internal sealed partial class Binder
         if (type is not DeclaredTypeSymbol declared)
             return FindMemberLike(type, member) is not { } found || IsUnrelated(found);
 
-        ImmutableArray<ValueSymbol> alike = includesOwn ? [.. MembersLike(declared, member)]
-            : member is FunctionSymbol method ? [.. InheritedMethodsOf(declared, method.Name).Where(own => !IsLeftOut(own) && HasParametersOf(own, method, declared))]
-            : [.. PropertiesToInheritOf(declared, member.Name)];
+        ImmutableArray<ValueSymbol> alike = [.. MembersLike(declared, member, includesOwn)];
         // One of Silk that is not public comes first too, which is reported unless the class is abstract.
         return alike is [var closest, ..] && !IsPublicInstanceMember(closest) && IsBelowDotNet(type, closest)
             ? type is ClassSymbol { IsAbstract: true }
@@ -735,8 +733,8 @@ internal sealed partial class Binder
     /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
     /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
     /// methods of a struct count as declared. Those of the program are not there if the type keeps the implementation of its
-    /// .NET base class (see <see cref="IsKeptFromLibrary"/>). Without <paramref name="includesOwn"/>, those that the type declares
-    /// itself are left out.
+    /// .NET base class (see <see cref="IsKeptFromLibrary"/>). Without <paramref name="includesOwn"/>, only those that it
+    /// inherits and the generated ones are there.
     /// </summary>
     private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
@@ -1648,19 +1646,26 @@ internal sealed partial class Binder
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
-
-        // Those whose types were inferred are compared only later.
-        bool FitsTypeOfOverridden(ValueSymbol own)
-            => OverriddenBy(own) is not { } overriddenByOwn
-                || TypeOf(own) == TypeOf(overriddenByOwn)
-                || IsSubtypeForOverride(TypeOf(own), TypeOf(overriddenByOwn));
-
-        // Reported by 'CheckMembersBesideExplicit'.
-        bool LacksOverride(ValueSymbol own, ValueSymbol member)
-            => DeclaringTypeOfMember(own) is { } declaring
-                && !IsMarkedOverride(own)
-                && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
     }
+
+    /// <summary>
+    /// Gets whether the type of <paramref name="own"/>, a member of a class, fits what it overrides, if that is anything. If one
+    /// of the types was inferred, one that does not is reported only later (see <see cref="CheckImplementationsOfInferred"/>).
+    /// </summary>
+    private bool FitsTypeOfOverridden(ValueSymbol own)
+        => OverriddenBy(own) is not { } overridden
+            || TypeOf(own) == TypeOf(overridden)
+            || IsSubtypeForOverride(TypeOf(own), TypeOf(overridden));
+
+    /// <summary>
+    /// Gets whether <paramref name="own"/>, a member of a class or struct, would implement <paramref name="member"/>, one of an
+    /// interface that is implemented explicitly, if it were marked <c>override</c>. <see cref="CheckMembersBesideExplicit"/>
+    /// reports that.
+    /// </summary>
+    private bool LacksOverride(ValueSymbol own, ValueSymbol member)
+        => DeclaringTypeOfMember(own) is { } declaring
+            && !IsMarkedOverride(own)
+            && FindMembersToImplementAgain(own, declaring).Any(shared => shared.Contains(member) && shared.All(other => Fits(own, other)));
 
     /// <summary>
     /// Reports each of <paramref name="missing"/>, the interface members that <paramref name="type"/> does not implement, for

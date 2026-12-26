@@ -1425,10 +1425,11 @@ internal sealed partial class Binder
             if (context.EnclosingType is { } type)
             {
                 var site = new UseSite(context.Scope, type);
+                var calledOn = NamedTypeOf(type);
                 candidates = candidates with
                 {
-                    InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
-                    CalledOn = NamedTypeOf(type),
+                    InheritedDefaults = FindInheritedDefaults(calledOn, name, site),
+                    CalledOn = calledOn,
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }

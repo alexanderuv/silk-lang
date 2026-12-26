@@ -907,6 +907,38 @@ public sealed class BinderExplicitMemberTests
             "SILK2050 22:25: No argument for parameter 'n' of 'Other.F'");
 
     /// <summary>
+    /// A call on <c>super</c> that leaves out an argument is not reported too, if the member of the base class would have the
+    /// default value once the reported error is corrected: a missing <c>override</c>, a type that does not fit, or one that is not
+    /// <c>public</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "open class P : J { open func F(n: Int) = \"P\" }\nclass D : P(), J { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2223 3:30: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData(
+        "open class P : X(), I { func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2122 3:30: 'F' must be marked 'override' because it overrides 'X.F'\n5:63: 'X.F' is declared here")]
+    [InlineData(
+        "open class P : X(), I { override func F(n: Int): Any = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2126 3:50: 'F' returns 'Any', but 'X.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n5:63: 'X.F' is declared here")]
+    [InlineData(
+        "open class P { open func F(n: Int): Any = \"P\" }\nclass D : P(), I { func T() = super.F() }",
+        "SILK2198 4:7: 'D' does not implement 'I.F(Int): String'")]
+    [InlineData(
+        "open class P { protected open func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2340 4:34: 'D.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'")]
+    public void DefaultValueOnSuper_IsNotMissedBelowAnotherError(string classes, string error)
+        => AssertErrors(
+            $$"""
+            interface I { func F(n: Int = 1): String }
+            interface J : I { override func I.F(n: Int) = "J" }
+            {{classes}}
+            open class X : I { override func I.F(n: Int) = "I"; open func F(n: Int) = "X" }
+            func Main() { }
+            """,
+            error);
+
+    /// <summary>
     /// Without a written type, the member has the type of the one that it names, also where another interface narrows that.
     /// </summary>
     [Fact]
