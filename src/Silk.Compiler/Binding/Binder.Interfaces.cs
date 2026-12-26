@@ -18,6 +18,9 @@ internal sealed partial class Binder
 {
     // Where each type lists each of its interfaces.
     private readonly Dictionary<(DeclaredTypeSymbol Type, NamedTypeSymbol Listed), TextSpan> _listedInterfaces = [];
+    // The interfaces whose headers are bound or being bound, and whether all of them are bound.
+    private readonly HashSet<InterfaceSymbol> _interfacesWithHeader = [];
+    private bool _areInterfaceHeadersBound;
     // The methods and properties whose types are inferred and must then fit the interface members that they implement.
     private readonly HashSet<ValueSymbol> _inferredImplementations = [];
     // One of the interface members that cannot be inherited together, by the type that inherits them and has been reported.
@@ -27,26 +30,14 @@ internal sealed partial class Binder
     private readonly HashSet<(DeclaredTypeSymbol Type, (MetadataTypeSymbol, string) Member)> _conflictingUnnamed = [];
 
     /// <summary>
-    /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them. Which
-    /// type a name means never depends on them, because an interface has no nested types.
+    /// Finds the interfaces that every interface of the program extends, and reports what is wrong with them.
     /// </summary>
     private void BindInterfaceHeaders()
     {
         ImmutableArray<InterfaceSymbol> interfaces = [.. _typesInOrder.OfType<InterfaceSymbol>()];
         foreach (var type in interfaces)
-        {
-            List<NamedTypeSymbol> listed = [];
-            var listsUnknownTypes = false;
-            foreach (var specifier in type.Declaration.DelegationSpecifiers)
-            {
-                if (BindListedType(specifier.Type, type) is { } found)
-                    ListInterface(found, specifier, type, listed);
-                else
-                    listsUnknownTypes = true;
-            }
-
-            type.DefineInterfaces([.. listed], listsUnknownTypes);
-        }
+            BindHeaderOnce(type);
+        _areInterfaceHeadersBound = true;
 
         var components = StronglyConnectedComponents<InterfaceSymbol>.Find(interfaces, static type => type.Interfaces.OfType<InterfaceSymbol>());
         var cycles = interfaces
@@ -64,6 +55,64 @@ internal sealed partial class Binder
             foreach (var extended in type.Interfaces)
                 CheckExtendedTypeIsVisible(type, extended, _listedInterfaces[(type, extended)]);
         }
+    }
+
+    /// <summary>
+    /// Finds the interfaces that <paramref name="type"/> extends, and reports what is wrong with them, unless that has been done
+    /// or is being done.
+    /// </summary>
+    private void BindHeaderOnce(InterfaceSymbol type)
+    {
+        if (AskForHeader(type) || !_interfacesWithHeader.Add(type))
+            return;
+
+        // What it inherits is not known before the end.
+        type.DefineInterfaces([], listsUnknownTypes: true);
+        _headersInProgress.Add(type);
+        var reported = _diagnostics.Count;
+        List<NamedTypeSymbol> listed = [];
+        DelegationSpecifier? unknown = null;
+        foreach (var specifier in type.Declaration.DelegationSpecifiers)
+        {
+            if (BindListedType(specifier.Type, type) is { } found)
+                ListInterface(found, specifier, type, listed);
+            else
+                unknown ??= specifier;
+        }
+
+        type.DefineInterfaces([.. listed], listsUnknownTypes: unknown is not null);
+        _headersInProgress.RemoveAt(_headersInProgress.Count - 1);
+
+        // As for a class (see 'BaseTypeOf').
+        if (_askedInProgress.Remove(type) && unknown is not null && _diagnostics.Count == reported)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseTypeCycle, unknown.Type.Span, type.Name);
+    }
+
+    /// <summary>
+    /// Gets the interfaces that <paramref name="type"/> extends, directly or not, and binds the headers that say so first if
+    /// that is still to be done. A header can name a type that another interface inherits, so any may be needed first.
+    /// </summary>
+    private IEnumerable<NamedTypeSymbol> InterfacesExtendedBy(InterfaceSymbol type)
+    {
+        if (_areInterfaceHeadersBound)
+            return type.AllInterfaces;
+
+        if (!_areImportsBound)
+        {
+            _importNeedsBaseTypes = true;
+            return [];
+        }
+
+        HashSet<InterfaceSymbol> seen = [type];
+        Queue<InterfaceSymbol> pending = new(seen);
+        while (pending.TryDequeue(out var next))
+        {
+            BindHeaderOnce(next);
+            foreach (var extended in next.Interfaces.OfType<InterfaceSymbol>().Where(seen.Add))
+                pending.Enqueue(extended);
+        }
+
+        return type.AllInterfaces;
     }
 
     /// <summary>
@@ -457,7 +506,7 @@ internal sealed partial class Binder
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         NamedTypeSymbol? closest = null;
-        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member))];
+        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member))];
         var properties = members.FindAll(static member => member is ValueMemberSymbol);
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
@@ -1216,9 +1265,9 @@ internal sealed partial class Binder
         var overridden = FindMembersToImplement(member, type);
         if (!overridden.IsEmpty)
         {
-            // An override of a member that a static one hides would hide that one in turn.
-            var hidesStatic = overridden.Any(hidden => IsHiddenByStatic(type, hidden)) && ReportHidingMember(type, member, span);
-            if (!hidesStatic && BindOverrideInInterface(member, overridden, type))
+            // An override of a member that another one hides would hide that one in turn.
+            var hidesOther = overridden.Any(hidden => IsHiddenInDotNet(type, hidden)) && ReportHidingMember(type, member, span);
+            if (!hidesOther && BindOverrideInInterface(member, overridden, type))
                 return;
         }
         else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))

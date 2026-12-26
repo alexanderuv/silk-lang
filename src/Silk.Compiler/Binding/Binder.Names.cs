@@ -57,10 +57,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the type <paramref name="name"/> that <paramref name="outer"/> itself declares, as
-    /// <see cref="FindNestedType"/> does. A .NET type also has those that it inherits.
+    /// <see cref="FindNestedType"/> does. A .NET type and an interface also have those that they inherit, where the first
+    /// one stands for several of unrelated interfaces (see <see cref="ReportAmbiguousNestedType"/>).
     /// </summary>
     private NamedType? FindOwnNestedType(NamedType outer, string name, Scope scope)
-        => outer.Type is DeclaredTypeSymbol declared
+        => outer.Type.IsInterface ? NestedTypesOfInterface(outer, name, scope).FirstOrDefault()
+            : outer.Type is DeclaredTypeSymbol declared
             ? _bodyScopes[declared].LookupLocalType(name) is { } own && IsVisible(own, scope) ? NamedTypeOf(own) : null
             : FindMember(outer, name, UseSite.Of(outer, isStatic: true, scope)) is { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType }
             && declaring.FindNestedType(name) is { } type
@@ -99,7 +101,7 @@ internal sealed partial class Binder
 
             var value = member.Kind == MetadataMemberKind.PropertyOrField ? declaring.FindValueMember(name) : null;
             if (value is not null
-                && (IsReplacedInInterfaces(type.Definition!, value) || IsHiddenByStatic(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
+                && (IsReplacedInInterfaces(type.Definition!, value) || IsHiddenInDotNet(type.Definition!, value) || IsPassedOverStatic(type.Definition!, value, site?.Scope ?? _topLevelScope) || IsLeftOut(value)))
             {
                 continue;
             }
@@ -156,9 +158,7 @@ internal sealed partial class Binder
         if (member.Kind == MetadataMemberKind.Method || member.Visibility != Visibility.Protected.Keyword)
             return false;
 
-        var isStatic = member.Kind is MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType
-            || member.Kind == MetadataMemberKind.PropertyOrField && declaring.FindValueMember(member.Name) is { IsStatic: true };
-        return IsUsableInSubclass(declaring, site.ForMember(isStatic));
+        return IsUsableInSubclass(declaring, site.ForMember(member.IsStatic));
     }
 
     /// <summary>
@@ -296,6 +296,7 @@ internal sealed partial class Binder
         => HierarchyOf(type).Any(declaring => DeclaresMember(declaring, name, site))
             || InheritingTypeOf(type) is { } inheriting && FindInterfaceWith(inheriting, name, type.IsSuper, site) is not null
             || FindInterfaceWithStatic(type, name, site) is not null
+            || type.Type is InterfaceSymbol && FindOwnNestedType(type, name, site.Scope) is not null
             || type.Type is DeclaredTypeSymbol declared && declared.FindMethods(name).Any(method => IsVisible(method, site));
 
     /// <summary>
@@ -312,9 +313,9 @@ internal sealed partial class Binder
             if (!declared.FindMethods(name).Any())
                 return HasVisibleMember(type, name, site);
         }
-        else if (FindMember(owner, name, site) is { Member: { } member } found)
+        else if (FindMember(owner, name, site) is { Member: { IsStatic: false } member } found)
         {
-            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField && found.Declaring.FindValueMember(name) is { IsStatic: false };
+            return found.IsUsable && member.Kind == MetadataMemberKind.PropertyOrField;
         }
 
         return MethodsOf(type, name, isStatic: false, scope).Exists(static level => level.Any(static method => !IsStatic(method)));
@@ -475,7 +476,7 @@ internal sealed partial class Binder
 
         return FindMember(owner, name, site) is { Declaring: var declaring, Member.Kind: MetadataMemberKind.PropertyOrField }
             ? declaring.FindValueMember(name) is { IsStatic: true }
-            : HasStaticMethod(type, name, scope);
+            : HasStaticMethod(type, name, scope) || FindInterfaceWithStatic(type, name, site) is not null;
     }
 
     /// <summary>
@@ -531,7 +532,7 @@ internal sealed partial class Binder
             case NamespaceMeaning @namespace:
                 return ResolveInNamespace(@namespace, syntax, memberName, context.Scope);
             case NamedType type when FindNestedType(type, syntax.Name, context.Scope) is { } nested:
-                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) ? null
+                return nested.Type == TypeSymbol.Error || !CheckTypeIsNotGeneric(syntax) || ReportAmbiguousNestedType(type, nested, syntax.MemberName.Span, context.Scope) ? null
                     : memberName is null ? nested
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
@@ -594,7 +595,7 @@ internal sealed partial class Binder
             && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, span, new UseSite(context.Scope, type))
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
-                || ClassesAround(context.Scope).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
+                || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
                 || ReportInaccessibleMemberOfAny(name, span)))
         {
             return;
@@ -608,20 +609,29 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that <paramref name="name"/> is that of a .NET member that <paramref name="type"/> inherits
-    /// and that is neither a value nor a method: an event or a generic type, which no program can use yet.
+    /// and that is neither a value nor a method: an event or a generic type, which no program can use yet. Only an interface
+    /// has the types of its interfaces (rule 4.6.6).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
-    private bool ReportUnusableInheritedMember(ClassSymbol type, string name, TextSpan span, Scope scope)
+    private bool ReportUnusableInheritedMember(DeclaredTypeSymbol type, string name, TextSpan span, Scope scope)
     {
-        if (type.DotNetBaseClass is not { } dotNet
-            || FindMember(NamedTypeOf(dotNet), name, new UseSite(scope, type)) is not
-                { IsUsable: true, Declaring: var declaring, Member: { Kind: MetadataMemberKind.Event or MetadataMemberKind.GenericNestedType } member })
+        var site = new UseSite(scope, type);
+        var baseClass = (type as ClassSymbol)?.DotNetBaseClass;
+        foreach (var dotNet in type.AllInterfaces.Prepend(baseClass).OfType<MetadataTypeSymbol>())
         {
-            return false;
+            if (FindMember(NamedTypeOf(dotNet), name, site) is not { IsUsable: true, Declaring: var declaring, Member.Kind: var kind })
+                continue;
+
+            if (kind == MetadataMemberKind.Event)
+                ReportObstacle(span, declaring, name, MemberObstacle.Events);
+            else if (kind == MetadataMemberKind.GenericNestedType && (dotNet == baseClass || type is InterfaceSymbol))
+                ReportObstacle(span, declaring, name, MemberObstacle.GenericTypes);
+            else
+                continue;
+            return true;
         }
 
-        ReportObstacle(span, declaring, name, member.Kind == MetadataMemberKind.Event ? MemberObstacle.Events : MemberObstacle.GenericTypes);
-        return true;
+        return false;
     }
 
     private void ReportInternalType(TextSpan span, string name)
@@ -784,6 +794,12 @@ internal sealed partial class Binder
             return [];
         }
 
+        for (var i = 1; i < types.Length; i++)
+        {
+            if (ReportAmbiguousNestedType(types[i - 1], types[i], names[next - types.Length + i].Span, scope, isTypeName: true))
+                return [];
+        }
+
         if (next < parts.Length)
         {
             // The first name may still mean several types, or one whose import failed.
@@ -794,7 +810,7 @@ internal sealed partial class Binder
             }
 
             // The name may be that of a type which a class inherits from one that has been reported.
-            if (types is [.., { Type: ClassSymbol outer }]
+            if (types is [.., { Type: (ClassSymbol or InterfaceSymbol) and DeclaredTypeSymbol outer }]
                 ? outer.HasUnknownSupertypes
                 : types.IsEmpty && lookup is null && !HasNamespace(parts[0]) && MayInheritUnknownTypes(scope))
             {
@@ -824,8 +840,9 @@ internal sealed partial class Binder
             }
 
             // The name after those of the types that were found may be there, but not be one a program can use.
-            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? ClassesAround(scope).Select(NamedTypeOf) : [])
-                .Select(outer => FindMember(HierarchyOf(outer).Last(), parts[next], new UseSite(scope, Receiver: null)))
+            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+                .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()])
+                .Select(outer => FindMember(outer, parts[next], new UseSite(scope, Receiver: null)))
                 .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
             if (member is { IsUsable: false, Member: { } hiddenType })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
@@ -842,25 +859,27 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets the classes whose bodies are around <paramref name="scope"/>, innermost first.
+    /// Gets the classes and interfaces, which can have or inherit nested types, whose bodies are around
+    /// <paramref name="scope"/>, innermost first.
     /// </summary>
-    private static IEnumerable<ClassSymbol> ClassesAround(Scope scope)
+    private static IEnumerable<DeclaredTypeSymbol> TypesWithNestedAround(Scope scope)
     {
         for (var current = scope; current is not null; current = current.Parent)
         {
-            if (current is TypeBodyScope { Type: ClassSymbol type })
+            if (current is TypeBodyScope { Type: (ClassSymbol or InterfaceSymbol) and var type })
                 yield return type;
         }
     }
 
     /// <summary>
     /// Reports that the simple type name <paramref name="name"/>, which means no type in
-    /// <paramref name="scope"/>, is that of a type that a class around it inherits and cannot use (rule 4.5.7).
+    /// <paramref name="scope"/>, is that of a type that a class or interface around it inherits and cannot use (rule 4.5.7).
     /// </summary>
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenInheritedType(string name, TextSpan span, Scope scope)
     {
-        var inheriting = ClassesAround(scope).FirstOrDefault(type => HierarchyOf(NamedTypeOf(type)).Skip(1).Any(IsHiddenHere));
+        var inheriting = TypesWithNestedAround(scope)
+            .FirstOrDefault(type => (type is InterfaceSymbol ? type.AllInterfaces.Select(NamedTypeOf) : HierarchyOf(NamedTypeOf(type)).Skip(1)).Any(IsHiddenHere));
         return inheriting is not null && ReportHiddenMember(inheriting, name, span, new UseSite(scope, Receiver: null));
 
         bool IsHiddenHere(NamedType declaring) => declaring.Type is DeclaredTypeSymbol declared

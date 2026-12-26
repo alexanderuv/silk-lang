@@ -9,7 +9,8 @@ namespace Silk.Compiler.References;
 /// <param name="Name">The name of the member.</param>
 /// <param name="Kind">What the member is.</param>
 /// <param name="Visibility">The visibility as Silk writes it, <see cref="PublicVisibility"/> for a public member.</param>
-internal sealed record MetadataMember(string Name, MetadataMemberKind Kind, string Visibility)
+/// <param name="IsStatic">Whether it is used through the type and not through a value, as a nested type is too.</param>
+internal sealed record MetadataMember(string Name, MetadataMemberKind Kind, string Visibility, bool IsStatic)
 {
     /// <summary>The <see cref="Visibility"/> of a public member.</summary>
     public const string PublicVisibility = "public";

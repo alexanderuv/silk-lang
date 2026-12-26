@@ -1,0 +1,152 @@
+namespace System;
+
+/// <summary>An interface with nested types.</summary>
+public interface ICupboard
+{
+    /// <summary>Is a class.</summary>
+    public class Drawer
+    {
+        /// <summary>Is static.</summary>
+        public static int Size => 7;
+
+        /// <summary>Is not static.</summary>
+        public int Depth { get; set; } = 5;
+    }
+
+    /// <summary>Is a class that can be extended.</summary>
+    public class Shelf
+    {
+        /// <summary>Can be overridden.</summary>
+        public virtual string Describe() => "Shelf";
+    }
+
+    /// <summary>Is an interface.</summary>
+    public interface ILock
+    {
+        /// <summary>Has a body.</summary>
+        string Turn() => "ILock";
+    }
+
+    /// <summary>Is an enum.</summary>
+    public enum Wood
+    {
+        /// <summary>Is the first.</summary>
+        Oak,
+
+        /// <summary>Is the last.</summary>
+        Pine,
+    }
+
+    /// <summary>Is generic.</summary>
+    /// <typeparam name="T">Is not used.</typeparam>
+    public class Pouch<T>;
+}
+
+/// <summary>An interface that extends the one with the types.</summary>
+public interface ITallCupboard : ICupboard;
+
+/// <summary>An unrelated interface with a type that <see cref="ICupboard"/> has too.</summary>
+public interface IBureau
+{
+    /// <summary>Is another class than that of <see cref="ICupboard"/>.</summary>
+    public class Drawer;
+}
+
+/// <summary>An interface that has two types of one name.</summary>
+public interface IBureauCupboard : ICupboard, IBureau;
+
+/// <summary>An interface that hides a type with another one.</summary>
+public interface INewCupboard : ICupboard
+{
+    /// <summary>Hides the one of <see cref="ICupboard"/>.</summary>
+    public new class Drawer
+    {
+        /// <summary>Is static.</summary>
+        public static int Size => 70;
+    }
+}
+
+/// <summary>An interface that hides a type with a method.</summary>
+public interface IOpenCupboard : ICupboard
+{
+    /// <summary>Hides the one of <see cref="ICupboard"/>.</summary>
+    new int Drawer() => 3;
+}
+
+/// <summary>An unrelated interface with a property that has the name of a type of <see cref="ICupboard"/>.</summary>
+public interface IChest
+{
+    /// <summary>Is not static.</summary>
+    int Drawer => 46;
+}
+
+/// <summary>An unrelated interface with a static property that has the name of a type of <see cref="ICupboard"/>.</summary>
+public interface IStaticChest
+{
+    /// <summary>Is static.</summary>
+    static int Drawer => 44;
+}
+
+/// <summary>An interface with members that no other type can use.</summary>
+public interface ISafe
+{
+    /// <summary>Is protected.</summary>
+    protected static int Heft => 1;
+
+    internal int Dials => Code;
+
+    private int Code => 1;
+
+    /// <summary>Is protected.</summary>
+    protected void Shut()
+    {
+    }
+
+    internal void Open() => Spin();
+
+    private int Spin() => 1;
+
+    /// <summary>Is protected.</summary>
+    protected class Bolt;
+}
+
+/// <summary>An interface with events.</summary>
+public interface IBell
+{
+    /// <summary>Is static.</summary>
+    static event Action Tested { add { } remove { } }
+
+    /// <summary>Is not static.</summary>
+    event Action Rung { add { } remove { } }
+}
+
+/// <summary>An interface with a property that is not static.</summary>
+public interface IScore
+{
+    /// <summary>Is hidden.</summary>
+    int Points => 1;
+}
+
+/// <summary>An interface that hides the property with a method.</summary>
+public interface IMethodScore : IScore
+{
+    /// <summary>Hides the one of <see cref="IScore"/>.</summary>
+    new int Points() => 2;
+}
+
+/// <summary>An unrelated interface with a static property.</summary>
+public interface IStaticScore
+{
+    /// <summary>Has the name of the method of <see cref="IMethodScore"/>.</summary>
+    static int Points => 10;
+}
+
+/// <summary>An interface that hides the static property with a method.</summary>
+public interface IStaticMethodScore : IStaticScore
+{
+    /// <summary>Hides the one of <see cref="IStaticScore"/>.</summary>
+    new static int Points() => 20;
+}
+
+/// <summary>An interface that has a static property and a method that is not static.</summary>
+public interface IBothScores : IStaticScore, IMethodScore;

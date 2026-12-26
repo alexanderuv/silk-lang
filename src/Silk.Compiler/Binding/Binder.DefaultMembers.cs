@@ -41,7 +41,7 @@ internal sealed partial class Binder
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
-        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member));
+        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper
@@ -857,7 +857,7 @@ internal sealed partial class Binder
     /// interfaces. An interface cannot override one that a static member hides, except explicitly (rule 4.10.3).
     /// </summary>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
-        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenByStatic(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
+        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 

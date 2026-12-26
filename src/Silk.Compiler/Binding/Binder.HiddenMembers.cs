@@ -167,6 +167,13 @@ internal sealed partial class Binder
         if (FindStaticHiddenBy(type, member) is { } @static)
             return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName, null);
 
+        if (type is InterfaceSymbol
+            && InterfacesWith(type.AllInterfaces, name, _memberScopes[type]).FirstOrDefault(
+                inherited => inherited.FindOtherMember(name) is { Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }) is { } around)
+        {
+            return (around, null, Type, null);
+        }
+
         var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 

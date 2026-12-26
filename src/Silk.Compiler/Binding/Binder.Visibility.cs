@@ -160,9 +160,8 @@ internal sealed partial class Binder
     /// <returns>Whether that is so; otherwise nothing is reported.</returns>
     private bool ReportHiddenMember(DeclaredTypeSymbol type, string name, TextSpan span, UseSite site)
     {
-        var hidden = HierarchyOf(NamedTypeOf(type)).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
-            .SelectMany(declaring => FindHiddenMembers(declaring, name, site));
-        if (ClosestToUsable(hidden, site) is not { } closest)
+        var hidden = HierarchyOf(NamedTypeOf(type)).SelectMany(declaring => FindHiddenMembers(declaring, name, site));
+        if (ClosestToUsable(hidden.Concat(FindHiddenInInterfaces(type, name, site)), site) is not { } closest)
             return false;
 
         ReportInaccessible(span, name, closest, site);
@@ -193,6 +192,15 @@ internal sealed partial class Binder
 
         return methods.Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword, method));
     }
+
+    /// <summary>
+    /// Finds the members <paramref name="name"/> of the interfaces that <paramref name="type"/> has, as
+    /// <see cref="FindHiddenMembers"/> does. Only an interface inherits those that are static or types (rule 4.10.3).
+    /// </summary>
+    private IEnumerable<HiddenMember> FindHiddenInInterfaces(DeclaredTypeSymbol type, string name, UseSite site)
+        => type.AllInterfaces.Select(NamedTypeOf)
+            .Where(inherited => type is InterfaceSymbol || inherited.Type is DeclaredTypeSymbol || FindMember(inherited, name, site) is { Member.IsStatic: false })
+            .SelectMany(inherited => FindHiddenMembers(inherited, name, site));
 
     /// <summary>
     /// Gets the first of <paramref name="hidden"/>, members that the code at <paramref name="site"/> cannot use, that it
