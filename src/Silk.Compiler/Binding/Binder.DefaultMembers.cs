@@ -19,8 +19,8 @@ internal sealed partial class Binder
     // once every body is bound.
     private readonly List<ValueSymbol> _implementationsOfInferred = [];
     // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
-    // the call ends, the function that it calls, that method, and the type which has the interface.
-    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedTypeSymbol Type)> _assumedDefaults = [];
+    // the call ends, the function that it calls, that method, and the type that the call is made on, which has the interface.
+    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
 
     /// <summary>
     /// Gets whether <paramref name="method"/> is one of an interface that overrides one of an extended interface. A call finds
@@ -222,7 +222,7 @@ internal sealed partial class Binder
             return null;
 
         Dictionary<FunctionSymbol, FunctionSymbol>? found = null;
-        foreach (var declared in InterfaceMembersOf(inheriting, name).OfType<FunctionSymbol>().SelectMany(static method => method.DefaultsDeclarations))
+        foreach (var declared in DefaultsInInterfacesOf(type, name))
         {
             // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is not { } user
@@ -243,6 +243,26 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the methods whose default values the interface members <paramref name="name"/> of <paramref name="type"/>, a class
+    /// or struct, have. On a plain <c>super</c>, the members that the code's type declares itself do not count. So what a base
+    /// class or an interface implements explicitly is not there, even if the type implements it again, and neither is what the
+    /// inherited member does not fit (see <see cref="CheckAssumedDefaults"/> for types that are not known yet).
+    /// </summary>
+    private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
+    {
+        return InheritingTypeOf(type) is not { } inheriting ? [] : InterfaceMembersOf(inheriting, name)
+            .OfType<FunctionSymbol>()
+            .Where(method => type.PlainSuperOf is not { } user || !IsOnlyInInterface(user, method, includesOwn: false) && !InheritsUnfitting(user, method))
+            .SelectMany(static method => method.DefaultsDeclarations);
+
+        bool InheritsUnfitting(DeclaredTypeSymbol user, FunctionSymbol method)
+            => FindMemberLike(user, method, includesOwn: false) is { } inherited
+                && FindSharedMembers(method, user) is var shared
+                && CanCompareTypes(shared.Append(inherited))
+                && !shared.All(other => CanImplement(inherited, other));
+    }
+
+    /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
     /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
     /// </summary>
@@ -250,7 +270,7 @@ internal sealed partial class Binder
     {
         foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
         {
-            if (!InterfaceMembersOf(type, function.Name).OfType<FunctionSymbol>().Any(method => method.DefaultsDeclarations.Contains(defaults)))
+            if (!DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
         }
     }

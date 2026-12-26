@@ -613,7 +613,7 @@ internal sealed partial class Binder
             || (first is FunctionSymbol method ? second is FunctionSymbol other && HaveSameParameters(method, other) : second is not FunctionSymbol);
 
     /// <summary>
-    /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> does, also for a
+    /// Finds what <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?, bool)"/> does, also for a
     /// type of another assembly.
     /// </summary>
     private ValueSymbol? FindMemberLike(NamedTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol>? kept = null)
@@ -648,9 +648,10 @@ internal sealed partial class Binder
     /// The <see cref="FindKeptImplementations"/>, or <see langword="null"/> if they are not known yet. With none, the result is
     /// the member that the type would have if no base class had the interfaces.
     /// </param>
-    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol>? kept = null)
+    /// <param name="includesOwn">Whether one that <paramref name="type"/> declares itself counts.</param>
+    private ValueSymbol? FindMemberLike(DeclaredTypeSymbol type, ValueSymbol member, ImmutableArray<ValueSymbol>? kept = null, bool includesOwn = true)
     {
-        var alike = MembersLike(type, member);
+        var alike = MembersLike(type, member, includesOwn);
         var closest = alike.FirstOrDefault();
         var found = closest is MetadataMethod or MetadataProperty && type is ClassSymbol { DotNetBaseClass: { } baseClass }
             ? FindDotNetMemberLike(type, member, [.. alike], baseClass, kept)
@@ -668,7 +669,7 @@ internal sealed partial class Binder
             || FindMemberLike(type, member) is not null;
 
     /// <summary>
-    /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?)"/> passes
+    /// Finds the member that <see cref="FindMemberLike(DeclaredTypeSymbol, ValueSymbol, ImmutableArray{ValueSymbol}?, bool)"/> passes
     /// over only because it is not <c>public</c>. It wins over the interface member <paramref name="member"/> (rule 4.11), but
     /// cannot implement it (rule 4.9.2).
     /// </summary>
@@ -690,22 +691,23 @@ internal sealed partial class Binder
     /// Gets the members that <paramref name="type"/> declares, or inherits from its base classes, with the name of
     /// <paramref name="member"/>, one of an interface, and for a method with its parameters, the closest first. The generated
     /// methods of a struct count as declared. Those of the program are not there if the type keeps the implementation of its
-    /// .NET base class (see <see cref="IsKeptFromLibrary"/>).
+    /// .NET base class (see <see cref="IsKeptFromLibrary"/>). Without <paramref name="includesOwn"/>, those that the type declares
+    /// itself are left out.
     /// </summary>
-    private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member)
+    private IEnumerable<ValueSymbol> MembersLike(DeclaredTypeSymbol type, ValueSymbol member, bool includesOwn = true)
     {
         IEnumerable<ValueSymbol> alike;
         if (member is FunctionSymbol method)
         {
             // The methods of 'Any' that it inherits as well never have the signature of an interface method.
-            alike = type.Methods.Where(own => own.Name == method.Name)
+            alike = type.Methods.Where(own => includesOwn && own.Name == method.Name)
                 .Concat(GeneratedMethodsOf(type, method.Name))
                 .Concat(InheritedMethodsOf(type, method.Name))
                 .Where(inherited => !IsLeftOut(inherited) && HasParametersOf(inherited, method, type));
         }
         else
         {
-            alike = type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
+            alike = includesOwn && type.FindProperty(member.Name) is { } declared ? [declared] : PropertiesToInheritOf(type, member.Name);
         }
 
         return IsKeptFromLibrary(type, member) ? alike.Where(static own => own is MetadataMethod or MetadataProperty) : alike;

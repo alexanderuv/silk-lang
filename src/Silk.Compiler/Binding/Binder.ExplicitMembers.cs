@@ -339,7 +339,7 @@ internal sealed partial class Binder
             // has it too, that is so for one of a class of Silk between them (rule 4.10.3).
             if (includesInherited
                 && ofBase.Count == 0
-                && (inLibrary ?? FindMemberLike(current, members[0])) is { } inherited
+                && (inLibrary ?? FindInherited(current, members[0])) is { } inherited
                 && inherited.ContainingType != current
                 && (IsBelowDotNet(current, inherited)
                     || !members.Any(member => HasDotNetInterface(current, member.ContainingType)
@@ -359,6 +359,10 @@ internal sealed partial class Binder
         }
 
         return [.. found.Distinct()];
+
+        // One that the type declares itself does not stand in the way of what it inherits either, if it does not count.
+        ValueSymbol? FindInherited(NamedTypeSymbol current, ValueSymbol member)
+            => current == type && type is DeclaredTypeSymbol declared ? FindMemberLike(declared, member, includesOwn: includesOwn) : FindMemberLike(current, member);
 
         // Finds the public member of a class of a library that fits the given ones, or what overrides it in the subclasses. That
         // infers no types.

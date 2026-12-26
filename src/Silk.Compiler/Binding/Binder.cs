@@ -1427,7 +1427,7 @@ internal sealed partial class Binder
                 candidates = candidates with
                 {
                     InheritedDefaults = FindInheritedDefaults(NamedTypeOf(type), name, site),
-                    InheritingType = type,
+                    CalledOn = NamedTypeOf(type),
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
@@ -1683,8 +1683,8 @@ internal sealed partial class Binder
             return null;
 
         // Whether the function implements the method with the default values can depend on a type that is not known yet.
-        if (defaults is not null && _beingInferred.Count > 0 && candidates.InheritingType is { } inheriting && candidates.FindInheritedDefaults(function) == defaults)
-            _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, inheriting)));
+        if (defaults is not null && _beingInferred.Count > 0 && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+            _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)

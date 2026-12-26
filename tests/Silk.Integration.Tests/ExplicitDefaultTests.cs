@@ -393,6 +393,82 @@ public sealed class ExplicitDefaultTests
         "X8 1 X8 other 2 8\n");
 
     /// <summary>
+    /// On <c>super</c>, the member of the base class has the default values of the interface only if it would implement that
+    /// without the override (rules 4.9.3 and 4.10.6). It does not where the base class implements the interface explicitly, so
+    /// the call takes the overload that needs no argument.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnSuper_ComesOnlyWithAMemberThatImplementsTheInterface() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(n: Int = 8): String }
+        public interface J : B { override func B.F(n: Int) = "J$n" }
+        public interface K { func F(n: Int = 9): String }
+        public open class V { func F() = "none" }
+        public open class X : V(), B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
+        public open class Y : X()
+        public open class Again : X(), B { override func F(n: Int) = "Again$n" }
+        public open class Plain { open func F(n: Int) = "Plain$n" }
+        """,
+        """
+        class C : X(), B { override func F(n: Int): String = "C$n " + super.F() }
+        class D : Y(), B { override func F(n: Int): String = "D$n " + super.F() }
+        class E : X(), J { override func F(n: Int): String = "E$n " + super.F() }
+        class G : X(), K { override func F(n: Int): String = "G$n " + super.F(); func Of() = super<X>.F() }
+        class H : Again(), B { override func F(n: Int): String = "H$n " + super.F() }
+        class L : Plain(), B { override func F(n: Int): String = "L$n " + super.F() }
+        class M : Plain(), J { override func F(n: Int): String = "M$n " + super.F() }
+        func Main() {
+            Print("${C().F(1)}, ${D().F(1)}, ${E().F(1)}")
+            Print("${G().F(1)}, ${G().Of()}, ${H().F(1)}, ${L().F(1)}, ${M().F(1)}")
+        }
+        """,
+        "C1 none, D1 none, E1 none\nG1 X9, none, H1 Again8, L1 Plain8, M1 Plain8\n");
+
+    /// <summary>
+    /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
+    /// because of its type, or where the type itself implements the interface explicitly.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : X(), B { override func F(n: Int): String = super.F() }", "1:62", "X")]
+    [InlineData("class C : X(), J { override func F(n: Int): String = super.F() }", "1:62", "X")]
+    [InlineData("class C : X(), B { override func F(n: Int) = super.F() }", "1:54", "X")]
+    [InlineData("class C : Other(), J { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("class C : Other(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("class C : Plain(), B { override func B.F(n: Int) = \"C\"; func G() = super.F() }", "1:76", "Plain")]
+    public void DefaultValueOnSuperOfAnUnrelatedMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
+        TestReferences.WithLibrary,
+        """
+        public interface B { func F(n: Int = 8): String }
+        public interface J : B { override func B.F(n: Int) = "J$n" }
+        public open class X : B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
+        public open class Other { open func F(n: Int): Any = n }
+        public open class Plain { open func F(n: Int) = "Plain$n" }
+        """,
+        program,
+        $"SILK2050 {position}: No argument for parameter 'n' of '{owner}.F'");
+
+    /// <summary>
+    /// A call on <c>super</c> can be bound before it is known whether the member of the base class fits the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("B")]
+    [InlineData("J")]
+    public async Task DefaultValueOnSuper_IsNotAssumedForAMemberWithAnotherType(string implemented)
+    {
+        await AssertRunsAsync(ProgramWith("String"), "8 D1\n");
+        AssertDiagnostics(ProgramWith("Any"), "SILK2050 5:80: No argument for parameter 'n' of 'X.G'");
+
+        string ProgramWith(string type) => $$"""
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class X { func F(n: Int) = "${D().T()}"; open func G(n: Int) = Make(n) }
+            func Make(n: Int): {{type}} = "$n"
+            class D : X(), {{implemented}} { override func G(n: Int): String = "D$n"; func T() = super.G() }
+            func Main() { Print("${D().F()} ${D().G(1)}") }
+            """;
+    }
+
+    /// <summary>
     /// A body that a C# interface gives to a member settles a conflict in the same way.
     /// </summary>
     [Theory]
