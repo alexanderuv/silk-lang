@@ -653,8 +653,7 @@ internal sealed partial class Binder
         => IsTypeKnown(member)
             && IsTypeKnown(other)
             && MayDeriveFrom(TypeOf(member), TypeOf(other))
-            && !MayDeriveFrom(TypeOf(other), TypeOf(member))
-            && !_core.IsSubtype(TypeOf(other), TypeOf(member));
+            && !MayDeriveFrom(TypeOf(other), TypeOf(member));
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/> has from its interfaces, without the <c>private</c> ones
