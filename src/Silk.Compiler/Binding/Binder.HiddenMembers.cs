@@ -98,8 +98,8 @@ internal sealed partial class Binder
     /// property or nested type of it, would hide: one with the same name, except that a method hides only a
     /// method with the same parameter types, and that a nested type can have the name of another. A member that the
     /// type cannot use does not count (see <see cref="IsInherited(Visibility, DeclaredTypeSymbol, DeclaredTypeSymbol)"/>),
-    /// and neither does a .NET one that a subclass in another assembly cannot use. A name that failed in a base class has
-    /// been reported, and so has a property that should override the inherited one.
+    /// and neither does a .NET one that a subclass in another assembly cannot use. A property that should override the
+    /// inherited one has been reported.
     /// </summary>
     /// <returns>
     /// The type that declares the member, the member itself if it is one of the program or a .NET property, its kind,
@@ -114,8 +114,6 @@ internal sealed partial class Binder
         {
             if (declaring.Type is DeclaredTypeSymbol declared)
             {
-                if (HasFailedMember(declared, name))
-                    continue;
                 if (declared.FindProperty(name) is { } property && IsInherited(property, type))
                 {
                     return member is PropertySymbol && CanBeOverridden(property)
@@ -124,7 +122,7 @@ internal sealed partial class Binder
                 }
 
                 if (declared.Methods.FirstOrDefault(method => method.Name == name && IsInherited(method, type) && Hides(method)) is { } hidden)
-                    return hidden.MayBeAbstract ? null : (declared, hidden, Method, hidden.DeclaredAt);
+                    return (declared, hidden, Method, hidden.DeclaredAt);
                 if (member is not TypeSymbol && _bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && IsInherited(nested.Visibility, declared, type))
                     return (declared, nested, Type, nested.Declaration.Name.Span);
                 continue;
@@ -177,7 +175,7 @@ internal sealed partial class Binder
     /// <c>override</c> to do so.
     /// </summary>
     private bool IsHiddenInInterface(ValueSymbol inherited, Symbol member)
-        => !_failedOverrides.Contains(inherited) && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol);
+        => member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> can use a member of <paramref name="declaring"/>, one of its base classes,
@@ -188,16 +186,12 @@ internal sealed partial class Binder
         => visibility != Visibility.Private || IsVisibleWithoutInheritance(visibility, declaring, _memberScopes[type]);
 
     /// <summary>
-    /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class. A <c>private</c> one
-    /// that is <c>open</c> or <c>abstract</c> has been reported, and which of the two is meant is not known.
+    /// Gets whether <paramref name="type"/> can use <paramref name="method"/>, one of a base class.
     /// </summary>
-    private bool IsInherited(MethodSymbol method, DeclaredTypeSymbol type)
-        => IsInherited(method.Visibility, method.DeclaringType, type) && !(method.Visibility == Visibility.Private && (method.IsOpen || method.IsAbstract));
+    private bool IsInherited(MethodSymbol method, DeclaredTypeSymbol type) => IsInherited(method.Visibility, method.DeclaringType, type);
 
     /// <inheritdoc cref="IsInherited(MethodSymbol, DeclaredTypeSymbol)"/>
     /// <param name="property">The property.</param>
     /// <param name="type">The type that inherits it.</param>
-    private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type)
-        => IsInherited(property.Visibility, property.DeclaringType!, type)
-            && !(property.Visibility == Visibility.Private && (property.IsOpen || property.IsAbstract));
+    private bool IsInherited(PropertySymbol property, DeclaredTypeSymbol type) => IsInherited(property.Visibility, property.DeclaringType!, type);
 }

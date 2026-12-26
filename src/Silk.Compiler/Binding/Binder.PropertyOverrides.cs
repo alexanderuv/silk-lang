@@ -18,31 +18,24 @@ internal sealed partial class Binder
     /// Finds what <paramref name="property"/>, one of the class or struct <paramref name="type"/>, overrides, and checks what
     /// depends on the visibility that it has from there (rule 4.9.2).
     /// </summary>
-    /// <returns>Whether nothing is reported, except about an inferred type or a hidden member (see <see cref="CheckHidingMembers"/>).</returns>
+    /// <returns><inheritdoc cref="CheckPropertyOverride" path="/returns"/></returns>
     private bool BindPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type)
     {
-        if (!CheckPropertyOverride(property, type, out var overridden))
-            _failedOverrides.Add(property);
+        var isValid = CheckPropertyOverride(property, type, out var overridden);
         if (!property.IsOverride)
-            return !_failedOverrides.Contains(property);
+            return isValid;
 
         CheckWrittenType(property);
         if (!CheckSetterVisibility(property))
             return false;
 
-        var known = property.Implemented.Where(implemented => !_failedOverrides.Contains(implemented));
-        ValueMemberSymbol[] inherited = overridden is null ? [.. known] : [overridden, .. known];
+        ValueMemberSymbol[] inherited = overridden is null ? [.. property.Implemented] : [overridden, .. property.Implemented];
         if (inherited.FirstOrDefault(static other => other is { HasSetter: true, SetterVisibility: not Visibility.Private }) is { } withSetter)
-        {
-            if (!CheckVisibilityOfOverridingSetter(property, withSetter, type))
-                _failedOverrides.Add(property);
-        }
-        else if (inherited.Length > 0 && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type is ClassSymbol { CanBeExtended: true })
-        {
-            CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
-        }
+            return CheckVisibilityOfOverridingSetter(property, withSetter, type) && isValid;
 
-        return !_failedOverrides.Contains(property);
+        if (inherited.Length > 0 && inherited.All(static other => !other.HasSetter) && property.CanBeOverridden && type is ClassSymbol { CanBeExtended: true })
+            CheckSetterIsNotPrivate(property, property.Modifiers.First(static modifier => modifier.Kind is ModifierKind.Override or ModifierKind.Abstract));
+        return isValid;
     }
 
     /// <summary>
@@ -52,29 +45,23 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="property">The property.</param>
     /// <param name="type">Its type.</param>
-    /// <param name="overridden">The property that an <c>override</c> is compared with (see <see cref="FindOverridden"/>), if there is one.</param>
+    /// <param name="overridden">The property that an <c>override</c> is compared with, if there is one.</param>
     /// <returns>
-    /// <see langword="false"/> if the overrides below the property cannot be compared with it, because it has an error here
-    /// or could not be compared itself. An inferred type is checked when it is inferred, and a property that hides a member
-    /// or is named like one that every class has is reported elsewhere.
+    /// Whether nothing is reported. An inferred type is checked when it is inferred, and a property that hides a member is
+    /// reported elsewhere (see <see cref="CheckHidingMembers"/>).
     /// </returns>
     private bool CheckPropertyOverride(PropertySymbol property, DeclaredTypeSymbol type, out ValueMemberSymbol? overridden)
     {
         overridden = null;
-
-        // A property named like a method that every class has is reported itself.
-        if (IsNameOfMethodOfAny(property.Name))
-            return true;
-
         var span = property.DeclaredAt;
-        var (closest, inherited) = FindOverridden(InheritedPropertiesOf(type, property.Name));
+        var inherited = InheritedPropertiesOf(type, property.Name).FirstOrDefault();
 
         // One that inherits another visibility from its base class implements nothing (rule 4.9.2), and one that inherits
         // another only for its setter implements none that has a setter (rule 4.9.5).
         if (inherited is not { Visibility: not Visibility.Public })
         {
             var canBeAssigned = inherited is not { HasSetter: true, SetterVisibility: not Visibility.Public };
-            var toImplement = FindMembersToImplement(property, type, closest, canBeAssigned);
+            var toImplement = FindMembersToImplement(property, type, inherited, canBeAssigned);
             if (ReportUndeclarableDefault(property, InterfaceMembersLike(property, type).Concat(toImplement), span, type))
                 return false;
 
@@ -83,21 +70,15 @@ internal sealed partial class Binder
 
         if (inherited is null && property.Implemented is [var implemented, ..])
         {
-            if (!property.IsOverride)
-            {
-                ReportMissingOverride(property, implemented, type);
-                return false;
-            }
+            if (property.IsOverride)
+                return !ReportHidingMember(type, property, span) && CheckImplementation(property, property.Modifiers, type);
 
-            // What the closest one hides has been reported there. It gives this one nothing, so the two are not linked.
-            return (closest is not null || !ReportHidingMember(type, property, span)) && CheckImplementation(property, property.Modifiers, type);
+            ReportMissingOverride(property, implemented, type);
+            return false;
         }
 
         if (!property.IsOverride)
         {
-            if (inherited is null || !CanBeOverridden(inherited))
-                inherited = closest;
-
             // One that hides another member is reported once the methods of the class are known (see 'CheckHidingMembers').
             if (inherited is null || !CanBeOverridden(inherited))
                 return true;
@@ -107,23 +88,9 @@ internal sealed partial class Binder
             return false;
         }
 
-        if (closest is null or MetadataProperty && MayInheritUnknownMember(type, property.Name, isStatic: false))
-            return true;
-
-        if (closest is null)
+        if (inherited is null)
         {
-            // It may be meant to be only 'open', or to override a 'private' one that is 'open' or 'abstract'. Each has been reported.
-            var isReported = property.IsOpen || HierarchyOf(NamedTypeOf(type)).Skip(1)
-                .Any(declaring => (declaring.Type as ClassSymbol)?.FindProperty(property.Name) is { Visibility: Visibility.Private, CanBeOverridden: true });
-            if (!isReported)
-                ReportNothingToOverride(property, type, span);
-            return false;
-        }
-
-        // The error at the closest one also explains why there is nothing that this one can override.
-        if (inherited is null || inherited != closest && !CanBeOverridden(inherited))
-        {
-            property.Override(closest);
+            ReportNothingToOverride(property, type, span);
             return false;
         }
 
@@ -135,13 +102,11 @@ internal sealed partial class Binder
         }
 
         overridden = inherited;
-
-        // This gives it the visibility of the setter that it is compared with, not that of a property which failed.
         property.Override(overridden);
         var isValid = CheckOverrideVisibility(property.Modifiers, overridden, overridden.Visibility, type);
 
-        // A 'private' setter of the overridden property has been reported, and so has broken text that may be a setter.
-        if (overridden is { HasSetter: true, SetterVisibility: not Visibility.Private } and not PropertySymbol { IsSetterUnknown: true } && !property.HasSetter)
+        // A 'private' setter of the overridden property has been reported.
+        if (overridden is { HasSetter: true, SetterVisibility: not Visibility.Private } && !property.HasSetter)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OverrideWithoutSetter, span, NotesAt(overridden, type), property.Name, OwnerNameOf(overridden, type));
             isValid = false;

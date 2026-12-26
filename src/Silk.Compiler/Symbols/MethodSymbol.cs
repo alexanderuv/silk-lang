@@ -107,12 +107,6 @@ internal sealed class MethodSymbol(
     };
 
     /// <summary>
-    /// Gets whether the method has no body but is not <c>abstract</c>, which it may be meant to be. The missing body has
-    /// been reported.
-    /// </summary>
-    public bool MayBeAbstract => this is { IsAbstract: false, IsFinal: false, Declaration: { Body: null } };
-
-    /// <summary>
     /// Gets whether the method is <c>final</c>, which only makes a difference for an override (rule 4.8). Beside
     /// <c>open</c> or <c>abstract</c> it is an error and does not count.
     /// </summary>
@@ -279,15 +273,6 @@ internal sealed class MethodSymbol(
     // Those of the implemented methods, which are found once: each of them has those that it overrides itself in its list.
     private ImmutableArray<FunctionSymbol> _defaultsOfImplemented = [];
 
-    private bool _isMeantToOverridePrivate;
-
-    /// <summary>
-    /// Gets whether <see cref="Visibility"/> is the one that is meant. It is not if the method, or one that it overrides,
-    /// is meant to override a <c>private</c> method, which has an error of its own. One that implements another is always
-    /// <c>public</c>.
-    /// </summary>
-    public bool IsVisibilityKnown => !Implemented.IsEmpty || !_isMeantToOverridePrivate && Overridden is not MethodSymbol { IsVisibilityKnown: false };
-
     /// <summary>
     /// Makes <paramref name="overridden"/>, which has the same parameter types, the method that this one overrides, and
     /// gives this one its default values. A <c>private</c> method, which only an error allows here, gives it no more than
@@ -295,11 +280,8 @@ internal sealed class MethodSymbol(
     /// </summary>
     public void Override(FunctionSymbol overridden)
     {
-        if (overridden.Visibility == Visibility.Private)
-            _isMeantToOverridePrivate = true;
-        else
+        if (overridden.Visibility != Visibility.Private)
             _overridden = overridden;
-
         InheritDefaults(overridden);
     }
 

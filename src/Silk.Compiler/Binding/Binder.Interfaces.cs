@@ -568,11 +568,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a use in <paramref name="type"/> can mean each of <paramref name="first"/> and <paramref name="second"/>,
     /// two inherited interface members with the same name and parameters, because neither has the type, or the accessors, for
-    /// both (rule 4.9.1). Those that have been reported, or whose types have, are not ambiguous.
+    /// both (rule 4.9.1). Those that have been reported are not ambiguous.
     /// </summary>
     private bool IsAmbiguous(NamedTypeSymbol type, ValueSymbol first, ValueSymbol second)
-        => !_failedOverrides.Contains(first) && !_failedOverrides.Contains(second) && !IsInConflict(type, first)
-            && (HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
+        => !IsInConflict(type, first) && (HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
 
     /// <summary>
     /// Gets whether the type of neither of <paramref name="first"/> and <paramref name="second"/>, two interface members with
@@ -591,8 +590,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Reports the use at <paramref name="span"/> of <paramref name="property"/> in <paramref name="type"/>, if that inherits
     /// it from an interface and another one from a second interface, and the use can mean each. Nothing is reported if the
-    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if that may be so only because of a
-    /// member with an error (see <see cref="MayMeanMemberWithError"/>).
+    /// two have been, as members that <paramref name="type"/> cannot inherit together, or if the type may inherit one that settles
+    /// which is meant (see <see cref="IsUnchecked"/>).
     /// </summary>
     /// <returns>Whether the use can mean each of several properties.</returns>
     private bool ReportAmbiguousProperty(NamedTypeSymbol type, ValueMemberSymbol property, TextSpan span, UseSite site)
@@ -602,7 +601,7 @@ internal sealed partial class Binder
         if (FindAmbiguousProperty(type, property, site) is not { } other)
             return false;
 
-        if (!(type is DeclaredTypeSymbol declared && IsUnchecked(declared, property.Name)) && !MayMeanMemberWithError(type, [property, other], isSuper: false, site.Scope))
+        if (type is not DeclaredTypeSymbol declared || !IsUnchecked(declared, property.Name))
             ReportAmbiguousMember(property, other, span);
         return true;
     }
@@ -697,10 +696,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the members of the interfaces that <paramref name="type"/> has with the name of <paramref name="member"/>, one
     /// of its methods or properties, and for a method with its parameters. These are the ones that it implements, or in an
-    /// interface overrides. Those that have failed (see <see cref="_failedOverrides"/>) are the last.
+    /// interface overrides.
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersLike(ValueSymbol member, NamedTypeSymbol type)
-        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member)).OrderBy(_failedOverrides.Contains);
+        => InterfaceMembersOf(type, member.Name).Where(inherited => AreSameMember(inherited, member));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, which have the same name or are both indexers, are
@@ -1193,8 +1192,6 @@ internal sealed partial class Binder
             return;
         }
 
-        if (!isNameFree)
-            _failedOverrides.Add(method);
         type.AddMethod(method, replaced: null);
     }
 
@@ -1276,18 +1273,16 @@ internal sealed partial class Binder
         {
             // An override of a member that another one hides would hide that one in turn.
             var hidesOther = overridden.Any(hidden => IsHiddenInDotNet(type, hidden)) && ReportHidingMember(type, member, span);
-            if (!hidesOther && BindOverrideInInterface(member, overridden, type))
-                return true;
+            return !hidesOther && BindOverrideInInterface(member, overridden, type);
         }
-        else if (isOverride && (MayInheritUnknownMember(type, member.Name, isStatic: false) || HasFailedParameterType(member))
-            || !isOverride && !ReportHidingMember(type, member, span))
-            return true;
-        else if (isOverride && member is MethodSymbol method)
-            ReportOverrideOfNothing(method, span);
-        else if (isOverride)
-            ReportNothingToOverride(member, type, span);
 
-        _failedOverrides.Add(member);
+        if (!isOverride)
+            return !ReportHidingMember(type, member, span);
+
+        if (member is MethodSymbol method)
+            ReportOverrideOfNothing(method, span);
+        else
+            ReportNothingToOverride(member, type, span);
         return false;
     }
 
@@ -1295,8 +1290,7 @@ internal sealed partial class Binder
     /// Reports the interface members that <paramref name="type"/> inherits from the interfaces that it lists and from its
     /// base class, and that no one member can implement because of their types (rules 4.9.1 and 4.10.5). Those that the
     /// base class, or a .NET one, inherits together have been checked there. An interface may extend the interfaces of all of
-    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first. One that
-    /// a member with an error may be meant to solve is not (see <see cref="MayHaveMemberFor"/>).
+    /// them. Of several conflicts of one member, the first is reported that boxing would not solve, or else the first.
     /// </summary>
     private void CheckInheritedInterfaceMembers(DeclaredTypeSymbol type)
     {
@@ -1321,121 +1315,16 @@ internal sealed partial class Binder
         }
 
         var ordered = conflicts
-            .OrderBy(conflict => MayBeSolved(conflict.First, conflict.Second))
-            .ThenBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First));
+            .OrderBy(conflict => DifferByBoxing(conflict.First, conflict.Second) || DifferByBoxing(conflict.Second, conflict.First));
         foreach (var (first, second, listed) in ordered)
         {
             if (IsInConflict(type, second))
                 continue;
 
             DeclareConflict(type, second);
-            if (!MayBeSolved(first, second))
-                ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
+            ReportConflict(type, first, second, _listedInterfaces[(type, listed)]);
         }
-
-        bool MayBeSolved(ValueSymbol first, ValueSymbol second) => MayHaveMemberFor(type, first) || MayHaveMemberFor(type, second);
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> has a member with an error that may be meant to implement or override
-    /// <paramref name="member"/>, one of an interface. The type can declare it or inherit it from a base class or from an
-    /// interface that extends the one of <paramref name="member"/>. It has the name of <paramref name="member"/>, and one of
-    /// these is true:
-    /// <list type="bullet">
-    /// <item>Only its name is known (see <see cref="DeclareFailedMember"/>), so that it can be of either kind, and without a
-    /// body.</item>
-    /// <item>It is a parameter of the primary constructor (see <see cref="HasParameterMeantAsOverride"/>).</item>
-    /// <item>It is a method, as <paramref name="member"/> is, and has a parameter of an unknown type. The generated <c>Copy</c>
-    /// of a struct can have one from the constructor.</item>
-    /// <item>It is reported because it overrides nothing, and has other parameters than <paramref name="member"/>.</item>
-    /// </list>
-    /// Unless it has an interface before its name, it is not meant for <paramref name="member"/> if its type also declares
-    /// another one with the parameters of that. It still counts if only a subclass of its type does, and an override of nothing in
-    /// a base class without the interface also counts. That can leave out an error until the broken member is corrected.
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="member">The interface member.</param>
-    /// <param name="isLeftOut">
-    /// Whether <paramref name="member"/> is reported as left out otherwise. An inherited member without a body in an interface
-    /// then does not count, because it leaves <paramref name="member"/> to the type. What an override of nothing in a class is
-    /// meant for is decided in <see cref="CheckAbstractMembers"/>.
-    /// </param>
-    /// <param name="includesOwn">Whether a member that <paramref name="type"/> declares itself counts.</param>
-    private bool MayHaveMemberFor(DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut = false, bool includesOwn = true)
-        => includesOwn && HasGeneratedMethodWithError(type, member.Name)
-            || SelfAndSupertypesOf(type).Any(declaring => (includesOwn || declaring != type) && MayDeclareMemberFor(declaring, type, member, isLeftOut));
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> may have only one of the default values of <paramref name="declarations"/>, which are
-    /// declarations of one method, because of a member with an error. Either a single type declares it and it may be meant for
-    /// several of them, so that their default values are its own error, or it implements one of them explicitly.
-    /// </summary>
-    /// <param name="type">The type.</param>
-    /// <param name="declarations">The methods with the default values, of which at least one is of an interface.</param>
-    /// <param name="isImplemented">
-    /// Whether <paramref name="type"/> itself declares a sound member that implements them. A broken member of a base class then
-    /// counts only for the members of interfaces that the base class has.
-    /// </param>
-    private bool MayHaveOneOfDefaults(DeclaredTypeSymbol type, IReadOnlyCollection<FunctionSymbol> declarations, bool isImplemented = false)
-    {
-        var name = declarations.First().Name;
-        return HasGeneratedMethodWithError(type, name)
-            || SelfAndSupertypesOf(type).Any(declaring => declarations.Count(method => IsMeantFor(declaring, method)) > (HasFailedExplicit(declaring, name) ? 0 : 1));
-
-        bool IsMeantFor(DeclaredTypeSymbol declaring, FunctionSymbol method)
-            => (!isImplemented || declaring.AllInterfaces.Contains(method.ContainingType)) && MayDeclareMemberFor(declaring, type, method, isLeftOut: false);
-    }
-
-    /// <summary>
-    /// Gets whether a use of <paramref name="members"/>, properties of several interfaces that <paramref name="type"/> has, may be
-    /// ambiguous only because of a member with an error (see <see cref="MayHaveMemberFor"/>). One that is meant for a single one of
-    /// them can be enough, because its type may fit the others. On a <c>super</c> in the code of the type, as
-    /// <paramref name="isSuper"/> and <paramref name="scope"/> say, a use never means a member of the type itself.
-    /// </summary>
-    private bool MayMeanMemberWithError(NamedTypeSymbol type, IEnumerable<ValueSymbol> members, bool isSuper, Scope scope)
-        => type is DeclaredTypeSymbol declared && members.Any(member => MayHaveMemberFor(declared, member, includesOwn: !(isSuper && IsIn(declared, scope))));
-
-    /// <summary>
-    /// Gets whether <paramref name="declaring"/>, which is <paramref name="type"/> or a supertype of it, declares a member with an
-    /// error that <paramref name="type"/> has and that may be meant for <paramref name="member"/> (see
-    /// <see cref="MayHaveMemberFor"/>).
-    /// </summary>
-    private bool MayDeclareMemberFor(DeclaredTypeSymbol declaring, DeclaredTypeSymbol type, ValueSymbol member, bool isLeftOut)
-    {
-        if (declaring is InterfaceSymbol && !declaring.AllInterfaces.Contains(member.ContainingType))
-            return false;
-        if (HasFailedExplicit(declaring, member.Name))
-            return true;
-
-        // The methods of a class are added to it only after its interfaces have been compared.
-        ValueSymbol[] named =
-        [
-            .. declaring.Methods.Concat(_methodsToAdd.GetValueOrDefault(declaring, []).Select(static added => added.Method))
-                .Concat<ValueSymbol>(declaring.Properties)
-                .Where(own => own.Name == member.Name),
-        ];
-        return !Array.Exists(named, own => AreSameMember(own, member))
-            && (HasFailedMember(declaring, member.Name)
-                || HasParameterMeantAsOverride(declaring, member.Name)
-                || Array.Exists(named, own => HasError(own) && (declaring == type || IsInherited(own))));
-
-        bool HasError(ValueSymbol own)
-            => HasFailedParameterType(own) && member is FunctionSymbol
-                || _overridesOfNothing.ContainsKey(own) && !(isLeftOut && declaring is not InterfaceSymbol);
-
-        bool IsInherited(ValueSymbol own) => VisibilityOf(own) != Visibility.Private && !(isLeftOut && declaring is InterfaceSymbol && IsAbstract(own));
-    }
-
-    /// <summary>
-    /// Gets whether <paramref name="type"/> declares a member with an error that has an interface before <paramref name="name"/>.
-    /// </summary>
-    private bool HasFailedExplicit(DeclaredTypeSymbol type, string name) => HasFailedMember(type, name);
-
-    /// <summary>
-    /// Gets whether the compiler generates a method <paramref name="name"/> for <paramref name="type"/> whose parameters have an
-    /// error: an unknown type, or the name of another one. Both have been reported at the constructor.
-    /// </summary>
-    private static bool HasGeneratedMethodWithError(DeclaredTypeSymbol type, string name) => GeneratedMethodsOf(type, name).Any(HasFailedParameters);
 
     /// <summary>
     /// Gets whether a parameter of <paramref name="function"/> has an unknown type or the name of another one.
@@ -1451,11 +1340,11 @@ internal sealed partial class Binder
         => InterfacesOfDotNetBase(type).Contains(member.ContainingType) && InterfacesOfDotNetBase(type).Contains(other.ContainingType);
 
     /// <summary>
-    /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: the member has
-    /// been reported for its name or for what it overrides or hides, its type is inferred, which only happens later (see
-    /// <see cref="CheckInheritedDefaults()"/>), or no member of the program can implement it.
+    /// Gets whether the type of <paramref name="member"/>, one of an interface, says nothing about the others: its type is
+    /// inferred, which only happens later (see <see cref="CheckInheritedDefaults()"/>), or no member of the program can
+    /// implement it.
     /// </summary>
-    private bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || _failedOverrides.Contains(member) || DeclarationObstacleOf(member) is not null;
+    private static bool IsNotComparable(ValueSymbol member) => IsTypeInferred(member) || DeclarationObstacleOf(member) is not null;
 
     /// <summary>
     /// Records that <paramref name="type"/> has been reported for inheriting several members like <paramref name="member"/>,
@@ -1578,14 +1467,7 @@ internal sealed partial class Binder
         ];
         List<ValueSymbol> missing = [];
         List<ValueSymbol> reported = [];
-        // An abstract member with an error is not missing itself, so the one that it overrides is.
-        HashSet<ValueSymbol> overridden =
-        [
-            .. type.AllInterfaces
-                .SelectMany(PublicMembersOf)
-                .Where(member => !IsAbstractIn(type, member) || !_failedOverrides.Contains(member))
-                .SelectMany(ImplementedBy),
-        ];
+        HashSet<ValueSymbol> overridden = [.. type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(ImplementedBy)];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
         var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)CheckedLibraryClassOf(type))?.AllInterfaces ?? [];
@@ -1601,7 +1483,7 @@ internal sealed partial class Binder
         // An abstract member of the .NET base class is reported itself.
         List<ValueSymbol> dotNetMembers = checkedBase is null ? [.. dotNetBase?.LeftOutMembers.Where(dotNetBase.StillLeavesOut) ?? []] : [];
         var members = type.AllInterfaces
-            .SelectMany(KnownMembersOf)
+            .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
                     || !checkedInterfaces.Contains(member.ContainingType) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
                 && DeclarationObstacleOf(member) is null
@@ -1613,10 +1495,8 @@ internal sealed partial class Binder
             // Nothing in the program is meant to implement one that only an interface which the type cannot use declares.
             if (!IsKnownTo(type, member))
             {
-                // Only a class of the library can list the interface. A member with an error may be meant to override the one that the
-                // base class has beside it.
+                // Only a class of the library can list the interface.
                 if ((KeepsUnfitting(member) ? IsLeftBesideKept(member) : IsLeftToSubclasses(dotNetBase!, member))
-                    && !(HasMemberWithError(member.Name) && FindMemberLike(dotNetBase!, member) is not null)
                     && FindMatchOfOtherKind(type, member) is null)
                 {
                     missing.Add(member);
@@ -1625,15 +1505,12 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (InheritsWrongImplementation(type, member) && !_failedOverrides.Contains(member) && !IsInConflict(type, member))
+            if (InheritsWrongImplementation(type, member) && !IsInConflict(type, member))
             {
                 // One of the other kind may be meant to implement it (rule 4.10.7). One that the .NET class leaves out is reported itself.
                 if (!HasMatchOfOtherKind(member)
                     && !IsReportedOfDotNetClass(member)
-                    && (FindMemberLike(type, member) is not { } own
-                        || (!_failedOverrides.Contains(own) || _overridesOfNothing.ContainsKey(own) && FindImplementationIfListed(type, member) is not null)
-                            && FitsTypeOfOverridden(own)
-                            && !LacksOverride(own, member)))
+                    && (FindMemberLike(type, member) is not { } own || FitsTypeOfOverridden(own) && !LacksOverride(own, member)))
                 {
                     missing.Add(member);
                 }
@@ -1644,9 +1521,7 @@ internal sealed partial class Binder
             if (!IsAbstractIn(type, member) && !InheritsMemberLike(type, member) && !RunsInDotNetBase(member) || IsOnlyInInterface(type, member))
                 continue;
 
-            // One with an error may be meant to implement it.
-            if (_failedOverrides.Contains(member)
-                || !unfitting.ContainsKey(member)
+            if (!unfitting.ContainsKey(member)
                     && (implemented.Contains(member)
                         || IsImplementedByDotNet(type, member) && !IsLeftBesideKept(member)
                         || FindImplementation(type, member) is not null)
@@ -1657,11 +1532,7 @@ internal sealed partial class Binder
                 continue;
             }
 
-            // One that has failed may be meant to implement it too.
             var inherited = unfitting.GetValueOrDefault(member) ?? FindMemberLike(type, member);
-            if (inherited is not null && _failedOverrides.Contains(inherited))
-                continue;
-
             if (FindFittingMember(type, member) is { } fitting && FindMethodThatNeedsGenericTypes(type, member, fitting) is { Obstacle: { } obstacle } method)
             {
                 ReportObstacle(SpanOfListed(type, OwnerOf(member)), method.DeclaringType, fitting.Name, obstacle);
@@ -1693,13 +1564,6 @@ internal sealed partial class Binder
         }
 
         return missing;
-
-        // Whether a class of the program has a member of the name that is reported itself. It may be meant for an interface member
-        // that no program can name.
-        bool HasMemberWithError(string name)
-            => SelfAndSupertypesOf(type).OfType<ClassSymbol>().Any(declaring => HasFailedMember(declaring, name)
-                || declaring.Methods.Concat<ValueSymbol>(declaring.Properties)
-                    .Any(own => own.Name == name && (_failedOverrides.Contains(own) || HasFailedParameterType(own))));
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 
@@ -1923,9 +1787,7 @@ internal sealed partial class Binder
     {
         if (member is PropertySymbol { HasSetter: false, DeclaringType: { } type } property
             && property.Overridden is not { HasSetter: true }
-            && implemented.OfType<ValueMemberSymbol>().FirstOrDefault(other => other is { HasSetter: true } and not PropertySymbol { IsSetterUnknown: true }
-                && !_failedOverrides.Contains(other)
-                && !IsCheckedInBaseClass(property, other)) is { } withSetter)
+            && implemented.OfType<ValueMemberSymbol>().FirstOrDefault(other => other.HasSetter && !IsCheckedInBaseClass(property, other)) is { } withSetter)
         {
             _diagnostics.Report(
                 DiagnosticDescriptors.Binder.OverrideWithoutSetter, property.DeclaredAt, NotesAt(withSetter, type), withSetter.Name, OwnerNameOf(withSetter, type));

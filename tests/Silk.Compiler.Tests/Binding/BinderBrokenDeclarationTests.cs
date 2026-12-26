@@ -32,6 +32,7 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface A { func F(n: Int): String }\ninterface B { func F(n: Int): Int }\ninterface J { func F(n: Nope) }\nclass C : J, A, B { override func F(n: Int) = 1 }", "3:25")]
     [InlineData("interface A { func F(n: Int = 1) }\ninterface B { func F(n: Int = 2) }\ninterface J : A { override func F(n: Nope) { } }\nclass C : J, B { override func F(n: Int) { } }", "3:38")]
     [InlineData("abstract class A { abstract let P: Nope }\nclass C : A() { override let P: Int; init { P = 1 } }", "1:36")]
+    [InlineData("public abstract class A { internal open let P: Nope = 1 }\npublic abstract class B : A() { override let P = Hidden() }\nclass Hidden", "1:48")]
     public void MemberBelowABrokenOneOfItsName_IsNotCompared(string types, string position)
         => AssertErrors($"{types}{Main}", $"SILK2014 {position}: The type 'Nope' could not be found");
 
