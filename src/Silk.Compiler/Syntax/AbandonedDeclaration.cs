@@ -58,7 +58,12 @@ internal readonly partial record struct AbandonedDeclaration(
     /// Whether a <c>:</c> or <c>-></c> comes before it and no <c>:</c> after it, as in <c>let : Int = 5</c>. It is
     /// then the declared name only if it names no type.
     /// </param>
-    public readonly record struct RowName(Token Token, bool IsOnlyType = false, bool StartsRow = false, bool IsAfterColon = false);
+    /// <param name="IsDeclared">
+    /// Whether it is the declared name also when it names a type, as in <c>val Version: Int</c>, because of what follows it
+    /// or because the word before it is no keyword of Silk.
+    /// </param>
+    public readonly record struct RowName(
+        Token Token, bool IsOnlyType = false, bool StartsRow = false, bool IsAfterColon = false, bool IsDeclared = false);
 
     /// <summary>
     /// Reads the declaration that <paramref name="tokens"/> start, or returns
@@ -81,12 +86,13 @@ internal readonly partial record struct AbandonedDeclaration(
             var lastName = LastOfDottedName(tokens.AsSpan(), rowWithoutKeyword[^1]);
             if (!IsFunctionName(tokens.AsSpan(), lastName))
             {
-                return new AbandonedDeclaration(TokenKind.VarKeyword, NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false), IsAssignable: true)
+                var isDeclared = rowWithoutKeyword[^1] + 1 < tokens.Length && tokens[rowWithoutKeyword[^1] + 1].Kind == TokenKind.Colon;
+                return new AbandonedDeclaration(TokenKind.VarKeyword, NamesWithoutKeyword(tokens.AsSpan(), rowWithoutKeyword, isDeclared), IsAssignable: true)
                     .WithNamesAfterDots(tokens.AsSpan(), rowWithoutKeyword);
             }
 
             return lastName == rowWithoutKeyword[^1]
-                ? new AbandonedDeclaration(TokenKind.FuncKeyword, NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false), IsAssignable: true)
+                ? new AbandonedDeclaration(TokenKind.FuncKeyword, NamesWithoutKeyword(tokens.AsSpan(), rowWithoutKeyword, isDeclared: true), IsAssignable: true)
                 : new AbandonedDeclaration(TokenKind.FuncKeyword, [], IsAssignable: true).WithNamesAfterDots(tokens.AsSpan(), [rowWithoutKeyword[^1]]);
         }
 
@@ -493,6 +499,16 @@ internal readonly partial record struct AbandonedDeclaration(
     }
 
     /// <summary>
+    /// Gets the names of a declaration without a keyword (<see cref="NamesOf"/>). <paramref name="isDeclared"/> tells
+    /// whether the last one is certainly the declared name (<see cref="RowName.IsDeclared"/>).
+    /// </summary>
+    private static ImmutableArray<RowName> NamesWithoutKeyword(ReadOnlySpan<Token> tokens, List<int> row, bool isDeclared)
+    {
+        var names = NamesOf(tokens, row, mayHaveTypeParameters: false);
+        return names.SetItem(names.Length - 1, names[^1] with { IsDeclared = isDeclared });
+    }
+
+    /// <summary>
     /// Gets the index of the first token from <paramref name="start"/> on that is no modifier, also none of a
     /// parameter. Without <paramref name="includesInfix"/>, a modifier that can be a name is none.
     /// </summary>
@@ -665,7 +681,8 @@ internal readonly partial record struct AbandonedDeclaration(
     /// Gets the names that the declaration may declare, each once: all <see cref="Names"/> but those that are
     /// types, as <paramref name="isType"/> says. Of two types next to each other in a row, as in
     /// <c>public static Config Config</c>, either may be the declared name, and so is a type that is the only name of
-    /// its row, unless it comes after a <c>:</c> or <c>-></c> (<see cref="RowName.IsAfterColon"/>).
+    /// its row, unless it comes after a <c>:</c> or <c>-></c> (<see cref="RowName.IsAfterColon"/>). One that is certainly
+    /// the declared name (<see cref="RowName.IsDeclared"/>) always counts.
     /// </summary>
     public IEnumerable<string> NamesUnless(Func<string, bool> isType)
     {
@@ -676,7 +693,7 @@ internal readonly partial record struct AbandonedDeclaration(
             var (isFirst, isLast) = (Names[i].StartsRow, i + 1 == areTypes.Length || Names[i + 1].StartsRow);
             var isNextToType = !isFirst && areTypes[i - 1] || !isLast && areTypes[i + 1];
             var isOnlyName = isFirst && isLast && !Names[i].IsAfterColon;
-            if (!Names[i].IsOnlyType && Names[i].Token.Value is string name && (!areTypes[i] || isNextToType || isOnlyName))
+            if (!Names[i].IsOnlyType && Names[i].Token.Value is string name && (!areTypes[i] || isNextToType || isOnlyName || Names[i].IsDeclared))
                 names.Add(name);
         }
 

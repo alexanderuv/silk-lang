@@ -339,23 +339,20 @@ internal sealed partial class Binder
         // Members that failed are declared first, so that their names mean them before any other.
         foreach (var member in declaration.Members.Where(member => !IsSupported(member)))
         {
+            // The parser has reported a type that it abandoned. Other members may follow the type in the same node.
             var nested = NameOfType(member);
-            if (nested is not null || member is ExtensionDeclaration)
+            if (member is not ErrorNode && (nested is not null || member is ExtensionDeclaration))
             {
                 // It has members of its own, which are bound like those of any other type.
                 if (type is ClassSymbol && member is TypeDeclaration)
                     continue;
 
-                // The parser has reported one that it abandoned.
-                if (member is not ErrorNode)
-                {
-                    if (type is ClassSymbol)
-                        ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
-                    else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
-                        ReportNotInInterface(nestedSpan, "a nested type");
-                    else if (nested is { } nestedName)
-                        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
-                }
+                if (type is ClassSymbol)
+                    ReportUnsupported(member.Span, DescribeNestedDeclaration(member));
+                else if (nested is { Span: var nestedSpan } && type is InterfaceSymbol)
+                    ReportNotInInterface(nestedSpan, "a nested type");
+                else if (nested is { } nestedName)
+                    _diagnostics.Report(DiagnosticDescriptors.Binder.TypeInStruct, nestedName.Span, nestedName.Value as string ?? "");
 
                 BindModifiers(member.Children.OfType<Modifier>());
                 continue;

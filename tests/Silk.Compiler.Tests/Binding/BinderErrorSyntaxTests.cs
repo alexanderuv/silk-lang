@@ -370,12 +370,25 @@ public sealed class BinderErrorSyntaxTests
     [InlineData("P: Int; Q: Int", "Q + A().P")]
     [InlineData("open fun P(): Int = 1\nfun Q(): Int = 1", "Q() + A().P()")]
     [InlineData("func P() Int { return 1 }\nval Q: Int = 1", "Q + A().P()")]
+    // So is a name that is also that of a type.
+    [InlineData("val Config: Config", "Config")]
+    [InlineData("val Version = 1", "Version")]
+    [InlineData("fun Random(): Int = 1", "Random()")]
+    [InlineData("private val Version: Int = 1", "Version")]
+    [InlineData("open fun Config(): Config = Config()", "Config()")]
     public void UseOfAMemberWithoutASilkKeyword_AddsNoDiagnostic(string member, string use)
     {
         foreach (var type in new[] { "class A", "struct A" })
-            AssertSyntaxErrors(1, $"{type} {{\n{member}\nfunc G() {{ Print({use}); Print(self.{use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
-        AssertSyntaxErrors(1, $"interface I {{\n{member}\n}}\nfunc F(i: I) {{ Print(i.{use.Replace("A()", "i", StringComparison.Ordinal)}) }}\nfunc Main() {{ }}");
+            AssertSyntaxErrors(1, $"class Config\n{type} {{\n{member}\nfunc G() {{ Print({use}); Print(self.{use}) }}\n}}\nfunc Main() {{ Print(A().{use}) }}");
+        AssertSyntaxErrors(1, $"class Config\ninterface I {{\n{member}\n}}\nfunc F(i: I) {{ Print(i.{use.Replace("A()", "i", StringComparison.Ordinal)}) }}\nfunc Main() {{ }}");
     }
+
+    [Theory]
+    [InlineData("class Node(val Value: Int)")]
+    [InlineData("class Node(val Value: Int) { }")]
+    [InlineData("struct Node(val Value: Int) { }")]
+    public void MemberWithoutASilkKeyword_AfterABrokenNestedType_IsDeclared(string type)
+        => AssertSyntaxErrors(1, $"class A {{\n{type}\nfun F(): Int = 1\nval X: Int = 1\n}}\nfunc Main() {{ Print(A().F() + A().X); A.Node(1) }}");
 
     [Theory]
     [InlineData("fun Area(): Double", "override func Area(): Double = 2.0")]

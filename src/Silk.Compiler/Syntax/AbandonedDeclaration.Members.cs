@@ -16,7 +16,8 @@ internal readonly partial record struct AbandonedDeclaration
     /// <summary>
     /// Reads the members that the <paramref name="tokens"/> of an error node in the body of a type declare: the one that
     /// they start (<see cref="FromErrorNode"/>), and each one without a keyword of Silk (<see cref="WithoutSilkKeyword"/>).
-    /// Nothing stops at these, so an error node may have several, each at the start of a line or after a <c>;</c>.
+    /// Skipping does not stop at the latter, so an error node may have several, each at the start of a line or after a
+    /// <c>;</c>.
     /// </summary>
     public static IEnumerable<AbandonedDeclaration> MembersIn(ImmutableArray<Token> tokens)
     {
@@ -68,7 +69,7 @@ internal readonly partial record struct AbandonedDeclaration
         return isDeclaration
             ? new AbandonedDeclaration(
                 IsFunctionName(tokens, name) ? TokenKind.FuncKeyword : TokenKind.VarKeyword,
-                NamesOf(tokens, row, mayHaveTypeParameters: false),
+                NamesWithoutKeyword(tokens, row, isDeclared: true),
                 IsAssignable: true)
             : null;
     }
