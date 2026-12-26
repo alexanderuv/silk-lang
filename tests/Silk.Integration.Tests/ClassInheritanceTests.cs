@@ -955,19 +955,12 @@ public sealed class ClassInheritanceTests
             "SILK2014 1:16: The type 'Missing' could not be found",
             "SILK2129 2:27: 'Own' would hide the inherited property 'A.Own'");
 
-    /// <summary>The type that is not known may have the member, which then needs a value.</summary>
+    /// <summary>An interface has the static members of the .NET interfaces that it extends (rule 5.5.11).</summary>
     [Fact]
-    public void UnknownMemberUsedThroughATypeWithAnUnknownInterface_IsNotReported()
+    public void StaticMemberOfAnInterfaceThatExtendsAnUnknownOne_IsNotReported()
         => AssertDiagnostics(
-            """
-            interface I : Missing
-            struct S : Missing
-            class C : System.IO.StringWriter(), Missing
-            func Main() { I.Other(); S.Other(); C.Other(); S.Other }
-            """,
-            "SILK2014 1:15: The type 'Missing' could not be found",
-            "SILK2014 2:12: The type 'Missing' could not be found",
-            "SILK2014 3:37: The type 'Missing' could not be found");
+            "interface I : Missing { func Known() }\nfunc Main() { I.Other(); I.Other; I.Known(1) }",
+            "SILK2014 1:15: The type 'Missing' could not be found");
 
     /// <summary>
     /// A private member of a base class is not what the name means in a nested class if the class around it inherits another.

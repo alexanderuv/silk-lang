@@ -395,10 +395,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/> may inherit a member <paramref name="name"/> that is not known,
     /// from a type that has been reported, or one that has been reported itself. A struct does not
-    /// inherit static ones (rule 4.10.3).
+    /// inherit static ones (rule 4.10.3), but an interface may have those of a .NET one (rule 5.5.11).
     /// </summary>
     private bool MayInheritUnknownMember(DeclaredTypeSymbol type, string name, bool isStatic)
-        => type.HasUnknownSupertypes && (!isStatic || type is ClassSymbol)
+        => type.HasUnknownSupertypes && (!isStatic || type is not StructSymbol)
             || HierarchyOf(NamedTypeOf(type)).Skip(1).Any(inherited => inherited.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, name))
             || type.AllInterfaces.OfType<InterfaceSymbol>().Any(inherited => HasFailedMember(inherited, name));
 

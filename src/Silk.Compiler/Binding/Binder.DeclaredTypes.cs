@@ -1084,8 +1084,7 @@ internal sealed partial class Binder
         }
 
         var declared = InheritingTypeOf(type) as DeclaredTypeSymbol ?? throw new UnreachableException($"'{type.Name}' is a type of the program.");
-        // One that is not known would be the wrong kind to use through the type, but there would be one.
-        if (!MayInheritUnknownMember(declared, name, isStatic: false) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
+        if (!MayInheritUnknownMember(declared, name, isStatic) && (isStatic || !ReportExplicitMember(declared, name, type.IsSuper, isCall, span, site)) && !ReportHiddenMember(declared, name, span, site) && !ReportInaccessibleMemberOfAny(name, span))
             ReportUnknownMember(type, name, span);
         return null;
     }
