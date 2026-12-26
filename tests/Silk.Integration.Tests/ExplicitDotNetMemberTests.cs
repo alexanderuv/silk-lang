@@ -491,6 +491,27 @@ public sealed class ExplicitDotNetMemberTests
         TestReferences.WithLibrary);
 
     /// <summary>
+    /// A member of another kind hides such an override (rule 4.9.4), wherever the interface is and whether its type is written.
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class D : Original(), K { let Clone = 1 }", "1:55")]
+    [InlineData("class D : Original(), K { let Clone = 1 }", "1:46")]
+    [InlineData("class D : Original(), K { override let Clone: Int = 1 }", "1:55")]
+    [InlineData("abstract class D(let Clone: Int) : Original(), K", "1:37")]
+    [InlineData("abstract class D : Original(), K { class Clone { } }", "1:57")]
+    public void MemberOfAnotherKindBesideAMoreSpecificOverride_IsReported(string program, string position)
+    {
+        foreach (var signature in new[] { "Clone()", "Clone(): String" })
+        {
+            LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+                TestReferences.WithLibrary,
+                $"public interface K : ICloneable {{ override func {signature} = Text() }}; public func Text() = \"k\"",
+                $"import System; {program}",
+                $"SILK2129 {position}: 'Clone' would hide the inherited method 'K.Clone'");
+        }
+    }
+
+    /// <summary>
     /// A public method does not get the default values of a method that the C# class implements explicitly beside it (rule
     /// 4.9.3). One of Silk that overrides it implements the interface method again.
     /// </summary>

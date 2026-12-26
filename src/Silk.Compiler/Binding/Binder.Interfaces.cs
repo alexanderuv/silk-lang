@@ -388,7 +388,8 @@ internal sealed partial class Binder
             ? type is ClassSymbol { IsAbstract: true }
             : alike.FirstOrDefault(IsPublicInstanceMember) is not { } own || IsUnrelated(own);
 
-        // An inferred type is not known before everything is declared that the body can use. It counts as the same until then.
+        // An inferred type is not known before everything is declared that the body can use. It counts as the same until then,
+        // and 'CheckMembersBesideInferred' asks again.
         bool HasMoreSpecificTypeThanOverridden()
             => (_areAllDeclared || IsTypeKnown(member))
                 && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
