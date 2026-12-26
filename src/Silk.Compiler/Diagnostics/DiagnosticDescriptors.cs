@@ -1744,7 +1744,7 @@ internal static class DiagnosticDescriptors
             messageFormat: "'{0}' calls its base constructor with ': super(...)'; list '{1}' without parentheses",
             severity: DiagnosticSeverity.Error);
 
-        /// <summary>A <c>super.init(...)</c>, although only a header can call a base constructor (rule 4.7.2).</summary>
+        /// <summary>A <c>super.init(...)</c>, or a <c>super(...)</c> outside a header: only a header can call a base constructor (rule 4.7.2).</summary>
         public static readonly DiagnosticDescriptor BaseCallOutsideHeader = new(
             id: "SILK2241",
             title: "Base constructor called outside a header",

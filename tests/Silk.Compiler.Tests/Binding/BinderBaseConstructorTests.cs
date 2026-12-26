@@ -67,9 +67,50 @@ public sealed class BinderBaseConstructorTests
     public void BaseConstructorCalledOutsideAHeader_IsReportedOnce(string declaration, params string[] positions)
         => AssertErrors(Base + declaration + Main, [.. positions.Select(static position => $"SILK2241 {position}: {OutsideHeader}")]);
 
-    [Fact]
-    public void BaseConstructorCalledOutsideAType_IsAnErrorAboutSuper()
-        => AssertErrors("func F() { super.init() }" + Main, "SILK2231 1:12: 'super' can only be used in a member of a class, struct or interface");
+    /// <summary>
+    /// <c>super(...)</c> outside a header, as in Java and TypeScript, means what <c>super.init(...)</c> means there.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : Base { init() { super(1) } }", "5:27")]
+    [InlineData("class C : Base { init() { super(N, Missing) } }", "5:27")]
+    [InlineData("class C : Base { init() { Print(1); super(1); super(1) } }", "5:37", "5:47")]
+    [InlineData("class C : Base { init(b: Bool) { if b { super(1) } else { super(2) } } }", "5:41", "5:59")]
+    [InlineData("class C : Base { init() { let a = super(1) } }", "5:35")]
+    [InlineData("class C : Base { init() { super<Base>(1) } }", "5:27")]
+    [InlineData("class C : Base { init() { super@C(1) } }", "5:27")]
+    [InlineData("class C : Base { init() { (super)(1) } }", "5:28")]
+    [InlineData("class C : Base { init() { super(1) { 2 } } }", "5:27")]
+    [InlineData("class C : Base { init() { super(1).F() } }", "5:27")]
+    [InlineData("class C : Base { init() : super(1) { super(1) } }", "5:38")]
+    [InlineData("class C : Base { init() : super(1) { }; func F(n: Int = super(1)) { } }", "5:57")]
+    [InlineData("class C : Base { init() : super(1) { }; init(x: Int) : super(super(1)) { } }", "5:62")]
+    [InlineData("class C : Base { init() : super(1) { }; init { super(1) } }", "5:48")]
+    [InlineData("class C : Base { init() : super(1) { }; var A: Int get() { super(1); return 1 } }", "5:60")]
+    [InlineData("class C : Empty() { func F() { super() } }", "5:32")]
+    [InlineData("class C(x: Int) : Base(x) { init() { super(1) } }", "5:38")]
+    [InlineData("class C { init() { super() } }", "5:20")]
+    [InlineData("struct C { init() { super() } }", "5:21")]
+    [InlineData("interface C { func F() { super() } }", "5:26")]
+    public void SuperCalledOutsideAHeader_IsReportedOnceAsACallOfTheBaseConstructor(string declaration, params string[] positions)
+        => AssertErrors(Base + declaration + Main, [.. positions.Select(static position => $"SILK2241 {position}: {OutsideHeader}")]);
+
+    /// <summary>
+    /// Without parentheses, <c>super</c> stands for no call of a constructor.
+    /// </summary>
+    [Theory]
+    [InlineData("super", "5:27")]
+    [InlineData("super[0]", "5:27")]
+    public void SuperWithoutParentheses_IsNoCallOfTheBaseConstructor(string statement, string position)
+        => AssertErrors(
+            $"{Base}class C : Base {{ init() {{ {statement} }} }}{Main}",
+            "SILK2244 5:18: The constructor must have ': super(...)' because 'Base' has no accessible constructor without arguments",
+            $"SILK2230 {position}: 'super' must be followed by '.' and a member");
+
+    [Theory]
+    [InlineData("super.init()")]
+    [InlineData("super()")]
+    public void BaseConstructorCalledOutsideAType_IsAnErrorAboutSuper(string call)
+        => AssertErrors($"func F() {{ {call} }}{Main}", "SILK2231 1:12: 'super' can only be used in a member of a class, struct or interface");
 
     [Theory]
     [InlineData("class C(x: Int) : Base(x) { init() : super(1) { } }", $"SILK2242 5:38: {InClassHeader}")]
@@ -144,6 +185,7 @@ public sealed class BinderBaseConstructorTests
     [Theory]
     [InlineData("class C : Base { init() : super(1 { } }")]
     [InlineData("class C : Base { init() { super.init(1 } }")]
+    [InlineData("class C : Base { init() { super(1 } }")]
     [InlineData("open class B { init(x: Int { }; init(s: String) { } }\nclass C : B { init() { } }\nclass D : B { init() : super(1, 2) { } }")]
     public void AbandonedCode_IsReportedOnlyByTheParser(string declarations) => AssertOnlySyntaxErrors(Base + declarations + Main);
 
