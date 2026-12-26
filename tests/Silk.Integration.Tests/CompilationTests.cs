@@ -284,6 +284,8 @@ public sealed class CompilationTests
             Box(Text=s, Item=c, Shape=Tile, Writer=null)
             Box(Text=null, Item=null, Shape=null, Writer=null)
             Box(Text=s, Item=null, Shape=null, Writer=null)
+            Box(Text=null, Item=null, Shape=Tile, Writer=null)
+            Box(Text=null, Item=null, Shape=Tile, Writer=null)
             Box(Text=local, Item=local, Shape=null, Writer=null)
             Box(Text=null, Item=1, Shape=null, Writer=null)
             true false true

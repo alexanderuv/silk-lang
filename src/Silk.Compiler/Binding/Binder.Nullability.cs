@@ -14,34 +14,34 @@ namespace Silk.Compiler.Binding;
 internal sealed partial class Binder
 {
     /// <summary>
-    /// Binds <c>T?</c>. <c>Unit</c> and <c>Nothing</c> cannot be made nullable (rule 3.7.1), and value types not yet.
+    /// Binds <c>T?</c>. Value types cannot be made nullable yet.
     /// </summary>
     private TypeSymbol BindNullableType(NullableTypeSyntax syntax, Scope scope)
     {
-        var element = syntax.ElementType;
-        TypeSymbol type;
-        if (NamesOf(element) is { } names)
-        {
-            var types = FindNamedTypes(element, names, scope);
-            if (types is [.., { Type: var named }] && (named == TypeSymbol.Unit || named == TypeSymbol.Nothing))
-            {
-                _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
-                return TypeSymbol.Error;
-            }
-
-            type = UseNamedType(element, names, types);
-        }
-        else
-        {
-            type = BindType(element, scope);
-        }
-
+        var type = BindElementType(syntax, scope);
         if (type == TypeSymbol.Error)
             return type;
         if (!type.IsValueType)
             return new NullableTypeSymbol(type);
 
         ReportUnsupported(syntax.Span, "A nullable value type");
+        return TypeSymbol.Error;
+    }
+
+    /// <summary>
+    /// Binds the <c>T</c> of <c>T?</c>, or reports that it cannot be made nullable, as <c>Unit</c> and <c>Nothing</c> (rule 3.7.1).
+    /// </summary>
+    private TypeSymbol BindElementType(NullableTypeSyntax syntax, Scope scope)
+    {
+        var element = syntax.ElementType;
+        if (NamesOf(element) is not { } names)
+            return BindType(element, scope);
+
+        var types = FindNamedTypes(element, names, scope);
+        if (types is not [.., { Type: var named }] || named != TypeSymbol.Unit && named != TypeSymbol.Nothing)
+            return UseNamedType(element, names, types);
+
+        _diagnostics.Report(DiagnosticDescriptors.Binder.TypeCannotBeNullable, syntax.Span, named.Name);
         return TypeSymbol.Error;
     }
 
@@ -171,23 +171,65 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Reports the methods of <paramref name="type"/>, or of a base class, that .NET would take for the implementation of an
+    /// Gets whether rule 4.9.1 allows a member of type <paramref name="actual"/> to override one of the nullable type
+    /// <paramref name="expected"/>, although their types differ. That is not yet supported.
+    /// </summary>
+    private bool IsSubtypeOfNullable(TypeSymbol actual, TypeSymbol expected)
+        => expected is NullableTypeSymbol && actual != expected && actual is { HasValue: true, IsValueType: false } && IsImplicitConversion(actual, expected);
+
+    /// <summary>
+    /// Gets whether one of two inherited members has a type that only <see cref="IsSubtypeOfNullable">differs from the
+    /// nullable one</see> of the other, so that one member could be both.
+    /// </summary>
+    private bool DifferByNull(ValueSymbol first, ValueSymbol second)
+        => !HasSetter(first) && !HasSetter(second)
+            && (IsSubtypeOfNullable(TypeOf(first), TypeOf(second)) || IsSubtypeOfNullable(TypeOf(second), TypeOf(first)));
+
+    /// <summary>
+    /// Reports a method that <paramref name="type"/> declares or inherits if .NET would take it for the implementation of an
     /// interface method with a body, although a parameter of only one of the two is nullable, so that in Silk the body stays
     /// (rule 4.9.1). Keeping it is not yet supported.
     /// </summary>
     private void CheckMethodsLikeDefaults(DeclaredTypeSymbol type)
     {
-        var implemented = type.Methods.Concat(type.ExplicitMethods).SelectMany(static method => method.Implemented).ToHashSet();
-        var defaults = type.ReimplementedInterfaces.OfType<InterfaceSymbol>().SelectMany(static declaring => declaring.Methods)
-            .Where(method => !method.IsAbstract && !implemented.Contains(method)).ToList();
-        for (var declaring = type; declaring is not null; declaring = (declaring as ClassSymbol)?.BaseType as ClassSymbol)
+        if (FindMethodLikeDefault(type) is not var (method, body))
+            return;
+
+        // It has been reported for the base class.
+        for (var @base = BaseOf(type); @base is not null; @base = BaseOf(@base))
         {
-            // An override of nothing has been reported.
-            foreach (var method in declaring.Methods.Where(static method => method.IsVirtual && !(method is { IsOverride: true, Overridden: null, Implemented: [] })))
-            {
-                if (defaults.Exists(other => other.Name == method.Name && HaveSameDotNetSignature(other, method) && !HaveSameSignature(other, method)))
-                    ReportUnsupported(declaring == type ? DeclarationOf(method).Name.Span : type.Declaration.Name.Span, "A method that differs from an interface method with a body only in what is nullable");
-            }
+            if (FindMethodLikeDefault(@base)?.Default == body)
+                return;
         }
+
+        var isOwn = type.Methods.Contains(method);
+        ReportUnsupported(isOwn ? DeclarationOf((MethodSymbol)method).Name.Span : type.Declaration.Name.Span, "A method that differs from an interface method with a body only in what is nullable");
+
+        static DeclaredTypeSymbol? BaseOf(DeclaredTypeSymbol type) => (type as ClassSymbol)?.BaseType as ClassSymbol;
+    }
+
+    /// <summary>
+    /// Finds the method that <see cref="CheckMethodsLikeDefaults"/> reports for <paramref name="type"/>, and the interface
+    /// method whose body it would replace.
+    /// </summary>
+    private (FunctionSymbol Method, MethodSymbol Default)? FindMethodLikeDefault(DeclaredTypeSymbol type)
+    {
+        var implemented = type.Methods.Concat(type.ExplicitMethods).SelectMany(static method => method.Implemented).ToHashSet();
+        foreach (var body in type.ReimplementedInterfaces.OfType<InterfaceSymbol>().SelectMany(static declaring => declaring.Methods))
+        {
+            if (body.IsAbstract || implemented.Contains(body))
+                continue;
+
+            // The closest one counts, and an override of nothing has been reported.
+            var closest = type.Methods.Where(method => method.Name == body.Name && !(method is { IsOverride: true, Overridden: null, Implemented: [] }))
+                .Concat(InheritedMethodsOf(type, body.Name))
+                .FirstOrDefault(method => method is { IsVirtual: true, Visibility: Visibility.Public }
+                    && HaveSameDotNetParameters(method, body, (type as ClassSymbol)?.DotNetBaseClass)
+                    && !(IsTypeKnown(method) && IsTypeKnown(body) && TypeOf(method).DotNetType != TypeOf(body).DotNetType));
+            if (closest is not null && !HaveSameParameters(closest, body, (type as ClassSymbol)?.DotNetBaseClass))
+                return (closest, body);
+        }
+
+        return null;
     }
 }

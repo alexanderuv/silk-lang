@@ -635,6 +635,13 @@ internal sealed partial class Binder
     /// </summary>
     private void ReportAmbiguousMember(ValueSymbol first, ValueSymbol second, TextSpan span)
     {
+        // Rule 4.9.1 says which one is meant.
+        if (DifferByNull(first, second))
+        {
+            ReportUnsupported(span, "A use of an inherited member that has different types, one of them nullable, in two interfaces");
+            return;
+        }
+
         var names = new TypeNames([OwnerOf(first), OwnerOf(second)]);
         var (one, other) = (names.Of(OwnerOf(first)), names.Of(OwnerOf(second)));
         _diagnostics.Report(
@@ -1415,6 +1422,16 @@ internal sealed partial class Binder
                 names.Of(type),
                 QualifiedName(general),
                 $"its type and the type of '{QualifiedName(specific)}' differ by boxing, which is not yet supported");
+        }
+        else if (DifferByNull(first, second))
+        {
+            _diagnostics.Report(
+                DiagnosticDescriptors.Binder.CannotImplement,
+                span,
+                notes,
+                names.Of(type),
+                QualifiedName(second),
+                $"its type differs from the type of '{QualifiedName(first)}', and one of them is nullable, which is not yet supported");
         }
         else
         {

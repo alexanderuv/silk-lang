@@ -18,10 +18,16 @@ open class Square(var Tag: String?, var Next: Square?) : Shape {
 
 class Tile(tag: String?) : Square(tag, null)
 
+class Dot : Shape {
+    override let Label: String? = null
+    override func Neighbor(name: String?): Shape? = HasDots ? self : Tile("near")
+}
+
 struct Box(let Text: String?, var Item: Any?, let Shape: Shape?, let Writer: TextWriter?)
 
 let first: String? = "first"
 var none: String? = null
+let HasDots = false
 
 func Echo(text: String?): String? = text
 func Widen(tile: Tile?): Square? { return tile }
@@ -72,6 +78,10 @@ func Main() {
     square.Extra = null
     Print(Box(square.Tag, square.Extra, square.Neighbor("n"), null))
     Print(Box(square.Label, null, null, null))
+
+    // The branches are of classes that only have the interface in common.
+    Print(Box(null, null, HasDots ? Dot() : Tile("branch"), null))
+    Print(Box(null, null, Dot().Neighbor(null), null))
 
     // A value has the type of its variable, and a conditional that of its branches.
     let copy = some

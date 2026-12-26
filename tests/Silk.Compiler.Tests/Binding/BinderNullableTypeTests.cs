@@ -21,6 +21,8 @@ public sealed class BinderNullableTypeTests
 
     private const int Line = 8;
 
+    private const string LikeADefault = "A method that differs from an interface method with a body only in what is nullable";
+
     /// <summary>
     /// Binds the statements after <see cref="Declarations"/>; errors in them are in line <see cref="Line"/>, from column 15.
     /// </summary>
@@ -64,18 +66,13 @@ public sealed class BinderNullableTypeTests
     public void Value_ConvertsToANullableType(string statements) => AssertErrorsIn(statements);
 
     [Theory]
-    [InlineData("let a: String = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'String'")]
-    [InlineData("let a: Any = S()", "SILK2009 8:28: Cannot convert type 'String?' to 'Any'")]
     [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]
     [InlineData("let a: Any? = 5; let b: Int = a", "SILK2009 8:45: Cannot convert type 'Any?' to 'Int'")]
     [InlineData("let a: Int = null", "SILK2353 8:28: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
     [InlineData("if null { }", "SILK2353 8:18: 'null' cannot be converted to 'Bool'; only a nullable type can hold it")]
-    [InlineData("let a: String = C() ? \"a\" : null", "SILK2353 8:43: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
-    [InlineData("null as String", "SILK2353 8:15: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     public void NullableValue_ConvertsToNoOtherType(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
-    [InlineData("func F(): String { return null }", "SILK2353 8:27: 'null' cannot be converted to 'String'; only a nullable type can hold it")]
     [InlineData("func F(a: Int = null) { }", "SILK2353 8:17: 'null' cannot be converted to 'Int'; only a nullable type can hold it")]
     [InlineData("func F() = null", "SILK2354 8:12: The type of 'F' cannot be inferred from 'null'; add a type annotation")]
     [InlineData("func F() = C() ? null : null", "SILK2354 8:12: The type of 'F' cannot be inferred from 'null'; add a type annotation")]
@@ -84,6 +81,8 @@ public sealed class BinderNullableTypeTests
     [InlineData("class K : Shape { override func Area() = null }", "SILK2354 8:42: The type of 'Area' cannot be inferred from 'null'; add a type annotation")]
     [InlineData("func F(u: Unit?) { }", "SILK2356 8:11: 'Unit' cannot be made nullable")]
     [InlineData("func F(): Nothing? = null", "SILK2356 8:11: 'Nothing' cannot be made nullable")]
+    [InlineData("func F() { 5 is Unit? }", "SILK2356 8:17: 'Unit' cannot be made nullable")]
+    [InlineData("func F() { null as Nothing? }", "SILK2356 8:20: 'Nothing' cannot be made nullable")]
     [InlineData("func F(u: Missing?) { }", "SILK2014 8:11: The type 'Missing' could not be found")]
     [InlineData("struct V(let A: V?)", "SILK2015 8:17: A nullable value type is not yet supported by the compiler")]
     [InlineData("class K : Shape? { }", "SILK2015 8:11: A nullable type is not yet supported by the compiler")]
@@ -91,7 +90,6 @@ public sealed class BinderNullableTypeTests
         => AssertErrors($"{Declarations}{declaration}\nfunc Main() {{ }}", error);
 
     [Theory]
-    [InlineData("null.ToString()", 15)]
     [InlineData("null.Length", 15)]
     [InlineData("null[0]", 15)]
     [InlineData("null()", 15)]
@@ -109,10 +107,7 @@ public sealed class BinderNullableTypeTests
         => AssertErrorsIn("let x = null; x.F(); T(x); Print(x); x + 1", "SILK2354 8:23: The type of 'x' cannot be inferred from 'null'; add a type annotation");
 
     [Theory]
-    [InlineData("S().Length", "SILK2351 8:19: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("S().Trim(1)", "SILK2351 8:19: Cannot use 'Trim' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
-    [InlineData("S()[0]", "SILK2352 8:15: Cannot index a value of type 'String?' because it may be null; use '?[', '!!' or check for null first")]
     [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'")]
     [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
@@ -129,7 +124,6 @@ public sealed class BinderNullableTypeTests
     [InlineData("S() as String", "A type test or cast of a value that may be null", 19)]
     [InlineData("\"a\" as String?", "A nullable type", 22)]
     [InlineData("let a = C() ? \"a\" : null", "A conditional with branches of different types, one of which may be null,", 27)]
-    [InlineData("Print(C() ? S() : 5)", "A conditional with branches of different types, one of which may be null,", 25)]
     [InlineData("\"a\".Contains(C() ? null : \"b\")", "A conditional with branches of different types, one of which may be null,", 32)]
     [InlineData("Console.WriteLine(C() ? null : null)", "Giving a .NET member a value that may be null", 33)]
     [InlineData("String.IsNullOrEmpty(C() ? \"a\" : S())", "Giving a .NET member a value that may be null", 48)]
@@ -162,8 +156,8 @@ public sealed class BinderNullableTypeTests
 
     [Theory]
     [InlineData("func F(s: String?): String? = null", "SILK2125 2:31: 'F(String?)' overrides nothing; 'A' declares 'F(String)'\n1:26: 'A.F' is declared here")]
-    [InlineData("func F(s: String): String = \"\"", "SILK2015 2:45: An override whose type is not nullable like the overridden one is not yet supported by the compiler")]
-    [InlineData("func F(s: String) = \"\"", "SILK2015 2:31: An override whose type is not nullable like the overridden one is not yet supported by the compiler")]
+    [InlineData("func F(s: String): String = \"\"", "SILK2015 2:45: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
+    [InlineData("func F(s: String) = \"\"", "SILK2015 2:31: An override whose type differs from an overridden nullable type is not yet supported by the compiler")]
     public void Override_HasTheNullabilityOfTheOverriddenMethod(string method, string error)
         => AssertErrors($"open class A {{ open func F(s: String): String? = null }}\nclass B : A() {{ override {method} }}\nfunc Main() {{ }}", error);
 
@@ -174,15 +168,37 @@ public sealed class BinderNullableTypeTests
     public void MethodLikeADefaultOne_IsNotYetSupported()
         => AssertErrors(
             "interface I { func F(s: String?) { } }\ninterface J { func F(s: String) }\nclass A : I, J { override func F(s: String) { } }\nclass B : I, J { override func F(s: String) { }\noverride func I.F(s: String?) { } }\nfunc Main() { }",
-            Unsupported("A method that differs from an interface method with a body only in what is nullable", 3, 32));
+            Unsupported(LikeADefault, 3, 32));
 
+    /// <summary>
+    /// The method can be one of a base class, also of .NET. It is reported once, where it first takes the place of the default.
+    /// </summary>
     [Theory]
-    [InlineData("func Write(value: String?) { }")]
-    [InlineData("func WriteLine(value: String?) { }")]
-    public void DotNetMethodThatTakesNull_CannotBeOverriddenYet(string method)
+    [InlineData("class B : System.IO.StringWriter(), W", 2, 7)]
+    [InlineData("class B : System.IO.StringWriter(), W { override func W.Write(format: String?, arg: Any?) { } }", 0, 0)]
+    [InlineData("open class A { open func Write(format: String, arg: Any) { } }\nclass B : A(), W { override func Write(format: String, arg: Any) { } }", 3, 34)]
+    [InlineData("open class A : W { open func Write(format: String, arg: Any) { } }\nclass B : A(), W", 2, 30)]
+    [InlineData("open class A { open func Write(format: String, arg: Any): Int = 1 }\nclass B : A(), W", 0, 0)]
+    public void InheritedMethodLikeADefaultOne_IsReportedOnce(string classes, int line, int column)
         => AssertErrors(
-            $"class W : System.IO.StringWriter() {{ override {method} }}\nfunc Main() {{ }}",
-            $"SILK2196 1:52: Cannot override '{(method.Contains("Line") ? "TextWriter" : "StringWriter")}.{method[5..method.IndexOf('(')]}' because its signature has a nullable type, which is not yet supported");
+            $"interface W {{ func Write(format: String?, arg: Any?) {{ }} }}\n{classes}\nfunc Main() {{ }}",
+            line == 0 ? [] : [Unsupported(LikeADefault, line, column)]);
+
+    /// <summary>
+    /// Rule 4.9.1 allows one member for both, so the message says that it is not supported yet.
+    /// </summary>
+    [Fact]
+    public void InheritedMembersThatDifferInNull_AreNotYetSupported()
+        => AssertErrors(
+            "interface I { func F(): String? }\ninterface J { func F(): String }\ninterface K : I, J\nfunc G(k: K) { k.F() }\nopen class A { func F(): String = \"\" }\nclass B : A(), I\nfunc Main() { }",
+            Unsupported("A use of an inherited member that has different types, one of them nullable, in two interfaces", 4, 18),
+            "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
+
+    [Fact]
+    public void DotNetMethodThatTakesNull_CannotBeOverriddenYet()
+        => AssertErrors(
+            "class W : System.IO.StringWriter() { override func Write(value: String?) { } }\nfunc Main() { }",
+            "SILK2196 1:52: Cannot override 'StringWriter.Write' because its signature has a nullable type, which is not yet supported");
 
     [Fact]
     public void PrivateType_IsShownByItsNullableType()

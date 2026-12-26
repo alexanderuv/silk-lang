@@ -238,7 +238,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, have the same
-    /// parameter types, as <see cref="HasParametersOf"/> compares them.
+    /// parameter types, as <see cref="HasParametersOf"/> compares them. Null fits both or neither, except that a .NET parameter
+    /// that takes null is still like one of the program that does not.
     /// </summary>
     /// <param name="first">A method.</param>
     /// <param name="second">Another one.</param>
@@ -247,8 +248,22 @@ internal sealed partial class Binder
     /// </param>
     private bool HaveSameParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended = null)
     {
+        return HaveSameDotNetParameters(first, second, extended) && !TakesMoreNulls(first, second) && !TakesMoreNulls(second, first);
+
+        static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
+            => method.Parameters.Zip(other.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol
+                && !(other is MetadataMethod dotNet ? dotNet.AcceptsNull(pair.Second) : pair.Second.Type is NullableTypeSymbol));
+    }
+
+    /// <summary>
+    /// Gets whether .NET takes <paramref name="first"/> and <paramref name="second"/>, two methods of the same name, for
+    /// methods with the same parameters. The <c>?</c> of a reference type does not count there.
+    /// </summary>
+    /// <inheritdoc cref="HaveSameParameters" path="/param"/>
+    private bool HaveSameDotNetParameters(FunctionSymbol first, FunctionSymbol second, MetadataTypeSymbol? extended)
+    {
         if (first is not MetadataFunction && second is not MetadataFunction)
-            return HaveSameSignature(first, second);
+            return HaveSameDotNetSignature(first, second);
         if (first.Parameters.Count != second.Parameters.Count || IsGeneric(first) || IsGeneric(second))
             return false;
 
@@ -259,15 +274,7 @@ internal sealed partial class Binder
             return false;
         }
 
-        // What .NET declares keeps its nullability in an override (rule 4.9.1).
-        if (TakesMoreNulls(first, second) || TakesMoreNulls(second, first))
-            return false;
-
         return IdentitiesOf(first).Zip(IdentitiesOf(second)).All(static pair => pair.First is not null && pair.First == pair.Second);
-
-        static bool TakesMoreNulls(FunctionSymbol method, FunctionSymbol other)
-            => other is MetadataMethod dotNet
-                && method.Parameters.Zip(dotNet.Parameters).Any(pair => pair.First.Type is NullableTypeSymbol && !dotNet.AcceptsNull(pair.Second));
 
         IEnumerable<string?> IdentitiesOf(FunctionSymbol method)
             => method is MetadataFunction dotNet
@@ -571,10 +578,9 @@ internal sealed partial class Binder
         if ((syntax?.Span ?? DeclaredAtOf(member)) is not { } span)
             throw new UnreachableException($"'{member.Name}' overrides nothing.");
 
-        // Rule 4.9.1 allows an override that never returns null.
-        if (!hasSetter && !actual.IsValueType && expected is NullableTypeSymbol && IsImplicitConversion(actual, expected))
+        if (!hasSetter && IsSubtypeOfNullable(actual, expected))
         {
-            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, "An override whose type is not nullable like the overridden one");
+            diagnostics.Report(DiagnosticDescriptors.Binder.UnsupportedConstruct, span, "An override whose type differs from an overridden nullable type");
             return false;
         }
 
