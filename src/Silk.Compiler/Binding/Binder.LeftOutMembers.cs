@@ -377,7 +377,6 @@ internal sealed partial class Binder
         if (main is not null && running?.ContainingType is not ClassSymbol && IsLeftToDotNet(type, main))
         {
             // The .NET base class implements that one, but the class can have a default for another.
-            alike = alike.RemoveAll(member => IsImplementedByDotNet(type, member));
             return result with { Apart = result.Apart.Union(BridgesPast(type, leftOut, result, isNew: false, alike, bridges, forwarders)) };
         }
 
@@ -439,10 +438,10 @@ internal sealed partial class Binder
         List<FunctionSymbol> apart = [];
         foreach (var member in alike)
         {
-            // A member of a class for it is matched like any other. No bridge can call one of an interface that the type cannot use,
-            // so it is reported where .NET would need that (see 'FindHiddenRunWith'), nor can one be for a member that Silk cannot
-            // declare (see 'CheckDefaultsLikeLeftOut').
-            if (DeclarationObstacleOf(member) is not null || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
+            // A member of a class for it is matched like any other, and what the .NET base class has for it stays. No bridge can call
+            // one of an interface that the type cannot use, so it is reported where .NET would need that (see 'FindHiddenRunWith'),
+            // nor can one be for a member that Silk cannot declare (see 'CheckDefaultsLikeLeftOut').
+            if (DeclarationObstacleOf(member) is not null || IsImplementedByDotNet(type, member) || FindRunning(type, member) is not { ContainingType: { IsInterface: true } declaring } running || !CanUse(type, declaring))
                 continue;
 
             var isInherited = BaseClassOf(type) is { } baseClass

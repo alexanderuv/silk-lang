@@ -425,8 +425,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets the interfaces that this class or struct of a Silk assembly lists in the source or implements again, with those that
-    /// they extend. Its metadata also lists one that only a class which is not from Silk has, if there is a bridge to a default
-    /// of it.
+    /// they extend.
     /// </summary>
     public IEnumerable<MetadataTypeSymbol> ListedInterfaces => ReadListedInterfaces().Select(static listed => listed.Type);
 
@@ -438,7 +437,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     {
         foreach (var (type, isInSource) in Assembly.Read(ReadInterfaces))
         {
-            if (type is null || LeavingBridges.Any(slot => slot.DeclaringType == type) && ClosestOutsideSilk?.Supertypes.Types.Contains(type) is true)
+            if (type is null)
                 continue;
 
             foreach (var listed in type.ExtendedInterfaces.Prepend(type))
@@ -564,7 +563,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         var (isListed, isLeft) = (false, false);
         foreach (var declaring in LookupLevels.Types.SelectMany(static level => level))
         {
-            // The bridge needs a row for the interface, so that does not mean that the class lists it.
+            // The bridge runs, so a class that lists the interface does not make the runtime take a public method.
             if (declaring.LeavingBridges.Contains(method))
             {
                 isLeft = true;
@@ -748,8 +747,8 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     private bool HasSilkMemberFor(MetadataMethod method)
     {
         var property = method.DeclaringType.FindPropertyWith(method);
-        // Its subclasses keep what it implements the interface member with. A bridge needs a row for the interface, too.
-        var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method) && !declaring.LeavingBridges.Contains(method));
+        // Its subclasses keep what it implements the interface member with.
+        var first = SilkClasses.LastOrDefault(declaring => declaring.HasInterfaceOf(method));
         return first?.SilkClasses.Any(HasMemberLike) is true;
 
         bool HasMemberLike(MetadataTypeSymbol declaring)
