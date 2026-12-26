@@ -697,9 +697,18 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The member itself or an override, or <see langword="null"/> if there is no default.</returns>
     private static ValueSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, ValueSymbol member)
-        => InterfaceMembers.FindShared(member, interfaces.SelectMany(PublicMembersOf)).Any(shared => FindClosestOverrides(interfaces, shared).Exists(IsAbstract)) ? null
-            : FindClosestOverrides(interfaces, member) is [var first, ..] ? first
+    {
+        List<ValueSymbol> withoutBody =
+        [
+            .. InterfaceMembers.FindShared(member, interfaces.SelectMany(PublicMembersOf)).Where(static shared => IsAbstract(shared) && ImplementedBy(shared).Any()),
+        ];
+        // One that another interface overrides again takes nothing away.
+        if (withoutBody.Count > 0 && withoutBody.Except(interfaces.SelectMany(MembersOf).SelectMany(ImplementedBy)).Any())
+            return null;
+
+        return FindClosestOverrides(interfaces, member) is [var first, ..] ? first
             : IsAbstract(member) ? null : member;
+    }
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the

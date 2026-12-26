@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Silk.Testing;
 using static Silk.Integration.Tests.LibraryInterfaceTests;
 
@@ -275,6 +276,31 @@ public sealed class JoinedDefaultTests
         const string Output = "C C C C C C\n";
         await AssertRunsWithLibraryAsync($"{library}\n{Last}", program, Output);
         await AssertRunsWithLibrariesAsync([library, Last], program, Output);
+    }
+
+    /// <summary>
+    /// Whether an interface takes a default away is looked up once for all members that belong together, however many there are.
+    /// </summary>
+    [Fact]
+    public async Task DefaultsBelowManyAbstractClasses_AreFoundInAReasonableTime()
+    {
+        const int Depth = 64;
+        var types = Enumerable.Range(2, Depth - 1).Select(static i => $$"""
+            public interface P{{i}} : P{{i - 1}} { override let O: String; override func F(): String = "P{{i}}" }
+            public abstract class K{{i}} : K{{i - 1}}(), P{{i}}
+            """);
+        var time = Stopwatch.StartNew();
+        var result = await ProgramRunner.RunAsync(
+            $$"""
+            public interface P1 { let O: String; func F(): String }
+            public abstract class K1 : P1
+            {{string.Join('\n', types)}}
+            class C : K{{Depth}}() { override let O: String = "C" }
+            func Main() { let first: P1 = C(); Print("${first.O} ${first.F()}") }
+            """,
+            inspectAssembly: _ => time.Stop());
+        Assert.Equal("C P64\n", result.Output);
+        Assert.True(time.Elapsed < TimeSpan.FromSeconds(30), $"It took {time.Elapsed}.");
     }
 
     private static string Lines(string declarations) => declarations.Replace("; ", "\n", StringComparison.Ordinal);
