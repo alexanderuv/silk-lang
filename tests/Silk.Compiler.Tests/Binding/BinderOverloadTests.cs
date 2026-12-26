@@ -1058,6 +1058,102 @@ public sealed class BinderOverloadTests
             program.Diagnostics.Select(d => d.Descriptor));
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("if c { missing } else { 2 }")]
+    [InlineData("if c { 2 } else { missing }")]
+    [InlineData("c ? missing : 2")]
+    [InlineData("when { c -> missing; else -> 2 }")]
+    [InlineData("(c ? (missing) : 2)")]
+    [InlineData("c ? 1 : (if c { 2 } else { when { c -> 3; else -> missing } })")]
+    [InlineData("if c { let n = 1; missing + n } else { 2 }")]
+    [InlineData("-(c ? missing : 2)")]
+    [InlineData("(c ? missing : 2) + 1")]
+    [InlineData("Pick(c ? missing : 2, 1)")]
+    [InlineData("c ? Pick(c ? missing : 2, 1) : 2")]
+    [InlineData("if c { let unknown = missing; unknown } else { 2 }")]
+    public void Call_WithAnArgumentThatHasAnError_ReportsNothingAboutItsResult(string argument)
+    {
+        // Without the error, the call may mean the other overload, which returns an Int.
+        Assert.Equal(["The name 'missing' does not exist in the current context"], ErrorsOfPick(argument));
+    }
+
+    [Theory]
+    [InlineData("missing ? 1 : 2")]
+    [InlineData("if missing { 1 } else { 2 }")]
+    [InlineData("if c { missing; 1 } else { 2 }")]
+    [InlineData("when { missing -> 1; else -> 2 }")]
+    [InlineData("when (missing) { 1 -> 1; else -> 2 }")]
+    [InlineData("when (missing) { 1 -> 1; 2 -> 2 }")]
+    public void Call_WithAnErrorThatDoesNotChangeTheTypeOfItsArgument_StillReportsItsResult(string argument)
+    {
+        Assert.Equal(
+            ["The name 'missing' does not exist in the current context", "Cannot convert type 'String' to 'Int'"],
+            ErrorsOfPick(argument));
+    }
+
+    /// <summary>
+    /// Gets the errors of a program that uses the result of a call as an <c>Int</c>, whose first argument is
+    /// <paramref name="argument"/> and whose second one fits the overload that returns a <c>String</c> better.
+    /// </summary>
+    private static IEnumerable<string> ErrorsOfPick(string argument)
+        => Analyze($$"""
+            func Pick(a: Any, k: Any): Int = 1
+            func Pick(a: Int, k: Int): String = "p"
+            func Main() {
+                let c = true
+                let result: Int = Pick({{argument}}, 1)
+            }
+            """).Diagnostics.Select(static d => d.Message);
+
+    [Fact]
+    public void Call_WithAVariableOfAnUnknownType_ReportsNothingAboutItsResult()
+    {
+        AssertSingleError("""
+            func Pick(a: Any, k: Any): Int = 1
+            func Pick(a: Int, k: Int): String = "p"
+            func Use(a: Missing): Int = Pick(a, 1)
+            func Main() { }
+            """, DiagnosticDescriptors.Binder.UndefinedType, 3, 13);
+    }
+
+    [Theory]
+    [InlineData("2.5")]
+    [InlineData("c ? 2.5 : 2")]
+    [InlineData("c ? 2 : (if c { 2.5 } else { 2 })")]
+    [InlineData("if c { let n = 2.5; n } else { 2 }")]
+    [InlineData("when { c -> 2.5; else -> 2 }")]
+    public void Call_WithAnArgumentThatDoesNotFit_ReportsNothingAboutItsResult(string argument)
+    {
+        // Only one overload takes one argument, but the call may lack the other one of the second.
+        var (_, diagnostics, _) = Analyze($$"""
+            func Pick(a: Int): String = "p"
+            func Pick(a: Any, k: Any): Int = 1
+            func Main() {
+                let c = true
+                let result: Int = Pick({{argument}})
+            }
+            """);
+
+        Assert.Equal([DiagnosticDescriptors.Binder.ExplicitConversionRequired], diagnostics.Select(static d => d.Descriptor));
+    }
+
+    [Fact]
+    public void Call_WithAWhenThatMayCoverItsUnknownSubject_StillReportsItsResult()
+    {
+        // The parameter gives the argument its type, which what happens to other values does not change.
+        var (_, diagnostics, _) = Analyze("""
+            func Pick(a: Int): String = "p"
+            func Main() {
+                let result: Int = Pick(when (missing) { 1 -> 1; 2 -> 2 })
+            }
+            """);
+
+        Assert.Equal(
+            [DiagnosticDescriptors.Binder.UndefinedIdentifier, DiagnosticDescriptors.Binder.TypeMismatch],
+            diagnostics.Select(static d => d.Descriptor));
+    }
+
     [Fact]
     public void Call_ToOverloadsWithErroneousParameterTypes_ReportsOnlyTheTypes()
     {

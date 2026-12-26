@@ -12,4 +12,7 @@ func Main() {
 
     // Neither overload is more specific.
     Math.Round(return)
+
+    // Without the error in the branch, another overload may be the one that is meant.
+    let largest: Int = Math.Max(true ? missing : 2, 1L)
 }

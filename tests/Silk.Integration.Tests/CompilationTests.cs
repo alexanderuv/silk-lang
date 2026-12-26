@@ -1073,6 +1073,7 @@ public sealed class CompilationTests
                 $"{Binder.NoMatchingOverload.Id} 10:10: No overload of 'Math.Max' accepts these arguments",
                 $"{Binder.NoMatchingOverload.Id} 11:21: No overload of 'StringBuilder.Insert' accepts these arguments",
                 $"{Binder.AmbiguousCall.Id} 14:10: The call to 'Math.Round' is ambiguous between 2 overloads",
+                $"{Binder.UndefinedIdentifier.Id} 17:40: The name 'missing' does not exist in the current context",
             ]
         },
         {

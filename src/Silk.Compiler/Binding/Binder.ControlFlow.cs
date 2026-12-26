@@ -330,7 +330,8 @@ internal sealed partial class Binder
     /// ends in to <paramref name="type"/>. Something without a value of its own, such
     /// as a branch that returns, keeps its own type. A conditional of a value type that
     /// becomes an object settles on its own type first, because the object remembers it: a
-    /// <c>Float</c> branch of a <c>Double</c> conditional is boxed as a <c>Double</c>.
+    /// <c>Float</c> branch of a <c>Double</c> conditional is boxed as a <c>Double</c>. A conditional with a
+    /// branch that has an error, or does not convert, has the error type.
     /// </summary>
     private BoundExpression SettleOn(FlexibleValue value, TypeSymbol type)
     {
@@ -340,22 +341,39 @@ internal sealed partial class Binder
         if (value is FlexibleIf or FlexibleWhen && value.Type.IsValueType && !type.IsValueType)
             return BindConversion(Settle(value), type);
 
-        BoundExpression bound = value switch
+        BoundExpression bound;
+        switch (value)
         {
-            SettledValue settled => type.HasValue ? BindConversion(settled.Expression, type) : settled.Expression,
-            FlexibleBlock block => new BoundBlockExpression(block.Syntax, block.Statements,
-                block.Value is null ? null : SettleOn(block.Value, type)),
-            FlexibleIf ifValue => new BoundIfExpression(ifValue.Syntax, ifValue.Condition,
-                SettleOn(ifValue.Then, type), ifValue.Else is null ? null : SettleOn(ifValue.Else, type), type),
-            FlexibleWhen whenValue => new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable,
-                [.. whenValue.Entries.Select(entry => new BoundWhenEntry(entry.Syntax, entry.Conditions, SettleOn(entry.Body, type)))],
-                whenValue.Else is null ? null : SettleOn(whenValue.Else, type), whenValue.IsExhaustive, type),
-            _ => throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'."),
-        };
+            case SettledValue settled:
+                bound = type.HasValue ? BindConversion(settled.Expression, type) : settled.Expression;
+                break;
+            case FlexibleBlock block:
+                bound = new BoundBlockExpression(block.Syntax, block.Statements, block.Value is null ? null : SettleOn(block.Value, type));
+                break;
+            case FlexibleIf ifValue:
+                var then = SettleOn(ifValue.Then, type);
+                var otherwise = ifValue.Else is null ? null : SettleOn(ifValue.Else, type);
+                bound = new BoundIfExpression(ifValue.Syntax, ifValue.Condition, then, otherwise, TypeOfConditional([then, otherwise]));
+                break;
+            case FlexibleWhen whenValue:
+                List<BoundWhenEntry> entries = [.. whenValue.Entries.Select(entry => new BoundWhenEntry(entry.Syntax, entry.Conditions, SettleOn(entry.Body, type)))];
+                var @else = whenValue.Else is null ? null : SettleOn(whenValue.Else, type);
+                bound = new BoundWhenExpression(whenValue.Syntax, whenValue.Subject, whenValue.SubjectVariable, entries, @else,
+                    whenValue.IsExhaustive, TypeOfConditional([.. entries.Select(static entry => entry.Body), @else]));
+                break;
+            default:
+                throw new UnreachableException($"Unexpected flexible value '{value.GetType().Name}'.");
+        }
 
         if (value is FlexibleIf or FlexibleWhen)
             _conditionals[value.Syntax] = bound;
         return bound;
+
+        // A branch that does not convert has been reported. What happens to a value that no entry covers says nothing about the type.
+        TypeSymbol TypeOfConditional(IEnumerable<BoundExpression?> branches)
+            => branches.Any(static branch => branch?.Type == TypeSymbol.Error && branch is not BoundErrorExpression { Kind: BoundErrorKind.UnmatchedWhen })
+                ? TypeSymbol.Error
+                : type;
     }
 
     /// <summary>
