@@ -2146,6 +2146,8 @@ public sealed class CompilationTests
                 $"{Parser.ExpectedType.Id} 19:15: Expected type, got '='",
                 $"{Binder.MembersNotImplemented.Id} 21:7: 'Disc' does not implement 'Shape.Area(Int): Int'",
                 $"{Binder.TypeMismatch.Id} 28:21: Cannot convert type 'String' to 'Int'",
+                $"{Binder.UndefinedType.Id} 34:33: The type 'Unknown' could not be found",
+                $"{Binder.TypeMismatch.Id} 42:21: Cannot convert type 'String' to 'Int'",
             ]
         },
         // So does any token before the name that cannot start one, and each name of a list.
