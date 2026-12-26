@@ -11,7 +11,7 @@ Change the repo only in the worktree you start in, never in the main checkout. I
 
 Keep every scratch file, copy of the repo and build output that is outside your worktree in one folder named after the issue, and have the reviewer use it too.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run typechecking and the tests for the code you change regularly, and leave the full test suite to CI. Tell the reviewer the same.
 
 Commit your work, and open a pull request.
 

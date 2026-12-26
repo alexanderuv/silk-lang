@@ -69,7 +69,7 @@ internal abstract class DeclaredTypeSymbol : NamedTypeSymbol
     /// <summary>
     /// Gets whether the type itself lists a type after its <c>:</c> that is not known because it has been reported.
     /// </summary>
-    protected bool ListsUnknownTypes { get; private set; }
+    public bool ListsUnknownTypes { get; private set; }
 
     /// <summary>
     /// Gets the interfaces that the type lists after its <c>:</c>, each once and in source order, without those that
