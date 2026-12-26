@@ -24,6 +24,7 @@ public sealed class ExplicitDotNetMemberTests
     [InlineData("", "class D : Hermit(), J, IGreeter, IDisposable")]
     [InlineData("public open class C : Hermit()", "class D : C(), IGreeter, IDisposable, J")]
     [InlineData("public open class C : Hermit(), IGreeter, IDisposable", "class D : C(), J")]
+    [InlineData("public open class C : Hermit(), J", "class D : C(), IGreeter, IDisposable")]
     [InlineData("public open class C : Hermit(), IGreeter, IDisposable, J", "class D : C()")]
     [InlineData("public open class D : Hermit(), IGreeter, IDisposable, J", "")]
     [InlineData("public open class D : Hermit(), J, IGreeter, IDisposable", "")]
