@@ -61,6 +61,22 @@ public sealed class BinderMemberTests
         Assert.Equal(errors, program.Diagnostics.Select(static error => error.Message));
     }
 
+    /// <summary>
+    /// A static member of a .NET interface that is used through an interface of the program needs no object (rule 5.5.11).
+    /// </summary>
+    [Theory]
+    [InlineData("I.Name(1)", "Name")]
+    [InlineData("I.Count", "get_Count")]
+    public void StaticMemberOfAnExtendedInterface_IsCalledOnTheInterfaceThatDeclaresIt(string use, string method)
+    {
+        var (program, _) = Bind($"interface I : IStaticDeck\nfunc Main() {{ {use} }}", TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Empty(program.Diagnostics);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body!.Statements)).Expression);
+        Assert.Null(call.Receiver);
+        Assert.Equal(("IStaticDeck", method), (call.Function.ContainingType?.Name, call.Function.Name));
+    }
+
     [Fact]
     public void FieldRead_KeepsTheField()
     {

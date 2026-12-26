@@ -41,7 +41,7 @@ internal sealed partial class Binder
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
-        var members = InheritedFromInterfaces(type, name, includesOwn);
+        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member));
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper
@@ -775,7 +775,7 @@ internal sealed partial class Binder
 
             var names = new TypeNames([type, first, second]);
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second));
+                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member));
         }
     }
 
@@ -848,8 +848,16 @@ internal sealed partial class Binder
             names.Of(type),
             name,
             one,
-            other);
+            other,
+            AdviceToChooseOne(type, first));
     }
+
+    /// <summary>
+    /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
+    /// interfaces. An interface cannot override one that a static member hides, except explicitly (rule 4.10.3).
+    /// </summary>
+    private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
+        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenByStatic(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 
