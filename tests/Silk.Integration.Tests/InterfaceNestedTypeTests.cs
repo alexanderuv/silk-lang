@@ -101,6 +101,42 @@ public sealed class InterfaceNestedTypeTests
         WithLibrary);
 
     /// <summary>
+    /// It does so whichever of the two a C# interface lists first (rule 5.5.11).
+    /// </summary>
+    [Fact]
+    public Task MemberBesideANestedTypeInACSharpInterface_ComesFirst() => AssertRunsAsync(
+        """
+        interface I : ICupboardChest
+        class C : I, IChestCupboard
+        func Use(a: ICupboardChest, b: IChestCupboard, i: I): String
+            = "${a.Drawer} ${b.Drawer} ${i.Drawer}, ${a.Pouch} ${b.Pouch} ${i.Pouch}, ${a.Wood()} ${b.Wood()} ${i.Wood()}"
+        func Main() {
+            let ICupboardChest: ICupboardChest = C()
+            Print("${Use(C(), C(), C())}, ${ICupboardChest.Drawer} ${ICupboardChest.Drawer.Equals(46)} ${ICupboardChest.Wood()}")
+            Print("${IChestCupboard.Drawer.Size} ${IChestCupboard.Wood.Oak}")
+        }
+        """,
+        "46 46 46, 47 47 47, 48 48 48, 46 true 48\n7 Oak\n",
+        WithLibrary);
+
+    [Fact]
+    public void WrongUseBesideAMember_IsReported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        func Use(a: ICupboardChest, b: IChestCupboard) { a.Wood; b.Wood; a.Shelf; a.Drawer.Size }
+        func Name(a: ICupboardChest.Pouch, b: IChestCupboard.Pouch) { }
+        func Main() { ICupboardChest.Drawer; IChestCupboard.Drawer }
+        """,
+        "SILK2084 1:52: 'IChest.Wood' is a method and must be called",
+        "SILK2084 1:60: 'IChest.Wood' is a method and must be called",
+        "SILK2072 1:68: 'ICupboardChest.Shelf' is static; use it through the type 'ICupboardChest'",
+        "SILK2065 1:84: The type 'Int' has no member named 'Size'",
+        "SILK2015 2:14: A generic type is not yet supported by the compiler",
+        "SILK2015 2:39: A generic type is not yet supported by the compiler",
+        "SILK2064 3:15: 'ICupboardChest.Drawer' is a type and cannot be used as a value",
+        "SILK2064 3:38: 'IChestCupboard.Drawer' is a type and cannot be used as a value");
+
+    /// <summary>
     /// An override hides nothing but what it overrides, also in an interface of another Silk assembly.
     /// </summary>
     [Fact]
@@ -199,8 +235,44 @@ public sealed class InterfaceNestedTypeTests
     [InlineData("class C : I.Shelf()\ninterface I : ICupboard, C.Nope", "SILK2189 2:26: The base types of 'I' lead back to 'I'")]
     [InlineData("interface A : B.ILock, ICupboard\ninterface B : A.Nope, ICupboard", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
     [InlineData("class A : B\ninterface B : A.Nope\nfunc Use(b: B.Nope) { }", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
+    [InlineData("import A.ILock\ninterface A : ICupboard, ILock", "SILK2189 2:26: The base types of 'A' lead back to 'A'")]
+    [InlineData("import C.ILock\nclass C : Closet(), ILock", "SILK2189 2:21: The base types of 'C' lead back to 'C'")]
+    [InlineData("import C.ILock as Lock\nclass C : Lock, Closet()", "SILK2189 2:11: The base types of 'C' lead back to 'C'")]
+    [InlineData("import C.Nope\nclass C : Closet(), Nope", "SILK2189 2:21: The base types of 'C' lead back to 'C'")]
+    [InlineData("import D.ILock\nclass D : C(), ILock\nopen class C : Closet()", "SILK2189 2:16: The base types of 'D' lead back to 'D'")]
+    [InlineData("import A.ILock as X\nimport B.ILock as Y\ninterface A : ICupboard, Y\ninterface B : ICupboard, X", "SILK2189 4:26: The base types of 'B' lead back to 'B'")]
+    [InlineData("interface A : A.X, A.Y", "SILK2189 1:15: The base types of 'A' lead back to 'A'")]
     public void HeaderThatNeedsItself_IsReported(string source, string expected)
         => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// A header that would not need itself without another error is not reported for it.
+    /// </summary>
+    [Theory]
+    [InlineData("interface B : Missing, A\ninterface A : B.ILock", "SILK2014 1:15: The type 'Missing' could not be found")]
+    [InlineData("import B.ILock\ninterface B : Missing, A\ninterface A : ILock", "SILK2014 2:15: The type 'Missing' could not be found")]
+    [InlineData("class C : Missing(), A\ninterface A : C.ILock", "SILK2014 1:11: The type 'Missing' could not be found")]
+    [InlineData("interface A : B.ILock, Failed\ninterface B : ICupboard, A\nclass Failed\nclass Failed", "SILK2003 4:7: A symbol named 'Failed' is already defined in this scope")]
+    public void HeaderBesideAnotherError_IsNotReported(string source, string expected)
+        => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// A header can need an import that waits for it, if another one of the name has the type.
+    /// </summary>
+    [Fact]
+    public void ImportOfTheSameNameAsOneThatNeedsTheHeader_IsUsed() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import C.ILock
+        import D.ILock
+        import C.Nope
+        import D.Wood
+        class C : Closet(), ILock
+        class D : Closet()
+        func Main() { Print(C().Turn()) }
+        """,
+        "SILK2079 3:10: Cannot import 'C.Nope': 'C.Nope' does not exist",
+        "SILK2079 4:10: Cannot import 'D.Wood': 'D.Wood' does not exist");
 
     /// <summary>
     /// An interface that cannot be found may have the type that is meant, which only an interface inherits.
