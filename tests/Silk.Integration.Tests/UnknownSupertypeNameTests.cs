@@ -45,7 +45,8 @@ public sealed class UnknownSupertypeNameTests
     [InlineData("Int.Parse = 1")]
     [InlineData("Color.init(1)")]
     [InlineData("Int.TryParse(\"1\", &Size)")]
-    [InlineData("Int.TryParse(\"1\", &Math.PI)")]
+    [InlineData("Double.TryParse(\"1\", &Math.PI)")]
+    [InlineData("Int.TryParse(\"1\", &System.Environment.ExitCode)")]
     [InlineData("Count += 1")]
     [InlineData("Count.Other")]
     [InlineData("Count.Other()")]
@@ -106,6 +107,8 @@ public sealed class UnknownSupertypeNameTests
 
     /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
     [Theory]
+    [InlineData("Math.PI.CompareTo = 1", "SILK2024 5:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
+    [InlineData("Int.TryParse(\"1\", &System.Environment.NewLine.Length)", "SILK2093 5:20: '&' needs a variable, and a property is not one")]
     [InlineData("Math.PI.Other", "SILK2065 5:9: The type 'Double' has no member named 'Other'")]
     [InlineData("Math.Max(1, 2).Other", "SILK2065 5:16: The type 'Int' has no member named 'Other'")]
     [InlineData("Size.Other", "SILK2065 5:6: The type 'Int' has no member named 'Other'")]

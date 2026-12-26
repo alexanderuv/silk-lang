@@ -132,17 +132,11 @@ internal sealed partial class Binder
                     case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
                         return BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                        var count = _diagnostics.Count;
-                        if (CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context))
-                            return new MemberTarget(assigned, receiver);
-
-                        if (receiver is null)
-                            ForgetErrorsOfUnknownName(member, count, context);
-                        return null;
+                        return CheckCanAssign(member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target, context);
                         return null;
-                    case MethodMeaning when StartsWithUnknownName(member, context):
+                    case MethodMeaning method when IsStatic(method) && StartsWithUnknownName(member, context):
                         return null;
                 }
 
@@ -322,6 +316,21 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Checks what the other <c>CheckCanAssign</c> does for <paramref name="member"/>, which <paramref name="syntax"/> names
+    /// after a dot. Nothing is reported about a static one if the name before the dot may mean a member that is not known.
+    /// </summary>
+    private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        if (CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context))
+            return true;
+
+        if (receiver is null)
+            ForgetErrorsOfUnknownName(syntax, count, context);
+        return false;
     }
 
     /// <summary>

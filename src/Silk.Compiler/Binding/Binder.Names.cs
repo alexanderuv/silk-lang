@@ -413,9 +413,13 @@ internal sealed partial class Binder
             && (IsInConflict(user, inherited) || FindAmbiguousProperty(user, inherited, new UseSite(context.Scope, user)) is not null
                 || inherited is MetadataValueMember { IsStatic: true } @static && FindAmbiguousStaticMember(user, @static, context.Scope) is not null);
         // A property whose type is not known may have that type. The code can use the type also where there is no object yet.
-        var mayHaveAnyType = valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } && context.RunsBeforeObject;
-        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType || mayHaveAnyType))
+        var untyped = context.RunsBeforeObject && valueType == TypeSymbol.Error && value is PropertySymbol { DeclaringType: not null } own ? own : null;
+        if (valueType is not null && !isAmbiguous && lookup is { IsErroneous: false, Types: [var only] } && (only.Type == valueType || untyped is not null))
             return new ValueOrTypeMeaning(syntax, only);
+
+        // What is wrong with the type has been reported.
+        if (untyped is not null && (lookup is { IsErroneous: true } || untyped.TypeSyntax is SimpleTypeSyntax { Name.Value: string typeName } && typeName == name))
+            return null;
 
         var isTypeCloser = value is PropertySymbol { DeclaringType: null } && lookup is { Level.Level: < LookupLevel.Program };
         if (valueType is not null && !isTypeCloser)

@@ -40,10 +40,15 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var value = CheckNotNull(BindMemberRead(syntax, syntax.MemberName.Span, member, context), use);
-        if (value.Type == TypeSymbol.Error && member is ValueMemberMeaning { Receiver: null } or MethodMeaning { Method: MetadataMethod { IsStatic: true } })
+        if (value.Type == TypeSymbol.Error && IsStatic(member))
             ForgetErrorsOfUnknownName(syntax, count, context);
         return value;
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is one that is used through its type.
+    /// </summary>
+    private static bool IsStatic(Meaning member) => member is ValueMemberMeaning { Receiver: null } || member is MethodMeaning { Method: var method } && IsStatic(method);
 
     /// <summary>
     /// Reads the member that <paramref name="syntax"/>, which names it at <paramref name="name"/>, was
