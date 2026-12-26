@@ -99,6 +99,18 @@ public readonly struct OptionalSpot(int first, int second = 9)
     public int Sum() => first + second;
 }
 
+/// <summary>A base class whose constructor asks for information about its caller.</summary>
+public class CallerInfoBase
+{
+    /// <summary>Is told the line and the member of the call, and what its first argument is written as.</summary>
+    public CallerInfoBase(
+        int value = 5, [CallerLineNumber] int line = 0, [CallerMemberName] string member = "none", [CallerArgumentExpression(nameof(value))] string text = "no text")
+        => Text = $"{value} {line} {member} [{text}]";
+
+    /// <summary>Gets what the constructor was told.</summary>
+    public string Text { get; }
+}
+
 /// <summary>Methods that ask for information about their caller.</summary>
 public class CallerInfo
 {
