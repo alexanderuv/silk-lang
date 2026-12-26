@@ -1058,7 +1058,7 @@ internal sealed partial class Binder
         /// <summary>
         /// Gets whether the name may also be that of a method that a class inherits and that is not known,
         /// because it or the type that has it has been reported. That no candidate fits is then not
-        /// reported. A struct inherits only the default members of interfaces, so its calls are still checked.
+        /// reported. The same goes for a struct, which inherits the default members of its interfaces.
         /// </summary>
         public bool MayMissInherited { get; init; }
 

@@ -205,7 +205,7 @@ internal sealed partial class Binder
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.Type is DeclaredTypeSymbol declared && MayInheritUnknownMember(declared, name, isStatic: false))
+        else if (type.Type is DeclaredTypeSymbol declared && MayCallUnknownMethod(declared, name, isStatic: false))
             return;
         else if (type.HiddenByValue is var (hiddenName, kind))
             _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
@@ -321,16 +321,18 @@ internal sealed partial class Binder
 
         var site = UseSite.Of(type, isStatic, context.Scope);
 
+        // Where the name before the dot is also a value, an instance method may be meant (rule 6.26.3).
+        var mayMeanUnknown = InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
+            && MayCallUnknownMethod(inheriting, callee.Name, isStatic && typeOrValue is null);
+
         // On a value, 'init' may be a member of that name (rule 5.5.8), also one that failed
         // or that the class inherits from a type that is not known.
-        var mayMissInherited = InheritingTypeOf(type) is DeclaredTypeSymbol inheriting
-            && MayInheritUnknownMember(inheriting, callee.Name, isStatic);
         var declared = type.Type as DeclaredTypeSymbol;
         var isFailedMember = declared is not null && HasFailedMember(declared, callee.Name);
         if (callee.MemberName.Kind == TokenKind.InitKeyword
             && declared is not null
             && !isFailedMember
-            && !mayMissInherited
+            && !mayMeanUnknown
             && !HasVisibleMember(type, callee.Name, site)
             && !FindHiddenMembers(type, callee.Name, site).Any())
         {
@@ -344,11 +346,12 @@ internal sealed partial class Binder
         var methods = MethodsOf(type, callee.Name, typeOrValue is null ? isStatic : null, context.Scope);
         var ofKind = methods.ConvertAll(level => level.Where(method => (typeOrValue is not null || IsStatic(method) == isStatic) && isCandidate?.Invoke(method) != false));
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
+        if (candidates is { Levels.IsEmpty: true, Unusable.IsEmpty: true } && ofKind.Exists(static level => level.Any()))
+        {
+            ReportUnsupported(callee.MemberName.Span, "A generic method");
+            return new BoundErrorExpression(syntax);
+        }
 
-        // Where no program can use any of them, a method that is not known may be meant. A static one never is: the base class that
-        // these are from is known, and only an interface inherits the static members of an interface (rule 4.10.3). Where the
-        // name before the dot is also a value, an instance method may be meant (rule 6.26.3).
-        var mayMeanUnknown = mayMissInherited && (!isStatic || typeOrValue is not null || declared is InterfaceSymbol) && !candidates.Unusable.IsEmpty;
         if (!candidates.Levels.IsEmpty || mayMeanUnknown)
         {
             candidates = InheritingTypeOf(type) is { } inheritor
@@ -356,7 +359,7 @@ internal sealed partial class Binder
                 : type.IsSuper ? candidates : WithOneForSeveralInterfaces(candidates);
             return BindCallOfCandidates(syntax, callee.MemberName.Span, candidates with
             {
-                MayMissInherited = mayMissInherited,
+                MayMissInherited = mayMeanUnknown,
                 IsSuper = type.IsSuper,
                 // A static method implements nothing.
                 InheritedDefaults = isStatic && typeOrValue is null ? null : FindInheritedDefaults(type, callee.Name, site),
@@ -366,13 +369,8 @@ internal sealed partial class Binder
 
         if (!candidates.Unusable.IsEmpty)
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
-        else if (ofKind.Exists(static level => level.Any()))
-            ReportUnsupported(callee.MemberName.Span, "A generic method");
         else if (methods.Exists(static level => !level.IsEmpty))
-        {
-            if (!mayMissInherited)
-                ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
-        }
+            ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
         else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context, isCall: true) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 

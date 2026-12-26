@@ -769,8 +769,9 @@ internal sealed partial class Binder
                 continue;
             }
 
-            // An object of the class would not help with a private member of a base class.
-            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site)) && ReportHiddenMember(outer, name, span, site))
+            // An object of the class would not help with a private member of a base class, unless the class inherits another one.
+            if (!declaring.Any(declared => DeclaresMember(NamedTypeOf(declared), name, site))
+                && (MayInheritUnknownMember(outer, name, isStatic: false) || ReportHiddenMember(outer, name, span, site)))
             {
                 return true;
             }
@@ -796,7 +797,8 @@ internal sealed partial class Binder
 
         if (!found.IsUsable)
         {
-            ReportInaccessible(span, name, found.AsHidden(), site);
+            if (!MayInheritUnknownMember(outer, name, isStatic: false))
+                ReportInaccessible(span, name, found.AsHidden(), site);
             return true;
         }
 
