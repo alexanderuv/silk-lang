@@ -429,6 +429,23 @@ public sealed class BinderTypeTestTests
             """,
             "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses");
 
+    /// <summary>A property with a setter has exactly the type of the one that it implements, so no subclass fits both.</summary>
+    [Theory]
+    [InlineData("var", "var")]
+    [InlineData("let", "var")]
+    [InlineData("var", "let")]
+    public void PropertyOfAClassThatAHeaderExtendsWithoutOpen_CannotImplementOneOfAnInterface_IfOneHasASetter(string inI, string inJ)
+        => AssertErrors(
+            $$"""
+            interface Pet; class Animal
+            class Dog : Animal(), Pet
+            interface I { {{inI}} F: Animal }; interface J { {{inJ}} F: Pet }
+            abstract class C : I, J { func H() { F } }
+            func Main() { }
+            """,
+            "SILK2186 2:13: Class 'Animal' is final and cannot be extended; declare it 'open' to allow subclasses",
+            "SILK2225 4:23: 'C' cannot inherit both 'I.F' and 'J.F' because no return type fits both\n3:19: 'I.F' is declared here\n3:50: 'J.F' is declared here");
+
     /// <summary>What is wrong whatever the header says is reported as well.</summary>
     [Theory]
     // Rule 5.5.4.1

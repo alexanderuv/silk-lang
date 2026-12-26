@@ -1424,14 +1424,15 @@ internal sealed partial class Binder
     private bool CanHaveOneImplementation(ValueSymbol first, ValueSymbol second)
     {
         var (type, other) = (TypeOf(first), TypeOf(second));
-        if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error || MayBeOneObject(type, other))
+        if (type == other || type == TypeSymbol.Error || other == TypeSymbol.Error)
             return true;
 
         return !HasSetter(first)
             && !HasSetter(second)
-            && type is { HasValue: true, IsValueType: false }
-            && other is { HasValue: true, IsValueType: false }
-            && OperatorTable.CanBeOneObject(type, other, _core);
+            && (MayBeOneObject(type, other)
+                || type is { HasValue: true, IsValueType: false }
+                    && other is { HasValue: true, IsValueType: false }
+                    && OperatorTable.CanBeOneObject(type, other, _core));
     }
 
     /// <summary>
