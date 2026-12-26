@@ -150,6 +150,18 @@ public sealed class KeptDotNetImplementationTests
             $"SILK2267 {position}: 'D' inherits 'Target' from both 'J0' and '{other}'; override it to choose one");
 
     /// <summary>
+    /// The class may have chosen if it has a member with an error.
+    /// </summary>
+    [Fact]
+    public void DefaultsBesideAnExplicitImplementationAndABrokenMember_AreNoConflict()
+        => LibraryDefaultTests.AssertDiagnosticsAsInOneProgram(
+            TestReferences.WithLibrary,
+            Conflicting,
+            "class D : Hermit(), IDisposable, IGreeter, J0, J1 { override func Dispose(n: Unknown) { }; override let Target: = 1 }",
+            "SILK2014 1:78: The type 'Unknown' could not be found",
+            "SILK1003 1:113: Expected type, got '='");
+
+    /// <summary>
     /// The same goes for a member that has a default in the C# interface too.
     /// </summary>
     [Theory]

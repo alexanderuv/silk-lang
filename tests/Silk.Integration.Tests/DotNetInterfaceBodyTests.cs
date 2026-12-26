@@ -376,6 +376,34 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
 
     /// <summary>
+    /// A member with an error may be meant to choose one of two bodies, or to be what is left to do, as for interfaces of Silk.
+    /// </summary>
+    [Fact]
+    public void BrokenMemberBesideABody_IsReportedAlone()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class Named { let Id: = 1 }
+            class A : Named(), IUserRecord, IOtherRecord
+            interface B : IUserRecord, IOtherRecord { override let IRecord.Id: = 1 }
+            class C : B
+            class D : IMixedSource, INumberReader { override func Read(n: Unknown): Int = 1 }
+            struct E : IMixedSource, INumberReader { override func INumberSource.Read(n: Unknown): Int = 1 }
+            interface F : IHalfSource { override func Read(n: Unknown): String = "f" }
+            class G : F
+            class H : IMixedSource, INumberReader { override func Other(n: Unknown): Int = 1 }
+            func Main() { }
+            """,
+            "SILK1003 2:28: Expected type, got '='",
+            "SILK1003 4:68: Expected type, got '='",
+            "SILK2014 6:63: The type 'Unknown' could not be found",
+            "SILK2014 7:78: The type 'Unknown' could not be found",
+            "SILK2014 8:51: The type 'Unknown' could not be found",
+            "SILK2267 10:25: 'H' inherits 'Read' from both 'IMixedSource' and 'INumberReader'; override it to choose one",
+            "SILK2014 10:64: The type 'Unknown' could not be found");
+
+    /// <summary>
     /// .NET matches an accessor or method of the same type by its name, and no bridge can call the body. So a member that does not
     /// implement the settled one cannot be like that, marked <c>override</c> or not.
     /// </summary>

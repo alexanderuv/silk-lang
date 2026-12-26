@@ -33,6 +33,8 @@ internal sealed partial class Binder
     // The scope of the body of each type, with the types nested in it. One that failed is
     // there as an erroneous type, as in _declaredTypes.
     private readonly Dictionary<DeclaredTypeSymbol, TypeBodyScope> _bodyScopes = [];
+    // The members of which DeclareFailedMember knows only the name.
+    private readonly HashSet<(DeclaredTypeSymbol Type, string Name, bool IsExplicit, bool IsPrivate)> _failedMembers = [];
     // The abandoned types where another type is due (see ErrorNode.IsAtType), with the scopes that they are in.
     private readonly List<(Scope Scope, string Name)> _typesAtTypes = [];
 
@@ -364,8 +366,11 @@ internal sealed partial class Binder
                 ReportUnsupported(span, description);
             }
 
-            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null, includesExplicit: true))
-                DeclareFailedMember(type, name);
+            var isPrivate = member is ErrorNode { IsPrivate: true } || member.Children.OfType<Modifier>().Any(static modifier => modifier.Kind == ModifierKind.Private);
+            foreach (var name in NamesOf(member, name => LookUpType(name, _bodyScopes[type]) is not null))
+                DeclareFailedMember(type, name, isPrivate: isPrivate);
+            foreach (var name in ExplicitNamesOf(member))
+                DeclareFailedMember(type, name, isExplicit: true);
         }
 
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
@@ -414,15 +419,26 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Declares a member of <paramref name="type"/> that has been reported, here or by the parser, by
-    /// its name alone, so that its uses report nothing more.
+    /// its name alone, so that its uses report nothing more. Nothing else is known about it, except that it is
+    /// <paramref name="isPrivate"/>, or that it has an interface before its name if it is <paramref name="isExplicit"/>.
     /// </summary>
-    private void DeclareFailedMember(DeclaredTypeSymbol type, string name)
+    private void DeclareFailedMember(DeclaredTypeSymbol type, string name, bool isExplicit = false, bool isPrivate = false)
+    {
+        DeclareNameWithError(type, name);
+        _failedMembers.Add((type, name, isExplicit, isPrivate));
+    }
+
+    /// <summary>
+    /// Declares <paramref name="name"/> as that of a member of <paramref name="type"/> whose uses may mean another one, which
+    /// has been reported, so that they report nothing more.
+    /// </summary>
+    private void DeclareNameWithError(DeclaredTypeSymbol type, string name)
         => _memberScopes[type].AddValueCandidate(new VariableSymbol(name, TypeSymbol.Error, isMutable: true));
 
     /// <summary>
     /// Gets whether <paramref name="type"/> has a member <paramref name="name"/> that
-    /// <see cref="DeclareFailedMember"/> declared. A use of the name may mean that one, whatever
-    /// other members have it.
+    /// <see cref="DeclareFailedMember"/> or <see cref="DeclareNameWithError"/> declared. A use of the name may mean
+    /// that one, whatever other members have it.
     /// </summary>
     private bool HasFailedMember(DeclaredTypeSymbol type, string name)
         => _memberScopes[type].LookupLocalValueCandidates(name).Any(static member => member is VariableSymbol);
@@ -1091,15 +1107,26 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the names that a member in the body of a type declares: none or one, or several when the
     /// parser abandoned it and <paramref name="isType"/> does not say which one is its name. A member that implements one of
-    /// an interface explicitly has no name of its own, only that of the other if <paramref name="includesExplicit"/>.
+    /// an interface explicitly has no name of its own (see <see cref="ExplicitNamesOf"/>).
     /// </summary>
-    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType, bool includesExplicit = false) => member switch
+    private static IEnumerable<string> NamesOf(SyntaxNode member, Func<string, bool> isType) => member switch
     {
-        FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } when !includesExplicit => [],
+        FunctionDeclaration { ExplicitInterface: not null } or PropertyDeclaration { ExplicitInterface: not null } => [],
         FunctionDeclaration { Name.Value: string name } => [name],
         PropertyDeclaration { Name.Value: string name } => [name],
-        ErrorNode { Declaration.NamesAfterDot: { IsDefaultOrEmpty: false } names } => includesExplicit ? names.Select(static name => name.Value).OfType<string>() : [],
-        ErrorNode { Declaration: { IsType: false } declaration } => declaration.NamesUnless(isType),
+        ErrorNode { Declaration: { IsType: false, IsExplicit: false } declaration } => declaration.NamesUnless(isType),
+        _ => [],
+    };
+
+    /// <summary>
+    /// Gets the names of the interface members that a member in the body of a type implements explicitly, or may be meant to if
+    /// the parser abandoned it.
+    /// </summary>
+    private static IEnumerable<string> ExplicitNamesOf(SyntaxNode member) => member switch
+    {
+        FunctionDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
+        PropertyDeclaration { ExplicitInterface: not null, Name.Value: string name } => [name],
+        ErrorNode { Declaration.NamesAfterDot: var names } => names.Select(static name => name.Value).OfType<string>(),
         _ => [],
     };
 }

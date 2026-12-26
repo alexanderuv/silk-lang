@@ -100,7 +100,7 @@ internal sealed partial class Binder
 
         // Whether a call means this method or the one that every class has is not known.
         if (HidesMethodOfAny(method) || !isValid && HasSignatureOfAny(method))
-            DeclareFailedMember(type, method.Name);
+            DeclareNameWithError(type, method.Name);
         else
             type.AddMethod(method, replaced: null);
     }
@@ -122,7 +122,7 @@ internal sealed partial class Binder
 
         // Whether a call means this method or the one that every type of the kind has is not known.
         if (HidesMethodOfAny(method) || !isValid && replaced is not null)
-            DeclareFailedMember(type, method.Name);
+            DeclareNameWithError(type, method.Name);
         else
             type.AddMethod(method, replaced);
     }
@@ -798,16 +798,22 @@ internal sealed partial class Binder
             => HasFailedMember(declaring, name)
                 || declaring.Methods.Any(method => method is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && method.Name == name && !IsUnlisted(method))
                 || declaring.Properties.Any(property => property is { IsOverride: true, Overridden: null, Implemented.IsEmpty: true } && property.Name == name && !IsUnlisted(property))
-                // It lacks 'let' or 'var', which has been reported.
-                || declaring.Declaration.PrimaryConstructor?.Parameters.Any(parameter => !parameter.IsProperty
-                    && parameter.Name.Value as string == name
-                    && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)) == true;
+                || HasParameterMeantAsOverride(declaring, name);
 
         bool IsUnlisted(ValueSymbol own) => unlisted.Values.Any(other => other.Own == own);
 
         static IEnumerable<ValueSymbol> MembersOverriddenBy(DeclaredTypeSymbol declaring)
             => declaring.Methods.Concat<ValueSymbol>(declaring.Properties).Select(OverriddenBy).OfType<ValueSymbol>();
     }
+
+    /// <summary>
+    /// Gets whether the primary constructor of <paramref name="type"/> has a parameter <paramref name="name"/> that is marked
+    /// <c>override</c> but is no property, because it lacks <c>let</c> or <c>var</c>, which has been reported.
+    /// </summary>
+    private static bool HasParameterMeantAsOverride(DeclaredTypeSymbol type, string name)
+        => type.Declaration.PrimaryConstructor?.Parameters.Any(parameter => !parameter.IsProperty
+            && parameter.Name.Value as string == name
+            && parameter.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Override)) is true;
 
     /// <summary>
     /// Reports that <paramref name="type"/> does not implement <paramref name="missing"/>, and if <paramref name="toList"/> is

@@ -33,10 +33,17 @@ internal readonly partial record struct AbandonedDeclaration(
 {
     /// <summary>
     /// Gets the last name of a <c>func</c>, <c>let</c> or <c>var</c> with a dot before it, as the <c>F</c> in
-    /// <c>func A.F(</c>, and those of the variables listed after it, as in <c>let A.P, A.Q: Int</c>. In the body of a type, the
-    /// declaration then implements these members of the interface <c>A</c> explicitly and has none of the <see cref="Names"/>.
+    /// <c>func A.F(</c>, or in <c>override A.F(</c> without the keyword, and those of the variables listed after it, as in
+    /// <c>let A.P, A.Q: Int</c>. In the body of a type, the declaration then implements these members of the interface
+    /// <c>A</c> explicitly. When a variable has several names in a row, as in <c>let Int A.P</c>, it may be meant to.
     /// </summary>
     public ImmutableArray<Token> NamesAfterDot { get; private init; } = [];
+
+    /// <summary>
+    /// Gets whether the declaration has none of the <see cref="Names"/> in the body of a type, only the
+    /// <see cref="NamesAfterDot"/>.
+    /// </summary>
+    public bool IsExplicit { get; private init; }
 
     /// <summary>
     /// A name in the row of names where the declared one is due.
@@ -69,10 +76,18 @@ internal readonly partial record struct AbandonedDeclaration(
             if (RowWithoutKeyword(tokens.AsSpan(), 0) is not { } rowWithoutKeyword)
                 return null;
 
-            return new AbandonedDeclaration(
-                IsFunctionName(tokens.AsSpan(), rowWithoutKeyword[^1]) ? TokenKind.FuncKeyword : TokenKind.VarKeyword,
-                NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false),
-                IsAssignable: true);
+            // In 'Int A.F(', the name before the parameters is that of the function, and the others are types. In 'Int A.P =',
+            // nothing shows which name is declared.
+            var lastName = LastOfDottedName(tokens.AsSpan(), rowWithoutKeyword[^1]);
+            if (!IsFunctionName(tokens.AsSpan(), lastName))
+            {
+                return new AbandonedDeclaration(TokenKind.VarKeyword, NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false), IsAssignable: true)
+                    .WithNamesAfterDots(tokens.AsSpan(), rowWithoutKeyword);
+            }
+
+            return lastName == rowWithoutKeyword[^1]
+                ? new AbandonedDeclaration(TokenKind.FuncKeyword, NamesOf(tokens.AsSpan(), rowWithoutKeyword, mayHaveTypeParameters: false), IsAssignable: true)
+                : new AbandonedDeclaration(TokenKind.FuncKeyword, [], IsAssignable: true).WithNamesAfterDots(tokens.AsSpan(), [rowWithoutKeyword[^1]]);
         }
 
         if (FindFirstName(tokens.AsSpan(), i) is not { } first)
@@ -93,12 +108,12 @@ internal readonly partial record struct AbandonedDeclaration(
         }
 
         var mayHaveTypeParameters = false;
-        ImmutableArray<Token> namesAfterDot = [];
+        int? explicitName = null;
         switch (tokens[keyword].Kind)
         {
             case TokenKind.LetKeyword or TokenKind.VarKeyword:
                 return OfVariables(tokens, first with { Keyword = keyword }, row, hasVar: tokens[i..first.Name].Any(static token => token.Kind == TokenKind.VarKeyword))
-                    with { NamesAfterDot = row.Count == 1 ? FindNamesAfterDot(tokens.AsSpan(), first.Name) : [] };
+                    .WithNamesAfterDots(tokens.AsSpan(), row);
 
             case TokenKind.FuncKeyword:
                 // An extension function declares no name: the one before the dot is the type it extends, also
@@ -116,7 +131,7 @@ internal readonly partial record struct AbandonedDeclaration(
                     if (HasParameters(tokens.AsSpan(), member))
                     {
                         row.Clear();
-                        namesAfterDot = FindNamesAfterDot(tokens.AsSpan(), first.Name);
+                        explicitName = last;
                     }
                 }
 
@@ -132,18 +147,29 @@ internal readonly partial record struct AbandonedDeclaration(
                 break;
         }
 
-        return new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true) { NamesAfterDot = namesAfterDot };
+        var declaration = new AbandonedDeclaration(tokens[keyword].Kind, NamesOf(tokens.AsSpan(), row, mayHaveTypeParameters), IsAssignable: true);
+        return explicitName is { } name ? declaration.WithNamesAfterDots(tokens.AsSpan(), [name]) : declaration;
     }
 
-    private static ImmutableArray<Token> FindNamesAfterDot(ReadOnlySpan<Token> tokens, int first)
+    /// <summary>
+    /// Returns the same declaration with the <see cref="NamesAfterDot"/> of the names at the indexes in <paramref name="row"/>
+    /// (<see cref="Row"/>).
+    /// </summary>
+    private AbandonedDeclaration WithNamesAfterDots(ReadOnlySpan<Token> tokens, List<int> row)
     {
-        var last = LastOfDottedName(tokens, first);
-        if (last == first)
-            return [];
-
-        // A name too many, as one in the brackets of a value, only leaves out an error.
+        // A name too many, as that of a type or one in the brackets of a value, only leaves out an error.
         var names = ImmutableArray.CreateBuilder<Token>();
-        names.Add(NameToken(tokens[last]));
+        var last = row[^1];
+        foreach (var name in row)
+        {
+            last = LastOfDottedName(tokens, name);
+            if (last != name)
+                names.Add(NameToken(tokens[last]));
+        }
+
+        if (last == row[^1])
+            return this with { NamesAfterDot = names.DrainToImmutable() };
+
         var line = tokens[..EndOfLine(tokens, last)];
         for (var i = last + 1; i + 1 < line.Length; i++)
         {
@@ -151,7 +177,7 @@ internal readonly partial record struct AbandonedDeclaration(
                 names.Add(NameToken(line[listed]));
         }
 
-        return names.DrainToImmutable();
+        return this with { NamesAfterDot = names.DrainToImmutable(), IsExplicit = row.Count == 1 };
     }
 
     /// <summary>
@@ -228,14 +254,14 @@ internal readonly partial record struct AbandonedDeclaration(
         tokens = tokens[PastText(tokens.AsSpan())..];
         var span = tokens.AsSpan();
         var name = PastModifiers(span, 0);
-        if (From(tokens) is { Keyword: var keyword, Names: var names })
+        if (From(tokens) is { Keyword: var keyword, Names: var names, IsExplicit: var isExplicit })
         {
             if (keyword is TokenKind.InitKeyword or TokenKind.SubscriptKeyword)
                 return inType;
 
             // An extension and an extension function have a name that they do not declare. The name in
             // 'let : Int = 5' is probably a type.
-            return names.Any(static name => !name.IsAfterColon) || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
+            return names.Any(static name => !name.IsAfterColon) || isExplicit || (name + 1 < span.Length && Parser.IsIdentifier(span[name + 1].Kind));
         }
 
         if (name == span.Length || !Parser.IsIdentifier(span[name].Kind))
@@ -358,7 +384,8 @@ internal readonly partial record struct AbandonedDeclaration(
     /// <list type="bullet">
     /// <item>A modifier and one name, with a <c>:</c>, <c>(</c>, <c>&lt;</c>, <c>=</c> or <c>{</c> after it on its
     /// line, as in <c>public Count: Int</c>. The modifier may be an <c>infix</c>, although
-    /// <c>infix And (b)</c> may be a call in an expression too.</item>
+    /// <c>infix And (b)</c> may be a call in an expression too. The name can have the interface before it that a
+    /// member implements explicitly, as in <c>override A.F()</c>, and is then the name of that.</item>
     /// <item>Two or more names in a row (<see cref="Row"/>), the last of which is declared, as in
     /// <c>public Int Count</c> or <c>public static Int Count</c>. It has a modifier before one of them, but not
     /// always before the first, as in <c>static public Int Count</c>. After an <c>infix</c>, which may be a name in
@@ -385,7 +412,7 @@ internal readonly partial record struct AbandonedDeclaration(
             hasModifier |= Parser.IsModifier(token.Kind) && !Parser.IsIdentifier(token.Kind);
 
         var isDeclaration = row.Count == 1
-            ? HasDeclarationAfterName(tokens, first)
+            ? HasDeclarationAfterName(tokens, first) || HasDeclarationAfterDottedName(tokens[..EndOfLine(tokens, first)], first)
             : first == start || tokens[first - 1].Kind != TokenKind.InfixKeyword || IsFunctionName(tokens, row[^1]);
         return hasModifier && isDeclaration ? row : null;
     }
@@ -398,6 +425,13 @@ internal readonly partial record struct AbandonedDeclaration(
         => index + 1 < tokens.Length
             && !tokens[index].IsLastOnLineBefore(tokens[index + 1])
             && tokens[index + 1].Kind is TokenKind.Colon or TokenKind.OpenParen or TokenKind.LessThan or TokenKind.Equals or TokenKind.OpenBrace;
+
+    /// <summary>
+    /// Gets what <see cref="HasDeclarationAfterName"/> does for the last name after the one at <paramref name="index"/> and
+    /// a dot, as the <c>F</c> in <c>A.F()</c>, if there is one.
+    /// </summary>
+    private static bool HasDeclarationAfterDottedName(ReadOnlySpan<Token> tokens, int index)
+        => LastOfDottedName(tokens, index) is var last && last != index && HasDeclarationAfterName(tokens, last);
 
     /// <summary>
     /// Gets the indexes of the names in a row that start with the one at <paramref name="start"/>: those that
