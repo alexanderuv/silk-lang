@@ -63,14 +63,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether the declaration of <paramref name="function"/> has been reported for its parameters, for what it overrides,
-    /// implements or hides, or because it has the signature of another one, or whether it overrides such a one. What calls it
-    /// is meant to accept is not known then.
+    /// implements or hides, or because it has the signature of another one, or whether it overrides such a one. Which calls it
+    /// is meant to accept is then not known. A .NET function is not declared in the program, so it has no such error.
     /// </summary>
     private bool HasErrorInDeclaration(FunctionSymbol function)
-        => HasFailedParameters(function)
-            || _failedOverrides.Contains(function)
-            || _duplicates.Contains(function)
-            || _membersBesideExplicit.Exists(beside => beside.Member == function) && LacksOverride(function);
+        => function is not MetadataFunction
+            && (HasFailedParameters(function)
+                || _failedOverrides.Contains(function)
+                || _duplicates.Contains(function)
+                || _membersBesideExplicit.Exists(beside => beside.Member == function) && WillBeReportedWithoutOverride(function));
 
     /// <summary>
     /// Finds the function declared beside <paramref name="function"/>, which is not declared yet, that

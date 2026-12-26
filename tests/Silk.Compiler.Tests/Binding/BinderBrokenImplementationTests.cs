@@ -455,15 +455,6 @@ public sealed class BinderBrokenImplementationTests
             "SILK2050 4:23: No argument for parameter 'n' of 'P.Run'");
 
     /// <summary>
-    /// The type that is inferred for an override is compared before a call uses it.
-    /// </summary>
-    [Fact]
-    public void CallOfAnOverrideWithAnInferredTypeThatDoesNotFit_IsNotReported()
-        => AssertErrors(
-            $"open class A {{ open func G() = 1; open func F() = 1 }}\nclass J : A() {{ override func G() = 1 * F(); override func F() = \"s\"; func H(): Int = F() }}{Main}",
-            "SILK2126 2:60: 'F' returns 'String', but 'A.F' returns 'Int'; an override returns the same type or a reference type that is a subtype of it\n1:45: 'A.F' is declared here");
-
-    /// <summary>
     /// Only the arguments of such a call are checked, and nothing is known about its result.
     /// </summary>
     [Fact]

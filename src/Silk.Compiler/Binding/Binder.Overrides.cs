@@ -33,8 +33,8 @@ internal sealed partial class Binder
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
     // The methods and properties that have been reported for their names or for what they override or hide, and the overrides
-    // that only such a one could be compared with. The overrides below them are not compared with them. Those outside a
-    // class have no overrides, so it does not matter which of them are here.
+    // that only such a one could be compared with. The overrides below them are not compared with them, and a call that has
+    // one of the methods among its candidates reports nothing about its choice (see HasErrorInDeclaration).
     private readonly HashSet<ValueSymbol> _failedOverrides = [];
     // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
     // which of the members their class could use to implement what it leaves out. The error for that then replaces them.
@@ -685,10 +685,8 @@ internal sealed partial class Binder
     /// </summary>
     private void InferOverriddenTypes()
     {
-        foreach (var overridden in _overridesOfInferred.Values)
-            _ = TypeOf(overridden);
-        foreach (var member in _overridesOfInferred.Keys)
-            _ = TypeOf(member);
+        foreach (var (member, overridden) in _overridesOfInferred)
+            _ = (TypeOf(overridden), TypeOf(member));
     }
 
     /// <summary>

@@ -855,7 +855,7 @@ internal sealed partial class Binder
     /// Gets whether <see cref="CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
     /// <c>override</c>. That is not known while the types cannot be compared.
     /// </summary>
-    private bool LacksOverride(FunctionSymbol method)
+    private bool WillBeReportedWithoutOverride(FunctionSymbol method)
         => !IsMarkedOverride(method)
             && DeclaringTypeOfMember(method) is { } type
             && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
