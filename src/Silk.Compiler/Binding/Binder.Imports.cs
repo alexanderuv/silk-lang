@@ -51,11 +51,19 @@ internal sealed partial class Binder
         if (!_areImportsBound || !_postponedImports.TryGetValue(name, out var imports))
             return true;
 
+        ImmutableArray<DeclaredTypeSymbol> askedBefore = [.. _askedInProgress];
         // A header that one of them needs may need the others.
         foreach (var import in imports.ToList())
         {
             if (imports.Contains(import) && BindImport(import))
                 imports.Remove(import);
+        }
+
+        // If one of them has failed, that is reported, and the header may mean what it should import.
+        if (_importedTypes.ContainsKey(name))
+        {
+            _askedInProgress.Clear();
+            _askedInProgress.UnionWith(askedBefore);
         }
 
         return imports.Count == 0;
@@ -80,9 +88,6 @@ internal sealed partial class Binder
         _askedInProgress.Clear();
         var imported = FindTypeToImport(names);
         var needsHeaderInProgress = _askedInProgress.Count > 0;
-        // If another import of the name has failed, that is reported, and the header may mean what it should import.
-        if (_importedTypes.ContainsKey(name))
-            _askedInProgress.Clear();
         _askedInProgress.UnionWith(askedBefore);
 
         // A header that it needs may have needed it too, and bound it.

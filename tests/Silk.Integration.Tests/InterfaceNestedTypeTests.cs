@@ -292,6 +292,7 @@ public sealed class InterfaceNestedTypeTests
     [InlineData("import C.ILock\nimport Foo.ILock\nclass C : Closet(), ILock", "SILK2079 2:8: Cannot import 'Foo.ILock': 'Foo' does not exist")]
     [InlineData("import A.N\nimport B.N\ninterface A\ninterface B : N", "SILK2079 1:10: Cannot import 'A.N': 'A.N' does not exist")]
     [InlineData("import B.N\nimport A.N\ninterface A\ninterface B : N", "SILK2079 2:10: Cannot import 'A.N': 'A.N' does not exist")]
+    [InlineData("import B.Drawer\nimport C.ILock\nimport B.ILock\ninterface B : Missing\ninterface C : ICupboard, ILock", "SILK2014 4:15: The type 'Missing' could not be found")]
     [InlineData("open class S : S.I { interface I : Typo }", "SILK2014 1:36: The type 'Typo' could not be found")]
     [InlineData("interface I : S.J\nopen class S : I { interface J : Typo }", "SILK2014 2:34: The type 'Typo' could not be found")]
     public void HeaderBesideAnotherError_IsNotReported(string source, string expected)
