@@ -454,7 +454,7 @@ internal sealed partial class Binder
     /// </summary>
     /// <returns>The value, or <see langword="null"/> after reporting that there is none.</returns>
     private ValueMeaning? ReadValue(IdentifierExpression syntax, BindingContext context)
-        => AsMeaning(BindName(syntax, context, ExpressionUse.Value));
+        => AsMeaning(BindName(syntax, context, ExpressionUse.Value, isBeforeDot: true));
 
     /// <summary>
     /// Decides between the value and the type that <paramref name="meaning"/> stands for by the member
@@ -610,7 +610,12 @@ internal sealed partial class Binder
     /// struct, of an inherited member that it cannot use (rule 4.5.7). Nothing is reported in a class
     /// or struct that may inherit a member of the name (rule 4.10.3).
     /// </summary>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context)
+    /// <param name="undefined">What to report of a name that means nothing.</param>
+    /// <param name="span">Where the name is.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="context">The context of the expression.</param>
+    /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
     {
         if (MayInheritUnknownMember(name, context))
             return;
@@ -627,8 +632,42 @@ internal sealed partial class Binder
 
         if (IsInternalType(name))
             ReportInternalType(span, name);
+        else if (keyword is not null)
+            _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedNameOfKeyword, span, name, keyword);
         else
             _diagnostics.Report(undefined, span, name);
+    }
+
+    /// <summary>
+    /// Gets the keyword for what <paramref name="name"/> means in C#, <c>self</c> for <c>this</c> and <c>super</c> for
+    /// <c>base</c>, if it can be written instead at <paramref name="context"/>. Outside a class, <c>super</c> has no members of
+    /// <c>Any</c>, which are those that <c>base</c> has there in C# (rule 5.5.9).
+    /// </summary>
+    private static string? FindKeywordMeantBy(string name, bool isBeforeDot, BindingContext context) => name switch
+    {
+        "this" when context is { EnclosingType: not null, RunsBeforeObject: false } => "self",
+        "base" when isBeforeDot && context is { EnclosingType: ClassSymbol, RunsBeforeObject: false, DefaultOf: null } => "super",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Gets whether nothing has the name <paramref name="syntax"/> at <paramref name="context"/>, neither what can be used
+    /// there nor what an error says more about. A member that the type around it may inherit, but that is not known, may have it.
+    /// </summary>
+    private bool IsUndefined(IdentifierExpression syntax, BindingContext context)
+    {
+        if (LookUpValue(syntax, context) is not null || context.Scope.MayMeanFailedFunction(syntax.Name))
+            return false;
+
+        // What is reported of a name without a value says why.
+        var count = _diagnostics.Count;
+        _ = BindIdentifierExpression(syntax, context);
+        var isUndefined = _diagnostics.Count == count
+            ? MayInheritUnknownMember(syntax.Name, context)
+            : _diagnostics.Skip(count).Any(static diagnostic
+                => diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedIdentifier || diagnostic.Descriptor == DiagnosticDescriptors.Binder.UndefinedNameOfKeyword);
+        _diagnostics.Truncate(count);
+        return isUndefined;
     }
 
     /// <summary>

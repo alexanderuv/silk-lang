@@ -219,6 +219,26 @@ public sealed class BaseConstructorTests
         """, "7\n9 base 3\n4\n6 2\n");
 
     /// <summary>
+    /// <c>this</c> and <c>base</c> are ordinary names, and a constructor that calls a function of the name calls no other one.
+    /// </summary>
+    [Fact]
+    public Task FunctionsNamedThisAndBase_AreCalledInAConstructor() => AssertRunsAsync("""
+        open class Animal(let Name: String = "none") {
+            func base(name: String) { Print("base $name") }
+        }
+        class Dog : Animal {
+            let Age: Int
+            init(name: String) { Age = 3; base(name); this(2) }
+        }
+        func this(n: Int) { Print("this $n") }
+        func Main() {
+            let this = Dog("Rex")
+            let base = this
+            Print("${this.Name} ${base.Age}")
+        }
+        """, "base Rex\nthis 2\nnone 3\n");
+
+    /// <summary>
     /// A property named like a type may have that type if its own is not known (rule 6.26.3), so a static member of the type can
     /// be meant where there is no object yet.
     /// </summary>

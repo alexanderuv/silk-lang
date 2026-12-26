@@ -90,7 +90,7 @@ internal sealed partial class Binder
 
         // Arguments in the header of the class are reported themselves, and so is a call in the body. Code that the
         // parser abandoned there may have been one.
-        if (specifier is ConstructorDelegation || Contains(constructor.Body, static node => node is ErrorExpression || FindBaseCall(node) is not null))
+        if (specifier is ConstructorDelegation || Contains(constructor.Body, node => node is ErrorExpression || FindBaseCall(node) is not null))
             return null;
 
         var keyword = constructor.InitKeyword;

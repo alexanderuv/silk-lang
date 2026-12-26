@@ -1738,6 +1738,16 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
+        /// A name that nothing has, and that is the one of another language for <c>self</c> or <c>super</c>. Arguments: the
+        /// name, and the keyword of Silk.
+        /// </summary>
+        public static readonly DiagnosticDescriptor UndefinedNameOfKeyword = new(
+            id: "SILK2237",
+            title: "Undefined name that Silk has a keyword for",
+            messageFormat: "The name '{0}' does not exist in the current context; Silk calls it '{1}'",
+            severity: DiagnosticSeverity.Error);
+
+        /// <summary>
         /// The arguments of a base constructor in the header of a class that has only <c>init(...)</c> constructors
         /// (rule 4.7.2). Arguments: the class, and its base class in code.
         /// </summary>

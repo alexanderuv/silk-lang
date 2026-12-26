@@ -1338,16 +1338,20 @@ internal sealed partial class Binder
     /// <summary>
     /// Binds a name alone as a value, or reports why it is none.
     /// </summary>
-    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use)
+    /// <param name="syntax">The name.</param>
+    /// <param name="context">The context of the expression.</param>
+    /// <param name="use">How the value is used.</param>
+    /// <param name="isBeforeDot">Whether the name is before the <c>.</c> of a member.</param>
+    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use, bool isBeforeDot = false)
     {
         var count = _diagnostics.Count;
-        var value = CheckNotNull(BindIdentifierExpression(syntax, context), use);
+        var value = CheckNotNull(BindIdentifierExpression(syntax, context, isBeforeDot), use);
         if (value.Type == TypeSymbol.Error)
             ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return value;
     }
 
-    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
+    private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context, bool isBeforeDot = false)
     {
         var name = syntax.Name;
         var nameSpan = syntax.Identifier.Span;
@@ -1393,7 +1397,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, FindKeywordMeantBy(name, isBeforeDot, context));
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1401,13 +1405,19 @@ internal sealed partial class Binder
     private BoundExpression BindCallExpression(CallExpression syntax, BindingContext context)
     {
         // Only the header of a constructor can call another one for the same object (rules 4.6 and 4.7.2).
+        var otherName = NoteOtherNameInCall(syntax, context);
         var ofBase = FindBaseCall(syntax);
         if (context.EnclosingType is { } around
             && (ofBase ?? (context.IsInConstructorBody ? FindDelegationInBody(syntax, around) : FindConstructorOf<SelfExpression>(syntax)?.MemberName.Span)) is { } constructor)
         {
-            _diagnostics.Report(
-                ofBase is null ? DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader : DiagnosticDescriptors.Binder.BaseCallOutsideHeader,
-                constructor);
+            // A 'this' or 'base' may be a member that is not known.
+            if (otherName is null || !MayInheritUnknownMember(otherName.Name, context))
+            {
+                _diagnostics.Report(
+                    ofBase is null ? DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader : DiagnosticDescriptors.Binder.BaseCallOutsideHeader,
+                    constructor);
+            }
+
             return new BoundErrorExpression(syntax);
         }
 

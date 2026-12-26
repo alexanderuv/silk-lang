@@ -42,6 +42,12 @@ class AsInJava {
     init(x: Int) { X = x }
     init() { self(0) }
 }
+class AsInCSharp {
+    let X: Int
+    init(x: Int) { X = x }
+    init() { this(0) }
+    func Shift(): Int = this.X + 1
+}
 
 func Main() {
     Point(1).init(2)

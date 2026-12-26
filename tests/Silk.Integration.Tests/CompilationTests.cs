@@ -877,7 +877,9 @@ public sealed class CompilationTests
                 $"{Binder.DelegationCycle.Id} 32:21: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.LetAlreadyAssigned.Id} 36:9: Cannot assign to 'Kind' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 43:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
-                $"{Binder.ConstructorCalledOutsideHeader.Id} 47:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 48:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.UndefinedNameOfKeyword.Id} 49:25: The name 'this' does not exist in the current context; Silk calls it 'self'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 53:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
             ]
         },
         // A broken member leaves the others bound, and its uses report nothing.
@@ -1764,6 +1766,8 @@ public sealed class CompilationTests
                 $"{Binder.OverridableMemberInConstruction.Id} 19:34: Using 'Draw' during construction runs a subclass's override before the subclass's own properties are assigned",
                 $"{Binder.BaseCallOutsideHeader.Id} 20:51: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
                 $"{Binder.BaseCallOutsideHeader.Id} 21:40: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+                $"{Binder.BaseCallOutsideHeader.Id} 22:42: A base constructor is called in the header of a constructor: 'init(...) : super(...)'",
+                $"{Binder.UndefinedNameOfKeyword.Id} 22:67: The name 'base' does not exist in the current context; Silk calls it 'super'",
             ]
         },
         {
