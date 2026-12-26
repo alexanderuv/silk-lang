@@ -716,9 +716,9 @@ public sealed class ClassInheritanceTests
     public void StaticDotNetMethodThatAProgramCannotUse_OnAClassWithAnUnknownSupertype_IsReported()
         => AssertDiagnostics(
             WithLibrary,
-            "class C : Abacus(), Missing { func F() { C.Total() } }\nfunc Main() { }",
+            "class C : Abacus(), Missing\nfunc Main() { C.Total() }",
             "SILK2014 1:21: The type 'Missing' could not be found",
-            "SILK2068 1:44: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
+            "SILK2068 2:17: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
     /// <summary>Where the name before the dot is also a value (rule 6.26.3), the call may mean a default that runs on it.</summary>
     [Fact]
@@ -826,7 +826,7 @@ public sealed class ClassInheritanceTests
 
     /// <summary>
     /// A class does not inherit the static members of an interface (rule 4.10.3), and its base class is known, so the call
-    /// gets the same error as without the type that is not known.
+    /// gets the same error as without the type that is not known. In the class, <c>C</c> may be a member that is not known either.
     /// </summary>
     [Theory]
     [InlineData("C.Flush()", "SILK2067 5:3: 'C.Flush' is not static; use it through a value of type 'C'")]
@@ -834,11 +834,12 @@ public sealed class ClassInheritanceTests
     [InlineData("C.NewLine()", "SILK2058 5:3: 'NewLine' is a property of type 'String' and cannot be called")]
     [InlineData("C.Synchronized()", "SILK2050 5:16: No argument for parameter 'writer' of 'TextWriter.Synchronized'")]
     [InlineData("C.Equals(1)", "SILK2050 5:11: No argument for parameter 'objB' of 'Any.Equals'")]
-    [InlineData("let c: C = .Synchronized(self)", "SILK2009 5:13: Cannot convert type 'TextWriter' to 'C'")]
+    [InlineData("C.Own()", "SILK2058 5:3: 'Own' is a property of type 'Int' and cannot be called")]
+    [InlineData("let c: C = .Synchronized(C())", "SILK2009 5:13: Cannot convert type 'TextWriter' to 'C'")]
     [InlineData("let c: C = .Flush()", "SILK2067 5:13: 'C.Flush' is not static; use it through a value of type 'C'")]
     public void StaticCallOnAClassWithAnUnknownInterface_IsReported(string call, string error)
         => AssertDiagnostics(
-            $"class C : System.IO.StringWriter(), Missing {{\n\n\nfunc F() {{\n{call}\n}} }}\nfunc Main() {{ }}",
+            $"class C : System.IO.StringWriter(), Missing {{\nlet Own: Int = 1; func F() {{ }}\n}}\nfunc Main() {{\n{call}\n}}",
             "SILK2014 1:37: The type 'Missing' could not be found",
             error);
 
@@ -875,7 +876,6 @@ public sealed class ClassInheritanceTests
     [Theory]
     [InlineData("class", "Own()")]
     [InlineData("class", "self.Own()")]
-    [InlineData("class", "T.Own()")]
     [InlineData("struct", "Own()")]
     [InlineData("struct", "self.Own()")]
     [InlineData("interface", "self.Own()")]

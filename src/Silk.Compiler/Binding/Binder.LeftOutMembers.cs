@@ -604,9 +604,11 @@ internal sealed partial class Binder
 
     private static bool SaysTheSame(ValueSymbol member, ValueSymbol other) => TypeOf(member) == TypeOf(other) && HasAccessorsOf(member, other) && HasAccessorsOf(other, member);
 
+    /// <summary>
+    /// Gets whether <paramref name="member"/> has a getter and a setter if <paramref name="other"/> has them. A method has neither.
+    /// </summary>
     private static bool HasAccessorsOf(ValueSymbol member, ValueSymbol other)
-        => (member, other) is not (ValueMemberSymbol own, ValueMemberSymbol needed)
-            || (own.GetMethod is not null || needed.GetMethod is null) && (own.SetMethod is not null || needed.SetMethod is null);
+        => (HasGetter(member) || !HasGetter(other)) && (HasSetter(member) || !HasSetter(other));
 
     /// <summary>
     /// Gets whether a class of another assembly can extend <paramref name="type"/>, which is <c>abstract</c>.

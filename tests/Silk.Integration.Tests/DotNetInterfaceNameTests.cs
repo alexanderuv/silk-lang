@@ -146,4 +146,48 @@ public sealed class DotNetInterfaceNameTests
         "func Use(value: Any) { value is IBothScores.Points; value is IStaticScore.Points }\nfunc Main() { }",
         "SILK2279 1:45: 'IBothScores' has no nested type 'Points'; test for 'IBothScores' and use '(... as IBothScores).Points' to read the member",
         "SILK2014 1:62: The type 'IStaticScore.Points' could not be found");
+
+    /// <summary>
+    /// A property that one interface can only read and another only assign is ambiguous for both uses, as in C# (rule 4.9.1).
+    /// </summary>
+    [Theory]
+    [InlineData("abstract class T : ILabel, ISlot", "ILabel", "ISlot")]
+    [InlineData("abstract class T : ISlot, ILabel", "ISlot", "ILabel")]
+    [InlineData("interface Read { let Letter: String }; interface T : Read, ISlot", "Read", "ISlot")]
+    [InlineData("interface T : ILabelledSlot", "ILabel", "ISlot")]
+    public void PropertySplitOverTwoInterfaces_IsAmbiguous(string header, string first, string second)
+    {
+        var error = $"'Letter' is ambiguous between '{first}.Letter' and '{second}.Letter'; convert the value to one of these interfaces first";
+        AssertDiagnostics(
+            WithLibrary,
+            $"{header} {{ func F() {{\nLetter = \"a\"\nPrint(Letter)\nself.Letter += \"b\"\n}} }}\nfunc Main() {{ }}",
+            $"SILK2227 2:1: {error}",
+            $"SILK2227 3:7: {error}",
+            $"SILK2227 4:6: {error}");
+    }
+
+    [Fact]
+    public void PropertySplitOverTwoInterfaces_IsAmbiguousOnAnInterfaceOfALibrary() => AssertDiagnostics(
+        WithLibrary,
+        "func Use(both: ILabelledSlot) { both.Letter = \"a\"; both.Letter }\nfunc Main() { }",
+        "SILK2227 1:38: 'Letter' is ambiguous between 'ILabel.Letter' and 'ISlot.Letter'; convert the value to one of these interfaces first",
+        "SILK2227 1:57: 'Letter' is ambiguous between 'ILabel.Letter' and 'ISlot.Letter'; convert the value to one of these interfaces first");
+
+    /// <summary>
+    /// A conversion says which of them is meant, and a third interface whose property can be read and assigned stands for both,
+    /// wherever it is listed.
+    /// </summary>
+    [Fact]
+    public Task PropertySplitOverTwoInterfaces_IsUsedThroughOneThatHasTheAccessor() => AssertRunsAsync(
+        """
+        abstract class Split : ILabel, ISlot { func F() { (self as ISlot).Letter = "a"; Print((self as ILabel).Letter) } }
+        abstract class First : ILetter, ILabel, ISlot { func F() { Letter = "b"; Letter += "c"; Print(Letter) } }
+        abstract class Last : ISlot, ILabel, ILetter { func F() { Letter = "d"; self.Letter += "e"; Print(Letter) } }
+        class A : Split() { override var Letter: String = "" }
+        class B : First() { override var Letter: String = "" }
+        class C : Last() { override var Letter: String = "" }
+        func Main() { A().F(); B().F(); C().F() }
+        """,
+        "a\nbc\nde\n",
+        WithLibrary);
 }

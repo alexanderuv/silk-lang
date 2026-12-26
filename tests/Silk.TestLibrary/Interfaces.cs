@@ -440,6 +440,16 @@ public interface ISlot
     void Drop(string letter) => Letter = letter;
 }
 
+/// <summary>An interface with a property of the same name that can only be read.</summary>
+public interface ILabel
+{
+    /// <summary>Gets the letter.</summary>
+    string Letter { get; }
+}
+
+/// <summary>An interface that has the property of each, neither of which can be both read and assigned.</summary>
+public interface ILabelledSlot : ILabel, ISlot;
+
 /// <summary>An interface with a body for a method that no program can declare.</summary>
 public interface IDefaultIn
 {

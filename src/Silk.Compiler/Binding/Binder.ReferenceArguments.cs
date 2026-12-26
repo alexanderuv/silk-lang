@@ -31,14 +31,15 @@ internal sealed partial class Binder
                         return new BoundFieldExpression(member, field, receiver);
                     case ValueMemberMeaning { Member: MetadataProperty { Getter.Method.Obstacle: null } property, Receiver: var receiver }:
                         return ReadMember(member, property, receiver);
-                    case ValueMemberMeaning:
-                        ReportNotAVariable(operand, "a property");
+                    case ValueMemberMeaning property:
+                        if (!IsStatic(property) || !StartsWithUnknownName(member, context))
+                            ReportNotAVariable(operand, "a property");
                         break;
                     case (NamedType or NamespaceMeaning) and var meaning:
-                        ReportNotAValue(meaning, operand);
+                        ReportNotAValue(meaning, operand, context);
                         break;
                     case { } method:
-                        return BindMemberRead(member, member.MemberName.Span, method, context);
+                        return ReadMemberAfterDot(member, method, context, ExpressionUse.Value);
                 }
 
                 return new BoundErrorExpression(operand);
@@ -99,7 +100,9 @@ internal sealed partial class Binder
 
         if (DescribeNonVariable(operand, variable, context) is { } description)
         {
-            ReportNotAVariable(operand, description);
+            // It is a property if it is used by its name alone or through its type.
+            if (operand is not IdentifierExpression && variable is not BoundCallExpression { Receiver: null } || !StartsWithUnknownName(operand, context))
+                ReportNotAVariable(operand, description);
             return error;
         }
 
@@ -135,7 +138,7 @@ internal sealed partial class Binder
         (_, BoundParameterExpression { Parameter.IsRef: true }) => true,
         (IdentifierExpression identifier, _) => BindNameTarget(identifier, context, isRead: true) is not null,
         (MemberAccessExpression member, BoundFieldExpression { Field: MetadataField field, Receiver: var receiver })
-            => CheckCanAssign(member.MemberName.Span, member, field, receiver, isRead: true, context),
+            => CheckCanAssign(member, field, receiver, isRead: true, context),
         _ => CheckNotNull(variable, ExpressionUse.Value) is not BoundErrorExpression,
     };
 
