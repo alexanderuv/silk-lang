@@ -191,14 +191,20 @@ public sealed class BinderNullableTypeTests
     public void InheritedMembersThatDifferInNull_AreNotYetSupported()
         => AssertErrors(
             "interface I { func F(): String? }\ninterface J { func F(): String }\ninterface K : I, J\nfunc G(k: K) { k.F() }\nopen class A { func F(): String = \"\" }\nclass B : A(), I\nfunc Main() { }",
-            Unsupported("A use of an inherited member that has different types, one of them nullable, in two interfaces", 4, 18),
-            "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
+            Unsupported("A use of an inherited member that has different types, at least one of them nullable, in two interfaces", 4, 18),
+            "SILK2226 6:16: 'B' cannot implement 'I.F' because its type differs from the type of 'A.F', and at least one of them is nullable, which is not yet supported\n5:21: 'A.F' is declared here\n1:20: 'I.F' is declared here");
 
     [Fact]
     public void DotNetMethodThatTakesNull_CannotBeOverriddenYet()
         => AssertErrors(
             "class W : System.IO.StringWriter() { override func Write(value: String?) { } }\nfunc Main() { }",
             "SILK2196 1:52: Cannot override 'StringWriter.Write' because its signature has a nullable type, which is not yet supported");
+
+    [Fact]
+    public void InheritedMembersThatDifferByBoxing_AreLikeThoseOfAny()
+        => AssertErrors(
+            "interface I { func F(): Any?; let P: Any? }\ninterface J { func F(): Int; let P: Int }\ninterface K : I, J\nfunc G(k: K): Int = k.F() + k.P\nclass C : I, J { override func F(): Int = 1; override let I.P: Any? = null; override let P: Int = 2 }\nfunc Main() { }",
+            "SILK2226 5:14: 'C' cannot implement 'I.F' because its type and the type of 'J.F' differ by boxing, which is not yet supported\n1:20: 'I.F' is declared here\n2:20: 'J.F' is declared here");
 
     [Fact]
     public void PrivateType_IsShownByItsNullableType()
