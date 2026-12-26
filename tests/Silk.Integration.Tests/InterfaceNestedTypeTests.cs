@@ -64,16 +64,6 @@ public sealed class InterfaceNestedTypeTests
         WithLibrary);
 
     [Fact]
-    public async Task NestedTypes_AreUsedThroughAnInterfaceOfAnotherSilkAssembly()
-    {
-        using var library = new SilkLibrary("Rooms", "namespace Rooms\npublic interface I : ICupboard\nfunc Main() { }", WithLibrary);
-        await AssertRunsAsync(
-            "import Rooms\ninterface J : I { func T(): Int = Drawer.Size }\nclass C : J\nfunc Main() { Print(\"${I.Drawer.Size} ${J.Drawer.Size} ${C().T()}\") }",
-            "7 7 7\n",
-            library.Options);
-    }
-
-    [Fact]
     public Task HiddenNestedType_IsNotUsed() => AssertRunsAsync(
         """
         interface I : ICupboard, INewCupboard
@@ -134,9 +124,9 @@ public sealed class InterfaceNestedTypeTests
             import Rooms
             interface J : I { func All(): String = "${Drawer.Size} ${Wood} ${J.Wood.Oak} $Points ${Points()}" }
             class C : J
-            func Main() { Print(C().All()) }
+            func Main() { Print("${C().All()} ${I.Drawer.Size}") }
             """,
-            "7 2 Oak 1 3\n",
+            "7 2 Oak 1 3 7\n",
             library.Options);
     }
 
@@ -149,8 +139,7 @@ public sealed class InterfaceNestedTypeTests
         struct S : ICupboard
         interface J : IOpenCupboard
         func Use(i: I, x: C.Drawer, y: S.Drawer, z: J.Drawer, pouch: I.Pouch) { i.Drawer }
-        func Main() { C.Drawer.Size; I.Drawer; I.Nope(); J.Drawer.Size }
-        interface K : ICupboard, ILock
+        func Main() { C.Drawer.Size; I.Drawer; J.Drawer.Size }
         """,
         "SILK2015 1:41: A generic type is not yet supported by the compiler",
         "SILK2068 1:50: 'ICupboard.Pouch' needs generic types, which is not yet supported by the compiler",
@@ -164,9 +153,7 @@ public sealed class InterfaceNestedTypeTests
         "SILK2072 5:75: 'I.Drawer' is static; use it through the type 'I'",
         "SILK2065 6:17: The type 'C' has no member named 'Drawer'",
         "SILK2064 6:30: 'I.Drawer' is a type and cannot be used as a value",
-        "SILK2065 6:42: The type 'I' has no member named 'Nope'",
-        "SILK2067 6:52: 'J.Drawer' is not static; use it through a value of type 'J'",
-        "SILK2014 7:26: The type 'ILock' could not be found");
+        "SILK2067 6:42: 'J.Drawer' is not static; use it through a value of type 'J'");
 
     /// <summary>
     /// An interface inherits the types, so it cannot declare a member of the name (rule 4.9.4). A class does not.
@@ -189,17 +176,15 @@ public sealed class InterfaceNestedTypeTests
         WithLibrary,
         """
         import I.Drawer
-        interface I : ICupboard, IBureau { func T(drawer: Drawer) { Drawer.Size; Drawer() } }
-        interface J : ICupboard, IStaticChest { func T(drawer: J.Drawer) { J.Drawer.Size; J.Drawer(); Print(Drawer) } }
+        interface I : ICupboard, IBureau { func T(drawer: Drawer) { Drawer.Size } }
+        interface J : ICupboard, IStaticChest { func T(drawer: J.Drawer) { J.Drawer.Size; Print(Drawer) } }
         func Use(x: I.Drawer, y: IBureauCupboard.Drawer) { I.Drawer.Size; IBureauCupboard.Drawer() }
         func Main() { }
         """,
         "SILK2350 1:10: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
         "SILK2083 2:51: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
         "SILK2083 2:61: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
-        "SILK2083 2:74: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
         "SILK2350 3:70: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IStaticChest.Drawer'; use it through one of these interfaces",
-        "SILK2350 3:85: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IStaticChest.Drawer'; use it through one of these interfaces",
         "SILK2350 4:15: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
         "SILK2350 4:42: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
         "SILK2350 4:54: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",

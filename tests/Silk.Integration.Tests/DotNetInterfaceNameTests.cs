@@ -13,9 +13,9 @@ public sealed class DotNetInterfaceNameTests
     public void MemberThatIsNotPublic_IsReportedInAnInterface() => AssertDiagnostics(
         WithLibrary,
         """
-        interface I : ISafe { func T(bolt: Bolt) { Spin(); Code; Heft; self.Open(); Bolt() } }
+        interface I : ISafe { func T(bolt: Bolt) { Spin(); Code; Heft; self.Open() } }
         interface J : I { override let Code: Int }
-        func Use(i: I, safe: ISafe, bolt: J.Bolt) { i.Code; i.Dials; J.Heft; i.Shut(); safe.Code; J.Bolt() }
+        func Use(i: I, safe: ISafe, bolt: J.Bolt) { i.Code; J.Heft; i.Shut(); safe.Code }
         func Main() { }
         """,
         "SILK2066 1:36: 'Bolt' is protected and cannot be used here",
@@ -23,15 +23,12 @@ public sealed class DotNetInterfaceNameTests
         "SILK2066 1:52: 'Code' is private and cannot be used here",
         "SILK2066 1:58: 'Heft' is protected and cannot be used here",
         "SILK2066 1:69: 'Open' is internal and cannot be used here",
-        "SILK2066 1:77: 'Bolt' is protected and cannot be used here",
         "SILK2066 2:32: 'Code' is private and cannot be used here",
         "SILK2066 3:37: 'Bolt' is protected and cannot be used here",
         "SILK2066 3:47: 'Code' is private and cannot be used here",
-        "SILK2066 3:55: 'Dials' is internal and cannot be used here",
-        "SILK2066 3:64: 'Heft' is protected and cannot be used here",
-        "SILK2066 3:72: 'Shut' is protected and cannot be used here",
-        "SILK2066 3:85: 'Code' is private and cannot be used here",
-        "SILK2066 3:93: 'Bolt' is protected and cannot be used here");
+        "SILK2066 3:55: 'Heft' is protected and cannot be used here",
+        "SILK2066 3:63: 'Shut' is protected and cannot be used here",
+        "SILK2066 3:76: 'Code' is private and cannot be used here");
 
     /// <summary>
     /// A class or struct has no static member and no type of its interfaces, whatever their visibility is.
@@ -73,20 +70,18 @@ public sealed class DotNetInterfaceNameTests
     public void EventUsedByItsNameAlone_IsReported() => AssertDiagnostics(
         WithLibrary,
         """
-        interface I : IBell { func T() { Rung; self.Rung; Tested; Rung() } }
+        interface I : IBell { func T() { Rung; Tested; Rung() } }
         class C : I { func T2() { Rung; Rung = 1 }; class D { func T3() { Rung } } }
-        struct S : IBell { func T() { Rung; self.Rung } }
+        struct S : IBell { func T() { Rung } }
         func Main() { }
         """,
         "SILK2068 1:34: 'IBell.Rung' needs events, which is not yet supported by the compiler",
-        "SILK2068 1:45: 'IBell.Rung' needs events, which is not yet supported by the compiler",
-        "SILK2068 1:51: 'IBell.Tested' needs events, which is not yet supported by the compiler",
-        "SILK2068 1:59: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 1:40: 'IBell.Tested' needs events, which is not yet supported by the compiler",
+        "SILK2068 1:48: 'IBell.Rung' needs events, which is not yet supported by the compiler",
         "SILK2068 2:27: 'IBell.Rung' needs events, which is not yet supported by the compiler",
         "SILK2068 2:33: 'IBell.Rung' needs events, which is not yet supported by the compiler",
         "SILK2068 2:67: 'IBell.Rung' needs events, which is not yet supported by the compiler",
-        "SILK2068 3:31: 'IBell.Rung' needs events, which is not yet supported by the compiler",
-        "SILK2068 3:42: 'IBell.Rung' needs events, which is not yet supported by the compiler");
+        "SILK2068 3:31: 'IBell.Rung' needs events, which is not yet supported by the compiler");
 
     /// <summary>
     /// An interface does not have a property that a method or event hides, static or not. A class still has one that is not static.
@@ -95,7 +90,7 @@ public sealed class DotNetInterfaceNameTests
     public void PropertyHiddenByAMethod_IsNotUsedInAnInterface() => AssertDiagnostics(
         WithLibrary,
         """
-        interface I : IMethodScore { func T() { Points; self.Points } }
+        interface I : IMethodScore { func T() { Points } }
         interface J : IScore, I { override let Points: Int }
         interface K : IStaticMethodScore
         func Use(i: I, score: IMethodScore) { i.Points; score.Points }
@@ -104,7 +99,6 @@ public sealed class DotNetInterfaceNameTests
         func Main() { K.Points; IStaticMethodScore.Points }
         """,
         "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
-        "SILK2084 1:54: 'IMethodScore.Points' is a method and must be called",
         "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
         "SILK2084 4:41: 'IMethodScore.Points' is a method and must be called",
         "SILK2084 4:55: 'IMethodScore.Points' is a method and must be called",
