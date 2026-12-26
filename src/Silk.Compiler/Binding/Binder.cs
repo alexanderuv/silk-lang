@@ -455,8 +455,6 @@ internal sealed partial class Binder
 
         // Inferring the return type, if no caller has yet, binds the body, unless that nested too deeply.
         _ = symbol.ReturnType;
-        // A trial can infer it only to choose among overloads, and no call may mean the function (see 'ResolveOverload').
-        ReportHeldInferenceDiagnostics(symbol);
         return _boundFunctions.TryGetValue(symbol, out var bound) ? bound : BindFunction(symbol, out _);
     }
 
@@ -563,8 +561,7 @@ internal sealed partial class Binder
         {
             // There is none if what a use means depends on the type of a member that it does not mean. That can be one of an
             // interface, whose type decides which of the members of a .NET base class that hide each other implements it, or
-            // whether it says more than a member that a class of a library leaves to its subclasses. It can also be one that tells
-            // which overload has the default values of an interface method (see 'ResolveOverload').
+            // whether it says more than a member that a class of a library leaves to its subclasses.
             var use = usesByUser[symbol]
                 .OrderBy(static use => use.Span.Start)
                 .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser));
@@ -1428,11 +1425,11 @@ internal sealed partial class Binder
             if (context.EnclosingType is { } type)
             {
                 var site = new UseSite(context.Scope, type);
-                var called = new CalledMember(NamedTypeOf(type), name, site);
+                var calledOn = NamedTypeOf(type);
                 candidates = candidates with
                 {
-                    InheritedDefaults = FindInheritedDefaults(called),
-                    CalledOn = called,
+                    InheritedDefaults = FindInheritedDefaults(calledOn, name, site),
+                    CalledOn = calledOn,
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
@@ -1699,17 +1696,9 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return null;
 
-        // Whether the function implements the method with the default values can depend on a type that is not known yet. The
-        // binding that keeps a trial's result asks again.
-        if (defaults is not null
-            && _beingInferred.Count > 0
-            && _trialDepth == 0
-            && candidates.CalledOn is { } called
-            && candidates.FindInheritedDefaults(function) is not null)
-        {
-            var omitted = function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0);
-            _assumedDefaults.AddRange(omitted.Select(parameter => (list.Close.Span, function, parameter, defaults, called.Type)));
-        }
+        // Whether the function implements the method with the default values can depend on a type that is not known yet.
+        if (defaults is not null && _beingInferred.Count > 0 && candidates.CalledOn is { } type && candidates.FindInheritedDefaults(function) == defaults)
+            _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, type)));
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)

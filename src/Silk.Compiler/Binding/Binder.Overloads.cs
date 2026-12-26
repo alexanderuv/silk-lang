@@ -363,9 +363,7 @@ internal sealed partial class Binder
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and then those that take arguments by value and not through an <c>in</c> or
     /// <c>ref readonly</c> parameter. The call refers to the only one left, or is ambiguous
-    /// between those left, whatever outer levels hold. Where a candidate accepts the call only with the default values of an
-    /// interface method that it may turn out not to implement, and the call could otherwise mean something else, the types that
-    /// tell are inferred first.
+    /// between those left, whatever outer levels hold.
     /// </summary>
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
@@ -386,78 +384,6 @@ internal sealed partial class Binder
     /// <see cref="HasNoTypeOfItsOwn(FlexibleValue)"/>).
     /// </param>
     private OverloadResolution ResolveOverload(
-        Candidates candidates,
-        SeparatedList<Argument> arguments,
-        IReadOnlyList<BoundExpression> boundArguments,
-        IReadOnlyList<IReadOnlyList<TypeSymbol>> valueTypes,
-        Func<int, TypeSymbol, bool> argumentConvertsTo,
-        Func<int, bool> hasNoTypeOfItsOwn)
-    {
-        if (_beingInferred.Count == 0 || candidates is not { InheritedDefaults: not null, CalledOn: { } called })
-            return Resolve(candidates);
-
-        var names = ArgumentNames(arguments);
-        HashSet<ValueSymbol> inferred = [];
-        while (true)
-        {
-            // The interface methods whose default values a candidate may turn out not to have, each with the members whose types
-            // would tell.
-            var assumed = DefaultsInInterfacesOf(called.Type, called.Name)
-                .Distinct()
-                .Select(defaults => (Defaults: defaults, Unknown: FindUnknownThatDecide(called.Type, defaults)))
-                .Where(static pair => !pair.Unknown.IsEmpty)
-                .ToDictionary(static pair => pair.Defaults, static pair => pair.Unknown);
-            if (assumed.Count == 0)
-                return Resolve(candidates);
-
-            // Those that would decide what the call means.
-            var deciding = assumed.Keys
-                .Select(defaults => (Defaults: defaults, Resolution: Resolve(WithDefaults(defaults))))
-                .Where(IsChosenWithDefaults)
-                .ToList();
-            if (deciding.Count == 0)
-                return Resolve(candidates);
-
-            // If nothing else accepts the call, there is no choice, so the types may even depend on it (see CheckAssumedDefaults).
-            if (deciding is [var only] && !AcceptsCall(Resolve(WithDefaults(null))))
-                return only.Resolution;
-
-            // The type of the member itself often tells, and then those of the interface methods may depend on the call.
-            var unknown = deciding
-                .SelectMany(pair => assumed[pair.Defaults])
-                .Where(member => !inferred.Contains(member))
-                .ToLookup(static member => member.ContainingType is { IsInterface: true });
-            if (unknown.Count == 0)
-                return Resolve(candidates);
-
-            foreach (var member in unknown[!unknown.Contains(false)])
-            {
-                _ = TypeOf(member);
-                inferred.Add(member);
-            }
-
-            candidates = candidates with { InheritedDefaults = FindInheritedDefaults(called) };
-
-            Candidates WithDefaults(FunctionSymbol? defaults)
-                => candidates with { InheritedDefaults = FindInheritedDefaults(called, except: [.. assumed.Keys.Where(other => other != defaults)]) };
-
-            bool IsChosenWithDefaults((FunctionSymbol Defaults, OverloadResolution Resolution) pair)
-                => AcceptsCall(pair.Resolution)
-                    && WithDefaults(pair.Defaults) is var among
-                    && pair.Resolution.Best.Any(function => among.FindInheritedDefaults(function) == pair.Defaults && !FitOf(function, function, names).Mapping.Succeeded);
-        }
-
-        OverloadResolution Resolve(Candidates among)
-            => ResolveOverloadAmong(among, arguments, boundArguments, valueTypes, argumentConvertsTo, hasNoTypeOfItsOwn);
-
-        static bool AcceptsCall(OverloadResolution resolution) => resolution is { IsApplicable: true, Best.IsEmpty: false };
-    }
-
-    /// <summary>
-    /// Does what <see cref="ResolveOverload"/> does with the default values that <paramref name="candidates"/> have, also if it
-    /// is only assumed that they have them.
-    /// </summary>
-    private OverloadResolution ResolveOverloadAmong(
         Candidates candidates,
         SeparatedList<Argument> arguments,
         IReadOnlyList<BoundExpression> boundArguments,
@@ -1135,9 +1061,9 @@ internal sealed partial class Binder
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
-        /// Gets what the call names, if the <see cref="InheritedDefaults"/> depend on it.
+        /// Gets the type that the call is made on, whose interfaces the <see cref="InheritedDefaults"/> are from.
         /// </summary>
-        public CalledMember? CalledOn { get; init; }
+        public NamedType? CalledOn { get; init; }
 
         /// <summary>
         /// Finds the method in <see cref="InheritedDefaults"/> whose default values <paramref name="function"/>, one of the
@@ -1153,14 +1079,6 @@ internal sealed partial class Binder
         /// </summary>
         public ImmutableArray<FunctionSymbol> InterfaceMembers { get; init; } = [];
     }
-
-    /// <summary>
-    /// The method that a call names.
-    /// </summary>
-    /// <param name="Type">The type that it is called on.</param>
-    /// <param name="Name">The name.</param>
-    /// <param name="Site">The use.</param>
-    private readonly record struct CalledMember(NamedType Type, string Name, UseSite Site);
 
     /// <summary>
     /// The outcome of choosing among the overloads of a name.

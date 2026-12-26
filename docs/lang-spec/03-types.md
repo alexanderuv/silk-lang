@@ -478,21 +478,21 @@ A function can also depend on its own type without such a call, and the error th
 
 A default interface member then needs an annotation if its body uses a member of that name on a value of the class, directly or through other functions, and no class of the program declares or overrides that member.
 
-The type of an interface method that has default values and is implemented explicitly can also decide which overload a call means. Without a member that fits it, the class has none of the default values ([rule 4.11](04-declarations.md#diamond-problem-resolution)), and the call can mean another overload:
+While the type of a function is being inferred, the compiler may not know yet whether another method has the default values of an interface method ([rule 4.9.3](04-declarations.md#overriding-members)). That depends on the types of both methods where a type implements the interface method explicitly, on `super`, and in an abstract class. A call that leaves out an argument is then chosen as if the method had the default values:
 
 ```silk
-interface Named { func Name(n: Int = 1) = Text(Tag().Id(1)) }  // Error: add a return type annotation
-interface Fixed : Named { override func Named.Name(n: Int) = "fixed" }
+interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }
+interface Fixed : Named { override func Named.Id(n: Int) = "fixed"; override func Named.Name(n: Int) = "fixed" }
 open class Plain { func Name() = "plain" }
 open class Base : Plain() {
-    func Id(n: Int) = Tag().Label()                            // Error: add a return type annotation
-    func Name(n: Int): Any = n
+    func Id(n: Int) = Tag().Label()              // The type of Id is inferred from Label, and so from the call of Name
+    func Name(n: Int) = Boxed(n)                 // Returns Any, so it does not implement Named.Name
 }
-class Tag : Base(), Fixed { func Label() = Name() }            // Error: add a return type annotation
-func Text(s: String): String = s
+class Tag : Base(), Fixed { func Label() = "${Name()}" }  // Error: no argument for parameter 'n' of 'Base.Name'
+func Boxed(n: Int): Any = n
 ```
 
-`Name()` means `Base.Name` with `n = 1` if that fits `Named.Name`, and `Plain.Name` if not, so the type of `Named.Name` depends on itself. The types of the members with the same name and parameters in the class, its base classes and its interfaces count in the same way. Nothing has to be written where no other overload accepts the call, unless the member can have the default values of several interfaces.
+With `func Name(n: Int): Any = Boxed(n)`, the call means `Plain.Name()`. This is a known limit. If the method turns out not to have the default values, the call can be reported as missing an argument or as ambiguous, or it can mean another overload than it does with written types. To avoid that, write the return types of the overloads, and also that of the interface method if it is inferred.
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
