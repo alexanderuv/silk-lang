@@ -61,6 +61,18 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);
 
     /// <summary>
+    /// Removes every diagnostic after the first <paramref name="count"/> that is about something in <paramref name="span"/>.
+    /// </summary>
+    internal void RemoveIn(TextSpan span, int count)
+    {
+        for (var i = _diagnostics.Count - 1; i >= count; i--)
+        {
+            if (_diagnostics[i].Span.Start >= span.Start && _diagnostics[i].Span.End <= span.End)
+                _diagnostics.RemoveAt(i);
+        }
+    }
+
+    /// <summary>
     /// Merges the diagnostics of two phases into one bag, ordered by where each starts in
     /// the source. Diagnostics that start at the same position keep the order they were
     /// reported in, <paramref name="first"/>'s before <paramref name="second"/>'s.

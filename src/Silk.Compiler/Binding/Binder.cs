@@ -1054,12 +1054,12 @@ internal sealed partial class Binder
     {
         LiteralExpression literal => BindLiteralExpression(literal),
         InterpolatedStringExpression template => BindStringTemplate(template, context),
-        IdentifierExpression identifier => CheckNotNull(BindIdentifierExpression(identifier, context), use),
+        IdentifierExpression identifier => BindName(identifier, context, use),
         SelfExpression self => BindSelfExpression(self, context),
         ImplicitMemberExpression member => CheckNotNull(BindImplicitMember(member, call: null, context, use), use),
         CallExpression { Callee: ImplicitMemberExpression member } call => CheckNotNull(BindImplicitMember(member, call, context, use), use),
         CallExpression call => CheckNotNull(BindCallExpression(call, context), use),
-        MemberAccessExpression member => CheckNotNull(BindMemberAccessExpression(member, context), use),
+        MemberAccessExpression member => BindMemberAccessExpression(member, context, use),
         IndexExpression index => CheckNotNull(BindIndexExpression(index, context), use),
         UnaryExpression unary => BindUnaryExpression(unary, context, use),
         BinaryExpression binary => BindBinaryExpression(binary, context, use),
@@ -1329,6 +1329,18 @@ internal sealed partial class Binder
             : new BoundStringTemplateExpression(syntax, parts);
     }
 
+    /// <summary>
+    /// Binds a name alone as a value, or reports why it is none.
+    /// </summary>
+    private BoundExpression BindName(IdentifierExpression syntax, BindingContext context, ExpressionUse use)
+    {
+        var count = _diagnostics.Count;
+        var value = CheckNotNull(BindIdentifierExpression(syntax, context), use);
+        if (value.Type == TypeSymbol.Error)
+            ForgetErrorsOfUnknownName(syntax, count, context);
+        return value;
+    }
+
     private BoundExpression BindIdentifierExpression(IdentifierExpression syntax, BindingContext context)
     {
         var name = syntax.Name;
@@ -1370,7 +1382,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FunctionUsedAsValue, nameSpan, name, "function");
                 return new BoundErrorExpression(syntax);
             case null when FindTypeOrNamespace(name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, syntax);
+                ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
                 ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context);

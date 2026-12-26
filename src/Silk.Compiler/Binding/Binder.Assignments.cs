@@ -132,9 +132,11 @@ internal sealed partial class Binder
                     case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
                         return BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                        return CheckCanAssign(member.MemberName.Span, member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
+                        return CheckCanAssign(member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
-                        ReportNotAValue(meaning, target);
+                        ReportNotAValue(meaning, target, context);
+                        return null;
+                    case MethodMeaning method when IsStatic(method) && StartsWithUnknownName(member, context):
                         return null;
                 }
 
@@ -255,6 +257,15 @@ internal sealed partial class Binder
     /// </summary>
     private AssignmentTarget? BindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
     {
+        var count = _diagnostics.Count;
+        var target = FindNameTarget(identifier, context, isRead);
+        if (target is null)
+            ForgetErrorsOfUnknownName(identifier, count, context);
+        return target;
+    }
+
+    private AssignmentTarget? FindNameTarget(IdentifierExpression identifier, BindingContext context, bool isRead)
+    {
         switch (LookUpValue(identifier, context))
         {
             case VariableSymbol { IsMutable: true } variable:
@@ -296,7 +307,7 @@ internal sealed partial class Binder
             case FunctionSymbol function when !IsMethod(function) && ReportNameOfNoMember(identifier.Name, identifier.Span, context):
                 return null;
             case null when FindTypeOrNamespace(identifier.Name, context.Scope) is { } meaning:
-                ReportNotAValue(meaning, identifier);
+                ReportNotAValue(meaning, identifier, context);
                 return null;
             case null:
                 ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, identifier.Span, identifier.Name, context);
@@ -305,6 +316,21 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, identifier.Span);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Checks what the other <c>CheckCanAssign</c> does for <paramref name="member"/>, which <paramref name="syntax"/> names
+    /// after a dot. Nothing is reported about a static one if the name before the dot may mean a member that is not known.
+    /// </summary>
+    private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        if (CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context))
+            return true;
+
+        if (receiver is null)
+            ForgetErrorsOfUnknownName(syntax, count, context);
+        return false;
     }
 
     /// <summary>

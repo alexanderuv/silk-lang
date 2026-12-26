@@ -64,7 +64,7 @@ internal sealed partial class Binder
     private ValueSymbol NamedOnSuper(ValueSymbol member, UseSite site)
         => IsVisible(member, site)
             ? member
-            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasSetterOrMoreSpecificType(other, most) ? other : most);
+            : ImplementedBy(member).Where(overridden => IsVisible(overridden, site)).Aggregate((most, other) => HasMoreAccessorsOrMoreSpecificType(other, most) ? other : most);
 
     private static bool IsVisible(ValueSymbol member, UseSite site) => member switch
     {
@@ -172,12 +172,8 @@ internal sealed partial class Binder
     /// fits all the others (see <see cref="FindMostSpecific"/>). Several with the same type do.
     /// </summary>
     private bool FitsAll(FunctionSymbol declaration, IReadOnlyCollection<FunctionSymbol> declarations)
-    {
-        return declarations.All(other => other == declaration
-            || !HaveAmbiguousTypes(declaration, other) && !HasSetterOrMoreSpecificType(other, declaration) && !(HasNoGetter(declaration) && !HasNoGetter(other)));
-
-        static bool HasNoGetter(FunctionSymbol member) => member is MetadataIndexer { Property.GetMethod: null };
-    }
+        => declarations.All(other => other == declaration
+            || !HaveAmbiguousTypes(declaration, other) && HasAccessorsOf(declaration, other) && !HasMoreAccessorsOrMoreSpecificType(other, declaration));
 
     /// <summary>
     /// Gets whether <paramref name="first"/> has default values that <paramref name="second"/> does not have from the same

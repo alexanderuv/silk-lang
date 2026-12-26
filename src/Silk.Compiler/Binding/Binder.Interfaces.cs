@@ -490,7 +490,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Finds which of the interfaces that <paramref name="type"/> has the member <paramref name="name"/> is one of, for
     /// a type that has none of that name itself or from its base classes (rule 4.10.3). Where several have a property
-    /// of the name, it is the one that says the most about the member that implements them all: it has a setter, or the
+    /// of the name, it is the one that says the most about the member that implements them all: it has more accessors, or the
     /// most specific type. Where one has a method and another a property, it is the property, because a call finds the
     /// method itself (see <see cref="InterfaceMethodsOf"/>). A property that another interface overrides does not count, and
     /// on <c>super</c>, as <paramref name="isSuper"/> says, one with a body comes before one without; the
@@ -527,16 +527,22 @@ internal sealed partial class Binder
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
-                : HasSetterOrMoreSpecificType(property, other);
+                : HasMoreAccessorsOrMoreSpecificType(property, other);
     }
 
     /// <summary>
     /// Gets whether <paramref name="member"/> says more about the member that implements it than <paramref name="other"/>, a
-    /// property of the same name, or a method or indexer that also has the same parameters: only it has a setter, or else it
-    /// has a more specific type.
+    /// property of the same name, or a method or indexer that also has the same parameters: it has the accessors of the other
+    /// and one more, or the same ones and a more specific type.
     /// </summary>
-    private bool HasSetterOrMoreSpecificType(ValueSymbol member, ValueSymbol other)
-        => HasSetter(member) == HasSetter(other) ? HasMoreSpecificType(member, other) : HasSetter(member);
+    private bool HasMoreAccessorsOrMoreSpecificType(ValueSymbol member, ValueSymbol other)
+        => HasAccessorsOf(member, other) && (!HasAccessorsOf(other, member) || HasMoreSpecificType(member, other));
+
+    /// <summary>
+    /// Gets whether one of <paramref name="first"/> and <paramref name="second"/>, two members of interfaces, can only be
+    /// read and the other only be assigned, so that a use can mean each (rule 4.9.1).
+    /// </summary>
+    private static bool HaveNoAccessorInCommon(ValueSymbol first, ValueSymbol second) => !HasAccessorsOf(first, second) && !HasAccessorsOf(second, first);
 
     /// <summary>
     /// Finds the property <paramref name="name"/> that <paramref name="type"/>, an interface, declares itself. The indexers and
@@ -558,11 +564,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a use in <paramref name="type"/> can mean each of <paramref name="first"/> and <paramref name="second"/>,
-    /// two inherited interface members with the same name and parameters, because the type of neither fits both
-    /// (rule 4.9.1). Those that have been reported, or whose types have, are not ambiguous.
+    /// two inherited interface members with the same name and parameters, because neither has the type, or the accessors, for
+    /// both (rule 4.9.1). Those that have been reported, or whose types have, are not ambiguous.
     /// </summary>
     private bool IsAmbiguous(NamedTypeSymbol type, ValueSymbol first, ValueSymbol second)
-        => !_failedOverrides.Contains(first) && !_failedOverrides.Contains(second) && !IsInConflict(type, first) && HaveAmbiguousTypes(first, second);
+        => !_failedOverrides.Contains(first) && !_failedOverrides.Contains(second) && !IsInConflict(type, first)
+            && (HaveAmbiguousTypes(first, second) || HaveNoAccessorInCommon(first, second));
 
     /// <summary>
     /// Gets whether the type of neither of <paramref name="first"/> and <paramref name="second"/>, two interface members with
@@ -1024,6 +1031,8 @@ internal sealed partial class Binder
         MetadataProperty property => property.OwnObstacle,
         _ => null,
     };
+
+    private static bool HasGetter(ValueSymbol member) => member is ValueMemberSymbol { GetMethod: not null } or MetadataIndexer { Property.GetMethod: not null };
 
     private static bool HasSetter(ValueSymbol member) => member is ValueMemberSymbol { HasSetter: true } or MetadataIndexer { Property.HasSetter: true };
 

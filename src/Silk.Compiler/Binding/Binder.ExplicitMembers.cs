@@ -504,8 +504,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a use of <paramref name="property"/>, one that <paramref name="type"/> declares or inherits, does not mean
     /// it if the type is an interface of another assembly. Another one of its interfaces overrides or hides it, implements it
-    /// explicitly, or has a property of the name that says more: it has a setter, or a more specific type (rule 4.9.1). One that
-    /// a program can use comes before any other.
+    /// explicitly, or has a property of the name that says more: it has more accessors, or a more specific type (rule 4.9.1).
+    /// One that a program can use comes before any other.
     /// </summary>
     private bool IsReplacedInInterfaces(MetadataTypeSymbol type, MetadataValueMember? property)
         => type.IsInterface
@@ -519,7 +519,7 @@ internal sealed partial class Binder
     /// <paramref name="other"/>, a property of the same name: only that one can be read, or else it says more.
     /// </summary>
     private bool IsPreferredInLibrary(ValueMemberSymbol property, ValueMemberSymbol other)
-        => CanBeRead(property) == CanBeRead(other) ? HasSetterOrMoreSpecificType(property, other) : CanBeRead(property);
+        => CanBeRead(property) == CanBeRead(other) ? HasMoreAccessorsOrMoreSpecificType(property, other) : CanBeRead(property);
 
     /// <summary>
     /// Gets whether a program can read <paramref name="property"/>, one of an interface of another assembly: Silk supports its
@@ -563,7 +563,7 @@ internal sealed partial class Binder
         {
             var hasSetter = property.HasSetter || other.HasSetter;
             return other is MetadataProperty { Obstacle: not null } ? hasSetter
-                : hasSetter && MayBeNull(property) != MayBeNull(other) || HaveAmbiguousTypes(property, other);
+                : hasSetter && MayBeNull(property) != MayBeNull(other) || HaveAmbiguousTypes(property, other) || HaveNoAccessorInCommon(property, other);
         }
     }
 
