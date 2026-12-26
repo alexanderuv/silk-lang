@@ -106,6 +106,36 @@ public sealed class BinderBrokenImplementationTests
             $"interface A {{ func F(n: Int = 1) }}\ninterface B {{ func F(n: Int = 2) }}\nopen class X {{ func F(n: Int) {{ }} }}\nclass C : X(), A, B {{ func F(n: Unknown) {{ }} }}{Main}",
             "SILK2014 4:33: The type 'Unknown' could not be found");
 
+    /// <summary>
+    /// A member of another kind that hides both defaults has been reported, and the class must not be told to override them too.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A, B { override let F: String = \"x\" }", "3:31")]
+    [InlineData("class C : A, B { let F: String = \"x\" }", "3:22")]
+    [InlineData("class C : A, B { class F }", "3:24")]
+    [InlineData("struct C : A, B { let F: String = \"x\" }", "3:23")]
+    [InlineData("interface C : A, B { override let F: String }\nclass D : C", "3:35")]
+    public void MemberOfAnotherKind_IsReportedAlone(string types, string position)
+        => AssertErrors(
+            $"{TwoMethods}{types}{Main}",
+            $"SILK2129 {position}: 'F' would hide the inherited method 'A.F'\n1:20: 'A.F' is declared here");
+
+    /// <summary>
+    /// A member that is only wrong beside a method of <c>Any</c> is not meant for one of an interface with other parameters.
+    /// </summary>
+    [Fact]
+    public void MemberLikeOneOfAny_LeavesTheMissingMemberReported()
+    {
+        AssertErrors(
+            $"interface I {{ func ToString(n: Int): String }}\nopen class X {{ func ToString() = \"x\" }}\nclass C : X(), I{Main}",
+            "SILK2122 2:21: 'ToString' must be marked 'override' because it overrides 'Any.ToString'",
+            "SILK2198 3:7: 'C' does not implement 'I.ToString(Int): String'");
+        AssertErrors(
+            $"interface I {{ func ToString(n: Int): String }}\ninterface J : I {{ func ToString() = \"x\" }}\nclass C : J{Main}",
+            "SILK2129 2:24: 'ToString' would hide the inherited method 'Any.ToString'",
+            "SILK2198 3:7: 'C' does not implement 'I.ToString(Int): String'");
+    }
+
     [Theory]
     [InlineData("class C : A, B { override func F(n: String) = \"x\" }", "3:32")]
     [InlineData("struct C : A, B { override func F(n: String) = \"x\" }", "3:33")]

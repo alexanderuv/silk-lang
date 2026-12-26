@@ -100,7 +100,7 @@ internal sealed partial class Binder
 
         // Whether a call means this method or the one that every class has is not known.
         if (HidesMethodOfAny(method) || !isValid && HasSignatureOfAny(method))
-            DeclareFailedMember(type, method.Name);
+            DeclareNameWithError(type, method.Name);
         else
             type.AddMethod(method, replaced: null);
     }
@@ -122,7 +122,7 @@ internal sealed partial class Binder
 
         // Whether a call means this method or the one that every type of the kind has is not known.
         if (HidesMethodOfAny(method) || !isValid && replaced is not null)
-            DeclareFailedMember(type, method.Name);
+            DeclareNameWithError(type, method.Name);
         else
             type.AddMethod(method, replaced);
     }

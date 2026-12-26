@@ -676,6 +676,7 @@ internal sealed partial class Binder
                     && !type.Methods.Contains(member)
                     && FindDefaultsTogether(type, method) is [var one, var other, ..]
                     && !HasSeveralDefaultsInBaseClass(type, method)
+                    && !HasFailedMember(type, first.Name)
                     && !MayHaveMemberFor(type, first))
                 {
                     ReportSeveralDefaults(type, first.Name, one, other, SpanOfListed(type, OwnerOf(same[^1])));
@@ -762,7 +763,7 @@ internal sealed partial class Binder
             }
 
             DeclareConflict(type, member);
-            if (MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (HasFailedMember(type, member.Name) || MayHaveMemberFor(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -816,7 +817,7 @@ internal sealed partial class Binder
             var others = members.FindAll(member => !MayHaveMemberFor(type, member));
             if (others.Count < members.Count)
                 CheckInheritedTogether(type, others);
-            else
+            else if (!HasFailedMember(type, members[0].Name)) // One of another kind that hides them has been reported.
                 report();
 
             // Their uses report nothing either way.

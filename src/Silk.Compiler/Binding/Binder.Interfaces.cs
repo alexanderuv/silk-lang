@@ -1087,7 +1087,7 @@ internal sealed partial class Binder
             // The methods of 'Any' are members of every value of the interface, so whether a call means this one is not known.
             if (isNameFree)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.HidesInheritedMember, declaration.Name.Span, method.Name, "method", TypeSymbol.Any.Name);
-            DeclareFailedMember(type, method.Name);
+            DeclareNameWithError(type, method.Name);
             return;
         }
 
@@ -1243,7 +1243,8 @@ internal sealed partial class Binder
     /// <item>It is reported because it overrides nothing, and has other parameters than <paramref name="member"/>.</item>
     /// </list>
     /// Unless it has an interface before its name, it is not meant for <paramref name="member"/> if its type also declares
-    /// another one with the parameters of that.
+    /// another one with the parameters of that. It still counts if only a subclass of its type does, and an override of nothing in
+    /// a base class without the interface also counts. That can leave out an error until the broken member is corrected.
     /// </summary>
     /// <param name="type">The type.</param>
     /// <param name="member">The interface member.</param>
