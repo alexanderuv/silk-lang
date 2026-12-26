@@ -1568,7 +1568,8 @@ internal sealed partial class Binder
             else if (inherited is not null
                 && OwnObstacleOf(inherited) is null
                 && !CanHaveOneImplementation(inherited, member)
-                && type.Interfaces.FirstOrDefault(listed => _core.IsSubtype(listed, OwnerOf(member))) is { } listed)
+                && (type.Interfaces.FirstOrDefault(other => _core.IsSubtype(other, OwnerOf(member)) && !checkedInterfaces.Contains(other))
+                    ?? type.Interfaces.FirstOrDefault(other => _core.IsSubtype(other, OwnerOf(member)))) is { } listed)
             {
                 ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
                 reported.Add(member);
@@ -1592,8 +1593,13 @@ internal sealed partial class Binder
 
         return missing;
 
-        // An interface of C# that the checked class does not have can take away the body that runs there (rule 10.5.4).
-        bool LosesBody(ValueSymbol member) => checkedClass is not null && !IsAbstractIn(checkedClass, member) && IsAbstractIn(type, member);
+        // An interface of C# that the checked class does not have can take away the body that runs there (rule 10.5.4). None does if
+        // the class has a member like it, which comes first: the class has been reported if that one does not implement it.
+        bool LosesBody(ValueSymbol member)
+            => checkedClass is not null
+                && !IsAbstractIn(checkedClass, member)
+                && IsAbstractIn(type, member)
+                && (!HasMemberLike(checkedClass, member) || IsOnlyInInterface(checkedClass, member));
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 

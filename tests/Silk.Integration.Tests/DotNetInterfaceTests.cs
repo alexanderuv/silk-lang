@@ -473,6 +473,7 @@ public sealed class DotNetInterfaceTests
             class J : I(), ISilentGreeter
             open class K : INumberCell { override var Value: Int = 1 }
             class L : K(), IBareCell
+            class M : K(), ICell, IBareCell
             func Main() { Print(B().Greeting) }
             """,
             "SILK2198 5:12: 'B' does not implement 'IGreeter.Greeting: String'",
@@ -481,7 +482,35 @@ public sealed class DotNetInterfaceTests
             "SILK2198 9:7: 'F' does not implement 'IGreeter.Greeting: String'",
             "SILK2198 11:7: 'H' does not implement 'IGreeter.Greet(Int): String' and 'IGreeter.Greeting: String'",
             "SILK2198 13:7: 'J' does not implement 'IGreeter.Greeting: String'",
-            "SILK2225 15:16: 'L' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both");
+            "SILK2225 15:16: 'L' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both",
+            "SILK2225 16:23: 'M' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both");
+
+    /// <summary>
+    /// A base class that has been reported because a member which it inherits wins over the default, but does not implement it
+    /// (rule 4.11), had no default to lose, so nothing more is reported below it. A <c>private</c> member does not win.
+    /// </summary>
+    [Fact]
+    public void DefaultThatDoesNotRunInTheBaseClass_IsNotTakenAway()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class Number { let Greeting: Int = 1 }
+            open class A : Number(), IGreeter { override let Target: String = "a" }
+            class B : A(), ISilentGreeter
+            abstract class C : A(), ISilentGreeter
+            class D : C()
+            open class Guarded { protected let Greeting: String = "g" }
+            open class E : Guarded(), IGreeter { override let Target: String = "e" }
+            class F : E(), ISilentGreeter
+            open class Hidden { private let Greeting: Int = 1 }
+            open class G : Hidden(), IGreeter { override let Target: String = "g" }
+            class H : G(), ISilentGreeter
+            func Main() { }
+            """,
+            "SILK2225 3:26: 'A' cannot inherit both 'Number.Greeting' and 'IGreeter.Greeting' because no return type fits both",
+            "SILK2340 8:27: 'Guarded.Greeting' cannot implement 'IGreeter.Greeting' because it is protected; implement it explicitly, as 'override let IGreeter.Greeting'",
+            "SILK2198 12:7: 'H' does not implement 'IGreeter.Greeting: String'");
 
     /// <summary>
     /// A class that implements such a member itself, or inherits it from a base class that does, or from another interface that
