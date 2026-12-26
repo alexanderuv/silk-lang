@@ -183,7 +183,7 @@ internal sealed partial class Binder
             .. BindAccessors(type: null),
             .. _declaredFunctions.Select(GetOrBindFunction),
         ];
-        CheckOverridesOfInferred();
+        CheckMembersBesideExplicit();
         CheckAssumedDefaults();
         CheckDefaultValuesOnStructs(types, properties, boundFunctions);
         ReportInferenceCycles();

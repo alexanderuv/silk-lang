@@ -58,6 +58,8 @@ public sealed class BinderBrokenDeclarationTests
     [InlineData("interface I { let F: String }\nopen class A { open let F = 1 }\nclass B : A(), I { override let F: Int = 2; func G(): String = F }", "func T(b: B): String = b.F", "3:36")]
     [InlineData("interface I { func F() = \"\" }\n\nopen class B : I { override func F(): Int = 2 }\nclass C : B() { override func F(): String = \"\" }", "func T(b: B): String = b.F()", "3:39")]
     [InlineData("interface I { func F() = \"\" }\n\ninterface J : I { override func F() = 2 }\nclass C : J { override func F() = \"\" }", "func T(j: J): String = j.F()", "3:33")]
+    [InlineData("interface I { func F(n: Int = 1) = \"\" }\n\ninterface J : I { override func F(n: Int): Int = 1 }\ninterface K { func F(n: Int): Int }", "class C : J, K { override func F(n: Int) = \"\"; override func K.F(n: Int) = 1 }", "3:44")]
+    [InlineData("interface I { func F() = \"\"; func G() = \"\" }\ninterface H : I { override func G() = Use() }\ninterface J : I { override func F(): Int = 1 }\nclass C : J { override func F() = \"\" }", "func Use() = Str((C() as I).F(), C().F())\nfunc Str(a: Any, b: Any): String = \"\"", "3:38")]
     public void MemberThatDoesNotFitAnInferredOne_IsReportedAlone(string types, string use, string position)
         => AssertErrors(
             $"{types}\n{use}{Main}",

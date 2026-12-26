@@ -307,10 +307,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="member"/> is reported once every body is bound because of what it overrides.
+    /// Gets whether <paramref name="member"/> is reported because its type does not fit what it overrides, as far as the types are known.
     /// </summary>
     private bool IsReportedOverride(ValueSymbol member)
-        => OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
+        => OverriddenBy(member) is { } overridden
+            && CanCompareTypes([member, overridden])
+            && TypeOf(member) != TypeOf(overridden)
+            && !IsSubtypeForOverride(TypeOf(member), TypeOf(overridden));
 
     /// <summary>
     /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of

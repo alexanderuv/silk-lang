@@ -28,8 +28,7 @@ internal sealed partial class Binder
     private readonly Dictionary<ValueSymbol, ValueSymbol> _overrides = [];
     // The members that override or implement one whose own type is inferred, and those further down that override or implement
     // them, base types first. Each has the member of the base class that it is compared with, if there is one. The types are
-    // compared as soon as all of them are known, at the latest once every body is bound, because the body or initializer of
-    // either member may use the other.
+    // compared as soon as all of them are known (see InferOverriddenTypes).
     private readonly OrderedDictionary<ValueSymbol, ValueSymbol?> _overridesOfInferred = [];
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
@@ -608,16 +607,6 @@ internal sealed partial class Binder
             _ = TypeOf(member);
             TryCheckOverridesUpTo(member);
         }
-    }
-
-    /// <summary>
-    /// Compares the types of the overrides that could not be compared before every body was bound.
-    /// </summary>
-    private void CheckOverridesOfInferred()
-    {
-        foreach (var member in _overridesOfInferred.Keys)
-            TryCheckOverridesUpTo(member);
-        CheckMembersBesideExplicit();
     }
 
     /// <summary>
