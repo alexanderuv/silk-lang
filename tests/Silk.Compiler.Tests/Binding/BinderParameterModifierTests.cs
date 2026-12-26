@@ -213,7 +213,7 @@ public sealed class BinderParameterModifierTests
     [InlineData("func F(a: ref Int) { }\nfunc F(a: String) { }", "F(1)", RefMessage, "No overload of 'F' accepts these arguments")]
     [InlineData("func F(a: Int) { }", "F(&n)", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
     [InlineData("func F(vararg a: Int) { }", "F(1, &n)", VarargMessage, "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
-    [InlineData("func F(a: Nope) { }", "F(&n)", "The type 'Nope' could not be found", "Parameter 'a' of 'F' is not passed by reference; remove '&'")]
+    [InlineData("func F(a: Nope) { }", "F(&n)", "The type 'Nope' could not be found")]
     [InlineData("func F(a: Nope) { }", "F(&nope)", "The type 'Nope' could not be found", Undefined)]
     public void Marker_IsNeededForARefParameterOnly(string functions, string call, params string[] expected)
         => AssertReportsOnlyModifiers($"{functions}\nfunc Main() {{ var n = 1; {call} }}", expected);

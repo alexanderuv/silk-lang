@@ -1031,21 +1031,31 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     public MetadataMember? FindOtherMember(string name) => Assembly.Read(reader =>
     {
         if (FindOverride(name) is not null)
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.PublicVisibility);
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.PublicVisibility, IsStatic: false);
 
         var definition = reader.GetTypeDefinition(_handle);
         foreach (var handle in definition.GetEvents())
         {
             var @event = reader.GetEventDefinition(handle);
             if (reader.StringComparer.Equals(@event.Name, name))
-                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(reader, @event.GetAccessors().Adder)));
+            {
+                var adder = @event.GetAccessors().Adder;
+                return new MetadataMember(name, MetadataMemberKind.Event, MetadataMember.VisibilityOf(AccessOf(reader, adder)), IsStatic(adder));
+            }
         }
 
         if (FindProperty(reader, name) is { IsNil: false } property)
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(AccessOf(reader, property)));
+        {
+            var accessors = reader.GetPropertyDefinition(property).GetAccessors();
+            return new MetadataMember(
+                name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(AccessOf(reader, property)), IsStatic(accessors.Getter) || IsStatic(accessors.Setter));
+        }
 
         if (FindField(reader, name) is { IsNil: false } field)
-            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(reader.GetFieldDefinition(field).Attributes));
+        {
+            var attributes = reader.GetFieldDefinition(field).Attributes;
+            return new MetadataMember(name, MetadataMemberKind.PropertyOrField, MetadataMember.VisibilityOf(attributes), attributes.HasFlag(FieldAttributes.Static));
+        }
 
         // Types that differ only in their type parameters have the same name in Silk. The one
         // without any comes first, as for types that are not nested, and then a public one.
@@ -1055,18 +1065,23 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             .Select(nested => new MetadataMember(
                 name,
                 reader.StringComparer.Equals(nested.Name, name) ? MetadataMemberKind.NestedType : MetadataMemberKind.GenericNestedType,
-                MetadataMember.VisibilityOf(nested.Attributes)))
+                MetadataMember.VisibilityOf(nested.Attributes),
+                IsStatic: true))
             .MaxBy(static member => (member.Kind == MetadataMemberKind.NestedType, member.IsPublic));
         if (nestedType is not null)
             return nestedType;
 
-        // Of several overloads, the most visible one is the closest to being usable.
-        var methods = definition.GetMethods()
+        // Of several overloads, the most visible one is the closest to being usable, and then one that is not static.
+        return definition.GetMethods()
             .Select(reader.GetMethodDefinition)
             .Where(method => !IsPublic(method) && !method.Attributes.HasFlag(MethodAttributes.SpecialName) && reader.StringComparer.Equals(method.Name, name))
-            .Select(static method => method.Attributes & MethodAttributes.MemberAccessMask)
-            .ToList();
-        return methods.Count == 0 ? null : new MetadataMember(name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(methods.Max()));
+            .OrderByDescending(static method => method.Attributes & MethodAttributes.MemberAccessMask)
+            .ThenBy(static method => method.Attributes & MethodAttributes.Static)
+            .Select(method => new MetadataMember(
+                name, MetadataMemberKind.Method, MetadataMember.VisibilityOf(method.Attributes), method.Attributes.HasFlag(MethodAttributes.Static)))
+            .FirstOrDefault();
+
+        bool IsStatic(MethodDefinitionHandle accessor) => !accessor.IsNil && reader.GetMethodDefinition(accessor).Attributes.HasFlag(MethodAttributes.Static);
     });
 
     /// <summary>

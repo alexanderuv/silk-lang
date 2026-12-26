@@ -1079,7 +1079,6 @@ public sealed class BinderExplicitMemberTests
             func Main() { }
             """,
             "SILK2223 3:20: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 3:35: 'P' must be marked 'override' because it implements 'A.P'\n1:39: 'A.P' is declared here",
             "SILK2223 6:25: 'F' must be marked 'override' because it implements 'D.F'\n5:20: 'D.F' is declared here",
             "SILK2009 11:41: Cannot convert type 'Int' to 'String'",
             "SILK2223 12:20: 'F' must be marked 'override' because it implements 'H.F'\n10:20: 'H.F' is declared here");

@@ -2069,8 +2069,8 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A static property, field or constant that an interface has from two unrelated ones (rule 5.5.11). Arguments: its
-        /// name and the two interfaces.
+        /// A static property, field, constant or nested type that an interface has from two unrelated ones (rule 5.5.11).
+        /// Arguments: its name and the two interfaces.
         /// </summary>
         public static readonly DiagnosticDescriptor AmbiguousStaticMember = new(
             id: "SILK2350",

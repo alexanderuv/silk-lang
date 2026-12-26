@@ -1,0 +1,149 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// What a name means that a .NET interface declares in a way of C#: a member that is not public, an event, or a method that
+/// hides a property (rules 4.5.7, 4.10.3 and 6.26.3).
+/// </summary>
+public sealed class DotNetInterfaceNameTests
+{
+    [Fact]
+    public void MemberThatIsNotPublic_IsReportedInAnInterface() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : ISafe { func T(bolt: Bolt) { Spin(); Code; Heft; self.Open() } }
+        interface J : I { override let Code: Int }
+        func Use(i: I, safe: ISafe, bolt: J.Bolt) { i.Code; J.Heft; i.Shut(); safe.Code }
+        func Main() { }
+        """,
+        "SILK2066 1:36: 'Bolt' is protected and cannot be used here",
+        "SILK2066 1:44: 'Spin' is private and cannot be used here",
+        "SILK2066 1:52: 'Code' is private and cannot be used here",
+        "SILK2066 1:58: 'Heft' is protected and cannot be used here",
+        "SILK2066 1:69: 'Open' is internal and cannot be used here",
+        "SILK2066 2:32: 'Code' is private and cannot be used here",
+        "SILK2066 3:37: 'Bolt' is protected and cannot be used here",
+        "SILK2066 3:47: 'Code' is private and cannot be used here",
+        "SILK2066 3:55: 'Heft' is protected and cannot be used here",
+        "SILK2066 3:63: 'Shut' is protected and cannot be used here",
+        "SILK2066 3:76: 'Code' is private and cannot be used here");
+
+    /// <summary>
+    /// A class or struct has no static member and no type of its interfaces, whatever their visibility is.
+    /// </summary>
+    [Fact]
+    public void MemberThatIsNotPublic_IsReportedInAClassOrStruct() => AssertDiagnostics(
+        WithLibrary,
+        """
+        class C : ISafe { func T() { Spin(); Code; Heft } }
+        struct S : ISafe { override func Shut() { } }
+        func Use(c: C, s: S, bolt: C.Bolt) { c.Open(); s.Dials; C.Heft; S.Bolt() }
+        func Main() { }
+        """,
+        "SILK2066 1:30: 'Spin' is private and cannot be used here",
+        "SILK2066 1:38: 'Code' is private and cannot be used here",
+        "SILK2001 1:44: The name 'Heft' does not exist in the current context",
+        "SILK2066 2:34: 'Shut' is protected and cannot be used here",
+        "SILK2014 3:28: The type 'C.Bolt' could not be found",
+        "SILK2066 3:40: 'Open' is internal and cannot be used here",
+        "SILK2066 3:50: 'Dials' is internal and cannot be used here",
+        "SILK2065 3:59: The type 'C' has no member named 'Heft'",
+        "SILK2065 3:67: The type 'S' has no member named 'Bolt'");
+
+    /// <summary>
+    /// A member that cannot be used does not hide one further out (rule 4.5.7).
+    /// </summary>
+    [Fact]
+    public Task MemberThatIsNotPublic_IsPassedOver() => AssertRunsAsync(
+        """
+        func Spin(): String = "top level"
+        interface I : ISafe { func T(): String = Spin(); func Shut(): String = "I" }
+        class C : I { let Code: Int = 8 }
+        func Main() { Print("${C().T()} ${C().Shut()} ${C().Code}") }
+        """,
+        "top level I 8\n",
+        WithLibrary);
+
+    [Fact]
+    public void EventUsedByItsNameAlone_IsReported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : IBell { func T() { Rung; Tested; Rung() } }
+        class C : I { func T2() { Rung; Rung = 1 }; class D { func T3() { Rung } } }
+        struct S : IBell { func T() { Rung } }
+        func Main() { }
+        """,
+        "SILK2068 1:34: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 1:40: 'IBell.Tested' needs events, which is not yet supported by the compiler",
+        "SILK2068 1:48: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:27: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:33: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 2:67: 'IBell.Rung' needs events, which is not yet supported by the compiler",
+        "SILK2068 3:31: 'IBell.Rung' needs events, which is not yet supported by the compiler");
+
+    /// <summary>
+    /// An interface does not have a property that a method or event hides, static or not. A class still has one that is not static.
+    /// </summary>
+    [Fact]
+    public void PropertyHiddenByAMethod_IsNotUsedInAnInterface() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : IMethodScore { func T() { Points } }
+        interface J : IScore, I { override let Points: Int }
+        interface K : IStaticMethodScore
+        func Use(i: I, score: IMethodScore) { i.Points; score.Points }
+        interface L : IEventScore { func T() { Points } }
+        interface M : IBothScores { override func Points(): Int = 3; func T(M: M) { M.Points } }
+        func Main() { K.Points; IStaticMethodScore.Points }
+        """,
+        "SILK2084 1:41: 'IMethodScore.Points' is a method and must be called",
+        "SILK2129 2:40: 'Points' would hide the inherited method 'IMethodScore.Points'",
+        "SILK2084 4:41: 'IMethodScore.Points' is a method and must be called",
+        "SILK2084 4:55: 'IMethodScore.Points' is a method and must be called",
+        "SILK2068 5:40: 'IEventScore.Points' needs events, which is not yet supported by the compiler",
+        "SILK2084 6:79: 'M.Points' is a method and must be called",
+        "SILK2084 7:17: 'IStaticMethodScore.Points' is a method and must be called",
+        "SILK2084 7:44: 'IStaticMethodScore.Points' is a method and must be called");
+
+    [Fact]
+    public Task MethodThatHidesAProperty_IsUsed() => AssertRunsAsync(
+        """
+        interface I : IMethodScore { override var IScore.Points: Int get() = super.Points + 4 }
+        interface K : IStaticMethodScore
+        class C : I
+        interface J : IMethodScore { func Points(extra: Int): Int = Points() + extra }
+        class D : J
+        func Main() {
+            let i: I = C()
+            Print("${i.Points()} ${(i as IScore).Points} ${D().Points} ${D().Points(4)} ${K.Points()}")
+        }
+        """,
+        "2 5 1 6 20\n",
+        WithLibrary);
+
+    /// <summary>
+    /// A name that means both a value and its type reaches a method through the value also beside a static property.
+    /// </summary>
+    [Fact]
+    public Task MethodBesideAStaticProperty_IsCalledThroughAValueWithTheNameOfItsType() => AssertRunsAsync(
+        """
+        interface I : IStaticScore, IMethodScore
+        class C : IBothScores, I
+        func Main() {
+            let IBothScores: IBothScores = C()
+            let I: I = C()
+            Print("${IBothScores.Points()} ${IBothScores.Points} ${I.Points()} ${I.Points}")
+        }
+        """,
+        "2 10 2 10\n",
+        WithLibrary);
+
+    [Fact]
+    public void MethodBesideAStaticProperty_IsFoundAfterATypeTest() => AssertDiagnostics(
+        WithLibrary,
+        "func Use(value: Any) { value is IBothScores.Points; value is IStaticScore.Points }\nfunc Main() { }",
+        "SILK2279 1:45: 'IBothScores' has no nested type 'Points'; test for 'IBothScores' and use '(... as IBothScores).Points' to read the member",
+        "SILK2014 1:62: The type 'IStaticScore.Points' could not be found");
+}

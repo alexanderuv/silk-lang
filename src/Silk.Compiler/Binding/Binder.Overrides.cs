@@ -33,8 +33,8 @@ internal sealed partial class Binder
     // Those of them that have been compared.
     private readonly HashSet<ValueSymbol> _checkedOverridesOfInferred = [];
     // The methods and properties that have been reported for their names or for what they override or hide, and the overrides
-    // that only such a one could be compared with. The overrides below them are not compared with them. Those outside a
-    // class have no overrides, so it does not matter which of them are here.
+    // that only such a one could be compared with. The overrides below them are not compared with them, and a call that has
+    // one of the methods among its candidates reports nothing about its choice (see HasErrorInDeclaration).
     private readonly HashSet<ValueSymbol> _failedOverrides = [];
     // The members marked 'override' that override nothing, with the errors that say so. These are reported only once it is known
     // which of the members their class could use to implement what it leaves out. The error for that then replaces them.
@@ -491,8 +491,8 @@ internal sealed partial class Binder
         }
 
         // The closest one with the same parameter types is the one that is meant, or else the closest of all.
-        if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
-            .SelectMany(declaring => FindHiddenMembers(declaring, name, new UseSite(_memberScopes[type], type)))
+        var site = new UseSite(_memberScopes[type], type);
+        if (HierarchyOf(NamedTypeOf(type)).Skip(1).SelectMany(declaring => FindHiddenMembers(declaring, name, site)).Concat(FindHiddenInInterfaces(type, name, site))
             .MinBy(hidden => hidden.Member is FunctionSymbol method && member is FunctionSymbol overriding && HaveSameSignature(method, overriding) ? 0 : 1) is { } inaccessible)
         {
             var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);

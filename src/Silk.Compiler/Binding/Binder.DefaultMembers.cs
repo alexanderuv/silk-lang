@@ -41,7 +41,7 @@ internal sealed partial class Binder
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
-        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member));
+        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenInDotNet(type, member));
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper
@@ -343,45 +343,16 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether a call for which <paramref name="chosen"/> are the best candidates would mean an inherited member that cannot
-    /// implement an interface method, if it had the default values of that. The class that lists the interface is reported for
-    /// it (see <see cref="LacksImplementation"/>), and what the call means once that is corrected is not known.
+    /// Gets whether the type that a call of <paramref name="candidates"/> is made on is reported because its member of the name
+    /// cannot implement a method of its interfaces (see <see cref="LacksImplementation"/>). Whether that member has the default
+    /// values of the method, or is the one that the call means, is then not known. A call on <c>super</c> can depend on an error
+    /// of the base class or of the type that the code is in.
     /// </summary>
-    /// <param name="chosen">The candidates. There are several if the call is ambiguous.</param>
-    /// <param name="calledOn">The type that the call is made on.</param>
-    /// <param name="names">The names of the arguments (see <see cref="ArgumentNames"/>).</param>
-    private bool MayMeanUnfittingMember(ImmutableArray<FunctionSymbol> chosen, NamedType calledOn, string?[] names)
-    {
-        if (chosen.IsEmpty || InheritingTypeOf(calledOn) is not DeclaredTypeSymbol { IsInterface: false } type)
-            return false;
-
-        var baseType = calledOn with { PlainSuperOf = null };
-        var isPlainSuper = calledOn.PlainSuperOf is not null;
-        foreach (var method in InterfaceMembersOf(type, chosen[0].Name).OfType<FunctionSymbol>())
-        {
-            if (MembersLike(type, method, includesOwn: !isPlainSuper).FirstOrDefault() is FunctionSymbol { HasDefaults: false } unfitting
-                && chosen.Any(function => ComesFirst(unfitting, function))
-                && !FitOf(unfitting, unfitting, names).Mapping.Succeeded
-                && method.DefaultsDeclarations.Any(defaults => FitOf(unfitting, unfitting, names, defaults).Mapping.Succeeded && IsReportedFor(method, defaults)))
-            {
-                return true;
-            }
-        }
-
-        return false;
-
-        // On 'super', the error can also be about the base class. If it is not, the member keeps the default values that it has there.
-        bool IsReportedFor(FunctionSymbol method, FunctionSymbol defaults)
-            => isPlainSuper
-                ? baseType.Type is DeclaredTypeSymbol baseClass && InterfaceMembersOf(baseClass, method.Name).Contains(method) && LacksImplementation(baseClass, method)
-                    || LacksImplementation(type, method) && !DefaultsInInterfacesOf(baseType, method.Name).Contains(defaults)
-                : LacksImplementation(type, method);
-
-        // A use outside the classes does not mean one that is not 'public', but another further up.
-        bool ComesFirst(FunctionSymbol unfitting, FunctionSymbol other)
-            => other == unfitting
-                || !IsStatic(other) && (other.ContainingType is not { IsInterface: false } declaring || _core.IsSubtype(OwnerOf(unfitting), declaring));
-    }
+    private bool IsOnTypeWithoutImplementation(Candidates candidates)
+        => candidates is { CalledOn: { } calledOn, Levels: [[var first, ..], ..] }
+            && new[] { calledOn.Type, calledOn.PlainSuperOf }.OfType<DeclaredTypeSymbol>()
+                .Where(static type => !type.IsInterface)
+                .Any(type => InterfaceMembersOf(type, first.Name).OfType<FunctionSymbol>().Any(method => LacksImplementation(type, method)));
 
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="method"/>, one of its
@@ -394,8 +365,7 @@ internal sealed partial class Binder
             && !_failedOverrides.Contains(method)
             && DeclarationObstacleOf(method) is null
             && MembersLike(type, method).FirstOrDefault() is { } closest
-            && CanCompareTypes([closest, method])
-            && FindFittingMember(type, method) is null
+            && (FindMemberLikeThatIsNotPublic(type, method) is not null || CanCompareTypes([closest, method]) && FindFittingMember(type, method) is null)
             && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(method.ContainingType) is not true
             && !IsImplementedByDotNet(type, method);
@@ -1012,10 +982,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
-    /// interfaces. An interface cannot override one that a static member hides, except explicitly (rule 4.10.3).
+    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3).
     /// </summary>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
-        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenByStatic(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
+        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 
