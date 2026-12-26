@@ -37,6 +37,11 @@ class Loop {
     }
     let Kind: String = "loop"
 }
+class AsInJava {
+    let X: Int
+    init(x: Int) { X = x }
+    init() { self(0) }
+}
 
 func Main() {
     Point(1).init(2)

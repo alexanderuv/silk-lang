@@ -223,6 +223,55 @@ public sealed class BinderConstructionTests
     }
 
     /// <summary>
+    /// <c>self(...)</c> in the body of a constructor, as <c>this(...)</c> in Java, means what <c>self.init(...)</c> means there.
+    /// </summary>
+    [Theory]
+    [InlineData("self(1)", 19)]
+    [InlineData("self(1); Print(A)", 19)]
+    [InlineData("self(A, Missing)", 19)]
+    [InlineData("Print(s); self(1)", 29)]
+    [InlineData("if s == \"\" { self(1) } else { self(2) }", 32, 49)]
+    [InlineData("if s == \"\" { self(1) }", 32)]
+    [InlineData("when s { \"a\" -> self(1); else -> self(2) }", 35, 52)]
+    [InlineData("self(1); self(2)", 19, 28)]
+    [InlineData("(self(1))", 20)]
+    [InlineData("(self)(1)", 20)]
+    [InlineData("self@C(1)", 19)]
+    [InlineData("self(1) { 2 }", 19)]
+    [InlineData("self(1).F()", 19)]
+    [InlineData("let n = self(1)", 27)]
+    public void SelfCalledInAConstructor_IsReportedOnceAsACallOfAnotherOne(string body, params int[] columns)
+    {
+        string[] errors = [.. columns.Select(static column => $"SILK2150 2:{column}: {OutsideHeader}")];
+        AssertErrors($"class C(let A: Int) {{\ninit(s: String) {{ {body} }} }}\nfunc Main() {{ }}", errors);
+        AssertErrors($"struct C(let A: Int) {{\ninit(s: String) {{ {body} }} }}\nfunc Main() {{ }}", errors);
+        AssertErrors($"class C {{\ninit(s: String) {{ {body} }}\nlet A: Int\ninit(n: Int) {{ A = n }} }}\nfunc Main() {{ }}", errors);
+        AssertErrors($"class C : B {{\ninit(s: String) {{ {body} }}\nlet A: Int\ninit(n: Int) : super(n) {{ A = n }} }}\nopen class B(n: Int)\nfunc Main() {{ }}", errors);
+    }
+
+    /// <summary>
+    /// Anywhere but in the body of a constructor, <c>self</c> is only a value that is called.
+    /// </summary>
+    [Theory]
+    [InlineData("init { self(1) }", "SILK2060 2:8: A value of type 'C' cannot be called")]
+    [InlineData("func F() { self(1) }", "SILK2060 2:12: A value of type 'C' cannot be called")]
+    [InlineData("var P: Int get() { self(1); return 1 }", "SILK2060 2:20: A value of type 'C' cannot be called")]
+    [InlineData("let P: Int = self(1)", "SILK2060 2:14: A value of type 'C' cannot be called")]
+    [InlineData("init(s: String) : self(self(1)) { }", "SILK2151 2:24: 'self' cannot be used in the arguments of 'self(...)', which run before the object exists")]
+    [InlineData("init(s: String, n: Int = self(1)) : self(1) { }", "SILK2120 2:26: The default value of constructor parameter 'n' cannot use 'self'")]
+    [InlineData("class D(let B: Int) { init() { self@C(1) } }", "SILK2149 2:23: A constructor of 'D' must call another one with ': self(...)' because 'D' has a primary constructor; for code that always runs, write 'init { ... }'", "SILK2236 2:37: 'C' has no object here; a nested class does not hold an object of the class around it")]
+    [InlineData("init(s: String) { self }", $"SILK2148 2:1: {NoCall}")]
+    public void SelfElsewhere_IsNoCallOfAConstructor(string member, params string[] errors)
+        => AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// Parentheses on the next line start another statement.
+    /// </summary>
+    [Fact]
+    public void ParenthesesOnTheLineAfterSelf_AreNoCallOfAConstructor()
+        => AssertNoDiagnostics("class C {\ninit(n: Int) { Print(self\n)\n(n) } }\nfunc Main() { }");
+
+    /// <summary>
     /// Without a call, <c>self.init</c> is a property of that name (rule 5.5.8) and stands for no call of a constructor.
     /// </summary>
     [Theory]

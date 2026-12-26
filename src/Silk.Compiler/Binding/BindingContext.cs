@@ -83,6 +83,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsConstruction => Function is ConstructorSymbol && DefaultOf is null;
 
     /// <summary>
+    /// Gets whether this position is in the body of an <c>init(...)</c>, where a call of another constructor is a mistake for
+    /// one in the header (rule 4.6).
+    /// </summary>
+    public bool IsInConstructorBody => IsConstruction && PlaceWithoutReturn is null;
+
+    /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
     /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
     /// </summary>

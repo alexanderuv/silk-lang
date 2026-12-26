@@ -866,6 +866,7 @@ public sealed class CompilationTests
                 $"{Binder.DelegationCycle.Id} 32:21: The constructors of 'Loop' delegate to each other in a cycle",
                 $"{Binder.LetAlreadyAssigned.Id} 36:9: Cannot assign to 'Kind' because it is declared with 'let' and may already have been assigned",
                 $"{Binder.ConstructorCalledOutsideHeader.Id} 42:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
+                $"{Binder.ConstructorCalledOutsideHeader.Id} 43:14: A constructor is called in the header of another one: 'init(...) : self(...)'",
             ]
         },
         // A broken member leaves the others bound, and its uses report nothing.
