@@ -53,6 +53,12 @@ public interface INumberCell : ICell
     object ICell.Value { get => Value; set => Value = (int)value; }
 }
 
+/// <summary>An interface that takes the bodies of both accessors away again.</summary>
+public interface IBareCell : INumberCell
+{
+    abstract object ICell.Value { get; set; }
+}
+
 /// <summary>An interface that hides the property with one that cannot be set.</summary>
 public interface IFixedCell : ICell
 {

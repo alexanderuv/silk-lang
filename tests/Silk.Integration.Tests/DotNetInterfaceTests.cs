@@ -449,6 +449,124 @@ public sealed class DotNetInterfaceTests
             "SILK2065 10:24: The type 'Hermit' has no member named 'Greeting'");
 
     /// <summary>
+    /// A .NET interface takes the body away from a member that a base class has only as a default, so the class must implement it
+    /// again (rules 4.10.4 and 10.5.4), whether it lists the interface itself, through one of Silk or beside the first. The
+    /// classes below one that has been reported are not reported again.
+    /// </summary>
+    [Fact]
+    public void DefaultOfTheBaseClassThatADotNetInterfaceTakesAway_IsLeftOut()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface Silent : ISilentGreeter
+            open class A : IGreeter { override let Target: String = "a" }
+            open class Loud : A(), ILoudGreeter
+            open class B : A(), ISilentGreeter
+            class C : A(), Silent
+            class D : A(), IGreeter, ISilentGreeter
+            abstract class E : A(), ISilentGreeter
+            class F : E()
+            class G : B(), ISilentGreeter
+            class H : Loud(), IMuteGreeter
+            open class I : Hermit(), IGreeter
+            class J : I(), ISilentGreeter
+            open class K : INumberCell { override var Value: Int = 1 }
+            class L : K(), IBareCell
+            func Main() { Print(B().Greeting) }
+            """,
+            "SILK2198 5:12: 'B' does not implement 'IGreeter.Greeting: String'",
+            "SILK2198 6:7: 'C' does not implement 'IGreeter.Greeting: String'",
+            "SILK2198 7:7: 'D' does not implement 'IGreeter.Greeting: String'",
+            "SILK2198 9:7: 'F' does not implement 'IGreeter.Greeting: String'",
+            "SILK2198 11:7: 'H' does not implement 'IGreeter.Greet(Int): String' and 'IGreeter.Greeting: String'",
+            "SILK2198 13:7: 'J' does not implement 'IGreeter.Greeting: String'",
+            "SILK2225 15:16: 'L' cannot inherit both 'K.Value' and 'ICell.Value' because no return type fits both");
+
+    /// <summary>
+    /// A class that implements such a member itself, or inherits it from a base class that does, or from another interface that
+    /// gives it a body again, leaves nothing out.
+    /// </summary>
+    [Fact]
+    public Task DefaultOfTheBaseClassThatADotNetInterfaceTakesAway_CanBeImplemented()
+        => AssertRunsAsync(
+            """
+            import System
+            interface Polite : ISilentGreeter {
+                override var Greeting: String
+                    get() = "polite"
+            }
+            open class A : IGreeter { override let Target: String = "a" }
+            class B : A(), ISilentGreeter { override let Greeting: String = "b" }
+            class C : A(), ISilentGreeter { override let IGreeter.Greeting: String = "c" }
+            abstract class D : A(), ISilentGreeter { func Use(): String = Greeting }
+            class E : D() { override let Greeting: String = "e" }
+            class F : A(), Polite
+            open class G : A() { override let Greeting: String = "g" }
+            class H : G(), ISilentGreeter
+            open class I : A(), IGreeter { override let IGreeter.Greeting: String = "i" }
+            class J : I(), ISilentGreeter
+            open class K : INumberCell { override var Value: Int = 1 }
+            class L : K(), IBareCell { override var ICell.Value: Any = "l" }
+            func Main() {
+                Print(Clients.Greet(B()))
+                Print(Clients.Greet(C()))
+                Print("${Clients.Greet(E())} ${E().Use()}")
+                Print(Clients.Greet(F()))
+                Print(Clients.Greet(H()))
+                Print(Clients.Greet(J()))
+                Print("${L().Value} ${(L() as ICell).Value}")
+            }
+            """,
+            """
+            b b!b!
+            c c!c!
+            e e!e! e
+            polite polite!polite!
+            g g!g!
+            i i!i!
+            1 l
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// A type cannot have an interface that takes the body away from a member which Silk cannot declare or implement, whether a
+    /// base class has the body or not (rule 10.5.4), unless another interface or the .NET base class implements the member.
+    /// </summary>
+    [Fact]
+    public void BodyOfAnUndeclarableMemberThatADotNetInterfaceTakesAway_IsReportedWithTheReason()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            open class A : IGreeter { override let Target: String = "a" }
+            open class B : ISignals
+            open class C : ISelfGuarded
+            class D : A(), INamelessGreeter
+            class E : B(), INoSignals
+            class F : B(), INoZero
+            class G : C(), IUnguarded
+            class H : Hermit(), INamelessGreeter
+            struct I : INoSignals
+            interface J : INoSignals
+            abstract class K : INoSignals
+            class L : J
+            class M : A(), IRenamedGreeter
+            class N : A(), INamelessGreeter, IRenamedGreeter
+            class O : Keeper(), IUnguarded
+            func Main() { }
+            """,
+            "SILK2226 5:16: 'D' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 6:16: 'E' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2226 7:16: 'F' cannot implement 'ISignals.Zero' because Silk cannot declare static abstract members yet",
+            "SILK2187 8:16: Cannot extend 'IUnguarded' because its abstract member 'Guard' is not accessible",
+            "SILK2226 9:21: 'H' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
+            "SILK2226 10:12: 'I' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2226 11:15: 'J' cannot implement 'ISignals.Rang' because Silk cannot declare events yet",
+            "SILK2226 12:20: 'K' cannot implement 'ISignals.Rang' because Silk cannot declare events yet");
+
+    /// <summary>
     /// A type cannot have an interface that requires a member which Silk cannot declare yet, and the error names the member and
     /// the reason (rule 10.5.4). Nothing more is reported about the type.
     /// </summary>

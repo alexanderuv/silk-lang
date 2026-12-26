@@ -75,6 +75,26 @@ public interface ISilentGreeter : IGreeter
     abstract string IGreeter.Greeting { get; }
 }
 
+/// <summary>An interface that takes the body away that another gives an inherited member, and that of a method.</summary>
+public interface IMuteGreeter : ILoudGreeter
+{
+    abstract string IGreeter.Greeting { get; }
+
+    abstract string IGreeter.Greet(int times);
+}
+
+/// <summary>An interface that takes the body of a member away that Silk cannot declare.</summary>
+public interface INamelessGreeter : IGreeter
+{
+    abstract string? IGreeter.Nick { get; }
+}
+
+/// <summary>An interface that gives that member a body again.</summary>
+public interface IRenamedGreeter : INamelessGreeter
+{
+    string? IGreeter.Nick => "renamed";
+}
+
 /// <summary>A class that implements members of its interfaces only explicitly.</summary>
 public class Hermit : IGreeter, IDisposable
 {
@@ -640,6 +660,12 @@ public interface ISelfGuarded : IGuarded
     void IGuarded.Guard() { }
 }
 
+/// <summary>An interface that takes the body of the member away again.</summary>
+public interface IUnguarded : ISelfGuarded
+{
+    abstract void IGuarded.Guard();
+}
+
 /// <summary>A class that implements the member itself, although an interface does it too.</summary>
 public class Keeper : ISelfGuarded
 {
@@ -752,6 +778,18 @@ public interface IFirstSignals : ISignals
     event Action ISignals.Rang { add { } remove { } }
 
     static int ISignals.Zero() => 1;
+}
+
+/// <summary>An interface that takes the body of the event away.</summary>
+public interface INoSignals : ISignals
+{
+    abstract event Action ISignals.Rang;
+}
+
+/// <summary>An interface that takes the body of the static member away.</summary>
+public interface INoZero : ISignals
+{
+    static abstract int ISignals.Zero();
 }
 
 /// <summary>An interface that gives the members yet other bodies.</summary>
