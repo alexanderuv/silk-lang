@@ -4,6 +4,8 @@
 
 A pull request merges only after every review round is complete, the last round raised no observations (nits included), and CI is green. An approval that still carries observations is not ready to merge.
 
+When a related change reached the base branch after the last CI run, bring the pull request up to date with `gh pr update-branch`, and wait for CI on the new head. That tests the two together.
+
 ## At most 1,000 lines
 
 A pull request changes at most 1,000 lines: added and deleted lines together, with tests and documentation. Estimate the size before you build. When the work will not fit in one pull request, build it as a stack.
