@@ -32,6 +32,28 @@ class Box : Holder() {
     override let Content: String = "box"
 }
 
+// 'abstract' is missing on a class that leaves out what it inherits.
+abstract class Figure {
+    abstract func Area(): Double
+}
+class Round : Figure() {
+    open func Title(): String = "round"
+}
+class Circle : Round() {
+    override func Area(): Double = 3.0
+    override func Title(): String = "circle"
+}
+class Tagged : Named {
+    open let Size: Int = 1
+}
+class Tag : Tagged() {
+    override let Name: String = "tag"
+}
+final class Closed : Figure()
+class Opened : Closed() {
+    override func Area(): Double = 1.0
+}
+
 func Main() {
     Print(Square().Name)
     Print(Dog().Sound())

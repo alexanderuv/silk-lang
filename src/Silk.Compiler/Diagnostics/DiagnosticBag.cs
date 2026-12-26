@@ -67,6 +67,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
         => _diagnostics.AddRange(other._diagnostics.Where(diagnostic => !excluded.Contains(diagnostic)));
 
     /// <summary>
+    /// Removes the diagnostics that are among <paramref name="removed"/>.
+    /// </summary>
+    internal void Remove(IReadOnlySet<Diagnostic> removed) => _diagnostics.RemoveAll(removed.Contains);
+
+    /// <summary>
     /// Removes every diagnostic after the first <paramref name="count"/>.
     /// </summary>
     internal void Truncate(int count) => _diagnostics.RemoveRange(count, _diagnostics.Count - count);

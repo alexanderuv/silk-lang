@@ -27,6 +27,10 @@ internal sealed partial class Binder
     private readonly Dictionary<ClassSymbol, ClassSymbol> _listedBaseClasses = [];
     // The types that each header lists but cannot, which have been reported.
     private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
+    // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
+    private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
+    // The classes that have been reported because they leave out members.
+    private readonly HashSet<ClassSymbol> _classesThatLeaveOutMembers = [];
 
     /// <summary>
     /// Finds the base class and the interfaces of every type of the program, once every type name is
@@ -53,7 +57,7 @@ internal sealed partial class Binder
                 type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
             }
             else if (!listed.MayBeExtended)
-                _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name);
+                AddErrorOfFinalClass(listed, _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name));
         }
 
         foreach (var type in classes)
@@ -62,6 +66,39 @@ internal sealed partial class Binder
         BindStructHeaders();
         foreach (var type in _typesInOrder)
             CheckRequiredDotNetMembers(type);
+    }
+
+    private void AddErrorOfFinalClass(ClassSymbol type, Diagnostic error)
+    {
+        if (!_errorsOfFinalClasses.TryGetValue(type, out var errors))
+            _errorsOfFinalClasses.Add(type, errors = []);
+        errors.Add(error);
+    }
+
+    /// <summary>
+    /// Takes back that a class cannot be extended, at its subclasses and at its <c>open</c> members, if it leaves out a member:
+    /// it may be meant to be <c>abstract</c>. So may each class below it, which has not been checked for what it leaves out. A
+    /// class that is marked <c>final</c> is not meant to be <c>abstract</c>.
+    /// </summary>
+    private void ForgetErrorsOfClassesMeantToBeAbstract()
+    {
+        HashSet<ClassSymbol> found = [.. _classesThatLeaveOutMembers];
+        Queue<ClassSymbol> pending = new(found);
+        HashSet<Diagnostic> forgotten = [];
+        while (pending.TryDequeue(out var type))
+        {
+            if (type.IsMarkedFinal)
+                continue;
+
+            forgotten.UnionWith(_errorsOfFinalClasses.GetValueOrDefault(type, []));
+            foreach (var (subclass, listed) in _listedBaseClasses)
+            {
+                if (listed == type && found.Add(subclass))
+                    pending.Enqueue(subclass);
+            }
+        }
+
+        _programDiagnostics.Remove(forgotten);
     }
 
     /// <summary>

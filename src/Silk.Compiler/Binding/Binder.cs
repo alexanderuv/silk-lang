@@ -160,6 +160,7 @@ internal sealed partial class Binder
             CheckAbstractMembers(type);
         }
 
+        ForgetErrorsOfClassesMeantToBeAbstract();
         ForgetErrorsOfUndecidedMembers();
 
         foreach (var errors in _overridesOfNothing.Values)
