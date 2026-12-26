@@ -249,8 +249,14 @@ public sealed class BinderConstructionTests
         AssertErrors($"class C : B {{\ninit(s: String) {{ {body} }}\nlet A: Int\ninit(n: Int) : super(n) {{ A = n }} }}\nopen class B(n: Int)\nfunc Main() {{ }}", errors);
     }
 
+    [Theory]
+    [InlineData("class C(let A: Int) {\ninit(s: String) : self(1) { self(1) } }", 29)]
+    [InlineData("class C : B {\ninit(s: String) : super(1) { self(1) } }\nopen class B(n: Int)", 30)]
+    public void SelfCalledInAConstructorWithACallInItsHeader_IsReportedOnce(string declarations, int column)
+        => AssertErrors($"{declarations}\nfunc Main() {{ }}", $"SILK2150 2:{column}: {OutsideHeader}");
+
     /// <summary>
-    /// Anywhere but in the body of a constructor, <c>self</c> is only a value that is called.
+    /// Only a call of the <c>self</c> of the type itself, in the body of a constructor, means another constructor.
     /// </summary>
     [Theory]
     [InlineData("init { self(1) }", "SILK2060 2:8: A value of type 'C' cannot be called")]
@@ -261,7 +267,7 @@ public sealed class BinderConstructionTests
     [InlineData("init(s: String, n: Int = self(1)) : self(1) { }", "SILK2120 2:26: The default value of constructor parameter 'n' cannot use 'self'")]
     [InlineData("class D(let B: Int) { init() { self@C(1) } }", "SILK2149 2:23: A constructor of 'D' must call another one with ': self(...)' because 'D' has a primary constructor; for code that always runs, write 'init { ... }'", "SILK2236 2:37: 'C' has no object here; a nested class does not hold an object of the class around it")]
     [InlineData("init(s: String) { self }", $"SILK2148 2:1: {NoCall}")]
-    public void SelfElsewhere_IsNoCallOfAConstructor(string member, params string[] errors)
+    public void AnyOtherSelf_IsNoCallOfAConstructor(string member, params string[] errors)
         => AssertErrors($"class C(let A: Int) {{\n{member} }}\nfunc Main() {{ }}", errors);
 
     /// <summary>
