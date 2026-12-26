@@ -368,8 +368,11 @@ internal sealed partial class Binder
             ReportUnusableCandidates(ArgumentList.Of(syntax, callee.MemberName.Span), candidates.Unusable);
         else if (ofKind.Exists(static level => level.Any()))
             ReportUnsupported(callee.MemberName.Span, "A generic method");
-        else if (!mayMissInherited && methods.Exists(static level => !level.IsEmpty))
-            ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
+        else if (methods.Exists(static level => !level.IsEmpty))
+        {
+            if (!mayMissInherited)
+                ReportWrongKind(callee.Name, callee.MemberName.Span, type, isStatic, context);
+        }
         else if (FindValueMember(type, FindOwner(type, callee.Name, site), callee.Name, callee.MemberName.Span, isStatic, context, isCall: true) is { } member && member.Type != TypeSymbol.Error)
             _diagnostics.Report(DiagnosticDescriptors.Binder.NotCallable, callee.MemberName.Span, member.Name, member.KindName, member.Type.Name);
 
@@ -593,7 +596,7 @@ internal sealed partial class Binder
             {
                 // A type of the program, or an interface, may have the property from several interfaces.
                 var isAmbiguous = declaring.IsInterface
-                    && (isStatic ? ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, site.Scope)
+                    && (isStatic ? member.IsStatic && ReportAmbiguousStaticMember((NamedTypeSymbol)type.Type, member, name, site.Scope)
                         : type.IsSuper ? ReportAmbiguousSuperProperty(type, member, name, site)
                         : InheritingTypeOf(type) is { } inheriting ? ReportAmbiguousProperty(inheriting, member, name, site)
                         : type.Definition is { IsInterface: true } dotNet && ReportAmbiguousPropertyInLibrary(dotNet, member, name));
@@ -634,13 +637,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the property, field or constant <paramref name="name"/>, which <paramref name="declaring"/>
     /// declares. An override that no program can use leaves the property it overrides, whose accessors
-    /// run the override, unless it is used on <c>super</c>.
+    /// run the override, unless it is used on <c>super</c>. A static property overrides none, though the metadata of one that is
+    /// <c>static virtual</c> looks as if it did.
     /// </summary>
     private static MetadataValueMember FindUsableMember(MetadataTypeSymbol declaring, string name, bool isSuper = false)
     {
         var member = declaring.FindValueMember(name)
             ?? throw new UnreachableException($"'{declaring.FullName}' has a member '{name}'.");
-        if (member.Obstacle is null || isSuper)
+        if (member.Obstacle is null || isSuper || member.IsStatic)
             return member;
 
         for (var overridden = (member as MetadataProperty)?.Overridden; overridden is not null; overridden = overridden.Overridden)

@@ -1213,6 +1213,39 @@ public interface IStaticPile
 {
     /// <summary>Is another property than that of <see cref="IStaticDeck"/>.</summary>
     static int Count => 3;
+
+    /// <summary>Has the name of its type.</summary>
+    static DayOfWeek DayOfWeek => DayOfWeek.Friday;
+}
+
+/// <summary>An unrelated interface with the other static property of <see cref="IStaticPile"/>.</summary>
+public interface IStaticDay
+{
+    /// <summary>Is another property than that of <see cref="IStaticPile"/>.</summary>
+    static DayOfWeek DayOfWeek => DayOfWeek.Sunday;
+}
+
+/// <summary>An unrelated interface with the members of <see cref="IStaticDeck"/>, but not static.</summary>
+public interface IObjectPile
+{
+    /// <summary>Is not static.</summary>
+    int Count => 11;
+
+    /// <summary>Is not static.</summary>
+    string Name(int value) => $"IObjectPile {value}";
+}
+
+/// <summary>An interface that extends one with static members first.</summary>
+public interface IStaticAndObjectPile : IStaticDeck, IObjectPile;
+
+/// <summary>An interface that extends one with static members last.</summary>
+public interface IObjectAndStaticPile : IObjectPile, IStaticDeck;
+
+/// <summary>An interface that hides a static member with one that only a type parameter gives access to.</summary>
+public interface IVirtualDeck : IStaticDeck
+{
+    /// <summary>Is static and virtual.</summary>
+    new static virtual int Count => 9;
 }
 
 /// <summary>An interface that extends two with the same static property.</summary>

@@ -72,7 +72,7 @@ public sealed class BinderMemberTests
         var (program, _) = Bind($"interface I : IStaticDeck\nfunc Main() {{ {use} }}", TestReferences.LoadCore(TestReferences.WithLibrary));
 
         Assert.Empty(program.Diagnostics);
-        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body.Statements)).Expression);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(Assert.Single(MainOf(program).Body!.Statements)).Expression);
         Assert.Null(call.Receiver);
         Assert.Equal(("IStaticDeck", method), (call.Function.ContainingType?.Name, call.Function.Name));
     }

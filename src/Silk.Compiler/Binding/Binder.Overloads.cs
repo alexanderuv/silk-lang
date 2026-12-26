@@ -501,7 +501,8 @@ internal sealed partial class Binder
     /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
     /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
     /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
-    /// left out only where that is so for each of them (rule 4.17.6).
+    /// left out only where that is so for each of them (rule 4.17.6). Where the call can mean both kinds, a static method is also
+    /// left out if one of an unrelated interface that is not static is there (rule 5.5.11).
     /// </summary>
     private List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
     {
@@ -509,7 +510,13 @@ internal sealed partial class Binder
             return applicable;
 
         var declarations = applicable.ConvertAll(fit => DeclarationsOf(fit.Function));
-        return [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
+        List<Fit> closest = [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
+        var ofObjects = closest.FindAll(static fit => !IsStatic(fit.Function)).ConvertAll(fit => DeclarationsOf(fit.Function));
+        return closest.FindAll(fit => !IsStatic(fit.Function) || !ofObjects.Exists(others => AreOfOtherInterfaces(others, fit.Function)));
+
+        static bool AreOfOtherInterfaces(List<FunctionSymbol> declarations, FunctionSymbol function)
+            => function.ContainingType is { IsInterface: true } type
+                && declarations.TrueForAll(other => other.ContainingType is { IsInterface: true } declaring && declaring != type);
 
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
         List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)

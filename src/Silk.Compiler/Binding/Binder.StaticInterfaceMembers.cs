@@ -48,7 +48,7 @@ internal sealed partial class Binder
         ];
         return values.FindAll(static value => value.Obstacle is null) is { Count: > 0 } usable ? usable : values;
 
-        // A method hides no property, as between the interfaces of another assembly.
+        // A method hides no static property, as between the interfaces of another assembly.
         bool DeclaresOtherMember(NamedTypeSymbol type)
             => type is MetadataTypeSymbol dotNet
                 ? dotNet.FindOtherMember(name) is { IsPublic: true } && IsVisible(dotNet, scope)
@@ -70,9 +70,10 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether a use of <paramref name="value"/>, one that <paramref name="type"/> declares or inherits, does not mean it
-    /// because it is static and another interface of the type, an interface of another assembly, hides it.
+    /// because it is static and the type is an interface of another assembly: another one of its interfaces hides it, or no
+    /// program can use it and another one has a static member of the name that can be used (see <see cref="StaticValuesOf"/>).
     /// </summary>
-    private bool IsHiddenStatic(MetadataTypeSymbol type, MetadataValueMember? value, Scope scope)
+    private bool IsPassedOverStatic(MetadataTypeSymbol type, MetadataValueMember? value, Scope scope)
         => type.IsInterface
             && value is { IsStatic: true }
             && value.DeclaringType != type
@@ -85,11 +86,18 @@ internal sealed partial class Binder
     /// <returns>Whether there is another one.</returns>
     private bool ReportAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, TextSpan span, Scope scope)
     {
-        if (!type.IsInterface || StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) is not { } other)
+        if (FindAmbiguousStaticMember(type, member, scope) is not { } other)
             return false;
 
         var (first, second) = TypeNames.Of(member.DeclaringType.SilkType, other.DeclaringType.SilkType);
         _diagnostics.Report(DiagnosticDescriptors.Binder.AmbiguousStaticMember, span, member.Name, first, second);
         return true;
     }
+
+    /// <summary>
+    /// Finds the static member that a use of <paramref name="member"/> in <paramref name="type"/> can mean as well (see
+    /// <see cref="ReportAmbiguousStaticMember"/>), or returns <see langword="null"/> if there is none.
+    /// </summary>
+    private MetadataValueMember? FindAmbiguousStaticMember(NamedTypeSymbol type, MetadataValueMember member, Scope scope)
+        => type.IsInterface ? StaticValuesOf(type.AllInterfaces.Prepend(type), member.Name, scope).Find(value => value != member) : null;
 }

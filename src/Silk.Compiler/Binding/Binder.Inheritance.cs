@@ -352,9 +352,19 @@ internal sealed partial class Binder
         var own = _memberScopes[type].LookupLocalValueCandidates(name);
         return own.FirstOrDefault(member => member is not FunctionSymbol method || !type.IsMethodOfAny(method))
             ?? HierarchyOf(NamedTypeOf(type)).Skip(1).Select(FindValue).FirstOrDefault(static member => member is not null)
-            ?? (FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null)
-            ?? (FindInterfaceWithStatic(NamedTypeOf(type), name, site) is { } withStatic ? FindValue(NamedTypeOf(withStatic)) : null)
+            ?? FindValueOfInterfaces()
             ?? own.FirstOrDefault();
+
+        // A property comes before a method, and then one that is not static before one that is.
+        ValueSymbol? FindValueOfInterfaces()
+        {
+            var ofObject = FindInterfaceWith(type, name, isSuper: false, site) is { } inherited ? FindValue(NamedTypeOf(inherited)) : null;
+            if (ofObject is not (null or FunctionSymbol))
+                return ofObject;
+
+            var ofType = FindInterfaceWithStatic(NamedTypeOf(type), name, site) is { } withStatic ? FindValue(NamedTypeOf(withStatic)) : null;
+            return ofType is null or FunctionSymbol ? ofObject ?? ofType : ofType;
+        }
 
         ValueSymbol? FindValue(NamedType declaring)
         {

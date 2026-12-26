@@ -113,6 +113,80 @@ public sealed class StaticInterfaceMemberTests
         WithLibrary);
 
     /// <summary>
+    /// A use that can mean both kinds means the one that is not static, if the two come from unrelated interfaces, whatever
+    /// their order is, also where the interface overrides that one.
+    /// </summary>
+    [Fact]
+    public Task MemberThatIsNotStatic_ComesFirstWhereBothCanBeMeant() => AssertRunsAsync(
+        """
+        interface I : IStaticDeck, IObjectPile { func All(name: String = Name(1)): String = "$name ${Name(2)} $Count" }
+        interface J : IObjectPile, IStaticDeck { func Each(): String = "${Name(1)} $Count" }
+        interface K : J { override func Name(value: Int): String = "K $value"; func Own(): String = Name(1) }
+        class C : I, K
+        func Main() {
+            let I: I = C()
+            Print("${I.All()}, ${I.Name(3)} ${I.Count}")
+            Print("${C().Each()}, ${C().Own()}, ${J.Name(1)} ${J.Count}")
+        }
+        """,
+        """
+        K 1 K 2 11, K 3 11
+        K 1 11, K 1, IStaticDeck 1 52
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// The use tells the two kinds apart in an interface of a library too, whatever the order of those that it extends is.
+    /// </summary>
+    [Fact]
+    public Task MembersOfBothKindsInALibrary_AreToldApartByTheUse() => AssertRunsAsync(
+        """
+        class C : IStaticAndObjectPile, IObjectAndStaticPile
+        interface I : IObjectAndStaticPile
+        func Main() {
+            let first: IStaticAndObjectPile = C()
+            let last: IObjectAndStaticPile = C()
+            Print("${first.Count} ${first.Name(1)}, ${last.Count} ${last.Name(1)}")
+            Print("${IStaticAndObjectPile.Count} ${IStaticAndObjectPile.Name(1)}, ${IObjectAndStaticPile.Count} ${IObjectAndStaticPile.Name(1)}, ${I.Count}")
+        }
+        """,
+        """
+        11 IObjectPile 1, 11 IObjectPile 1
+        52 IStaticDeck 1, 52 IStaticDeck 1, 52
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// The name alone means a property and not a method, and a call the method (rule 4.9.1).
+    /// </summary>
+    [Fact]
+    public Task StaticPropertyAndMethodOfUnrelatedInterfaces_AreToldApartByTheUse() => AssertRunsAsync(
+        """
+        interface Counter { func Count(): Int = 3 }
+        interface I : IStaticDeck, Counter { func All(): String = "$Count ${Count()}" }
+        class C : I
+        func Main() { Print("${C().All()} ${I.Count}") }
+        """,
+        "52 3 52\n",
+        WithLibrary);
+
+    /// <summary>
+    /// A static member hides another one also if no program can use it (rule 4.17.6).
+    /// </summary>
+    [Fact]
+    public void StaticMemberHiddenByAVirtualOne_IsNotUsed() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : IVirtualDeck { func T() { Count } }
+        func Main() { IVirtualDeck.Count; I.Count }
+        """,
+        "SILK2069 1:41: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 2:28: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter",
+        "SILK2069 2:37: 'IVirtualDeck.Count' cannot be used from Silk because it can only be called through a type parameter");
+
+    /// <summary>
     /// An interface may override the member that hides a static one.
     /// </summary>
     [Fact]
@@ -176,6 +250,17 @@ public sealed class StaticInterfaceMemberTests
         "SILK2350 2:48: 'Count' is ambiguous between 'IStaticDeck.Count' and 'IStaticPile.Count'; use it through one of these interfaces");
 
     /// <summary>
+    /// A name that is ambiguous between static properties does not mean their type as well (rule 6.26.3).
+    /// </summary>
+    [Theory]
+    [InlineData("Monday")]
+    [InlineData("Nope")]
+    public void AmbiguousStaticPropertyWithTheNameOfItsType_DoesNotMeanTheType(string member) => AssertDiagnostics(
+        WithLibrary,
+        $"interface I : IStaticPile, IStaticDay {{ func T() {{ DayOfWeek.{member} }} }}\nfunc Main() {{ }}",
+        "SILK2350 1:52: 'DayOfWeek' is ambiguous between 'IStaticPile.DayOfWeek' and 'IStaticDay.DayOfWeek'; use it through one of these interfaces");
+
+    /// <summary>
     /// An interface inherits the static members of those it extends, so it cannot hide one (rule 4.9.4). A class does not.
     /// </summary>
     [Fact]
@@ -193,14 +278,17 @@ public sealed class StaticInterfaceMemberTests
         "SILK2129 2:33: 'Name' would hide the inherited method 'IStaticDeck.Name'");
 
     /// <summary>
-    /// An interface that cannot be found may have the static member that is meant.
+    /// An interface that cannot be found may have the member that is meant, static or not.
     /// </summary>
     [Fact]
     public void MissingInterface_MayHaveTheStaticMember() => AssertDiagnostics(
         WithLibrary,
         """
-        interface I : IStaticDeck, Missing { func T() { Nope; Nope(); Name("") } }
+        interface I : IStaticDeck, Missing { func T() { Nope; Nope(); Name(""); self.Name(1); self.Count } }
+        interface J : IObjectPile, Missing
+        func Use(i: I) { i.Name(1); i.Count; J.Name(1) }
         func Main() { I.Nope; I.Nope(); I.Name(""); Print(I.Count) }
         """,
-        "SILK2014 1:28: The type 'Missing' could not be found");
+        "SILK2014 1:28: The type 'Missing' could not be found",
+        "SILK2014 2:28: The type 'Missing' could not be found");
 }
