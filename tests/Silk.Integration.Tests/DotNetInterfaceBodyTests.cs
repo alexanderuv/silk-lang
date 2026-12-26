@@ -394,6 +394,30 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2225 5:16: 'C' cannot inherit both 'A.Read' and 'S.Read' because no return type fits both");
 
     /// <summary>
+    /// Nor does a body settle an override whose type is more specific, if .NET takes a member of the class for what it overrides:
+    /// that member would run for the override too, whose type it does not fit.
+    /// </summary>
+    [Fact]
+    public void BodyBesideAMemberThatDotNetTakesForWhatIsOverridden_DoesNotSettleTheOverride()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface S : IRecord { override let Id: String }
+            interface T : IRecord {
+                override var Id: String
+                    get() = "t"
+            }
+            open class A { open let Id: Any = 5 }
+            class B : A(), S, IFiledRecord
+            class C : A(), T, IFiledRecord
+            class D : A(), T, IFiledRecord { override let IRecord.Id: String = "d" }
+            func Main() { }
+            """,
+            "SILK2198 8:7: 'B' does not implement 'S.Id: String'",
+            "SILK2198 9:7: 'C' does not implement 'T.Id: String'");
+
+    /// <summary>
     /// A member with an error may be meant to choose one of two bodies, or to be what is left to do, as for interfaces of Silk.
     /// </summary>
     [Fact]

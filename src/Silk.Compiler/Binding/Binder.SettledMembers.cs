@@ -49,7 +49,7 @@ internal sealed partial class Binder
         var first = FindFirstWith(shared, type);
         return FindClassImplementations(type, shared, includesOwn).IsEmpty
             && !ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member))
-            && !(first is DeclaredTypeSymbol declaring && InheritsRuntimeMatch(declaring, member))
+            && !(first is DeclaredTypeSymbol declaring && shared.Any(other => InheritsRuntimeMatch(declaring, other)))
                 ? settling
                 : null;
     }

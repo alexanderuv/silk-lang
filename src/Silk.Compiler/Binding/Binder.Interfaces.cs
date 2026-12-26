@@ -1554,6 +1554,8 @@ internal sealed partial class Binder
                         || FindImplementation(type, member) is not null)
                 || IsInConflict(type, member)
                 || HasMatchOfOtherKind(member)
+                // Once the base class implements what the member overrides, that may be all that is left to do.
+                || ImplementedBy(member).Any(overridden => IsReportedInBaseClass(type, overridden))
                 || reported.Exists(other => other.Name == member.Name && AreSameMember(other, member)))
             {
                 continue;

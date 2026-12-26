@@ -259,6 +259,13 @@ public static class Clients
     /// <summary>Gets the nickname through the interface.</summary>
     public static string NickOf(IGreeter greeter) => greeter.Nick ?? "none";
 
+    /// <summary>Changes the text through the interface, and reads it again.</summary>
+    public static string Rewrite(INote note, string text)
+    {
+        note.Text = text;
+        return note.Text ?? "none";
+    }
+
     /// <summary>Reads both values.</summary>
     public static string Values(ITextOrigin source) => $"{source.Value} {((IOrigin)source).Value}";
 }

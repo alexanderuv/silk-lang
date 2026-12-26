@@ -928,16 +928,29 @@ internal sealed partial class Binder
     /// Gets whether <paramref name="type"/> has a member like <paramref name="member"/>, one of a .NET interface, that comes
     /// before the bodies which its interfaces give that one, or is reported because it does not fit (rule 4.11). Beside an
     /// explicit body, a member that does not fit is unrelated. So is one that the type inherits if Silk cannot declare
-    /// <paramref name="member"/> and .NET does not match the two.
+    /// <paramref name="member"/> and .NET does not match the two, or not every accessor.
     /// </summary>
     private bool HasMemberInstead(DeclaredTypeSymbol type, ValueSymbol member)
     {
         return HasMemberLike(type, member)
             && !IsOnlyInInterface(type, member)
             && (DeclarationObstacleOf(member) is null
-                || MembersLike(type, member).FirstOrDefault()?.ContainingType == type
+                || IsReportedItself()
                 || IsImplementedByDotNet(type, member)
-                || InheritsRuntimeMatch(type, member) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));
+                || MethodsOf(member).All(IsMatched) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));
+
+        // One that the type declares is reported because it looks like an implementation, except for a property that overrides one
+        // which is not public.
+        bool IsReportedItself()
+            => MembersLike(type, member).FirstOrDefault() is { } own
+                && own.ContainingType == type
+                && !(own is PropertySymbol && OverriddenBy(own) is { } overridden && VisibilityOf(overridden) != Visibility.Public);
+
+        // The runtime matches each accessor of a property for itself.
+        bool IsMatched(FunctionSymbol slot)
+            => MembersLike(type, member).Any(own => own.ContainingType != type
+                && IsPublicInstanceMember(own)
+                && MethodsOf(own).Any(method => method.IsVirtual && method.Visibility == Visibility.Public && method.Name == slot.Name && HasRuntimeSignatureOf(method, slot)));
 
         // The runtime keeps what it found for an interface of the .NET base class. It only looks again at the members that a class
         // with an abstract base class declares itself.
