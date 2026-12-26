@@ -316,28 +316,34 @@ public sealed class JoinedDefaultTests
     }
 
     /// <summary>
-    /// Whether an interface takes a default away is looked up once for all members that belong together, however many there are.
+    /// Whether an interface takes a default away is looked up once for all members that belong together, however many there are. So
+    /// the program takes about as long as without <c>public</c>, where the classes have no abstract members in .NET.
     /// </summary>
     [Fact]
-    public async Task DefaultsBelowManyAbstractClasses_AreFoundInAReasonableTime()
+    public async Task DefaultsOfManyInterfaces_AreFoundInAReasonableTime()
     {
-        const int Depth = 64;
-        var types = Enumerable.Range(2, Depth - 1).Select(static i => $$"""
-            public interface P{{i}} : P{{i - 1}} { override let O: String; override func F(): String = "P{{i}}" }
-            public abstract class K{{i}} : K{{i - 1}}(), P{{i}}
-            """);
-        var time = Stopwatch.StartNew();
-        var result = await ProgramRunner.RunAsync(
-            $$"""
+        const int Count = 100;
+        var interfaces = Enumerable.Range(2, Count - 1).Select(static i => $$"""public interface P{{i}} : P{{i - 1}} { override let O: String; override func F(): String = "P{{i}}" }""");
+        var program = $$"""
             public interface P1 { let O: String; func F(): String }
-            public abstract class K1 : P1
-            {{string.Join('\n', types)}}
-            class C : K{{Depth}}() { override let O: String = "C" }
+            {{string.Join('\n', interfaces)}}
+            public abstract class K1 : P{{Count}}
+            public abstract class K2 : K1(), P{{Count}}
+            public abstract class K3 : K2(), P{{Count}}
+            class C : K3() { override let O: String = "C" }
             func Main() { let first: P1 = C(); Print("${first.O} ${first.F()}") }
-            """,
-            inspectAssembly: _ => time.Stop());
-        Assert.Equal("C P64\n", result.Output);
-        Assert.True(time.Elapsed < TimeSpan.FromSeconds(30), $"It took {time.Elapsed}.");
+            """;
+        var expected = await MeasureAsync(program.Replace("public ", "", StringComparison.Ordinal));
+        var actual = await MeasureAsync(program);
+        Assert.True(actual < 6 * expected, $"It took {actual}, and {expected} without 'public'.");
+
+        static async Task<TimeSpan> MeasureAsync(string program)
+        {
+            var time = Stopwatch.StartNew();
+            var result = await ProgramRunner.RunAsync(program, inspectAssembly: _ => time.Stop());
+            Assert.Equal($"C P{Count}\n", result.Output);
+            return time.Elapsed;
+        }
     }
 
     private static string Lines(string declarations) => declarations.Replace("; ", "\n", StringComparison.Ordinal);
