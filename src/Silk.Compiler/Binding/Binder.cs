@@ -533,13 +533,18 @@ internal sealed partial class Binder
     /// </summary>
     private void RecordInferenceUse(TextSpan span, ValueSymbol used)
     {
-        // The binding that keeps a trial's result records the use again, and can choose another overload once types are known.
-        if (_beingInferred.Count == 0 || _trialDepth > 0)
+        if (_beingInferred.Count == 0)
             return;
 
         var user = _beingInferred[^1];
-        if (!_inferenceUses.TryAdd(span, new InferenceUse(user, used, span, user is FunctionSymbol caller && _defaultsBeingBound.Contains(caller))))
-            Debug.Assert(_inferenceUses[span].Used == used, $"A use of '{used.Name}' was bound to another symbol before.");
+        var use = new InferenceUse(user, used, span, user is FunctionSymbol caller && _defaultsBeingBound.Contains(caller));
+
+        // The binding after a trial can choose another symbol, which then counts. It can also choose none, because the types
+        // that the trial inferred show an error. What the trial used still explains a cycle then.
+        if (_trialDepth > 0)
+            _inferenceUses.TryAdd(span, use);
+        else
+            _inferenceUses[span] = use;
     }
 
     /// <summary>
