@@ -694,6 +694,14 @@ public sealed class ClassInheritanceTests
             "SILK2014 1:21: The type 'Missing' could not be found",
             "SILK2068 1:44: 'Abacus.Total' needs generic types, which is not yet supported by the compiler");
 
+    /// <summary>Where the name before the dot is also a value (rule 6.26.3), the call may mean a default that runs on it.</summary>
+    [Fact]
+    public void StaticDotNetMethodThatAProgramCannotUse_OnANameThatIsAlsoAValue_IsNotReported()
+        => AssertDiagnostics(
+            WithLibrary,
+            "class Bead : Abacus(), Missing\nclass H { let Bead: Bead = Bead(); func F() { Bead.Total() } }\nfunc Main() { }",
+            "SILK2014 1:24: The type 'Missing' could not be found");
+
     /// <summary>The errors of the arguments do not depend on which method the call means.</summary>
     [Fact]
     public void ArgumentsOfACallThatMayMeanAnUnknownMethod_AreChecked()

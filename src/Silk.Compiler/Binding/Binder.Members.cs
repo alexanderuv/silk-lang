@@ -346,7 +346,8 @@ internal sealed partial class Binder
         var candidates = SplitCandidates(callee.TypeArguments is null ? ofKind : ofKind.Select(static level => level.Where(IsGeneric)));
 
         // Where no program can use any of them, a method that is not known may be meant. A static one never is: the base class that
-        // these are from is known, and a class does not inherit the static members of an interface (rule 4.10.3).
+        // these are from is known, and a class does not inherit the static members of an interface (rule 4.10.3). Where the
+        // name before the dot is also a value, an instance method may be meant (rule 6.26.3).
         var mayMeanUnknown = mayMissInherited && (!isStatic || typeOrValue is not null) && !candidates.Unusable.IsEmpty;
         if (!candidates.Levels.IsEmpty || mayMeanUnknown)
         {
