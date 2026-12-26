@@ -40,8 +40,16 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var value = CheckNotNull(BindMemberRead(syntax, syntax.MemberName.Span, member, context), use);
-        if (value.Type == TypeSymbol.Error)
-            ForgetErrorsOfUnknownMember(syntax, member is MethodMeaning method ? method.Receiver : (member as ValueMemberMeaning)?.Receiver, count, context);
+        if (value.Type != TypeSymbol.Error)
+            return value;
+
+        var receiver = member switch
+        {
+            ValueMemberMeaning read => read.Receiver,
+            MethodMeaning method => method.Receiver,
+            _ => null,
+        };
+        ForgetErrorsOfUnknownMember(syntax, receiver, count, context);
         return value;
     }
 
@@ -172,21 +180,24 @@ internal sealed partial class Binder
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
+        var isStatic = receiver is null;
+        if (isStatic && ReportTypeKeyword(syntax))
+            return null;
+
         var count = _diagnostics.Count;
         var member = FindMemberOfType(syntax, type, receiver, context);
-        if (member is null && _diagnostics.Count > count && MayMeanUnknownMember(type, syntax.Name, isStatic: receiver is null, context.Scope))
+        if (member is null && _diagnostics.Count > count && MayUseUnknownMember(type, syntax.Name, isStatic, context.Scope))
             _diagnostics.RemoveIn(syntax.Span, count);
         return member;
     }
 
-    /// <inheritdoc cref="ResolveMemberOfType"/>
+    /// <summary>
+    /// Finds what <see cref="ResolveMemberOfType"/> does, or reports why nothing known fits.
+    /// </summary>
     private Meaning? FindMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
-        if (isStatic && ReportTypeKeyword(syntax))
-            return null;
-
         var site = UseSite.Of(type, isStatic, context.Scope);
         var owner = FindOwner(type, syntax.Name, site);
         if (owner.Type is DeclaredTypeSymbol declared && HasFailedMember(declared, syntax.Name))
@@ -221,15 +232,12 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
-    /// a value, or the other way around (rule 5.5.11). Nothing is reported for a value that may inherit one
-    /// of its own that is not known.
+    /// a value, or the other way around (rule 5.5.11).
     /// </summary>
     private void ReportWrongKind(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
     {
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
-        else if (type.Type is DeclaredTypeSymbol declared && MayCallUnknownMethod(declared, name, isStatic: false))
-            return;
         else if (type.HiddenByValue is var (hiddenName, kind))
             _diagnostics.Report(DiagnosticDescriptors.Binder.StaticMemberOfHidingValue, span, NameBeforeDot(type, context), name, hiddenName, kind);
         else

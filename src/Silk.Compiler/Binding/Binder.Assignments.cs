@@ -140,7 +140,7 @@ internal sealed partial class Binder
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target, context);
                         return null;
-                    case MethodMeaning { Receiver: var called } when MayMeanUnknownMember(member, called, context):
+                    case MethodMeaning { Receiver: var called } when MayUseUnknownMember(member, called, context):
                         return null;
                 }
 
@@ -388,9 +388,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
-    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. Nothing is reported if a
-    /// property that is not known may hold it. It also reports what the setters that store a changed copy back
-    /// tell a program that uses them.
+    /// why it may not (rules 4.4 and 4.16.4), unless it is in a member that is not known, or that the change is
+    /// not yet supported. It also reports what the setters that store a changed copy back tell a program that uses them.
     /// </summary>
     /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
     /// <param name="span">Where the error is reported.</param>
@@ -403,7 +402,7 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToChange(value, context) is { } reason)
         {
-            if (MayBeHeldByUnknownMember(value, context))
+            if (MayBeInUnknownMember(value, context))
                 return false;
 
             switch (reason)
@@ -433,8 +432,7 @@ internal sealed partial class Binder
         {
             if (read is { Property.Setter.Method: { Obstacle: { } obstacle } blocked })
             {
-                if (!MayBeHeldByUnknownMember(value, context))
-                    ReportObstacle(NameIn(read), blocked.DeclaringType, read.Property.MemberName, obstacle);
+                ReportObstacle(NameIn(read), blocked.DeclaringType, read.Property.MemberName, obstacle);
                 return false;
             }
         }
@@ -458,21 +456,22 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <paramref name="value"/> is a property or field, or is in one, whose name may mean a member that is not known.
+    /// Gets whether <paramref name="value"/>, which cannot change, may be in a property or field that is not known, so that the
+    /// reason may not apply. What is before the last struct that cannot change accepts the change, and does not matter.
     /// </summary>
-    private bool MayBeHeldByUnknownMember(BoundExpression? value, BindingContext context)
+    private bool MayBeInUnknownMember(BoundExpression? value, BindingContext context)
     {
-        while (value is { Syntax: Expression use })
+        while (value is { Syntax: Expression use } && FindReasonNotToChange(value, context) is not null)
         {
             var receiver = value switch
             {
                 BoundFieldExpression field => field.Receiver,
-                BoundCallExpression call => call.Receiver,
+                BoundCallExpression call when call.Function is AccessorSymbol || call.Property is not null => call.Receiver,
                 _ => null,
             };
-            if (MayMeanUnknownMember(use, receiver, context))
+            if (MayUseUnknownMember(use, receiver, context))
                 return true;
-            value = receiver;
+            value = MustChange(receiver, setter: null) ? receiver : null;
         }
 
         return false;

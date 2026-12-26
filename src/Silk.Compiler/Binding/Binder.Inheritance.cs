@@ -515,31 +515,32 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets whether <paramref name="name"/>, used on <paramref name="type"/> or on a value of it, may mean a member that is not
-    /// known, as in a call of it. One that the type itself declares is always meant, except on <c>super</c>.
+    /// known, as in a call of it. One that the type itself declares is always meant. On <c>super</c>, that is the base class.
     /// </summary>
-    private bool MayMeanUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
-        => type.PlainSuperOf is { } user ? MayInheritUnknownMember(user, name, isStatic)
-            : type.Type is DeclaredTypeSymbol declared
-                && MayCallUnknownMethod(declared, name, isStatic)
-                && LookUpMember(declared, name, scope)?.ContainingType != declared;
+    private bool MayUseUnknownMember(NamedType type, string name, bool isStatic, Scope scope)
+    {
+        var declared = type.Type as DeclaredTypeSymbol;
+        return (type.PlainSuperOf is { } user ? MayInheritUnknownMember(user, name, isStatic) : declared is not null && MayCallUnknownMethod(declared, name, isStatic))
+            && (declared is null || LookUpMember(declared, name, scope)?.ContainingType != declared);
+    }
 
     /// <summary>
     /// Gets whether <paramref name="use"/>, a name alone or a member of <paramref name="receiver"/>, may mean a member that is not
     /// known. Without a receiver, that is so if it <see cref="StartsWithUnknownName"/>.
     /// </summary>
-    private bool MayMeanUnknownMember(Expression use, BoundExpression? receiver, BindingContext context)
+    private bool MayUseUnknownMember(Expression use, BoundExpression? receiver, BindingContext context)
         => use is MemberAccessExpression member && receiver is not null
-            ? MayMeanUnknownMember(TypeOfMembers(new ValueMeaning(receiver)), member.Name, isStatic: false, context.Scope)
+            ? MayUseUnknownMember(TypeOfMembers(new ValueMeaning(receiver)), member.Name, isStatic: false, context.Scope)
             : StartsWithUnknownName(use, context);
 
     /// <summary>
     /// Takes back what has been reported in <paramref name="use"/>, which nothing known fits, after the first
     /// <paramref name="count"/> diagnostics if it may mean a member that is not known (see
-    /// <see cref="MayMeanUnknownMember(Expression, BoundExpression, BindingContext)"/>).
+    /// <see cref="MayUseUnknownMember(Expression, BoundExpression, BindingContext)"/>).
     /// </summary>
     private void ForgetErrorsOfUnknownMember(Expression use, BoundExpression? receiver, int count, BindingContext context)
     {
-        if (_diagnostics.Count > count && MayMeanUnknownMember(use, receiver, context))
+        if (_diagnostics.Count > count && MayUseUnknownMember(use, receiver, context))
             _diagnostics.RemoveIn(use.Span, count);
     }
 

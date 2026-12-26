@@ -32,7 +32,7 @@ internal sealed partial class Binder
                     case ValueMemberMeaning { Member: MetadataProperty { Getter.Method.Obstacle: null } property, Receiver: var receiver }:
                         return ReadMember(member, property, receiver);
                     case ValueMemberMeaning { Receiver: var owner }:
-                        if (!MayMeanUnknownMember(member, owner, context))
+                        if (!MayUseUnknownMember(member, owner, context))
                             ReportNotAVariable(operand, "a property");
                         break;
                     case (NamedType or NamespaceMeaning) and var meaning:
@@ -100,7 +100,7 @@ internal sealed partial class Binder
 
         if (DescribeNonVariable(operand, variable, context) is { } description)
         {
-            if (!MayMeanUnknownMember(operand, (variable as BoundCallExpression)?.Receiver, context))
+            if (!MayUseUnknownMember(operand, (variable as BoundCallExpression)?.Receiver, context))
                 ReportNotAVariable(operand, description);
             return error;
         }
