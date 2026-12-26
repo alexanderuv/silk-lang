@@ -93,15 +93,14 @@ internal sealed partial class Binder
         if (specifier is ConstructorDelegation || Contains(constructor.Body, node => node is ErrorExpression || FindBaseCall(node) is not null))
             return null;
 
-        var keyword = constructor.InitKeyword;
         if (!constructors.MayMissConstructors
             && !constructors.Levels.SelectMany(static level => level).Concat(constructors.Unusable).Any(static candidate => ArgumentMapping.Map(candidate.Parameters, []).Succeeded))
         {
-            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallMissing, keyword.Span, NamedTypeOf(baseType).Name);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.BaseCallMissing, constructor.InitKeyword.Span, NamedTypeOf(baseType).Name);
             return null;
         }
 
-        return BindBaseConstructorCall(@class, new ArgumentList(constructor, keyword.Span, keyword, SeparatedList<Argument>.Empty, keyword), constructors, context.InBaseCall());
+        return BindBaseConstructorCall(@class, ArgumentList.OfCallLeftOutIn(constructor), constructors, context.InBaseCall());
     }
 
     /// <summary>

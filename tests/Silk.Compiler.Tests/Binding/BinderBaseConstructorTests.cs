@@ -1,4 +1,6 @@
+using Silk.Compiler.Binding;
 using Silk.Compiler.Diagnostics;
+using Silk.Testing;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -35,6 +37,24 @@ public sealed class BinderBaseConstructorTests
     [InlineData("open class P { init(x: Int = 1, y: String = \"\") { } }\nclass C : P { init() { } }")]
     [InlineData("open class P { func `init`(n: Int) { } }\nclass C : P { init(x: Int) : super() { super.`init`(1) } }")]
     public void CallOfTheBaseConstructor_IsAllowed(string declaration) => AssertNoDiagnostics(Base + declaration + Main);
+
+    /// <summary>
+    /// A .NET constructor is told about the call that the program writes. One that it leaves out passes the default values (rule 10.4.4).
+    /// </summary>
+    [Theory]
+    [InlineData("class C : CallerInfoBase { init() { } }", 5, 0, "none", "no text")]
+    [InlineData("class C : CallerInfoBase { init() : super() { } }", 5, 1, ".ctor", "no text")]
+    [InlineData("class C : CallerInfoBase { init() : super(2) { } }", 2, 1, ".ctor", "2")]
+    [InlineData("class C : CallerInfoBase() { }", 5, 1, ".ctor", "no text")]
+    public void CallerInformation_IsPassedOnlyByACallThatIsWritten(string declaration, params object[] expected)
+    {
+        var (program, _) = Bind(declaration + Main, TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Empty(program.Diagnostics);
+        var statement = Assert.Single(Assert.Single(Assert.Single(program.Types).Constructors).Call!.Statements);
+        var call = Assert.IsType<BoundCallExpression>(Assert.IsType<BoundExpressionStatement>(statement).Expression);
+        Assert.Equal(expected, call.Arguments.Select(static argument => Assert.IsType<BoundLiteralExpression>(argument).Value.BoxedValue));
+    }
 
     /// <summary>
     /// Only the call is reported: not that the header has none, and nothing about its arguments.

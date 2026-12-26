@@ -47,7 +47,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Creates what a call passes for <paramref name="parameter"/>, which no argument fills:
-    /// information about the call if the parameter asks for it, or its default value.
+    /// information about the call if the parameter asks for it and the program writes the call, or its default value.
     /// </summary>
     /// <returns>The value, or <see langword="null"/> if the default in metadata is not one of the parameter's type.</returns>
     private BoundExpression? BindOmittedArgument(
@@ -58,6 +58,7 @@ internal sealed partial class Binder
         var value = function.ReadDefault(parameter);
         var callerInfo = value.CallerInfo switch
         {
+            _ when list.IsCallLeftOut => null,
             CallerInfo.LineNumber => ConstantValue.Create(_source.GetLineAndColumn(list.Open.Span.Start).Line),
             CallerInfo.MemberName => ConstantValue.Create(context.MemberName),
             CallerInfo.ArgumentExpression when FindArgument(list, function, value.ArgumentName, mapping) is { } argument

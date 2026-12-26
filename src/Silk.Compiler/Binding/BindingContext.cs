@@ -50,13 +50,15 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     /// <summary>
     /// Gets the name of the member that this position is inside, as <c>[CallerMemberName]</c> gives it
     /// (rule 10.4.4): that of the property in an accessor or an initializer, and <c>.ctor</c> in the
-    /// rest of a constructor, which an initializer block is part of.
+    /// rest of a constructor, which an initializer block is part of. It has no interface before it in a
+    /// member that implements one of an interface explicitly.
     /// </summary>
-    public string MemberName => InitializerOf?.Name ?? Function switch
+    public string MemberName => (InitializerOf, Function) switch
     {
-        AccessorSymbol accessor => accessor.Property.Name,
-        ConstructorSymbol => MetadataMethod.ConstructorName,
-        _ => Function.Name,
+        ({ } property, _) => Binder.NameOf(property),
+        (_, AccessorSymbol accessor) => Binder.NameOf(accessor.Property),
+        (_, ConstructorSymbol) => MetadataMethod.ConstructorName,
+        _ => Binder.NameOf(Function),
     };
 
     /// <summary>

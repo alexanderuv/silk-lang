@@ -1926,6 +1926,21 @@ internal sealed partial class Binder
     private readonly record struct ArgumentList(SyntaxNode Syntax, TextSpan Name, Token Open, SeparatedList<Argument> Arguments, Token Close)
     {
         /// <summary>
+        /// Gets whether the program leaves out the whole call, one of the base constructor. It then has no position or text
+        /// that the function could be told (rule 10.4.4).
+        /// </summary>
+        public bool IsCallLeftOut { get; private init; }
+
+        /// <summary>
+        /// Gets the arguments, none, of the base constructor that <paramref name="constructor"/> calls without a <c>super(...)</c>.
+        /// </summary>
+        public static ArgumentList OfCallLeftOutIn(ConstructorDeclaration constructor)
+        {
+            var keyword = constructor.InitKeyword;
+            return new(constructor, keyword.Span, keyword, SeparatedList<Argument>.Empty, keyword) { IsCallLeftOut = true };
+        }
+
+        /// <summary>
         /// Gets the arguments of <paramref name="call"/>, which names its function at <paramref name="name"/>.
         /// </summary>
         public static ArgumentList Of(CallExpression call, TextSpan name) => new(call, name, call.OpenParen, call.Arguments, call.CloseParen);

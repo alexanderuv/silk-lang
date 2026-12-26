@@ -140,6 +140,83 @@ public sealed class OptionalArgumentTests
         ".ctor 8\n.ctor 11\nX 4 = v\nT 21 = w\n.ctor 8\n.ctor 1, .ctor 10, X 3, Y 5, Inferred 6, Nested 7 7\nY 15, X 17, T 20, U 22\n",
         WithLibrary);
 
+    /// <summary>
+    /// The name is that of the interface's member, without the interface, as in C# (rule 10.4.4).
+    /// </summary>
+    [Fact]
+    public Task CallerMemberName_InAnExplicitMember_IsThatOfTheInterfaceMember() => AssertRunsAsync("""
+        interface A {
+            func F(): String
+            var P: String
+            let Q: String
+        }
+        class C : A, System.IDisposable {
+            override func A.F(): String = CallerInfo.Where()
+            override var A.P: String
+                get() = CallerInfo.Where()
+                set(value) { Print("${CallerInfo.Where()} = $value") }
+            override let A.Q: String = CallerInfo.Where()
+            override func System.IDisposable.Dispose() { Print(CallerInfo.Where()) }
+        }
+        struct S(let N: Int) : A {
+            override func A.F(): String = CallerInfo.Where()
+            override var A.P: String
+                get() = CallerInfo.Where()
+                set(value) { Print("${CallerInfo.Where()} = $value") }
+            override let A.Q: String = CallerInfo.Where()
+        }
+        interface B : A {
+            override func A.F(): String = CallerInfo.Where()
+            override var A.P: String
+                get() = CallerInfo.Where()
+                set(value) { Print("${CallerInfo.Where()} = $value") }
+            override var A.Q: String
+                get() = CallerInfo.Where()
+        }
+        class D : B { }
+        func Use(a: A) {
+            a.P = "v"
+            Print("${a.F()}, ${a.P}, ${a.Q}")
+        }
+        func Main() {
+            Use(C())
+            Use(S(1))
+            Use(D())
+            (C() as System.IDisposable).Dispose()
+        }
+        """,
+        "P 10 = v\nF 7, P 9, Q 11\nP 18 = v\nF 15, P 17, Q 19\nP 25 = v\nF 22, P 24, Q 27\nDispose 12\n",
+        WithLibrary);
+
+    /// <summary>
+    /// Nobody wrote the call of the base constructor that an <c>init</c> without <c>: super(...)</c> makes, so it passes the
+    /// plain defaults, as in C# (rule 10.4.4). One in the header of the class is written.
+    /// </summary>
+    [Fact]
+    public Task CallerInformation_OfABaseCallThatIsLeftOut_IsTheDefaultValues() => AssertRunsAsync("""
+        class LeftOut : CallerInfoBase {
+            init() { Print(CallerInfo.Where()) }
+            init(n: Int) : self() { }
+        }
+        class Written : CallerInfoBase {
+            init() : super() { }
+            init(n: Int)
+                : super(n + 1) { }
+        }
+        class InHeader : CallerInfoBase() { }
+        class WithParameter(n: Int) : CallerInfoBase(n) { }
+        func Main() {
+            Print(LeftOut().Text)
+            Print(LeftOut(1).Text)
+            Print(Written().Text)
+            Print(Written(1).Text)
+            Print(InHeader().Text)
+            Print(WithParameter(3).Text)
+        }
+        """,
+        ".ctor 2\n5 0 none [no text]\n.ctor 2\n5 0 none [no text]\n5 6 .ctor [no text]\n2 8 .ctor [n + 1]\n5 10 .ctor [no text]\n3 11 .ctor [n]\n",
+        WithLibrary);
+
     [Fact]
     public Task CallerArgumentExpression_IsTheTextOfTheArgument() => AssertBodyRunsAsync("""
         Print(CallerInfo.Text(1 + 2))

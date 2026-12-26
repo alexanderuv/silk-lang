@@ -60,7 +60,7 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the name of <paramref name="member"/>, without the interface before it if it implements one of that explicitly.
     /// </summary>
-    private static string NameOf(ValueSymbol member) => ExplicitNameOf(member)?.Member ?? member.Name;
+    internal static string NameOf(ValueSymbol member) => ExplicitNameOf(member)?.Member ?? member.Name;
 
     /// <summary>
     /// Gets whether <paramref name="type"/> itself has a member <paramref name="name"/> that <see cref="DeclareFailedMember"/>

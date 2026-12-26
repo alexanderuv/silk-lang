@@ -61,13 +61,38 @@ public sealed class BinderClassPropertyTests
         Assert.Equal("A", CallerOf(Assert.IsType<BoundFieldAssignmentStatement>(initializers[0]).Value));
         Assert.Equal(".ctor", CallerOfFirst(Assert.IsType<BoundBlockStatement>(initializers[1])));
         Assert.Equal(["A", "A"], program.Functions.Take(2).Select(static accessor => CallerOfFirst(accessor.Block)));
-
-        static object? CallerOfFirst(BoundBlockStatement block)
-            => CallerOf(Assert.IsType<BoundExpressionStatement>(block.Statements[0]).Expression);
-
-        static object? CallerOf(BoundExpression call)
-            => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundCallExpression>(call).Arguments[0]).Value.BoxedValue;
     }
+
+    /// <summary>
+    /// In a member that implements one of an interface explicitly, that is the name of the interface's member (rule 10.4.4).
+    /// </summary>
+    [Fact]
+    public void CallerMemberName_InAnExplicitMember_HasNoInterfaceBeforeIt()
+    {
+        var (program, _) = Bind("""
+            interface I { func F(); var A: String }
+            class C : I {
+                override var I.A: String = CallerInfo.Where()
+                    get() { CallerInfo.Where(); return field }
+                    set(v) { CallerInfo.Where() }
+                override func I.F() { CallerInfo.Where() }
+            }
+            func Main() { }
+            """, TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Empty(program.Diagnostics);
+        var initializer = Assert.Single(program.Types.Single(static type => type.Symbol.Name == "C").Initializers.Statements);
+        Assert.Equal("A", CallerOf(Assert.IsType<BoundFieldAssignmentStatement>(initializer).Value));
+        Assert.Equal(
+            ["A", "A", "F"],
+            program.Functions.Where(static function => function.Symbol.EnclosingType?.Name == "C").Select(static function => CallerOfFirst(function.Block)).Order());
+    }
+
+    private static string? CallerOfFirst(BoundBlockStatement block)
+        => CallerOf(Assert.IsType<BoundExpressionStatement>(block.Statements[0]).Expression);
+
+    private static string? CallerOf(BoundExpression call)
+        => Assert.IsType<BoundLiteralExpression>(Assert.IsType<BoundCallExpression>(call).Arguments[0]).Value.BoxedValue as string;
 
     [Fact]
     public void CustomAccessors_AreBoundAsFunctions_AndTheGeneratedOnesAreNot()
