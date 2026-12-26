@@ -193,7 +193,7 @@ internal sealed partial class Binder
         foreach (var listed in type.Interfaces.OfType<MetadataTypeSymbol>())
         {
             var undeclarable = listed.ExtendedInterfaces.Prepend(listed)
-                .SelectMany(static @interface => @interface.AbstractMembers)
+                .SelectMany(static @interface => @interface.AbstractMembers.Concat(MembersWithoutBodyFrom(@interface)))
                 .FirstOrDefault(member => member is { IsAccessible: false } or { Obstacle: not null }
                     && !member.Methods.All(method => !IsAbstractIn(type, method) || IsImplementedByDotNet(type, member, method)));
             if (undeclarable is null)
@@ -207,6 +207,13 @@ internal sealed partial class Binder
             AddRejectedSupertype(type, listed);
             type.DefineInterfaces(type.Interfaces.Remove(listed), listsUnknownTypes: true);
         }
+
+        // The members of other interfaces that an interface leaves without a body, which it may have taken away. The type is only
+        // reported later for one that the program can implement.
+        static IEnumerable<AbstractMember> MembersWithoutBodyFrom(MetadataTypeSymbol @interface)
+            => @interface.ExplicitImplementations
+                .Where(static own => own.IsAbstract && FindNamedMember(own.Overridden.DeclaringType, own.Overridden) is null)
+                .Select(static own => own.Overridden.DeclaringType.DescribeMemberOf(own.Overridden));
     }
 
     /// <summary>
@@ -1489,7 +1496,8 @@ internal sealed partial class Binder
         HashSet<ValueSymbol> overridden = [.. type.AllInterfaces.SelectMany(PublicMembersOf).SelectMany(ImplementedBy)];
         // The members that no type of the program can have are reported with the interface.
         var dotNetBase = (type as ClassSymbol)?.DotNetBaseClass;
-        var checkedInterfaces = (checkedBase ?? (NamedTypeSymbol?)CheckedLibraryClassOf(type))?.AllInterfaces ?? [];
+        var checkedClass = checkedBase ?? (NamedTypeSymbol?)CheckedLibraryClassOf(type);
+        var checkedInterfaces = checkedClass?.AllInterfaces ?? [];
         // One member is for an interface member and its overrides, and the type of the most specific override mostly says enough.
         // But a property with a setter needs the type of each (rule 4.9.1).
         Dictionary<ValueSymbol, ValueSymbol> unfitting = [];
@@ -1504,7 +1512,7 @@ internal sealed partial class Binder
         var members = type.AllInterfaces
             .SelectMany(static inherited => PublicMembersOf(inherited).OrderBy(static member => DeclaredAtOf(member)?.Start))
             .Where(member => (unfitting.ContainsKey(member)
-                    || !checkedInterfaces.Contains(member.ContainingType) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
+                    || (!checkedInterfaces.Contains(member.ContainingType) || LosesBody(member)) && !overridden.Contains(member) && !ImplementedBy(member).Any(unfitting.ContainsKey))
                 && DeclarationObstacleOf(member) is null
                 && (checkedBase is null || !IsLeftOutByDotNet(checkedBase, member))
                 && (IsKnownTo(type, member) || !IsOfDotNetClass(member))
@@ -1560,7 +1568,8 @@ internal sealed partial class Binder
             else if (inherited is not null
                 && OwnObstacleOf(inherited) is null
                 && !CanHaveOneImplementation(inherited, member)
-                && type.Interfaces.FirstOrDefault(listed => _core.IsSubtype(listed, OwnerOf(member))) is { } listed)
+                // One that the checked class has too changes nothing, unless it is the only one.
+                && type.Interfaces.Where(listing => _core.IsSubtype(listing, OwnerOf(member))).OrderBy(checkedInterfaces.Contains).FirstOrDefault() is { } listed)
             {
                 ReportConflict(type, inherited, member, _listedInterfaces[(type, listed)]);
                 reported.Add(member);
@@ -1583,6 +1592,14 @@ internal sealed partial class Binder
         }
 
         return missing;
+
+        // An interface of C# that the checked class does not have can take away the body that runs there (rule 10.5.4). None does if
+        // the class has a member like it, which comes first: the class has been reported if that one does not implement it.
+        bool LosesBody(ValueSymbol member)
+            => checkedClass is not null
+                && !IsAbstractIn(checkedClass, member)
+                && IsAbstractIn(type, member)
+                && (!HasMemberLike(checkedClass, member) || IsOnlyInInterface(checkedClass, member));
 
         bool HasMatchOfOtherKind(ValueSymbol member) => FindSharedMembers(member, type).Any(shared => FindMatchOfOtherKind(type, shared) is not null);
 

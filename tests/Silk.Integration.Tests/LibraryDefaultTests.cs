@@ -1170,6 +1170,17 @@ public sealed class LibraryDefaultTests
         => AssertDiagnosticsAsInOneProgram(library, program, expected);
 
     /// <summary>
+    /// An interface of C# takes the body away from a member that a class of the library has only as a default (rule 10.5.4).
+    /// </summary>
+    [Theory]
+    [InlineData("public open class A : System.IGreeter { override let Target: String = \"a\" }", "class C : A(), System.ISilentGreeter")]
+    [InlineData(
+        "public open class Z : System.IGreeter { override let Target: String = \"z\" }; public abstract class A : Z(), System.ISilentGreeter",
+        "class C : A()")]
+    public void DefaultOfTheLibraryThatADotNetInterfaceTakesAway_IsLeftOut(string library, string program)
+        => AssertDiagnosticsAsInOneProgram(TestReferences.WithLibrary, library, program, "SILK2198 1:7: 'C' does not implement 'IGreeter.Greeting: String'");
+
+    /// <summary>
     /// Asserts that <paramref name="program"/> has exactly <paramref name="errors"/>, whether <paramref name="library"/> is
     /// part of it or a library that it uses.
     /// </summary>
