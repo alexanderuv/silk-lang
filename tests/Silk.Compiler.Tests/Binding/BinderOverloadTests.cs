@@ -1092,6 +1092,16 @@ public sealed class BinderOverloadTests
             ErrorsOfPick(argument));
     }
 
+    [Theory]
+    [InlineData("if c { missing }")]
+    [InlineData("if c { let v = missing; v }")]
+    public void Call_WithAnIfWithoutElseWhoseBranchHasAnError_ReportsThatTheArgumentHasNoValue(string argument)
+    {
+        Assert.Equal(
+            ["The name 'missing' does not exist in the current context", "An expression of type 'Unit' does not produce a value"],
+            ErrorsOfPick(argument));
+    }
+
     /// <summary>
     /// Gets the errors of a program that uses the result of a call as an <c>Int</c>, whose first argument is
     /// <paramref name="argument"/> and whose second one fits the overload that returns a <c>String</c> better.

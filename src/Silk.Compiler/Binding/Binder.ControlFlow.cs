@@ -330,8 +330,8 @@ internal sealed partial class Binder
     /// ends in to <paramref name="type"/>. Something without a value of its own, such
     /// as a branch that returns, keeps its own type. A conditional of a value type that
     /// becomes an object settles on its own type first, because the object remembers it: a
-    /// <c>Float</c> branch of a <c>Double</c> conditional is boxed as a <c>Double</c>. A conditional with a
-    /// branch that has an error, or does not convert, has the error type.
+    /// <c>Float</c> branch of a <c>Double</c> conditional is boxed as a <c>Double</c>. A conditional with
+    /// a value has the error type if a branch has an error or does not convert.
     /// </summary>
     private BoundExpression SettleOn(FlexibleValue value, TypeSymbol type)
     {
@@ -371,7 +371,7 @@ internal sealed partial class Binder
 
         // A branch that does not convert has been reported. What happens to a value that no entry covers says nothing about the type.
         TypeSymbol TypeOfConditional(IEnumerable<BoundExpression?> branches)
-            => branches.Any(static branch => branch?.Type == TypeSymbol.Error && branch is not BoundErrorExpression { Kind: BoundErrorKind.UnmatchedWhen })
+            => type.HasValue && branches.Any(static branch => branch?.Type == TypeSymbol.Error && branch is not BoundErrorExpression { Kind: BoundErrorKind.UnmatchedWhen })
                 ? TypeSymbol.Error
                 : type;
     }
