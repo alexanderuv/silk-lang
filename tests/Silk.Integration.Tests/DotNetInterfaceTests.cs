@@ -976,15 +976,19 @@ public sealed class DotNetInterfaceTests
             abstract class B : Guarded(), IRenamedGreeter, INicknamedGreeter
             class C : Fixed(), IRenamedGreeter, INicknamedGreeter { override let Target: String = "c" }
             class D : Numbered(), IFirstIn, ISecondIn
+            open class E : Shy() { open let Nick: String = "e" }
+            class F : E(), INamelessGreeter, INicknamedGreeter
             func Main() { }
             """,
             "SILK2226 5:41: 'A' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
             "SILK2226 6:48: 'B' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
             "SILK2226 7:37: 'C' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported",
-            "SILK2226 8:33: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet");
+            "SILK2226 8:33: 'D' cannot implement 'IDefaultIn.Peek' because Silk cannot declare 'in' parameters yet",
+            "SILK2226 10:34: 'F' cannot implement 'IGreeter.Nick' because its signature has a nullable type, which is not yet supported");
 
     /// <summary>
-    /// An inherited member that .NET takes for the undeclarable one comes before all the bodies.
+    /// An inherited member that .NET takes for the undeclarable one comes before all the bodies. So does one that a C# base
+    /// class implements itself.
     /// </summary>
     [Fact]
     public Task SeveralBodiesOfAnUndeclarableMember_CanBeSettledByAnInheritedOne()
@@ -995,9 +999,20 @@ public sealed class DotNetInterfaceTests
             class A : Named(), INamelessGreeter, INicknamedGreeter { override let Target: String = "a" }
             abstract class B : Named(), IRenamedGreeter { override let Target: String = "b" }
             class C : B(), INicknamedGreeter
-            func Main() { Print("${Clients.NickOf(A())} ${Clients.NickOf(C())}") }
+            open class D : Nameless() { open let Nick: String = "again" }
+            class E : D(), INamelessGreeter, INicknamedGreeter
+            open class F : Nicknamed() { let Nick: Int = 1 }
+            class G : F(), INamelessGreeter, INicknamedGreeter
+            func Main() {
+                Print("${Clients.NickOf(A())} ${Clients.NickOf(C())}")
+                Print("${Clients.NickOf(E())} ${Clients.NickOf(G())}")
+            }
             """,
-            "named named\n",
+            """
+            named named
+            again own
+
+            """,
             WithLibrary);
 
     /// <summary>
@@ -1021,13 +1036,86 @@ public sealed class DotNetInterfaceTests
             open class Number { let Greeting: Int = 1 }
             open class E : Number(), ILoudGreeter { override let Target: String = "e" }
             class F : E(), S, IQuietGreeter
+            open class G : Parrot(), ILoudGreeter
+            class H : G(), S, IQuietGreeter
             func Main() { }
             """,
             "SILK2198 6:12: 'A' does not implement 'IGreeter.Greeting: String'",
-            "SILK2225 11:26: 'E' cannot inherit both 'Number.Greeting' and 'IGreeter.Greeting' because no return type fits both");
+            "SILK2225 11:26: 'E' cannot inherit both 'Number.Greeting' and 'IGreeter.Greeting' because no return type fits both",
+            "SILK2225 13:26: 'G' cannot inherit both 'Parrot.Greeting' and 'IGreeter.Greeting' because no return type fits both");
 
     /// <summary>
-    /// A member of the class that was meant to choose, but is not marked <c>override</c>, is reported only for that.
+    /// What a C# base class implements for its own interface comes before every body in an interface, so there is nothing to
+    /// choose, whatever members the classes of Silk have (rule 4.11).
+    /// </summary>
+    [Fact]
+    public Task SeveralBodiesBelowADotNetClassThatImplementsTheMember_AreNoConflict()
+        => AssertRunsAsync(
+            """
+            import System
+            interface S : IGreeter {
+                override var IGreeter.Target: String
+                    get() = "s"
+            }
+            interface T : IGreeter {
+                override var IGreeter.Target: String
+                    get() = "t"
+            }
+            open class A : Hermit() { let Target: Int = 1 }
+            open class B : Hermit() { protected let Target: Int = 2 }
+            class C : A(), IWorldGreeter, S
+            class D : B(), S, IWorldGreeter
+            class E : A(), S, T
+            class F(let Target: Int) : Hermit(), IWorldGreeter, S
+            func Main() {
+                Print("${C().Target} ${Clients.Greet(C())}")
+                Print(Clients.Greet(D()))
+                Print(Clients.Greet(E()))
+                Print("${F(3).Target} ${Clients.Greet(F(3))}")
+            }
+            """,
+            """
+            1 Hello, hermit Hello, hermit!Hello, hermit!
+            Hello, hermit Hello, hermit!Hello, hermit!
+            Hello, hermit Hello, hermit!Hello, hermit!
+            3 Hello, hermit Hello, hermit!Hello, hermit!
+
+            """,
+            WithLibrary);
+
+    /// <summary>
+    /// The type can only override the member if nothing else that it has or inherits has the name (rule 4.9.4). A
+    /// <c>private</c> member of a base class is not inherited.
+    /// </summary>
+    [Fact]
+    public void AdviceAboutSeveralBodies_DependsOnTheName()
+        => AssertDiagnostics(
+            WithLibrary,
+            """
+            import System
+            interface S : IGreeter {
+                override var IGreeter.Greeting: String
+                    get() = "s"
+            }
+            open class Hidden { private func Greeting(): Int = 1 }
+            open class Open { protected func Greeting(name: String): Int = 1 }
+            open class Outer { class Greeting }
+            abstract class A : Hidden(), S, ILoudGreeter
+            abstract class B : Open(), S, ILoudGreeter
+            abstract class C : Outer(), S, ILoudGreeter
+            abstract class D : S, ILoudGreeter { class Greeting }
+            interface E : S, ILoudGreeter { func Greeting(): Int }
+            func Main() { }
+            """,
+            "SILK2267 9:33: 'A' inherits 'Greeting' from both 'S' and 'ILoudGreeter'; override it to choose one",
+            "SILK2267 10:31: 'B' inherits 'Greeting' from both 'S' and 'ILoudGreeter'; implement it explicitly for one of them",
+            "SILK2267 11:32: 'C' inherits 'Greeting' from both 'S' and 'ILoudGreeter'; implement it explicitly for one of them",
+            "SILK2267 12:23: 'D' inherits 'Greeting' from both 'S' and 'ILoudGreeter'; implement it explicitly for one of them",
+            "SILK2267 13:18: 'E' inherits 'Greeting' from both 'S' and 'ILoudGreeter'; implement it explicitly for one of them");
+
+    /// <summary>
+    /// A member of the class that was meant to choose, but is not marked <c>override</c>, is reported only for that, and one
+    /// whose type cannot be inferred only for its own error.
     /// </summary>
     [Fact]
     public void MemberThatWouldChooseOneOfSeveralBodies_OnlyLacksOverride()
@@ -1045,10 +1133,12 @@ public sealed class DotNetInterfaceTests
             }
             class A : S, ILoudGreeter { override let Target: String = "a"; let Greeting: String = "mine" }
             class B : S, T { override let Target: String = "b"; let Greeting = "mine" }
+            class C : S, ILoudGreeter { override let Target: String = "c"; let Greeting = Undefined }
             func Main() { Print(A().Greeting + B().Greeting) }
             """,
             "SILK2223 10:68: 'Greeting' must be marked 'override' because it implements 'IGreeter.Greeting'",
-            "SILK2223 11:57: 'Greeting' must be marked 'override' because it implements 'IGreeter.Greeting'");
+            "SILK2223 11:57: 'Greeting' must be marked 'override' because it implements 'IGreeter.Greeting'",
+            "SILK2001 12:79: The name 'Undefined' does not exist in the current context");
 
     /// <summary>
     /// A property without a setter whose body another .NET interface has is not abstract on <c>super</c>, so an assignment lacks

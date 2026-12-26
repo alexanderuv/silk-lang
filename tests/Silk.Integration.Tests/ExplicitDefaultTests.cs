@@ -691,6 +691,10 @@ public sealed class ExplicitDefaultTests
         "abstract class D : X(), J, K",
         "SILK2267 1:43: 'D' inherits 'F' from both 'J' and 'K'; implement it explicitly for one of them")]
     [InlineData(
+        "public interface B { let P: String }; public interface J : B { override var B.P: String get() = \"J\" }; public interface K : B { override var B.P: String get() = \"K\" }; public open class X { func P() = 1 }",
+        "class D : X(), J, K",
+        "SILK2267 1:34: 'D' inherits 'P' from both 'J' and 'K'; implement it explicitly for one of them")]
+    [InlineData(
         "public interface B { func F(n: Int = 8): String }; public interface J : B { override func B.F(n: Int) = \"J\" }; public interface K { func F(n: Int = 9): String }; public open class X { open func F(n: Int) = \"X\" }",
         "class D : X(), J, K { override func F(n: Int) = \"D\" }",
         "SILK2268 1:52: 'F' takes default values from both 'B.F' and 'K.F'; only one of them may declare defaults")]

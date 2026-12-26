@@ -344,17 +344,24 @@ internal sealed partial class Binder
     /// created has the interface and is not reported itself. While a type that tells is not known yet, the member counts as one
     /// that can.
     /// </summary>
-    private bool LacksImplementation(DeclaredTypeSymbol type, ValueSymbol member)
+    /// <remarks>Whether a class that is not from Silk has the interface makes no difference (see <see cref="LacksImplementation"/>).</remarks>
+    private bool IsReportedForMember(DeclaredTypeSymbol type, ValueSymbol member)
         => type is not ClassSymbol { IsAbstract: true }
             && DeclarationObstacleOf(member) is null
             && MembersLike(type, member).FirstOrDefault() is { } closest
             && (FindMemberLikeThatIsNotPublic(type, member) is not null || CanCompareTypes([closest, member]) && FindFittingMember(type, member) is null)
-            && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(member.ContainingType) is not true
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
             && (CheckedBaseClassOf(type) is not { } checkedBase
                 || !checkedBase.AllInterfaces.Contains(member.ContainingType)
-                || LacksImplementation(checkedBase, member))
+                || IsReportedForMember(checkedBase, member))
             && !IsImplementedByDotNet(type, member);
+
+    /// <summary>
+    /// Gets what <see cref="IsReportedForMember"/> does, except that what a class that is not from Silk runs for its own interfaces
+    /// is not compared.
+    /// </summary>
+    private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
+        => ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true && IsReportedForMember(type, method);
 
     /// <summary>
     /// Gets whether a base class of <paramref name="type"/> in the program leaves out <paramref name="member"/>, one of an
@@ -367,7 +374,7 @@ internal sealed partial class Binder
         {
             if (baseClass.AllInterfaces.Contains(member.ContainingType)
                 && !IsOnlyInInterface(baseClass, member)
-                && (HasMemberLike(baseClass, member) ? LacksImplementation(baseClass, member) : FindRunningDefault(baseClass, member) is null))
+                && (HasMemberLike(baseClass, member) ? IsReportedForMember(baseClass, member) : FindRunningDefault(baseClass, member) is null))
             {
                 return true;
             }
@@ -900,15 +907,15 @@ internal sealed partial class Binder
 
             if (HasMemberInstead(type, member)
                 || IsInConflict(type, member)
+                || IsKeptByDotNet(type, member)
                 || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface)
-                || OnlyLacksOverride(type, member)
-                || IsReportedInBaseClass(type, member))
+                || OnlyLacksOverride(type, member))
             {
                 continue;
             }
 
             DeclareConflict(type, member);
-            if (IsUnchecked(type, member.Name) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
+            if (IsUnchecked(type, member.Name) || IsReportedInBaseClass(type, member) || ReportUndeclarableDefault(member, [member], SpanOfListed(type, second), type))
                 continue;
 
             var names = new TypeNames([type, first, second]);
@@ -924,12 +931,40 @@ internal sealed partial class Binder
     /// <paramref name="member"/> and .NET does not match the two.
     /// </summary>
     private bool HasMemberInstead(DeclaredTypeSymbol type, ValueSymbol member)
-        => HasMemberLike(type, member)
+    {
+        return HasMemberLike(type, member)
             && !IsOnlyInInterface(type, member)
             && (DeclarationObstacleOf(member) is null
                 || MembersLike(type, member).FirstOrDefault()?.ContainingType == type
                 || IsImplementedByDotNet(type, member)
-                || InheritsRuntimeMatch(type, member));
+                || InheritsRuntimeMatch(type, member) && (!HasDotNetInterface(type, member.ContainingType) || IsMatchedAgain()));
+
+        // The runtime keeps what it found for an interface of the .NET base class. It only looks again at the members that a class
+        // with an abstract base class declares itself.
+        bool IsMatchedAgain()
+        {
+            for (var current = type as ClassSymbol; current is not null; current = BaseClassOf(current))
+            {
+                if (current.HasAbstractBaseClass
+                    && MembersLike(current, member).FirstOrDefault() is { } own
+                    && own.ContainingType == current
+                    && IsPublicInstanceMember(own))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the .NET base class of <paramref name="type"/> has the interface of <paramref name="member"/> and implements
+    /// it. That comes before every body in an interface, whatever members the classes of Silk below it have (rule 4.11).
+    /// </summary>
+    private static bool IsKeptByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
+        => HasDotNetInterface(type, member.ContainingType)
+            && SlotsOf(member).All(slot => slot is MetadataMethod method && IsImplementedByDotNet(type, method));
 
     /// <summary>
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
@@ -997,20 +1032,17 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
-    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3), and nor can a
-    /// class or struct that has an unrelated member with its name.
+    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3), and neither can a
+    /// type that has something unrelated with its name.
     /// </summary>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
     {
-        return HasMemberLike(type, member) || HasOtherKind() || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited))
-            ? "implement it explicitly for one of them"
-            : "override it to choose one";
-
-        // A property with the name of a method, or the reverse.
-        bool HasOtherKind() => SelfAndSupertypesOf(type)
-            .Where(static declaring => declaring is not InterfaceSymbol)
-            .SelectMany(MembersOf)
-            .Any(own => own.Name == member.Name && own is FunctionSymbol != member is FunctionSymbol);
+        var isTaken = HasMemberLike(type, member)
+            || (member is FunctionSymbol ? type.FindProperty(member.Name) is not null : type.Methods.Any(own => own.Name == member.Name))
+            || _bodyScopes[type].LookupLocalType(member.Name) is not null
+            || FindMemberHiddenBy(type, member) is not null
+            || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited));
+        return isTaken ? "implement it explicitly for one of them" : "override it to choose one";
     }
 
     /// <summary>
@@ -1018,7 +1050,7 @@ internal sealed partial class Binder
     /// interface, but is not marked <c>override</c>. That is reported, and says all that is left to do.
     /// </summary>
     private bool OnlyLacksOverride(DeclaredTypeSymbol type, ValueSymbol member)
-        => MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && WillBeReportedWithoutOverride(own);
+        => MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && LacksOverride(own, member);
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 
