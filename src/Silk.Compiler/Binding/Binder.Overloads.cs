@@ -907,6 +907,20 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets whether a call with <paramref name="arguments"/> that is ambiguous, as <paramref name="resolution"/> says, may be so only
+    /// because of a member with an error (see <see cref="MayMeanMemberWithError"/>). An override has the default values of what it
+    /// overrides, so one that is meant for a single method leaves a call ambiguous that needs them. Only a call that names an
+    /// argument may not fit the names of the override, and on <c>super</c> the override may have no body.
+    /// </summary>
+    private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
+        => resolution.Best.Length > 1
+            && AreOfSeveralInterfaces(resolution.Best)
+            && candidates.InheritingType is DeclaredTypeSymbol type
+            && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
+                ? MayHaveOneOfDefaults(type, resolution.Best)
+                : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
+
+    /// <summary>
     /// Reports a call that no overload accepts, with a note at every candidate, or one
     /// ambiguous between several equally specific overloads, with a note at each of them.
     /// </summary>

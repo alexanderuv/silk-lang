@@ -1291,19 +1291,6 @@ internal sealed partial class Binder
         => type is DeclaredTypeSymbol declared && members.Any(member => MayHaveMemberFor(declared, member, includesOwn: !(isSuper && IsIn(declared, scope))));
 
     /// <summary>
-    /// Gets whether a call that is ambiguous, as <paramref name="resolution"/> says, may be so only because of a member with an error
-    /// (see <see cref="MayMeanMemberWithError"/>). An override has the default values of what it overrides, so one that is meant for a
-    /// single method leaves a call ambiguous that needs them, except on <c>super</c>, where it may have no body.
-    /// </summary>
-    private bool IsAmbiguousBecauseOfError(OverloadResolution resolution, Candidates candidates, Scope scope)
-        => resolution.Best.Length > 1
-            && AreOfSeveralInterfaces(resolution.Best)
-            && candidates.InheritingType is DeclaredTypeSymbol type
-            && (resolution.HasSeveralDefaults && !candidates.IsSuper
-                ? MayHaveOneOfDefaults(type, resolution.Best)
-                : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
-
-    /// <summary>
     /// Gets whether <paramref name="declaring"/>, which is <paramref name="type"/> or a supertype of it, declares a member with an
     /// error that <paramref name="type"/> has and that may be meant for <paramref name="member"/> (see
     /// <see cref="MayHaveMemberFor"/>).

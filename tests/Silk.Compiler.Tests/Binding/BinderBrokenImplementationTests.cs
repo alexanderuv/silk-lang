@@ -11,6 +11,7 @@ public sealed class BinderBrokenImplementationTests
     private const string Main = "\nfunc Main() { }";
     private const string TwoMethods = "interface A { func F(n: Int): String = \"1\" }\ninterface B { func F(n: Int): String = \"2\" }\n";
     private const string TwoDefaults = "interface A { func F(n: Int = 1) }\ninterface B { func F(n: Int = 2) }\n";
+    private const string AmbiguousF = "'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
     private const string TwoProperties = "interface A { var P: Int get() = 1 }\ninterface B { var P: Int get() = 2 }\n";
 
     // ---- Beside members of several interfaces ----
@@ -354,28 +355,36 @@ public sealed class BinderBrokenImplementationTests
     }
 
     [Theory]
-    [InlineData("n: Int", "super.F(1)")]
-    [InlineData("n: Int = 1", "super.F()")]
-    public void SuperThatABrokenOverrideOfOneMemberMaySettle_IsNotReported(string parameter, string use)
+    [InlineData("super.F(1)")]
+    [InlineData("super.F()")]
+    public void SuperThatABrokenOverrideOfOneMemberMaySettle_IsNotReported(string use)
         => AssertErrors(
-            $"interface A {{ func F({parameter}): Int = 1 }}\ninterface B {{ func F(n: Int): Int = 2 }}\ninterface J : A {{ override func F(n: Unknown): Int }}\nclass C : J, B {{ override func F(n: Int): Int = {use} }}{Main}",
+            $"interface A {{ func F(n: Int = 1): Int = 1 }}\ninterface B {{ func F(n: Int = 2): Int = 2 }}\ninterface J : A {{ override func F(n: Unknown): Int }}\nabstract class C : J, B {{ func G(): Int = {use} }}{Main}",
             "SILK2014 3:38: The type 'Unknown' could not be found");
 
     /// <summary>
-    /// An override of one member has its default values, so the call stays ambiguous.
+    /// An override of one member has its default values, so a call that needs them stays ambiguous, unless it names an argument and
+    /// the override may have other names.
     /// </summary>
+    [Fact]
+    public void CallThatNeedsDefaultValues_IsReportedUnlessItNamesAnArgument()
+        => AssertErrors(
+            $"interface A {{ func F(a: Int = 1, b: Int = 1) }}\ninterface B {{ func F(a: Int = 2, b: Int = 2) }}\ninterface J : A {{ override func F(x: Int, y: Unknown) }}\ninterface K : J, B\nfunc G(k: K) {{ k.F(a: 1); k.F(1, b: 1); k.F(b: 1); k.F(1); k.F() }}{Main}",
+            "SILK2014 3:46: The type 'Unknown' could not be found",
+            $"SILK2227 5:54: {AmbiguousF}",
+            $"SILK2227 5:62: {AmbiguousF}");
+
     [Fact]
     public void UseThatNoBrokenMemberCanSettle_IsStillReported()
     {
-        const string Ambiguous = "'F' is ambiguous between 'A.F' and 'B.F'; convert the value to one of these interfaces first\n1:20: 'A.F' is declared here\n2:20: 'B.F' is declared here";
         AssertErrors(
             $"{TwoDefaults}interface J : A {{ override func F(n: Unknown) {{ }} }}\ninterface K : J, B\nfunc G(k: K) {{ k.F() }}{Main}",
             "SILK2014 3:38: The type 'Unknown' could not be found",
-            $"SILK2227 5:18: {Ambiguous}");
+            $"SILK2227 5:18: {AmbiguousF}");
         AssertErrors(
             $"{TwoDefaults}interface J : A, B {{ override func G(n: Unknown) {{ }} }}\nfunc G(j: J) {{ j.F() }}{Main}",
             "SILK2014 3:41: The type 'Unknown' could not be found",
-            $"SILK2227 4:18: {Ambiguous}");
+            $"SILK2227 4:18: {AmbiguousF}");
     }
 
     // ---- In an interface ----

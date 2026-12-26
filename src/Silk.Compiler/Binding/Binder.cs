@@ -1640,7 +1640,7 @@ internal sealed partial class Binder
             }
             else if (!resolution.FollowsFromErrors
                 && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !IsAmbiguousBecauseOfError(resolution, candidates, context.Scope))
+                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
             {
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
             }
