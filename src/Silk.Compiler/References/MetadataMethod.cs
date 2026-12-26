@@ -513,10 +513,12 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <summary>
     /// Gets whether a method overrides one of a base type. A C# override that returns a more
-    /// derived type is a new method in metadata, with an attribute that says what it is.
+    /// derived type is a new method in metadata, with an attribute that says what it is. A <c>static virtual</c> method of an
+    /// interface overrides none, but hides others.
     /// </summary>
     public static bool OverridesAnother(MetadataReader reader, MethodDefinition definition)
         => definition.Attributes.HasFlag(MethodAttributes.Virtual)
+            && !definition.Attributes.HasFlag(MethodAttributes.Static)
             && (!definition.Attributes.HasFlag(MethodAttributes.NewSlot)
                 || MetadataAttributes.HasPreserveBaseOverrides(reader, definition.GetCustomAttributes()));
 

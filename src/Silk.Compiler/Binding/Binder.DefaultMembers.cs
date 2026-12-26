@@ -19,8 +19,8 @@ internal sealed partial class Binder
     // once every body is bound.
     private readonly List<ValueSymbol> _implementationsOfInferred = [];
     // The parameters that a call left to the default value of an interface method while a type was being inferred, with where
-    // the call ends, the function that it calls, that method, and the type which has the interface.
-    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedTypeSymbol Type)> _assumedDefaults = [];
+    // the call ends, the function that it calls, that method, and the type that the call is made on, which has the interface.
+    private readonly List<(TextSpan Close, FunctionSymbol Function, ParameterSymbol Omitted, FunctionSymbol Defaults, NamedType Type)> _assumedDefaults = [];
 
     /// <summary>
     /// Gets whether <paramref name="method"/> is one of an interface that overrides one of an extended interface. A call finds
@@ -41,7 +41,7 @@ internal sealed partial class Binder
     private List<ValueSymbol> EffectiveMembersOf(NamedTypeSymbol type, string name, bool isSuper, UseSite site)
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
-        var members = InheritedFromInterfaces(type, name, includesOwn);
+        var members = InheritedFromInterfaces(type, name, includesOwn).Where(member => isSuper || !IsHiddenByStatic(type, member));
         if (type is InterfaceSymbol self && includesOwn)
             members = PublicMembersOf(self).Where(own => own.Name == name && ImplementedBy(own).Any()).Concat(members);
         return isSuper
@@ -222,7 +222,7 @@ internal sealed partial class Binder
             return null;
 
         Dictionary<FunctionSymbol, FunctionSymbol>? found = null;
-        foreach (var declared in InterfaceMembersOf(inheriting, name).OfType<FunctionSymbol>().SelectMany(static method => method.DefaultsDeclarations))
+        foreach (var declared in DefaultsInInterfacesOf(type, name))
         {
             // On 'super', the type's own method does not count.
             var member = type.PlainSuperOf is not { } user
@@ -243,6 +243,106 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Gets the methods whose default values a member <paramref name="name"/> of <paramref name="type"/>, a class or struct, has
+    /// from its interfaces (see <see cref="DefaultsOnClass"/>). On a plain <c>super</c>, they are those that it has on the base
+    /// class, and those of what it implements in the code's type (see <see cref="IsImplementedWithoutOwn"/>).
+    /// </summary>
+    private IEnumerable<FunctionSymbol> DefaultsInInterfacesOf(NamedType type, string name)
+    {
+        if (type.PlainSuperOf is not { } user)
+            return InheritingTypeOf(type) is { } inheriting ? DefaultsOnClass(inheriting, name) : [];
+
+        return DefaultsInInterfacesOf(type with { PlainSuperOf = null }, name)
+            .Where(declared => MembersLike(user, declared, includesOwn: false).Take(1).All(IsPublicInstanceMember))
+            .Concat(InterfaceMembersOf(user, name).OfType<FunctionSymbol>()
+                .Where(method => IsImplementedWithoutOwn(user, method))
+                .SelectMany(static method => method.DefaultsDeclarations));
+    }
+
+    /// <summary>
+    /// Gets the methods whose default values the interface members <paramref name="name"/> of <paramref name="type"/>, a class
+    /// or struct, have. An abstract class can inherit a member that does not fit one of them. That member then has only the
+    /// default values that it has on the base class.
+    /// </summary>
+    private IEnumerable<FunctionSymbol> DefaultsOnClass(NamedTypeSymbol type, string name)
+    {
+        var methods = InterfaceMembersOf(type, name).OfType<FunctionSymbol>().ToLookup(method => MayHaveFittingMember(type, method));
+        var fitting = methods[true].SelectMany(static method => method.DefaultsDeclarations);
+        return methods.Contains(false) && SilkBaseClassOf(type) is { } baseClass
+            ? fitting.Concat(methods[false].SelectMany(static method => method.DefaultsDeclarations).Intersect(DefaultsOnClass(baseClass, name)))
+            : fitting;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/>, a class or struct, has no member that does not fit <paramref name="method"/>, one of
+    /// its interfaces, or is reported for it. Only an abstract class is not. What a class that is not from Silk runs for its own
+    /// interfaces is not compared (see <see cref="IsUnrelatedInDotNet"/>).
+    /// </summary>
+    private bool MayHaveFittingMember(NamedTypeSymbol type, FunctionSymbol method)
+    {
+        if (type is not (ClassSymbol { IsAbstract: true } or MetadataTypeSymbol { Assembly.IsSilk: true })
+            || ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is true)
+        {
+            return true;
+        }
+
+        var declared = type as DeclaredTypeSymbol;
+        var member = declared is null ? FindMemberLike(type, method) : MembersLike(declared, method).FirstOrDefault();
+        return member is null
+            || member.ContainingType == type
+            || IsReportedOverride(member)
+            || FitsShared(member, method, type) is not false
+            || declared is not null && MayHaveMemberFor(declared, method);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="method"/>, one of an interface of <paramref name="type"/>, would be a member of the type
+    /// without what the type declares itself: no base class or interface implements it explicitly, and the member that the type
+    /// inherits, if there is one, is public and fits. That one also counts if it or the type is reported for an error that may
+    /// be all that is wrong, and until the types are known (see <see cref="CheckAssumedDefaults"/>).
+    /// </summary>
+    private bool IsImplementedWithoutOwn(DeclaredTypeSymbol type, FunctionSymbol method)
+    {
+        var isOnlyInInterface = IsOnlyInInterface(type, method, includesOwn: false);
+        if (MembersLike(type, method, includesOwn: false).FirstOrDefault() is not { } inherited)
+            return !isOnlyInInterface;
+
+        var closest = MembersLike(type, method).First();
+        if (IsReportedOverride(inherited) || _failedOverrides.Contains(closest))
+            return true;
+
+        var fits = FitsShared(inherited, method, type);
+        if (isOnlyInInterface)
+        {
+            return fits is null
+                ? _membersBesideExplicit.Exists(beside => beside.Member == inherited) && !IsMarkedOverride(inherited)
+                : LacksOverride(inherited, method);
+        }
+
+        // A type that can be created is reported if it has no other member that implements the method.
+        var isAbstract = type is ClassSymbol { IsAbstract: true };
+        return IsPublicInstanceMember(inherited) ? fits is not false || closest == inherited && !isAbstract : !isAbstract;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> is reported because of what it overrides, now or once every body is bound.
+    /// </summary>
+    private bool IsReportedOverride(ValueSymbol member)
+        => _failedOverrides.Contains(member)
+            || OverriddenBy(member) is { } overridden && CanCompareTypes([member, overridden]) && !FitsTypeOfOverridden(member);
+
+    /// <summary>
+    /// Gets whether <paramref name="member"/> can implement <paramref name="method"/>, one of an interface of
+    /// <paramref name="type"/>, and those that .NET cannot implement apart from it, or <see langword="null"/> if a type that
+    /// tells is not known yet. Those that have been reported do not count.
+    /// </summary>
+    private bool? FitsShared(ValueSymbol member, FunctionSymbol method, NamedTypeSymbol type)
+    {
+        ImmutableArray<ValueSymbol> shared = [.. FindSharedMembers(method, type).Where(other => !_failedOverrides.Contains(other))];
+        return CanCompareTypes(shared.Append(member)) ? shared.All(other => CanImplement(member, other)) : null;
+    }
+
+    /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
     /// not to implement, because its type does not fit (rule 4.11). The types were not known when the call was bound.
     /// </summary>
@@ -250,7 +350,7 @@ internal sealed partial class Binder
     {
         foreach (var (close, function, omitted, defaults, type) in _assumedDefaults)
         {
-            if (!InterfaceMembersOf(type, function.Name).OfType<FunctionSymbol>().Any(method => method.DefaultsDeclarations.Contains(defaults)))
+            if (!DefaultsInInterfacesOf(type, function.Name).Contains(defaults))
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MissingArgument, close, omitted.Name, function.DisplayName);
         }
     }
@@ -775,7 +875,7 @@ internal sealed partial class Binder
 
             var names = new TypeNames([type, first, second]);
             _diagnostics.Report(
-                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second));
+                DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member));
         }
     }
 
@@ -848,8 +948,16 @@ internal sealed partial class Binder
             names.Of(type),
             name,
             one,
-            other);
+            other,
+            AdviceToChooseOne(type, first));
     }
+
+    /// <summary>
+    /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
+    /// interfaces. An interface cannot override one that a static member hides, except explicitly (rule 4.10.3).
+    /// </summary>
+    private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
+        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenByStatic(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 

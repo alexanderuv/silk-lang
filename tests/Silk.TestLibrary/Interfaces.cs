@@ -1229,6 +1229,100 @@ public interface IOtherStaticDeck
 /// <summary>An interface that extends two with the same static method.</summary>
 public interface IStaticDecks : IStaticDeck, IOtherStaticDeck;
 
+/// <summary>An interface that hides static members of another one, and has more kinds of them.</summary>
+public interface IStaticCase : IStaticDeck
+{
+    /// <summary>Is a constant.</summary>
+    const int Size = 4;
+
+    /// <summary>Is a field.</summary>
+    static int Used;
+
+    /// <summary>Hides the one of <see cref="IStaticDeck"/>.</summary>
+    new static int Count => 520;
+
+    /// <summary>Has a setter.</summary>
+    static int Open { get; set; } = 1;
+
+    /// <summary>Hides the one of <see cref="IStaticDeck"/>.</summary>
+    new static string Name(int value) => $"IStaticCase {value}";
+
+    /// <summary>Is another overload, which is not static.</summary>
+    string Name(string value) => $"object {value}";
+}
+
+/// <summary>An interface that lists one before the other that hides its members.</summary>
+public interface IStaticShelf : IStaticDeck, IStaticCase;
+
+/// <summary>An unrelated interface with a static property that <see cref="IStaticDeck"/> has too.</summary>
+public interface IStaticPile
+{
+    /// <summary>Is another property than that of <see cref="IStaticDeck"/>.</summary>
+    static int Count => 3;
+
+    /// <summary>Has the name of its type.</summary>
+    static DayOfWeek DayOfWeek => DayOfWeek.Friday;
+}
+
+/// <summary>An unrelated interface with the other static property of <see cref="IStaticPile"/>.</summary>
+public interface IStaticDay
+{
+    /// <summary>Is another property than that of <see cref="IStaticPile"/>.</summary>
+    static DayOfWeek DayOfWeek => DayOfWeek.Sunday;
+}
+
+/// <summary>An unrelated interface with the members of <see cref="IStaticDeck"/>, but not static.</summary>
+public interface IObjectPile
+{
+    /// <summary>Is not static.</summary>
+    int Count => 11;
+
+    /// <summary>Is not static.</summary>
+    string Name(int value) => $"IObjectPile {value}";
+}
+
+/// <summary>An interface that extends one with static members first.</summary>
+public interface IStaticAndObjectPile : IStaticDeck, IObjectPile;
+
+/// <summary>An interface that extends one with static members last.</summary>
+public interface IObjectAndStaticPile : IObjectPile, IStaticDeck;
+
+/// <summary>An interface that hides a static member with one that only a type parameter gives access to.</summary>
+public interface IVirtualDeck : IStaticDeck
+{
+    /// <summary>Is static and virtual.</summary>
+    new static virtual int Count => 9;
+
+    /// <summary>Is static and virtual.</summary>
+    new static virtual string Name(int value) => $"IVirtualDeck {value}";
+}
+
+/// <summary>An interface with static members that hide ones that are not.</summary>
+public interface IStaticOverPile : IObjectPile
+{
+    /// <summary>Is static.</summary>
+    new static int Count => 12;
+
+    /// <summary>Is static.</summary>
+    new static string Name(int value) => $"IStaticOverPile {value}";
+}
+
+/// <summary>An interface that lists one before the other that hides its members with static ones.</summary>
+public interface IPileBeforeStatic : IObjectPile, IStaticOverPile;
+
+/// <summary>An interface that extends two with the same static property.</summary>
+public interface IStaticPiles : IStaticDeck, IStaticPile;
+
+/// <summary>An interface that hides static members with ones that are not.</summary>
+public interface IObjectDeck : IStaticDeck
+{
+    /// <summary>Is not static.</summary>
+    new int Count { get; }
+
+    /// <summary>Is not static.</summary>
+    new string Name(int value);
+}
+
 /// <summary>An interface with members that <see cref="ISecondRack"/> has too.</summary>
 public interface IFirstRack
 {
@@ -1468,3 +1562,38 @@ public class Unmixed : IMixer;
 
 /// <summary>A struct that leaves the defaults of its interface as they are.</summary>
 public struct UnmixedValue : IMixer;
+
+/// <summary>An unrelated interface with the property of <see cref="IObjectPile"/>.</summary>
+public interface ICountedPile
+{
+    /// <summary>Has no body.</summary>
+    int Count { get; }
+}
+
+/// <summary>An interface with a method that is not static.</summary>
+public interface IShortReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    string Spin(int turns) => $"IShortReel {turns}";
+}
+
+/// <summary>An interface with a static overload of a method that is not static.</summary>
+public interface IStaticShortReel : IShortReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    static string Spin(double turns) => $"IStaticShortReel {turns}";
+}
+
+/// <summary>An unrelated interface with a method that is not static.</summary>
+public interface ILongReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    string Spin(long turns) => $"ILongReel {turns}";
+}
+
+/// <summary>An unrelated interface with a static overload of a method that is not static.</summary>
+public interface IStaticLongReel : ILongReel
+{
+    /// <summary>Has other parameters in the other interfaces.</summary>
+    static string Spin(object turns) => $"IStaticLongReel {turns}";
+}

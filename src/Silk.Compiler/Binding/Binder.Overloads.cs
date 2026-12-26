@@ -638,26 +638,37 @@ internal sealed partial class Binder
     /// Gets those of <paramref name="applicable"/>, the candidates of one level that accept the arguments, that the call
     /// chooses among. A method of an interface is left out where one of an interface that extends it is there too, as a method
     /// of a base class is where one of a derived class fits. One that several interfaces declare with the same parameters is
-    /// left out only where that is so for each of them (rule 4.17.6).
+    /// left out only where that is so for each of them (rule 4.17.6). Where the call can mean both kinds, a static method is also
+    /// left out if one of an unrelated interface that is not static is there (rule 5.5.11).
     /// </summary>
     private List<Fit> WithoutExtended(List<Fit> applicable, Candidates candidates)
     {
         if (applicable.Count < 2)
             return applicable;
 
-        var declarations = applicable.ConvertAll(fit => DeclarationsOf(fit.Function));
-        return [.. applicable.Where((_, i) => !declarations[i].All(IsExtended))];
-
+        var methods = applicable.ConvertAll(fit => InterfaceMethodsFor(fit.Function, candidates) is { Count: > 0 } several ? several : [fit.Function]);
         // An override in an interface is at the level of what it overrides, which can be in several interfaces.
-        List<FunctionSymbol> DeclarationsOf(FunctionSymbol function)
-            =>
-            [
-                .. (InterfaceMethodsFor(function, candidates) is { Count: > 0 } methods ? methods : [function])
-                    .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method]),
-            ];
+        var declarations = methods.ConvertAll(static several => several
+            .SelectMany(static method => method.CalledThrough is { IsEmpty: false } overridden ? overridden : [method])
+            .ToList());
+
+        // Those of the two kinds are never one method, so it matters which interfaces declare them, and not what they override.
+        // Only the methods of objects that are not left out themselves come before a static one, so that one is always left.
+        List<int> closest = [.. Enumerable.Range(0, applicable.Count).Where(i => !declarations[i].TrueForAll(IsExtended) && !IsExtendedByStatic(methods[i]))];
+        return [.. closest.Where(i => !closest.Exists(other => ComesBeforeStatic(methods[other], applicable[i].Function))).Select(i => applicable[i])];
 
         bool IsExtended(FunctionSymbol declaration)
-            => declarations.Exists(others => others.Exists(other => IsInExtending(other, declaration)));
+            => declarations.Exists(others => others.Exists(other => IsStatic(other) == IsStatic(declaration) && IsInExtending(other, declaration)));
+
+        bool IsExtendedByStatic(List<FunctionSymbol> ofObjects)
+            => applicable.Exists(other => IsStatic(other.Function)
+                && other.Function.ContainingType is { IsInterface: true } type
+                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { } declaring && type.AllInterfaces.Contains(declaring)));
+
+        static bool ComesBeforeStatic(List<FunctionSymbol> ofObjects, FunctionSymbol function)
+            => IsStatic(function)
+                && function.ContainingType is { IsInterface: true } type
+                && ofObjects.TrueForAll(method => !IsStatic(method) && method.ContainingType is { IsInterface: true } declaring && declaring != type);
 
         static bool IsInExtending(FunctionSymbol function, FunctionSymbol other) => (function, other) switch
         {
@@ -673,7 +684,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the interface methods that <paramref name="function"/>, one of <paramref name="candidates"/>, stands for: those of
-    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c>, another hides it,
+    /// <see cref="Candidates.InterfaceMembers"/> with its parameters, or only itself if it is <c>private</c> or static, another hides it,
     /// or it is not among them.
     /// On <c>super</c> they are either all abstract or all defaults, which come before the abstract ones. There are none for a
     /// function that is not one of an interface.
@@ -683,7 +694,7 @@ internal sealed partial class Binder
         if (function.ContainingType is not { IsInterface: true })
             return [];
 
-        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || function is MetadataFunction { Hiders.IsEmpty: false }
+        List<FunctionSymbol> methods = function.Visibility == Visibility.Private || IsStatic(function) || function is MetadataFunction { Hiders.IsEmpty: false }
             ? []
             : [.. candidates.InterfaceMembers.Where(member => AreOneMethod(member, function))];
         if (candidates.IsSuper && methods.Exists(static member => !member.IsAbstract))
@@ -1048,7 +1059,8 @@ internal sealed partial class Binder
     private bool MayBeAmbiguousBecauseOfError(OverloadResolution resolution, SeparatedList<Argument> arguments, Candidates candidates, Scope scope)
         => resolution.Best.Length > 1
             && AreOfSeveralInterfaces(resolution.Best)
-            && candidates.InheritingType is DeclaredTypeSymbol type
+            && candidates.CalledOn is { } calledOn
+            && InheritingTypeOf(calledOn) is DeclaredTypeSymbol type
             && (resolution.HasSeveralDefaults && !candidates.IsSuper && arguments.All(static argument => argument.Name is null)
                 ? MayHaveOneOfDefaults(type, resolution.Best)
                 : MayMeanMemberWithError(type, resolution.Best, candidates.IsSuper, scope));
@@ -1215,9 +1227,9 @@ internal sealed partial class Binder
         public IReadOnlyDictionary<FunctionSymbol, FunctionSymbol>? InheritedDefaults { get; init; }
 
         /// <summary>
-        /// Gets the type whose interfaces the <see cref="InheritedDefaults"/> are from.
+        /// Gets the type that the call is made on, whose interfaces the <see cref="InheritedDefaults"/> are from.
         /// </summary>
-        public NamedTypeSymbol? InheritingType { get; init; }
+        public NamedType? CalledOn { get; init; }
 
         /// <summary>
         /// Finds the method in <see cref="InheritedDefaults"/> whose default values <paramref name="function"/>, one of the

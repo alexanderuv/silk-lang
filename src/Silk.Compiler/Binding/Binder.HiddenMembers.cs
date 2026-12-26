@@ -164,6 +164,9 @@ internal sealed partial class Binder
             return (withEvent, null, EventKindName, null);
         }
 
+        if (FindStaticHiddenBy(type, member) is { } @static)
+            return (@static.ContainingType!, @static, @static is FunctionSymbol ? Method : ((ValueMemberSymbol)@static).KindName, null);
+
         var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => IsHiddenInInterface(inherited, member));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 
