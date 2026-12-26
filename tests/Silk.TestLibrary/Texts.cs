@@ -98,6 +98,27 @@ public struct FormattedTally : IFormattable
     string IFormattable.ToString(string? format, IFormatProvider? provider) => $"formatted {++Count}";
 }
 
+/// <summary>An interface that formats the values of every type that has it.</summary>
+public interface IFormatsItself : IFormattable
+{
+    string IFormattable.ToString(string? format, IFormatProvider? provider) => $"formatted {format ?? "none"} '{provider}'";
+}
+
+/// <summary>An interface that formats a value with a member that may change it.</summary>
+public interface ICountsTexts : IFormattable
+{
+    /// <summary>Returns the next number.</summary>
+    int Next();
+
+    string IFormattable.ToString(string? format, IFormatProvider? provider) => $"text {Next()}";
+}
+
+/// <summary>An interface whose default format is null.</summary>
+public interface IFormatsNothing : IFormattable
+{
+    string IFormattable.ToString(string? format, IFormatProvider? provider) => null!;
+}
+
 /// <summary>A class with a text of its own that <see cref="Convert.ToString(object)"/> does not use.</summary>
 public sealed class Convertible : IConvertible
 {

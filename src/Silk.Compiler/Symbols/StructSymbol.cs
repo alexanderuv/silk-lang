@@ -55,8 +55,8 @@ internal sealed class StructSymbol : DeclaredTypeSymbol
     public MethodSymbol GetHashCodeMethod { get; private set; }
 
     /// <summary>
-    /// Gets the method that returns the text form (rule 3.12.2): the generated one, or the one that
-    /// the program declares instead (rule 4.4.6).
+    /// Gets the method that returns the text form, unless the struct is formattable (rule 3.12.2):
+    /// the generated one, or the one that the program declares instead (rule 4.4.6).
     /// </summary>
     public MethodSymbol ToStringMethod { get; private set; }
 

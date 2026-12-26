@@ -8,6 +8,7 @@ namespace Silk.Integration.Tests;
 /// <summary>
 /// The text of a struct that the program declares: its name and properties (rule 3.12.2), or what
 /// its own <c>ToString</c> returns, which like its own <c>GetHashCode</c> is used everywhere (rule 4.4.6).
+/// One that implements <c>IFormattable</c> has its default format instead.
 /// </summary>
 public sealed class StructTextTests
 {
@@ -262,6 +263,73 @@ public sealed class StructTextTests
             Print(Point(1).Name())
         }
         """, "A.B.Point\nPointPoint\n");
+
+    /// <summary>
+    /// A struct with <c>IFormattable</c> has one text, however it is held. Only a call of <c>ToString</c> gives the other.
+    /// </summary>
+    [Theory]
+    [InlineData("struct S(let X: Int) : IFormatsItself", "S(X=1)")]
+    [InlineData("struct S(var X: Int) : IFormatsItself", "S(X=1)")]
+    [InlineData("struct S(let X: Int) : IFormatsItself { override func ToString(): String = \"own\" }", "own")]
+    [InlineData("interface IShown : IFormatsItself\nstruct S(let X: Int) : IShown", "S(X=1)")]
+    public Task FormattableStruct_HasTheFormattedTextEverywhere(string declaration, string ownText) => AssertRunsAsync($$"""
+        {{declaration}}
+        struct Pair(let A: S, let B: Any)
+        class Box(var Held: S)
+        func Make(): S {
+            Print("made")
+            return S(1)
+        }
+        func ShowInterface(x: IFormatsItself) { Print("$x") }
+        func Main() {
+            let s = S(1)
+            let any: Any = s
+            let c = s.X == 1
+            Print(s)
+            Print(any)
+            Print("$s $any")
+            var sum = "" + s
+            sum += s
+            Print(sum)
+            ShowInterface(s)
+            Print(Pair(s, s))
+            Print(Make())
+            Print(Box(s).Held)
+            Print(c ? s : "x")
+            Print(when { !c -> 1; else -> { let held = s; held } })
+            let branch: Any = if c { s } else { 2 }
+            Print(branch)
+            Print("${s.ToString()} ${any.ToString()}")
+        }
+        """, "F\nF\nF F\nFF\nF\nPair(A=F, B=F)\nmade\nF\nF\nF\nF\nF\n".Replace("F", "formatted none ''", StringComparison.Ordinal)
+             + $"{ownText} {ownText}\n", WithLibrary);
+
+    [Fact]
+    public Task FormattableStruct_IsNotChangedByItsText() => AssertRunsAsync("""
+        struct Counter(var N: Int) : ICountsTexts {
+            override mutating func Next(): Int { N += 1; return N }
+            func Text(): String = "${self} ${self}"
+            mutating func TextWhenMutating(): String = "${self} ${self}"
+        }
+        struct Pair(var A: Counter, let B: Counter)
+        func Main() {
+            var c = Counter(1)
+            let any: Any = c
+            Print("$c$c $any " + c + c.Text() + c.TextWhenMutating() + c.N)
+            let pair = Pair(c, c)
+            Print("$pair $pair ${pair.A} ${pair.B.N}")
+        }
+        """, "text 2text 2 text 2 text 2text 2 text 2text 2 text 21\n"
+             + "Pair(A=text 2, B=text 2) Pair(A=text 2, B=text 2) text 2 1\n", WithLibrary);
+
+    [Fact]
+    public Task FormattableStruct_WithoutAText_IsTheEmptyString() => AssertRunsAsync("""
+        struct S : IFormatsNothing
+        func Main() {
+            let any: Any = S()
+            Print("<${S()}$any>")
+        }
+        """, "<>\n", WithLibrary);
 
     [Fact]
     public void DotNet_SeesTheText() => WithLoadedProgram($$"""
