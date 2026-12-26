@@ -1,0 +1,184 @@
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// Uses of a member on a value whose type has an error in its header. A supertype that is not known may have a member of the
+/// name, so nothing is reported if what is known about the name does not fit the use. The uses of a name alone are in
+/// <see cref="UnknownSupertypeNameTests"/>.
+/// </summary>
+public sealed class UnknownSupertypeValueTests
+{
+    private const string Declarations = """
+        struct Point { var X: Int = 0; mutating func Move() { X = 1 } }
+        interface Known : System.Collections.IEnumerator { let Size: Int; let At: Point; var Place: Point; func Get(): Int }
+        interface Left { let G: Int }; interface Right { let G: String }
+        """;
+
+    [Fact]
+    public void MemberThatAnUnknownInterfaceMayHave_IsNotReported()
+        => AssertDiagnostics(
+            """
+            interface Known { let Size: Int; func Get(): Int }
+            class C : Missing, Known { func F() { self.Size = 1; self.Get } }
+            func Use(c: C) { c.Size = 1; c.Get }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found");
+
+    [Theory]
+    [InlineData("v.Size = 1")]
+    [InlineData("v.Size += 1")]
+    [InlineData("v.Size++")]
+    [InlineData("(v).Size = 1")]
+    [InlineData("v.Get")]
+    [InlineData("v.Get = 1")]
+    [InlineData("v.Get.Other")]
+    [InlineData("v.Get.Other()")]
+    [InlineData("let n = v.Get + 1")]
+    [InlineData("Print(\"${v.Get}\")")]
+    [InlineData("v.Current = 1")]
+    [InlineData("Print(v.Current)")]
+    [InlineData("v.At.X = 1")]
+    [InlineData("v.At.X++")]
+    [InlineData("v.At.Move()")]
+    [InlineData("Int.TryParse(\"1\", &v.Size)")]
+    [InlineData("Int.TryParse(\"1\", &v.Get)")]
+    public void MemberThatAnUnknownSupertypeMayHave_IsNotReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            {{Declarations}}
+            class C : Missing, Known { func F() { {{OnSelf(statement)}} } }
+            struct S : Missing, Known { func F() { {{OnSelf(statement)}} } }
+            interface I : Missing, Known { func F() { {{OnSelf(statement)}} } }
+            open class B : Missing, Known
+            class D : B() { func F() { {{OnSelf(statement)}} } }
+            func OfClass(v: C) { {{statement}} }
+            func OfStruct(v: S) { {{statement}} }
+            func OfInterface(v: I) { {{statement}} }
+            func OfSubclass(v: D) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            "SILK2014 5:12: The type 'Missing' could not be found",
+            "SILK2014 6:15: The type 'Missing' could not be found",
+            "SILK2014 7:16: The type 'Missing' could not be found");
+
+    /// <summary>The unknown interface may have a property that comes before both.</summary>
+    [Theory]
+    [InlineData("v.G")]
+    [InlineData("v.G = 1")]
+    [InlineData("v.G.Other")]
+    [InlineData("v.G.Other()")]
+    [InlineData("Int.TryParse(\"1\", &v.G)")]
+    public void PropertyThatIsAmbiguousBetweenKnownInterfaces_IsNotReported(string statement)
+        => AssertDiagnostics(
+            $$"""
+            {{Declarations}}
+            interface I : Missing, Left, Right { func F() { {{OnSelf(statement)}} } }
+            func Use(v: I) { {{statement}} }
+            func Main() { }
+            """,
+            "SILK2014 4:15: The type 'Missing' could not be found");
+
+    /// <summary>The unknown property may be one that can be assigned in any member, or on any struct.</summary>
+    [Fact]
+    public void ChangeOfAStructThatMayNotChange_IsNotReported()
+        => AssertDiagnostics(
+            $$"""
+            {{Declarations}}
+            struct S : Missing, Known { var P: Int get() { self.Place = Point(); Place.X = 1; return 1 } }
+            func Use(s: S) { s.Place = Point(); s.Place.X = 1; s.Place.Move() }
+            func Main() { }
+            """,
+            "SILK2014 4:12: The type 'Missing' could not be found");
+
+    /// <summary>What is held by a name alone that the unknown supertype may have is the same.</summary>
+    [Fact]
+    public void ChangeOfAStructInAnInheritedName_IsNotReported()
+        => AssertDiagnostics(
+            $$"""
+            {{Declarations}}
+            class C : Missing, Known { func F() { At.X = 1; At.Move() } }
+            func Main() { }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found");
+
+    [Fact]
+    public void MemberOfABaseClassOnSuper_IsNotReported()
+        => AssertDiagnostics(
+            """
+            open class Base { let Size: Int = 1; func Get(): Int = 1 }
+            class C : Base(), Missing { func F() { super.Size = 1; super.Get } }
+            func Use(c: C) { c.Size = 1; c.Get }
+            func Main() { }
+            """,
+            "SILK2014 2:19: The type 'Missing' could not be found");
+
+    [Fact]
+    public void MemberOfADotNetBaseClass_IsNotReported()
+        => AssertDiagnostics(
+            """
+            class C : System.IO.StringWriter(), Missing
+            func Use(c: C) { c.Encoding = 1; c.Dispose; Print(c.CoreNewLine) }
+            func Main() { }
+            """,
+            "SILK2014 1:37: The type 'Missing' could not be found");
+
+    /// <summary>Only a base class can give a class a static member, and nothing gives a struct one.</summary>
+    [Fact]
+    public void MemberUsedThroughTheType_IsReportedUnlessTheBaseClassIsUnknown()
+        => AssertDiagnostics(
+            $$"""
+            {{Declarations}}
+            class C : Missing, Known
+            struct S : Missing, Known
+            func Main() { C.Size; C.Get; S.Size }
+            """,
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            "SILK2014 5:12: The type 'Missing' could not be found",
+            "SILK2067 6:32: 'S.Size' is not static; use it through a value of type 'S'");
+
+    /// <summary>What the type itself declares comes before what it inherits.</summary>
+    [Theory]
+    [InlineData("v.Own = 2", "SILK2022 6:3: Cannot assign to 'Own' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("v.Own.Other", "SILK2065 6:7: The type 'Int' has no member named 'Other'")]
+    [InlineData("v.Size = 1", "SILK2022 6:3: Cannot assign to 'Size' because it is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("v.Mine", "SILK2084 6:3: 'C.Mine' is a method and must be called")]
+    [InlineData("v.Mine = 1", "SILK2024 6:1: Only a variable, field, property, subscript or array element can be assigned, incremented or decremented")]
+    [InlineData("v.OwnAt.X = 1", "SILK2087 6:9: Cannot change 'X' because 'OwnAt' is declared with 'let'; declare it with 'var' to allow changes")]
+    [InlineData("Int.TryParse(\"1\", &v.Own)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
+    public void MemberThatTheTypeDeclares_IsReported(string statement, string error)
+        => AssertDiagnostics(
+            $"{Declarations}\nclass C : Missing, Known {{ let Own: Int = 1; let OwnAt: Point = Point(); override let Size: Int = 1; func Mine() {{ }} }}\nfunc Use(v: C) {{\n{statement}\n}}\nfunc Main() {{ }}",
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            error);
+
+    /// <summary>What a known declaration accepts has a known type, whose errors are reported.</summary>
+    [Theory]
+    [InlineData("v.Size.Other", "SILK2065 6:8: The type 'Int' has no member named 'Other'")]
+    [InlineData("v.At.Other = 1", "SILK2065 6:6: The type 'Point' has no member named 'Other'")]
+    [InlineData("v.Get().Other", "SILK2065 6:9: The type 'Int' has no member named 'Other'")]
+    [InlineData("Int.TryParse(\"1\", &v.At.X)", "SILK2093 6:20: '&' needs a variable, and a property is not one")]
+    public void ErrorAfterAKnownUse_IsReported(string statement, string error)
+        => AssertDiagnostics(
+            $"{Declarations}\nclass C : Missing, Known\nfunc Use(v: C) {{\n{statement}\n}}\nfunc Main() {{ }}",
+            "SILK2014 4:11: The type 'Missing' could not be found",
+            error);
+
+    /// <summary>A value whose own header has no error is not affected by the header of the type that it is used in.</summary>
+    [Fact]
+    public void MemberOfAKnownTypeInATypeWithABrokenHeader_IsReported()
+        => AssertDiagnostics(
+            """
+            interface Known { let Size: Int }
+            class C : Missing, Known { func F(k: Known) { k.Size = 1 } }
+            func Main() { }
+            """,
+            "SILK2014 2:11: The type 'Missing' could not be found",
+            "SILK2022 2:49: Cannot assign to 'Size' because it is declared with 'let'; declare it with 'var' to allow changes");
+
+    private static string OnSelf(string statement)
+        => statement.Replace("v.", "self.", StringComparison.Ordinal).Replace("(v)", "(self)", StringComparison.Ordinal);
+}

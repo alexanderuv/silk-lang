@@ -1337,7 +1337,7 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         var value = CheckNotNull(BindIdentifierExpression(syntax, context), use);
         if (value.Type == TypeSymbol.Error)
-            ForgetErrorsOfUnknownName(syntax, count, context);
+            ForgetErrorsOfUnknownMember(syntax, receiver: null, count, context);
         return value;
     }
 

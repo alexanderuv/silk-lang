@@ -40,15 +40,10 @@ internal sealed partial class Binder
     {
         var count = _diagnostics.Count;
         var value = CheckNotNull(BindMemberRead(syntax, syntax.MemberName.Span, member, context), use);
-        if (value.Type == TypeSymbol.Error && IsStatic(member))
-            ForgetErrorsOfUnknownName(syntax, count, context);
+        if (value.Type == TypeSymbol.Error)
+            ForgetErrorsOfUnknownMember(syntax, member is MethodMeaning method ? method.Receiver : (member as ValueMemberMeaning)?.Receiver, count, context);
         return value;
     }
-
-    /// <summary>
-    /// Gets whether <paramref name="member"/> is one that is used through its type.
-    /// </summary>
-    private static bool IsStatic(Meaning member) => member is ValueMemberMeaning { Receiver: null } || member is MethodMeaning { Method: var method } && IsStatic(method);
 
     /// <summary>
     /// Reads the member that <paramref name="syntax"/>, which names it at <paramref name="name"/>, was
@@ -172,9 +167,20 @@ internal sealed partial class Binder
     /// <param name="context">The context of the member.</param>
     /// <returns>
     /// The member, or <see langword="null"/> after reporting that there is none, that no program
-    /// can use it, or that it is static where one of a value is needed, or the other way around.
+    /// can use it, or that it is static where one of a value is needed, or the other way around. Nothing is
+    /// reported if one that is not known may be meant.
     /// </returns>
     private Meaning? ResolveMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
+    {
+        var count = _diagnostics.Count;
+        var member = FindMemberOfType(syntax, type, receiver, context);
+        if (member is null && _diagnostics.Count > count && MayMeanUnknownMember(type, syntax.Name, isStatic: receiver is null, context.Scope))
+            _diagnostics.RemoveIn(syntax.Span, count);
+        return member;
+    }
+
+    /// <inheritdoc cref="ResolveMemberOfType"/>
+    private Meaning? FindMemberOfType(MemberExpression syntax, NamedType type, BoundExpression? receiver, BindingContext context)
     {
         var isStatic = receiver is null;
         var name = syntax.MemberName.Span;
@@ -190,7 +196,7 @@ internal sealed partial class Binder
         {
             var method = MethodsOf(type, syntax.Name, isStatic, context.Scope).SelectMany(static level => level).FirstOrDefault(method => IsStatic(method) == isStatic);
             if (method is not null)
-                return new MethodMeaning(method);
+                return new MethodMeaning(method, receiver);
         }
         else if (FindValueMember(type, owner, syntax.Name, name, isStatic, context) is not { } member)
         {
@@ -287,7 +293,7 @@ internal sealed partial class Binder
                 switch (ResolveInNamespace(@namespace, callee, memberName: null, context))
                 {
                     case null:
-                        ForgetErrorsOfUnknownName(callee, count, context);
+                        ForgetErrorsOfUnknownMember(callee, receiver: null, count, context);
                         break;
                     case NamedType type:
                         return BindConstructorCall(syntax, callee.MemberName.Span, type, context, StartsWithUnknownName(callee, context));

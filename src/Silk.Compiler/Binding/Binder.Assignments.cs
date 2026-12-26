@@ -130,13 +130,17 @@ internal sealed partial class Binder
                     case null:
                         return null;
                     case ValueMemberMeaning { Member: PropertySymbol property, Receiver: { } owner }:
-                        return BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
+                        var count = _diagnostics.Count;
+                        var assignable = BindPropertyTarget(member.MemberName.Span, member, property, owner, isRead, context);
+                        if (assignable is null)
+                            ForgetErrorsOfUnknownMember(member, owner, count, context);
+                        return assignable;
                     case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
                         return CheckCanAssign(member, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
                     case (NamedType or NamespaceMeaning) and var meaning:
                         ReportNotAValue(meaning, target, context);
                         return null;
-                    case MethodMeaning method when IsStatic(method) && StartsWithUnknownName(member, context):
+                    case MethodMeaning { Receiver: var called } when MayMeanUnknownMember(member, called, context):
                         return null;
                 }
 
@@ -260,7 +264,7 @@ internal sealed partial class Binder
         var count = _diagnostics.Count;
         var target = FindNameTarget(identifier, context, isRead);
         if (target is null)
-            ForgetErrorsOfUnknownName(identifier, count, context);
+            ForgetErrorsOfUnknownMember(identifier, receiver: null, count, context);
         return target;
     }
 
@@ -320,7 +324,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks what the other <c>CheckCanAssign</c> does for <paramref name="member"/>, which <paramref name="syntax"/> names
-    /// after a dot. Nothing is reported about a static one if the name before the dot may mean a member that is not known.
+    /// after a dot. Nothing is reported if a member that is not known may be meant.
     /// </summary>
     private bool CheckCanAssign(MemberAccessExpression syntax, MetadataValueMember member, BoundExpression? receiver, bool isRead, BindingContext context)
     {
@@ -328,8 +332,7 @@ internal sealed partial class Binder
         if (CheckCanAssign(syntax.MemberName.Span, syntax, member, receiver, isRead, context))
             return true;
 
-        if (receiver is null)
-            ForgetErrorsOfUnknownName(syntax, count, context);
+        ForgetErrorsOfUnknownMember(syntax, receiver, count, context);
         return false;
     }
 
@@ -385,8 +388,9 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that <paramref name="value"/>, a struct or <c>self</c>, may change where it is, or reports
-    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. It also reports
-    /// what the setters that store a changed copy back tell a program that uses them.
+    /// why it may not (rules 4.4 and 4.16.4), or that the change is not yet supported. Nothing is reported if a
+    /// property that is not known may hold it. It also reports what the setters that store a changed copy back
+    /// tell a program that uses them.
     /// </summary>
     /// <param name="error">The error about what would change it, whose arguments are its name and the reason.</param>
     /// <param name="span">Where the error is reported.</param>
@@ -399,6 +403,9 @@ internal sealed partial class Binder
     {
         if (FindReasonNotToChange(value, context) is { } reason)
         {
+            if (MayBeHeldByUnknownMember(value, context))
+                return false;
+
             switch (reason)
             {
                 case { Accessor: { } accessor } when accessor == accessor.Property.Getter:
@@ -426,7 +433,8 @@ internal sealed partial class Binder
         {
             if (read is { Property.Setter.Method: { Obstacle: { } obstacle } blocked })
             {
-                ReportObstacle(NameIn(read), blocked.DeclaringType, read.Property.MemberName, obstacle);
+                if (!MayBeHeldByUnknownMember(value, context))
+                    ReportObstacle(NameIn(read), blocked.DeclaringType, read.Property.MemberName, obstacle);
                 return false;
             }
         }
@@ -447,6 +455,27 @@ internal sealed partial class Binder
                 IdentifierExpression inherited => inherited.Identifier.Span,
                 _ => throw new UnreachableException("A .NET property is used by its name."),
             };
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is a property or field, or is in one, whose name may mean a member that is not known.
+    /// </summary>
+    private bool MayBeHeldByUnknownMember(BoundExpression? value, BindingContext context)
+    {
+        while (value is { Syntax: Expression use })
+        {
+            var receiver = value switch
+            {
+                BoundFieldExpression field => field.Receiver,
+                BoundCallExpression call => call.Receiver,
+                _ => null,
+            };
+            if (MayMeanUnknownMember(use, receiver, context))
+                return true;
+            value = receiver;
+        }
+
+        return false;
     }
 
     /// <summary>
