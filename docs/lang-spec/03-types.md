@@ -478,7 +478,7 @@ A function can also depend on its own type without such a call, and the error th
 
 A default interface member then needs an annotation if its body uses a member of that name on a value of the class, directly or through other functions, and no class of the program declares or overrides that member.
 
-While the type of a function is being inferred, the compiler may not know yet whether another method has the default values of an interface method ([rule 4.9.3](04-declarations.md#overriding-members)). That depends on the types of both methods where a type implements the interface method explicitly, on `super`, and in an abstract class. A call that leaves out an argument is then chosen as if the method had the default values:
+While the type of a function is being inferred, the compiler may not know yet whether another method has the default values of an interface method ([rule 4.9.3](04-declarations.md#overriding-members)). That depends on their types, and on those of the methods that they override, where a type implements the interface method explicitly, on `super`, and in an abstract class. A call that leaves out an argument is then chosen as if the method had the default values:
 
 ```silk
 interface Named { func Id(n: Int = 1): String; func Name(n: Int = 1): String }
@@ -492,7 +492,7 @@ class Tag : Base(), Fixed { func Label() = "${Name()}" }  // Error: no argument 
 func Boxed(n: Int): Any = n
 ```
 
-With `func Name(n: Int): Any = Boxed(n)`, the call means `Plain.Name()`. This is a known limit. If the method turns out not to have the default values, the call can be reported as missing an argument or as ambiguous, or it can mean another overload than it does with written types. To avoid that, write the return types of the overloads, and also that of the interface method if it is inferred.
+With `func Name(n: Int): Any = Boxed(n)`, the call means `Plain.Name()`. This is a known limit. If the method turns out not to have the default values, the call can be reported as missing an argument or as ambiguous, or it can mean another overload than it does with written types. To avoid that, write the return types of the overloads, and also those of the methods that they override and of the interface method if they are inferred.
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 
