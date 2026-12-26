@@ -1,0 +1,221 @@
+using Silk.Testing;
+using static Silk.Testing.ProgramRunner;
+using static Silk.Testing.TestReferences;
+
+namespace Silk.Integration.Tests;
+
+/// <summary>
+/// The nested types of .NET interfaces, used through an interface that extends theirs (rule 4.6.6).
+/// </summary>
+public sealed class InterfaceNestedTypeTests
+{
+    [Fact]
+    public Task NestedTypes_AreUsedThroughAnInterfaceThatExtendsTheirs() => AssertRunsAsync(
+        """
+        interface I : ICupboard
+        interface J : I
+        interface K : ITallCupboard
+        class C : J
+        func Paint(wood: J.Wood): I.Wood = wood
+        func Main() {
+            Print("${I.Drawer.Size} ${J.Drawer.Size} ${K.Drawer().Depth} ${Paint(.Pine)} ${K.Wood.Oak}")
+            let any: Any = J.Drawer()
+            let J: J = C()
+            Print("${any is I.Drawer} ${any is K.Shelf} ${J.Drawer.Size}")
+        }
+        """,
+        """
+        7 7 5 Pine Oak
+        true false 7
+
+        """,
+        WithLibrary);
+
+    /// <summary>
+    /// The name alone comes before a type at the top level inside the interface, and not in its header or in a class that has it.
+    /// </summary>
+    [Fact]
+    public Task NestedTypes_AreUsedByNameAloneInTheInterface() => AssertRunsAsync(
+        """
+        class Drawer { let Size: Int = 1 }
+        interface I : ICupboard { func All(drawer: Drawer = Drawer()): Int = drawer.Depth + Drawer.Size }
+        class C : I { func Own(): Int = Drawer().Size }
+        func Main() { Print("${C().All()} ${C().Own()}") }
+        """,
+        "12 1\n",
+        WithLibrary);
+
+    /// <summary>
+    /// Another header can name them, whatever the order of the types is, and so can an import.
+    /// </summary>
+    [Fact]
+    public Task NestedTypes_AreUsedInHeadersAndImports() => AssertRunsAsync(
+        """
+        import J.Drawer
+        import J.Wood as Timber
+        class C : J.Shelf(), K { override func Describe(): String = "C, ${super.Describe()}" }
+        struct S : K
+        interface K : J.ILock
+        interface J : I
+        interface I : ICupboard
+        func Main() { Print("${C().Describe()} ${S().Turn()} ${Drawer.Size} ${Timber.Oak}") }
+        """,
+        "C, Shelf ILock 7 Oak\n",
+        WithLibrary);
+
+    [Fact]
+    public Task HiddenNestedType_IsNotUsed() => AssertRunsAsync(
+        """
+        interface I : ICupboard, INewCupboard
+        interface J : IChest, ICupboard { override let Drawer: Int; func T(): String = "$Drawer ${J.Drawer.Size}" }
+        class C(override let Drawer: Int) : J
+        func Main() {
+            let j: J = C(3)
+            Print("${I.Drawer.Size} ${j.Drawer} ${j.T()}")
+        }
+        """,
+        "70 3 3 7\n",
+        WithLibrary);
+
+    /// <summary>
+    /// A member of an unrelated interface comes before the type where it can be meant: a method in a call, and also a property on
+    /// a value with the name of its type (rules 5.5.11 and 6.26.3).
+    /// </summary>
+    [Fact]
+    public Task MemberBesideANestedType_ComesFirst() => AssertRunsAsync(
+        """
+        interface Maker { func Drawer(): Int = 1; func Wood(size: Int): Int = size }
+        interface I : ICupboard, Maker { func All(): String = "${Drawer()} ${Wood(2)} ${Drawer.Size}" }
+        interface J : ICupboard, IStaticChest { func All(): String = "${Shelf(3)} ${Shelf().Describe()} ${J.Shelf(4)} ${J.Shelf.Equals(5, 5)}" }
+        interface K : ICupboard, IChest
+        class C : I
+        class D : J
+        class E : K
+        func Main() {
+            let I: I = C()
+            let K: K = E()
+            Print("${I.All()}, ${I.Drawer()} ${I.Wood(5)} ${I.Drawer.Size}, ${D().All()}, ${K.Drawer}")
+        }
+        """,
+        "1 2 7, 1 5 7, IStaticChest 3 Shelf IStaticChest 4 true, 46\n",
+        WithLibrary);
+
+    /// <summary>
+    /// An override hides nothing but what it overrides, also in an interface of another Silk assembly.
+    /// </summary>
+    [Fact]
+    public async Task OverrideInAnotherSilkAssembly_HidesNoOtherMember()
+    {
+        using var library = new SilkLibrary(
+            "Rooms",
+            """
+            namespace Rooms
+            public interface Maker { func Drawer(): Int; let Wood: Int; func Points(): Int }
+            public interface I : ICupboard, IScore, Maker {
+                override func Drawer(): Int = 1
+                override var Wood: Int get() = 2
+                override func Points(): Int = 3
+            }
+            func Main() { }
+            """,
+            WithLibrary);
+        await AssertRunsAsync(
+            """
+            import Rooms
+            interface J : I { func All(): String = "${Drawer.Size} ${Wood} ${J.Wood.Oak} $Points ${Points()}" }
+            class C : J
+            func Main() { Print("${C().All()} ${I.Drawer.Size}") }
+            """,
+            "7 2 Oak 1 3 7\n",
+            library.Options);
+    }
+
+    [Fact]
+    public void WrongUse_IsReported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : ICupboard { func T(pouch: Pouch) { Pouch; Pouch(); I.Pouch } }
+        class C : ICupboard { func T() { Drawer.Size } }
+        struct S : ICupboard
+        interface J : IOpenCupboard
+        func Use(i: I, x: C.Drawer, y: S.Drawer, z: J.Drawer, pouch: I.Pouch) { i.Drawer }
+        func Main() { C.Drawer.Size; I.Drawer; J.Drawer.Size }
+        """,
+        "SILK2015 1:41: A generic type is not yet supported by the compiler",
+        "SILK2068 1:50: 'ICupboard.Pouch' needs generic types, which is not yet supported by the compiler",
+        "SILK2068 1:57: 'ICupboard.Pouch' needs generic types, which is not yet supported by the compiler",
+        "SILK2068 1:68: 'ICupboard.Pouch' needs generic types, which is not yet supported by the compiler",
+        "SILK2001 2:34: The name 'Drawer' does not exist in the current context",
+        "SILK2014 5:19: The type 'C.Drawer' could not be found",
+        "SILK2014 5:32: The type 'S.Drawer' could not be found",
+        "SILK2014 5:45: The type 'J.Drawer' could not be found",
+        "SILK2015 5:62: A generic type is not yet supported by the compiler",
+        "SILK2072 5:75: 'I.Drawer' is static; use it through the type 'I'",
+        "SILK2065 6:17: The type 'C' has no member named 'Drawer'",
+        "SILK2064 6:30: 'I.Drawer' is a type and cannot be used as a value",
+        "SILK2067 6:42: 'J.Drawer' is not static; use it through a value of type 'J'");
+
+    /// <summary>
+    /// An interface inherits the types, so it cannot declare a member of the name (rule 4.9.4). A class does not.
+    /// </summary>
+    [Fact]
+    public void MemberOfAnInterfaceThatHidesAType_IsReported() => AssertDiagnostics(
+        WithLibrary,
+        """
+        interface I : ICupboard { func Drawer(): Int; let Wood: Int; func Pouch(); func T(drawer: Drawer) { I.Drawer.Size; self.Drawer() } }
+        interface J : I { func U(drawer: J.Drawer) { J.Drawer.Size } }
+        class C(let Wood: Int) : ICupboard { func Drawer(): Int = 1; class Pouch }
+        func Main() { }
+        """,
+        "SILK2129 1:32: 'Drawer' would hide the inherited type 'ICupboard.Drawer'",
+        "SILK2129 1:51: 'Wood' would hide the inherited type 'ICupboard.Wood'",
+        "SILK2129 1:67: 'Pouch' would hide the inherited type 'ICupboard.Pouch'");
+
+    [Fact]
+    public void NestedTypeOfUnrelatedInterfaces_IsAmbiguous() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import I.Drawer
+        interface I : ICupboard, IBureau { func T(drawer: Drawer) { Drawer.Size } }
+        interface J : ICupboard, IStaticChest { func T(drawer: J.Drawer) { J.Drawer.Size; Print(Drawer) } }
+        func Use(x: I.Drawer, y: IBureauCupboard.Drawer) { I.Drawer.Size; IBureauCupboard.Drawer() }
+        func Main() { }
+        """,
+        "SILK2350 1:10: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
+        "SILK2083 2:51: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
+        "SILK2083 2:61: The type name 'Drawer' is ambiguous between 'System.ICupboard.Drawer' and 'System.IBureau.Drawer'; write the full name",
+        "SILK2350 3:70: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IStaticChest.Drawer'; use it through one of these interfaces",
+        "SILK2350 4:15: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
+        "SILK2350 4:42: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
+        "SILK2350 4:54: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces",
+        "SILK2350 4:83: 'Drawer' is ambiguous between 'ICupboard.Drawer' and 'IBureau.Drawer'; use it through one of these interfaces");
+
+    /// <summary>
+    /// A header that needs a type which the interface would inherit from itself has no answer.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A : ICupboard, A.ILock", "SILK2189 1:26: The base types of 'A' lead back to 'A'")]
+    [InlineData("interface A : ICupboard, B.ILock\ninterface B : A", "SILK2189 1:26: The base types of 'A' lead back to 'A'")]
+    [InlineData("class C : I.Shelf()\ninterface I : ICupboard, C.Nope", "SILK2189 2:26: The base types of 'I' lead back to 'I'")]
+    [InlineData("interface A : B.ILock, ICupboard\ninterface B : A.Nope, ICupboard", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
+    [InlineData("class A : B\ninterface B : A.Nope\nfunc Use(b: B.Nope) { }", "SILK2189 2:15: The base types of 'B' lead back to 'B'")]
+    public void HeaderThatNeedsItself_IsReported(string source, string expected)
+        => AssertDiagnostics(WithLibrary, $"{source}\nfunc Main() {{ }}", expected);
+
+    /// <summary>
+    /// An interface that cannot be found may have the type that is meant, which only an interface inherits.
+    /// </summary>
+    [Fact]
+    public void MissingInterface_MayHaveTheType() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import I.Nope
+        interface I : Missing { func T(drawer: Drawer) { Drawer.Size; Drawer(); I.Drawer.Size } }
+        struct S : Missing { func T(drawer: Drawer) { } }
+        func Use(drawer: I.Drawer) { I.Drawer(); Nope() }
+        func Main() { }
+        """,
+        "SILK2014 2:15: The type 'Missing' could not be found",
+        "SILK2014 3:12: The type 'Missing' could not be found",
+        "SILK2014 3:37: The type 'Drawer' could not be found");
+}

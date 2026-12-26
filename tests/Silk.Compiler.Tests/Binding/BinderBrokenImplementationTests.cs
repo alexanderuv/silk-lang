@@ -362,30 +362,120 @@ public sealed class BinderBrokenImplementationTests
             $"interface A {{ func F(n: Int = 1): Int = 1 }}\ninterface B {{ func F(n: Int = 2): Int = 2 }}\ninterface J : A {{ override func F(n: Unknown): Int }}\nabstract class C : J, B {{ func G(): Int = {use} }}{Main}",
             "SILK2014 3:38: The type 'Unknown' could not be found");
 
-    /// <summary>
-    /// An override of one member has its default values, so a call that needs them stays ambiguous, unless it names an argument and
-    /// the override may have other names.
-    /// </summary>
     [Fact]
-    public void CallThatNeedsDefaultValues_IsReportedUnlessItNamesAnArgument()
+    public void UseBesideABrokenMemberOfAnotherName_IsStillReported()
         => AssertErrors(
-            $"interface A {{ func F(a: Int = 1, b: Int = 1) }}\ninterface B {{ func F(a: Int = 2, b: Int = 2) }}\ninterface J : A {{ override func F(x: Int, y: Unknown) }}\ninterface K : J, B\nfunc G(k: K) {{ k.F(a: 1); k.F(1, b: 1); k.F(b: 1); k.F(1); k.F() }}{Main}",
-            "SILK2014 3:46: The type 'Unknown' could not be found",
-            $"SILK2227 5:54: {AmbiguousF}",
-            $"SILK2227 5:62: {AmbiguousF}");
-
-    [Fact]
-    public void UseThatNoBrokenMemberCanSettle_IsStillReported()
-    {
-        AssertErrors(
-            $"{TwoDefaults}interface J : A {{ override func F(n: Unknown) {{ }} }}\ninterface K : J, B\nfunc G(k: K) {{ k.F() }}{Main}",
-            "SILK2014 3:38: The type 'Unknown' could not be found",
-            $"SILK2227 5:18: {AmbiguousF}");
-        AssertErrors(
             $"{TwoDefaults}interface J : A, B {{ override func G(n: Unknown) {{ }} }}\nfunc G(j: J) {{ j.F() }}{Main}",
             "SILK2014 3:41: The type 'Unknown' could not be found",
             $"SILK2227 4:18: {AmbiguousF}");
-    }
+
+    // ---- Calls with a broken candidate ----
+
+    /// <summary>
+    /// An override has other parameter names than what it overrides, and its default values.
+    /// </summary>
+    [Theory]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "interface J : A { override func F(x: Int, b: Unknown) }", "SILK2014 2:46: The type 'Unknown' could not be found")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "class J : A { override func F(x: Int, b: Unknown) { } }", "SILK2014 2:42: The type 'Unknown' could not be found")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "struct J : A { override func F(x: Int, b: Unknown) { } }", "SILK2014 2:43: The type 'Unknown' could not be found")]
+    [InlineData("open class A { open func F(a: Int, b: Int = 1) { } }", "class J : A() { override func F(x: Int, b: Unknown) { } }", "SILK2014 2:44: The type 'Unknown' could not be found")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "interface J : A { override func F(x: Int, b: String) }", "SILK2125 2:33: 'F(Int, String)' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here")]
+    [InlineData("interface A { func F(a: Int, b: Int = 1) }", "interface J : A { override func F(b: Int, x: Int, c: Int) }", "SILK2125 2:33: 'F(Int, Int, Int)' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here")]
+    [InlineData("open class A { func F(a: Int, b: Int = 1) { } }", "class J : A() { override func F(x: Int, b: Int) { } }", "SILK2196 2:31: Cannot override 'A.F' because it is not 'open'\n1:21: 'A.F' is declared here")]
+    [InlineData("open class A { private func F(a: Int, b: Int = 1) { } }", "class J : A() { override func F(x: Int, b: Int) { } }", "SILK2066 2:31: 'F' is private and cannot be used here\n1:29: 'A.F' is declared here")]
+    [InlineData("open class A", "class J : A() { override func F(x: Int, b: Int) { } }", "SILK2124 2:31: 'F' overrides nothing; no base type of 'J' has a member named 'F'")]
+    public void CallOfABrokenOverride_IsNotReported(string a, string j, string error)
+        => AssertErrors($"{a}\n{j}\nfunc G(j: J) {{ j.F(x: 1); j.F(1); j.F(x: 1, b: 2) }}{Main}", error);
+
+    [Fact]
+    public void CallOfABrokenOverrideByNameAlone_OnSelfOrOnSuper_IsNotReported()
+        => AssertErrors(
+            $"open class A {{ open func F(a: Int, b: Int = 1) {{ }} }}\nopen class J : A() {{ override func F(x: Int, b: Unknown) {{ }}; func G() {{ F(x: 1); self.F(x: 1) }} }}\nclass K : J() {{ func H() {{ F(x: 1); super.F(x: 1) }} }}{Main}",
+            "SILK2014 2:49: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// The broken override has a body, so it would be the one that runs, and not the abstract method.
+    /// </summary>
+    [Fact]
+    public void CallOnSuperBesideAnAbstractMethod_IsNotReported()
+        => AssertErrors(
+            $"interface A {{ func F(a: Int, b: Int = 1) }}\ninterface M : A {{ override func F(x: Int, y: String) {{ }} }}\nclass J : M {{ override func F(x: Int, y: Int) {{ super.F(1, 2); super.F(1); super.F(x: 1) }} }}{Main}",
+            "SILK2125 2:33: 'F(Int, String)' overrides nothing; 'A' declares 'F(Int, Int)'\n1:20: 'A.F' is declared here");
+
+    /// <summary>
+    /// The call can mean another function only because of the error, whether that is further out, further in or beside the broken one.
+    /// </summary>
+    [Theory]
+    [InlineData("open class A { func F(a: Int, b: Int = 1): Int = 1 }\nclass J : A() { func F(x: Unknown): String = \"\" }", "let n: Int = j.F(1)", "SILK2014 2:27: The type 'Unknown' could not be found")]
+    [InlineData("open class A { open func F(a: Long, b: Int = 1): Int = 1; open func F(c: Int): String = \"\" }\nclass J : A() { override func F(x: Long): Int = 1 }", "let n: String = j.F(1)", "SILK2125 2:31: 'F(Long)' overrides nothing; 'A' declares 'F(Long, Int)'\n1:26: 'A.F' is declared here")]
+    [InlineData("open class A { open func F(x: Unknown): Int = 1 }\nclass J : A() { func F(s: Any): String = \"\" }", "let n: Int = j.F(1)", "SILK2014 1:31: The type 'Unknown' could not be found")]
+    [InlineData("func F(x: Unknown, y: Int): String = \"\"\nfunc F(a: Any, b: Any): Int = 1\nclass J", "let n: Int = F(\"\", 1)", "SILK2014 1:11: The type 'Unknown' could not be found")]
+    [InlineData("class C { init(x: Unknown) { }; init(a: Int, b: Int) { } }\nclass J", "C(); C(1)", "SILK2014 1:19: The type 'Unknown' could not be found")]
+    [InlineData("class C(x: Int, x: Int)\nclass J", "C(x: 1, y: 2)", "SILK2003 1:17: A symbol named 'x' is already defined in this scope")]
+    [InlineData("class J { func F(x: Int): Int = 1; func F(y: Int): String = \"\" }", "j.F(y: 1); let s: String = j.F(1)", "SILK2054 1:41: Function 'J.F(Int)' is already declared; overloads must differ in parameter types\n1:16: Previous declaration of 'J.F(x: Int)'")]
+    public void CallThatAnotherFunctionAccepts_IsNotReported(string types, string calls, string error)
+        => AssertErrors($"{types}\nfunc G(j: J) {{ {calls} }}{Main}", error);
+
+    /// <summary>
+    /// A top-level function is further out than the broken method.
+    /// </summary>
+    [Fact]
+    public void CallThatATopLevelFunctionAccepts_IsNotReported()
+        => AssertErrors(
+            $"func F(x: Int): String = \"\"\nclass J {{ func F(x: Int, y: Unknown): Int = 1; func G() {{ let n: Int = F(x: 1) }} }}{Main}",
+            "SILK2014 2:29: The type 'Unknown' could not be found");
+
+    /// <summary>
+    /// That a member lacks <c>override</c> beside an explicit implementation is reported only once every type is known.
+    /// </summary>
+    [Fact]
+    public void CallOfAMethodWithoutOverrideBesideAnExplicitDefault_IsNotReported()
+        => AssertErrors(
+            """
+            interface I { func Run(n: Int = 3): String }
+            interface J : I { override func I.Run(n: Int) = "J" }
+            open class P : J { open func Run(n: Int) = "P$n" }
+            class E : P() { func T() = super.Run(); func U() = self.Run(); func V(): String = Run() }
+            func Main() { P().Run() }
+            """,
+            "SILK2223 3:30: 'Run' must be marked 'override' because it implements 'I.Run'\n1:20: 'I.Run' is declared here");
+
+    /// <summary>
+    /// With another type, the method is apart from the explicit one, so a wrong call of it is reported.
+    /// </summary>
+    [Fact]
+    public void CallOfASoundMethodBesideAnExplicitDefault_IsStillReported()
+        => AssertErrors(
+            """
+            interface I { func Run(n: Int = 3): String }
+            interface J : I { override func I.Run(n: Int) = "J" }
+            class P : J { func Run(n: Int) = 1 }
+            func Main() { P().Run() }
+            """,
+            "SILK2050 4:23: No argument for parameter 'n' of 'P.Run'");
+
+    /// <summary>
+    /// Only the arguments of such a call are checked, and nothing is known about its result.
+    /// </summary>
+    [Fact]
+    public void ErrorsInTheArgumentsOfABrokenMethod_AreReported()
+        => AssertErrors(
+            $"class J {{ func F(x: Unknown): String = \"\" }}\nfunc G(j: J) {{ let n: Int = j.F(nope); j.F(y: 1 + true, 2).Nope(); j.F(x: true ? 1 : \"a\") }}{Main}",
+            "SILK2014 1:21: The type 'Unknown' could not be found",
+            "SILK2001 2:33: The name 'nope' does not exist in the current context",
+            "SILK2020 2:49: Operator '+' cannot be applied to operands of type 'Int' and 'Bool'");
+
+    /// <summary>
+    /// An error in the body or the return type says nothing about what the method accepts.
+    /// </summary>
+    [Theory]
+    [InlineData("Int = nope", "SILK2001 1:33: The name 'nope' does not exist in the current context")]
+    [InlineData("Unknown = 1", "SILK2014 1:27: The type 'Unknown' could not be found")]
+    public void CallOfAMethodWithAnErrorElsewhere_IsStillReported(string rest, string error)
+        => AssertErrors(
+            $"class J {{ func F(x: Int): {rest} }}\nfunc G(j: J) {{ j.F(\"s\") }}{Main}",
+            error,
+            "SILK2007 2:20: Argument for parameter 'x' of 'J.F': cannot convert type 'String' to 'Int'");
 
     // ---- In an interface ----
 

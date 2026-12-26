@@ -492,7 +492,7 @@ class Tag : Base(), Fixed { func Label() = Name() }            // Error: add a r
 func Text(s: String): String = s
 ```
 
-`Name()` means `Base.Name` with `n = 1` if that fits `Named.Name`, and `Plain.Name` if not, so the type of `Named.Name` depends on itself. The types of the members with the same name and parameters in the class, its base classes and its interfaces count in the same way. Nothing has to be written where no other overload accepts the call.
+`Name()` means `Base.Name` with `n = 1` if that fits `Named.Name`, and `Plain.Name` if not, so the type of `Named.Name` depends on itself. The types of the members with the same name and parameters in the class, its base classes and its interfaces count in the same way. Nothing has to be written where no other overload accepts the call, unless the member can have the default values of several interfaces.
 
 > **Rule 3.11:** Block-bodied functions require explicit return type annotations unless they return `Unit`.
 

@@ -563,7 +563,8 @@ internal sealed partial class Binder
         {
             // There is none if what a use means depends on the type of a member that it does not mean. That can be one of an
             // interface, whose type decides which of the members of a .NET base class that hide each other implements it, or
-            // whether it says more than a member that a class of a library leaves to its subclasses.
+            // whether it says more than a member that a class of a library leaves to its subclasses. It can also be one that tells
+            // which overload has the default values of an interface method (see 'ResolveOverload').
             var use = usesByUser[symbol]
                 .OrderBy(static use => use.Span.Start)
                 .FirstOrDefault(use => Reaches(use.Used, symbol, usesByUser));
@@ -1427,11 +1428,11 @@ internal sealed partial class Binder
             if (context.EnclosingType is { } type)
             {
                 var site = new UseSite(context.Scope, type);
-                var calledOn = NamedTypeOf(type);
+                var called = new CalledMember(NamedTypeOf(type), name, site);
                 candidates = candidates with
                 {
-                    InheritedDefaults = FindInheritedDefaults(calledOn, name, site),
-                    CalledOn = (calledOn, name, site),
+                    InheritedDefaults = FindInheritedDefaults(called),
+                    CalledOn = called,
                     InterfaceMembers = [.. EffectiveMembersOf(type, name, isSuper: false, site).OfType<FunctionSymbol>()],
                 };
             }
@@ -1485,9 +1486,14 @@ internal sealed partial class Binder
     /// </summary>
     private BoundErrorExpression BindCallOfFailed(CallExpression syntax, BindingContext context)
     {
-        foreach (var argument in syntax.Arguments)
-            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
+        BindArgumentsOfFailed(syntax.Arguments, context);
         return new BoundErrorExpression(syntax);
+    }
+
+    private void BindArgumentsOfFailed(SeparatedList<Argument> arguments, BindingContext context)
+    {
+        foreach (var argument in arguments)
+            BindArgument(argument, ExpressionUse.Misplaced with { AllowsMixedBranches = true }, context);
     }
 
     /// <summary>
@@ -1597,7 +1603,8 @@ internal sealed partial class Binder
     /// <summary>
     /// Chooses the function that <paramref name="list"/> is for among <paramref name="candidates"/>,
     /// and converts the arguments to the types of its parameters. A .NET function also gets the
-    /// default of each argument that is left out.
+    /// default of each argument that is left out. If the declaration of any candidate has an error, the call may mean that
+    /// one, or fit another one or none only because of the error. Only errors in the arguments are reported then.
     /// </summary>
     /// <param name="list">The arguments of a call or a subscript.</param>
     /// <param name="candidates">
@@ -1609,6 +1616,12 @@ internal sealed partial class Binder
     private ChosenCall? BindArguments(ArgumentList list, Candidates candidates, BindingContext context)
     {
         var name = list.Name;
+        if (candidates.Levels.Any(level => level.Any(HasErrorInDeclaration)))
+        {
+            BindArgumentsOfFailed(list.Arguments, context);
+            return null;
+        }
+
         var (boundArguments, resolution) = BindArgumentsAndResolveOverload(list.Arguments, candidates, context);
         if (candidates.UnresolvedType is { } types && RefersToAType(resolution, types))
         {
@@ -1642,12 +1655,8 @@ internal sealed partial class Binder
                     OwnerOf(hider).Name,
                     hider.Name);
             }
-            else if (!resolution.FollowsFromErrors
-                && !resolution.Best.Any(_duplicateConstructors.Contains)
-                && !MayBeAmbiguousBecauseOfError(resolution, list.Arguments, candidates, context.Scope))
-            {
+            else if (!resolution.FollowsFromErrors)
                 ReportOverloadResolutionFailure(name, candidates, resolution.Best);
-            }
 
             return null;
         }
@@ -1690,9 +1699,17 @@ internal sealed partial class Binder
         if (!argumentsOk)
             return null;
 
-        // Whether the function implements the method with the default values can depend on a type that is not known yet.
-        if (defaults is not null && _beingInferred.Count > 0 && candidates.CalledOn is { } called && InheritingTypeOf(called.Type) is { } inheriting && candidates.FindInheritedDefaults(function) is not null)
-            _assumedDefaults.AddRange(function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0).Select(omitted => (list.Close.Span, function, omitted, defaults, inheriting)));
+        // Whether the function implements the method with the default values can depend on a type that is not known yet. The
+        // binding that keeps a trial's result asks again.
+        if (defaults is not null
+            && _beingInferred.Count > 0
+            && _trialDepth == 0
+            && candidates.CalledOn is { } called
+            && candidates.FindInheritedDefaults(function) is not null)
+        {
+            var omitted = function.Parameters.Where(parameter => mapping.ArgumentForParameter[parameter.Ordinal] < 0);
+            _assumedDefaults.AddRange(omitted.Select(parameter => (list.Close.Span, function, parameter, defaults, called.Type)));
+        }
 
         return (defaults ?? (function as MethodSymbol)?.DefaultsDeclaration ?? function) is MetadataFunction dotNet
             ? AddOmittedArguments(list, function, dotNet, boundArguments, mapping, context)

@@ -339,7 +339,7 @@ internal sealed partial class Binder
             // has it too, that is so for one of a class of Silk between them (rule 4.10.3).
             if (includesInherited
                 && ofBase.Count == 0
-                && (inLibrary ?? FindMemberLike(current, members[0])) is { } inherited
+                && (inLibrary ?? FindInherited(current, members[0])) is { } inherited
                 && inherited.ContainingType != current
                 && (IsBelowDotNet(current, inherited)
                     || !members.Any(member => HasDotNetInterface(current, member.ContainingType)
@@ -359,6 +359,10 @@ internal sealed partial class Binder
         }
 
         return [.. found.Distinct()];
+
+        // One that the type declares itself does not stand in the way of what it inherits either, if it does not count.
+        ValueSymbol? FindInherited(NamedTypeSymbol current, ValueSymbol member)
+            => current == type && type is DeclaredTypeSymbol declared ? FindMemberLike(declared, member, includesOwn: includesOwn) : FindMemberLike(current, member);
 
         // Finds the public member of a class of a library that fits the given ones, or what overrides it in the subclasses. That
         // infers no types.
@@ -840,14 +844,24 @@ internal sealed partial class Binder
         foreach (var (member, type) in _membersBesideExplicit.Where(beside => !_failedOverrides.Contains(beside.Member) && TypeOf(beside.Member) != TypeSymbol.Error))
         {
             var again = FindMembersToImplementAgain(member, type);
-            var fitting = again.FirstOrDefault(shared
-                => shared.All(other => DeclarationObstacleOf(other) is null && TypeOf(other) != TypeSymbol.Error && Fits(member, other)));
-            if (!fitting.IsDefault && !IsMarkedOverride(member))
+            if (!IsMarkedOverride(member) && again.FirstOrDefault(shared => FitsAllOf(member, shared)) is { IsDefault: false } fitting)
                 ReportMissingOverride(member, fitting[0], type);
             else
                 ReportTakenForSettled(member, type, again);
         }
     }
+
+    /// <summary>
+    /// Gets whether <see cref="CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
+    /// <c>override</c>. That is not known while the types cannot be compared.
+    /// </summary>
+    private bool WillBeReportedWithoutOverride(FunctionSymbol method)
+        => !IsMarkedOverride(method)
+            && DeclaringTypeOfMember(method) is { } type
+            && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
+
+    private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
+        => shared.All(other => DeclarationObstacleOf(other) is null && TypeOf(other) != TypeSymbol.Error && Fits(member, other));
 
     private static bool IsMarkedOverride(ValueSymbol member) => member is MethodSymbol { IsOverride: true } or PropertySymbol { IsOverride: true };
 

@@ -907,6 +907,68 @@ public sealed class BinderExplicitMemberTests
             "SILK2050 22:25: No argument for parameter 'n' of 'Other.F'");
 
     /// <summary>
+    /// A call on <c>super</c> that leaves out an argument is not reported too, if the member of the base class would have the
+    /// default value once the reported error is corrected: a missing <c>override</c>, a type that does not fit, or one that is not
+    /// <c>public</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "open class P : J { open func F(n: Int) = \"P\" }\nclass D : P(), J { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2223 3:30: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here")]
+    [InlineData(
+        "open class P : X(), I { func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2122 3:30: 'F' must be marked 'override' because it overrides 'X.F'\n5:63: 'X.F' is declared here")]
+    [InlineData(
+        "open class P : X(), I { override func F(n: Int): Any = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2126 3:50: 'F' returns 'Any', but 'X.F' returns 'String'; an override returns the same type or a reference type that is a subtype of it\n5:63: 'X.F' is declared here")]
+    [InlineData(
+        "open class P { open func F(n: Int): Any = \"P\" }\nclass D : P(), I { func T() = super.F() }",
+        "SILK2198 4:7: 'D' does not implement 'I.F(Int): String'")]
+    [InlineData(
+        "open class P { protected open func F(n: Int) = \"P\" }\nclass D : P(), I { override func F(n: Int) = \"D\" + super.F() }",
+        "SILK2340 4:34: 'D.F' cannot implement 'I.F' because it is protected; implement it explicitly, as 'override func I.F'")]
+    public void DefaultValueOnSuper_IsNotMissedBelowAnotherError(string classes, string error)
+        => AssertErrors(
+            $$"""
+            interface I { func F(n: Int = 1): String }
+            interface J : I { override func I.F(n: Int) = "J" }
+            {{classes}}
+            open class X : I { override func I.F(n: Int) = "I"; open func F(n: Int) = "X" }
+            func Main() { }
+            """,
+            error);
+
+    /// <summary>
+    /// So it is where the type of the member that lacks <c>override</c> is not known yet when the call is bound.
+    /// </summary>
+    [Fact]
+    public void DefaultValueOnSuper_IsNotMissedBelowAnInferredMemberWithoutOverride()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int = 3) = M().G() }
+            open class P : I { override func I.F(n: Int) = "P" }
+            open class M : P(), I { func G() = "${D().T()}"; open func F(n: Int) = Make(n) }
+            class D : M(), I { override func F(n: Int): String = "D"; func T() = super.F() }
+            func Make(n: Int) = "$n"
+            func Main() { }
+            """,
+            "SILK2223 3:60: 'F' must be marked 'override' because it implements 'I.F'\n1:20: 'I.F' is declared here");
+
+    /// <summary>
+    /// A broken member of an abstract class may be meant to implement the interface method, instead of the one that does not fit.
+    /// </summary>
+    [Fact]
+    public void DefaultValueOnAnAbstractClass_IsNotMissedBesideABrokenMember()
+        => AssertErrors(
+            """
+            interface I { func F(n: Int = 3): String }
+            open class X { open func F(n: Int): Any = n }
+            abstract class C : X(), I { override func F(n: Unknown): String = "C"; func G(): Any = self.F() }
+            func Main() { }
+            """,
+            "SILK2014 3:48: The type 'Unknown' could not be found");
+
+    /// <summary>
     /// Without a written type, the member has the type of the one that it names, also where another interface narrows that.
     /// </summary>
     [Fact]
@@ -947,7 +1009,6 @@ public sealed class BinderExplicitMemberTests
             func Main() { }
             """,
             "SILK2223 3:20: 'F' must be marked 'override' because it implements 'A.F'\n1:20: 'A.F' is declared here",
-            "SILK2223 3:35: 'P' must be marked 'override' because it implements 'A.P'\n1:39: 'A.P' is declared here",
             "SILK2223 6:25: 'F' must be marked 'override' because it implements 'D.F'\n5:20: 'D.F' is declared here",
             "SILK2009 11:41: Cannot convert type 'Int' to 'String'",
             "SILK2223 12:20: 'F' must be marked 'override' because it implements 'H.F'\n10:20: 'H.F' is declared here");
@@ -1049,6 +1110,24 @@ public sealed class BinderExplicitMemberTests
             "SILK2028 7:27: The return type of 'X.F' cannot be inferred because its body depends on it; add a return type annotation",
             "SILK2028 8:25: The return type of 'D.T' cannot be inferred because its body depends on it; add a return type annotation");
     }
+
+    /// <summary>
+    /// A call in an argument that decides an overload is bound several times, but reported once.
+    /// </summary>
+    [Fact]
+    public void MissingArgumentOfAnUnrelatedMemberInAnArgument_IsReportedOnce()
+        => AssertErrors(
+            """
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(n) }
+            class D : X(), J { func T() = Id(true ? self.G() : "x") }
+            func Make(n: Int): Any = n
+            func Id(s: Any) = s
+            func Id(s: Any, n: Int) = s
+            func Main() { }
+            """,
+            "SILK2050 4:48: No argument for parameter 'n' of 'X.G'");
 
     /// <summary>
     /// An error in the body of a member is reported also if its type is inferred only to find out that no call means it.

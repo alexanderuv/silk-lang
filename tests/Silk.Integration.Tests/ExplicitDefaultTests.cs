@@ -254,33 +254,125 @@ public sealed class ExplicitDefaultTests
         $"{output}\n");
 
     /// <summary>
-    /// Such a call is not ambiguous with an overload that has a default value of its own, and takes the default value of another
-    /// interface whose method the member does implement.
+    /// Such a call is not ambiguous with an overload that has a default value, its own or that of an interface method. It takes the
+    /// default values of the interface method that the member does implement, also if the unrelated one has fewer.
     /// </summary>
     [Theory]
-    [InlineData("func G(n: Int) = Make(n); func G(s: String = \"s\") = s", "s")]
-    [InlineData("func G(n: Int) = n", "9")]
-    public Task CallInTheInferredTypeOfAnotherMember_HasOtherDefaultValues(string members, string output) => AssertRunsAsync(
-        $$"""
+    [InlineData(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = Make(n); func G(s: String = "s") = s }
+        class D : X(), J { func T() = self.G() }
+        """,
+        "s")]
+    [InlineData(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): Int; func G(s: String = "d"): Int }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = 1; override func B.G(s: String) = 1 }
+        open class X { func F(n: Int) = "${D().T()}"; func G(s: String) = 4; func G(n: Int) = Make(n) }
+        class D : X(), J { func T() = self.G() }
+        """,
+        "4")]
+    [InlineData(
+        """
         interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
         interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
         interface K { func G(n: Int = 9): Int }
-        open class X { func F(n: Int) = "${D().T()}"; {{members}} }
-        class D : X(), J{{(output == "9" ? ", K" : "")}} { func T() = self.G() }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = n }
+        class D : X(), J, K { func T() = self.G() }
+        """,
+        "9")]
+    [InlineData(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int, m: Int = 2): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int, m: Int) = "J" }
+        interface K { func G(n: Int = 5, m: Int = 6): Int }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int, m: Int) = n * 10 + m }
+        class D : X(), J, K { func T() = self.G() }
+        """,
+        "56")]
+    [InlineData(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int, m: Int = 2): String }
+        interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int, m: Int) = "J" }
+        interface K { func G(n: Int = 5, m: Int = 6): Int }
+        open class V { func G() = "none" }
+        open class X : V() { func F(n: Int) = "${D().T()}"; func G(n: Int, m: Int) = n * 10 + m }
+        class D : X(), J, K { func T() = Two(true ? self.G() : self.G(), X().G(1, 2)) }
+        func Two(s: String, n: Int) = "String $s"
+        func Two(s: Int, n: Int) = "Int $s"
+        """,
+        "Int 56")]
+    public Task CallInTheInferredTypeOfAnotherMember_HasTheRightDefaultValues(string declarations, string output) => AssertRunsAsync(
+        $$"""
+        {{declarations}}
         func Make(n: Int): Any = n
         func Main() { Print(D().F(1)) }
         """,
         $"{output}\n");
 
     /// <summary>
-    /// The type of the interface method can depend on such a call only if no other overload accepts it.
+    /// A C# interface with a body for the interface method makes the member unrelated in the same way, and in an abstract class a
+    /// member that does not fit is unrelated without one.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        """
+        import System
+        interface B { func F(n: Int = 8): String }
+        interface J : B { override func B.F(n: Int) = "J" }
+        open class V { func Next() = "none" }
+        open class X : V() { func F(n: Int) = "${D().T()}"; func Next(by: Int) = Two(by) }
+        class D : X(), J, INumberStepper { func T() = self.Next() }
+        func Two(n: Int): Int = n
+        func Main() { Print(D().F(1)) }
+        """)]
+    [InlineData(
+        """
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+        open class V { func G() = "none" }
+        open class X : V() { func F(n: Int) = "${E().T()}"; open func G(n: Int) = Make(n) }
+        abstract class D : X(), B { func T() = self.G() }
+        class E : D() { override func G(n: Int): String = "E" }
+        func Make(n: Int): Any = n
+        func Main() { Print(X().F(1)) }
+        """)]
+    public Task CallInTheInferredTypeOfAnotherMember_IgnoresAMemberThatIsUnrelatedWithoutAnExplicitOne(string program)
+        => AssertRunsAsync(program, "none\n", TestReferences.WithLibrary);
+
+    /// <summary>
+    /// The type of an override can depend on a call on <c>super</c> that chooses among overloads, because the override itself does
+    /// not count.
     /// </summary>
     [Fact]
-    public Task TypeOfTheInterfaceMethod_CanDependOnACallWithoutOtherOverloads() => AssertRunsAsync(
+    public Task TypeOfTheOverride_CanDependOnACallOnSuper() => AssertRunsAsync(
         """
-        interface B { func F(n: Int = 8): String; func G(n: Int = 8) = Text(D().F(1)) }
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
         interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
-        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = "X$n" }
+        open class V { func G() = "none" }
+        open class X : V() { func F(n: Int) = "${D().G(1)}"; open func G(n: Int) = Make(n) }
+        class D : X(), J { override func G(n: Int) = "D${super.G()}" }
+        func Make(n: Int): Any = n
+        func Main() { Print(D().F(1)) }
+        """,
+        "Dnone\n");
+
+    /// <summary>
+    /// The type of the interface method can depend on such a call if no other overload accepts it, whether there are others or not.
+    /// The type of the member can tell that another interface with default values does not matter.
+    /// </summary>
+    [Theory]
+    [InlineData("", "B")]
+    [InlineData("func G(a: Int, b: Int) = \"ab\"", "B")]
+    [InlineData("", "B, K")]
+    [InlineData("", "K, B")]
+    public Task TypeOfTheInterfaceMethod_CanDependOnACallWithoutOtherOverloads(string member, string interfaces) => AssertRunsAsync(
+        $$"""
+        interface B { func F(n: Int = 8): String; func G(n: Int = 8) = Text(D().F(1)) }
+        interface K { func G(n: Int = 9): Int }
+        interface J : {{interfaces}} { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J"{{(interfaces == "B" ? "" : "; override func K.G(n: Int) = 1")}} }
+        open class X { func F(n: Int) = "${D().T()}"; func G(n: Int) = "X$n"; {{member}} }
         class D : X(), J { func T() = self.G() }
         func Text(s: String): String = s
         func Main() { Print(D().F(1)) }
@@ -453,6 +545,153 @@ public sealed class ExplicitDefaultTests
         func Main() { Print("${C().Z()} ${(C() as A).Z()} ${(D() as B).F()} ${D().G(1)} ${(D() as B).G()} ${D().H()}") }
         """,
         "X8 1 X8 other 2 8\n");
+
+    /// <summary>
+    /// On <c>super</c>, the member of the base class has the default values of the interface only if it would implement that
+    /// without the override (rules 4.9.3 and 4.10.6). It does not where the base class implements the interface explicitly, so
+    /// the call takes the overload that needs no argument.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnSuper_ComesOnlyWithAMemberThatImplementsTheInterface() => AssertRunsWithLibraryAsync(
+        """
+        public interface B { func F(n: Int = 8): String }
+        public interface J : B { override func B.F(n: Int) = "J$n" }
+        public interface K { func F(n: Int = 9): String }
+        public open class V { func F() = "none" }
+        public open class X : V(), B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
+        public open class Y : X()
+        public open class Again : X(), B { override func F(n: Int) = "Again$n" }
+        public open class Plain { open func F(n: Int) = "Plain$n" }
+        """,
+        """
+        class C : X(), B { override func F(n: Int): String = "C$n " + super.F() }
+        class D : Y(), B { override func F(n: Int): String = "D$n " + super.F() }
+        class E : X(), J { override func F(n: Int): String = "E$n " + super.F() }
+        class G : X(), K { override func F(n: Int): String = "G$n " + super.F(); func Of() = super<X>.F() }
+        class H : Again(), B { override func F(n: Int): String = "H$n " + super.F() }
+        class L : Plain(), B { override func F(n: Int): String = "L$n " + super.F() }
+        class M : Plain(), J { override func F(n: Int): String = "M$n " + super.F() }
+        func Main() {
+            Print("${C().F(1)}, ${D().F(1)}, ${E().F(1)}")
+            Print("${G().F(1)}, ${G().Of()}, ${H().F(1)}, ${L().F(1)}, ${M().F(1)}")
+        }
+        """,
+        "C1 none, D1 none, E1 none\nG1 X9, none, H1 Again8, L1 Plain8, M1 Plain8\n");
+
+    /// <summary>
+    /// The member also has the default values that it has on the base class, whatever the type itself adds or implements
+    /// explicitly.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnSuper_IsThatOfTheBaseClass() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func F(n: Int = 8): Any }
+        public interface B : A { override func F(n: Int): String }
+        public open class X { open func F(n: Int): Any = "X$n" }
+        public open class Y : X(), A
+        """,
+        """
+        class C : Y(), A { override func A.F(n: Int) = "C"; func T() = super.F() }
+        class D : Y(), B { override func F(n: Int): String = "D"; func T() = super.F() }
+        open class Z : Y(), B { override func F(n: Int): String = "Z$n ${super.F()}" }
+        class W : Z(), B { override func F(n: Int): String = "W$n ${super.F()}" }
+        func Main() { Print("${C().T()}, ${D().T()}, ${W().F()}") }
+        """,
+        "X8, X8, W8 Z8 X8\n");
+
+    /// <summary>
+    /// A member that is not <c>public</c> implements nothing, and neither does one whose type does not fit. An abstract class can
+    /// have either beside the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("protected open func F(n: Int) = \"X$n\"")]
+    [InlineData("open func F(n: Int): Any = \"X$n\"")]
+    public Task DefaultValueOnSuperOfAnAbstractClass_ComesOnlyWithAMemberThatFits(string member) => AssertRunsWithLibraryAsync(
+        $$"""
+        public interface B { func F(n: Int = 8): String }
+        public open class V { func F() = "none" }
+        public open class X : V() { {{member}} }
+        """,
+        """
+        abstract class C : X(), B { func T(): Any = super.F() }
+        class D : C(), B { override func B.F(n: Int) = "D" }
+        func Main() { Print("${D().T()}") }
+        """,
+        "none\n");
+
+    /// <summary>
+    /// A member that does not fit has no default values of the interface on an abstract class either, nor on <c>super</c> in its
+    /// subclasses. It keeps those that it has on the base class.
+    /// </summary>
+    [Fact]
+    public Task DefaultValueOnAnAbstractClass_ComesOnlyWithAMemberThatFits() => AssertRunsWithLibraryAsync(
+        """
+        public interface A { func G(n: Int = 9): Any }
+        public interface B : A { func F(n: Int = 8): String; override func G(n: Int): String }
+        public open class V { func F() = "none" }
+        public open class X : V() { open func F(n: Int): Any = "X$n"; open func G(n: Int): Any = "X$n" }
+        public open class Y : X(), A
+        public abstract class C : Y(), B { func S() = "${self.F()} ${self.G()} ${super.F()} ${super.G()}" }
+        """,
+        """
+        class D : C(), B { override func B.F(n: Int) = "D$n"; override func B.G(n: Int) = "D$n"; func T() = "${super.F()} ${super.G()}" }
+        class E : C(), B { override func F(n: Int): String = "E$n"; override func G(n: Int): String = "E$n"; func T() = "${super.F()} ${super.G()}" }
+        func Main() {
+            let c: C = E()
+            Print("${D().S()}, ${D().T()}")
+            Print("${E().S()}, ${E().T()}, ${c.F()} ${c.G()}")
+        }
+        """,
+        "none X9 none X9, none X9\nnone E9 none X9, none X9, none E9\n");
+
+    /// <summary>
+    /// Without such an overload the argument is missing, also where the member of the base class is unrelated to the interface
+    /// because of its type, or where the type itself implements the interface explicitly. An abstract class can have an unrelated
+    /// member beside the interface, so that is so on <c>self</c> there too.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : X(), B { override func F(n: Int): String = super.F() }", "1:62", "X")]
+    [InlineData("class C : X(), J { override func F(n: Int): String = super.F() }", "1:62", "X")]
+    [InlineData("class C : X(), B { override func F(n: Int) = super.F() }", "1:54", "X")]
+    [InlineData("class C : Other(), J { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("class C : Other(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("abstract class C : Other(), B { func G(): Any = self.F() }", "1:56", "Other")]
+    [InlineData("class C : Below(), B { override func B.F(n: Int) = \"C\"; func G(): Any = super.F() }", "1:81", "Other")]
+    [InlineData("class C : Below(), B { override func F(n: Int): String = \"C\"; func G(): Any = super.F() }", "1:87", "Other")]
+    [InlineData("class C : Plain(), B { override func B.F(n: Int) = \"C\"; func G() = super.F() }", "1:76", "Plain")]
+    public void DefaultValueOfAnUnrelatedBaseMember_IsMissing(string program, string position, string owner) => AssertDiagnosticsAsInOneProgram(
+        TestReferences.WithLibrary,
+        """
+        public interface B { func F(n: Int = 8): String }
+        public interface J : B { override func B.F(n: Int) = "J$n" }
+        public open class X : B { override func B.F(n: Int) = "B$n"; open func F(n: Int) = "X$n" }
+        public open class Other { open func F(n: Int): Any = n }
+        public abstract class Below : Other(), B
+        public open class Plain { open func F(n: Int) = "Plain$n" }
+        """,
+        program,
+        $"SILK2050 {position}: No argument for parameter 'n' of '{owner}.F'");
+
+    /// <summary>
+    /// A call on <c>super</c> can be bound before it is known whether the member of the base class fits the interface.
+    /// </summary>
+    [Theory]
+    [InlineData("B")]
+    [InlineData("J")]
+    public async Task DefaultValueOnSuper_IsNotAssumedForAMemberWithAnotherType(string implemented)
+    {
+        await AssertRunsAsync(ProgramWith("String"), "8 D1\n");
+        AssertDiagnostics(ProgramWith("Any"), "SILK2050 5:80: No argument for parameter 'n' of 'X.G'");
+
+        string ProgramWith(string type) => $$"""
+            interface B { func F(n: Int = 8): String; func G(n: Int = 8): String }
+            interface J : B { override func B.F(n: Int) = "J"; override func B.G(n: Int) = "J" }
+            open class X { func F(n: Int) = "${D().T()}"; open func G(n: Int) = Make(n) }
+            func Make(n: Int): {{type}} = "$n"
+            class D : X(), {{implemented}} { override func G(n: Int): String = "D$n"; func T() = super.G() }
+            func Main() { Print("${D().F()} ${D().G(1)}") }
+            """;
+    }
 
     /// <summary>
     /// A body that a C# interface gives to a member settles a conflict in the same way.

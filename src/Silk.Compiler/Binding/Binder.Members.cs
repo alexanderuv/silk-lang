@@ -250,10 +250,15 @@ internal sealed partial class Binder
         var target = ResolveTarget(callee, context);
         if (target is ValueOrTypeMeaning both)
         {
-            if (FindNestedType(both.Type, callee.Name, context.Scope) is null && HasStaticMethod(both.Type, callee.Name, context.Scope))
+            // Of an interface, a method comes before the constructor of a nested type.
+            var methods = both.Type.Type.IsInterface || FindNestedType(both.Type, callee.Name, context.Scope) is null
+                ? MethodsOf(both.Type, callee.Name, isStatic: null, context.Scope).SelectMany(static level => level).ToList()
+                : [];
+            if (methods.Exists(IsStatic))
                 return BindMethodCall(syntax, callee, both.Type, receiver: null, context, typeOrValue: both);
 
-            target = ChooseByMember(both, callee.Name, context);
+            // Beside a static property, only the value has a method that is not static.
+            target = methods.Count > 0 ? ReadValue(both.Syntax, context) : ChooseByMember(both, callee.Name, context);
         }
 
         switch (target)
@@ -269,8 +274,8 @@ internal sealed partial class Binder
                 }
 
                 break;
-            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested:
-                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee))
+            case NamedType type when FindNestedType(type, callee.Name, context.Scope) is { } nested && !(type.Type.IsInterface && HasStaticMethod(type, callee.Name, context.Scope)):
+                if (nested.Type != TypeSymbol.Error && CheckTypeIsNotGeneric(callee) && !ReportAmbiguousNestedType(type, nested, callee.MemberName.Span, context.Scope))
                     return BindConstructorCall(syntax, callee.MemberName.Span, nested, context);
                 break;
             case NamedType type:
@@ -362,8 +367,8 @@ internal sealed partial class Binder
                 MayMissInherited = mayMeanUnknown,
                 IsSuper = type.IsSuper,
                 // A static method implements nothing.
-                InheritedDefaults = isStatic && typeOrValue is null ? null : FindInheritedDefaults(type, callee.Name, site),
-                CalledOn = (type, callee.Name, site),
+                InheritedDefaults = isStatic && typeOrValue is null ? null : FindInheritedDefaults(new(type, callee.Name, site)),
+                CalledOn = new(type, callee.Name, site),
             }, receiver, context, typeOrValue);
         }
 
@@ -561,7 +566,8 @@ internal sealed partial class Binder
 
         if (owner.Type is DeclaredTypeSymbol declaringType)
         {
-            if (FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
+            // An interface can have a property of its own beside a type of an unrelated one.
+            if (declaringType.FindProperty(memberName) is { } own && IsVisible(own, site) || FindOwnNestedType(owner, memberName, context.Scope) is not { } nested)
                 return FindProperty(type, declaringType, memberName, name, isStatic, site, isCall);
 
             // A nested type is used through its type, like a static member. One that failed has been reported.
