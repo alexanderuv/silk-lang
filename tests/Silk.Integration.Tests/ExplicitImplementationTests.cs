@@ -86,6 +86,38 @@ public sealed class ExplicitImplementationTests
         """);
 
     /// <summary>
+    /// The code that creates an object can use it once every property has its value, the explicit ones included (rule 4.6.3).
+    /// Assigning a plain property of the same name is apart from that.
+    /// </summary>
+    [Theory]
+    [InlineData("class")]
+    [InlineData("struct")]
+    public Task Construction_UsesTheObject_AfterItsExplicitPropertiesAreAssigned(string kind) => AssertRunsAsync(
+        $$"""
+        interface A { let P: String; var Q: Int }
+        {{kind}} C : A {
+            let Start: Int = 2
+            override let A.P: String = "p$Start"
+            let P: Int
+            override var A.Q: Int = Start + 1
+                get() = field * 10
+                {{(kind == "struct" ? "mutating " : "")}}set(v) { field = v }
+            init { P = 1; Print("init ${Show()}") }
+            init(more: Int) { Print("more $more ${(self as A).P}") }
+            init(): self(4) { Print("delegated ${(self as A).Q}") }
+            func Show(): String = "$P ${(self as A).P} ${(self as A).Q}"
+        }
+        func Main() { Print(C().Show()) }
+        """,
+        """
+        init 1 p2 30
+        more 4 p2
+        delegated 30
+        1 p2 30
+
+        """);
+
+    /// <summary>
     /// An explicit default of an interface takes the place of the member in the types that list the interface, which can still
     /// implement it themselves. A member that a class inherits from its base class comes before every default (rule 4.11).
     /// </summary>
