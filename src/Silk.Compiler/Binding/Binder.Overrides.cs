@@ -707,7 +707,7 @@ internal sealed partial class Binder
     {
         _undecidedMembers.UnionWith(missing.Select(member => (type, member.Name)));
         if (type is ClassSymbol @class)
-            AddLeftOutMembers(@class, missing.Select(static member => member.Name));
+            _classesThatLeaveOutMembers.Add(@class);
         var names = new TypeNames(
             [type, .. missing.SelectMany(static member => member is FunctionSymbol method ? TypesIn(method) : [OwnerOf(member)]), .. missing.Select(TypeOf)]);
         var advice = "";

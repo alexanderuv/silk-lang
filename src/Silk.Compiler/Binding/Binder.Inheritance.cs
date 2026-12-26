@@ -29,8 +29,8 @@ internal sealed partial class Binder
     private readonly Dictionary<DeclaredTypeSymbol, List<TypeSymbol>> _rejectedSupertypes = [];
     // The errors at the subclasses and the 'open' members of each class because it cannot be extended.
     private readonly Dictionary<ClassSymbol, List<Diagnostic>> _errorsOfFinalClasses = [];
-    // The names of the members that each class has been reported for because it leaves them out.
-    private readonly Dictionary<ClassSymbol, HashSet<string>> _leftOutMembers = [];
+    // The classes that have been reported because they leave out members.
+    private readonly HashSet<ClassSymbol> _classesThatLeaveOutMembers = [];
 
     /// <summary>
     /// Finds the base class and the interfaces of every type of the program, once every type name is
@@ -76,47 +76,29 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Adds <paramref name="names"/> to the <see cref="_leftOutMembers"/> of <paramref name="type"/>.
-    /// </summary>
-    /// <returns>Whether any of them is new.</returns>
-    private bool AddLeftOutMembers(ClassSymbol type, IEnumerable<string> names)
-    {
-        if (!_leftOutMembers.TryGetValue(type, out var known))
-            _leftOutMembers.Add(type, known = new(StringComparer.Ordinal));
-
-        var count = known.Count;
-        known.UnionWith(names);
-        return known.Count > count;
-    }
-
-    /// <summary>
     /// Takes back that a class cannot be extended, at its subclasses and at its <c>open</c> members, if it leaves out a member:
-    /// it may be meant to be <c>abstract</c>. So may a subclass that leaves out the same member, which is not reported again
-    /// for that. A class that is marked <c>final</c> is not meant to be <c>abstract</c>.
+    /// it may be meant to be <c>abstract</c>. So may each class below it, which has not been checked for what it leaves out. A
+    /// class that is marked <c>final</c> is not meant to be <c>abstract</c>.
     /// </summary>
     private void ForgetErrorsOfClassesMeantToBeAbstract()
     {
+        HashSet<ClassSymbol> found = [.. _classesThatLeaveOutMembers];
+        Queue<ClassSymbol> pending = new(found);
         HashSet<Diagnostic> forgotten = [];
-        Queue<ClassSymbol> pending = new(_leftOutMembers.Keys);
         while (pending.TryDequeue(out var type))
         {
             if (type.IsMarkedFinal)
                 continue;
 
-            type.DeclareMayBeAbstract();
             forgotten.UnionWith(_errorsOfFinalClasses.GetValueOrDefault(type, []));
-            foreach (var (subclass, _) in _listedBaseClasses.Where(entry => entry.Value == type))
+            foreach (var (subclass, listed) in _listedBaseClasses)
             {
-                string[] inherited = [.. _leftOutMembers[type].Where(name => !Implements(subclass, name))];
-                if (inherited.Length > 0 && AddLeftOutMembers(subclass, inherited))
+                if (listed == type && found.Add(subclass))
                     pending.Enqueue(subclass);
             }
         }
 
         _programDiagnostics.Remove(forgotten);
-
-        bool Implements(ClassSymbol type, string name)
-            => HasFailedMember(type, name) || type.Methods.Concat<ValueSymbol>(type.Properties).Any(member => NameOf(member) == name && !IsAbstract(member));
     }
 
     /// <summary>
