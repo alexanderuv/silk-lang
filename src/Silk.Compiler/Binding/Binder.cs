@@ -138,8 +138,8 @@ internal sealed partial class Binder
             }
         }
 
-        foreach (var abandoned in unit.Declarations.OfType<ErrorNode>())
-            DeclareAbandoned(_topLevelScope, abandoned.Declaration);
+        foreach (var abandoned in unit.Declarations.OfType<ErrorNode>().SelectMany(static node => node.Members))
+            DeclareAbandoned(_topLevelScope, abandoned);
 
         // Which of several declarations of a name a use means is not known, so an assignment may be right.
         foreach (var declaration in inUnclosedBodies)
@@ -303,7 +303,7 @@ internal sealed partial class Binder
     {
         var name = explicitName?.Name ?? declaration.Name.Value as string ?? "";
         var isAbstractMethod = declaringType is not null && declaration.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Abstract);
-        if (declaration.Body is null && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
+        if (declaration is { Body: null, HasUnknownModifier: false } && !isAbstractMethod && (declaringType is not InterfaceSymbol || explicitName is not null))
             _diagnostics.Report(declaringType is ClassSymbol && explicitName is null ? DiagnosticDescriptors.Binder.MethodMissingBody : DiagnosticDescriptors.Binder.MissingBody, declaration.Name.Span, name);
 
         var scope = BodyScopeOf(declaringType);

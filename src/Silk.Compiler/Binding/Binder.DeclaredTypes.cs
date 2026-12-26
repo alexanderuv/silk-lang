@@ -371,13 +371,18 @@ internal sealed partial class Binder
         foreach (var property in declaration.Members.Where(IsSupported).OfType<PropertyDeclaration>())
         {
             DeclareMember(type, property.Name, () => BindPropertyDeclaration(property, type));
-            // The parser has reported an accessor.
-            if (property.HasUnknownAccessors)
+            // The parser has reported an accessor or a modifier.
+            if (property.HasUnknownAccessors || property.HasUnknownModifier)
                 DeclareFailedMember(type, property.Name.Value as string ?? "");
         }
 
         foreach (var method in declaration.Members.Where(IsSupported).OfType<FunctionDeclaration>())
+        {
             DeclareMember(type, method.Name, () => BindMethodDeclaration(method, type));
+            if (method.HasUnknownModifier)
+                DeclareFailedMember(type, method.Name.Value as string ?? "");
+        }
+
         foreach (var constructor in declaration.Members.Where(IsSupported).OfType<ConstructorDeclaration>())
         {
             if (type is InterfaceSymbol)
@@ -726,7 +731,7 @@ internal sealed partial class Binder
         {
             var site = new UseSite(context.Scope, outer);
             DeclaredTypeSymbol[] declaring = [.. SelfAndSupertypesOf(outer)];
-            if (declaring.Any(declared => HasFailedMember(declared, name)))
+            if (declaring.Any(declared => HasFailedMember(declared, name)) || outer.Declaration.HasUnknownModifier)
                 return true;
 
             if (!declaring.Any(declared => declared.FindProperty(name) is not null || declared.Methods.Any(method => method.Name == name)))
@@ -795,7 +800,7 @@ internal sealed partial class Binder
                     .SelectMany(static declaring => declaring.Declaration.Members)
                     .Any(static member => member switch
                     {
-                        FunctionDeclaration method => method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
+                        FunctionDeclaration method => method.HasUnknownModifier || method.Modifiers.Any(static modifier => modifier.Kind == ModifierKind.Operator),
                         ErrorNode abandoned => abandoned.SkippedTokens.Any(static token => token.Kind == TokenKind.OperatorKeyword),
                         _ => false,
                     }));
@@ -970,14 +975,14 @@ internal sealed partial class Binder
         if (member is null)
             return valid;
 
-        if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.CanBeExtended)
+        if (valid.Find(static modifier => modifier.Kind == ModifierKind.Open) is { } open && !type.MayBeExtended)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.OpenMemberOfFinalClass, open.Span, member, type.Name);
             valid.Remove(open);
         }
 
         // A property of the primary constructor is never 'abstract', whatever the class is.
-        if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract && !type.IsAbstract)
+        if (target != ModifierTarget.PropertyParameter && valid.Find(static modifier => modifier.Kind == ModifierKind.Abstract) is { } @abstract && !type.MayBeAbstract)
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.AbstractMemberOfConcreteClass, @abstract.Span, member, type.Name);
             valid.Remove(@abstract);

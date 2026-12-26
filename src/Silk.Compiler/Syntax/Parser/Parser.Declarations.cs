@@ -70,7 +70,7 @@ internal sealed partial class Parser
                     imports.Add(import);
                     break;
                 default:
-                    AddDeclaration(declarations, semicolons, node, RecoveryScope.TopLevel);
+                    AddDeclaration(declarations, semicolons, node, start, RecoveryScope.TopLevel);
                     EndDeclaration(semicolons, node, RecoveryScope.TopLevel);
                     continue;
             }

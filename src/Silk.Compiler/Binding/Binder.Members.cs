@@ -232,10 +232,14 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Reports that the member <paramref name="name"/> of <paramref name="type"/> is static but used through
-    /// a value, or the other way around (rule 5.5.11).
+    /// a value, or the other way around (rule 5.5.11). An unknown modifier of the type may have meant that its members
+    /// are static, as in <c>static class A</c>.
     /// </summary>
     private void ReportWrongKind(string name, TextSpan span, NamedType type, bool isStatic, BindingContext context)
     {
+        if (isStatic && type.Type is DeclaredTypeSymbol { Declaration.HasUnknownModifier: true })
+            return;
+
         if (isStatic)
             _diagnostics.Report(DiagnosticDescriptors.Binder.MemberIsNotStatic, span, type.Name, name);
         else if (type.HiddenByValue is var (hiddenName, kind))

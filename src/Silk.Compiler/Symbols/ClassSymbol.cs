@@ -36,6 +36,17 @@ internal sealed class ClassSymbol(
     public bool CanBeExtended { get; } = Has(declaration, ModifierKind.Open) || Has(declaration, ModifierKind.Abstract) || Has(declaration, ModifierKind.Sealed);
 
     /// <summary>
+    /// Gets whether the class is <c>abstract</c>, or may be because it has an unknown modifier
+    /// (<see cref="Declaration.HasUnknownModifier"/>). It may then leave out members.
+    /// </summary>
+    public bool MayBeAbstract => IsAbstract || Declaration.HasUnknownModifier;
+
+    /// <summary>
+    /// Gets whether another class can extend this one, or may be able to because this one has an unknown modifier.
+    /// </summary>
+    public bool MayBeExtended => CanBeExtended || Declaration.HasUnknownModifier;
+
+    /// <summary>
     /// Gets the class that this one extends, which is a <see cref="ClassSymbol"/>, a
     /// <see cref="MetadataTypeSymbol"/> or <c>Any</c>. It is the error type when that is not known because
     /// of an error that has been reported, and <see langword="null"/> until the binder has found it.

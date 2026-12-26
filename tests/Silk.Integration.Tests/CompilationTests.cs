@@ -2139,6 +2139,32 @@ public sealed class CompilationTests
                 $"{Binder.UnknownMember.Id} 32:19: The type 'Point' has no member named 'Z'",
             ]
         },
+        // Such declarations at the top level and in a function declare their names too.
+        {
+            "errors/declarations-without-silk-keyword.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:1: Unexpected 'fun'",
+                $"{Parser.MissingSeparator.Id} 6:9: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 7:9: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Parser.MissingSeparator.Id} 8:12: Consecutive statements on a line must be separated by ';' or a newline",
+                $"{Binder.TypeMismatch.Id} 11:18: Cannot convert type 'String' to 'Int'",
+                $"{Parser.UnexpectedToken.Id} 12:1: Unexpected 'fun'",
+            ]
+        },
+        // A misspelled or foreign modifier may be any, so only what does not depend on it is reported besides.
+        {
+            "errors/unknown-modifier.silk",
+            [
+                $"{Parser.UnexpectedToken.Id} 1:1: Unexpected 'opne'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 2:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 7:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 9:5: Expected member declaration",
+                $"{Parser.ExpectedMemberDeclaration.Id} 10:5: Expected member declaration",
+                $"{Binder.TypeMismatch.Id} 10:33: Cannot convert type 'String' to 'Int'",
+                $"{Parser.ExpectedMemberDeclaration.Id} 14:5: Expected member declaration",
+                $"{Binder.UnknownMember.Id} 21:19: The type 'Counter' has no member named 'Total'",
+            ]
+        },
         // An interface member that a broken one may implement is not missing, and the others still are.
         {
             "errors/broken-implementations.silk",

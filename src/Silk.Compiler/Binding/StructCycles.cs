@@ -37,7 +37,8 @@ internal static class StructCycles
     /// <summary>
     /// Gets the properties whose values are inside a value of <paramref name="type"/>: those that are
     /// stored, but not that of a <c>vararg</c> parameter, which holds an array, nor one with the name of
-    /// an earlier one, which has been reported.
+    /// an earlier one, which has been reported, nor one with an unknown modifier, which may be static, as in
+    /// <c>static let Zero: V = V(0)</c>.
     /// </summary>
     private static ImmutableArray<PropertySymbol> PartsOf(StructSymbol type)
     {
@@ -45,7 +46,13 @@ internal static class StructCycles
             .Zip(constructor.Properties)
             .Where(static pair => pair.First.IsVararg)
             .Select(static pair => pair.Second);
-        return [.. type.StoredProperties.Except(arrays.OfType<PropertySymbol>()).DistinctBy(static property => property.Name)];
+        return
+        [
+            .. type.StoredProperties
+                .Where(static property => property.Declaration is not { HasUnknownModifier: true })
+                .Except(arrays.OfType<PropertySymbol>())
+                .DistinctBy(static property => property.Name),
+        ];
     }
 
     /// <summary>

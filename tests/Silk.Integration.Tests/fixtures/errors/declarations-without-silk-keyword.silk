@@ -1,0 +1,14 @@
+fun Helper(n: Int): Int {
+    return n
+}
+val Limit: Int = 3
+func Total(): Int {
+    val start = Limit
+    fun next(): Int = Helper(start)
+    static let step = 2
+    return next() + step
+}
+let Wrong: Int = "a"
+fun Main() {
+    Print(Total() + Limit)
+}

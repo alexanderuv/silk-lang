@@ -52,7 +52,7 @@ internal sealed partial class Binder
                 ReportBaseTypeCycle(type, specifier.Type.Span);
                 type.DefineBaseTypes(TypeSymbol.Error, specifier, type.Interfaces, listsUnknownTypes: true);
             }
-            else if (!listed.CanBeExtended)
+            else if (!listed.MayBeExtended)
                 _diagnostics.Report(DiagnosticDescriptors.Binder.FinalClassExtended, specifier.Type.Span, NamedTypeOf(listed).Name);
         }
 
@@ -164,7 +164,7 @@ internal sealed partial class Binder
         if (baseType is ClassSymbol listedClass)
         {
             _listedBaseClasses.Add(type, listedClass);
-            if (!listedClass.CanBeExtended || listedClass.IsOrExtends(type))
+            if (!listedClass.MayBeExtended || listedClass.IsOrExtends(type))
             {
                 AddRejectedSupertype(type, listedClass);
                 (baseType, listsUnknownTypes) = (TypeSymbol.Error, true);

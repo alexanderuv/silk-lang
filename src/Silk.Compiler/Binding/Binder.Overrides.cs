@@ -647,7 +647,7 @@ internal sealed partial class Binder
     /// </summary>
     private void CheckAbstractMembers(DeclaredTypeSymbol type)
     {
-        if (type is ClassSymbol { IsAbstract: true } or { HasUnknownSupertypes: true })
+        if (type is ClassSymbol { MayBeAbstract: true } or { HasUnknownSupertypes: true })
             return;
 
         var ofInterfaces = FindMissingInterfaceMembers(type);

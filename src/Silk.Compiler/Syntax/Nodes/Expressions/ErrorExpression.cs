@@ -22,9 +22,9 @@ internal sealed class ErrorExpression(TextSpan span, string message, ImmutableAr
     public ImmutableArray<Token> SkippedTokens { get; } = skippedTokens;
 
     /// <summary>
-    /// Gets the declaration the abandoned statement started, also in brackets, if it started one.
+    /// Gets the declaration the abandoned statement started, also in brackets or without a keyword of Silk, if it started one.
     /// </summary>
-    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromErrorNode(SkippedTokens);
+    public AbandonedDeclaration? Declaration => AbandonedDeclaration.FromStatement(SkippedTokens);
 
     /// <summary>
     /// Gets whether this is a broken statement, and not only text that cannot start one, such as a
