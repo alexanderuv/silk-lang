@@ -1414,10 +1414,10 @@ internal sealed partial class Binder
         if (identifier.TypeArguments is not null && ReportTypeArguments(identifier, functions, lookup))
             return new BoundErrorExpression(syntax);
 
+        var mayMeanUnknown = MayCallUnknownMethod(name, context);
         if (functions.Count > 0)
         {
             var candidates = lookup is { } sameName ? CandidatesOf(furtherIn, sameName, context.Scope) : SplitCandidates(functions.Select(static level => level.Functions));
-            var mayMissInherited = MayInheritUnknownTypes(context.Scope) || context.EnclosingType is not null && MayInheritUnknownMember(name, context);
             if (context.EnclosingType is { } type)
             {
                 var site = new UseSite(context.Scope, type);
@@ -1429,15 +1429,22 @@ internal sealed partial class Binder
                 };
             }
 
-            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMissInherited }, receiver: null, context);
+            return BindCallOfCandidates(syntax, nameSpan, candidates with { MayMissInherited = mayMeanUnknown }, receiver: null, context);
         }
 
         if (lookup is { } types && (value is null || types.IsErroneous || types.Types.Any(type => CanCreate(type, syntax.Arguments.Count))))
         {
+            // A type that the call cannot create says nothing if it may mean something else.
+            if (mayMeanUnknown && !(types.Types is [var only] && CanCreate(only, syntax.Arguments.Count)))
+                return BindCallOfFailed(syntax, context);
+
             return GetOnlyType(types, nameSpan) is { } type
-                ? BindConstructorCall(syntax, nameSpan, type, context)
+                ? BindConstructorCall(syntax, nameSpan, type, context, mayMeanUnknown)
                 : BindCallOfFailed(syntax, context);
         }
+
+        if (mayMeanUnknown)
+            return BindCallOfFailed(syntax, context);
 
         // Nothing that can be called has the name. A variable, parameter or property of it cannot
         // be called; one whose type failed to bind has already been reported.

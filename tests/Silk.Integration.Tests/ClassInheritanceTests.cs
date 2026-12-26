@@ -752,6 +752,151 @@ public sealed class ClassInheritanceTests
             "default\ndefault\ndefault\ndefault\n");
 
     /// <summary>
+    /// What is known of the name cannot be called, but a type of the header that is not known may be an interface with a
+    /// default that can (rule 4.10.3): a call looks for a candidate at every level (rule 4.17.6).
+    /// </summary>
+    [Theory]
+    [InlineData("NewLine()")]
+    [InlineData("self.NewLine()")]
+    [InlineData("super.NewLine()")]
+    [InlineData("C().NewLine()")]
+    [InlineData("self.Changed()")]
+    [InlineData("super.Changed()")]
+    [InlineData("C().Changed()")]
+    [InlineData("self.Generic()")]
+    [InlineData("self.Synchronized(self)")]
+    [InlineData("super.Synchronized(self)")]
+    [InlineData("C().Synchronized(self)")]
+    [InlineData("Level()")]
+    [InlineData("self.Level()")]
+    [InlineData("super.Level()")]
+    [InlineData("self.Part()")]
+    [InlineData("super.Part()")]
+    [InlineData("argument()")]
+    [InlineData("here()")]
+    [InlineData("Bare(1)")]
+    [InlineData("Shape()")]
+    [InlineData("Math()")]
+    public void CallOfANameThatAnUnknownSupertypeMayHave_IsNotReported(string call)
+    {
+        var baseClass = call.Contains("Changed", StringComparison.Ordinal) || call.Contains("Generic", StringComparison.Ordinal) ? "Awkward(1)" : "System.IO.StringWriter()";
+        AssertDiagnostics(
+            WithLibrary,
+            $$"""
+            open class Base : {{baseClass}} { let Level: Int = 1; class Part }
+            class Bare
+            abstract class Shape
+            class C : Base(), Missing { func F(argument: Int) { let here = 1; {{call}} } }
+            func Main() { }
+            """,
+            "SILK2014 4:19: The type 'Missing' could not be found");
+    }
+
+    /// <summary>The defaults that <see cref="CallOfANameThatAnUnknownSupertypeMayHave_IsNotReported"/> is about.</summary>
+    [Fact]
+    public Task DefaultBesideOtherThingsOfItsName_Runs()
+        => AssertRunsAsync(
+            """
+            open class Base : System.IO.StringWriter() { let Level: Int = 1; class Part }
+            class Bare
+            abstract class Shape
+            interface Named {
+                func NewLine() { Print("NewLine") }
+                func Synchronized(c: C) { Print("Synchronized") }
+                func Level() { Print("Level") }
+                func Part() { Print("Part") }
+                func argument() { Print("argument") }
+                func here() { Print("here") }
+                func Bare(n: Int) { Print("Bare") }
+                func Shape() { Print("Shape") }
+                func Math() { Print("Math") }
+            }
+            class C : Base(), Named {
+                func F(argument: Int) {
+                    let here = 1
+                    NewLine(); self.NewLine(); super.NewLine(); C().NewLine()
+                    self.Synchronized(self); super.Synchronized(self); C().Synchronized(self)
+                    Level(); self.Level(); super.Level(); self.Part(); super.Part()
+                    argument(); here(); Bare(1); Shape(); Math()
+                }
+            }
+            func Main() { C().F(1) }
+            """,
+            "NewLine\nNewLine\nNewLine\nNewLine\nSynchronized\nSynchronized\nSynchronized\nLevel\nLevel\nLevel\nPart\nPart\nargument\nhere\nBare\nShape\nMath\n");
+
+    /// <summary>
+    /// A class does not inherit the static members of an interface (rule 4.10.3), and its base class is known, so the call
+    /// gets the same error as without the type that is not known.
+    /// </summary>
+    [Theory]
+    [InlineData("C.Flush()", "SILK2067 5:3: 'C.Flush' is not static; use it through a value of type 'C'")]
+    [InlineData("C.F()", "SILK2067 5:3: 'C.F' is not static; use it through a value of type 'C'")]
+    [InlineData("C.NewLine()", "SILK2058 5:3: 'NewLine' is a property of type 'String' and cannot be called")]
+    [InlineData("C.Synchronized()", "SILK2050 5:16: No argument for parameter 'writer' of 'TextWriter.Synchronized'")]
+    [InlineData("C.Equals(1)", "SILK2050 5:11: No argument for parameter 'objB' of 'Any.Equals'")]
+    [InlineData("let c: C = .Synchronized(self)", "SILK2009 5:13: Cannot convert type 'TextWriter' to 'C'")]
+    [InlineData("let c: C = .Flush()", "SILK2067 5:13: 'C.Flush' is not static; use it through a value of type 'C'")]
+    public void StaticCallOnAClassWithAnUnknownInterface_IsReported(string call, string error)
+        => AssertDiagnostics(
+            $"class C : System.IO.StringWriter(), Missing {{\n\n\nfunc F() {{\n{call}\n}} }}\nfunc Main() {{ }}",
+            "SILK2014 1:37: The type 'Missing' could not be found",
+            error);
+
+    /// <summary>Code in a nested class has no object of the class around it (rule 4.6.6), so it calls none of its methods by name.</summary>
+    [Fact]
+    public void CallInAClassNestedInOneWithAnUnknownInterface_IsReported()
+        => AssertDiagnostics(
+            """
+            func Top() { }
+            class C : System.IO.StringWriter(), Missing { class In { func F(argument: Int) { argument(); Top(1) } } }
+            func Main() { }
+            """,
+            "SILK2014 2:37: The type 'Missing' could not be found",
+            "SILK2058 2:82: 'argument' is a parameter of type 'Int' and cannot be called",
+            "SILK2006 2:98: Too many arguments for 'Top': it takes 0");
+
+    /// <summary>
+    /// A base class that is not known may have a static method of the name, or a nested type that the call creates.
+    /// </summary>
+    [Theory]
+    [InlineData("C.F()")]
+    [InlineData("C.Equals(1)")]
+    [InlineData("C.Other()")]
+    [InlineData("argument()")]
+    [InlineData("Main(1)")]
+    public void CallInAClassWithAnUnknownBaseClass_IsNotReported(string call)
+        => AssertDiagnostics(
+            $"class C : Missing {{ func F(argument: Int) {{ {call} }}; class In {{ func F(argument: Int) {{ {call} }} }} }}\nfunc Main() {{ }}",
+            "SILK2014 1:11: The type 'Missing' could not be found");
+
+    /// <summary>
+    /// A method of the name of a property would be an error (rule 4.9.4) if the type of the property inherited it.
+    /// </summary>
+    [Theory]
+    [InlineData("class", "Own()")]
+    [InlineData("class", "self.Own()")]
+    [InlineData("class", "T.Own()")]
+    [InlineData("struct", "Own()")]
+    [InlineData("struct", "self.Own()")]
+    [InlineData("interface", "self.Own()")]
+    public void CallOfAPropertyOfTheTypeWithTheUnknownSupertype_IsReported(string kind, string call)
+        => AssertDiagnostics(
+            $"{kind} T : Missing {{\nvar Own: Int get() = 1\nfunc F() {{\n{call}\n}} }}\nfunc Main() {{ }}",
+            $"SILK2014 1:{kind.Length + 6}: The type 'Missing' could not be found",
+            $"SILK2058 4:{call.IndexOf("Own", StringComparison.Ordinal) + 1}: 'Own' is a property of type 'Int' and cannot be called");
+
+    /// <summary>A struct inherits the defaults of its interfaces too, whose method a call finds beside a property (rule 4.9.1).</summary>
+    [Theory]
+    [InlineData("Size()")]
+    [InlineData("self.Size()")]
+    [InlineData("super.Size()")]
+    [InlineData("argument()")]
+    public void CallInAStructWithAnUnknownInterface_IsNotReported(string call)
+        => AssertDiagnostics(
+            $"interface Sized {{ var Size: Int get() = 1 }}\nstruct S : Sized, Missing {{ func F(argument: Int) {{ {call} }} }}\nfunc Main() {{ }}",
+            "SILK2014 2:19: The type 'Missing' could not be found");
+
+    /// <summary>
     /// A nested class has no object of the class around it (rule 4.6.6), whose .NET members it can use only through a value
     /// or, when they are static, through the class.
     /// </summary>
