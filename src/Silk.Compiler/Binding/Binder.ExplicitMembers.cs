@@ -691,19 +691,15 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Finds the default that runs for <paramref name="member"/>, one of an interface, in the objects of a type with
-    /// <paramref name="interfaces"/> if no class implements it. An override without a body takes the default away, also beside
-    /// another one with a body, and also if it overrides only what the member itself does: the type must then implement them all
-    /// (rule 4.11).
+    /// <paramref name="interfaces"/> if no class implements it. If an override without a body takes away the default of any member
+    /// that .NET cannot implement apart from this one, there is none for all of them: the type must implement them together (rule
+    /// 4.11).
     /// </summary>
     /// <returns>The member itself or an override, or <see langword="null"/> if there is no default.</returns>
     private static ValueSymbol? FindDefaultAmong(ImmutableArray<NamedTypeSymbol> interfaces, ValueSymbol member)
-    {
-        if (ImplementedBy(member).Any(overridden => FindClosestOverrides(interfaces, overridden).Exists(IsAbstract)))
-            return null;
-
-        var overrides = FindClosestOverrides(interfaces, member).DefaultIfEmpty(member);
-        return overrides.Any(IsAbstract) ? null : overrides.First();
-    }
+        => InterfaceMembers.FindShared(member, interfaces.SelectMany(PublicMembersOf)).Any(shared => FindClosestOverrides(interfaces, shared).Exists(IsAbstract)) ? null
+            : FindClosestOverrides(interfaces, member) is [var first, ..] ? first
+            : IsAbstract(member) ? null : member;
 
     /// <summary>
     /// Gets the methods and properties that <paramref name="type"/>, one of the program or a .NET interface, declares, with the

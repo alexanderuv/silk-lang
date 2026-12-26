@@ -240,5 +240,42 @@ public sealed class JoinedDefaultTests
         await AssertRunsWithLibraryAsync($"{interfaces}{Lines(classes)}\n{last}", program, Output, dotNet.Options);
     }
 
+    /// <summary>
+    /// The default is for two members, and another interface takes it away for one of them. A class implements the two together, so
+    /// the abstract classes leave out both. That also goes for the default of a third member that shares one with these.
+    /// </summary>
+    [Theory]
+    [InlineData("func F(): String", "F()", "public interface D : O { override func F() = \"D\" }", "D")]
+    [InlineData("func F(): String", "F()", "public interface D : A, E { override func F() = \"D\" }", "D")]
+    [InlineData("func F(): String", "F()", "public interface G : E, H { override func F() = \"G\" }; public interface D : A, E, G { override func F() = \"D\" }", "D")]
+    [InlineData("func F(): String", "F()", "public interface G : E, H { override func F() = \"G\" }; public interface D : A, E { override func F() = \"D\" }", "G, D")]
+    [InlineData("let F: String", "F", "public interface D : O { override var F: String get() = \"D\" }", "D")]
+    [InlineData("let F: String", "F", "public interface D : A, E { override var F: String get() = \"D\" }", "D")]
+    public async Task DefaultThatAnotherInterfaceTakesAwayForAPart_DoesNotRun(string declared, string use, string defaults, string listed)
+    {
+        var library = $$"""
+            public interface A { {{declared}} }
+            public interface E { {{declared}} }
+            public interface H { {{declared}} }
+            public interface O : A, E { override {{declared}} }
+            public interface T : A { override {{declared}} }
+            {{Lines(defaults)}}
+            public open class X { open {{declared.Replace("String", "Any", StringComparison.Ordinal)}} = 0 }
+            public abstract class B : X(), T
+            public abstract class M : B(), {{listed}}
+            """;
+        const string Last = "public abstract class N : M(), E";
+        var program = $$"""
+            class C : N(), H { override {{declared}} = "C" }
+            func Main() {
+                let c = C()
+                Print("${(c as A).{{use}}} ${(c as E).{{use}}} ${(c as H).{{use}}} ${(c as T).{{use}}} ${(c as D).{{use}}} ${(c as X).{{use}}}")
+            }
+            """;
+        const string Output = "C C C C C C\n";
+        await AssertRunsWithLibraryAsync($"{library}\n{Last}", program, Output);
+        await AssertRunsWithLibrariesAsync([library, Last], program, Output);
+    }
+
     private static string Lines(string declarations) => declarations.Replace("; ", "\n", StringComparison.Ordinal);
 }
