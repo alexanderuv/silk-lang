@@ -744,10 +744,12 @@ public sealed class BinderInterfaceTests
     [Theory]
     [InlineData("interface C : B", "SILK2221 1:15: 'C' can list only interfaces, and 'B' is not an interface")]
     [InlineData("struct C : B", "SILK2221 1:12: 'C' can list only interfaces, and 'B' is not an interface")]
+    [InlineData("struct C : B()", "SILK2111 1:13: A struct can list only interfaces after ':'")]
+    [InlineData("struct C : B by Missing", "SILK2111 1:14: A struct can list only interfaces after ':'")]
     [InlineData("class C : B", "SILK2187 1:11: Cannot extend 'B' because it is a struct")]
     public void TypeThatCannotBeListed_IsNotReportedAtConversions(string declaration, string error)
         => AssertErrors(
-            $"{declaration}\n{(declaration.StartsWith("class", StringComparison.Ordinal) ? "struct B" : "open class B")}\nfunc Take(b: B) {{ }}\nfunc F(c: C) {{ let b: B = c; Take(c) }}\nfunc G(c: C): Int = c{Main}",
+            $"{declaration}\n{(declaration.StartsWith("class", StringComparison.Ordinal) ? "struct B" : "open class B")}\nfunc Take(b: B) {{ }}\nfunc F(c: C) {{ let b: B = c; Take(c); b is C; c as B; c == b }}\nfunc G(c: C): Int = c{Main}",
             error,
             "SILK2009 5:21: Cannot convert type 'C' to 'Int'");
 

@@ -130,6 +130,21 @@ internal sealed partial class Binder
                     => _rejectedSupertypes.GetValueOrDefault(inheriting)?.Exists(rejected => _core.IsSubtype(rejected, supertype)) is true));
 
     /// <summary>
+    /// Gets whether an object may have both of two types although <see cref="OperatorTable.CanBeOneObject"/> finds none that has,
+    /// because of a header that has been reported: one may be a supertype of the other (see <see cref="MayDeriveFrom"/>), or one
+    /// is an interface and the other is a type that a header lists although it cannot, such as a class that is not <c>open</c>.
+    /// </summary>
+    private bool MayBeOneObject(TypeSymbol left, TypeSymbol right)
+    {
+        return MayDeriveFrom(left, right)
+            || MayDeriveFrom(right, left)
+            || left.IsInterface && IsRejectedSupertype(right)
+            || right.IsInterface && IsRejectedSupertype(left);
+
+        bool IsRejectedSupertype(TypeSymbol type) => _rejectedSupertypes.Values.Any(rejected => rejected.Contains(type));
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="expression"/> converts implicitly to
     /// <paramref name="targetType"/>, by the rules of <see cref="BindConversion(BoundExpression, TypeSymbol, Action?)"/>,
     /// without reporting anything.

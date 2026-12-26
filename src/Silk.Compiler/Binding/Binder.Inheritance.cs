@@ -155,6 +155,7 @@ internal sealed partial class Binder
             else
             {
                 _diagnostics.Report(DiagnosticDescriptors.Binder.SeveralBaseClasses, specifier.Type.Span, type.Name, baseType.Name);
+                AddRejectedSupertype(type, listed);
                 listsUnknownTypes = true;
             }
         }
@@ -164,7 +165,10 @@ internal sealed partial class Binder
         {
             _listedBaseClasses.Add(type, listedClass);
             if (!listedClass.CanBeExtended || listedClass.IsOrExtends(type))
+            {
+                AddRejectedSupertype(type, listedClass);
                 (baseType, listsUnknownTypes) = (TypeSymbol.Error, true);
+            }
         }
 
         type.DefineBaseTypes(

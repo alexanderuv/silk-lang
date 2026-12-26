@@ -130,8 +130,7 @@ internal sealed partial class Binder
         if (OperatorTable.CanBeOneObject(from, to, _core))
             return true;
 
-        // One may be a supertype of the other that has been reported and is not known.
-        if (MayDeriveFrom(from, to) || MayDeriveFrom(to, from))
+        if (MayBeOneObject(from, to))
             return false;
 
         if ((_core.FindMissingSupertype(from, to) ?? _core.FindMissingSupertype(to, from)) is { } missing)
