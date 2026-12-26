@@ -95,6 +95,12 @@ public interface IRenamedGreeter : INamelessGreeter
     string? IGreeter.Nick => "renamed";
 }
 
+/// <summary>An interface that gives the same member another body.</summary>
+public interface INicknamedGreeter : IGreeter
+{
+    string? IGreeter.Nick => "nicknamed";
+}
+
 /// <summary>A class that implements members of its interfaces only explicitly.</summary>
 public class Hermit : IGreeter, IDisposable
 {
@@ -223,6 +229,9 @@ public static class Clients
 
     /// <summary>Greets through the interface.</summary>
     public static string Greet(IGreeter greeter) => $"{greeter.Greeting} {greeter.Greet()}";
+
+    /// <summary>Gets the nickname through the interface.</summary>
+    public static string NickOf(IGreeter greeter) => greeter.Nick ?? "none";
 
     /// <summary>Reads both values.</summary>
     public static string Values(ITextOrigin source) => $"{source.Value} {((IOrigin)source).Value}";

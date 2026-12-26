@@ -371,7 +371,7 @@ public sealed class DotNetInterfaceBodyTests
             "SILK2126 4:48: 'Read' returns 'Bool', but 'INumberSource.Read' returns 'Int'; an override returns the same type or a reference type that is a subtype of it",
             "SILK2223 5:31: 'Read' must be marked 'override' because it implements 'INumberSource.Read'",
             "SILK2198 6:7: 'E' does not implement 'ITextSource.Read(): String'",
-            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
+            "SILK2267 7:24: 'F' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; implement it explicitly for one of them",
             "SILK2267 8:28: 'G' inherits 'Id' from both 'IUserRecord' and 'IOtherRecord'; override it to choose one",
             "SILK2330 10:20: The method 'Named.get_Id' cannot implement the getter of 'IRecord.Id'; implement the property explicitly, as 'override let IRecord.Id'");
 

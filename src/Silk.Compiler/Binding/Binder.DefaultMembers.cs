@@ -338,23 +338,43 @@ internal sealed partial class Binder
             .Any(type => InterfaceMembersOf(type, name).OfType<FunctionSymbol>().Any(method => LacksImplementation(type, method)));
 
     /// <summary>
-    /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="method"/>, one of its
+    /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="member"/>, one of its
     /// interfaces, that cannot implement it, because of its type or because it is not <c>public</c>. That is reported (see
     /// <see cref="FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
     /// created has the interface and is not reported itself. While a type that tells is not known yet, the member counts as one
     /// that can.
     /// </summary>
-    private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
+    private bool LacksImplementation(DeclaredTypeSymbol type, ValueSymbol member)
         => type is not ClassSymbol { IsAbstract: true }
-            && DeclarationObstacleOf(method) is null
-            && MembersLike(type, method).FirstOrDefault() is { } closest
-            && (FindMemberLikeThatIsNotPublic(type, method) is not null || CanCompareTypes([closest, method]) && FindFittingMember(type, method) is null)
-            && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true
-            && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(method.ContainingType) is not true
+            && DeclarationObstacleOf(member) is null
+            && MembersLike(type, member).FirstOrDefault() is { } closest
+            && (FindMemberLikeThatIsNotPublic(type, member) is not null || CanCompareTypes([closest, member]) && FindFittingMember(type, member) is null)
+            && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(member.ContainingType) is not true
+            && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(member.ContainingType) is not true
             && (CheckedBaseClassOf(type) is not { } checkedBase
-                || !checkedBase.AllInterfaces.Contains(method.ContainingType)
-                || LacksImplementation(checkedBase, method))
-            && !IsImplementedByDotNet(type, method);
+                || !checkedBase.AllInterfaces.Contains(member.ContainingType)
+                || LacksImplementation(checkedBase, member))
+            && !IsImplementedByDotNet(type, member);
+
+    /// <summary>
+    /// Gets whether a base class of <paramref name="type"/> in the program leaves out <paramref name="member"/>, one of an
+    /// interface, or has a member that cannot implement it, and is reported for that. Once the class implements it, the type
+    /// has that implementation, whatever its own interfaces do.
+    /// </summary>
+    private bool IsReportedInBaseClass(DeclaredTypeSymbol type, ValueSymbol member)
+    {
+        for (var baseClass = CheckedBaseClassOf(type); baseClass is not null; baseClass = CheckedBaseClassOf(baseClass))
+        {
+            if (baseClass.AllInterfaces.Contains(member.ContainingType)
+                && !IsOnlyInInterface(baseClass, member)
+                && (HasMemberLike(baseClass, member) ? LacksImplementation(baseClass, member) : FindRunningDefault(baseClass, member) is null))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Reports each argument that a call left out for the default value of an interface method which the called one turns out
@@ -878,9 +898,11 @@ internal sealed partial class Binder
                 continue;
             }
 
-            if (HasMemberLike(type, member) && FindSettlingInterface(type, member) is null
+            if (HasMemberInstead(type, member)
                 || IsInConflict(type, member)
-                || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface))
+                || FindExplicitImplementation(type, member)?.ContainingType is { } implementing && (implementing == type || !implementing.IsInterface)
+                || OnlyLacksOverride(type, member)
+                || IsReportedInBaseClass(type, member))
             {
                 continue;
             }
@@ -894,6 +916,20 @@ internal sealed partial class Binder
                 DiagnosticDescriptors.Binder.SeveralDefaults, SpanOfListed(type, second), names.Of(type), member.Name, names.Of(first), names.Of(second), AdviceToChooseOne(type, member));
         }
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> has a member like <paramref name="member"/>, one of a .NET interface, that comes
+    /// before the bodies which its interfaces give that one, or is reported because it does not fit (rule 4.11). Beside an
+    /// explicit body, a member that does not fit is unrelated. So is one that the type inherits if Silk cannot declare
+    /// <paramref name="member"/> and .NET does not match the two.
+    /// </summary>
+    private bool HasMemberInstead(DeclaredTypeSymbol type, ValueSymbol member)
+        => HasMemberLike(type, member)
+            && !IsOnlyInInterface(type, member)
+            && (DeclarationObstacleOf(member) is null
+                || MembersLike(type, member).FirstOrDefault()?.ContainingType == type
+                || IsImplementedByDotNet(type, member)
+                || InheritsRuntimeMatch(type, member));
 
     /// <summary>
     /// Reports <paramref name="members"/>, which <paramref name="type"/> inherits from its interfaces and which have the same
@@ -933,17 +969,17 @@ internal sealed partial class Binder
 
         var (first, second) = @default == unimplemented[0] ? (@default, unimplemented[1]) : (unimplemented[0], @default);
         if (!ReportUndeclarableDefault(first, unimplemented, SpanOfListed(type, OwnerOf(second)), type))
-            ReportSeveralImplementations(type, first.Name, first, second);
+            ReportSeveralImplementations(type, first, first, second);
         DeclareConflict(type, members[0]);
     }
 
     /// <summary>
-    /// Reports that <paramref name="type"/> inherits the member <paramref name="name"/> with both <paramref name="first"/> and
-    /// <paramref name="second"/>, which two of its interfaces declare, and must override it (rule 4.11).
+    /// Reports that <paramref name="type"/> inherits <paramref name="member"/>, one of an interface, with both
+    /// <paramref name="first"/> and <paramref name="second"/>, which two of its interfaces declare, and must override it (rule 4.11).
     /// </summary>
-    private void ReportSeveralImplementations(DeclaredTypeSymbol type, string name, ValueSymbol first, ValueSymbol second)
+    private void ReportSeveralImplementations(DeclaredTypeSymbol type, ValueSymbol member, ValueSymbol first, ValueSymbol second)
     {
-        if (IsUnchecked(type, name))
+        if (IsUnchecked(type, member.Name))
             return;
 
         var names = new TypeNames([type, OwnerOf(first), OwnerOf(second)]);
@@ -953,18 +989,36 @@ internal sealed partial class Binder
             SpanOfListed(type, OwnerOf(second)),
             [.. NotesAt(DeclaredAtOf(first), one, first.Name), .. NotesAt(DeclaredAtOf(second), other, second.Name)],
             names.Of(type),
-            name,
+            member.Name,
             one,
             other,
-            AdviceToChooseOne(type, first));
+            AdviceToChooseOne(type, member));
     }
 
     /// <summary>
     /// Gets what a message advises to do about <paramref name="member"/>, which <paramref name="type"/> has from several
-    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3).
+    /// interfaces. An interface cannot override one that another member hides, except explicitly (rule 4.10.3), and nor can a
+    /// class or struct that has an unrelated member with its name.
     /// </summary>
     private string AdviceToChooseOne(DeclaredTypeSymbol type, ValueSymbol member)
-        => InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited)) ? "implement it explicitly for one of them" : "override it to choose one";
+    {
+        return HasMemberLike(type, member) || HasOtherKind() || InterfaceMembersLike(member, type).Any(inherited => IsHiddenInDotNet(type, inherited))
+            ? "implement it explicitly for one of them"
+            : "override it to choose one";
+
+        // A property with the name of a method, or the reverse.
+        bool HasOtherKind() => SelfAndSupertypesOf(type)
+            .Where(static declaring => declaring is not InterfaceSymbol)
+            .SelectMany(MembersOf)
+            .Any(own => own.Name == member.Name && own is FunctionSymbol != member is FunctionSymbol);
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="type"/> declares a member that would implement <paramref name="member"/>, one of an
+    /// interface, but is not marked <c>override</c>. That is reported, and says all that is left to do.
+    /// </summary>
+    private bool OnlyLacksOverride(DeclaredTypeSymbol type, ValueSymbol member)
+        => MembersLike(type, member).FirstOrDefault() is { } own && own.ContainingType == type && WillBeReportedWithoutOverride(own);
 
     private static bool IsAbstract(ValueSymbol member) => member is FunctionSymbol { IsAbstract: true } or ValueMemberSymbol { IsAbstract: true };
 

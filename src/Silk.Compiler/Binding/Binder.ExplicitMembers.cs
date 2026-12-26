@@ -849,13 +849,13 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether <see cref="CheckMembersBesideExplicit"/> reports that <paramref name="method"/> is not marked
+    /// Gets whether <see cref="CheckMembersBesideExplicit"/> reports that <paramref name="member"/> is not marked
     /// <c>override</c>. That is not known while the types cannot be compared.
     /// </summary>
-    private bool WillBeReportedWithoutOverride(FunctionSymbol method)
-        => !IsMarkedOverride(method)
-            && DeclaringTypeOfMember(method) is { } type
-            && FindMembersToImplementAgain(method, type).Any(shared => CanCompareTypes([method, .. shared]) && TypeOf(method) != TypeSymbol.Error && FitsAllOf(method, shared));
+    private bool WillBeReportedWithoutOverride(ValueSymbol member)
+        => !IsMarkedOverride(member)
+            && DeclaringTypeOfMember(member) is { } type
+            && FindMembersToImplementAgain(member, type).Any(shared => CanCompareTypes([member, .. shared]) && TypeOf(member) != TypeSymbol.Error && FitsAllOf(member, shared));
 
     private bool FitsAllOf(ValueSymbol member, ImmutableArray<ValueSymbol> shared)
         => shared.All(other => DeclarationObstacleOf(other) is null && TypeOf(other) != TypeSymbol.Error && Fits(member, other));
@@ -1208,13 +1208,15 @@ internal sealed partial class Binder
                 || FindExplicitImplementation(type, member) is not { } running
                 || running.ContainingType is not { IsInterface: true } declaring
                 || declaring == type
-                || IsInConflict(type, member))
+                || IsInConflict(type, member)
+                || OnlyLacksOverride(type, member)
+                || IsReportedInBaseClass(type, member))
             {
                 continue;
             }
 
             DeclareConflict(type, member);
-            ReportSeveralImplementations(type, member.Name, first, second);
+            ReportSeveralImplementations(type, member, first, second);
         }
     }
 
