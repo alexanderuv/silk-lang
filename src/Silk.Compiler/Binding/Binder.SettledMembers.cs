@@ -40,12 +40,12 @@ internal sealed partial class Binder
         if (FindBodyBesideAnother(type, member) is not { } settling)
             return null;
 
-        // A class cannot hide what it inherits from its base class (rule 4.9.4).
+        // A class cannot hide what it inherits from its base class (rule 4.9.4), nor an override of that.
+        var shared = FindSharedMembers(member, type);
         var baseClass = SilkBaseClassOf(type);
-        if (baseClass?.AllInterfaces.Contains(member.ContainingType) is true && !IsOnlyInInterface(baseClass, member))
+        if (baseClass is not null && shared.Any(other => baseClass.AllInterfaces.Contains(other.ContainingType) && !IsOnlyInInterface(baseClass, other)))
             return null;
 
-        var shared = FindSharedMembers(member, type);
         var first = FindFirstWith(shared, type);
         return FindClassImplementations(type, shared, includesOwn).IsEmpty
             && !ComesBeforeDefault(type, first, member, shared, settling, MethodsOf(member))
