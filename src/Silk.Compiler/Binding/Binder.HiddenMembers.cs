@@ -142,7 +142,7 @@ internal sealed partial class Binder
 
         // An interface has no nested types. A member of the kind of the inherited one implements it instead, or must be
         // marked 'override' to do so.
-        var ofInterface = InterfaceMembersOf(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
+        var ofInterface = InheritedFromInterfaces(type, name).FirstOrDefault(inherited => !_failedOverrides.Contains(inherited)
             && (member is TypeSymbol || inherited is FunctionSymbol != member is FunctionSymbol));
         return ofInterface is null ? null : (OwnerOf(ofInterface), ofInterface, ofInterface is FunctionSymbol ? Method : "property", DeclaredAtOf(ofInterface));
 

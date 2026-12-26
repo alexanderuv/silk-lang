@@ -887,6 +887,12 @@ internal sealed partial class Binder
         {
             if (FindExplicitImplementation(type, member, includesOwn) is not { } found)
             {
+                if (FindDotNetClassWithExplicit(type, member) is { } dotNet)
+                {
+                    ReportExplicitInDotNetClass(dotNet, member, type, span, site.Scope);
+                    return true;
+                }
+
                 if (FindSettlingInterface(type, member, includesOwn) is not { } settling)
                     continue;
 
@@ -912,6 +918,25 @@ internal sealed partial class Binder
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Reports the use at <paramref name="span"/> of <paramref name="member"/>, one of an interface of <paramref name="type"/>,
+    /// which <paramref name="implementing"/>, a class of another language that the type extends, implements only explicitly.
+    /// The use is in <paramref name="scope"/>.
+    /// </summary>
+    private void ReportExplicitInDotNetClass(MetadataTypeSymbol implementing, ValueSymbol member, NamedTypeSymbol type, TextSpan span, Scope scope)
+    {
+        // The implementation is for what the member overrides, if it does.
+        var @interface = SlotsOf(member).First().ContainingType!;
+        var names = new TypeNames([type, implementing.SilkType, @interface]);
+        _diagnostics.Report(
+            DiagnosticDescriptors.Binder.ExplicitMemberUsedOnType,
+            span,
+            names.Of(implementing.SilkType),
+            $"{names.Of(@interface)}.{member.Name}",
+            names.Of(@interface),
+            TokenSpelling.InCode(NameIn(@interface, scope)));
     }
 
     /// <summary>

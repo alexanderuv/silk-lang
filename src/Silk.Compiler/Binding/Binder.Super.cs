@@ -185,8 +185,7 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Checks that the body of <paramref name="method"/>, one of a .NET interface, is the one that <paramref name="super"/>
-    /// means at <paramref name="name"/>, or reports that the .NET base class or another .NET interface has one instead that no
-    /// program can call.
+    /// means at <paramref name="name"/>, or reports that another .NET interface has one instead that no program can call.
     /// </summary>
     private bool CheckRunsOnSuper(MetadataMethod method, BoundSelfExpression super, TextSpan name)
     {
@@ -197,16 +196,15 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Gets whether the .NET base class or another .NET interface has a body instead of <paramref name="method"/>, one of a .NET
-    /// interface, that no program can call on <paramref name="super"/>.
+    /// Gets whether another .NET interface has a body instead of <paramref name="method"/>, one of a .NET interface, that no
+    /// program can call on <paramref name="super"/>.
     /// </summary>
     private bool IsReplacedOnSuper(MetadataMethod method, BoundSelfExpression super)
     {
         return super switch
         {
             { InheritingType: { } inheriting }
-                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod))
-                    || IsImplementedByDotNet(inheriting, method),
+                => InterfacesOfDotNetBase(inheriting).Concat(inheriting.AllInterfaces).Any(type => UnnamedOverridesOf(inheriting, type).Any(IsOfMethod)),
             // The overrides in an interface of a Silk assembly are members that the program names itself.
             { SuperType: MetadataTypeSymbol listed }
                 => listed.AllInterfaces.OfType<MetadataTypeSymbol>().Prepend(listed).Any(type => !type.IsSilkInterface && type.ExplicitImplementations.Any(IsOfMethod)),

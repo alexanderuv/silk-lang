@@ -335,6 +335,36 @@ internal sealed partial class Binder
     }
 
     /// <summary>
+    /// Finds the class of another language that <paramref name="type"/>, a class, extends and that implements
+    /// <paramref name="member"/>, one of an interface of the type, only explicitly, so that the type does not inherit the member
+    /// (rule 4.10.3). One that overrides the implemented member with a more specific type is a member of the type, which must
+    /// implement it again.
+    /// </summary>
+    /// <returns>The class, or <see langword="null"/> if there is none.</returns>
+    private MetadataTypeSymbol? FindDotNetClassWithExplicit(NamedTypeSymbol type, ValueSymbol member)
+    {
+        if ((type as MetadataTypeSymbol ?? (type as ClassSymbol)?.DotNetBaseClass)?.ClosestOutsideSilk is not { IsInterface: false } dotNet
+            || !SlotsOf(member).All(slot => slot is MetadataMethod method && dotNet.Implements(method))
+            || !dotNet.Supertypes.Types.Contains(member.ContainingType)
+                && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType)))
+        {
+            return null;
+        }
+
+        // Those of a class of Silk further up include the bridges to defaults.
+        var implementing = dotNet.LookupLevels.Types
+            .SelectMany(static level => level)
+            .FirstOrDefault(declaring => !declaring.Assembly.IsSilk && declaring.ExplicitImplementations.Any(own => SlotsOf(member).Contains(own.Overridden)));
+        if (implementing is null || HasPublicMemberLike(type, member))
+            return null;
+
+        // One of Silk that is not public comes first too, which is reported.
+        return type is DeclaredTypeSymbol declared && FindMemberLikeThatIsNotPublic(declared, member) is { } closest && IsBelowDotNet(type, closest)
+            ? null
+            : implementing;
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="implementation"/>, a method or accessor that <paramref name="type"/> inherits, hides the one
     /// that .NET would run for <paramref name="called"/>, a method or accessor of an interface. That one has exactly the type
     /// of the interface member, so the other implements it only where an interface overrides it with a more specific type.
@@ -366,7 +396,8 @@ internal sealed partial class Binder
     {
         var includesOwn = !(isSuper && type is DeclaredTypeSymbol declared && IsIn(declared, site.Scope));
         NamedTypeSymbol? closest = null;
-        List<ValueSymbol> properties = [.. InterfaceMembersOf(type, name, includesOwn).Where(static member => member is ValueMemberSymbol)];
+        List<ValueSymbol> members = [.. InheritedFromInterfaces(type, name, includesOwn)];
+        var properties = members.FindAll(static member => member is ValueMemberSymbol);
         var effective = WithoutOverridden(properties.Where(property => isSuper || IsVisible(property, site)));
         foreach (var inherited in type.AllInterfaces.Where(CanHaveIt))
         {
@@ -388,7 +419,7 @@ internal sealed partial class Binder
             => ((inherited is MetadataTypeSymbol dotNet ? DeclaresInstanceMember(dotNet, name) && IsVisible(dotNet, site.Scope) : DeclaresMember(NamedTypeOf(inherited), name, site))
                     || isSuper && FindOwnProperty(inherited, name) is { } property && IsNamedOnSuper(property, site))
                 && (!PublicMembersOf(inherited).Any(member => member.Name == name)
-                    || InterfaceMembersOf(type, name, includesOwn).Any(member => OwnerOf(member) == inherited));
+                    || members.Exists(member => OwnerOf(member) == inherited));
 
         bool SaysMoreThan(ValueMemberSymbol property, ValueMemberSymbol other)
             => isSuper && property.IsAbstract != other.IsAbstract ? other.IsAbstract
@@ -506,6 +537,14 @@ internal sealed partial class Binder
     /// </summary>
     private IEnumerable<ValueSymbol> InterfaceMembersOf(NamedTypeSymbol type, string name, bool includesOwn = true)
         => InterfaceMembersToRun(type, name, includesOwn).Where(member => IsKnownTo(type, member));
+
+    /// <summary>
+    /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, without the members that a use on
+    /// <paramref name="type"/> does not mean, because a class of another language implements them explicitly (see
+    /// <see cref="FindDotNetClassWithExplicit"/>). The type can still implement those again.
+    /// </summary>
+    private IEnumerable<ValueSymbol> InheritedFromInterfaces(NamedTypeSymbol type, string name, bool includesOwn = true)
+        => InterfaceMembersOf(type, name, includesOwn).Where(member => FindDotNetClassWithExplicit(type, member) is null);
 
     /// <summary>
     /// Gets what <see cref="InterfaceMembersOf(NamedTypeSymbol, string, bool)"/> does, with all members of the interfaces that

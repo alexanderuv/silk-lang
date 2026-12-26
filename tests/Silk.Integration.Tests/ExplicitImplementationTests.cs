@@ -919,7 +919,7 @@ public sealed class ExplicitImplementationTests
             Print(Clients.Greet(Both()))
             Work(OfWorker()); Work(Idle()); Work(Sleeping()); Work(Again()); Work(Inherits()); Work(Plain())
             Print("${Again().Work(1)} ${Clients.Copy(Copier())} ${Clients.Copy(Overrides())} ${Overrides().Clone()}")
-            Keeps().Dispose()
+            (Keeps() as IDisposable).Dispose()
             Print(Clients.Greet(Settles()))
         }
         """,
