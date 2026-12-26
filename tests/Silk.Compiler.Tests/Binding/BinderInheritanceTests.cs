@@ -1,3 +1,4 @@
+using Silk.Compiler.Binding;
 using static Silk.Compiler.Tests.Binding.BinderTestHelper;
 
 namespace Silk.Compiler.Tests.Binding;
@@ -28,6 +29,63 @@ public sealed class BinderInheritanceTests
     [InlineData("final abstract", "1:7: 'final' and 'abstract' cannot be combined")]
     public void OpenFinalAndAbstract_CannotBeCombined(string modifiers, string error)
         => AssertErrors($"{modifiers} class A\nfunc Main() {{ }}", $"SILK2162 {error}");
+
+    /// <summary>
+    /// The base class of a class is at least as visible as the class (rule 4.5.3).
+    /// </summary>
+    [Theory]
+    [InlineData("public class B : A()", "SILK2187 2:18: Cannot extend 'A' because it is less visible than 'B'")]
+    [InlineData("public class B : A { init() : super() { } }", "SILK2187 2:18: Cannot extend 'A' because it is less visible than 'B'")]
+    [InlineData("class O { protected open class N; class M : N() }", "SILK2187 2:45: Cannot extend 'N' because it is less visible than 'M'")]
+    [InlineData("class B : A()")]
+    [InlineData("public class O { private class N : A() }")]
+    public void BaseClass_IsAsVisibleAsTheClass(string declaration, params string[] errors)
+        => AssertErrors($"open class A\n{declaration}\nfunc Main() {{ }}", errors);
+
+    /// <summary>
+    /// An object converts to its base classes and interfaces wherever a value is expected (rules 3.2 and 3.3). The bound tree says
+    /// so with a conversion that keeps the type of the object.
+    /// </summary>
+    [Theory]
+    [InlineData("A")]
+    [InlineData("I")]
+    public void Object_ConvertsToItsBaseTypes(string type)
+    {
+        var conversion = Assert.IsType<BoundConversionExpression>(Assert.IsType<BoundVariableDeclaration>(MainOf(AssertNoDiagnostics(
+            $$"""
+            interface I
+            open class A : I
+            open class B : A()
+            class C : B()
+            class Holder(var P: {{type}} = C())
+            func Take(x: {{type}} = C()) { }
+            func Give(): {{type}} = C()
+            func Return(): {{type}} { return C() }
+            func Main() {
+                Take(C()); Holder(C()).P = C(); var v: {{type}} = B(); v = C()
+                let x: {{type}} = C()
+            }
+            """)).Statements[^1]).Initializer);
+
+        Assert.Equal((type, "C"), (conversion.Type.Name, conversion.Operand.Type.Name));
+    }
+
+    /// <summary>
+    /// The reverse needs a cast, also where the object is of the subclass.
+    /// </summary>
+    [Theory]
+    [InlineData("let b: B = a", "SILK2009 6:12: Cannot convert type 'A' to 'B'")]
+    [InlineData("let b: B = i", "SILK2009 6:12: Cannot convert type 'I' to 'B'")]
+    [InlineData("var b = B(); b = a", "SILK2009 6:18: Cannot convert type 'A' to 'B'")]
+    [InlineData("h.P = a", "SILK2009 6:7: Cannot convert type 'A' to 'B'")]
+    [InlineData("if i is B { return a }", "SILK2009 6:20: Cannot convert type 'A' to 'B'")]
+    [InlineData("Take(a)", "SILK2007 6:6: Argument for parameter 'b' of 'Take': cannot convert type 'A' to 'B'")]
+    [InlineData("Take(b: i)", "SILK2007 6:9: Argument for parameter 'b' of 'Take': cannot convert type 'I' to 'B'")]
+    [InlineData("Holder(a)", "SILK2007 6:8: Argument for parameter 'P' of 'Holder': cannot convert type 'A' to 'B'")]
+    public void ObjectOfABaseType_DoesNotConvertToASubclass(string statement, string error)
+        => AssertErrors(
+            $"interface I; open class A : I\nclass B : A()\nclass Holder(var P: B)\nfunc Take(b: B) {{ }}\nfunc F(a: A, i: I, h: Holder): B {{\n{statement}\nreturn B() }}\nfunc Main() {{ }}",
+            error);
 
     /// <summary>
     /// A cycle is reported once in each type that is part of it, and a class that only leads to one is not (rule 4.7.1).

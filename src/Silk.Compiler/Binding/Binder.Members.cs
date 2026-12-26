@@ -332,7 +332,7 @@ internal sealed partial class Binder
             && !isFailedMember
             && !mayMissInherited
             && !HasVisibleMember(type, callee.Name, site)
-            && FindHiddenMember(type, callee.Name, site) is null)
+            && !FindHiddenMembers(type, callee.Name, site).Any())
         {
             _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, callee.MemberName.Span);
             return new BoundErrorExpression(syntax);

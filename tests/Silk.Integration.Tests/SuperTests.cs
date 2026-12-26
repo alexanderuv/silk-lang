@@ -343,6 +343,48 @@ public sealed class SuperTests
             "base 2 base 2 base 2 base 2 base 2\n5 3 sub true\nPoint(X=8)\n0\n");
 
     /// <summary>
+    /// The label of an interface or a struct changes nothing either: <c>self</c> still runs the member of the object, and
+    /// <c>super</c> the default.
+    /// </summary>
+    [Fact]
+    public Task LabelOfAnInterfaceOrStruct_MeansTheSame()
+        => AssertRunsAsync(
+            """
+            interface Named {
+                func Name(): String = "Named"
+                var Size: Int get() = 1
+            }
+            interface Sized : Named {
+                override func Name(): String = "Sized"
+                override var Size: Int get() = 2
+                func Show() {
+                    Print("${self.Name()} ${self@Sized.Name()} ${self@Sized.Size} ${self@Sized === self}")
+                    Print("${super.Name()} ${super@Sized.Name()} ${super<Named>@Sized.Name()} ${super@Sized.Size} ${super<Named>@Sized.Size}")
+                }
+            }
+            class Box : Sized {
+                override func Name(): String = "Box"
+                override var Size: Int get() = 3
+            }
+            struct Point(var X: Int) : Named {
+                override func Name(): String = "Point $X"
+                override var Size: Int get() = 4
+                func Show() {
+                    Print("${self.Name()} ${self@Point.Name()} ${self@Point.Size}")
+                    Print("${super.Name()} ${super@Point.Name()} ${super<Named>@Point.Name()} ${super@Point.Size} ${super<Named>@Point.Size}")
+                }
+            }
+            func Main() { Box().Show(); Point(5).Show() }
+            """,
+            """
+            Box Box 3 true
+            Named Named Named 1 1
+            Point 5 Point 5 4
+            Named Named Named 1 1
+
+            """);
+
+    /// <summary>
     /// The nearest override in .NET runs, as <c>base</c> in C# does, with its own default values.
     /// </summary>
     [Fact]

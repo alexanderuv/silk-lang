@@ -17,8 +17,6 @@ public sealed class BinderDefaultMemberTests
     [InlineData("class C : I { func G() { F(); self.F(); P } }", "3:26: 'F'", "3:36: 'F'", "3:41: 'P'")]
     [InlineData("class C : I { func G() { super.F(); super<I>.F(); super.P; super<I>.P } }", "3:32: 'F'", "3:46: 'F'", "3:57: 'P'", "3:69: 'P'")]
     [InlineData("interface J : I { func G() = F() + P }", "3:30: 'F'", "3:36: 'P'")]
-    [InlineData("class C : I { override func F() = 2; override var P: Int = 1 }", "3:29: 'F'", "3:51: 'P'")]
-    [InlineData("interface J : I { override func F() = 2 }", "3:33: 'F'")]
     [InlineData("func Use(i: I) { i.F(); i.P; i.P = 1 }", "3:20: 'F'", "3:27: 'P'", "3:32: 'P'")]
     [InlineData("class C : I { func F() = 2; let P: Int = 1; func G() = F() + P }")]
     [InlineData("interface J : I { func F(): Int; let P: String }")]
@@ -26,6 +24,25 @@ public sealed class BinderDefaultMemberTests
         => AssertErrors(
             $"interface I {{ private func F() = 1; private var P: Int get() = 1 set(v) {{ }}\nfunc Own(other: I) = F() + self.P + other.F() }}\n{declaration}{Main}",
             [.. uses.Select(static use => $"SILK2066 {use} is private and cannot be used here")]);
+
+    [Theory]
+    [InlineData("class C : I { override func F() = 2 }", "SILK2066 3:29: 'F' is private and cannot be used here\n1:28: 'I.F' is declared here")]
+    [InlineData("class C : I { override var P: Int = 1 }", "SILK2066 3:28: 'P' is private and cannot be used here\n2:13: 'I.P' is declared here")]
+    [InlineData("struct S : I { override func F() = 2 }", "SILK2066 3:30: 'F' is private and cannot be used here\n1:28: 'I.F' is declared here")]
+    [InlineData("interface J : I { override func F() = 2 }", "SILK2066 3:33: 'F' is private and cannot be used here\n1:28: 'I.F' is declared here")]
+    public void OverrideOfAPrivateMember_IsReportedWithANoteAtTheMember(string declaration, string error)
+        => AssertErrors($"interface I {{ private func F() = 1\nprivate var P: Int get() = 1 set(v) {{ }} }}\n{declaration}{Main}", error);
+
+    /// <summary>
+    /// The interface limits the visibility that the error names, and the note is at its member.
+    /// </summary>
+    [Theory]
+    [InlineData("override func F(n: Int) = 2", "SILK2066 4:33: 'F' is protected and cannot be used here\n2:14: 'I.F' is declared here")]
+    [InlineData("override var P: Int = 2", "SILK2066 4:32: 'P' is protected and cannot be used here\n3:13: 'I.P' is declared here")]
+    public void OverrideOfAPrivateMemberOfAHiddenInterface_IsReportedWithANoteAtTheMember(string member, string error)
+        => AssertErrors(
+            $"class O {{ protected interface I {{ private func F(s: String) = 1\nprivate func F(n: Int) = 1\nprivate var P: Int get() = 1 }}; open class Z : I }}\nclass D : O.Z() {{ {member} }}{Main}",
+            error);
 
     /// <summary>
     /// A member is never visible where its type is not (rule 4.5.1), so a class does not show the defaults of a hidden interface.

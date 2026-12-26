@@ -50,7 +50,7 @@ public sealed class BinderPropertyOverrideTests
     [InlineData("open let P: Int = 1", "let P: Int = 2", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:10: 'A.P' is declared here")]
     [InlineData("abstract let P: Int", "let P: Int = 2", "SILK2122 3:5: 'P' must be marked 'override' because it overrides 'A.P'\n2:14: 'A.P' is declared here")]
     [InlineData("let P: Int = 1", "override let P: Int = 2", "SILK2196 3:14: Cannot override 'A.P' because it is not 'open'\n2:5: 'A.P' is declared here")]
-    [InlineData("private let P: Int = 1", "override let P: Int = 2", "SILK2066 3:14: 'P' is private and cannot be used here")]
+    [InlineData("private let P: Int = 1", "override let P: Int = 2", "SILK2066 3:14: 'P' is private and cannot be used here\n2:13: 'A.P' is declared here")]
     [InlineData("func P() { }", "override let P: Int = 2", "SILK2129 3:14: 'P' would hide the inherited method 'A.P'\n2:6: 'A.P' is declared here")]
     [InlineData("class P", "override let P: Int = 2", "SILK2129 3:14: 'P' would hide the inherited type 'A.P'\n2:7: 'A.P' is declared here")]
     [InlineData("", "override let P: Int = 2", "SILK2124 3:14: 'P' overrides nothing; no base type of 'B' has a member named 'P'")]

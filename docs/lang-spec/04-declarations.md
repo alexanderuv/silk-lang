@@ -528,10 +528,10 @@ class Dog(name: String) : Animal(name) {
 
 > **Rule 4.7.1:** A class has at most one base class and any number of interfaces, listed in any order. A struct and an interface list only interfaces.
 >
-> - The base class must be one that can be extended: an `open` or `abstract` class, a `sealed` class in the same file (Rule 4.13), or a .NET class that is neither `sealed` nor `static`.
+> - The base class must be one that can be extended: an `open` or `abstract` class, a `sealed` class in the same file (Rule 4.13), or a .NET class. A .NET class cannot be extended if it is `sealed` or `static`, if a subclass can call none of its constructors, or if it has an abstract member that a subclass cannot access, such as an `internal` one.
 > - `System.ValueType`, `System.Enum`, `System.Array`, `System.Delegate`, `System.MulticastDelegate`, delegate types, `Any` and `AnyObject` cannot be listed.
-> - An interface is listed at most once, although it may also be inherited through other types.
-> - A type cannot inherit from itself, directly or through other types.
+> - An interface is listed at most once, although it may also be inherited through other types. It has no constructor, so parentheses after it are an error.
+> - A type cannot inherit from itself, directly or through other types. A class that extends a class nested in it counts as such a cycle.
 > - The base class of a class, and the interfaces that an interface extends, must be at least as visible as the type that lists them (Rule 4.5.3).
 
 ### Calling the Base Constructor
