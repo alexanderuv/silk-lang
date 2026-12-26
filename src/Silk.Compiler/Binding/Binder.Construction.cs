@@ -21,8 +21,8 @@ internal sealed partial class Binder
 {
     // The 'this' and 'base' in calls that call no constructor with 'self' or 'super' instead, or that something has as its name.
     private readonly HashSet<IdentifierExpression> _ordinaryNames = [];
-    // The types with a 'this' in the code that creates their objects, where nothing known has that name. It is meant as 'self',
-    // and may assign or read any property.
+    // The types with a 'this' in the code that creates their objects, where no usable value has that name (see
+    // 'ReportUndefinedName'). It may be meant as 'self', and assign or read any property.
     private readonly HashSet<DeclaredTypeSymbol> _constructedWithUndefinedThis = [];
 
     /// <summary>
@@ -179,11 +179,11 @@ internal sealed partial class Binder
     private IdentifierExpression? FindOtherNameInCall(CallExpression syntax, BindingContext context)
     {
         var callee = WithoutParentheses(syntax.Callee);
-        var isOfInit = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword };
-        if ((isOfInit ? WithoutParentheses(((MemberAccessExpression)callee).Target) : callee) is not IdentifierExpression { Name: "this" or "base" } name)
+        var ofInit = callee is MemberAccessExpression { MemberName.Kind: TokenKind.InitKeyword, Target: var target } ? WithoutParentheses(target) : null;
+        if ((ofInit ?? callee) is not IdentifierExpression { Name: "this" or "base" } name)
             return null;
 
-        if ((isOfInit || context.IsInConstructorBody) && IsUndefined(name, context))
+        if ((ofInit is not null || context.IsInConstructorBody) && IsUndefined(name, context))
             return name;
 
         _ordinaryNames.Add(name);

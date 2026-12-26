@@ -611,7 +611,8 @@ internal sealed partial class Binder
     /// Reports that the simple name <paramref name="name"/> means nothing in an expression, which
     /// <paramref name="undefined"/> says of a name, or that it is that of a type or, in a class or
     /// struct, of an inherited member that it cannot use (rule 4.5.7). Nothing is reported in a class
-    /// or struct that may inherit a member of the name (rule 4.10.3).
+    /// or struct that may inherit a member of the name (rule 4.10.3). In the code that creates an object, a <c>this</c> is
+    /// remembered in <see cref="_constructedWithUndefinedThis"/>, whatever is reported.
     /// </summary>
     /// <param name="undefined">What to report of a name that means nothing.</param>
     /// <param name="span">Where the name is.</param>
