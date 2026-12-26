@@ -347,8 +347,9 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether <paramref name="type"/>, a class or struct, has a member like <paramref name="method"/>, one of its
     /// interfaces, that cannot implement it, because of its type or because it is not <c>public</c>. That is reported (see
-    /// <see cref="FindMissingInterfaceMembers"/>), so it is never the case in an abstract class or if a class of a library has
-    /// settled what implements the method. While a type that tells is not known yet, the member counts as one that can.
+    /// <see cref="FindMissingInterfaceMembers"/>), so it is never the case in an abstract class, or if a base class that can be
+    /// created has the interface and is not reported itself. While a type that tells is not known yet, the member counts as one
+    /// that can.
     /// </summary>
     private bool LacksImplementation(DeclaredTypeSymbol type, FunctionSymbol method)
         => type is not ClassSymbol { IsAbstract: true }
@@ -358,6 +359,9 @@ internal sealed partial class Binder
             && (FindMemberLikeThatIsNotPublic(type, method) is not null || CanCompareTypes([closest, method]) && FindFittingMember(type, method) is null)
             && ClosestOutsideSilk(type)?.Supertypes.Types.Contains(method.ContainingType) is not true
             && CheckedLibraryClassOf(type)?.AllInterfaces.Contains(method.ContainingType) is not true
+            && (CheckedBaseClassOf(type) is not { } checkedBase
+                || !checkedBase.AllInterfaces.Contains(method.ContainingType)
+                || LacksImplementation(checkedBase, method))
             && !IsImplementedByDotNet(type, method);
 
     /// <summary>

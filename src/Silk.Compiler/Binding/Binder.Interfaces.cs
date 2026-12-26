@@ -1548,9 +1548,7 @@ internal sealed partial class Binder
     {
         // The closest base class that can be created was checked itself. It has every member of its interfaces, or was
         // reported for those that it lacks, so its subclasses are not reported for them again.
-        var checkedBase = BaseClassOf(type);
-        while (checkedBase is { IsAbstract: true })
-            checkedBase = checkedBase.BaseType as ClassSymbol;
+        var checkedBase = CheckedBaseClassOf(type);
 
         // What a member of a class with an error was meant to implement is not missing.
         HashSet<ValueSymbol> implemented =
@@ -1737,6 +1735,18 @@ internal sealed partial class Binder
         // runs instead of a default.
         bool RunsInDotNetBase(ValueSymbol member) => MethodsOf(member).Any(method => method.CalledThrough.Any(overridden
             => overridden is MetadataMethod dotNet && HasDotNetInterface(type, dotNet.DeclaringType) && IsImplementedByDotNet(type, dotNet)));
+    }
+
+    /// <summary>
+    /// Gets the closest base class of <paramref name="type"/> in the program that can be created, which was checked itself, or
+    /// <see langword="null"/> if there is none.
+    /// </summary>
+    private static ClassSymbol? CheckedBaseClassOf(DeclaredTypeSymbol type)
+    {
+        var baseClass = BaseClassOf(type);
+        while (baseClass is { IsAbstract: true })
+            baseClass = BaseClassOf(baseClass);
+        return baseClass;
     }
 
     /// <summary>
