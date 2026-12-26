@@ -77,6 +77,20 @@ public sealed class BinderExplicitMemberTests
             "SILK2313 6:31: 'A' has no member that 'A.G' could implement\n1:20: 'Z.G' is declared here",
             "SILK2313 6:81: 'A' has no member that 'A.Hidden' could implement");
 
+    /// <summary>
+    /// The member of the interface says which type the value has (rule 4.10.6). Where it is not known, neither is the type.
+    /// </summary>
+    [Theory]
+    [InlineData("class C { override func A.H() = VALUE }", "SILK2311 2:25: 'C' does not list 'A', so it cannot implement 'A.H'")]
+    [InlineData("class C { override let A.P = VALUE }", "SILK2311 2:24: 'C' does not list 'A', so it cannot implement 'A.P'")]
+    [InlineData("class C { override func B.H() = VALUE }", "SILK2014 2:25: The type 'B' could not be found")]
+    [InlineData("class C : A { override func A.G() = VALUE; override func A.H() = 1; override let A.P = 1 }", "SILK2313 2:31: 'A' has no member that 'A.G' could implement")]
+    public void ValueOfAnUnknownType_NeedsNoTypeOfItsOwn(string type, string error)
+    {
+        foreach (var value in new[] { "true ? 1 : \"a\"", "if true { 1 } else { \"a\" }", "when { true -> 1; else -> \"a\" }", ".Red" })
+            AssertErrors($"interface A {{ func H(): Any; let P: Any }}\n{type.Replace("VALUE", value)}{Main}", error);
+    }
+
     [Fact]
     public void Modifiers_CannotSayWhereItIsUsedOrOverridden()
         => AssertErrors(

@@ -177,4 +177,35 @@ public sealed class BinderAssignmentTests
             }
             """, DiagnosticDescriptors.Binder.InvalidAssignmentTarget, 2, 13);
     }
+
+    /// <summary>
+    /// The type that the value is assigned to is not known, so its branches need no common type.
+    /// </summary>
+    [Theory]
+    [InlineData("page.Main = c ? Rect() : Circle()")]
+    [InlineData("page.Main = if c { Rect() } else { Circle() }")]
+    [InlineData("page.Main = when { c -> Rect(); else -> Circle() }")]
+    [InlineData("page.Titel = c ? 1 : \"a\"", "SILK2065 6:6: The type 'Page' has no member named 'Titel'")]
+    [InlineData("titel = c ? 1 : \"a\"", "SILK2001 6:1: The name 'titel' does not exist in the current context")]
+    [InlineData("titel[0] = c ? 1 : \"a\"", "SILK2001 6:1: The name 'titel' does not exist in the current context")]
+    public void ConditionalAssignedToAnUnknownType_NeedsNoCommonType(string assignment, params string[] errors)
+        => AssertErrors(
+            $$"""
+            interface Shape
+            class Rect : Shape
+            class Circle : Shape
+            class Page { var Main: Shap = Rect() }
+            func Draw(page: Page, c: Bool) {
+            {{assignment}}
+            }
+            func Main() { }
+            """,
+            ["SILK2014 4:24: The type 'Shap' could not be found", .. errors]);
+
+    [Fact]
+    public void ValueAssignedToAnUnknownName_StillReportsItsOwnErrors()
+        => AssertErrors(
+            "func Main() { titel = true ? count : \"a\" }",
+            "SILK2001 1:15: The name 'titel' does not exist in the current context",
+            "SILK2001 1:30: The name 'count' does not exist in the current context");
 }

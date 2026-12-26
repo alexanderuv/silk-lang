@@ -171,4 +171,19 @@ public sealed class TernaryTests
             }
             """, "4\n-1\n");
     }
+
+    [Fact]
+    public void TernaryForAPropertyOfAnUnknownType_NeedsNoCommonType()
+        => AssertDiagnostics(
+            """
+            interface Shape
+            class Rect : Shape
+            class Circle : Shape
+            class Page { var Main: Shap = Rect(); var Title: String = "a" }
+            func Draw(page: Page, c: Bool) { page.Main = c ? Rect() : Circle() }
+            func Rename(page: Page, c: Bool) { page.Titel = c ? 1 : "a" }
+            func Main() { }
+            """,
+            "SILK2014 4:24: The type 'Shap' could not be found",
+            "SILK2065 6:41: The type 'Page' has no member named 'Titel'");
 }

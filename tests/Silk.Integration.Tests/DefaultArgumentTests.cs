@@ -427,4 +427,21 @@ public sealed class DefaultArgumentTests
     private static MethodInfo Method(Type program, string name)
         => program.GetMethod(name, BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"No method '{name}'.");
+
+    [Fact]
+    public async Task DefaultOfAParameterNamedLikeItsType_UsesTheType()
+        => await AssertRunsAsync("""
+            import System.Text
+            class Log(let Encoding: Encoding = Encoding.UTF8)
+            func Main() { Print(Log().Encoding.WebName) }
+            """, "utf-8\n");
+
+    [Fact]
+    public void DefaultOfAParameterNamedLikeItsUnknownType_IsNotReported()
+        => AssertDiagnostics(
+            """
+            class Log(let Encoding: Encoding = Encoding.UTF8)
+            func Main() { }
+            """,
+            "SILK2014 1:25: The type 'Encoding' could not be found");
 }

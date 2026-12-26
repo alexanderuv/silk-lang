@@ -59,6 +59,14 @@ internal readonly record struct ExpressionUse(
     public static ExpressionUse Expecting(TypeSymbol type) => new(IsValueUsed: true, type);
 
     /// <summary>
+    /// Gets the use of the value that the type of <paramref name="member"/> is inferred from. An explicit implementation
+    /// takes the type of the interface member instead (rule 4.10.6), which is not known if its own type is still to be inferred.
+    /// </summary>
+    /// <param name="member">The function or property.</param>
+    public static ExpressionUse Inferring(ValueSymbol member)
+        => member is MethodSymbol { ExplicitName: not null } or PropertySymbol { ExplicitName: not null } ? Expecting(TypeSymbol.Error) : Value;
+
+    /// <summary>
     /// Gets the use of a value that takes its own type and is compared with one of
     /// <paramref name="type"/>, such as an operand of <c>==</c>.
     /// </summary>
@@ -66,8 +74,8 @@ internal readonly record struct ExpressionUse(
     public static ExpressionUse ComparedWith(TypeSymbol type) => Value with { MemberType = type };
 
     /// <summary>
-    /// Gets the use of a value in a place that has been reported, such as one assigned to a name that
-    /// does not exist. It takes its own type, and is bound only for its own errors.
+    /// Gets the use of a value in a place that has been reported, such as one that a
+    /// constructor returns. It takes its own type, and is bound only for its own errors.
     /// </summary>
     public static ExpressionUse Misplaced => Value with { MemberType = TypeSymbol.Error };
 }

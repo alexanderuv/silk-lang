@@ -1195,4 +1195,17 @@ public sealed class ExplicitImplementationTests
     public void ExampleOfTheSpecification_IsAnErrorOnTheClass() => AssertDiagnostics(
         $"{Example}\nfunc Main() {{ Lines().Next() }}",
         "SILK2315 23:23: 'Lines' implements 'Reader.Next' only for 'Reader'; use it on '(... as Reader)'");
+
+    /// <summary>
+    /// The branches need no common type, because each is converted to the type of the interface member.
+    /// </summary>
+    [Fact]
+    public async Task ConditionalValues_TakeTheTypeOfTheInterfaceMember()
+        => await AssertRunsAsync(
+            """
+            interface A { func H(c: Bool): Any; let P: Any }
+            class C : A { override func A.H(c: Bool) = c ? 1 : "a"; override let A.P = true ? 'p' : 2 }
+            func Main() { let a: A = C(); Print(a.H(true)); Print(a.H(false)); Print(a.P) }
+            """,
+            "1\na\np\n");
 }

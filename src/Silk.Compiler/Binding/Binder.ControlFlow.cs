@@ -142,7 +142,7 @@ internal sealed partial class Binder
     /// type <c>Nothing</c> (such as a <c>return</c>) fit any type. Where the use expects a
     /// type, the type is the expected type, and each branch is converted to it when the
     /// conditional settles, so a branch that does not convert is reported at that branch;
-    /// an expected type that failed to bind gives the error type, reporting nothing more.
+    /// an expected type that is not known gives the error type, reporting nothing more.
     /// Otherwise the type is the branches' common type (see <see cref="CommonType"/>), so
     /// only implicit conversions apply: <c>Int</c> and <c>Long</c> give <c>Long</c>, a class and
     /// its base class give the base class, but <c>Int</c> and <c>String</c> are an error, or give
@@ -180,7 +180,7 @@ internal sealed partial class Binder
             return TypeSymbol.Error;
         }
 
-        // An expected type that failed to bind was reported where it is written, and
+        // An expected type that is not known follows from an error that has been reported, and
         // nothing converts to it or fails to.
         if (use.ExpectedType == TypeSymbol.Error)
             return TypeSymbol.Error;

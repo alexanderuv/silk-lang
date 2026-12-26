@@ -176,6 +176,36 @@ public sealed class BinderDefaultArgumentTests
         Assert.Equal("The default value of 'b' can refer only to parameters declared before it, not to 'b'", d.Message);
     }
 
+    /// <summary>
+    /// A parameter whose type is not known may have the type that its name, or a misspelled one, stands for. The default value
+    /// then uses the type, as it does where the type is known.
+    /// </summary>
+    [Theory]
+    [InlineData("class Log(let Encoding: Encoding = Encoding.UTF8)", "Encoding")]
+    [InlineData("struct Log(let Encoding: Encoding = Encoding.UTF8)", "Encoding")]
+    [InlineData("class Log { init(Encoding: Encoding = Encoding.GetEncoding(1)) { } }", "Encoding")]
+    [InlineData("func Log(Encoding: Encoding = Encoding.UTF8.EncodingName) { }", "Encoding")]
+    [InlineData("func Log(Encoding: Encoding = Encoding()) { }", "Encoding")]
+    [InlineData("class Log(let N: Int = Encoding.Size, let Encoding: Encoding = Encoding.UTF8)", "Encoding")]
+    [InlineData("class Color(let N: Int)\nclass Log(let Color: Colr = Color(1))", "Colr")]
+    [InlineData("func Log(Int32: Int23 = Int32.MaxValue) { }", "Int23")]
+    public void DefaultNamingAParameterOfAnUnknownType_IsNotReported(string declaration, string type)
+    {
+        var d = AssertSingleError($"{declaration}\nfunc Main() {{ }}", DiagnosticDescriptors.Binder.UndefinedType, type);
+
+        Assert.Equal($"The type '{type}' could not be found", d.Message);
+    }
+
+    [Theory]
+    [InlineData("let Encoding: Encoding = Encoding.UTF8")]
+    [InlineData("let Encoding: Encoding = Encoding.GetEncoding(\"utf-8\")")]
+    public void DefaultNamingTheTypeOfItsOwnParameter_UsesTheType(string parameter)
+    {
+        var (program, _) = Bind($"import System.Text\nclass Log({parameter})\nfunc Main() {{ }}");
+
+        Assert.Empty(program.Diagnostics);
+    }
+
     [Fact]
     public void LocalInADefault_ShadowsALaterParameterOfTheSameName()
     {
