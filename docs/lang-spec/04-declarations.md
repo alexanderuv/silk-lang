@@ -230,7 +230,7 @@ pair.A.Count = 5        // pair is now Pair(Counter(5), Counter(0))
 pair.B.Count = 5        // ERROR: 'B' is a 'let' property
 ```
 
-> The rule applies at each step. In `a.P.Q.Count = 5`, where `P` and `Q` are structs, the copy of `Q` is stored into the copy of `P`, which is stored into `a`. A class object ends the chain, because it is changed in place. Otherwise the change is an error, for example when the property has no setter, or only a C# `init` accessor. A struct returned by a function call may not change, unless the call returns a reference.
+> The rule applies at each step. In `a.P.Q.Count = 5`, where `P` and `Q` are structs, the copy of `Q` is stored into the copy of `P`, which is stored into `a`. A class object ends the chain, because it is changed in place. Otherwise the change is an error, for example when the property has no setter, or only a C# `init` accessor that the code cannot use (Rule 4.7.3). A struct returned by a function call may not change, unless the call returns a reference.
 
 > **Rule 4.4.2.1:** The object and any subscript arguments are evaluated once, then the right side of the assignment or the method's arguments, and only then is the copy read, changed and stored back. A compound assignment such as `box.Item.Count += f()` reads the copy before it evaluates the right side, as it reads the left side first for a local. A type's own `operator func +=` is a method call, so its argument is evaluated first. Each setter runs once.
 >
@@ -563,6 +563,23 @@ class Cat : Animal {
 > 5. run the body of the `init(...)` constructor, when that is the one being run
 >
 > Initializers and blocks can read the properties that a base class declares. Rule 4.6.3 still applies: `self` cannot be used in any other way until every property that the class declares is assigned. Reading a default property of an interface is such a use, because its getter can use the whole object. An inherited `let` property cannot be assigned.
+>
+> A C# `init` property that the class inherits from a .NET class can be assigned by the class's own `init` blocks and the bodies of its `init(...)` constructors, with or without `: self(...)`, as in C#. They name it alone, or on `self` or `super`, and may assign it more than once. The same holds for a C# subscript with an `init` accessor, on `self`. No other code can assign one, and it cannot be assigned through another object. One that comes from an interface cannot be assigned at all.
+>
+> The rules for any other .NET setter apply too: every property that the class declares must be assigned first (Rule 4.6.3), the accessor must be visible (Rule 4.5.6), and a struct in the property is changed in a copy (Rule 4.4.2). Nothing has to assign an `init` property, because the .NET class gives it its value.
+
+```csharp
+public class Settings { public int Size { get; init; } = 1; }
+```
+
+```silk
+class Small : Settings() {
+    init { Size = 7 }
+    func Grow() {
+        // Size = 8             // ERROR: only the code that creates the object can set it
+    }
+}
+```
 
 > **Rule 4.7.4:** During construction, a call of an open or abstract member runs the override of the class being created. That class's own properties outside its primary constructor are not assigned yet and read as zero or `null`. Reading or assigning such a property counts as a call, except for the first assignment of Rule 4.22.4. Such a call on `self` in a property initializer, an `init` block or an `init(...)` constructor of a class that can be extended is a warning, unless the member can no longer be overridden.
 

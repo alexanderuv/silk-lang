@@ -89,6 +89,12 @@ internal sealed record BindingContext(Scope Scope, FunctionSymbol Function, Immu
     public bool IsInConstructorBody => IsConstruction && PlaceWithoutReturn is null;
 
     /// <summary>
+    /// Gets whether this position is in an initializer block or in the body of a constructor, which set the <c>init</c>
+    /// properties that the class inherits from a .NET class (rule 4.7.3).
+    /// </summary>
+    public bool CanSetInitProperties => Function is ConstructorSymbol && !RunsBeforeObject && InitializerOf is null;
+
+    /// <summary>
     /// Creates the context at the start of <paramref name="function"/>'s body: its
     /// <paramref name="scope"/>, where its parameters are declared, and no enclosing loop.
     /// </summary>

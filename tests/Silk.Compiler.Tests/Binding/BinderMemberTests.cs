@@ -46,6 +46,28 @@ public sealed class BinderMemberTests
     }
 
     /// <summary>
+    /// The initializer blocks and the constructors of a class set the <c>init</c> properties of its own object that it inherits
+    /// from a .NET class, and no other code does (rule 4.7.3).
+    /// </summary>
+    [Theory]
+    [InlineData("init { InitOnly = 1 }")]
+    [InlineData("init { self.InitOnly += 1 }")]
+    [InlineData("init(n: Int) : self() { super.InitOnly = n }")]
+    [InlineData("init { InitPlace.X = 1 }")]
+    [InlineData("init { Traced().InitOnly = 1 }", "Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
+    [InlineData("init(other: C) : self() { other.InitOnly = 1 }", "Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
+    [InlineData("init(other: C) : self() { other.InitPlace.X = 1 }", "Cannot change 'X' because property 'InitPlace' can only be set while the object is created")]
+    [InlineData("func F() { InitOnly = 1 }", "Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
+    [InlineData("func F() { self.InitPlace.X = 1 }", "Cannot change 'X' because property 'InitPlace' can only be set while the object is created")]
+    [InlineData("let N: Int = if (true) { InitOnly = 1; 1 } else { 2 }", "Cannot assign to 'Traced.InitOnly' because it can only be set while the object is created")]
+    public void InheritedInitProperty_IsAssignedOnlyByTheCodeThatCreatesItsObject(string member, params string[] errors)
+    {
+        var (program, _) = Bind($"class C() : Traced() {{ {member} }}\nfunc Main() {{ }}", TestReferences.LoadCore(TestReferences.WithLibrary));
+
+        Assert.Equal(errors, program.Diagnostics.Select(static error => error.Message));
+    }
+
+    /// <summary>
     /// The default setter of a C# interface is never marked <c>readonly</c>, so the struct that it is used on says whether it
     /// may change it (rule 4.4). A struct without a <c>mutating</c> member is <c>readonly</c> (rule 4.5).
     /// </summary>
