@@ -316,6 +316,15 @@ C# cannot change a struct inside a property (`pair.A.Count = 5` is error CS1612)
 
 > **Rule 10.5.4:** A type cannot implement or extend a .NET interface, or extend an abstract .NET class, that requires a member Silk cannot declare. The error names the member and the reason. A member with a default body, or one that the .NET base class of the type or another interface implements, is not required. Such a member is required all the same where a public member of the base class implements it ([rule 4.10.3](04-declarations.md#interface-members)), but .NET would run another one: a member that this one hides, or the default body, because this one is not virtual or because the base class has the interface and leaves the member to it. It is also required where the member of the base class may be null and that of the interface may not. The same goes where .NET would run a method of the base class for an accessor, or the reverse ([rule 4.10.7](04-declarations.md#methods-named-like-accessors)). An interface that requires a `protected` or `internal` member or accessor cannot be implemented either, although a public member of a C# class implements a `protected` one. The type must still override a member with several default bodies (Rule 4.11), so it cannot inherit those either when Silk cannot declare the member. No member can override a .NET member that Silk cannot declare, for the same reasons.
 >
+> Silk cannot declare these members yet:
+>
+> - an event, an indexer, a generic method, and a `static abstract` or `static virtual` member
+> - a property with an `init` accessor, and a member that returns a `ref` or has a `ref`, `out`, `in` or `params` parameter
+> - a member with a generic, nullable, delegate or `ref struct` type in its signature, or with something there that Silk has no form for ([rule 10.4.3](#rules-for-net-members))
+> - a member that a generic type declares
+>
+> A member with an array parameter has a limit of its own: the type `Array<T>` cannot be written yet. Such a member that a type must implement, as those of `System.IO.Stream`, is reported as not implemented, and declaring it is an error that says that a generic type is not yet supported.
+>
 > A C# interface can give a member of an interface that it extends a body, or take its body away, by declaring it explicitly (`string IBase.F() => "";`). Rules 4.10.4 and 4.11 apply as if it were an override in Silk.
 >
 > - **Alone.** The member stays one of the types that have the interface, unlike one that a Silk interface implements explicitly.

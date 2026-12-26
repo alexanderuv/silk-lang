@@ -491,10 +491,11 @@ internal sealed partial class Binder
         }
 
         if (HierarchyOf(NamedTypeOf(type)).Skip(1).Concat(type.AllInterfaces.OfType<InterfaceSymbol>().Select(NamedTypeOf))
-            .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type)))
-            .FirstOrDefault(static hidden => hidden is not null) is { Visibility: var visibility })
+            .Select(declaring => FindHiddenMember(declaring, name, new UseSite(_memberScopes[type], type), overriding: member))
+            .FirstOrDefault(static hidden => hidden is not null) is { } inaccessible)
         {
-            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, name, visibility);
+            var notes = NotesAt(inaccessible.DeclaredAt, TypeNames.Of(type, inaccessible.Declaring).Second, name);
+            HeldErrorsOf(member).Report(DiagnosticDescriptors.Binder.InaccessibleMember, span, notes, name, inaccessible.Visibility);
         }
         else if (InterfacesOfDotNetBase(type)
             .FirstOrDefault(inherited => inherited is MetadataTypeSymbol { IsPublicType: true }

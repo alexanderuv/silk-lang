@@ -176,21 +176,32 @@ internal sealed partial class Binder
     /// that the code cannot use, that is every one, and its visibility is the one of the interface. A .NET type
     /// also has those that it inherits.
     /// </summary>
-    private HiddenMember? FindHiddenMember(NamedType type, string name, UseSite site)
+    /// <param name="type">The type.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="site">The use.</param>
+    /// <param name="overriding">
+    /// The member that is meant to override the hidden one, or <see langword="null"/> for another use. Of several overloads, the one
+    /// with its parameter types comes first.
+    /// </param>
+    private HiddenMember? FindHiddenMember(NamedType type, string name, UseSite site, ValueSymbol? overriding = null)
     {
         if (type.Type is not DeclaredTypeSymbol declared)
             return FindMember(type, name, site) is { IsUsable: false } found ? found.AsHidden() : null;
 
+        var methods = declared.FindMethods(name).OrderByDescending(method => overriding is MethodSymbol other && HaveSameSignature(method, other));
         if (declared is InterfaceSymbol && FindHiddenAround(declared, site.Scope) is { } around)
-            return declared.FindProperty(name) is not null || declared.FindMethods(name).Any() ? new HiddenMember(declared, around.Visibility.Keyword) : null;
+        {
+            var member = (ValueSymbol?)declared.FindProperty(name) ?? methods.FirstOrDefault();
+            return member is null ? null : new HiddenMember(declared, around.Visibility.Keyword, DeclaredAtOf(member));
+        }
 
         if (_bodyScopes[declared].LookupLocalType(name) is DeclaredTypeSymbol nested && !IsVisible(nested, site.Scope))
-            return new HiddenMember(declared, nested.Visibility.Keyword);
+            return new HiddenMember(declared, nested.Visibility.Keyword, nested.Declaration.Name.Span);
         if (declared.FindProperty(name) is { } property && !IsVisible(property.Visibility, declared, site))
-            return new HiddenMember(declared, property.Visibility.Keyword);
+            return new HiddenMember(declared, property.Visibility.Keyword, property.DeclaredAt);
 
-        var methods = declared.FindMethods(name).Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword));
-        return ClosestToUsable(methods, site);
+        var hidden = methods.Where(method => !IsVisible(method, site)).Select(method => new HiddenMember(declared, method.Visibility.Keyword, method.DeclaredAt));
+        return ClosestToUsable(hidden, site);
     }
 
     /// <summary>
@@ -473,5 +484,6 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="Declaring">The type that declares it.</param>
     /// <param name="Visibility">Its visibility as Silk writes it.</param>
-    private sealed record HiddenMember(TypeSymbol Declaring, string Visibility);
+    /// <param name="DeclaredAt">Where the program declares it, or <see langword="null"/> if it does not.</param>
+    private sealed record HiddenMember(TypeSymbol Declaring, string Visibility, TextSpan? DeclaredAt = null);
 }

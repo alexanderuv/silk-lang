@@ -240,6 +240,32 @@ public sealed class ClassInheritanceTests
             "4 77 5\n6 8 true\n");
 
     /// <summary>
+    /// A nested type with the name of an inherited one is another type (rule 4.9.4). Each class means its own, and a class
+    /// without one the inherited type.
+    /// </summary>
+    [Fact]
+    public Task NestedTypeWithTheNameOfAnInheritedOne_IsATypeOfItsOwn()
+        => AssertRunsAsync(
+            """
+            open class Animal {
+                open class Builder { func Build(): String = "animal" }
+                func Make(): String = Builder().Build()
+            }
+            class Dog : Animal() {
+                class Builder(let Name: String) { func Build(): String = "dog $Name" }
+                func MakeOwn(): String = Builder("Rex").Build()
+            }
+            class Cat : Animal()
+            func Main() {
+                Print("${Animal.Builder().Build()}, ${Dog.Builder("Ace").Build()}, ${Cat.Builder().Build()}")
+                Print("${Dog().Make()}, ${Dog().MakeOwn()}")
+                let builder: Any = Dog.Builder("Ace")
+                Print("${builder is Dog.Builder} ${builder is Animal.Builder}")
+            }
+            """,
+            "animal, dog Ace, animal\nanimal, dog Rex\ntrue false\n");
+
+    /// <summary>
     /// A class of .NET can be extended with any constructor that a subclass can call, and its public members
     /// belong to the class (rule 4.7.1).
     /// </summary>
