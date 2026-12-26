@@ -46,6 +46,7 @@ public sealed class UnknownSupertypeNameTests
     [InlineData("Color.init(1)")]
     [InlineData("Int.TryParse(\"1\", &Size)")]
     [InlineData("Double.TryParse(\"1\", &Math.PI)")]
+    [InlineData("Int.TryParse(\"1\", &Math.Abs)")]
     [InlineData("Int.TryParse(\"1\", &System.Environment.ExitCode)")]
     [InlineData("Count += 1")]
     [InlineData("Count.Other")]

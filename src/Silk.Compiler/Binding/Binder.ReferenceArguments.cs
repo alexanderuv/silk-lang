@@ -39,7 +39,7 @@ internal sealed partial class Binder
                         ReportNotAValue(meaning, operand, context);
                         break;
                     case { } method:
-                        return BindMemberRead(member, member.MemberName.Span, method, context);
+                        return ReadMemberAfterDot(member, method, context, ExpressionUse.Value);
                 }
 
                 return new BoundErrorExpression(operand);
