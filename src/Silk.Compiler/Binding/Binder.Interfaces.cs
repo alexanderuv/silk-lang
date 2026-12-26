@@ -307,7 +307,7 @@ internal sealed partial class Binder
     /// Gets whether the .NET base class of <paramref name="type"/> implements <paramref name="member"/>, one of an interface,
     /// and no class of Silk between them has a member like it, which comes first also if it does not fit or is not
     /// <c>public</c> (rule 4.11). One that overrides .NET members in another interface is implemented with them, unless it says
-    /// more than they do, also about null, and the .NET base class does not have that interface.
+    /// more than they do, also about null, and the .NET base class does not have that interface. A type with an error says no more.
     /// </summary>
     private bool IsImplementedByDotNet(DeclaredTypeSymbol type, ValueSymbol member)
     {
@@ -316,7 +316,7 @@ internal sealed partial class Binder
 
         var isInterfaceOfBase = HasDotNetInterface(type, member.ContainingType);
         return MethodsOf(member).All(method => method.CalledThrough is { IsEmpty: false } overridden
-            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
+            ? overridden.All(other => other is MetadataMethod dotNet && (isInterfaceOfBase || method.ReturnType == TypeSymbol.Error || other.ReturnType == method.ReturnType) && IsRunByDotNet(dotNet, method))
             : method is MetadataMethod dotNet && IsRunByDotNet(dotNet, method));
 
         // One of a class of a library does not if the library has the interface, and so settled what implements it.
@@ -389,10 +389,10 @@ internal sealed partial class Binder
             : alike.FirstOrDefault(IsPublicInstanceMember) is not { } own || IsUnrelated(own);
 
         // An inferred type is not known before everything is declared that the body can use. It counts as the same until then,
-        // and 'CheckMembersBesideInferred' asks again.
+        // and 'CheckMembersBesideInferred' asks again. So does one with an error, which has been reported.
         bool HasMoreSpecificTypeThanOverridden()
             => (_areAllDeclared || IsTypeKnown(member))
-                && MethodsOf(member).Any(static method => method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
+                && MethodsOf(member).Any(static method => method.ReturnType != TypeSymbol.Error && method.CalledThrough.Any(slot => slot.ReturnType != method.ReturnType));
 
         bool IsUnrelated(ValueSymbol own) => IsUnrelatedInDotNet(type, member, own);
     }

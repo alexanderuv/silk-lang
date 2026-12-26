@@ -512,6 +512,21 @@ public sealed class ExplicitDotNetMemberTests
     }
 
     /// <summary>
+    /// A type with an error, also an inferred one, says nothing about the class, so only that error is reported.
+    /// </summary>
+    [Theory]
+    [InlineData("class D : Hermit(), K")]
+    [InlineData("class D : Hermit(), K, J")]
+    [InlineData("class D : Hermit(), K { let Dispose = 1 }")]
+    public void OverrideInAnInterfaceWithABrokenType_CausesNoOtherError(string type)
+    {
+        const string Start = "import System; interface K : IDisposable { override func Dispose()";
+        const string End = " }; interface J { func Dispose(): Int = 5 }; func Main() { }; ";
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Start}: Foo{End}{type}", "SILK2014 1:69: The type 'Foo' could not be found");
+        AssertDiagnostics(TestReferences.WithLibrary, $"{Start} = Foo(){End}{type}", "SILK2002 1:70: The function 'Foo' does not exist");
+    }
+
+    /// <summary>
     /// A public method does not get the default values of a method that the C# class implements explicitly beside it (rule
     /// 4.9.3). One of Silk that overrides it implements the interface method again.
     /// </summary>
