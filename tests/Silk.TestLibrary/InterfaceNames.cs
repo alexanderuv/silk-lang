@@ -71,6 +71,9 @@ public interface IOpenCupboard : ICupboard
 {
     /// <summary>Hides the one of <see cref="ICupboard"/>.</summary>
     new int Drawer() => 3;
+
+    /// <summary>Hides the one of <see cref="ICupboard"/> in Silk, but not in C#.</summary>
+    int Pouch() => 4;
 }
 
 /// <summary>An unrelated interface with members that are not static and have the names of types of <see cref="ICupboard"/>.</summary>
@@ -113,7 +116,13 @@ public interface IStaticChest
     static string Shelf(int number) => $"IStaticChest {number}";
 
     internal static string Shelf() => Shelf(0);
+
+    /// <summary>Is static.</summary>
+    static int Pouch() => 45;
 }
+
+/// <summary>An interface that has the static members first and the types last.</summary>
+public interface IStaticChestCupboard : IStaticChest, ICupboard;
 
 /// <summary>An interface with members that no other type can use.</summary>
 public interface ISafe

@@ -84,6 +84,11 @@ internal sealed partial class Binder
         if (_importedTypes.ContainsKey(name))
             _askedInProgress.Clear();
         _askedInProgress.UnionWith(askedBefore);
+
+        // A header that it needs may have needed it too, and bound it.
+        if (_areImportsBound && !_postponedImports[name].Contains(import))
+            return true;
+
         if (_importNeedsBaseTypes && !_areImportsBound)
         {
             if (!_postponedImports.TryGetValue(name, out var postponed))
@@ -158,12 +163,12 @@ internal sealed partial class Binder
     }
 
     private ImportedType? FindNestedTypesToImport(NamedType outer, string name)
-        => FindAmbiguousNestedType(outer, FindNestedType(outer, name, _topLevelScope), _topLevelScope, isTypeName: true) is not null ? null
-            : outer.Type is DeclaredTypeSymbol ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), null)
-            : FindMember(outer, name, UseSite.Of(outer, isStatic: true, _topLevelScope)) is
-                { IsUsable: true, Declaring: var declaring, Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType }
-                ? ImportedType.From(FindNestedType(outer, name, _topLevelScope), declaring.FindGenericNestedType(name) is { } generic ? NamedTypeOf(generic) : null)
-                : null;
+    {
+        var nested = FindNestedType(outer, name, _topLevelScope);
+        return FindAmbiguousNestedType(outer, nested, _topLevelScope, isTypeName: true) is null
+            ? ImportedType.From(nested, FindGenericNestedType(outer, name, _topLevelScope) is { } generic ? NamedTypeOf(generic) : null)
+            : null;
+    }
 
     /// <summary>
     /// Reports why <paramref name="import"/>, whose name consists of <paramref name="names"/>,

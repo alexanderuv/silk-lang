@@ -106,8 +106,6 @@ public sealed class InterfaceNestedTypeTests
     [Fact]
     public Task MemberBesideANestedTypeInACSharpInterface_ComesFirst() => AssertRunsAsync(
         """
-        import System.IChestCupboard.Drawer
-        import System.ICupboardChest.Wood
         interface I : ICupboardChest
         class C : I, IChestCupboard
         func Use(a: ICupboardChest, b: IChestCupboard, i: I): String
@@ -115,11 +113,46 @@ public sealed class InterfaceNestedTypeTests
         func Main() {
             let ICupboardChest: ICupboardChest = C()
             Print("${Use(C(), C(), C())}, ${ICupboardChest.Drawer} ${ICupboardChest.Drawer.Equals(46)} ${ICupboardChest.Wood()}")
-            Print("${IChestCupboard.Drawer.Size} ${IChestCupboard.Wood.Oak} ${Drawer.Size} ${Wood.Pine}")
+            Print("${IChestCupboard.Drawer.Size} ${IChestCupboard.Wood.Oak}")
         }
         """,
-        "46 46 46, 47 47 47, 48 48 48, 46 true 48\n7 Oak 7 Pine\n",
+        "46 46 46, 47 47 47, 48 48 48, 46 true 48\n7 Oak\n",
         WithLibrary);
+
+    /// <summary>
+    /// An import finds the type beside a member of any kind of an unrelated interface, as a type annotation does.
+    /// </summary>
+    [Theory]
+    [InlineData("ICupboardChest.Drawer")]
+    [InlineData("IChestCupboard.Drawer")]
+    [InlineData("ICupboardChest.Wood")]
+    [InlineData("IChestCupboard.Wood")]
+    [InlineData("IStaticChestCupboard.Drawer")]
+    [InlineData("IStaticChestCupboard.Shelf")]
+    public Task ImportOfATypeBesideAMember_FindsTheType(string name) => AssertRunsAsync(
+        $$"""
+        import System.{{name}} as Imported
+        func Use(value: {{name}}): Imported = value
+        func Main() { Print("runs") }
+        """,
+        "runs\n",
+        WithLibrary);
+
+    [Fact]
+    public void GenericTypeBesideAMember_IsFoundUnlessItIsHidden() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System.IChestCupboard.Pouch as A
+        import System.IStaticChestCupboard.Pouch as B
+        import System.IOpenCupboard.Pouch as C
+        func Use(a: A, b: B, c: IStaticChestCupboard.Pouch, d: IOpenCupboard.Pouch) { }
+        func Main() { }
+        """,
+        "SILK2080 3:29: Cannot import 'System.IOpenCupboard.Pouch': it is a member of the type 'IOpenCupboard', and only types and namespaces can be imported",
+        "SILK2015 4:13: A generic type is not yet supported by the compiler",
+        "SILK2015 4:19: A generic type is not yet supported by the compiler",
+        "SILK2015 4:25: A generic type is not yet supported by the compiler",
+        "SILK2014 4:56: The type 'IOpenCupboard.Pouch' could not be found");
 
     [Fact]
     public void WrongUseBesideAMember_IsReported() => AssertDiagnostics(
@@ -281,6 +314,21 @@ public sealed class InterfaceNestedTypeTests
         """,
         "SILK2079 3:10: Cannot import 'C.Nope': 'C.Nope' does not exist",
         "SILK2079 4:10: Cannot import 'D.Wood': 'D.Wood' does not exist");
+
+    /// <summary>
+    /// An import that a header needs meanwhile is still bound once.
+    /// </summary>
+    [Fact]
+    public void ImportOfATakenNameThatItsOwnHeadersNeed_IsReportedOnce() => AssertDiagnostics(
+        WithLibrary,
+        """
+        import System.Closet.ILock
+        import C.ILock
+        interface B : ILock
+        interface C : ICupboard, B
+        func Main() { }
+        """,
+        "SILK2082 2:10: The name 'ILock' is already imported for 'System.Closet.ILock'; use 'as' to give one of them another name");
 
     /// <summary>
     /// An interface that cannot be found may have the type that is meant, which only an interface inherits.

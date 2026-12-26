@@ -526,10 +526,10 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets whether a simple type name in <paramref name="scope"/> may mean a type that a class or interface around it
     /// inherits and that is not known, because one of its supertypes has been reported. A class inherits none from its interfaces
-    /// (rule 4.6.6).
+    /// (rule 4.6.6), but an unknown type that it lists beside its base class may be a class.
     /// </summary>
     private bool MayInheritUnknownTypes(Scope scope) => TypesWithNestedAround(scope).Any(type => type is ClassSymbol
-        ? HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true })
+        ? HierarchyOf(NamedTypeOf(type)).Any(static extended => extended.Type is ClassSymbol { HasUnknownBaseClass: true } or ClassSymbol { ListsUnknownTypes: true })
         : HasUnknownSupertypes(type));
 
     /// <summary>

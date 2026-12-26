@@ -121,6 +121,18 @@ public sealed class BinderInheritanceTests
             $"{types}\nopen class A {{ }}\nfunc Use(b: B.Nope) {{ b.Missing; B().Missing }}\nfunc Main() {{ }}",
             $"SILK2189 {position}: The base types of 'B' lead back to 'B'");
 
+    /// <summary>
+    /// The class that cannot be listed may be the one that has the types which the body names.
+    /// </summary>
+    [Theory]
+    [InlineData("class C : A(), B() { func Use(i: Item) { } }")]
+    [InlineData("open class C : A(), B()\nclass D : C() { func Use(i: Item) { } }")]
+    [InlineData("class C : A(), B() { class In { func Use() { Item() } } }")]
+    public void TypeOfASecondBaseClass_IsNotReported(string types)
+        => AssertErrors(
+            $"{types}\nopen class A\nopen class B {{ open class Item }}\nfunc Main() {{ }}",
+            $"SILK2188 1:{types.IndexOf("B()", StringComparison.Ordinal) + 1}: Class 'C' can have only one base class; it already extends 'A'");
+
     [Fact]
     public void FinalClassOutsideTheCycle_IsReportedAsFinal()
         => AssertErrors(

@@ -842,13 +842,18 @@ internal sealed partial class Binder
             }
 
             // The name after those of the types that were found may be there, but not be one a program can use.
-            var member = (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
-                .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()])
+            ImmutableArray<NamedType> outers =
+            [
+                .. (types is [.., var last] ? [last] : isUnknownSimpleName ? TypesWithNestedAround(scope).Select(NamedTypeOf) : [])
+                    .SelectMany(outer => outer.Type is InterfaceSymbol extending ? extending.AllInterfaces.Select(NamedTypeOf) : [HierarchyOf(outer).Last()]),
+            ];
+            var member = outers
                 .Select(outer => FindMember(outer, parts[next], UseSite.Of(outer, isStatic: true, scope)))
                 .FirstOrDefault(static member => member is { Member.Kind: MetadataMemberKind.NestedType or MetadataMemberKind.GenericNestedType });
+            var isGeneric = member is { Member.Kind: MetadataMemberKind.GenericNestedType } || outers.Any(outer => FindGenericNestedType(outer, parts[next], scope) is not null);
             if (member is { IsUsable: false, Member: { } hiddenType })
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InaccessibleMember, names[next].Span, hiddenType.Name, hiddenType.Visibility);
-            else if (member is { Member.Kind: MetadataMemberKind.GenericNestedType } && next == parts.Length - 1)
+            else if (isGeneric && next == parts.Length - 1)
                 ReportUnsupported(syntax.Span, DescribeType(MemberObstacle.GenericTypes));
             else if ((lookup is null && !HasNamespace(parts[0]) && IsInternalType(parts[0]) ? 0 : FindInternalType(parts)) is { } hidden)
                 ReportInternalType(names[hidden].Name.Span, parts[hidden]);
