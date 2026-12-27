@@ -1555,7 +1555,7 @@ internal sealed partial class Binder
                 ReportNotAValue(meaning, syntax, context);
                 return new BoundErrorExpression(syntax);
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context));
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedIdentifier, syntax, nameSpan, name, context, FindKeywordMeantBy(name, memberName, context));
                 return new BoundErrorExpression(syntax);
         }
     }
@@ -1664,7 +1664,7 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.NamespaceUsedAsValue, nameSpan, name);
                 break;
             default:
-                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, nameSpan, name, context);
+                ReportUndefinedName(DiagnosticDescriptors.Binder.UndefinedFunction, identifier, nameSpan, name, context);
                 break;
         }
 

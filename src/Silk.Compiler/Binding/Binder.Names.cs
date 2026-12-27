@@ -635,11 +635,12 @@ internal sealed partial class Binder
     /// remembered in <see cref="_constructedWithUndefinedThis"/>, whatever is reported.
     /// </summary>
     /// <param name="undefined">What to report of a name that means nothing.</param>
+    /// <param name="syntax">The expression that the name is.</param>
     /// <param name="span">Where the name is.</param>
     /// <param name="name">The name.</param>
     /// <param name="context">The context of the expression.</param>
     /// <param name="keyword">The keyword that is meant by the name and works there, or <see langword="null"/>.</param>
-    private void ReportUndefinedName(DiagnosticDescriptor undefined, TextSpan span, string name, BindingContext context, string? keyword = null)
+    private void ReportUndefinedName(DiagnosticDescriptor undefined, Expression syntax, TextSpan span, string name, BindingContext context, string? keyword = null)
     {
         if (name is "this" && context is { IsConstruction: true, EnclosingType: { } constructed })
             _constructedWithUndefinedThis.Add(constructed);
@@ -648,7 +649,7 @@ internal sealed partial class Binder
             return;
 
         if (context.EnclosingType is { } type
-            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, isOfSafeCall: false, span, new UseSite(context.Scope, type))
+            && (ReportExplicitMember(type, name, isSuper: false, isCall: undefined == DiagnosticDescriptors.Binder.UndefinedFunction, SelfAt(syntax, type, context), span, new UseSite(context.Scope, type))
                 || ReportHiddenMember(type, name, span, new UseSite(context.Scope, type))
                 || ReportHiddenInheritedType(name, span, context.Scope)
                 || TypesWithNestedAround(context.Scope).Prepend(type).Any(around => ReportUnusableInheritedMember(around, name, span, context.Scope))
@@ -1240,9 +1241,9 @@ internal sealed partial class Binder
         public HiddenMeaning? HiddenByValue { get; init; }
 
         /// <summary>
-        /// Gets whether the members are used after a <c>?.</c> on a value that may be null, if the type is that of a value.
+        /// Gets the value whose members are used, or <see langword="null"/> if the type is not that of a value.
         /// </summary>
-        public bool IsOfSafeCall { get; init; }
+        public BoundExpression? Receiver { get; init; }
 
         /// <summary>Gets the lookup levels of the members of the type, innermost first.</summary>
         public ImmutableArray<ImmutableArray<MetadataTypeSymbol>> Levels => Definition?.LookupLevels.Types ?? [];
