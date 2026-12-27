@@ -55,6 +55,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsVirtual = attributes.HasFlag(MethodAttributes.Virtual);
         IsAbstract = attributes.HasFlag(MethodAttributes.Abstract);
         IsFinal = attributes.HasFlag(MethodAttributes.Final);
+        IsNewSlot = attributes.HasFlag(MethodAttributes.NewSlot);
         IsOverride = isOverride;
         IsSpecialName = attributes.HasFlag(MethodAttributes.SpecialName);
         IsReadOnly = isReadOnly;
@@ -77,6 +78,7 @@ internal sealed class MetadataMethod : MetadataFunction
         IsAbstract = method.IsAbstract;
         IsFinal = method.IsFinal;
         IsOverride = method.IsOverride;
+        IsNewSlot = method.IsNewSlot;
         IsSpecialName = method.IsSpecialName;
         IsReadOnly = method.IsReadOnly;
         IsInitOnly = method.IsInitOnly;
@@ -198,6 +200,12 @@ internal sealed class MetadataMethod : MetadataFunction
 
     /// <inheritdoc/>
     public override bool IsOverride { get; }
+
+    /// <summary>
+    /// Gets whether a virtual method has a place of its own among those of its class. An override has one too if .NET could not
+    /// tell by its signature what it overrides (see <see cref="OverridesAnother"/>).
+    /// </summary>
+    public bool IsNewSlot { get; }
 
     /// <summary>
     /// Gets whether the method, or the struct it belongs to, is marked as one that does not
