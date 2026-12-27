@@ -71,6 +71,30 @@ public sealed class NullableAnnotationsTests
         Assert.Equal(expected, Describe(annotated));
     }
 
+    /// <summary>
+    /// Two arrays of arrays differ in their elements if only one says that some may be null, at any depth. What they say about
+    /// themselves does not count, nor does what one of them does not say.
+    /// </summary>
+    [Theory]
+    [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 1, 1 }, false)]
+    [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 2, 1, 1 }, false)]
+    [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 2, 1 }, true)]
+    [InlineData(new byte[] { 1, 1, 1 }, new byte[] { 1, 1, 2 }, true)]
+    [InlineData(new byte[] { 1, 0, 1 }, new byte[] { 1, 2, 2 }, true)]
+    [InlineData(new byte[] { 0 }, new byte[] { 1, 2, 2 }, false)]
+    [InlineData(new byte[] { 0 }, new byte[] { 1, 1, 1 }, false)]
+    public void Arrays_DifferInWhatTheirElementsSayAboutNull(byte[] annotations, byte[] others, bool expected)
+    {
+        var text = new SignatureType(TypeSymbol.String);
+        var array = new SignatureType(new ArrayTypeSymbol(TypeSymbol.String), ElementType: text);
+        var nested = new SignatureType(new ArrayTypeSymbol(array.Type), ElementType: array);
+        var context = new Lazy<byte?>((byte?)null);
+        var (one, other) = (NullableAnnotations.Annotate(nested, [.. annotations], context), NullableAnnotations.Annotate(nested, [.. others], context));
+
+        Assert.Equal(expected, one.DiffersInElements(other));
+        Assert.Equal(expected, other.DiffersInElements(one));
+    }
+
     [Theory]
     [InlineData(new byte[] { 1, 2 }, "Array<String?>")]
     [InlineData(new byte[] { 2, 1 }, "Array<String>?")]
