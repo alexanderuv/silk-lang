@@ -564,8 +564,9 @@ internal sealed partial class Binder
                     : UseType(nested, syntax.MemberName.Span);
             case NamedType type:
                 return ResolveMemberOfType(syntax, type, receiver: null, context);
-            case ValueMeaning { Value: var value } meaning:
-                return CheckCanUseMember(value, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, TypeOfMembers(meaning), value, context) : null;
+            case ValueMeaning value:
+                var used = value with { Value = WithMember(value.Value, syntax.Name, context.Scope) };
+                return CheckCanUseMember(value.Value, syntax.Name, syntax.MemberName.Span) ? ResolveMemberOfType(syntax, TypeOfMembers(used), used.Value, context) : null;
             default:
                 throw new UnreachableException("The target of a member is a value once it has been read.");
         }

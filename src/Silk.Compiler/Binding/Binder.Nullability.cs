@@ -109,6 +109,10 @@ internal sealed partial class Binder
         if (operand.Type is NullableTypeSymbol)
             return new BoundNotNullExpression(syntax, operand);
 
+        // A smart cast has proved it already. The warning about that (rule 7.11.1) is not yet given.
+        if (operand is BoundCastExpression { Kind: CastKind.Known, Operand: var read })
+            return new BoundCastExpression(syntax, read, operand.Type);
+
         ReportUnsupported(SpanOf(syntax.OperatorTokens), "'!!' on a value whose type is not nullable");
         return new BoundErrorExpression(syntax);
     }

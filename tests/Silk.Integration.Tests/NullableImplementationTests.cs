@@ -125,4 +125,29 @@ public sealed class NullableImplementationTests
         TestReferences.WithLibrary,
         $"import System\ninterface I : IUnmarkedPlayer {{ override func Play() = nope }}\nclass C : {baseClass}(), I\nfunc Main() {{ }}",
         "SILK2001 2:56: The name 'nope' does not exist in the current context");
+
+    /// <summary>
+    /// The class overrides what the implementation calls with a method that is never null, although a program cannot do that yet.
+    /// </summary>
+    [Fact]
+    public void OverrideWithAnError_IsTheOnlyErrorReported() => AssertDiagnostics(
+        TestReferences.WithLibrary,
+        "import System\ninterface I : IUnmarkedPlayer { override func Play(): String }\nclass C : PartPlayer(), I { override func Part(): String = \"\" }\nfunc Main() { }",
+        "SILK2196 3:43: Cannot override 'PartOf.Part' because 'PartOf' is generic, which is not yet supported");
+
+    /// <summary>The elements of an array count, too (rule 10.1.4).</summary>
+    [Theory]
+    [InlineData("SecretItemList")]
+    [InlineData("DubbedItemList")]
+    public async Task ArrayOfAnImplementation_WithOtherNulls_DoesNotImplementTheMember(string baseClass)
+    {
+        const string Interface = "import System\ninterface I : IItemList { override func Items() = \"I.Items\".Split(' ') }\n";
+        const string Main = "\nfunc Main() { Print((C() as I).Items()[0]) }";
+        AssertDiagnostics(
+            TestReferences.WithLibrary,
+            $"{Interface}class C : {baseClass}(), I{Main}",
+            "SILK2198 3:7: 'C' does not implement 'I.Items(): Array<String>'");
+        await AssertRunsAsync($"{Interface}class C : {baseClass}(), I {{ override func I.Items() = \"C.Items\".Split(' ') }}{Main}", "C.Items\n", TestReferences.WithLibrary);
+        await AssertRunsAsync($"{Interface}class C : SureItemList(), I{Main}", "SureItemList.Items\n", TestReferences.WithLibrary);
+    }
 }

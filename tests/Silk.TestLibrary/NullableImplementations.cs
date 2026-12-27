@@ -186,3 +186,37 @@ public interface IUnmarkedFailure
 /// that calls it.
 /// </summary>
 public class Failure : Exception, IUnmarkedFailure;
+
+/// <summary>Has a method whose value may be null.</summary>
+public class PartOf<T>
+{
+    /// <summary>Gets a part.</summary>
+    public virtual T? Part() => default;
+}
+
+/// <summary>Implements the method with one that only calls that of a generic class.</summary>
+public class PartPlayer : PartOf<string>, IUnmarkedPlayer
+{
+    string? IUnmarkedPlayer.Play() => Part();
+}
+
+#nullable disable warnings
+/// <summary>C# only warns that the array of the explicit implementation may hold nulls.</summary>
+public class SecretItemList : IItemList
+{
+    string?[] IItemList.Items() => [null];
+}
+#nullable restore warnings
+
+/// <summary>Hides the array that implements the interface, and may hold nulls, with one that holds none.</summary>
+public class DubbedItemList : ItemList
+{
+    /// <inheritdoc cref="IItemList.Items"/>
+    public new virtual string[] Items() => ["DubbedItemList.Items"];
+}
+
+/// <summary>Implements the interface explicitly with an array without nulls.</summary>
+public class SureItemList : IItemList
+{
+    string[] IItemList.Items() => ["SureItemList.Items"];
+}

@@ -416,7 +416,7 @@ internal sealed partial class Binder
             return InheritsImplementation(type, libraryClass, member, shared);
 
         return methods.SelectMany(static method => method.CalledThrough.DefaultIfEmpty(method))
-            .Any(called => called is MetadataMethod dotNet && (libraryClass.Implements(dotNet) || libraryClass.MayReturnNullDespite(dotNet)));
+            .Any(called => called is MetadataMethod dotNet && (libraryClass.Implements(dotNet) || libraryClass.DiffersInNull(dotNet)));
     }
 
     /// <summary>
@@ -631,7 +631,7 @@ internal sealed partial class Binder
         if (type is not ClassSymbol { DotNetBaseClass.ClosestOutsideSilk: { } dotNet })
             return false;
 
-        // What runs always fits an override that has the type of the member itself, unless only the override is never null.
+        // What runs always fits an override that has the type of the member itself, unless the two differ in null.
         ImmutableArray<MetadataMethod> slots =
         [
             .. MethodsOf(member)
@@ -639,7 +639,7 @@ internal sealed partial class Binder
                 .Where(pair => dotNet.Supertypes.Types.Contains(pair.Slot.DeclaringType)
                     && dotNet.Implements(pair.Slot)
                     && (pair.Slot.ReturnType.DotNetType != pair.Method.ReturnType.DotNetType
-                        || IsNeverNull(pair.Method) && MayDotNetReturnNullFor(type, pair.Slot, member.ContainingType!)))
+                        || DiffersInNull(type, pair.Slot, member.ContainingType!, IsNeverNull(pair.Method))))
                 .Select(static pair => pair.Slot),
         ];
         var isApart = FindKeptImplementations(type, member).Length > 1;

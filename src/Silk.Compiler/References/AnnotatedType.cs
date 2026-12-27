@@ -11,7 +11,8 @@ namespace Silk.Compiler.References;
 /// </param>
 /// <param name="Nullability">What the annotations say about the value itself, <see cref="ValueNullability.NotNull"/> for a value type.</param>
 /// <param name="Parts">The element type of an array, or the type arguments of a constructed type.</param>
-internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nullability, ImmutableArray<AnnotatedType> Parts)
+/// <param name="Signature">The type as the signature has it, without annotations.</param>
+internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nullability, ImmutableArray<AnnotatedType> Parts, SignatureType Signature)
 {
     /// <summary>
     /// Gets the Silk type: <c>T?</c> if the value may be null, and <c>T</c> if it may not or nothing is said about it. A type
@@ -21,4 +22,21 @@ internal sealed record AnnotatedType(TypeSymbol Unannotated, ValueNullability Nu
         => Nullability == ValueNullability.Nullable && Unannotated.HasValue && Unannotated != SignatureType.Unrepresentable
             ? new NullableTypeSymbol(Unannotated)
             : Unannotated;
+
+    /// <summary>
+    /// Gets whether this and <paramref name="other"/>, the same type for the runtime, are arrays, or arrays of arrays, of which
+    /// only one says that an element may be null, so that neither converts to the other (rules 8.5 and 10.1.4).
+    /// </summary>
+    public bool DiffersInElements(AnnotatedType other)
+        => ElementOf(this) is { } element
+            && ElementOf(other) is { } otherElement
+            && (OnlyFirstMayBeNull(element, otherElement) || OnlyFirstMayBeNull(otherElement, element) || element.DiffersInElements(otherElement));
+
+    private static AnnotatedType? ElementOf(AnnotatedType type) => type is { Signature: { ElementType: not null, IsValueType: false }, Parts: [var element] } ? element : null;
+
+    // A type parameter without '?' can stand for a type with one, and one with '?' for a value type, which has none then.
+    private static bool OnlyFirstMayBeNull(AnnotatedType first, AnnotatedType second)
+        => first.Nullability == ValueNullability.Nullable
+            && second is { Nullability: ValueNullability.NotNull, Signature.IsValueType: false }
+            && second.Unannotated != TypeSymbol.Error;
 }

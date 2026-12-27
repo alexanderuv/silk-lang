@@ -561,9 +561,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
     /// <summary>
     /// Gets whether this class, or one that it extends, implements <paramref name="method"/>, a method or accessor of an
-    /// interface, itself. A public method that may return null does not implement one that never does, unless the class that has
-    /// the interface is not from Silk (see <see cref="MayReturnNullDespite"/>). This class may also leave one with a body to the
-    /// interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
+    /// interface, itself. A public method that says something else about null does not implement it, unless the class that has
+    /// the interface is not from Silk (see <see cref="DiffersInNull(MetadataMethod)"/>). This class may also leave one with a body
+    /// to the interface, and an abstract class one without to its subclasses (see <see cref="LeavesOut"/>).
     /// </summary>
     public bool Implements(MetadataMethod method)
     {
@@ -584,12 +584,12 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             isListed |= declaring.HasInterfaceOf(method);
             // The bridge of a class further in leads past this body, such as to its own abstract member.
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return !isLeft && !MayReturnNullDespite(method);
+                return !isLeft && !DiffersInNull(method);
             if (isListed
                 && declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring)))
                 && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method)))
             {
-                return !IsTooGeneral(method, declaring) && !MayReturnNullDespite(method);
+                return !IsTooGeneral(method, declaring) && !DiffersInNull(method);
             }
         }
 
@@ -726,7 +726,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// </remarks>
     public bool HasBodyFor(MetadataMethod method)
         => Implements(method)
-            || MayReturnNullDespite(method)
+            || DiffersInNull(method)
             || SilkClasses.Any(declaring => declaring.LeavingBridges.Contains(method) || declaring.ListedBridges.Contains(method));
 
     /// <summary>
@@ -747,7 +747,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 => declaring.Methods.Any(own => own is { IsVirtual: true, IsLeftOut: false } && own.IsSpecialName == method.IsSpecialName && own.HasSignatureOf(method, []))
                     && !IsTooGeneral(method, declaring)
                     && (declaring.Assembly.IsSilk || !HasSilkMemberFor(method))
-                    && !MayReturnNullDespite(method));
+                    && !DiffersInNull(method));
     }
 
     /// <summary>
@@ -784,20 +784,21 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
                 && other.ReturnType.DotNetType != method.ReturnType.DotNetType);
 
     /// <summary>
-    /// Gets whether <paramref name="method"/>, one of an interface, says that it never returns null, but the method that the
-    /// runtime runs for it says that it may, so that this class does not implement it (see <see cref="FindNullableFor"/>).
+    /// Gets whether the method that the runtime runs for <paramref name="method"/>, one of an interface, says something else about
+    /// null, so that this class does not implement it (see <see cref="FindDifferingInNull"/>).
     /// </summary>
-    public bool MayReturnNullDespite(MetadataMethod method) => method.IsNeverNull && FindNullableFor(method, method.DeclaringType) is not null;
+    public bool DiffersInNull(MetadataMethod method) => FindDifferingInNull(method, method.DeclaringType, method.IsNeverNull) is not null;
 
     /// <summary>
-    /// Finds the method that says that it may return null among those that the runtime runs for <paramref name="method"/>, one of
-    /// an interface, on an object of this class: a public method, an explicit implementation, or the method that this only calls.
-    /// The class then does not implement a member of <paramref name="promising"/>, the interface itself or one that overrides the
-    /// method, that is never null (rule 4.10.3). A class that is not from Silk and has <paramref name="promising"/> itself
+    /// Finds the method because of which this class does not implement a member of <paramref name="promising"/>, which is the
+    /// interface of <paramref name="method"/> itself or one that overrides that method. The runtime runs it for
+    /// <paramref name="method"/> on an object of this class: a public method, an explicit implementation, or the method that this
+    /// only calls. It says that it may return null although the member <paramref name="isNeverNull"/>, or something else about the
+    /// elements of an array (rules 4.10.3 and 10.1.4). A class that is not from Silk and has <paramref name="promising"/> itself
     /// implements the member all the same.
     /// </summary>
     /// <returns>The method, which a subclass may override with one that is never null, or <see langword="null"/> if there is none.</returns>
-    public MetadataMethod? FindNullableFor(MetadataMethod method, NamedTypeSymbol promising)
+    public MetadataMethod? FindDifferingInNull(MetadataMethod method, NamedTypeSymbol promising, bool isNeverNull)
     {
         ImmutableArray<MetadataTypeSymbol> classes = [.. LookupLevels.Types.SelectMany(static level => level)];
         if (promising is MetadataTypeSymbol dotNet && classes.Any(declaring => !declaring.Assembly.IsSilk && IsImplementedIn(declaring, dotNet)))
@@ -811,9 +812,9 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
-                return declaring.FindBodyOf(method) is { } body ? FindNullable(body) : null;
+                return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindClosest(match) is var closest && closest.MayReturnNullFor(method) ? closest : null;
+                return FindClosest(match) is var closest && Differs(closest, closest.MayReturnNullFor(method)) ? closest : null;
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
@@ -822,21 +823,26 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
 
         // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
         // return null or was added by the compiler.
-        MetadataMethod? FindNullable(MetadataMethod body)
+        MetadataMethod? FindDiffering(MetadataMethod body)
         {
             if (FindOnlyCalled(body) is not var (called, isVirtual))
-                return MayReturnNull(body) ? body : null;
+                return Differs(body, MayReturnNull(body)) ? body : null;
 
             var run = isVirtual ? FindClosest(called) : called;
-            var mayReturnNull = IsAdded(body, called) ? run.MayReturnNullFor(method) : MayReturnNull(body) && MayReturnNull(run);
-            return mayReturnNull ? run : null;
+            var differs = IsAdded(body, called)
+                ? Differs(run, run.MayReturnNullFor(method))
+                : Differs(body, MayReturnNull(body)) && Differs(run, MayReturnNull(run));
+            return differs ? run : null;
         }
+
+        bool Differs(MetadataMethod own, bool mayReturnNull) => isNeverNull && mayReturnNull || own.AnnotatedValueType.DiffersInElements(method.AnnotatedValueType);
 
         // A method that says nothing about null may return it if the interface says so.
         bool MayReturnNull(MetadataMethod own) => own.MayReturnNullFor(method) || !own.IsNeverNull && method.MayReturnNull;
 
         // C# adds a method that calls one of a base class where .NET would not match that: in another assembly, and not virtual. It
-        // says about null what the interface says, and unlike a written accessor, it has no special name.
+        // says about null what the interface says, and unlike a written accessor, it has no special name. An assembly of Silk says
+        // nothing about null, so there what is called always decides.
         bool IsAdded(MetadataMethod body, MetadataMethod called)
             => body.DeclaringType.Assembly.IsSilk
                 || called.DeclaringType.Assembly != body.DeclaringType.Assembly
@@ -1211,14 +1217,14 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// a class that extends this one and lists the interface, although this class has a public one of the same signature: one
     /// that another hides or that is an accessor where <paramref name="method"/> is none, or the reverse (see
     /// <see cref="FindMatchFor"/>), or the default of the interface, because the one of this class is not virtual or because
-    /// this class has the interface and leaves the method to it. So is one that may return null although the interface says that
-    /// it does not.
+    /// this class has the interface and leaves the method to it. So is one that says something else about null (see
+    /// <see cref="DiffersInNull(MetadataMethod)"/>).
     /// </summary>
     public bool HasUnmatchedMethodFor(MetadataMethod method)
     {
         var hasInterface = Supertypes.Types.Contains(method.DeclaringType);
         if (hasInterface ? Implements(method) : FindMatchFor(method) is not null)
-            return !hasInterface && MayReturnNullDespite(method);
+            return !hasInterface && DiffersInNull(method);
 
         // The runtime does not tell 'ref' from 'out', but it takes a virtual method only for an interface that this class lacks,
         // or if the class that declares the method is below an abstract one that has the interface.

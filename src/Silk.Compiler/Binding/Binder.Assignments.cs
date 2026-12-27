@@ -146,11 +146,11 @@ internal sealed partial class Binder
             case IdentifierExpression identifier:
                 return BindNameTarget(identifier, context, isRead);
             case MemberAccessExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OperatorToken, context, present => ResolveMemberOfType(safe, NamedTypeOf(present.Type), present, context) is { } resolved
+                return BindSafeTarget(safe.Target, safe.OperatorToken, context, safe.Name, present => ResolveMemberOfType(safe, NamedTypeOf(present.Type), present, context) is { } resolved
                     ? BindMemberTarget(safe, resolved, isRead, context)
                     : null);
             case IndexExpression { IsSafeNavigation: true } safe:
-                return BindSafeTarget(safe.Target, safe.OpenBracket, context, present
+                return BindSafeTarget(safe.Target, safe.OpenBracket, context, memberName: null, present
                     => BindSubscriptTarget(safe, ResolveSubscriptOf(present, safe, context), isRead, context));
             case MemberAccessExpression member:
                 return ResolveMember(member, memberName: null, context) is { } meaning ? BindMemberTarget(member, meaning, isRead, context) : null;
@@ -551,6 +551,8 @@ internal sealed partial class Binder
         BoundVariableExpression { Variable: { IsLoopVariable: true, Name: var name } } => $"'{name}' is a loop variable; copy it into a 'var' first",
         BoundVariableExpression { Variable: { IsMutable: false, Name: var name } } => DeclaredWithLet(name),
         BoundVariableExpression => null,
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundVariableExpression { Variable.Name: var name } } => $"'{name}' is declared with 'let'; copy it into a 'var' first",
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundParameterExpression parameter } => FindReasonNotToChange(parameter, context),
         BoundElementExpression => null,
         BoundParameterExpression { Parameter.IsRef: true } => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",

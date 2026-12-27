@@ -19,6 +19,8 @@ internal sealed partial class Binder
         use = use with { IsValueUsed = true };
 
         var left = BindFlexible(syntax.Left, context, use with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
+        if (left is SettledValue { Expression: var value })
+            left = new SettledValue(ForNullOperator(value, memberName: null, context.Scope));
         var right = BindFlexible(syntax.Right, context, use);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.

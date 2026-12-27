@@ -1,0 +1,165 @@
+// A variable that cannot change has the type that a test proved for it, in the branches and in the rest of the condition (section 7.3).
+interface Shape { func Area(): Int }
+interface Named { func Tag(): String; var Rank: Int }
+open class Animal(let Id: Int) {
+    private let Secret: Int = 7
+    open func Speak(): String = "..."
+    func Peek(other: Animal): Int = other is Dog ? other.Secret + other.Age : -1
+}
+class Dog(id: Int, var Age: Int) : Animal(id), Named {
+    override func Speak(): String = "woof"
+    override func Named.Tag(): String = "dog $Id"; override var Named.Rank: Int = 1
+}
+class Cat(id: Int) : Animal(id)
+struct Tile(var Side: Int) : Shape {
+    override func Area(): Int = Side * Side
+    func Sum(a: Int, b: Int = 10): Int = Side + a * b
+    mutating func Grow() { Side += 1 }
+}
+
+// The usual form of an 'Equals' (rules 4.4.6 and 4.9.6).
+class Point(let X: Int, let Y: Int) {
+    override func Equals(other: Any?): Bool = other is Point ? other.X == X && other.Y == Y : false
+    override func GetHashCode(): Int = X * 31 + Y
+}
+struct Money(let Cents: Int, let Note: String) {
+    override func Equals(other: Any?): Bool = other is Money && other.Cents == Cents
+    override func GetHashCode(): Int = Cents
+}
+
+func Kind(value: Any?): String = "Any?"
+func Kind(value: Int): String = "Int"
+func Kind(value: Int?): String = "Int?"
+func Kind(value: String): String = "String"
+func Kind(value: Shape): String = "Shape"
+func Say(value: Int): Int { Print("say $value"); return value }
+
+func Describe(name: String?): String {
+    if name != null {
+        return name.ToUpper()
+    }
+    return "<none>"
+}
+
+func OfString(s: String?) {
+    if s != null {
+        let copy = s
+        let strict: String = s
+        Print("$s ${copy.Length} ${strict[0]} ${Kind(s)} ${s + "!"} ${s == "ab"}")
+    } else {
+        Print("no text: $s")
+    }
+    if null == s { Print("null") } else { Print(s.ToUpper()) }
+    Print("${s != null && s.Length > 1} ${s == null || s.Length == 0} ${!(s == null) ? s.Length : -1}")
+    Print(if !(s == null || s.Length < 2) { s.Length } else { -2 })
+}
+
+func OfNumber(n: Int?) {
+    if n == null {
+        Print("no number")
+    } else {
+        var next = n
+        next += 1
+        let wide: Long = n
+        let boxed: Any = n
+        Print("$next $wide $boxed ${n + 1} ${-n} ${Kind(n)} ${n.ToDouble() / 2} ${n == 5} ${n > 2}")
+        for i in 0..<n { if i == n - 1 { Print("last $i") } }
+        Print(when n { 1 -> "one"; in 2...9 -> "some"; else -> "many" })
+        Print("${n ?? 0} ${n!!} ${n != null} ${n?.ToLong()}")
+    }
+}
+
+func OfAny(value: Any?): String {
+    if value is Int { return "Int ${value + 1} ${Kind(value)}" }
+    if value is String && value.Length > 1 { return "String ${value.Length} ${Kind(value)}" }
+    if value is Bool && value { return "yes" }
+    if value is Tile {
+        var copy = value
+        copy.Grow()
+        return "Tile $value $copy ${value.Sum(1)} ${value.Sum(b: Say(2), a: Say(3))} ${Kind(value)}"
+    }
+    if value is Shape { return "Shape ${value.Area()}" }
+    if value is DayOfWeek { return "day ${value == .Friday} $value" }
+    if value is Dog {
+        value.Age += 1
+        return "Dog ${value.Age} ${value.Speak()} ${value.Id}"
+    }
+    if value is Animal { return "Animal ${value.Speak()}" }
+    if value !is Double? { return "other ${value.ToString()}" } else { return "Double? ${value ?? 0.5}" }
+}
+
+func OfTypes(tile: Tile?, shape: Shape?, named: Named, number: IComparable) {
+    if tile != null {
+        let shape: Shape = tile
+        Print("${tile.Side} ${tile.Area()} ${shape.Area()} ${tile == Tile(2)} ${tile.Copy(Side: 9)}")
+    }
+    if shape is Tile { Print("$shape ${shape.Side}") } else { Print(shape == null) }
+    if shape != null { Print("${shape.Area()} ${shape === shape} ${Kind(shape)}") }
+    // A member that the class has only for the interface is still used through that.
+    if named is Dog { named?.Rank += 1; Print("${named.Tag()} ${named?.Tag()} ${named!!.Tag()} ${named.Rank} ${named.Age} ${named.Peek(named)}") }
+    if number is Int { Print("${number + 1} ${number.CompareTo(3)}") }
+    // What both tests prove.
+    let some: Any? = tile
+    if some is Shape || some is Tile { Print("shape ${some.Area()}") }
+    if some is Dog || some is Cat { Print("animal") } else if some != null { Print(Kind(some)) }
+}
+
+// A list that ends in null, walked with a 'var' and a copy in a 'let'.
+class Node(let Value: Int, var Next: Node?)
+func Walk(first: Node) {
+    var cursor: Node? = first
+    while cursor != null {
+        let node = cursor
+        if node != null {
+            Print("node ${node.Value}")
+            cursor = node.Next
+        }
+    }
+}
+
+// A name can be that of another variable further in.
+func OfShadowed(text: String?) {
+    if text != null {
+        if text.Length > 0 {
+            let text: Int? = 3
+            Print("${text?.ToLong()} ${text != null ? text + 1 : 0}")
+        }
+        Print(text.Length)
+    }
+}
+
+// A 'let' that is assigned later, once on each path.
+func OfLater(c: Bool) {
+    let text: String?
+    if c { text = "late" } else { text = null }
+    Print(text != null ? text.Length : -1)
+    let best = text == null ? "none" : text
+    Print(best.ToUpper())
+}
+
+func Main() {
+    Print("${Describe("bob")} ${Describe(null)}")
+    OfString("ab")
+    OfString("x")
+    OfString(null)
+    OfNumber(5)
+    OfNumber(1)
+    OfNumber(null)
+    Print("${OfAny(5)}, ${OfAny("abc")}, ${OfAny("a")}, ${OfAny(true)}, ${OfAny(Tile(3))}")
+    Print("${OfAny(DayOfWeek.Friday)}, ${OfAny(Dog(1, 2))}, ${OfAny(Cat(4))}, ${OfAny(2.5)}, ${OfAny(null)}")
+    OfTypes(Tile(2), Tile(3), Dog(4, 5), 6)
+    OfTypes(null, null, Dog(7, 8), "x")
+    Walk(Node(1, Node(2, Node(3, null))))
+    OfShadowed("four")
+    OfLater(true)
+    OfLater(false)
+
+    let point: Any = Point(1, 2)
+    let money: Any = Money(5, "a")
+    Print("${Point(1, 2) == Point(1, 2)} ${point == Point(1, 2)} ${point == Point(2, 1)} ${point.Equals("x")} ${point == money}")
+    Print("${Money(5, "a") == Money(5, "b")} ${money == Money(5, "b")} ${money == Money(6, "a")} ${money.Equals(5)}")
+    let table = System.Collections.Hashtable()
+    table.Add(Point(1, 2), "point")
+    table.Add(Money(5, "a"), "money")
+    Print("${table.ContainsKey(Point(1, 2))} ${table.ContainsKey(Point(2, 1))} ${table.ContainsKey(Money(5, "b"))} ${table.ContainsKey(Money(6, "a"))}")
+}
