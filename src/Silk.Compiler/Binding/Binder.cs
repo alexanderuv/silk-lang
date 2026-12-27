@@ -1238,7 +1238,8 @@ internal sealed partial class Binder
             return unary;
 
         var count = _diagnostics.Count;
-        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)));
+        ReportUnaryOperator(syntax.Kind, syntax.OperatorTokens[0].Span, operand.Type, NotesOnNull((operand, operand.Type.Name)),
+            syntax.Kind == UnaryOperatorKind.Not ? NotesOnNullTest(operand, isTestForNull: true) : []);
         NoteUnusedTest(count, operand, value => OperatorTable.ApplyUnary(syntax, syntax.Kind, value) is not null);
         return new BoundErrorExpression(syntax);
     }
@@ -1246,6 +1247,7 @@ internal sealed partial class Binder
     private BoundExpression BindBinaryExpression(BinaryExpression syntax, BindingContext context)
     {
         var kind = syntax.Operator.Kind;
+        var count = _diagnostics.Count;
         var (left, right) = kind switch
         {
             BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
@@ -1254,7 +1256,7 @@ internal sealed partial class Binder
         };
         if (IsEquality(kind))
         {
-            RecordComparison(syntax, left, right, context);
+            RecordComparison(syntax, left, right, count, context);
             if (left.Type == TypeSymbol.Null)
                 right = ComparedWithNull(kind, syntax.Span, right);
             else if (right.Type == TypeSymbol.Null)
@@ -1361,7 +1363,10 @@ internal sealed partial class Binder
         else
         {
             var (leftName, rightName) = TypeNames.Of(left.Type, right.Type);
-            var notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName)) : [];
+            ImmutableArray<DiagnosticNote> notes = IsDefinedWithoutNull(syntax, kind, left, right) ? NotesOnNull((left, leftName), (right, rightName))
+                : syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical
+                    ? [.. NotesOnNullTest(left, IsTestForNull(logical, left, isLeft: true)), .. NotesOnNullTest(right, IsTestForNull(logical, right, isLeft: false))]
+                : [];
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 

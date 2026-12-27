@@ -166,7 +166,7 @@ public sealed class BinderNullableTypeTests
     [Theory]
     [InlineData("Square(null).Tag.ToString()", "SILK2351 8:32: Cannot use 'ToString' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
     [InlineData("S() + \"a\"", "SILK2020 8:19: Operator '+' cannot be applied to operands of type 'String?' and 'String'\n8:15: 'String?' may be null; use '??', '!!' or check for null first")]
-    [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'")]
+    [InlineData("if S() { }", "SILK2029 8:18: A condition must be of type 'Bool', not 'String?'\n8:18: compare it with 'null', as in 'S() != null'")]
     public void NullableValue_HasNoMembersOrOperators(string statement, string error) => AssertErrorsIn(statement, error);
 
     /// <summary>

@@ -1,0 +1,12 @@
+// A condition with an error that is meant to test a value for null is the only error (rule 7.12.1).
+func Truthy(x: String?) { if x { Print(x.Length) } }
+func Falsy(x: String?) { if !x { return }; Print(x.Length) }
+func NotNil(x: String?) { if x != nil { Print(x.Length) } }
+func Nil(x: String?) { if x == nil { return }; Print(x.Length) }
+func Both(x: String?) { if x && x.Length > 0 { Print(x.Length) } }
+func Either(x: String?) { if x || x.Length == 0 { return }; Print(x.Length) }
+
+// Where the test would not have held, the value may still be null.
+func Else(x: String?) { if x { } else { Print(x.Length) } }
+
+func Main() { }

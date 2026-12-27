@@ -22,6 +22,12 @@ internal sealed partial class Binder
     // What the locals hold that the subjects of a 'when' are stored in, where that cannot change: a test of the one is a test of the other.
     private readonly Dictionary<VariableSymbol, StableValue> _subjectValues = [];
 
+    // The reads bound so far of values whose types are not known, each with the declared type.
+    private readonly List<BoundExpression> _unknownReads = [];
+
+    // The '||' whose right operand runs where another one, which is its left operand or a part of that, is false.
+    private readonly Dictionary<BinaryExpression, BinaryExpression> _followingOrs = [];
+
     // How many types have been proved so far, which gives each its place among those of the value.
     private int _provedTypes = ProvedType.TestedOnOnePath;
 
@@ -45,29 +51,120 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds the operands of <c>&amp;&amp;</c> or <c>||</c>. The right one runs only if the left one does not decide the result,
-    /// and what the left one proves then holds in it.
+    /// and what the left one proves then holds in it. An operand with an error counts as one without where the other one may be null,
+    /// if it has read values whose types are not known: they report nothing, so the error of the other one is the only one here.
     /// </summary>
     private (BoundExpression Left, BoundExpression Right) BindLogicalOperands(BinaryExpression syntax, BindingContext context)
     {
         var isAnd = syntax.Operator.Kind == BinaryOperatorKind.And;
+        if (!isAnd)
+            RecordFollowingOr(syntax);
+
+        var readsBefore = _unknownReads.Count;
         var left = BindExpression(syntax.Left, context);
-        RecordRejectedCondition(syntax.Left, left, context);
+        RecordRejectedCondition(syntax.Left, left, context, isTestForNull: IsTestForNull(syntax, left, isLeft: true));
         var afterLeft = After(syntax.Left, isAnd, context);
+        var readsInLeft = _unknownReads.Count;
         var right = BindExpression(syntax.Right, afterLeft);
-        RecordRejectedCondition(syntax.Right, right, afterLeft);
+        RecordRejectedCondition(syntax.Right, right, afterLeft, isTestForNull: IsTestForNull(syntax, right, isLeft: false));
 
         // One result needs both operands, and either of them is enough for the other.
         var both = After(syntax.Right, isAnd, afterLeft).SmartCasts;
         var either = Join(After(syntax.Left, !isAnd, context).SmartCasts, After(syntax.Right, !isAnd, afterLeft).SmartCasts);
         _conditionOutcomes[syntax] = isAnd ? new(both, either) : new(either, both);
-        return (left, right);
+
+        return (right.Type is NullableTypeSymbol && left.Type == TypeSymbol.Error && readsInLeft > readsBefore ? WithoutError(syntax.Left, _unknownReads[readsInLeft - 1]) : left,
+            left.Type is NullableTypeSymbol && right.Type == TypeSymbol.Error && _unknownReads.Count > readsInLeft ? WithoutError(syntax.Right, _unknownReads[^1]) : right);
+
+        // The type of anything but the value itself is not known either, but is meant to be a 'Bool'.
+        static BoundExpression WithoutError(Expression operand, BoundExpression lastRead)
+            => lastRead.Syntax == WithoutParentheses(operand) ? lastRead : new BoundLiteralExpression(operand, ConstantValue.Create(true));
+    }
+
+    /// <summary>
+    /// Records for each operand of <paramref name="syntax"/>, a <c>||</c>, that is one too, the closest <c>||</c> whose right operand runs
+    /// where it is false.
+    /// </summary>
+    private void RecordFollowingOr(BinaryExpression syntax)
+    {
+        if (WithoutParentheses(syntax.Left) is BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } left)
+            _followingOrs[left] = syntax;
+        if (WithoutParentheses(syntax.Right) is BinaryExpression { Operator.Kind: BinaryOperatorKind.Or } right && _followingOrs.TryGetValue(syntax, out var following))
+            _followingOrs[right] = following;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="operand"/>, the left or the right one of <paramref name="syntax"/>, may be null and is meant to be tested
+    /// for that: the operand of a <c>||</c> that runs where the test is false uses the value.
+    /// </summary>
+    private bool IsTestForNull(BinaryExpression syntax, BoundExpression operand, bool isLeft)
+    {
+        if (syntax.Operator.Kind != BinaryOperatorKind.Or || !IsUsedAsNullTest(operand))
+            return false;
+
+        var value = WithoutParentheses(isLeft ? syntax.Left : syntax.Right);
+        for (var next = isLeft ? syntax : _followingOrs.GetValueOrDefault(syntax); next is not null; next = _followingOrs.GetValueOrDefault(next))
+        {
+            if (Uses(next.Right, value))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="code"/> has an expression that is written like <paramref name="value"/>.
+    /// </summary>
+    private bool Uses(SyntaxNode code, Expression value)
+    {
+        Stack<SyntaxNode> rest = new([code]);
+        while (rest.TryPop(out var part))
+        {
+            if (part is Expression expression && IsWrittenLike(expression, value))
+                return true;
+
+            foreach (var child in part.Children)
+                rest.Push(child);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets whether two expressions are written alike. Parentheses, and spaces and a <c>self.</c> before a name, make no difference.
+    /// </summary>
+    private bool IsWrittenLike(Expression left, Expression right)
+    {
+        while (true)
+        {
+            (left, right) = (WithoutParentheses(left), WithoutParentheses(right));
+            if (NameOf(left) is not { } name || NameOf(right) is not { } other)
+                return left.GetType() == right.GetType() && left.Span.Length == right.Span.Length && _source.GetText(left.Span) == _source.GetText(right.Span);
+            if (name != other)
+                return false;
+            if (OwnerOf(left) is not { } owner || OwnerOf(right) is not { } otherOwner)
+                return OwnerOf(left) == OwnerOf(right);
+
+            (left, right) = (owner, otherOwner);
+        }
+
+        static (string Name, bool IsSafe)? NameOf(Expression expression) => expression switch
+        {
+            IdentifierExpression identifier => (identifier.Name, false),
+            MemberAccessExpression member => (member.Name, member.IsSafeNavigation),
+            _ => null,
+        };
+
+        static Expression? OwnerOf(Expression expression)
+            => expression is MemberAccessExpression { Target: var target } && WithoutParentheses(target) is not SelfExpression ? target : null;
     }
 
     /// <summary>
     /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves: one of them
-    /// is <c>null</c>, or never null, so that the result says whether the other one is.
+    /// is <c>null</c>, or never null, so that the result says whether the other one is. The operands have the errors after
+    /// <paramref name="count"/> diagnostics.
     /// </summary>
-    private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, BindingContext context)
+    private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, int count, BindingContext context)
     {
         // What a trial binding found may not hold in this one.
         _conditionOutcomes.Remove(syntax);
@@ -79,6 +176,12 @@ internal sealed partial class Binder
             var next = ExcludesNull(left) ? second.WhenPresent : second.End;
             var whenEqual = ExcludesNull(right) ? ThenOperand(first.WhenPresent, syntax.Right, next, context) : Then(first.End, next, context);
             var otherwise = EndOfParts(syntax, context);
+
+            // An operand with an error of its own may be meant to be null, as 'nil' is.
+            if (right.Type == TypeSymbol.Error && left.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(count, syntax.Right.Span))
+                otherwise = WithUnknownType(syntax, syntax.Left, left, Unless(otherwise, ThenOperand(first.WhenPresent, syntax.Right, second.End, context)), context);
+            else if (left.Type == TypeSymbol.Error && right.Type is NullableTypeSymbol && _diagnostics.HasErrorsAfter(count, syntax.Left.Span))
+                otherwise = WithUnknownType(syntax, syntax.Right, right, Unless(otherwise, Then(first.End, second.WhenPresent, context)), context);
             RecordOutcomes(syntax, isEqual ? whenEqual : otherwise, isEqual ? otherwise : whenEqual);
             return;
         }
@@ -91,7 +194,18 @@ internal sealed partial class Binder
         RecordTest(
             syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null,
             isEqual ? isNull : isPresent, isEqual ? isPresent : isNull, context);
+
+        // What only holds if there is a value may hold too.
+        static PathEnd Unless(PathEnd end, PathEnd present) => end with { SmartCasts = Uncertain(present.SmartCasts, end.SmartCasts) };
     }
+
+    /// <summary>
+    /// Gets how <paramref name="end"/>, one of <paramref name="syntax"/> in <paramref name="context"/>, is if that is meant to test
+    /// <paramref name="value"/>, which <paramref name="tested"/> is bound to and which may be null, but has an error, which has been
+    /// reported: the type of the value is then not known, so that its uses report nothing more.
+    /// </summary>
+    private PathEnd WithUnknownType(SyntaxNode syntax, Expression tested, BoundExpression value, PathEnd end, BindingContext context)
+        => FindTested(syntax, tested, value, After(end, context)) is { } found ? end with { SmartCasts = Proved(found, TypeSymbol.Error, isTested: false) } : end;
 
     /// <summary>
     /// Gets whether a value that equals <paramref name="value"/> is known not to be null (rule 6.7.1): that is a literal or of a value type
@@ -138,15 +252,21 @@ internal sealed partial class Binder
     /// <summary>
     /// Records what holds after the condition <paramref name="syntax"/>, bound to <paramref name="value"/> in <paramref name="context"/>, if
     /// that may be null, which has been reported: null is meant to be ruled out first, so only what holds for other values counts.
+    /// The condition is meant to be true for these, or for null if it <paramref name="isTestForNull"/>.
     /// </summary>
-    private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context)
+    private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context, bool isTestForNull = false)
     {
         syntax = WithoutParentheses(syntax);
-        if (!EndsOf(syntax, context).Differ || value.Type is not NullableTypeSymbol && (value.Type != TypeSymbol.Error || _conditionOutcomes.ContainsKey(syntax)))
+        var ends = EndsOf(syntax, context);
+        var present = ends.WhenPresent.SmartCasts;
+        var tested = present;
+        if (value.Type is NullableTypeSymbol)
+            tested = WithUnknownType(syntax, syntax, value, ends.WhenPresent, context).SmartCasts;
+        else if (value.Type != TypeSymbol.Error || _conditionOutcomes.ContainsKey(syntax))
             return;
 
-        var present = EndsOf(syntax, context).WhenPresent.SmartCasts;
-        _conditionOutcomes[syntax] = new(present, present);
+        if (ends.Differ || tested != present)
+            _conditionOutcomes[syntax] = isTestForNull ? new(present, tested) : new(tested, present);
     }
 
     /// <summary>
@@ -410,7 +530,11 @@ internal sealed partial class Binder
             return read;
 
         var types = SmartCastTypes(value, read.Type, context);
-        return types[0] == TypeSymbol.Error && read.Type != TypeSymbol.Error ? new BoundErrorExpression(syntax) : AsOneOf(types, syntax, read);
+        if (types[0] != TypeSymbol.Error || read.Type == TypeSymbol.Error)
+            return AsOneOf(types, syntax, read);
+
+        _unknownReads.Add(read);
+        return new BoundErrorExpression(syntax);
     }
 
     /// <summary>
