@@ -404,9 +404,9 @@ if Version.TryParse("1.2", &v) {
 
 ### Nullability of Array Elements
 
-> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations an `Array<String?>?`. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment or a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
+> **Rule 10.1.4:** Rule 10.1 also applies to the elements of an array: a C# `string?[]` is an `Array<String?>`, and a `string[]` without annotations an `Array<String?>?`. As an argument of a .NET method, constructor or indexer, an `Array<T>` also converts to `Array<T?>`, and so do the arrays in an array of arrays. A value that is assigned to a .NET property, field or indexer converts in the same way, because a setter is a .NET method that takes the value. In the choice of an overload, arrays that differ only in this way count as one type, as in C#, so an `Array<T>` also matches `Array<T?>` exactly (Rule 4.17.2). An `Array<T?>` does not convert to `Array<T>`. Everywhere else, such as in an assignment to a variable, an array element or a member declared in Silk (also in a library), or in a call of a Silk function, the element types match exactly, as [rule 8.5](08-generics.md#85-variance) says.
 
-The conversion exists because .NET methods that only read an array usually take one that may hold nulls. A method that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
+The conversion exists because .NET methods that only read an array usually take one that may hold nulls. .NET code that stores a null in the array breaks the promise of `Array<T>`, and Silk does not check for this.
 
 ```silk
 // C# (nullable enabled): static int CountNulls(string?[] values)
@@ -415,10 +415,15 @@ Tools.CountNulls(words)               // OK: an argument of a .NET method
 
 // C# (nullable enabled): string?[] GetParts()
 var parts = tools.GetParts()          // Array<String?>
-// parts = words                      // Error: not an argument, so the element types must match
+// parts = words                      // Error: 'parts' is a variable, so the element types must match
 
 // C# (nullable enabled): static int CountAll(string[] values)
 // Tools.CountAll(parts)              // Error: an element of 'parts' may be null
+
+// C# (without annotations): class Report { public string[] Lines { get; set; } }
+let report = Report()
+report.Lines = "a,b".Split(',')       // OK: a .NET property of type Array<String?>?
+Print(report.Lines?.Length)           // 2
 ```
 
 ### Emitting Nullability

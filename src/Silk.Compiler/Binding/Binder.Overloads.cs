@@ -323,13 +323,20 @@ internal sealed partial class Binder
     /// </summary>
     private static TypeSymbol ArgumentType(FunctionSymbol function, ParameterSymbol parameter)
         => function.Intrinsic == Intrinsic.Print ? new NullableTypeSymbol(parameter.Type)
-            : function is not MetadataFunction ? parameter.Type
-            : parameter.Type switch
-            {
-                ArrayTypeSymbol array => array.ForArgument,
-                NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
-                var type => type,
-            };
+            : function is MetadataFunction { DeclaringType: var declaring } ? TypeTakenBy(declaring, parameter.Type)
+            : parameter.Type;
+
+    /// <summary>
+    /// Gets the type that a value converts to when a member of <paramref name="declaring"/> takes it as one of type
+    /// <paramref name="type"/>, in an argument or an assignment. In a Silk library, that is <paramref name="type"/> itself (rule 10.1.4).
+    /// </summary>
+    private static TypeSymbol TypeTakenBy(MetadataTypeSymbol declaring, TypeSymbol type) => type switch
+    {
+        _ when declaring.Assembly.IsSilk => type,
+        ArrayTypeSymbol array => array.ForArgument,
+        NullableTypeSymbol { UnderlyingType: ArrayTypeSymbol array } => new NullableTypeSymbol(array.ForArgument),
+        _ => type,
+    };
 
     /// <summary>
     /// Gets how each argument is used: converted to the type of the parameter of
