@@ -2935,6 +2935,10 @@ public sealed class CompilationTests
                 $"{Binder.UndefinedBinaryOperator.Id} 7:32: Operator '||' cannot be applied to operands of type 'String?' and 'Bool'",
                 $"{Binder.ConditionMustBeBool.Id} 10:28: A condition must be of type 'Bool', not 'String?'",
                 $"{Binder.MemberOfNullable.Id} 10:49: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 13:31: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 14:35: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.MemberOfNullable.Id} 15:33: Cannot use 'HasValue' on a value of type 'Int?' because it may be null; use '?.', '!!' or check for null first",
+                $"{Binder.UnknownMember.Id} 15:46: The type 'Int' has no member named 'Value'",
             ]
         },
         {

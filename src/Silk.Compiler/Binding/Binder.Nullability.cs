@@ -91,17 +91,31 @@ internal sealed partial class Binder
     /// there is a value, or that there is none if it <paramref name="isTestForNull"/>. One of several lines is too long to show.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNullTest(BoundExpression value, bool isTestForNull = false)
-    {
-        if (!IsUsedAsNullTest(value))
-            return [];
+        => IsUsedAsNullTest(value) ? NotesOnNullTest((Expression)value.Syntax!, isTestForNull) : [];
 
-        var tested = WithoutParentheses((Expression)value.Syntax!);
+    /// <summary>
+    /// Gets the note of <see cref="NotesOnNullTest(BoundExpression, bool)"/> at <paramref name="tested"/>, a value that is meant to be tested.
+    /// </summary>
+    private ImmutableArray<DiagnosticNote> NotesOnNullTest(Expression tested, bool isTestForNull)
+    {
+        tested = WithoutParentheses(tested);
         if (_source.GetText(tested.Span).AsSpan().ContainsAny('\r', '\n'))
             return [];
 
         var text = tested is TernaryExpression or IfExpression or WhenExpression ? $"({TextOf(tested)})" : TextOf(tested);
         return [new(tested.Span, $"compare it with 'null', as in '{text} {(isTestForNull ? "==" : "!=")} null'")];
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/>, a member of <paramref name="receiver"/> used in <paramref name="scope"/>, is an
+    /// <c>x.HasValue</c>, which tests a value of a value type for null in C#. It is no test if it is assigned, and may be none if the type
+    /// has a member of that name itself.
+    /// </summary>
+    private bool IsHasValue(MemberAccessExpression syntax, BoundExpression receiver, Scope scope)
+        => syntax.Name == "HasValue"
+            && receiver.Type is NullableTypeSymbol { IsValueType: true, UnderlyingType: var type }
+            && !HasMemberOfObject(NamedTypeOf(type), syntax.Name, scope)
+            && !(_use is { IsAssignment: true, Syntax: var assigned } && WithoutParentheses(assigned) == syntax);
 
     /// <summary>
     /// Gets whether <paramref name="value"/>, which is used as a <c>Bool</c>, is meant as a test for null: it may be null, and is no

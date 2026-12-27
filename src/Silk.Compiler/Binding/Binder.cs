@@ -1207,7 +1207,10 @@ internal sealed partial class Binder
                 : new BoundLiteralExpression(syntax, ConstantValue.Create(long.MinValue));
         }
 
+        var around = _negated;
+        _negated = syntax.Kind == UnaryOperatorKind.Not ? WithoutParentheses(syntax.Operand) : null;
         var operand = BindExpression(syntax.Operand, context);
+        _negated = around;
         if (syntax.Kind == UnaryOperatorKind.Not)
         {
             RecordRejectedCondition(syntax.Operand, operand, context);
