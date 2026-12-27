@@ -433,8 +433,9 @@ internal sealed partial class Binder
     /// after those of the interfaces that extend it (see <see cref="WithoutExtended"/>).
     /// When several are equally specific, those that fill no parameter from a default are
     /// preferred, and then those that take arguments by value and not through an <c>in</c> or
-    /// <c>ref readonly</c> parameter. The call refers to the only one left, or is ambiguous
-    /// between those left, whatever outer levels hold.
+    /// <c>ref readonly</c> parameter. When that leaves several, the choice is made again, and a <c>T?</c>
+    /// then also counts as more specific than a supertype of <c>T</c>. The call refers to the only one left,
+    /// or is ambiguous between those left, whatever outer levels hold.
     /// </summary>
     /// <remarks>
     /// When no level has an applicable candidate, a name with a single candidate selects
@@ -520,7 +521,10 @@ internal sealed partial class Binder
             innermostApplicable = InnermostApplicable(AcceptsAll);
         if (innermostApplicable is { } applicable)
         {
-            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates);
+            // That a 'T?' is closer than a supertype of 'T' decides only a call that is ambiguous without it.
+            var chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes: false);
+            if (chosen is { Function: null, FollowsFromErrors: false })
+                chosen = ChooseMostSpecific(applicable, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes: true);
 
             // No valid argument with these markers fits any of the candidates, so none makes the call ambiguous between them.
             if (ignoresMarkers && chosen.Function is null)
@@ -669,14 +673,25 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Chooses among <paramref name="applicable"/>, the candidates of one level that accept the arguments (see
-    /// <see cref="ResolveOverload"/>).
+    /// <see cref="ResolveOverload"/>). With <paramref name="comparesUnderlyingTypes"/>, a <c>T?</c> also counts as more specific
+    /// than a supertype of <c>T</c> (see <see cref="IsMoreSpecific"/>).
     /// </summary>
     private OverloadResolution ChooseMostSpecific(
-        List<Fit> applicable, IReadOnlyList<BoundExpression> boundArguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
+        List<Fit> applicable,
+        IReadOnlyList<BoundExpression> boundArguments,
+        Func<int, bool> hasNoTypeOfItsOwn,
+        Candidates candidates,
+        bool comparesUnderlyingTypes)
     {
         // The candidates no other is more specific than: the one the call refers to, or
         // those it is ambiguous between.
-        var best = applicable.Where(fit => !applicable.Any(other => IsMoreSpecific(other, fit, boundArguments, hasNoTypeOfItsOwn, candidates))).ToList();
+        var best = applicable.FindAll(fit => !applicable.Exists(other => IsCloser(other, fit)));
+
+        // Between unrelated types, one candidate can be more specific than a second and that than a third, but not the first than
+        // the third. None is then more specific than every other.
+        if (comparesUnderlyingTypes && (best.Count == 0 || best is [var only] && applicable.Exists(other => other != only && !IsCloser(only, other))))
+            return new(null, [.. applicable.Select(static fit => fit.Function).Distinct()], NamedBy: applicable[0].NamedBy);
+
         if (best.Count == 1)
             return OverloadResolution.Of(best[0]);
 
@@ -711,6 +726,8 @@ internal sealed partial class Binder
         if (functions.Length == 1)
             functions = DeclarationsBy(static fit => fit.NamedBy);
         return new(null, functions, NamedBy: best[0].NamedBy);
+
+        bool IsCloser(Fit first, Fit second) => IsMoreSpecific(first, second, boundArguments, hasNoTypeOfItsOwn, candidates, comparesUnderlyingTypes);
 
         ImmutableArray<FunctionSymbol> DeclarationsBy(Func<Fit, FunctionSymbol> declaration) => [.. best.Select(declaration).Distinct()];
     }
@@ -925,7 +942,17 @@ internal sealed partial class Binder
     /// <param name="arguments">The arguments bound with their own types.</param>
     /// <param name="hasNoTypeOfItsOwn">Gets whether an argument, by index, has no type of its own though it has no error either.</param>
     /// <param name="candidates">The candidates of the call.</param>
-    private bool IsMoreSpecific(Fit first, Fit second, IReadOnlyList<BoundExpression> arguments, Func<int, bool> hasNoTypeOfItsOwn, Candidates candidates)
+    /// <param name="comparesUnderlyingTypes">
+    /// Whether an argument that fits neither parameter better otherwise fits one of type <c>T?</c> better than one whose type is a
+    /// supertype of <c>T</c>, to which <c>T?</c> does not convert.
+    /// </param>
+    private bool IsMoreSpecific(
+        Fit first,
+        Fit second,
+        IReadOnlyList<BoundExpression> arguments,
+        Func<int, bool> hasNoTypeOfItsOwn,
+        Candidates candidates,
+        bool comparesUnderlyingTypes)
     {
         // Between two methods that .NET cannot tell apart, only what they say about null can choose. Between two of another language it
         // does not.
@@ -945,7 +972,8 @@ internal sealed partial class Binder
             if (FitsBetter(type, secondType, firstType))
                 return false;
 
-            better |= FitsBetter(type, firstType, secondType);
+            var fitsBetter = FitsBetter(type, firstType, secondType);
+            better |= fitsBetter;
 
             // Of two types that a smart-cast value has, neither of which converts to the other, the first in their order counts.
             var (firstRank, secondRank) = (RankOf(arguments[i], firstType), RankOf(arguments[i], secondType));
@@ -955,9 +983,19 @@ internal sealed partial class Binder
                     return false;
                 better = true;
             }
+            else if (comparesUnderlyingTypes && !fitsBetter)
+            {
+                if (IsNullableSubtype(secondType, firstType))
+                    return false;
+                better |= IsNullableSubtype(firstType, secondType);
+            }
         }
 
         return better;
+
+        // Conversions between numbers do not count, as in C#: 'Int?' is not closer than 'Double' for an 'Int'.
+        bool IsNullableSubtype(TypeSymbol type, TypeSymbol supertype)
+            => type is NullableTypeSymbol { UnderlyingType: var underlying } && _core.IsSubtype(underlying, supertype);
 
         // Gets how many types that count more a smart-cast value has, or a branch of the argument that is one.
         int RankOf(BoundExpression argument, TypeSymbol type) => argument switch

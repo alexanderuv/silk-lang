@@ -1030,7 +1030,7 @@ func Describe(other: Int): Int = 0   // ERROR: same parameter types as Describe(
 
 #### Overload Resolution
 
-A call to an overloaded name chooses one overload in five steps:
+A call to an overloaded name chooses one overload in six steps:
 
 1. **Arity, defaults and names.** Keep the overloads whose parameters the arguments fill, as Rule 4.17 matches them. The call passes no more arguments than the overload has parameters, unless one is `vararg`; it leaves out only `vararg` parameters and those that have a default; and every named argument names one of the overload's parameters.
 2. **Argument types.** Of those, keep the overloads whose parameter types each argument converts to implicitly ([3.3](03-types.md#33-type-compatibility)): its own type, a numeric type it widens to (Rule 3.8), or a supertype such as a base class, an interface or `Any`. An unsuffixed integer literal also fits any integer type its value fits (Rule 3.1.1), and `Float` or `Double` when that type represents its value exactly. An expression of type `Nothing` fits any parameter (Rule 3.4.1), a conditional (`if`, `when`, a ternary or `try`) fits when each of its branches does, its literals then taking the parameter type (Rule 5.9.2), and an expression of type `Unit` fits no parameter (Rule 4.16). A conditional with a branch that does not convert to the parameter type does not fit that overload, even when its branches have no common type of their own. An argument marked with `&` fits only a `ref` or `out` parameter (Rule 4.19.3). Each argument for a `vararg` parameter is compared with the type `T` it is declared with, here and in step 3. A spread `*array` fits only a `vararg` parameter that Rule 4.18.3 allows it for, and its element type counts as the type of the argument.
@@ -1039,7 +1039,8 @@ A call to an overloaded name chooses one overload in five steps:
    - When neither type converts to the other, an argument of an integer type fits an integer parameter better than a `Float` or `Double` one, so an `Int` prefers `Long` to `Double`. Each of the types may have a `?`, but an integer parameter with one does not win over a floating-point parameter without one, as in C#: `Show(Int?)` and `Show(Double)` are ambiguous.
    - A conditional whose branches have no common type of their own (`if c { a } else { b }` with `a: Int16` and `b: UInt16`) matches no parameter exactly, so with `Show(Float)` and `Show(Double)` it chooses `Show(Float)`.
 4. **No `vararg`.** When several overloads are left that none is more specific than, those without a `vararg` parameter win, if there are any.
-5. **Fewest defaults.** When several are still left, those that fill no parameter from a default win. The call chooses the only one of them, or, when several fill no parameter from a default or all of them fill one, it is ambiguous.
+5. **Fewest defaults.** When several are still left, those that fill no parameter from a default win. The call chooses the only one of them. When several fill no parameter from a default, or all of them fill one, they are still tied.
+6. **Nullable types.** A call that is ambiguous after all that is decided by steps 3 to 5 once more. This time an argument that fits neither of two parameters better also fits one of type `T?` better than one whose type is a supertype of `T`: a base class, an interface or `Any`. So a `Dog` prefers `Dog?` to `Animal`, and an `Int` prefers `Int?` to `Any`. `T?` does not convert to these types, because it may be null, but the argument is not null. Conversions between numbers do not count, so `Show(Int?)` and `Show(Double)` stay ambiguous for an `Int`, as in C#. If the call is still ambiguous, it is an error.
 
 ```silk
 func Describe(value: Int): String = "Int $value"
@@ -1072,15 +1073,26 @@ func Log(message: String, vararg values: Any?): String = "many"
 
 Log("x", 1)      // "one": both fit equally well, and this one has no vararg
 Log("x", 1, 2)   // "many"
+
+open class Animal
+class Dog : Animal()
+
+func Feed(dog: Dog?): String = "Dog?"
+func Feed(animal: Animal): String = "Animal"
+func Walk(dog: Dog?, place: Any): String = "Dog?"
+func Walk(animal: Animal, meters: Int): String = "Animal"
+
+Feed(Dog())      // "Dog?": it is closer than Animal
+Walk(Dog(), 5)   // "Animal": the second argument decides, so the call is not ambiguous
 ```
 
-> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, or, for an argument such as `.Monday`, that type must have the member ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default. Between .NET overloads that are still tied, rules [10.4.2](10-interoperability.md#rules-for-net-members) and 10.4.1 can choose one.
+> **Rule 4.17.2:** A call chooses among overloads in order: by arity, defaults and argument names (Rule 4.17), then by argument types, where each argument must convert implicitly to its parameter's type, or, for an argument such as `.Monday`, that type must have the member ([rule 5.5.13](05-expressions.md#members-of-the-expected-type)), then by specificity, then in favor of the overloads without a `vararg` parameter, and last in favor of those that fill no parameter from a default. Between .NET overloads that are still tied, rules [10.4.2](10-interoperability.md#rules-for-net-members) and 10.4.1 can choose one. A call that is ambiguous after that is decided once more, with a `T?` that also counts as more specific than a supertype of `T`, conversions between numbers not included.
 >
 > Specificity is compared parameter by parameter: an exact match beats a conversion, then the parameter type that converts implicitly to the other and not the reverse wins, and then an integer type beats a floating-point type for an argument of an integer type, unless only the integer type has a `?`. For a smart-cast argument with several types, of two parameter types that do not convert to each other, the one that takes the earlier type in the order of [rule 7.12.2](07-null-safety.md#smart-cast-rules) wins. So `null` prefers `String?` to `Any?`.
 >
 > What a .NET member says about null decides whether an overload takes an argument, but not which one is more specific: a parameter of a reference type that the member declares counts as if it had a `?`, and matches an argument of its type exactly with or without one, also in an override of the member. As in C#, a call `F(1)` therefore prefers `F(int? n)` to `F(object n)`, and `F("a")` prefers `F(string? s)` to `F(object o)`.
 
-> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and neither steps 4 and 5 nor the rules for .NET overloads break the tie, the call is ambiguous, an error that lists the overloads still tied after them.
+> **Rule 4.17.3:** When no overload fits a call, the call is an error that lists every candidate, at its declaration or, for a built-in, at the call. An argument of type `Unit` in a call no overload fits is reported as having no value; when it is all that keeps an overload from fitting, that is the only error. Likewise, a conditional argument whose branches have no common type, in a call no overload fits, is reported as having incompatible branches, and that is the only error when it is all that keeps an overload from fitting. When several overloads fit, none is more specific than all the others, and neither steps 4 to 6 nor the rules for .NET overloads break the tie, the call is ambiguous, an error that lists the overloads still tied after them.
 
 > **Rule 4.17.4:** When exactly one overload fits a call by arity, defaults and names, but its argument types do not, the call is checked against that overload, and the error names the argument that does not convert.
 

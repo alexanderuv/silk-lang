@@ -91,6 +91,121 @@ public sealed class NullableOverloadTests
 
         """, WithLibrary);
 
+    /// <summary>
+    /// <c>Dog?</c> does not convert to <c>Animal</c>, but an argument that is not null is closer to it.
+    /// </summary>
+    [Fact]
+    public Task NullableType_IsCloserThanASupertypeOfItsUnderlyingType() => AssertRunsAsync("""
+        open class Animal
+        class Dog : Animal()
+        func F(d: Dog?): String = "Dog?"
+        func F(a: Animal): String = "Animal"
+        func G(n: Int?): String = "Int?"
+        func G(x: Any): String = "Any"
+        func Main() { Print("${F(Dog())} ${F(Animal())} ${F(null)} ${G(1)} ${G("a")} ${G(null)}") }
+        """, "Dog? Animal Dog? Int? Any Int?\n");
+
+    private const string Pets = """
+        interface Named
+        interface Pet
+        interface BigPet : Pet
+        open class Animal
+        open class Dog : Animal(), Pet
+        class Puppy : Dog(), BigPet
+        class Cat : Animal(), Pet
+        struct Point(let X: Int) : Named
+
+        """;
+
+    /// <summary>Everything that has overloads and every kind of argument uses the same comparison.</summary>
+    [Fact]
+    public Task CloserNullableType_IsChosenInEveryCall() => AssertRunsAsync($$"""
+        {{Pets}}
+        func F(d: Dog?): String = "Dog?"
+        func F(a: Animal): String = "Animal"
+        func P(p: Point?): String = "Point?"
+        func P(n: Named): String = "Named"
+        func N(n: Long?): String = "Long?"
+        func N(n: Any): String = "Any"
+        func I(n: UInt8?): String = "UInt8?"
+        func I(c: IComparable): String = "IComparable"
+        open class Box(let Text: String) {
+            init(d: Dog?) : self("Dog?") { }
+            init(a: Any) : self("Any") { }
+            func Put(d: Dog?, n: Int?): String = "Dog? Int?"
+            func Put(a: Animal, n: Any): String = "Animal Any"
+        }
+        class DogBox : Box { init() : super(Puppy()) { } }
+        interface Keeper { func Keep(d: Dog?): String = "Dog?" }
+        interface Taker { func Keep(p: Pet): String = "Pet" }
+        class Home : Keeper, Taker
+        func Main() {
+            let yes = DateTime.Now.Year > 1
+            let dog = Dog()
+            let some: Dog? = dog
+            let animal: Animal = Puppy()
+            let one = 1
+            Print("${F(dog)} ${F(Puppy())} ${F(some)} ${F(yes ? dog : null)} ${F(yes ? dog : Puppy())} ${F(yes ? dog : Cat())}")
+            Print("${F(some ?? dog)} ${F(some!!)} ${F(some)} ${F(animal)} ${animal is Dog ? F(animal) : ""} ${F(Cat())}")
+            Print("${P(Point(1))} ${P(Point(1) as Named)} ${P(null)}")
+            Print("${N(1)} ${N(one)} ${N(2L)} ${N(2.5)} ${I(1)} ${I(one)} ${I(yes ? 1 : 2)}")
+            Print("${Box(dog).Text} ${Box(1).Text} ${DogBox().Text}")
+            Print("${Box(1).Put(dog, 1)} ${Box(1).Put(n: 1, d: dog)} ${Box(1).Put(Cat(), 1)} ${Home().Keep(dog)} ${Home().Keep(Cat())}")
+        }
+        """, """
+        Dog? Dog? Dog? Dog? Dog? Animal
+        Dog? Dog? Dog? Animal Dog? Animal
+        Point? Named Point?
+        Long? Long? Long? Any UInt8? IComparable UInt8?
+        Dog? Any Dog?
+        Dog? Int? Dog? Int? Animal Any Dog? Pet
+
+        """);
+
+    /// <summary>
+    /// A call that the other rules decide keeps its overload, also where C# finds it ambiguous or prefers the nullable type
+    /// before it looks at defaults.
+    /// </summary>
+    [Fact]
+    public Task CallThatIsNotAmbiguous_IgnoresTheUnderlyingType() => AssertRunsAsync($$"""
+        {{Pets}}
+        func F(d: Dog?, x: Any): String = "Dog? Any"
+        func F(a: Animal, n: Int): String = "Animal Int"
+        func G(d: Dog?, n: Int = 0): String = "Dog?"
+        func G(a: Animal): String = "Animal"
+        func H(d: Dog?, n: Int = 0): String = "Dog?"
+        func H(a: Animal, n: Int = 0, m: Int = 0): String = "Animal"
+        func K(d: Dog?): String = "Dog?"
+        func K(a: Animal): String = "Animal"
+        func K(d: Dog?, n: Int = 0): String = "Dog? with a default"
+        func L(d: Dog?, n: Int = 0): String = "Dog?"
+        func L(a: Animal): String = "Animal"
+        func L(p: Pet): String = "Pet"
+        func Main() { Print("${F(Dog(), 1)}, ${F(Dog(), "a")}, ${G(Dog())}, ${G(Dog(), 1)}, ${H(Dog())}, ${K(Dog())}, ${L(Dog())}") }
+        """, "Animal Int, Dog? Any, Animal, Dog?, Dog?, Dog?, Dog?\n");
+
+    /// <summary>What a .NET member takes counts as nullable, so its type is closer than a supertype in a member of Silk.</summary>
+    [Fact]
+    public Task DotNetMemberBesideOneOfSilk_IsComparedInTheSameWay() => AssertRunsAsync("""
+        import System.Globalization
+        interface Texted { func ToString(format: String?, provider: Any): String = "Any" }
+        class Text : IFormattable, Texted { override func ToString(format: String?, provider: IFormatProvider?): String = "IFormatProvider?" }
+        func Main() { Print("${Text().ToString("", CultureInfo.InvariantCulture)} ${Text().ToString("", 1)}") }
+        """, "IFormatProvider? Any\n");
+
+    [Theory]
+    [InlineData("func F(d: Dog?, a: Animal) { }; func F(a: Animal, d: Dog?) { }", "F(Dog(), Dog())", 2)]
+    [InlineData("func F(d: Dog?) { }; func F(b: BigPet) { }; func F(a: Animal) { }", "F(Puppy())", 2)]
+    [InlineData("func F(n: Int?) { }; func F(d: Double) { }", "F(1)", 2)]
+    [InlineData("func F(n: Int?) { }; func F(d: Double) { }; func F(x: Any) { }", "F(1)", 2)]
+    // The third is more specific than the second and that than the first, but not the third than the first.
+    [InlineData("func F(x: Any, b: BigPet) { }; func F(n: Int?, a: Animal?) { }; func F(n: Int, p: Pet) { }", "F(1, Puppy())", 3)]
+    // Each is more specific than the next, and the last than the first.
+    [InlineData("func F(a: Animal, b: BigPet?, p: Pet) { }; func F(b: BigPet?, p: Pet, a: Animal) { }; func F(p: Pet, a: Animal, b: BigPet?) { }", "F(Puppy(), Puppy(), Puppy())", 3)]
+    public void OverloadsOfWhichNoneIsTheClosest_AreAmbiguous(string functions, string call, int count) => AssertDiagnostics(
+        $"func Main() {{ {call} }}\n{functions.Replace("; ", "\n", StringComparison.Ordinal)}\n{Pets}",
+        $"SILK2056 1:15: The call to 'F' is ambiguous between {count} overloads");
+
     [Fact]
     public void Null_ForUnrelatedTypes_IsAmbiguous() => AssertDiagnostics(
         WithLibrary,
