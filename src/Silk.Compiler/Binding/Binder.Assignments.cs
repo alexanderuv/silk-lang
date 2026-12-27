@@ -254,7 +254,7 @@ internal sealed partial class Binder
         // An abstract 'let' has no backing field (rule 4.10.1).
         var isInitialized = property is { IsMutable: false, HasBackingField: true }
             && !isRead
-            && receiver is BoundSelfExpression
+            && IsSelf(receiver)
             && context.IsConstruction
             && property.DeclaringType == context.EnclosingType;
         if (!property.IsMutable && !isInitialized)
@@ -279,7 +279,7 @@ internal sealed partial class Binder
             return null;
 
         if (isInitialized)
-            return new MemberTarget(property.BackingField, receiver);
+            return new MemberTarget(property.BackingField, WithoutSmartCast(receiver!));
 
         return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
@@ -525,7 +525,7 @@ internal sealed partial class Binder
         var site = UseSite.Of(receiver, context.Scope);
         var subject = !isNamed ? "it" : member is MetadataProperty { IsIndexer: false } ? $"property '{member.Name}'" : $"'{member.MemberName}'";
         // As in C#, one that comes from an interface is not a property of the object that is created (rule 4.7.3).
-        var isCreated = receiver is not null && WithoutSmartCast(receiver) is BoundSelfExpression && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
+        var isCreated = IsSelf(receiver) && context.CanSetInitProperties && !member.DeclaringType.IsInterface;
         return member switch
         {
             MetadataProperty { Setter: null } => $"{subject} has no setter",
@@ -555,6 +555,9 @@ internal sealed partial class Binder
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundCallExpression { Function: AccessorSymbol { Property.Name: var name } } } => SmartCastFromLet(name),
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundFieldExpression { Field: BackingFieldSymbol { Property.Name: var name } } } => SmartCastFromLet(name),
         BoundCastExpression { Kind: CastKind.Known, Operand: BoundParameterExpression parameter } => FindReasonNotToChange(parameter, context),
+        BoundCastExpression { Kind: CastKind.Known, Type.IsValueType: true, Operand: BoundSelfExpression } when context.DefaultOf is null
+            => "it belongs to a copy of 'self'; copy 'self' into a 'var' first",
+        BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression self } => FindReasonNotToChange(self, context),
         BoundElementExpression => null,
         BoundParameterExpression { Parameter.IsRef: true } => null,
         BoundParameterExpression { Parameter.Name: var name } => $"'{name}' is a parameter; copy it into a 'var' first",
@@ -634,7 +637,12 @@ internal sealed partial class Binder
     /// <c>self</c> does not change in a default value (rule 4.16.4).
     /// </summary>
     private static bool MustChange([NotNullWhen(true)] BoundExpression? receiver, FunctionSymbol? setter)
-        => receiver is { Type: { IsValueType: true } type } ? setter is null || Places.ChangesOwner(setter, type) : receiver is BoundSelfExpression;
+        => receiver is { Type: { IsValueType: true } type } ? setter is null || Places.ChangesOwner(setter, type) : IsSelf(receiver);
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is <c>self</c>, smart-cast or not.
+    /// </summary>
+    private static bool IsSelf([NotNullWhen(true)] BoundExpression? value) => value is not null && WithoutSmartCast(value) is BoundSelfExpression;
 
     /// <summary>
     /// Returns <paramref name="target"/> as one that can be read and then assigned: what the

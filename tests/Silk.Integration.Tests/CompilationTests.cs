@@ -434,6 +434,7 @@ public sealed class CompilationTests
             pet Tim 1
             first! 1
             6 1
+            50 Tile(Side=5, Note=null) 0 3 2
 
             """
         },

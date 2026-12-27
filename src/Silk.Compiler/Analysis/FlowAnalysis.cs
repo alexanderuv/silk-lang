@@ -338,7 +338,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
     /// <inheritdoc/>
     protected internal override void VisitFieldAssignmentStatement(BoundFieldAssignmentStatement node)
     {
-        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
         {
             Visit(node.Value);
             Assign(property, node.Syntax is AssignmentStatement assignment ? NameOf(assignment).Span : node.Syntax.Span);
@@ -347,7 +347,7 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
 
         // The field of an unassigned struct does not assign the struct, so its variable is read. The other
         // fields of 'self' are inherited ones, which the base constructor has left assigned.
-        if (node.Receiver is not BoundSelfExpression)
+        if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
         Visit(node.Value);
     }
@@ -504,12 +504,18 @@ internal sealed class FlowAnalysis : LoweredTreeVisitor
             UseObject(node.Syntax);
     }
 
+    /// <summary>
+    /// Gets whether <paramref name="receiver"/> is <c>self</c>, smart-cast or not.
+    /// </summary>
+    private static bool IsSelf(BoundExpression? receiver)
+        => receiver is BoundSelfExpression or BoundCastExpression { Kind: CastKind.Known, Operand: BoundSelfExpression };
+
     /// <inheritdoc/>
     protected internal override void VisitFieldExpression(BoundFieldExpression node)
     {
-        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: BoundSelfExpression })
+        if (node is { Field: BackingFieldSymbol { Property: var property }, Receiver: var receiver } && IsSelf(receiver))
             Read(property, NameOf(node.Syntax).Span);
-        else if (node.Receiver is not BoundSelfExpression)
+        else if (!IsSelf(node.Receiver))
             VisitOptional(node.Receiver);
     }
 

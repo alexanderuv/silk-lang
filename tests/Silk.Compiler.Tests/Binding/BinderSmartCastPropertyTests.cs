@@ -145,6 +145,32 @@ public sealed class BinderSmartCastPropertyTests
             func Main() { }
             """, "SILK2002 5:37: The function 'Bark' does not exist");
 
+    /// <summary>
+    /// What assigns a property of <c>self</c>, or checks that it may be assigned, does not depend on a smart cast.
+    /// </summary>
+    [Fact]
+    public void AssignmentThroughSmartCastSelf_FollowsTheRulesOfSelf()
+    {
+        const string Subclasses = "class B : A()\nfunc Main() { }";
+        AssertNoDiagnostics($"open class A {{ var X: Int = 0; init {{ if self is B {{ self.X = 1; self.X += 1 }} }}; func F() {{ if self is B {{ self.X++ }} }} }}\n{Subclasses}");
+        AssertErrors($"open class A {{ var X: Int = 0; func F(n: Int = if self is B {{ self.X = 3; 1 }} else {{ 0 }}): Int = n }}\n{Subclasses}",
+            "SILK2087 1:68: Cannot change 'X' because a default value cannot change 'self'");
+        AssertErrors($"open class A : System.Exception(\"a\") {{ func F(n: Int = if self is B {{ self.HelpLink = \"x\"; 1 }} else {{ 0 }}): Int = n }}\n{Subclasses}",
+            "SILK2087 1:76: Cannot change 'HelpLink' because a default value cannot change 'self'");
+        AssertErrors($"open class A {{ let Name: String; init {{ if self is B {{ self.Name = \"b\" }} else {{ self.Name = \"a\" }} }} }}\n{Subclasses}",
+            "SILK2144 1:44: 'self' cannot be used until property 'Name' is assigned");
+        AssertErrors($"open class A {{ let Name: String; init {{ Name = \"a\"; if self is B {{ self.Name = \"b\" }} }} }}\n{Subclasses}",
+            "SILK2031 1:73: Cannot assign to 'Name' because it is declared with 'let' and may already have been assigned");
+        AssertErrors("""
+            interface I { func F() { if self is S { self.Side = 4; self.Grow() } }; func G(n: Int = if self is S { self.Side = 4; 1 } else { 0 }) { } }
+            struct S(var Side: Int) : I { mutating func Grow() { Side += 1 } }
+            func Main() { }
+            """,
+            "SILK2087 1:46: Cannot change 'Side' because it belongs to a copy of 'self'; copy 'self' into a 'var' first",
+            "SILK2105 1:61: Cannot call 'mutating' method 'S.Grow' because it belongs to a copy of 'self'; copy 'self' into a 'var' first",
+            "SILK2087 1:109: Cannot change 'Side' because a default value cannot change 'self'");
+    }
+
     [Theory]
     [InlineData("if p.Pet is Address { p.Pet.Street = \"a\" }", "SILK2087 14:29: Cannot change 'Street' because 'Pet' is declared with 'let'; copy it into a 'var' first")]
     [InlineData("if p.Nick != null { p.Nick = \"a\" }", "SILK2022 14:23: Cannot assign to 'Nick' because it is declared with 'let'; declare it with 'var' to allow changes")]

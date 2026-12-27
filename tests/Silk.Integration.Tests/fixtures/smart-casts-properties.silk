@@ -82,6 +82,16 @@ func OfOther(person: Person): String {
     return "other ${person.Other}"
 }
 
+open class Gauge {
+    var Level: Int = 0
+    var Tile: Tile = Tile(1, "a")
+    init { if self is Meter { self.Level = 3; self.Level += 1; self.Tile = Tile(5, null) } }
+    func Raise() { if self is Meter { self.Level++; self.Level *= self.Factor } }
+}
+class Meter(let Factor: Int) : Gauge()
+
+func LengthOf(person: Person, length: Int = person.Nick != null ? person.Nick.Length : 0): Int = length
+
 func Main() {
     let home = Address("Lima", 15, Tile(3, "red"))
     let ann = Person("Ann", 40, home, null, Pet("Tom", 5, Tile(1, null)))
@@ -104,4 +114,8 @@ func Main() {
     // Only the value before the dot is evaluated for each use, and once.
     let person = Next(ann)
     if person.Nick != null { Print("${person.Nick.Length + person.Nick.Length} $Count") }
+
+    let meter = Meter(10)
+    meter.Raise()
+    Print("${meter.Level} ${meter.Tile} ${Gauge().Level} ${LengthOf(Next(ann))} $Count")
 }
