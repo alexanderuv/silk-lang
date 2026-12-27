@@ -41,9 +41,12 @@ internal sealed partial class Binder
         BoundExpression? subjectValue = null;
         VariableSymbol? subjectVariable = null;
         BoundVariableExpression? subject = null;
+        var subjectEnd = PathEndKind.Continues;
         if (syntax.Subject is not null)
         {
             subjectValue = BindExpression(syntax.Subject, context);
+            subjectEnd = EndOf(syntax.Subject, context).Kind;
+            context = After(syntax.Subject, context);
             subjectVariable = new VariableSymbol("<subject>", CheckHasOwnType(subjectValue) ? subjectValue.Type : TypeSymbol.Error);
             RecordPlatformValue(subjectVariable, subjectValue);
             subject = new BoundVariableExpression(syntax.Subject, subjectVariable);
@@ -71,6 +74,9 @@ internal sealed partial class Binder
         // A Bool subject tested against both true and false is covered whatever its
         // value, so if every earlier entry fails the last one must match.
         var isExhaustive = elseBody is null && tests.Count > 0 && covered.Bools.Count == 2;
+
+        var ends = entries.Select(entry => EndOf(entry.Body, context));
+        RecordConditional(syntax, subjectEnd, elseBody is null && !isExhaustive ? ends.Append(EndOfMissing(context, isNeeded: use.IsValueUsed || mayBeExhaustive)) : ends);
 
         TypeSymbol type = TypeSymbol.Unit;
         if (use.IsValueUsed)

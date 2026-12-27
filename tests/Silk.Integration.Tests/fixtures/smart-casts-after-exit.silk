@@ -1,0 +1,100 @@
+// After a test whose other outcome leaves, a variable has the proved type in the rest of the block (section 7.3).
+interface Shape { func Area(): Int }
+struct Tile(let Side: Int) : Shape { override func Area(): Int = Side * Side }
+class Square(let Side: Int) : Shape { override func Area(): Int = Side * Side }
+
+func Upper(text: String?): String {
+    if text == null { return "<none>" }
+    return text.ToUpper()
+}
+
+func Describe(value: Any?): String {
+    if value == null { return "null" }
+    if value is Int { return "Int ${value + 1}" }
+    if value !is Shape { return "other ${value.ToString()}" }
+    if value !is Tile { return "Shape ${value.Area()}" }
+    let copy = value
+    return "Tile ${copy.Side} ${value == Tile(2)}"
+}
+
+// Each kind of exit from a branch, and one that can fall through.
+func Exits(text: String?, kind: Int): Int {
+    for i in 0...2 {
+        if text == null { continue }
+        if text.Length > i { Print("at $i: ${text[i]}") }
+    }
+    var n = 0
+    while true {
+        if text == null { break }
+        n += text.Length + 1
+        if n > 5 { break }
+    }
+    outer@ for i in 0...3 {
+        while true {
+            if text == null { if i == 0 { continue@outer } else { break@outer } }
+            n += text.Length * 10
+            break
+        }
+    }
+    if text == null {
+        when kind {
+            1 -> return -1
+            2 -> { while true { n += 1; if n > 3 { return -n } } }
+            else -> { do { return -3 } while kind > 0 }
+        }
+    }
+    if text.Length == 0 { Print("empty") }
+    return n + text.Length
+}
+
+// Where paths meet, each of them has to prove it.
+func Meet(value: Any?, kind: Int): String {
+    if kind == 0 {
+        if value !is Square { return "no square" }
+        Print("side ${value.Side}")
+    } else if kind == 1 {
+        if value !is Shape { return "no shape" }
+    } else {
+        when kind {
+            2 -> { if value !is Tile { return "no tile" }; Print(value.Side) }
+            3 -> return "three"
+            else -> { if value is Shape { } else { return "nothing" } }
+        }
+    }
+    return "area ${value.Area()}"
+}
+
+// An exit inside an expression.
+func Inside(count: Int?, text: String?): Int {
+    let base = count == null ? return -1 : count * 2
+    Print("${count + 1} ${if text == null { return -2 } else { text.Length }}")
+    return base + count + text.Length
+}
+
+func Late(flag: Bool): Int {
+    let size: Int?
+    if flag { size = 4 } else { size = null }
+    if !(size != null) { return 0 }
+    return size + 1
+}
+
+class Reader(let Text: String) {
+    init(text: String?, fallback: String) : self(text ?? fallback) {
+        if text == null { Print("fallback $fallback"); return }
+        Print("text of ${text.Length}")
+    }
+    var First: Char
+        get() { let text: String? = Text; if text == null { return '?' }; return text[0] }
+}
+
+func Main() {
+    Print("${Upper("ab")} ${Upper(null)}")
+    Print("${Describe(null)}, ${Describe(4)}, ${Describe("x")}, ${Describe(Square(3))}, ${Describe(Tile(2))}")
+    Print("${Exits("abc", 0)} ${Exits("", 0)}")
+    Print("${Exits(null, 1)} ${Exits(null, 2)} ${Exits(null, 3)}")
+    Print("${Meet(Square(2), 0)}, ${Meet(Tile(2), 0)}, ${Meet(Tile(3), 1)}, ${Meet(null, 1)}")
+    Print("${Meet(Tile(4), 2)}, ${Meet(5, 2)}, ${Meet(5, 3)}, ${Meet(Square(5), 4)}, ${Meet(5, 4)}")
+    Print("${Inside(3, "four")} ${Inside(null, "four")} ${Inside(3, null)}")
+    Print("${Late(true)} ${Late(false)}")
+    Print("${Reader("abc", "z").First} ${Reader(null, "z").First}")
+}

@@ -22,7 +22,7 @@ internal sealed partial class Binder
     private BindingContext After(Expression condition, bool outcome, BindingContext context)
         => _conditionOutcomes.TryGetValue(WithoutParentheses(condition), out var outcomes)
             ? context with { SmartCasts = outcome ? outcomes.WhenTrue : outcomes.WhenFalse }
-            : context;
+            : After(condition, context);
 
     /// <summary>
     /// Records that <paramref name="negation"/>, the <c>!</c> of <paramref name="operand"/>, proves the opposite.
@@ -88,12 +88,12 @@ internal sealed partial class Binder
         var read = WithoutSmartCast(value);
         ValueSymbol? variable = read switch
         {
-            BoundVariableExpression { Variable: { IsMutable: false } local } => local,
-            BoundParameterExpression { Parameter: { ReferenceKind: ReferenceKind.None } parameter } => parameter,
+            BoundVariableExpression { Variable: var local } => local,
+            BoundParameterExpression { Parameter: var parameter } => parameter,
             _ => null,
         };
         // A test of 'x!!' is none of 'x' (rule 7.12.1).
-        if (variable is null || value.Syntax != read.Syntax)
+        if (variable is null || !IsStable(variable) || value.Syntax != read.Syntax)
             return;
 
         var smartCasts = context.SmartCasts;
@@ -102,6 +102,11 @@ internal sealed partial class Binder
 
         SmartCasts With(TypeSymbol? type) => type is null || Proves(known, type) ? smartCasts : smartCasts.With(variable, known.Add(type));
     }
+
+    /// <summary>
+    /// Gets whether <paramref name="value"/> is a variable that cannot change (rule 7.12).
+    /// </summary>
+    private static bool IsStable(ValueSymbol value) => value is VariableSymbol { IsMutable: false } or ParameterSymbol { ReferenceKind: ReferenceKind.None };
 
     /// <summary>
     /// Gets whether a value that has all of <paramref name="types"/> has <paramref name="type"/> too. One of a type that is not
@@ -126,20 +131,31 @@ internal sealed partial class Binder
     /// </summary>
     private SmartCasts Join(SmartCasts left, SmartCasts right)
     {
-        var joined = SmartCasts.None;
+        if (left == right)
+            return left;
+
+        var joined = left.WithUnknown(right.UnknownNames);
         foreach (var variable in left.Variables)
         {
             var (types, others) = (left.TypesOf(variable), right.TypesOf(variable));
-            if (others.IsEmpty)
+            if (types == others)
                 continue;
 
-            ImmutableArray<TypeSymbol> common = [.. types.Append(types[0].NonNullable).Concat(others).Distinct().Where(type => Proves(types, type) && Proves(others, type))];
-            if (common.Length > 1)
-                joined = joined.With(variable, common);
+            ImmutableArray<TypeSymbol> common = [.. types.Insert(1, types[0].NonNullable).Concat(others).Distinct().Where(type => Proves(types, type) && Proves(others, type))];
+            joined = joined.With(variable, common);
         }
 
         return joined;
     }
+
+    /// <summary>
+    /// Gets what is proved after two parts that both ran, each after what proved <paramref name="before"/>: everything that
+    /// either of them proves.
+    /// </summary>
+    private static SmartCasts Both(SmartCasts left, SmartCasts right, SmartCasts before)
+        => left == before ? right
+            : right == before ? left
+            : right.Variables.Aggregate(left.WithUnknown(right.UnknownNames), (both, variable) => both.With(variable, [.. left.TypesOf(variable).Union(right.TypesOf(variable))]));
 
     /// <summary>
     /// Returns <paramref name="read"/>, a read of <paramref name="variable"/>, as a value of the type that is proved for it.
@@ -155,10 +171,14 @@ internal sealed partial class Binder
     /// <summary>
     /// Gets the type that <paramref name="variable"/>, declared with <paramref name="declared"/>, has at
     /// <paramref name="context"/>: the one that derives from the others, without the <c>?</c> if one of them has none. A type
-    /// that is not related to those before it does not count yet, as the value would need the members of both (rule 7.12.2).
+    /// that is not related to those before it does not count yet, as the value would need the members of both (rule 7.12.2). It
+    /// is the error type if code with an error may have tested the variable.
     /// </summary>
     private TypeSymbol SmartCastType(ValueSymbol variable, TypeSymbol declared, BindingContext context)
     {
+        if (context.SmartCasts.UnknownNames.Contains(variable.Name) && IsStable(variable))
+            return TypeSymbol.Error;
+
         var type = declared.NonNullable;
         var mayBeNull = declared is NullableTypeSymbol;
         foreach (var proved in context.SmartCasts.TypesOf(variable))

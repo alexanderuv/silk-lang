@@ -136,7 +136,7 @@ internal sealed partial class Binder
             var baseCall => BindBaseCall(type, syntax, baseCall, context),
         };
         DeclareTypesOf(syntax.Body, context);
-        var body = BindStatements(syntax.Body.Statements, context);
+        var body = BindStatements(syntax.Body.Statements, context).Statements;
 
         // Only the bound body tells what its calls of 'this' and 'base' mean, and so whether a call is left out of the header.
         var delegates = type.PrimaryConstructor is not null || syntax.Call is { IsDelegation: true } || Contains(syntax.Body, node => IsMeantAsDelegation(node, type));
@@ -369,7 +369,7 @@ internal sealed partial class Binder
     private BoundBlockStatement BindInitializerBlock(Block block, BindingContext context)
     {
         DeclareTypesOf(block, context);
-        return new BoundBlockStatement(block, BindStatements(block.Statements, context));
+        return new BoundBlockStatement(block, BindStatements(block.Statements, context).Statements);
     }
 
     /// <summary>
