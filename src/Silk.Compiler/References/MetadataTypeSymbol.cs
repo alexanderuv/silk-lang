@@ -805,22 +805,27 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         if (promising is MetadataTypeSymbol dotNet && classes.Any(declaring => !declaring.Assembly.IsSilk && IsImplementedIn(declaring, dotNet)))
             return null;
 
+        if (!Supertypes.Types.Contains(method.DeclaringType))
+            return FindTakenFor(method) is { } taken ? FindDifferingPublic(taken) : null;
+
         // As in 'Implements', a public method runs for an interface that this class has only if the class that lists the
         // interface is, or extends, the declaring one. One of Silk that lists it again keeps what a base class which is not from
         // Silk has for it.
-        var isListed = !Supertypes.Types.Contains(method.DeclaringType);
+        var isListed = false;
         foreach (var (i, declaring) in classes.Index())
         {
             var lists = declaring.HasInterfaceOf(method);
             if (declaring.ExplicitImplementations.Any(own => own.Overridden == method))
                 return declaring.FindBodyOf(method) is { } body ? FindDiffering(body) : null;
             if ((isListed || lists) && declaring.Methods.FirstOrDefault(own => own is { IsVirtual: true, IsLeftOut: false } && own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(declaring))) is { } match)
-                return FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
+                return FindDifferingPublic(match);
 
             isListed |= lists && !(declaring.Assembly.IsSilk && classes.Skip(i + 1).Any(type => !type.Assembly.IsSilk && type.Implements(method)));
         }
 
         return null;
+
+        MetadataMethod? FindDifferingPublic(MetadataMethod match) => FindClosest(match) is var closest && PublicDiffers(closest) ? closest : null;
 
         // If an implementation only calls another method, what that method says decides, but only where the implementation itself may
         // return null or was added by the compiler. That of a generic type which is no base class decides nothing, because the type
@@ -867,7 +872,7 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
             => classes.SelectMany(static type => type.Methods.Concat(type.ProtectedMethods).Concat(type.InaccessibleMethods))
                 .FirstOrDefault(own => own == match || Overrides(own, match)) ?? match;
 
-        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && HaveSameParameters(own, match) && RunTheSame(own, match);
+        bool Overrides(MetadataMethod own, MetadataMethod match) => own.IsOverride && own.HasReferenceKindsOf(match) && HaveSameParameters(own, match) && RunTheSame(own, match);
 
         // An abstract class that only inherits it from one of Silk may leave the member to its subclasses. Unlike for
         // 'IsCheckedOutsideSilk', one that lists it again counts.
@@ -1233,7 +1238,10 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
     /// one with a <c>ref</c> parameter for an <c>out</c> one, or a method that it takes for an accessor (rule 4.10.7), or the
     /// reverse of either.
     /// </summary>
-    /// <returns>The method, or <see langword="null"/> if there is none.</returns>
+    /// <returns>
+    /// The method, or <see langword="null"/> if there is none. Of several that type arguments make alike (see
+    /// <see cref="FindTakenFor"/>), it is the first of the closest class, whichever of them runs.
+    /// </returns>
     public MetadataMethod? FindMatchFor(MetadataMethod method)
     {
         var property = method.DeclaringType.FindPropertyWith(method);
@@ -1241,14 +1249,41 @@ internal sealed class MetadataTypeSymbol : NamedTypeSymbol
         {
             var typeArguments = LookupLevels.TypeArgumentsOf(declaring);
             var matching = declaring.Methods.Where(own => !own.IsLeftOut && own.HasSignatureOf(method, typeArguments)).ToList();
-            // The runtime does not tell 'ref' from 'out', but C# does. It runs the last of those that type arguments make alike.
-            if (matching.FindAll(static own => own.IsVirtual) is [var match, ..] alike)
-                return match.IsSpecialName == method.IsSpecialName && alike[^1].HasReferenceKindsOf(method) ? match : null;
+            // The runtime does not tell 'ref' from 'out', but C# does.
+            if (matching.Find(static own => own.IsVirtual) is { } match)
+                return FindTakenFor(method) is { } taken && taken.IsSpecialName == method.IsSpecialName && taken.HasReferenceKindsOf(method) ? match : null;
             if (matching.Exists(own => own.IsSpecialName == method.IsSpecialName && own.HasReferenceKindsOf(method)) || property is not null && declaring.HidesOthersLike(property, typeArguments))
                 return null;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Finds the method that the runtime takes for <paramref name="method"/>, one of an interface that this class does not have: a
+    /// public virtual one of exactly the same signature. Usually it is that of the closest class. But type arguments can make
+    /// several methods alike, such as a <c>F(T)</c> and a <c>F(string)</c>. Then it is the one whose place among the virtual
+    /// methods is the last, and an override has the place of what it overrides.
+    /// </summary>
+    private MetadataMethod? FindTakenFor(MetadataMethod method)
+    {
+        List<MetadataMethod> places = [];
+        foreach (var declaring in LookupLevels.Types.SelectMany(static level => level).Reverse())
+        {
+            foreach (var own in declaring.Methods.Where(own => own is { IsVirtual: true, IsLeftOut: false } && own.Name == method.Name))
+            {
+                // A class overrides a method of its base class that has the same signature before anything replaces its type parameters.
+                var place = own.IsOverride
+                    ? places.FindLastIndex(other => other.HasSignatureOf(own, declaring.LookupLevels.TypeArgumentsOf(other.DeclaringType)))
+                    : -1;
+                if (place < 0)
+                    places.Add(own);
+                else
+                    places[place] = own;
+            }
+        }
+
+        return places.FindLast(own => own.HasSignatureOf(method, LookupLevels.TypeArgumentsOf(own.DeclaringType)));
     }
 
     /// <summary>

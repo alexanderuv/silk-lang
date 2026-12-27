@@ -27,6 +27,9 @@ public sealed class ReferenceKindTests
     // The method that fits is not the one that .NET would run.
     [InlineData("OutOverRefProbe(), IRefProbe", "IRefProbe", "ref")]
     [InlineData("TextRefOrOutProbe(), IRefProbe", "IRefProbe", "ref")]
+    [InlineData("TextRefOverRefOrOutProbe(), IRefProbe", "IRefProbe", "ref")]
+    [InlineData("TextOutThenRefProbe(), IRefProbe", "IRefProbe", "ref")]
+    [InlineData("TextRefOrGappedOutProbe(), IOutProbe", "IOutProbe", "out")]
     // What a C# class implements for one interface says nothing about another.
     [InlineData("ExplicitOutProbe(), IDefaultOutProbe", "IDefaultOutProbe", "out")]
     [InlineData("ListedOutProbe(), IOutProbe", "IOutProbe", "out")]
@@ -61,6 +64,9 @@ public sealed class ReferenceKindTests
         class PlainRef : PlainRefProbe(), IDefaultOutProbe
         class OutOverRef : OutOverRefProbe(), IOutProbe
         class RefOrOut : TextRefOrOutProbe(), IOutProbe
+        class RefOverRefOrOut : TextRefOverRefOrOutProbe(), IOutProbe
+        class OutThenRef : TextOutThenRefProbe(), IOutProbe
+        class GappedRefOrOut : GappedTextRefOrOutProbe(), IOutProbe
         class Explicit : ExplicitOutProbe(), IOutProbe, IRefProbe
         class Listed : ListedOutProbe(), IDefaultOutProbe, IRefProbe
         func Main() {
@@ -70,7 +76,8 @@ public sealed class ReferenceKindTests
             Print("${Probes.Run(ReadOnly() as IInProbe)} ${Probes.Run(ReadOnly() as IReadOnlyProbe)}")
             Print(Probes.Run(PlainRef() as IDefaultOutProbe))
             Print(Probes.Run(OutOverRef() as IOutProbe))
-            Print(Probes.Run(RefOrOut() as IOutProbe))
+            Print("${Probes.Run(RefOrOut() as IOutProbe)} ${Probes.Run(RefOverRefOrOut() as IOutProbe)}")
+            Print("${Probes.Run(OutThenRef() as IOutProbe)} ${Probes.Run(GappedRefOrOut() as IOutProbe)}")
             Print("${Probes.Run(Explicit() as IOutProbe)} ${Probes.Run(Explicit() as IRefProbe)}")
             Print("${Probes.Run(Listed() as IDefaultOutProbe)} ${Probes.Run(Listed() as IRefProbe)}")
         }
@@ -81,7 +88,8 @@ public sealed class ReferenceKindTests
         ReadOnlyProbe ReadOnlyProbe
         IDefaultOutProbe
         OutOverRefProbe
-        RefOrOutProbe.out
+        RefOrOutProbe.out RefOrOutProbe.out
+        OutThenRefProbe.out RefOrOutProbe.out
         ExplicitOutProbe RefProbe
         ListedOutProbe ListedOutProbe
 

@@ -28,7 +28,7 @@ public interface IReadOnlyProbe
     string Probe(ref readonly string x);
 }
 
-/// <summary>Has a body for the member, which no other method may replace.</summary>
+/// <summary>Has a body for the member, which no method with another kind of reference may replace.</summary>
 public interface IDefaultOutProbe
 {
     /// <inheritdoc cref="IOutProbe.Probe"/>
@@ -104,7 +104,7 @@ public class OutOverRefProbe : RefProbe
     public virtual string Probe(out string x) => x = "OutOverRefProbe";
 }
 
-/// <summary>Has methods that are alike in .NET if <typeparamref name="T"/> is <c>string</c>, of which it runs the last.</summary>
+/// <summary>Has methods that are alike in .NET if <typeparamref name="T"/> is <c>string</c>. It then runs the one that was added last.</summary>
 public class RefOrOutProbe<T>
 {
     /// <summary>Changes <paramref name="x"/>.</summary>
@@ -116,6 +116,49 @@ public class RefOrOutProbe<T>
 
 /// <summary>Has both methods for texts.</summary>
 public class TextRefOrOutProbe : RefOrOutProbe<string>;
+
+/// <summary>Overrides the method that .NET does not run.</summary>
+public class RefOverRefOrOutProbe<T> : RefOrOutProbe<T>
+{
+    /// <inheritdoc/>
+    public override string Probe(ref T x) => "RefOverRefOrOutProbe.ref";
+}
+
+/// <summary>Has both methods for texts.</summary>
+public class TextRefOverRefOrOutProbe : RefOverRefOrOutProbe<string>;
+
+/// <summary>Adds a method before it overrides one, which has its place from the base class.</summary>
+public class OutThenRefProbe<T> : RefProbeOf<T>
+{
+    /// <inheritdoc cref="IOutProbe.Probe"/>
+    public virtual string Probe(out string x) => x = "OutThenRefProbe.out";
+
+    /// <inheritdoc/>
+    public override string Probe(ref T x) => "OutThenRefProbe.ref";
+}
+
+/// <summary>Has both methods for texts.</summary>
+public class TextOutThenRefProbe : OutThenRefProbe<string>;
+
+/// <summary>Has methods of which .NET runs one that may set the text to null.</summary>
+public class RefOrGappedOutProbe<T>
+{
+    /// <summary>Changes <paramref name="x"/>.</summary>
+    public virtual string Probe(ref T x) => "RefOrGappedOutProbe.ref";
+
+    /// <summary>Sets <paramref name="x"/> to null.</summary>
+    public virtual string Probe(out string? x)
+    {
+        x = null;
+        return "RefOrGappedOutProbe.out";
+    }
+}
+
+/// <summary>Has both methods for texts.</summary>
+public class TextRefOrGappedOutProbe : RefOrGappedOutProbe<string>;
+
+/// <summary>Has methods of which .NET runs the one that never sets the text to null.</summary>
+public class GappedTextRefOrOutProbe : RefOrOutProbe<string?>;
 
 /// <summary>Has a method with the type parameter.</summary>
 public class RefProbeOf<T>
