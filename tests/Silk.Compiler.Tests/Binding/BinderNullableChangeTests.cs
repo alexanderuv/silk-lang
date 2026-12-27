@@ -121,6 +121,14 @@ public sealed class BinderNullableChangeTests
             + $"copy its value to a 'var' with '!!'{(isAssignedBack ? ", change the copy and assign it back" : isChecked ? " or after a null check, and change the copy" : ", and change the copy")}");
 
     /// <summary>
+    /// A safe call is never smart-cast (rule 7.12.1), also where its <c>?</c> is not needed.
+    /// </summary>
+    [Fact]
+    public void SafeCallThatIsNotNeeded_IsNotCheckedForNull()
+        => AssertErrorsBesideWarnings($"{Declarations}\nif v != null {{ v?.Set?.Count = 5 }} }}\nfunc Main() {{ }}",
+            $"SILK2360 {Line}:17: Cannot change 'v?.Set' in place because its type 'Counter?' is nullable; copy its value to a 'var' with '!!', and change the copy");
+
+    /// <summary>
     /// A <c>?.</c> helps where no struct changes, or where the error is another one.
     /// </summary>
     [Theory]

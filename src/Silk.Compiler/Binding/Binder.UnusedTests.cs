@@ -526,8 +526,13 @@ internal sealed partial class Binder
                 return BindMemberTarget(member, meaning, isRead: false, context) is not null;
 
             value = ReadMemberAfterDot(member, meaning, context);
-            if (member == target && assignedElement is not null && HasIndexer(value, assignedElement, isAssigned: false, context))
-                return HasIndexer(value, assignedElement, isAssigned: !isReference, context);
+            if (member == target && assignedElement is not null)
+            {
+                if (!isCopy && value.Type is NullableTypeSymbol)
+                    value = PresentOf(value, assignedElement.Target);
+                if (HasIndexer(value, assignedElement, isAssigned: false, context))
+                    return HasIndexer(value, assignedElement, isAssigned: !isReference, context);
+            }
         }
 
         return value.Type != TypeSymbol.Error;

@@ -91,7 +91,7 @@ public sealed class NullableChangeTests
     /// </summary>
     [Fact]
     public void ElementOrPassedFieldOfAStruct_IsCopied() => AssertDiagnostics(WithLibrary, """
-        struct Held(var N: Int, var Cells: Cells)
+        struct Held(var N: Int, var Cells: Cells, var Maybe: Cells?, var Text: System.Text.StringBuilder?)
         class W(var Cells: Cells?, var Spot: Spot?, var Held: Held?, var Next: W?)
         func F(w: W, cells: Cells?, chars: System.Text.StringBuilder?) {
             w.Cells[0] = 1
@@ -109,6 +109,9 @@ public sealed class NullableChangeTests
             Int.TryParse("1", &w.Cells[0])
             Int.TryParse("1", &w.Held.Cells[0])
             Int.TryParse("1", &w.Next.Spot.X)
+            w.Held.Maybe[0] = 1
+            w.Held.Maybe!![0]++
+            w.Held.Text[0] = 'x'
         }
         func Main() { }
         """,
@@ -123,22 +126,25 @@ public sealed class NullableChangeTests
         "SILK2351 15:31: Cannot use 'N' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
         "SILK2352 16:24: Cannot index a value of type 'Cells?' because it may be null; use '?[', '!!' or check for null first",
         "SILK2351 17:31: Cannot use 'Cells' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first",
-        "SILK2351 18:31: Cannot use 'Spot' on a value of type 'W?' because it may be null; use '?.', '!!' or check for null first"]);
+        "SILK2351 18:31: Cannot use 'Spot' on a value of type 'W?' because it may be null; use '?.', '!!' or check for null first",
+        Copied("19:5", "w.Held", "Held?"),
+        Copied("20:5", "w.Held", "Held?"),
+        "SILK2351 21:12: Cannot use 'Text' on a value of type 'Held?' because it may be null; use '?.', '!!' or check for null first"]);
 
     private static string Copied(string at, string value, string type)
         => $"SILK2360 {at}: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!', change the copy and assign it back";
 
     [Fact]
     public Task ElementOrPassedFieldOfAStruct_Corrected() => AssertRunsAsync("""
-        struct Held(var N: Int, var Cells: Cells)
+        struct Held(var N: Int, var Cells: Cells, var Maybe: Cells?)
         class W(var Cells: Cells?, var Spot: Spot?, var Held: Held?)
         func Checked(cells: Cells?): Int { if cells != null { var m = cells; m[0] = 9; return m[0] }; return 0 }
         func Main() {
-            let w = W(Cells(), Spot(1), Held(1, Cells()))
+            let w = W(Cells(), Spot(1), Held(1, Cells(), Cells()))
             var cells = w.Cells!!; cells[0] = 1; cells[0] += 4; cells[0]++; w.Cells = cells
-            var held = w.Held!!; held.Cells[1] = 7; w.Held = held
+            var held = w.Held!!; held.Cells[1] = 7; var maybe = held.Maybe!!; maybe[0] = 8; held.Maybe = maybe; w.Held = held
             var spot = w.Spot!!; Int.TryParse("12", &spot.X); w.Spot = spot
-            Print("${w.Cells?[0]} ${w.Held?.Cells?[1]} ${w.Spot?.X} ${Checked(w.Cells)} ${w.Cells?[0]}")
+            Print("${w.Cells?[0]} ${w.Held?.Cells?[1]} ${w.Held?.Maybe?[0]} ${w.Spot?.X} ${Checked(w.Cells)} ${w.Cells?[0]}")
         }
-        """, "6 7 12 9 6\n", WithLibrary);
+        """, "6 7 8 12 9 6\n", WithLibrary);
 }
