@@ -420,7 +420,7 @@ internal sealed partial class Binder
     /// another kind of member, only one that it cannot use, or nothing of the name at all. Of several with other parameters,
     /// the error names the one that is most like the method: one that differs only in <c>?</c>, then one with as many
     /// parameters, then any other. Among equals, one that can be overridden comes first, and then the closest base class
-    /// before the interfaces. A .NET one of which Silk cannot show the signature comes last.
+    /// before the interfaces. A .NET one of which Silk cannot show the signature comes after those, and a static one last.
     /// </summary>
     private void ReportOverrideOfNothing(MethodSymbol method, TextSpan span)
     {
@@ -444,8 +444,9 @@ internal sealed partial class Binder
             return;
         }
 
-        var closest = inherited.FirstOrDefault(other => other == meant || DiffersOnlyInNull(other))
+        var closest = inherited.FirstOrDefault(other => other == meant || HasSameTypesButForNull(other))
             ?? inherited.MinBy(other => (
+                IsStatic(other) ? 1 : 0,
                 HasSilkSignature(other) ? 0 : 1,
                 other.Parameters.Count == method.Parameters.Count ? 0 : 1,
                 FindReasonNotToOverride(other) is null ? 0 : 1));
@@ -464,7 +465,8 @@ internal sealed partial class Binder
         }
 
         // The '?' of a value type counts as well, though .NET can tell those methods apart.
-        bool DiffersOnlyInNull(FunctionSymbol inherited) => !IsGeneric(inherited) && HaveSameSignature(inherited, method, static type => type.NonNullable);
+        bool HasSameTypesButForNull(FunctionSymbol inherited)
+            => !IsStatic(inherited) && !IsGeneric(inherited) && HaveSameSignature(inherited, method, static type => type.NonNullable);
 
         static bool HasSilkSignature(FunctionSymbol inherited) => inherited is not MetadataMethod { HasParameterWithoutSilkType: true };
     }

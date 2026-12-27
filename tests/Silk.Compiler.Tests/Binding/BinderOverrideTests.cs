@@ -445,7 +445,8 @@ public sealed class BinderOverrideTests
 
     /// <summary>
     /// The error names the member that is most like the override: one that differs only in <c>?</c>, then one with as many
-    /// parameters, then any other. Among equals, the closest base class comes first, and then the interfaces as they are listed.
+    /// parameters, then any other. Among equals, one that can be overridden comes first, then the closest base class, and then
+    /// the interfaces as they are listed. A .NET one with a signature that Silk cannot show comes after those, and a static one last.
     /// </summary>
     [Theory]
     // Only '?' differs.
@@ -468,11 +469,15 @@ public sealed class BinderOverrideTests
     // Any other.
     [InlineData("class C : I", "override func ToString(a: Int, b: Int)", "SILK2125 6:15: 'ToString(Int, Int)' overrides nothing; 'Any' declares 'ToString()'")]
     [InlineData("class C : B(), I", "override func F()", "SILK2125 6:15: 'F()' overrides nothing; 'B' declares 'F(Double)'\n4:32: 'B.F' is declared here")]
+    // One that Silk cannot show, or that is static.
+    [InlineData("class C : System.Net.Mail.MailAddressCollection(), K", "override func Contains(a: Int)", "SILK2125 6:15: 'Contains(Int)' overrides nothing; 'K' declares 'Contains(Int, Int)'\n2:118: 'K.Contains' is declared here")]
+    [InlineData("class C", "override func Equals(a: String, b: String)", "SILK2125 6:15: 'Equals(String, String)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
+    [InlineData("struct C", "override func Equals(a: String, b: String)", "SILK2125 6:15: 'Equals(String, String)' overrides nothing; 'Any' declares 'Equals(Any?)'")]
     public void OverrideOfNothing_NamesTheMemberThatIsMostLikeIt(string header, string method, string error)
         => AssertErrors(
             $$"""
             interface I { func ToString(a: String?): Int = 1; func F(a: String?): Int = 1 }
-            interface K { func F(a: Long?): Int = 1; func F(a: Int, b: Int): Int = 1; func Write(a: Int?, b: Int): Int = 1 }
+            interface K { func F(a: Long?): Int = 1; func F(a: Int, b: Int): Int = 1; func Write(a: Int?, b: Int): Int = 1; func Contains(a: Int, b: Int): Int = 1 }
             open class A { open func F(a: Int): Int = 1 }
             open class B : A() { open func F(a: Double): Int = 1 }
             {{header}} {
