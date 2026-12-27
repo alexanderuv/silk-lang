@@ -312,19 +312,19 @@ internal sealed partial class Binder
         if (_testedReads.Count == 0 || _trialDepth > 0 || !_diagnostics.HasErrorsAfter(count) || FindUnusedTests(used) is not { } unused || FitsQuietly(used))
             return;
 
-        var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test)))
-            ?? (FitsQuietly(AsProvedBy(unused.Tests)) ? unused.Tests[^1] : null);
-        if (test is not null)
-        {
-            _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
-                $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
-        }
+        // A copy has the types of all tests together, and one of them may be the reason that the use has an error then too.
+        if (!FitsQuietly(AsProvedBy(unused.Tests)))
+            return;
+
+        var test = unused.Tests.LastOrDefault(test => FitsQuietly(AsProvedBy(test))) ?? unused.Tests[^1];
+        _diagnostics.AddNoteToErrorAfter(count, new(test.Syntax.Span,
+            $"'{TextOf(test.Value)}' is not smart-cast because {test.Reason}; copy it into a 'let' local and check the copy"));
 
         // What a safe call uses is not null.
         BoundExpression AsProvedBy(params IEnumerable<UnusedTest> tests)
         {
-            var types = TypesInOrder(unused.Declared, unused.TypesAfter(tests));
-            return AsOneOf(used.Type is NullableTypeSymbol ? types : [.. types.Select(static type => type.NonNullable)], used.Syntax!, used);
+            var (read, types) = (WithoutSmartCast(used), TypesInOrder(unused.Declared, unused.TypesAfter(tests)));
+            return AsOneOf(read.Type is NullableTypeSymbol ? types : [.. types.Select(static type => type.NonNullable)], used.Syntax!, read);
         }
 
         bool FitsQuietly(BoundExpression value)
@@ -355,6 +355,9 @@ internal sealed partial class Binder
     /// </summary>
     private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
     {
+        if (original.Type is NullableTypeSymbol)
+            return false;
+
         Stack<MemberAccessExpression> members = [];
         for (var part = use?.Syntax; part is MemberAccessExpression member && part != syntax; part = WithoutParentheses(member.Target))
             members.Push(member);

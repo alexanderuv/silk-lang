@@ -17,6 +17,7 @@ public sealed class BinderUnusedTestTests
         class Holder { var P: Point? = null; let Friend: Holder? = null; var S: String? = null; let Fixed: Inner = Inner(1); var Free: Inner = Inner(1) }
         func Find(n: Int): String? = null
         func One(s: String): Int = 1
+        interface Aging { var Years: Int }; interface Aged { let Years: Int }
         func F(h: Holder, c: Bool, error: System.Exception): Int {
         var x: String? = ""; var y: String? = ""; var n: Int? = 1; var a: Any? = 1; var b: Bool? = true
         """;
@@ -130,6 +131,10 @@ public sealed class BinderUnusedTestTests
     /// </summary>
     [Theory]
     [InlineData("if a != null { a.Length }", "18")]
+    [InlineData("if a is Aging && a is Aged { a.Years = 1; a.Years }", "32", "45 <- 18 " + AIsVar)]
+    [InlineData("if a is Int? { a.ToString() }", "18")]
+    [InlineData("if a !is Point? { } else { a.X; a.X = 1; a.Stay(); a.Wrong }", "30", "35", "44", "54")]
+    [InlineData("when a { !is Int? -> { }; in 1...3 -> { }; else -> { } }", "27")]
     [InlineData("if a is Dog { a.Bark(c) }", "17 <- 4 " + AIsVar)]
     [InlineData("if x === null { return 1 }; x.Length", "6", "31")]
     [InlineData("if x == null { retrun }; x.Length", "16", "28")]
