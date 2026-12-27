@@ -865,6 +865,7 @@ public sealed class NullabilityTests
     [InlineData("let text = Legacy.Same(\"a\"); text as String?; text as IComparable?; \"a\".Replace(text, text)", "Legacy.Same", "3:12")]
     [InlineData("let text = Legacy.Same(\"a\"); if text is IComparable? && text is ICloneable? { let same: IComparable = text }", "Legacy.Same", "3:12")]
     [InlineData("let number = Legacy.Same(1); if number is Int? { -number }", "Legacy.Same", "3:14")]
+    [InlineData("let number = Legacy.Same(1); if number is Int? { Math.Max(number, 1) }", "Legacy.Same", "3:14")]
     [InlineData("let text = Legacy.Something(); if text != null { text.Foo() }", null, null)]
     [InlineData("let text = Legacy.Marked(); text.Trim()", null, null)]
     [InlineData("var text = Legacy.Something(); text.Trim()", null, null)]

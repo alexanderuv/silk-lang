@@ -571,7 +571,7 @@ internal sealed partial class Binder
                 return false;
 
             var parameter = fit.ParameterFor(argument);
-            return AsEachType(boundArguments[argument]).Select(static typed => WithoutNulls(typed.Type))
+            return AsEachType(boundArguments[argument]).Select(static typed => WithoutNulls(typed.Type.NonNullable))
                 .Any(type => parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter)));
         }
     }
