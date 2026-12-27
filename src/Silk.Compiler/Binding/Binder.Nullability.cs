@@ -52,10 +52,13 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Gets the notes of an error about <paramref name="value"/>, whose type the error calls <paramref name="type"/>, where
-    /// <paramref name="target"/> is needed: that the value may be null, if it would convert otherwise.
+    /// <paramref name="target"/> is needed: that the value may be null, if it would convert otherwise. Where the elements of an
+    /// array may be null too, no operator helps, so only a .NET member that says nothing about that is named.
     /// </summary>
     private ImmutableArray<DiagnosticNote> NotesOnNull(BoundExpression value, string type, TypeSymbol target)
-        => value.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target) ? NotesOnNull((value, type)) : [];
+        => value.Type is NullableTypeSymbol { UnderlyingType: var underlying } && IsImplicitConversion(underlying, target) ? NotesOnNull((value, type))
+            : IsImplicitConversion(WithoutNulls(value.Type), target) ? NotesOnUnannotated(value)
+            : [];
 
     /// <summary>
     /// Gets a note at each of <paramref name="values"/> that may be null, for an error that only null causes. Each comes with
@@ -67,14 +70,41 @@ internal sealed partial class Binder
         foreach (var (value, type) in values)
         {
             if (value.Type is NullableTypeSymbol)
-                notes.Add(NoteOnNull(value.Syntax!, type));
+                notes.AddRange([NoteOnNull(value.Syntax!, type), .. NotesOnUnannotated(value)]);
         }
 
-        return [.. notes];
+        // Both can come from one 'let'.
+        return [.. notes.Distinct()];
     }
 
     private static DiagnosticNote NoteOnNull(SyntaxNode value, string type)
         => new(value.Span, $"'{type}' may be null; use '??', '!!' or check for null first");
+
+    /// <summary>
+    /// Gets a note that names the .NET member that <paramref name="value"/> comes from, directly or through a <c>let</c>, if it may
+    /// be null only because the member says nothing about that (rule 7.16).
+    /// </summary>
+    private static ImmutableArray<DiagnosticNote> NotesOnUnannotated(BoundExpression value)
+    {
+        var member = value switch
+        {
+            BoundFieldExpression { Field: MetadataField { IsUnannotated: true } field } => $"{field.DeclaringType.SilkName}.{field.Name}",
+            BoundCallExpression { Function: MetadataMethod { IsUnannotated: true } method }
+                => method.DeclaringType.FindPropertyWith(method) is { } property ? $"{property.DeclaringType.SilkName}.{property.MemberName}" : method.DisplayName,
+            _ => null,
+        };
+        return member is not null ? [NoteOnUnannotated(value.Syntax!, member)]
+            : value is BoundVariableExpression { Variable.NoteOnNull: { } note } ? [note]
+            : [];
+    }
+
+    /// <summary>
+    /// Gets the type that <paramref name="type"/>, one of a .NET member without annotations, would be if the member said that nothing
+    /// is null: a reference type without <c>?</c>, also for the elements of an array.
+    /// </summary>
+    private static TypeSymbol WithoutNulls(TypeSymbol type) => type.DotNetType is ArrayTypeSymbol array ? array.WithoutNullability : type.DotNetType;
+
+    private static DiagnosticNote NoteOnUnannotated(SyntaxNode syntax, string member) => new(syntax.Span, $"the .NET member '{member}' says nothing about null");
 
     /// <summary>
     /// Gets whether binary operator <paramref name="kind"/> would be defined for its operands if neither could be null.
@@ -192,7 +222,7 @@ internal sealed partial class Binder
         if (receiver.Type is not NullableTypeSymbol)
             return true;
 
-        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, member, receiver.Type.Name);
+        _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfNullable, name, NotesOnUnannotated(receiver), member, receiver.Type.Name);
         return false;
     }
 

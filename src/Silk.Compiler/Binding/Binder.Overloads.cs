@@ -532,7 +532,26 @@ internal sealed partial class Binder
         return fitting.Count == 1
             ? OverloadResolution.Of(fitting[0]) with { IsApplicable = false }
             : new(null, [], AreArgumentsReportedOnTheirOwnAllThatFail(
-                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)));
+                fitting, boundArguments, Accepts, i => hasNoTypeOfItsOwn(i) && !EndsInImplicitMember(arguments[i].Expression)))
+            {
+                NotesOnUnannotated =
+                [
+                    .. indices
+                        .Where(argument => fitting.Exists(fit => !Accepts(fit, argument) && indices.All(i => Accepts(fit, i) || WouldAccept(fit, i))))
+                        .SelectMany(argument => NotesOnUnannotated(boundArguments[argument]))
+                        .Distinct(),
+                ],
+            };
+
+        // Gets whether a candidate would take an argument if the .NET member that it comes from said that nothing is null.
+        bool WouldAccept(Fit fit, int argument)
+        {
+            if (!FitsByMarker(fit, argument) || NotesOnUnannotated(boundArguments[argument]).IsEmpty)
+                return false;
+
+            var (type, parameter) = (WithoutNulls(boundArguments[argument].Type), fit.ParameterFor(argument));
+            return parameter.TakesVariable ? IsExactType(type, parameter.Type) : IsImplicitConversion(type, ArgumentType(fit.Function, parameter));
+        }
     }
 
     /// <summary>
@@ -972,14 +991,16 @@ internal sealed partial class Binder
     /// </summary>
     /// <param name="name">Where the call names the function.</param>
     /// <param name="candidates">Every candidate, of which there is at least one.</param>
-    /// <param name="best">The candidates the call is ambiguous between, or none if none accepts it.</param>
-    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, ImmutableArray<FunctionSymbol> best)
+    /// <param name="resolution">The failed choice among them.</param>
+    private void ReportOverloadResolutionFailure(TextSpan name, Candidates candidates, OverloadResolution resolution)
     {
+        var best = resolution.Best;
+
         // Overloads share a name, but .NET ones that are inherited have different types.
         ImmutableArray<FunctionSymbol> all = [.. candidates.Levels.SelectMany(static level => level)];
         var displayName = all[0].DisplayName;
         if (best.IsEmpty)
-            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, CandidateNotes(all, name), displayName);
+            _diagnostics.Report(DiagnosticDescriptors.Binder.NoMatchingOverload, name, [.. CandidateNotes(all, name), .. resolution.NotesOnUnannotated ?? []], displayName);
         else if (AreOfSeveralInterfaces(best))
         {
             if (candidates.IsSuper)
@@ -1196,6 +1217,12 @@ internal sealed partial class Binder
         FunctionSymbol? NamedBy = null,
         FunctionSymbol? Defaults = null)
     {
+        /// <summary>
+        /// Gets, when no candidate accepts the arguments but one would if .NET members without annotations gave no null, a note at
+        /// each argument that comes from one of these.
+        /// </summary>
+        public IReadOnlyList<DiagnosticNote>? NotesOnUnannotated { get; init; }
+
         /// <summary>Gets the choice of <paramref name="fit"/>.</summary>
         public static OverloadResolution Of(Fit fit) => new(fit.Function, [fit.Function], NamedBy: fit.NamedBy, Defaults: fit.Defaults);
     }
