@@ -189,7 +189,7 @@ internal sealed partial class Binder
     {
         if (!arguments.Any(IsFlexible))
         {
-            List<BoundExpression> boundFirst = [.. arguments.Select(argument => BindArgument(argument, ExpressionUse.Value, context))];
+            List<BoundExpression> boundFirst = BindInOrder(arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Value, afterOthers));
             return (boundFirst, ResolveOverload(
                 candidates, arguments, boundFirst, [.. boundFirst.Select(static argument => (IReadOnlyList<TypeSymbol>)[argument.Type])],
                 (i, type) => CanConvert(boundFirst[i], type), static _ => false));
@@ -213,11 +213,27 @@ internal sealed partial class Binder
             ? [.. arguments.Select(static _ => ExpressionUse.Expecting(TypeSymbol.Error))]
             : (resolution.Function ?? resolution.Best.FirstOrDefault() ?? resolution.Hider ?? resolution.Unusable) is { } function ? ArgumentUses(function, resolution.NamedBy ?? function, arguments) : null;
         var isAmbiguous = resolution is { Function: null, FollowsFromErrors: false };
-        List<BoundExpression> bound = [.. arguments.Select((argument, i) => BindArgument(argument, UseOf(argument, i), context))];
+        List<BoundExpression> bound = BindInOrder(arguments, context, (argument, i, afterOthers) => BindArgument(argument, UseOf(argument, i), afterOthers));
         return (bound, resolution);
 
         ExpressionUse UseOf(Argument argument, int i)
             => uses is null || (isAmbiguous && EndsInImplicitMember(argument.Expression)) ? ExpressionUse.Misplaced : uses[i];
+    }
+
+    /// <summary>
+    /// Binds each of <paramref name="arguments"/>, whose first one is in <paramref name="context"/>, with <paramref name="bind"/>,
+    /// which gets its position and its context: what the arguments before it prove holds in it (rule 7.12.1).
+    /// </summary>
+    private List<T> BindInOrder<T>(SeparatedList<Argument> arguments, BindingContext context, Func<Argument, int, BindingContext, T> bind)
+    {
+        List<T> bound = new(arguments.Count);
+        foreach (var argument in arguments)
+        {
+            bound.Add(bind(argument, bound.Count, context));
+            context = After(argument, context);
+        }
+
+        return bound;
     }
 
     /// <summary>
@@ -230,7 +246,12 @@ internal sealed partial class Binder
         Candidates candidates,
         BindingContext context)
     {
-        List<ArgumentTrial> ownTypeTrials = [.. arguments.Select(argument => BindInTrial(argument, ExpressionUse.Value, context))];
+        List<BindingContext> contexts = [];
+        var ownTypeTrials = BindInOrder(arguments, context, (argument, _, afterOthers) =>
+        {
+            contexts.Add(afterOthers);
+            return BindInTrial(argument, ExpressionUse.Value, afterOthers);
+        });
         List<BoundExpression> boundWithOwnTypes = [.. ownTypeTrials.Select(static trial => trial.Bound)];
 
         bool ArgumentConvertsTo(int argument, TypeSymbol type)
@@ -242,7 +263,7 @@ internal sealed partial class Binder
             // the candidate fits only when every branch converts. A conditional that fails
             // to bind for another reason fits every candidate, as an erroneous argument does. One that
             // is, or ends in, a member of the expected type fits only a type that has the member.
-            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), context).Value;
+            var trial = BindInTrial(arguments[argument], ExpressionUse.Expecting(type), contexts[argument]).Value;
             return !LacksImplicitMember(trial, type, context.Scope) && (trial.Type == TypeSymbol.Error || CanSettle(trial, type));
         }
 
@@ -337,7 +358,8 @@ internal sealed partial class Binder
 
     /// <summary>
     /// Binds an argument in a trial, used as <paramref name="use"/> says, once per argument
-    /// and use: an argument binds the same wherever it is bound from.
+    /// and use: an argument binds the same wherever it is bound from, because those before it prove the same in a trial, where
+    /// one may have no type yet, as in the binding that is kept.
     /// </summary>
     private ArgumentTrial BindInTrial(Argument argument, ExpressionUse use, BindingContext context)
     {

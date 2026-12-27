@@ -67,7 +67,10 @@ func Three(a: Int, b: Int, c: Int): String = "${a} ${b} ${c}"
 func Text(s: String?): String = "String? ${s}"
 func Text(n: Int): String = "Int ${n}"
 
-func Places(v: Any?, n: Int?) {
+func Places(five: Any?, six: Int?) {
+    // Not smart-cast by the casts below, as a parameter would be.
+    var v = five
+    var n = six
     var point = Point(1, 2)
     point.X = v as Int
     point.X += n as Int
@@ -89,7 +92,7 @@ func Places(v: Any?, n: Int?) {
     var copy = boxed as Point
     copy.Add(100)
     Print("${copy.X} ${(boxed as Point).X}")
-    let animal: Animal? = Dog("Rex", 3)
+    var animal: Animal? = Dog("Rex", 3)
     (animal as Dog).Age += 1
     Print("${(animal as? Dog)?.Age} ${(animal as Dog as Loud?)?.Shout()} ${animal as? Dog === animal} ${animal is Cat?}")
     let x: Long? = v as Int?

@@ -19,7 +19,7 @@ func Condition(x: Int?) {
 func Main() {
     var c: Counter? = Counter(1)
     let box: Box? = null
-    let n: Int? = 5
+    var n: Int? = 5
     let s: String? = "a"
 
     // Nothing gives 'null' a type, and what stands before the '!!' needs a value.

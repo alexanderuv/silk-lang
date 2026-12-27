@@ -19,9 +19,9 @@ public sealed class BinderSmartCastPropertyTests
         class Guest(let Host: Person, let Room: Int?, let Title: String) : Person(null, null, Address(null, null), null, 1, Address(null, null)), Named {
             override let Open: String? = null; override let Label: String? = null
         }
-        let Config: String? = "a"; var Setting: String? = "a"
+        let Config: String? = "a"; var Setting: String? = "a"; struct Tile(var Side: Int, let Note: String?)
         func Find(): Person = Person(null, null, Address(null, null), null, 1, Address(null, null))
-        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList) {
+        func F(p: Person, q: Person, maybe: Person?, any: Any, guest: Guest, named: Named, home: Address, c: Bool, list: System.Collections.ArrayList, tile: Tile) {
         """;
 
     /// <summary>
@@ -68,7 +68,7 @@ public sealed class BinderSmartCastPropertyTests
     [InlineData("p.Home.Street")]
     [InlineData("changing.Nick")]
     [InlineData("changing.Home.City")]
-    [InlineData("(p as Guest).Nick")]
+    [InlineData("(p as? Guest)!!.Nick")]
     public void OtherValue_KeepsItsType(string value)
     {
         const string Start = "var changing = p; ";
@@ -84,6 +84,19 @@ public sealed class BinderSmartCastPropertyTests
         AssertErrorsIn("if p.Home.City != null { home.City.Length }", MayBeNull(36, "Length"));
         AssertErrorsIn("if list.SyncRoot is String { list.SyncRoot.Length }", "SILK2065 14:44: The type 'Any' has no member named 'Length'");
     }
+
+    /// <summary>
+    /// What <c>maybe!!</c> and <c>p as Guest</c> give is the variable itself, which they narrow (rule 7.12.1).
+    /// </summary>
+    [Theory]
+    [InlineData("if maybe!!.Nick != null { maybe.Nick.Length }")]
+    [InlineData("if (p as Guest).Nick == null { return }; p.Nick.Length")]
+    [InlineData("maybe!!.Nick!!.Length; maybe.Nick.Length")]
+    [InlineData("let x = maybe!!.Home.City ?? return; maybe.Home.City.Length")]
+    [InlineData("p.Nick as String; p.Nick.Length")]
+    [InlineData("if (tile as Tile).Note == null { return }; tile.Note.Length; (tile as Tile?)!!.Note.Length")]
+    [InlineData("any as Tile; if any.Note == null { return }; (any as Tile).Note.Length")]
+    public void PropertyOfAnAssertedValue_IsSmartCast(string statements) => AssertErrorsIn(statements);
 
     /// <summary>
     /// A property of <c>self</c> is the same one with and without <c>self</c>, except in a struct that may change meanwhile.
@@ -120,6 +133,37 @@ public sealed class BinderSmartCastPropertyTests
             func Main() { }
             """,
             MayBeNull(54, "Length", line: 3), MayBeNull(60, "Length", line: 4), MayBeNull(40, "Length", line: 5), MayBeNull(48, "Length", line: 7));
+
+    /// <summary>
+    /// What an initializer proves about a constructor parameter holds only in itself, so the next one needs its own <c>!!</c>, which
+    /// is no warning. What the header call of an <c>init</c> proves holds in its body (rule 7.12.1).
+    /// </summary>
+    [Fact]
+    public void Initializer_KeepsWhatItProvesToItself()
+    {
+        const string Base = "open class Base(let Text: String)\n";
+        AssertNoDiagnostics($$"""
+            {{Base}}class P(name: String?) : Base(name!!) {
+                let Size: Int = name!!.Length + name.Length
+                let Upper = name!!.ToUpper()
+                init { name!!; Print(name.Length) }
+                init { Print(name!!) }
+            }
+            class Q : Base { init(name: String?) : super(name!!) { Print(name.Length) } }
+            class R(let Size: Int) { init(name: String?) : self(name!!.Length) { Print(name.Length) } }
+            func Main() { }
+            """);
+        AssertErrors($$"""
+            {{Base}}class P(name: String?) : Base(name!!) {
+                let Size: Int = name.Length
+                let Next: Int = name!!.Length
+                let Upper = name.ToUpper()
+                init { name!! }
+                init { Print(name.Length) }
+            }
+            func Main() { }
+            """, MayBeNull(26, "Length", line: 3), MayBeNull(22, "ToUpper", line: 5), MayBeNull(23, "Length", line: 7));
+    }
 
     /// <summary>
     /// The constructor of a class that an instance of a subclass runs can call what that class overrides.

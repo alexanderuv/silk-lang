@@ -94,7 +94,7 @@ public sealed class BinderNullableTypeTests
 
     [Fact]
     public void TypeInParentheses_IsTestedAndCastTo()
-        => AssertErrorsIn("let a: Any = 5; a is (Int); a !is ((String)); let b: Int = a as (Int); a is (Int?); let c: Int? = a as ((Int)?)");
+        => AssertErrorsIn("var a: Any = 5; a is (Int); a !is ((String)); let b: Int = a as (Int); a is (Int?); let c: Int? = a as ((Int)?)");
 
     [Theory]
     [InlineData("let a: Shape? = S()", "SILK2009 8:31: Cannot convert type 'String?' to 'Shape?'")]

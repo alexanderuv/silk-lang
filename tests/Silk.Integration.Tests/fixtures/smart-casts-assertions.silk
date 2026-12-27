@@ -1,0 +1,87 @@
+// 'x!!', 'x as T' and 'x ?? return' prove a type for everything that runs after them, and a loop what each way out of it proves
+// (section 7.3).
+interface Shape { func Area(): Int }
+struct Tile(var Side: Int, let Note: String?) : Shape { override func Area(): Int = Side * Side; func Scale(by: Int): Int = Side * by }
+class Square(let Side: Int) : Shape { override func Area(): Int = Side * Side }
+class Address(let City: String?)
+class Person(let Nick: String?, let Home: Address?)
+open class Named(let Name: String)
+
+// The arguments of the header run before the body.
+class Label : Named {
+    init(text: String?, size: Int?) : super(text!!.ToUpper()) { Print("${Name} ${text.Length} ${size as Int + size}") }
+}
+
+func After(s: String?, n: Int?, v: Any?, shape: Shape?): Int {
+    Print(s!!.Length)
+    Print(s.Length)
+    let sum = (n ?? return -1) * 10 + n
+    let tile = v as Tile
+    Print("${v.Side} ${v.Scale(by: 3)} ${tile == v} ${shape as Square == shape} ${shape.Side}")
+    return sum
+}
+
+// In one expression, each operand sees what those before it prove.
+func Within(s: String?, n: Int?, v: Any?): String
+    = String.Concat(s!!.Substring(s.Length - 1), "${n!!}${n + 1}", v as String, v.Length > 2 ? v.ToUpper() : v) + s[0] + "${Pick(b: n, a: s)}"
+func Pick(a: String, b: Int): Int = a.Length + b
+func Pick(a: String?, b: Int?): Int = -1
+
+func Reached(p: Person?): Int {
+    if p!!.Nick == null { return p.Home!!.City!!.Length + p.Home.City.Length }
+    return p.Nick.Length
+}
+
+func Late(flag: Bool?, n: Int?): Int {
+    if flag!! && n!! > 2 { return n }
+    if flag { return -1 }
+    return when { n ?? 0 > 5 -> 1; n!! == 1 -> 2; else -> n * 1000 }
+}
+
+func Loops(s: String?, v: Any?) {
+    for i in 0...3 { if s == null { continue }; Print("$i ${s.Length}") }
+    while true { if s != null { break }; Print("no text"); return }
+    var n = 0
+    while n < s.Length { n += s[n] == 'b' ? 2 : 1 }
+    outer@ while true {
+        do { n += 1; if v is Int { break@outer }; if v is String { n += v.Length; return } } while v !is Tile
+        Print("tile ${v.Side} ${n}")
+        return
+    }
+    do { n += v } while n < 20 && v > 0
+    Print("${n + v} ${s.ToUpper()}")
+}
+
+// The value changes in each round, so nothing from the last one holds.
+func Rounds(): String {
+    var text = ""
+    for i in 0...3 {
+        let item: Any? = i == 0 ? "a" : i == 1 ? 5 : i == 2 ? null : 'c'
+        text += item == null ? "-" : item is Int ? "${item + 1}" : item is String ? item.ToUpper() : "?"
+        if i == 0 { item!!; text += item as String }
+    }
+    return text
+}
+
+// The subject, the conditions and the entries of a 'when' prove what they assert, also around and inside a loop.
+func InWhen(s: String?, n: Int?, v: Any?) {
+    when v as Int { n!! -> Print(n + 1); in n...9 -> Print(v + n); else -> Print("${v + 1} ${n + 1}") }
+    when (s ?? return) { "x" -> Print("x"); else -> Print("${s.Length} ${v + n}") }
+    while true { when s { "ab" -> break; else -> { if n > 1 { return }; do { s!! } while false; break } } }
+    Print(s.Length)
+}
+
+func Main() {
+    let tile = Tile(4, null)
+    Print("${After("abc", 7, tile, Square(3))} ${After("ab", null, tile, null)}")
+    Print("${Within("xyz", 4, "abc")} ${Within("q", 1, "a")}")
+    Print("${Reached(Person("Al", null))} ${Reached(Person(null, Address("Rome")))}")
+    Print("${Late(true, 3)} ${Late(true, 2)} ${Late(false, 6)} ${Late(false, 1)} ${Late(false, 4)}")
+    Loops("abc", 5)
+    Loops("b", tile)
+    Loops("b", "text")
+    Loops(null, 1)
+    Print(Rounds())
+    Label("hi", 4)
+    InWhen("ab", 4, 4); InWhen("abc", 1, 2); InWhen("abc", 3, 1); InWhen(null, 1, 1)
+}

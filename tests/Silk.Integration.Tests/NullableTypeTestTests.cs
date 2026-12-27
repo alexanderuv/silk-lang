@@ -144,8 +144,10 @@ public sealed class NullableTypeTestTests
             }
         }
 
-        var parameters = TypeNames.Select(static type => $"{type.ToLowerInvariant()}: {type}, {type.ToLowerInvariant()}N: {type}?");
-        var (diagnostics, text) = CompileWithErrors($"{Types}func F({string.Join(", ", parameters)}) {{\n{string.Join('\n', lines)}\n}}\nfunc Main() {{ }}");
+        // A 'var' is not smart-cast, so no test or cast changes the type for the next one.
+        var parameters = TypeNames.Select(static type => $"a{type}: {type}, b{type}: {type}?");
+        var variables = TypeNames.Select(static type => $"var {type.ToLowerInvariant()} = a{type}; var {type.ToLowerInvariant()}N = b{type}");
+        var (diagnostics, text) = CompileWithErrors($"{Types}func F({string.Join(", ", parameters)}) {{ {string.Join("; ", variables)}\n{string.Join('\n', lines)}\n}}\nfunc Main() {{ }}");
         Assert.Equal(expected, diagnostics.Select(diagnostic =>
         {
             var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);

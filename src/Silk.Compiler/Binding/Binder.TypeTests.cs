@@ -80,8 +80,10 @@ internal sealed partial class Binder
         var hasValue = syntax.IsSafe ? CheckHasOwnType(value) : CheckHasValue(value);
         var type = BindTestedType(syntax.Type, @operator, context.Scope);
         var operatorSpan = syntax.AsKeyword.Span;
-        if (!hasValue || value.Type == TypeSymbol.Error || type == TypeSymbol.Error)
+        if (!hasValue || value.Type == TypeSymbol.Error)
             return new BoundErrorExpression(syntax);
+        if (type == TypeSymbol.Error)
+            return Reject();
         if (value.Type == TypeSymbol.Null)
         {
             // The block gives the result the syntax of the cast, for an error about it. One about the 'null' has been reported.
@@ -98,15 +100,25 @@ internal sealed partial class Binder
         }
 
         if (!CheckMayBe(from, to, operatorSpan))
-            return new BoundErrorExpression(syntax);
+            return Reject();
 
         if (syntax.IsSafe)
             return Cast(syntax, value, MadeNullable(type), CastKind.Safe);
+
+        RecordAssertion(syntax, syntax.Expression, value, type, context);
 
         // A cast to 'T?' lets null through, which then throws for 'T'.
         return value.Type is NullableTypeSymbol && type is not NullableTypeSymbol
             ? new BoundNotNullExpression(syntax, Cast(syntax, value, MadeNullable(type), CastKind.Checked))
             : Cast(syntax, value, type, CastKind.Checked);
+
+        // The type that was meant is not known, so the uses of the value report nothing more.
+        BoundErrorExpression Reject()
+        {
+            if (!syntax.IsSafe)
+                RecordAssertion(syntax, syntax.Expression, value, TypeSymbol.Error, context);
+            return new BoundErrorExpression(syntax);
+        }
     }
 
     /// <summary>

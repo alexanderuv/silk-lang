@@ -1,0 +1,25 @@
+class Dog(let Name: String?) { func Bark() { } }
+func Skipped(s: String?, v: Any?, c: Bool, dog: Dog?) {
+    // Only what surely ran proves something.
+    let a = c && s!!.Length > 0
+    dog?.Name ?? s!!
+    Print(s.Length)
+    // 'as?' proves nothing, and neither does '??' with another value.
+    let b = v as? Dog
+    let e = s ?? "none"
+    v.Bark()
+    Print(s.Length)
+    // The body of a loop may never run, and a 'break' may come before the test.
+    for i in 0...3 { if s == null { continue }; Print(s.Length) }
+    Print(s.Length)
+    while s == null { if c { break } }
+    Print(s.Length)
+    outer@ while true { while true { if s != null { break@outer }; if c { break@outer } } }
+    Print(s.Length)
+}
+
+func Main() {
+    var changing: String? = "a"
+    changing!!
+    Print(changing.Length)
+}

@@ -50,8 +50,8 @@ internal sealed partial class Binder
             IfExpression elseIf => BindElseIf(elseIf, elseContext, use),
             var branch => BindBranch(branch, elseContext, use),
         };
-        RecordConditional(syntax, EndOf(syntax.Condition, context).Kind, EndOf(syntax.ThenBranch, thenContext),
-            syntax.ElseBranch is { } end ? EndOf(end, elseContext) : EndOfMissing(elseContext, isNeeded: use.IsValueUsed && then.Type.HasValue));
+        RecordConditional(syntax, context, EndOf(syntax.Condition, context).Kind, EndOfBranch(syntax.ThenBranch, then, thenContext),
+            syntax.ElseBranch is { } end ? EndOfBranch(end, @else!, elseContext) : EndOfMissing(elseContext, isNeeded: use.IsValueUsed && then.Type.HasValue));
 
         if (!use.IsValueUsed)
             return new FlexibleIf(syntax, condition, then, @else, TypeSymbol.Unit);
@@ -95,7 +95,8 @@ internal sealed partial class Binder
         var (trueContext, falseContext) = (After(syntax.Condition, true, context), After(syntax.Condition, false, context));
         var whenTrue = BindBranch(syntax.WhenTrue, trueContext, valueUse);
         var whenFalse = BindBranch(syntax.WhenFalse, falseContext, valueUse);
-        RecordConditional(syntax, EndOf(syntax.Condition, context).Kind, EndOf(syntax.WhenTrue, trueContext), EndOf(syntax.WhenFalse, falseContext));
+        RecordConditional(syntax, context, EndOf(syntax.Condition, context).Kind,
+            EndOfBranch(syntax.WhenTrue, whenTrue, trueContext), EndOfBranch(syntax.WhenFalse, whenFalse, falseContext));
         var type = UnifyBranches(syntax.QuestionToken.Span, "? :", [whenTrue, whenFalse], use);
         return new FlexibleIf(syntax, condition, whenTrue, whenFalse, type);
     }
@@ -138,7 +139,7 @@ internal sealed partial class Binder
             _ => BindFlexible(valueSyntax, scope, use),
         };
         var valueEnd = valueSyntax is null ? new(scope.SmartCasts, end) : EndOf(valueSyntax, scope);
-        _ends[block] = valueEnd with { Kind = Last(end, valueEnd.Kind) };
+        RecordEnd(block, valueEnd with { Kind = Last(end, valueEnd.Kind) }, context);
         return new FlexibleBlock(block, statements, value);
     }
 
@@ -433,10 +434,17 @@ internal sealed partial class Binder
     {
         var target = DeclareLoop(syntax.Label, context);
         var condition = BindCondition(syntax.Condition, context);
-        var body = BindLoopBody(syntax.Body, context.InLoop(target));
-        RecordLoop(syntax, target, neverEnds: IsTrue(condition), context);
+        var body = BindLoopBody(syntax.Body, After(syntax.Condition, true, context).InLoop(target));
+        RecordLoop(syntax, target, EndWhereFalse(syntax.Condition, condition, context), context);
         return new BoundWhileStatement(syntax, target, condition, body);
     }
+
+    /// <summary>
+    /// Gets how the condition <paramref name="syntax"/> of a loop, bound in <paramref name="context"/>, ends where it is false,
+    /// which a constant <c>true</c> never is.
+    /// </summary>
+    private PathEnd EndWhereFalse(Expression syntax, BoundExpression condition, BindingContext context)
+        => new(After(syntax, false, context).SmartCasts, IsTrue(condition) ? PathEndKind.Leaves : EndOf(syntax, context).Kind);
 
     private static bool IsTrue(BoundExpression condition) => condition.ConstantValue is { Type: SpecialType.Bool, BooleanValue: true };
 
@@ -446,14 +454,13 @@ internal sealed partial class Binder
     /// </summary>
     private LoopTarget DeclareLoop(Token? label, BindingContext context)
     {
-        if (label is not { } labelToken)
-            return new LoopTarget(null);
+        var name = label is { } token ? LabelName(token) : null;
+        if (name is not null && context.Loops.Any(loop => loop.Name == name))
+            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, label!.Value.Span, name);
 
-        var name = LabelName(labelToken);
-        if (context.Loops.Any(loop => loop.Name == name))
-            _diagnostics.Report(DiagnosticDescriptors.Binder.DuplicateLoopLabel, labelToken.Span, name);
-
-        return new LoopTarget(name);
+        var target = new LoopTarget(name);
+        _loopJumps.Add(target, new());
+        return target;
     }
 
     private static string LabelName(Token label) => label.Value as string ?? "";
@@ -496,21 +503,22 @@ internal sealed partial class Binder
 
     private BoundExpression BindBreakExpression(BreakExpression syntax, BindingContext context)
     {
-        var target = ResolveJump(syntax, "break", syntax.Label, _breaks, context);
+        var target = ResolveJump(syntax, "break", syntax.Label, static jumps => jumps.Breaks, context);
         return target is null ? new BoundErrorExpression(syntax) : new BoundBreakExpression(syntax, target);
     }
 
     private BoundExpression BindContinueExpression(ContinueExpression syntax, BindingContext context)
     {
-        var target = ResolveJump(syntax, "continue", syntax.Label, _continues, context);
+        var target = ResolveJump(syntax, "continue", syntax.Label, static jumps => jumps.Continues, context);
         return target is null ? new BoundErrorExpression(syntax) : new BoundContinueExpression(syntax, target);
     }
 
     /// <summary>
     /// Finds the loop a jump targets: the innermost enclosing loop, or the enclosing
-    /// loop with the jump's label (rules 6.17–6.20). If the jump can be reached, the loop is added to <paramref name="targets"/>.
+    /// loop with the jump's label (rules 6.17–6.20). If the jump can be reached, what is proved there is added
+    /// to <paramref name="jumpsOf"/> the loop.
     /// </summary>
-    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, HashSet<LoopTarget> targets, BindingContext context)
+    private LoopTarget? ResolveJump(Expression syntax, string keyword, Token? label, Func<LoopJumps, Dictionary<SyntaxNode, SmartCasts>> jumpsOf, BindingContext context)
     {
         if (context.Loops.IsEmpty)
         {
@@ -527,8 +535,15 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.UnknownLoopLabel, labelToken.Span, name);
         }
 
-        if (target is not null && context.IsReachable)
-            targets.Add(target);
+        if (context.IsReachable)
+        {
+            // Any of the loops may be meant by a label that is not known.
+            foreach (var loop in target is null ? context.Loops : [])
+                _loopJumps[loop].Unknown[syntax] = context.SmartCasts;
+            if (target is not null)
+                jumpsOf(_loopJumps[target])[syntax] = context.SmartCasts;
+        }
+
         return target;
     }
 
@@ -540,7 +555,7 @@ internal sealed partial class Binder
         if (syntax.Destructuring is not null)
         {
             ReportUnsupported(syntax.Destructuring.Span, "Destructuring in a 'for' loop");
-            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+            return Reject();
         }
 
         var name = syntax.Variable.Value as string ?? "";
@@ -551,7 +566,7 @@ internal sealed partial class Binder
         if (iterable is not (RangeExpression or ErrorExpression))
         {
             ReportUnsupported(syntax.Iterable.Span, "A 'for' loop over anything but a range");
-            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+            return Reject();
         }
 
         // The parser already reported a broken iterable. The variable is still known in the body.
@@ -560,6 +575,10 @@ internal sealed partial class Binder
             ? (BindExpression(iterable, context), BindExpression(iterable, context), BindBrokenElementType())
             : BindRangeBounds(range, syntax.VariableType, context);
 
+        // The bounds are evaluated once, before the loop. The body may never run.
+        var start = context;
+        context = After(iterable, context);
+
         // The loop variable is scoped to the loop, outside the body's own scope, so
         // the body may shadow it.
         var target = DeclareLoop(syntax.Label, context);
@@ -567,9 +586,16 @@ internal sealed partial class Binder
         var loopContext = context.WithBlockScope().InLoop(target);
         TryDeclareLocal(syntax.Variable, variable, loopContext);
         var body = BindLoopBody(syntax.Body, loopContext);
-        RecordLoop(syntax, target, neverEnds: false, context);
+        RecordEnd(syntax, EndOf(iterable, start), start);
 
         return new BoundForRangeStatement(syntax, target, variable, lower, upper, range is { IsInclusive: true }, body);
+
+        // Nothing in the loop is bound.
+        BoundExpressionStatement Reject()
+        {
+            RecordEnd(syntax, new(context.SmartCasts.WithUnknown(NamesTestedIn(syntax.Iterable, onlyAssertions: true)), PathEndKind.Continues), context);
+            return new BoundExpressionStatement(syntax, new BoundErrorExpression(syntax));
+        }
 
         TypeSymbol BindBrokenElementType()
             => syntax.VariableType is { } annotation && BindType(annotation, context.Scope) is { IsInteger: true } type ? type : TypeSymbol.Error;
@@ -594,7 +620,8 @@ internal sealed partial class Binder
             _ => ExpressionUse.Misplaced,
         };
         var lower = BindFlexible(range.Start, context, use);
-        var upper = BindFlexible(range.End, context, use);
+        var upper = BindFlexible(range.End, After(range.Start, context), use);
+        RecordRange(range, range, context);
 
         if (annotation is not null && annotatedType is not null)
         {
@@ -678,9 +705,11 @@ internal sealed partial class Binder
         // The body's scope closes before the condition, as for every other block.
         var target = DeclareLoop(syntax.Label, context);
         var body = BindLoopBody(syntax.Body, context.InLoop(target));
-        var condition = BindCondition(syntax.Condition, context);
-        var skipsCondition = EndOf(syntax.Body, context).Kind == PathEndKind.Leaves && !_continues.Contains(target);
-        RecordLoop(syntax, target, neverEnds: skipsCondition || IsTrue(condition), context);
+        var bodyEnd = WithJumps(EndOf(syntax.Body, context), _loopJumps[target].Continues, target);
+        var afterBody = After(bodyEnd, context);
+        var condition = BindCondition(syntax.Condition, afterBody);
+        var end = EndWhereFalse(syntax.Condition, condition, afterBody);
+        RecordLoop(syntax, target, end with { Kind = Last(bodyEnd.Kind, end.Kind) }, context);
         return new BoundDoWhileStatement(syntax, target, body, condition);
     }
 }

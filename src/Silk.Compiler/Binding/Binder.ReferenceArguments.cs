@@ -21,6 +21,13 @@ internal sealed partial class Binder
     /// </summary>
     private BoundExpression BindReferenceOperand(Expression operand, BindingContext context)
     {
+        var bound = BindReferenceOperandCore(operand, context);
+        RecordEnd(operand, bound.Type, context);
+        return bound;
+    }
+
+    private BoundExpression BindReferenceOperandCore(Expression operand, BindingContext context)
+    {
         switch (operand)
         {
             case MemberAccessExpression { IsSafeNavigation: false } member:

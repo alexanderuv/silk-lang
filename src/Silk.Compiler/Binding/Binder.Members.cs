@@ -250,6 +250,8 @@ internal sealed partial class Binder
     private BoundExpression BindCallOfMember(CallExpression syntax, MemberAccessExpression callee, BindingContext context)
     {
         var target = callee.IsSafeNavigation ? ResolveSafeTarget(callee.Target, callee.OperatorToken, context, callee.Name) : ResolveTarget(callee, context);
+        RecordEnd(callee, target is null ? TypeSymbol.Error : TypeSymbol.Unit, context);
+        context = After(callee.Target, context);
         if (target is ValueOrTypeMeaning both)
         {
             // Of an interface, a method comes before the constructor of a nested type.

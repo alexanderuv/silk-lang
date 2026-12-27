@@ -11,7 +11,7 @@ abstract class Table : Row {
 }
 
 func Main() {
-    let x: Any = 1
+    var x: Any = 1
     x is () -> Int
     x !is () -> Int
     x as () -> Int

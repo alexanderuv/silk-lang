@@ -19,7 +19,8 @@ internal sealed partial class Binder
         use = use with { IsValueUsed = true };
 
         var left = BindFlexible(syntax.Left, context, use with { ExpectedType = use.ExpectedType is { } expected ? MadeNullable(expected) : null });
-        var right = BindFlexible(syntax.Right, context, use);
+        var right = BindFlexible(syntax.Right, After(syntax.Left, context), use);
+        RecordCoalesce(syntax, left, right, context);
 
         // Where the '??' is rejected, a jump on its right may still leave a loop.
         if (right is SettledValue { Expression: { Type: var type } jump } && type == TypeSymbol.Nothing)

@@ -4,7 +4,7 @@ open class Dog : Animal("dog") { func Bark() { } }
 class Cat : Animal("cat")
 struct Point(let X: Int) { }
 
-func Tests(x: Any, a: Animal, dog: Dog, cat: Cat, shape: Shape, point: Point, n: Int?) {
+func Tests(x: Any, b: Animal, d: Dog, cat: Cat, s: Shape, point: Point, n: Int?) { var a = b; var dog = d; var shape = s
     "a" is Int
     dog is Cat
     dog as Cat

@@ -33,13 +33,16 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.ConstructorCalledOutsideHeader, syntax.MemberName.Span);
             else
                 _diagnostics.Report(DiagnosticDescriptors.Binder.MemberOfUnknownType, syntax.Span, syntax.Name);
+
+            // What the arguments prove holds for those that an overload is chosen by.
+            if (_trialDepth > 0)
+                BindArgumentsOfUnknown();
             return error;
         }
 
         if (expected == TypeSymbol.Error)
         {
-            foreach (var argument in call?.Arguments ?? [])
-                BindArgument(argument, ExpressionUse.Misplaced, context);
+            BindArgumentsOfUnknown();
             return error;
         }
 
@@ -80,6 +83,12 @@ internal sealed partial class Binder
                 return error;
             case var member:
                 return BindMemberRead(syntax, syntax.MemberName.Span, member, context);
+        }
+
+        void BindArgumentsOfUnknown()
+        {
+            if (call is not null)
+                _ = BindInOrder(call.Arguments, context, (argument, _, afterOthers) => BindArgument(argument, ExpressionUse.Misplaced, afterOthers));
         }
     }
 
@@ -152,7 +161,7 @@ internal sealed partial class Binder
         }
 
         var left = BindExpression(syntax.Left, context);
-        return (left, BindExpression(syntax.Right, context, EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : ExpressionUse.Value));
+        return (left, BindExpression(syntax.Right, After(syntax.Left, context), EndsInImplicitMember(syntax.Right) ? UseNextTo(left) : ExpressionUse.Value));
 
         // Where the other operand has no value, that is the only error.
         ExpressionUse UseNextTo(BoundExpression other)

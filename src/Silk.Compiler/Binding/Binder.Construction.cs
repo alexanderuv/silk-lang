@@ -135,6 +135,8 @@ internal sealed partial class Binder
             { IsDelegation: true } delegation => BindDelegation(delegation, type, context),
             var baseCall => BindBaseCall(type, syntax, baseCall, context),
         };
+        if (syntax.Call is not null)
+            context = After(syntax.Call, context);
         DeclareTypesOf(syntax.Body, context);
         var body = BindStatements(syntax.Body.Statements, context).Statements;
 
