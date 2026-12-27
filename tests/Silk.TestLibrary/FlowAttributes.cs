@@ -81,6 +81,18 @@ public class Flow
     /// <summary>Changes a text.</summary>
     public static void Extend(ref string x) => x += "!";
 
+    /// <summary>Clears a text, unlike the next one.</summary>
+    public static void Empty(ref string? x) => Reset(ref x);
+
+    /// <summary>Clears any object.</summary>
+    public static void Empty(ref object? x) => x = null;
+
+    /// <summary>Takes a text that is not null, although its type says otherwise.</summary>
+    public static string Pick([DisallowNull] string? x) => $"text {x}";
+
+    /// <summary>Takes any object, or null.</summary>
+    public static string Pick(object? x) => $"object {x ?? "null"}";
+
     private static string? Show(string name, string? value)
     {
         Console.WriteLine($"{name} = {value ?? "null"}");
@@ -162,6 +174,45 @@ public interface IFlow
     [DisallowNull]
     string? Disallowed { get; set; }
 }
+
+/// <summary>Has the same properties without the attributes, so what they take differs.</summary>
+public interface IPlainFlow
+{
+    /// <inheritdoc cref="Flow.Allowed"/>
+    string Allowed { get; set; }
+
+    /// <inheritdoc cref="Flow.Disallowed"/>
+    string? Disallowed { get; set; }
+}
+
+/// <summary>Has one of them with its attribute.</summary>
+public interface ILenientFlow
+{
+    /// <inheritdoc cref="Flow.Allowed"/>
+    [AllowNull]
+    string Allowed { get; set; }
+}
+
+/// <summary>Has an indexer that takes null.</summary>
+public interface IFlowTable
+{
+    /// <summary>Gives no null, but takes it.</summary>
+    [AllowNull]
+    string this[int index] { get; set; }
+}
+
+/// <summary>Has one that does not.</summary>
+public interface IPlainFlowTable
+{
+    /// <summary>Is never null.</summary>
+    string this[int index] { get; set; }
+}
+
+/// <summary>Has both of each, and lists those with the attributes first.</summary>
+public interface IFlowFirst : IFlow, IPlainFlow, IFlowTable, IPlainFlowTable;
+
+/// <summary>Has both of each, and lists those with the attributes last.</summary>
+public interface IFlowLast : IPlainFlow, IFlow, IPlainFlowTable, IFlowTable;
 
 /// <summary>A struct whose property and field take null.</summary>
 public struct FlowValue

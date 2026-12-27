@@ -102,6 +102,7 @@ public sealed class FlowAttributeTests
     [Theory]
     [InlineData("flow.Allowed = 5", "SILK2009 2:16: Cannot convert type 'Int' to 'String?'")]
     [InlineData("flow.Allowed++", "SILK2021 2:13: Operator '++' cannot be applied to an operand of type 'String'")]
+    [InlineData("let maybe: Flow? = flow; maybe?.Allowed++", "SILK2021 2:40: Operator '++' cannot be applied to an operand of type 'String'")]
     [InlineData("flow.Disallowed = flow.Disallowed", "SILK2009 2:19: Cannot convert type 'String?' to 'String'")]
     [InlineData("flow.Disallowed += \"a\"", "SILK2020 2:17: Operator '+=' cannot be applied to operands of type 'String?' and 'String'")]
     [InlineData("flow.Maybe.Length", "SILK2351 2:12: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first")]
@@ -137,10 +138,12 @@ public sealed class FlowAttributeTests
         Flow.Reset(&flow.AllowedField)
         Flow.Fill(&flow.AllowedField)
         Flow.Clear(&flow.NeverField)
+        Flow.Empty(&flow.AllowedField)
+        Flow.Fill(&flow.AllowedField)
         Flow.Fill(&flow.DisallowedField)
         Flow.Fill(&flow.MaybeField)
         Print("${flow.AllowedField} ${flow.DisallowedField} ${flow.MaybeField}")
-        """, "field! field!\nReset = field!\nfilled filled filled\n");
+        """, "field! field!\nReset = field!\nReset = filled\nfilled filled filled\n");
 
     [Theory]
     [InlineData("Extend", "DisallowedField", "String", "String?")]
@@ -154,6 +157,15 @@ public sealed class FlowAttributeTests
             WithLibrary,
             $"func Main() {{\nlet flow = Flow()\nFlow.{method}(&flow.{field})\n}}",
             $"SILK2094 3:{8 + method.Length}: Parameter 'x' of 'Flow.{method}' needs a variable of type '{expected}', not '{actual}'");
+
+    /// <summary>
+    /// An overload that takes no null is not applicable for one (rule 4.17.2).
+    /// </summary>
+    [Fact]
+    public Task ParameterThatTakesNoNull_LeavesItToAnotherOverload() => AssertBodyRunsAsync("""
+        let maybe: String? = "b"
+        Print("${Flow.Pick("a")}, ${Flow.Pick(maybe)}, ${Flow.Pick(null)}")
+        """, "text a, object b, object null\n");
 
     [Fact]
     public Task InheritedAccessor_TakesWhatItsAttributeSays() => AssertBodyRunsAsync("""
@@ -228,4 +240,35 @@ public sealed class FlowAttributeTests
     [Fact]
     public void PropertyOfAnInterfaceThatTakesNoNull_GetsNoneThroughAnAbstractClass() => AssertDiagnostics(
         WithLibrary, "abstract class Base : IFlow {\nfunc Clear() { Disallowed = null }\n}\nfunc Main() { }", NoNull(29));
+
+    /// <summary>
+    /// The order of the interfaces does not matter where only some of them take null.
+    /// </summary>
+    [Theory]
+    [InlineData("interface Both : IFlow, IPlainFlow", "Both")]
+    [InlineData("interface Both : IPlainFlow, IFlow", "Both")]
+    [InlineData("abstract class Both : IFlow, IPlainFlow", "Both")]
+    [InlineData("abstract class Both : IPlainFlow, IFlow", "Both")]
+    [InlineData("interface Own { var Allowed: String; var Disallowed: String? }; interface Both : IFlow, Own", "Both")]
+    [InlineData("interface Own { var Allowed: String; var Disallowed: String? }; interface Both : Own, IFlow", "Both")]
+    [InlineData("", "IFlowFirst")]
+    [InlineData("", "IFlowLast")]
+    public void PropertyOfSeveralInterfaces_TakesNullOnlyIfEachOfThemDoes(string types, string type)
+    {
+        AssertDiagnostics(WithLibrary, $"{types}\nfunc F(x: {type}) {{ x.Allowed = null; x.Disallowed = null }}\nfunc Main() {{ }}", NoNull(27 + type.Length), NoNull(48 + type.Length));
+        CompileToBytes($"{types}\nfunc F(x: {type}) {{ x.Allowed = \"a\"; x.Allowed += \"b\"; (x as IFlow).Allowed = null }}\nfunc Main() {{ }}", options: WithLibrary);
+    }
+
+    [Theory]
+    [InlineData("IFlowFirst")]
+    [InlineData("IFlowLast")]
+    public void IndexerOfSeveralInterfaces_TakesNullOnlyIfEachOfThemDoes(string type)
+    {
+        AssertDiagnostics(WithLibrary, $"\nfunc F(x: {type}) {{ x[0] = null }}\nfunc Main() {{ }}", NoNull(22 + type.Length));
+        CompileToBytes($"func F(x: {type}) {{ x[0] = \"a\"; x[0] += \"b\" }}\nfunc Main() {{ }}", options: WithLibrary);
+    }
+
+    [Fact]
+    public void PropertyOfSeveralInterfacesThatAllTakeNull_TakesIt() => CompileToBytes(
+        "interface Both : ILenientFlow, IFlow\nfunc F(x: Both) { x.Allowed = null }\nfunc Main() { }", options: WithLibrary);
 }

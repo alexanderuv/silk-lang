@@ -112,6 +112,16 @@ public sealed class EmitterNullableTests
             ILReader.Instructions("func F(value: String?) { Print(value!!) }\nfunc Main() { }", "F"));
 
     /// <summary>
+    /// No check follows <c>ToString()</c> where no override can return null.
+    /// </summary>
+    [Theory]
+    [InlineData("Int", "call Int32::ToString")]
+    [InlineData("DayOfWeek", "constrained. DayOfWeek", "callvirt Enum::ToString")]
+    [InlineData("Point", "call ToString")]
+    public void ToStringThatNeverReturnsNull_IsNotChecked(string type, params string[] calls)
+        => Assert.Equal(["ldarga.s 0", .. calls, "ret"], ILReader.Instructions($"struct Point(let X: Int)\nfunc F(value: {type}): String = value.ToString()\nfunc Main() {{ }}", "F"));
+
+    /// <summary>
     /// The receiver is tested once, and a struct is used in a local, without a box.
     /// </summary>
     [Theory]

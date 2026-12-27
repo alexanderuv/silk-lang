@@ -187,7 +187,7 @@ internal sealed partial class Binder
                     ForgetErrorsOfUnknownMember(syntax, owner, count, context);
                 return assignable;
             case ValueMemberMeaning { Member: MetadataValueMember assigned, Receiver: var receiver }:
-                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? new MemberTarget(assigned, receiver) : null;
+                return CheckCanAssign(syntax, assigned, receiver, isRead, context) ? TargetOf(assigned, receiver, context) : null;
             case NamedType or NamespaceMeaning:
                 ReportNotAValue(meaning, syntax, context);
                 return null;
@@ -197,6 +197,25 @@ internal sealed partial class Binder
                 _diagnostics.Report(DiagnosticDescriptors.Binder.InvalidAssignmentTarget, syntax.Span);
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Creates the target <paramref name="member"/> of <paramref name="receiver"/>. A property that several interfaces of the
+    /// receiver declare takes null only if each of them does (rule 10.1.1), whichever is used.
+    /// </summary>
+    private MemberTarget TargetOf(ValueMemberSymbol member, BoundExpression? receiver, BindingContext context)
+    {
+        var target = new MemberTarget(member, receiver);
+        if (receiver is null || member.ContainingType is not { IsInterface: true } || member.AssignedType is not NullableTypeSymbol { IsValueType: false, UnderlyingType: var withoutNull })
+            return target;
+
+        var type = NamedTypeOf(receiver.Type);
+        IEnumerable<ValueSymbol> declarations = InheritingTypeOf(type) is { } inheriting ? EffectiveMembersOf(inheriting, member.Name, isSuper: false, UseSite.Of(receiver, context.Scope))
+            : type.Definition is { IsInterface: true } dotNet ? FindPropertiesInInterfaces(dotNet, member.Name)
+            : [];
+        return declarations.Any(static declaration => declaration is ValueMemberSymbol { HasSetter: true, AssignedType: not NullableTypeSymbol })
+            ? target with { Type = withoutNull }
+            : target;
     }
 
     /// <summary>
@@ -285,7 +304,7 @@ internal sealed partial class Binder
 
         return !MustChange(receiver, property.Setter)
             || CheckCanChange(DiagnosticDescriptors.Binder.CannotChangeMember, name, property.Name, syntax, receiver, context)
-            ? new MemberTarget(StorageOf(property, context), receiver)
+            ? TargetOf(StorageOf(property, context), receiver, context)
             : null;
     }
 
@@ -331,7 +350,7 @@ internal sealed partial class Binder
             case MetadataValueMember member:
                 return ResolveInheritedMember(member, identifier, context) is { Receiver: var owner }
                     && CheckCanAssign(identifier.Identifier.Span, identifier, member, owner, isRead, context)
-                    ? new MemberTarget(member, owner)
+                    ? TargetOf(member, owner, context)
                     : null;
             case BackingFieldSymbol { IsReadOnly: true, Property.Name: var name }:
                 _diagnostics.Report(DiagnosticDescriptors.Binder.CannotAssignToFieldOfLet, identifier.Span, name);
