@@ -1380,6 +1380,9 @@ internal sealed partial class Binder
                 : syntax is BinaryExpression { Operator.Kind: BinaryOperatorKind.And or BinaryOperatorKind.Or } logical
                     ? [.. NotesOnNullTest(left, IsTestForNull(logical, left, isLeft: true)), .. NotesOnNullTest(right, IsTestForNull(logical, right, isLeft: false))]
                 : [];
+            // The first note is the one of the left operand.
+            if (syntax is AssignmentStatement assignment && left.Type is NullableTypeSymbol && !notes.IsEmpty)
+                notes = notes.SetItem(0, NoteOnNullTarget(assignment, kind, left, leftName, right));
             _diagnostics.Report(DiagnosticDescriptors.Binder.UndefinedBinaryOperator, operatorSpan, notes, spelling, leftName, rightName);
         }
 

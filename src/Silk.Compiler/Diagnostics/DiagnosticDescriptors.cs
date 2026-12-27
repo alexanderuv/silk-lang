@@ -2140,21 +2140,21 @@ internal static class DiagnosticDescriptors
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A <c>++</c> or <c>--</c> on a safe call (rule 6.9.3.1). Arguments: the operator, and the assignment to write instead.
+        /// A <c>++</c> or <c>--</c> on a safe call (rule 6.9.3.1). Arguments: the operator, and what to do instead.
         /// </summary>
         public static readonly DiagnosticDescriptor IncrementOfSafeCall = new(
             id: "SILK2359",
             title: "Increment of a safe call",
-            messageFormat: "'{0}' cannot be applied to a safe call; write '{1}'",
+            messageFormat: "'{0}' cannot be applied to a safe call; {1}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>
-        /// A change of a struct in a nullable value, through <c>?.</c> or <c>!!</c> (rule 4.4). Arguments: the value and its type.
+        /// A change of a struct in a nullable value (rule 4.4). Arguments: the value, its type, and what to do with the copy.
         /// </summary>
         public static readonly DiagnosticDescriptor CannotChangeNullable = new(
             id: "SILK2360",
             title: "Change of a struct in a nullable value",
-            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy it to a 'var', change the copy and assign it back",
+            messageFormat: "Cannot change '{0}' in place because its type '{1}' is nullable; copy its value to a 'var' with '!!' or after a null check{2}",
             severity: DiagnosticSeverity.Error);
 
         /// <summary>

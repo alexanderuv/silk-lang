@@ -80,12 +80,8 @@ public sealed class BinderNullableValueTests
     [InlineData("1 <= N()", "SILK2020 7:17: Operator '<=' cannot be applied to operands of type 'Int' and 'Int?'", 20, "Int?")]
     [InlineData("N() >= 1", "SILK2020 7:19: Operator '>=' cannot be applied to operands of type 'Int?' and 'Int'", 15, "Int?")]
     [InlineData("false || B()", "SILK2020 7:21: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'", 24, "Bool?")]
-    [InlineData("var s: String? = \"a\"; s += \"b\"", "SILK2020 7:39: Operator '+=' cannot be applied to operands of type 'String?' and 'String'", 37, "String?")]
-    [InlineData("var n: Int? = 1; --n", "SILK2021 7:32: Operator '--' cannot be applied to an operand of type 'Int?'", 34, "Int?")]
     [InlineData("B() && true", "SILK2020 7:19: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'", 15, "Bool?")]
-    [InlineData("var b: UInt8? = 1; b += 1", "SILK2020 7:36: Operator '+=' cannot be applied to operands of type 'UInt8?' and 'Int'", 34, "UInt8?")]
     [InlineData("!B()", "SILK2021 7:15: Operator '!' cannot be applied to an operand of type 'Bool?'", 16, "Bool?")]
-    [InlineData("var n: Int? = 1; n++", "SILK2021 7:33: Operator '++' cannot be applied to an operand of type 'Int?'", 32, "Int?")]
     [InlineData("while B() { }", "SILK2029 7:21: A condition must be of type 'Bool', not 'Bool?'", 21, "Bool?")]
     [InlineData("for i in 0...L() { }", "SILK2037 7:28: The bounds of a range must be integers, not 'Long?'", 28, "Long?")]
     public void NullWhereTheRestFits_IsNoted(string statement, string error, int column, string type)

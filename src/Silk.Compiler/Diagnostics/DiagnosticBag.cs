@@ -73,6 +73,11 @@ public sealed class DiagnosticBag : IEnumerable<Diagnostic>
     }
 
     /// <summary>
+    /// Adds <paramref name="diagnostic"/>, which another bag has.
+    /// </summary>
+    internal void Add(Diagnostic diagnostic) => _diagnostics.Add(diagnostic);
+
+    /// <summary>
     /// Adds all diagnostics from another bag.
     /// </summary>
     internal void AddRange(DiagnosticBag other) => _diagnostics.AddRange(other._diagnostics);

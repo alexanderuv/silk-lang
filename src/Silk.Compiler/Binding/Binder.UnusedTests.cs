@@ -464,6 +464,15 @@ internal sealed partial class Binder
     /// or called. What is changed in a copy of a struct is lost, so it cannot be.
     /// </summary>
     private bool CanUseMemberOfCopy(MemberAccessExpression syntax, BoundExpression original, (Expression Syntax, bool IsAssignment)? use, BindingContext context)
+        => CanUseMember(syntax, CopyOf(original, syntax.Target), use, isCopy: true, context);
+
+    /// <summary>
+    /// Gets whether <paramref name="syntax"/> would find its member in <paramref name="value"/>, as <see cref="CanUseMemberOfCopy"/> does
+    /// if that <paramref name="isCopy"/>. Otherwise a member on the way that may be null is used as if it were not, and
+    /// a call changes a struct only if all methods of the name do.
+    /// </summary>
+    private bool CanUseMember(
+        MemberAccessExpression syntax, BoundExpression value, (Expression Syntax, bool IsAssignment)? use, bool isCopy, BindingContext context)
     {
         // An assignment to an element changes a struct too.
         var assignedElement = use is { IsAssignment: true, Syntax: var assigned } ? WithoutParentheses(assigned) as IndexExpression : null;
@@ -474,10 +483,12 @@ internal sealed partial class Binder
         if ((members.TryPeek(out var next) ? WithoutParentheses(next.Target) : target) != syntax)
             (members, use, target) = ([], null, null);
 
-        var value = CopyOf(original, syntax.Target);
         members.Push(syntax);
         foreach (var member in members)
         {
+            if (!isCopy && value.Type is NullableTypeSymbol)
+                value = PresentOf(value, member.Target);
+
             // Another error on the way is another question.
             if (value.Type is NullableTypeSymbol || value.Type == TypeSymbol.Error)
                 return member != syntax;
@@ -492,7 +503,7 @@ internal sealed partial class Binder
                     .Where(static method => !IsStatic(method))
                     .ToList();
                 return methods.Count > 0
-                    && (!methods.Exists(static method => method.IsMutating)
+                    && (!(isCopy ? methods.Exists(static method => method.IsMutating) : methods.TrueForAll(static method => method.IsMutating))
                         || CheckCanChange(DiagnosticDescriptors.Binder.CannotCallMutatingMethod, member.MemberName.Span, member.Name, member, value, context));
             }
 

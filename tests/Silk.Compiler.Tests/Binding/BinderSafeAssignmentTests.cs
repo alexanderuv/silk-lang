@@ -86,7 +86,7 @@ public sealed class BinderSafeAssignmentTests
     [Theory]
     [InlineData("a?.Count++", 9, "++", "a?.Count += 1")]
     [InlineData("--a?.Count", 1, "--", "a?.Count -= 1")]
-    [InlineData("let x = a?.Next?.Wide--", 22, "--", "a?.Next?.Wide -= 1")]
+    [InlineData("a?.Next?.Wide--", 14, "--", "a?.Next?.Wide -= 1")]
     [InlineData("a /* why */ ?. Count++", 21, "++", "a?.Count += 1")]
     [InlineData("++a?.Next // why\n ?.Count", 1, "++", "a?.Next?.Count += 1")]
     [InlineData("(a // why\n ?? a)?.Count++", 14, "++", "(a ?? a)?.Count += 1", 11)]
@@ -101,16 +101,17 @@ public sealed class BinderSafeAssignmentTests
     public void IncrementOfASafeCall_ThatCouldNotBeAssigned_GivesThatError(string statement, string error) => AssertErrorsIn(statement, error);
 
     [Theory]
-    [InlineData("p?.X = 1", "p", "P?")]
-    [InlineData("p?.X += 1", "p", "P?")]
-    [InlineData("p?.X++", "p", "P?")]
-    [InlineData("p?.Set()", "p", "P?")]
-    [InlineData("a?.Item?.X = 1", "a?.Item", "P?")]
-    [InlineData("a?.Item?.Set()", "a?.Item", "P?")]
-    [InlineData("a\n  ?.Next // why\n  ?.Item?.X = 1", "a?.Next?.Item", "P?")]
-    [InlineData("p?.In?.Y = 1", "p?.In", "Q?")]
-    public void StructInANullable_CannotBeChangedInPlace(string statement, string value, string type)
+    [InlineData("p?.X = 1", "p", "P?", false)]
+    [InlineData("p?.X += 1", "p", "P?", false)]
+    [InlineData("p?.X++", "p", "P?", false)]
+    [InlineData("p?.Set()", "p", "P?", false)]
+    [InlineData("a?.Item?.X = 1", "a?.Item", "P?", true)]
+    [InlineData("a?.Item?.Set()", "a?.Item", "P?", true)]
+    [InlineData("a\n  ?.Next // why\n  ?.Item?.X = 1", "a?.Next?.Item", "P?", true)]
+    [InlineData("p?.In?.Y = 1", "p", "P?", false)]
+    public void StructInANullable_CannotBeChangedInPlace(string statement, string value, string type, bool isAssignedBack)
         => AssertErrorsIn(
             statement,
-            $"SILK2360 10:1: Cannot change '{value}' in place because its type '{type}' is nullable; copy it to a 'var', change the copy and assign it back");
+            $"SILK2360 10:1: Cannot change '{value}' in place because its type '{type}' is nullable; copy its value to a 'var' with '!!' or after a null check"
+                + (isAssignedBack ? ", change the copy and assign it back" : ", and change the copy"));
 }
