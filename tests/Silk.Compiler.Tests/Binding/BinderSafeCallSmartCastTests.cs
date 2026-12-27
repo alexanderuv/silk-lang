@@ -8,7 +8,7 @@ namespace Silk.Compiler.Tests.Binding;
 public sealed class BinderSafeCallSmartCastTests
 {
     private const string Declarations = """
-        class A(var V: Int, var P: A?) { func F(x: Int): A? = self; func G(x: Int): Int = x; func Q(x: Int): Bool = x > 0; func T(s: String): String = s; func B(b: Bool): Bool? = b }
+        class A(var V: Int, var P: A?) { func F(x: Int): A? = self; func G(x: Int): Int = x; func Q(x: Int): Bool = x > 0; func T(s: String): String = s; func B(b: Bool): Bool? = b; func O(x: Int): Any = x }
         func N(x: Int): Int = x
         func F(a: A?, there: A, tested: A?, x: Int?, i: Int, j: Int?, v: Any?, s: String?, c: Bool): Int {
         if tested == null { return 0 }
@@ -76,6 +76,7 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("if a?.T(\"\" + x!!) == \"a\" { N(x) }")]
     [InlineData("if a?.T(\"\" + x!!) == s { N(^x) }")]
     [InlineData("if a?.F(x!!) === there { N(^x) }")]
+    [InlineData("if a?.O(x!!) == 5 { N(x) } else { N(^x) }")]
     [InlineData("if a?.Q(x!!) == true { N(x) }")]
     [InlineData("if a?.Q(x!!) ?? false { N(x) } else { N(^x) }")]
     [InlineData("if a?.Q(x!!) ?? true { N(^x) } else { N(x) }")]
@@ -122,6 +123,9 @@ public sealed class BinderSafeCallSmartCastTests
     [InlineData("if a?.G(wrong + x!!) == 3 { N(x) }", 9)]
     [InlineData("if a?.G(x!!) == wrong { N(x) }", 17)]
     [InlineData("a?.G(wrong + x!!)?.CompareTo(N(x))", 6)]
+    [InlineData("if a?.F(wrong + x!!) is A { N(x) }", 9)]
+    [InlineData("if (c ? a?.F(wrong + x!!) : null) !is A { return 1 }; N(x)", 14)]
+    [InlineData("when a?.F(wrong + x!!) { is A -> N(x); else -> 0 }", 11)]
     [InlineData("there?.G(wrong + x!!); N(x)", 10)]
     [InlineData("a?.G(wrong + x!!); N(^x)", 6)]
     [InlineData("wrong?.G(x!!); N(x)", 1)]
@@ -130,17 +134,37 @@ public sealed class BinderSafeCallSmartCastTests
         => AssertMarkedErrors(statements, $"SILK2001 5:{column}: The name 'wrong' does not exist in the current context");
 
     /// <summary>
-    /// A test of a <c>var</c> is forgotten where the arguments may have assigned it.
+    /// Code after a condition that is an error because it may be null is bound as if null had been ruled out.
+    /// </summary>
+    [Theory]
+    [InlineData("if a?.Q(x!!) { N(x) }", "SILK2029 5:4: A condition must be of type 'Bool', not 'Bool?'")]
+    [InlineData("while !a?.Q(x!!) { N(x) }", "SILK2021 5:7: Operator '!' cannot be applied to an operand of type 'Bool?'")]
+    [InlineData("if a?.Q(x!!) && N(x) > 1 { N(x) }", "SILK2020 5:14: Operator '&&' cannot be applied to operands of type 'Bool?' and 'Bool'")]
+    [InlineData("if c || a?.Q(x!!) { return 1 }; N(x)", "SILK2020 5:6: Operator '||' cannot be applied to operands of type 'Bool' and 'Bool?'")]
+    [InlineData("if a?.G(x!!) > N(x) { N(x) }", "SILK2020 5:14: Operator '>' cannot be applied to operands of type 'Int?' and 'Int'")]
+    [InlineData("when a?.G(x!!) { in 1...4 -> N(x); null -> 0; else -> 1 }", "SILK2045 5:18: A subject of type 'Int?' cannot be tested against a range of 'Int'")]
+    public void ConditionThatMayBeNull_IsReportedOnce(string statements, string error)
+    {
+        var (_, diagnostics, text) = Analyze($"{Declarations}\n{statements}\nreturn 0 }}\nfunc Main() {{ }}");
+        var diagnostic = Assert.Single(diagnostics);
+        var (line, column) = text.GetLineAndColumn(diagnostic.Span.Start);
+        Assert.Equal(error, $"{diagnostic.Descriptor.Id} {line}:{column}: {diagnostic.Message}");
+    }
+
+    /// <summary>
+    /// A test of a <c>var</c> is forgotten where the arguments, or code after them, may have assigned it.
     /// </summary>
     [Theory]
     [InlineData("a?.G(if c { w = null; 1 } else { 2 }); w.Length")]
     [InlineData("a?.G(if c { w = null; 1 } else { 2 }) ?? return 0; w.Length")]
     [InlineData("there?.G(if c { w = null; 1 } else { 2 }); w.Length")]
-    public void AssignmentInTheArguments_EndsATest(string statements)
+    [InlineData("if s?.IndexOf(w!!) == (if c { w = null; 1 } else { 2 }) { w.Length", " }")]
+    [InlineData("when s?.IndexOf(w!!) { null -> 0; (if c { w = null; 1 } else { 2 }) -> w.Length", "; else -> 0 }")]
+    public void AssignmentInTheArgumentsOrAfterThem_EndsATest(string statements, string end = "")
     {
         var text = $"var w = s; if w == null {{ return 0 }}; {statements}";
         AssertErrorsBesideWarnings(
-            $"{Declarations}\n{text}\nreturn 0 }}\nfunc Main() {{ }}",
+            $"{Declarations}\n{text}{end}\nreturn 0 }}\nfunc Main() {{ }}",
             $"SILK2351 5:{text.Length - 5}: Cannot use 'Length' on a value of type 'String?' because it may be null; use '?.', '!!' or check for null first");
     }
 }

@@ -29,7 +29,7 @@ In a few cases a value of a non-nullable type can still be `null` at run time:
 - a value that a .NET method says is not null after a call ([rule 10.1.1](10-interoperability.md#reading-net-nullability-annotations)), where an override in Silk runs that does not keep that promise
 - an argument from a .NET caller that ignores the annotations ([rule 10.1.2](10-interoperability.md#emitting-nullability))
 - a smart-cast property of a struct that is replaced while one of its members runs, or inside its box (rule 7.12)
-- a value that only the arguments of a safe call test, where the call does not run because its receiver is `null` in one of these cases (rule 7.12.1)
+- a value that only the arguments of a safe call test, or a local that only they assign, where the call does not run because its receiver is `null` in one of these cases ([rule 6.7.1](06-statements.md#var-declarations-mutable-binding))
 
 > **Rule 7.2:** `T` is a subtype of `T?` (non-nullable is assignable to nullable).
 

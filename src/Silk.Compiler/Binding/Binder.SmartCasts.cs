@@ -51,8 +51,10 @@ internal sealed partial class Binder
     {
         var isAnd = syntax.Operator.Kind == BinaryOperatorKind.And;
         var left = BindExpression(syntax.Left, context);
+        RecordRejectedCondition(syntax.Left, left, context);
         var afterLeft = After(syntax.Left, isAnd, context);
         var right = BindExpression(syntax.Right, afterLeft);
+        RecordRejectedCondition(syntax.Right, right, afterLeft);
 
         // One result needs both operands, and either of them is enough for the other.
         var both = After(syntax.Right, isAnd, afterLeft).SmartCasts;
@@ -62,8 +64,8 @@ internal sealed partial class Binder
     }
 
     /// <summary>
-    /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves if one
-    /// of them is <c>null</c>.
+    /// Records what <paramref name="syntax"/>, an equality of <paramref name="left"/> and <paramref name="right"/>, proves: one of them
+    /// is <c>null</c>, or never null, so that the result says whether the other one is.
     /// </summary>
     private void RecordComparison(BinaryExpression syntax, BoundExpression left, BoundExpression right, BindingContext context)
     {
@@ -74,7 +76,8 @@ internal sealed partial class Binder
         if (left.Type != TypeSymbol.Null && right.Type != TypeSymbol.Null)
         {
             // Only values that are not null are equal to one that never is.
-            var whenEqual = Then(ExcludesNull(right) ? first.WhenPresent : first.End, ExcludesNull(left) ? second.WhenPresent : second.End, context);
+            var next = ExcludesNull(left) ? second.WhenPresent : second.End;
+            var whenEqual = ExcludesNull(right) ? ThenOperand(first.WhenPresent, syntax.Right, next, context) : Then(first.End, next, context);
             var otherwise = EndOfParts(syntax, context);
             RecordOutcomes(syntax, isEqual ? whenEqual : otherwise, isEqual ? otherwise : whenEqual);
             return;
@@ -83,7 +86,7 @@ internal sealed partial class Binder
         var value = left.Type == TypeSymbol.Null ? right : left;
         var present = value.Type.NonNullable;
         var (isNull, isPresent) = value == left
-            ? (Then(first.WhenNull, second.End, context), Then(first.WhenPresent, second.End, context))
+            ? (ThenOperand(first.WhenNull, syntax.Right, second.End, context), ThenOperand(first.WhenPresent, syntax.Right, second.End, context))
             : (Then(first.End, second.WhenNull, context), Then(first.End, second.WhenPresent, context));
         RecordTest(
             syntax, value == left ? syntax.Left : syntax.Right, value, isEqual ? null : present, isEqual ? present : null,
@@ -117,7 +120,7 @@ internal sealed partial class Binder
     private void RecordTypeTest(SyntaxNode syntax, BoundExpression value, bool isNegated, TypeSyntax typeSyntax, TypeSymbol type, BindingContext context)
     {
         // Null is of every nullable type, so a value that is not of one is not null.
-        var takesNull = WithoutParentheses(typeSyntax) is NullableTypeSyntax;
+        var takesNull = TakesNull(typeSyntax);
         var otherwise = takesNull ? value.Type.NonNullable : null;
         var tested = (syntax as IsExpression)?.Expression;
         var ends = EndsOfTested(syntax, tested, value, context);
@@ -125,6 +128,25 @@ internal sealed partial class Binder
         RecordTest(
             syntax, tested, value, isNegated ? otherwise : type, isNegated ? type : otherwise,
             isNegated ? hasNot : hasType, isNegated ? hasType : hasNot, context, named: type);
+    }
+
+    /// <summary>
+    /// Gets whether a test for <paramref name="type"/> or a cast to it takes null.
+    /// </summary>
+    internal static bool TakesNull(TypeSyntax type) => WithoutParentheses(type) is NullableTypeSyntax;
+
+    /// <summary>
+    /// Records what holds after the condition <paramref name="syntax"/>, bound to <paramref name="value"/> in <paramref name="context"/>, if
+    /// that may be null, which has been reported: null is meant to be ruled out first, so only what holds for other values counts.
+    /// </summary>
+    private void RecordRejectedCondition(Expression syntax, BoundExpression value, BindingContext context)
+    {
+        syntax = WithoutParentheses(syntax);
+        if (!EndsOf(syntax, context).Differ || value.Type is not NullableTypeSymbol && (value.Type != TypeSymbol.Error || _conditionOutcomes.ContainsKey(syntax)))
+            return;
+
+        var present = EndsOf(syntax, context).WhenPresent.SmartCasts;
+        _conditionOutcomes[syntax] = new(present, present);
     }
 
     /// <summary>

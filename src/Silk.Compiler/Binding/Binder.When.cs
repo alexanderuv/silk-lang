@@ -186,6 +186,11 @@ internal sealed partial class Binder
     private BoundExpression BindSubjectCondition(WhenCondition condition, BoundVariableExpression subjectRead, WhenCoverage covered, BindingContext context)
     {
         var subject = ReadSubject(subjectRead, context);
+
+        // What the subject proves was recorded before the condition, which may change what the subject has tested.
+        var subjectSyntax = WithoutParentheses((Expression)subjectRead.Syntax);
+        if (_valueEnds.TryGetValue(subjectSyntax, out var ends))
+            _valueEnds[subjectSyntax] = ends.Select(end => end with { SmartCasts = WithoutTestsOfChangedIn(condition, end.SmartCasts, onlyUnbound: false) });
         switch (condition)
         {
             case ExpressionWhenCondition e:
@@ -275,8 +280,8 @@ internal sealed partial class Binder
                 {
                     // Once an earlier entry handles null, the subject is not null here and in the entries after this one.
                     notes = [new(subject.Syntax!.Span, $"'{subjectName}' may be null; handle 'null' in an earlier entry")];
-                    var end = EndOfParts(condition, context);
-                    RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, end, end, context);
+                    var present = EndsOfTested(condition, tested: null, subject, context).WhenPresent;
+                    RecordTest(condition, tested: null, subject, whenTrue: TypeSymbol.Error, whenFalse: TypeSymbol.Error, present, present, context);
                 }
 
                 var count = _diagnostics.Count;

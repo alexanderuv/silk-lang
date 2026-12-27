@@ -76,7 +76,7 @@ internal sealed partial class Binder
                     right with { Kind = Last(left.Kind, right.Kind) });
             case UnaryExpression { Kind: UnaryOperatorKind.NotNull, Operand: var asserted }:
                 return EndsOf(asserted, context).WhenPresent;
-            case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when WithoutParentheses(type) is not NullableTypeSyntax:
+            case AsExpression { IsSafe: false, Expression: var cast, Type: var type } when !TakesNull(type):
                 return EndsOf(cast, context).WhenPresent;
             case var _ when EndsOfSafeCall(syntax, context) is { } ends:
                 return ends.End;
@@ -106,6 +106,21 @@ internal sealed partial class Binder
         var smartCasts = next.Before == end.SmartCasts ? next.SmartCasts : Both(end.SmartCasts, next.SmartCasts, context.SmartCasts);
         return new(smartCasts, Last(end.Kind, next.Kind));
     }
+
+    /// <summary>
+    /// Gets what <see cref="Then"/> does for <paramref name="end"/>, one of those of the left operand, and the right operand
+    /// <paramref name="code"/>, which ends in <paramref name="next"/> and was bound after all of them: tests of what it changes say nothing.
+    /// </summary>
+    private PathEnd ThenOperand(PathEnd end, SyntaxNode code, PathEnd next, BindingContext context)
+        => Then(end with { SmartCasts = WithoutTestsOfChangedIn(code, end.SmartCasts, onlyUnbound: false) }, next, context);
+
+    /// <summary>
+    /// Gets how <paramref name="syntax"/>, an operator with an error bound in <paramref name="context"/>, ends. Hardly any but an
+    /// equality takes null, so what may be null is meant to be tested first.
+    /// </summary>
+    private PathEnd EndOfRejected(BinaryExpression syntax, BindingContext context)
+        => IsEquality(syntax.Operator.Kind) || syntax.Operator.Kind is BinaryOperatorKind.And or BinaryOperatorKind.Or ? EndOfParts(syntax, context)
+            : ThenOperand(EndsOf(syntax.Left, context).WhenPresent, syntax.Right, EndsOf(syntax.Right, After(syntax.Left, context)).WhenPresent, context);
 
     /// <summary>
     /// Gets how <paramref name="syntax"/>, an expression or a branch bound in <paramref name="context"/>, ends for each value that it
@@ -146,7 +161,7 @@ internal sealed partial class Binder
     /// returns <see langword="null"/>. Where it is not null, the value that is cast is not null either.
     /// </summary>
     private ValueEnds? EndsOfSafeCast(Expression syntax, BindingContext context)
-        => syntax is AsExpression { Expression: var cast, IsSafe: var isSafe, Type: var type } && (isSafe || WithoutParentheses(type) is NullableTypeSyntax)
+        => syntax is AsExpression { Expression: var cast, IsSafe: var isSafe, Type: var type } && (isSafe || TakesNull(type))
             && EndsOf(cast, context) is { Differ: true } ends
                 ? ends with { WhenNull = ends.End }
                 : null;
@@ -232,7 +247,8 @@ internal sealed partial class Binder
         // An assertion proves the same whatever it is, and what a condition proves depends on its result.
         var isAssertion = syntax is UnaryExpression { Kind: UnaryOperatorKind.NotNull } or AsExpression;
         var ends = isAssertion && _conditionOutcomes.TryGetValue(syntax, out var proved) ? ValueEnds.Same(new(proved.WhenTrue, EndOfParts(syntax, context).Kind))
-            : EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context) ?? ValueEnds.Same(EndOfParts(syntax, context));
+            : EndsOfSafeCall(syntax, context) ?? EndsOfSafeCast(syntax, context)
+                ?? ValueEnds.Same(type == TypeSymbol.Error && syntax is BinaryExpression binary ? EndOfRejected(binary, context) : EndOfParts(syntax, context));
         if (syntax is CallExpression)
         {
             if (PartsOfSafeCall(syntax) is null)
@@ -551,7 +567,7 @@ internal sealed partial class Binder
     /// How an expression ends for each value that it may have.
     /// </summary>
     /// <param name="End">How it ends, whatever the value is.</param>
-    /// <param name="WhenNull">How it ends where it is null. It leaves if it never is.</param>
+    /// <param name="WhenNull">How it ends where it is null, which leaves if the expression is a receiver that never is.</param>
     /// <param name="WhenPresent">How it ends where it is not null.</param>
     private readonly record struct ValueEnds(PathEnd End, PathEnd WhenNull, PathEnd WhenPresent)
     {

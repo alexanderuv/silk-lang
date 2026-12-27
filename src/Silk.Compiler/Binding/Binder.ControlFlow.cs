@@ -23,6 +23,7 @@ internal sealed partial class Binder
     private BoundExpression BindCondition(Expression syntax, BindingContext context)
     {
         var condition = BindExpression(syntax, context);
+        RecordRejectedCondition(syntax, condition, context);
         return BindConversion(condition, TypeSymbol.Bool, () =>
         {
             var (needed, actual) = TypeNames.Of(TypeSymbol.Bool, condition.Type);

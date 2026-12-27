@@ -1124,6 +1124,10 @@ public sealed class FlowAnalysisTests
     [InlineData("if b?.Q(Try(&n) ? 1 : 2) != true { return ^n }")]
     [InlineData("if b?.I(Try(&n) ? 1 : 2) == i { return ^n }")]
     [InlineData("if b?.W(Try(&n) ? 1 : 2) != \"a\" { return ^n }")]
+    [InlineData("if b?.O(Try(&n) ? 1 : 2) == 5 { return n }")]
+    [InlineData("if \"a\" != b?.O(Try(&n) ? 1 : 2) { return ^n }")]
+    [InlineData("while b?.O(Try(&n) ? 1 : 2) != (Try(&v) ? 1 : 2) { Print(v); return ^n }; Print(n + v)")]
+    [InlineData("when b?.O(Try(&n) ? 1 : 2) { 5, \"a\" -> { return n }; else -> { Print(^n) } }")]
     [InlineData("let r = b?.F(Try(&n) ? 1 : 2); if r != null { return ^n }")]
     public void SafeCall_AssignsWhereItsValueIsNotNull(string statement) => AssertMarkedErrors(statement);
 
@@ -1176,6 +1180,11 @@ public sealed class FlowAnalysisTests
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))!!; Print(n)")]
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) ?? return 0; Print(n)")]
     [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2))?.X; Print(^n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box; Print(n)")]
+    [InlineData("let j = (b?.F(^missing + (Try(&n) ? 1 : 2)) as? Box) ?? return 0; Print(n)")]
+    [InlineData("let j = b?.F(^missing + (Try(&n) ? 1 : 2)) as Box?; Print(^n)")]
+    [InlineData("if (b?.F(^missing + (Try(&n) ? 1 : 2)) ?? null) != null { return n }")]
+    [InlineData("if b?.I(^missing + (Try(&n) ? 1 : 2)) > n { return n }")]
     [InlineData("if c || Int.TryParse(^missing, &n) { return ^n }")]
     [InlineData("if b?.F(^missing + (Try(&n) ? 1 : 2)) == null { return ^n }")]
     public void ConditionWithAnError_StillAssignsForItsBranches(string statement) => AssertMarkedErrors(statement);
@@ -1223,7 +1232,7 @@ public sealed class FlowAnalysisTests
 
         Action<string, string[]> assert = mayWarn ? AssertErrorsBesideWarnings : AssertErrors;
         assert($$"""
-            class Box(var X: Int) { func F(n: Int): Box? = null; func Q(n: Int): Bool = true; func I(n: Int): Int = n; func W(n: Int): String = "a" }
+            class Box(var X: Int) { func F(n: Int): Box? = null; func Q(n: Int): Bool = true; func I(n: Int): Int = n; func W(n: Int): String = "a"; func O(n: Int): Any = n }
             func Same(b: Bool): Bool = b
             func F(c: Bool, d: Bool, b: Box?, s: String?, i: Int?, there: Box): Int {
             var v: Int; let n: Int

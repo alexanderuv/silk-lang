@@ -1209,7 +1209,11 @@ internal sealed partial class Binder
 
         var operand = BindExpression(syntax.Operand, context);
         if (syntax.Kind == UnaryOperatorKind.Not)
+        {
+            RecordRejectedCondition(syntax.Operand, operand, context);
             RecordNegation(syntax, syntax.Operand);
+        }
+
         if (operand.Type == TypeSymbol.Error || !CheckHasOwnType(operand))
             return new BoundErrorExpression(syntax);
 
@@ -1246,7 +1250,7 @@ internal sealed partial class Binder
         {
             BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals => BindComparedOperands(syntax, context),
             BinaryOperatorKind.And or BinaryOperatorKind.Or => BindLogicalOperands(syntax, context),
-            _ => (BindExpression(syntax.Left, context), BindExpression(syntax.Right, After(syntax.Left, context))),
+            _ => BindOperands(syntax, context),
         };
         if (IsEquality(kind))
         {
@@ -1261,6 +1265,17 @@ internal sealed partial class Binder
         if (binary.Type == TypeSymbol.Error && IsEquality(kind))
             ForgetUnusedTest(syntax, context);
         return binary;
+    }
+
+    /// <summary>
+    /// Binds the operands of an operator that always evaluates both. If the left one may be null, any but an equality is an error, and the
+    /// right one is bound as if null had been ruled out.
+    /// </summary>
+    private (BoundExpression Left, BoundExpression Right) BindOperands(BinaryExpression syntax, BindingContext context)
+    {
+        var left = BindExpression(syntax.Left, context);
+        var isRejected = !IsEquality(syntax.Operator.Kind) && (left.Type is NullableTypeSymbol || left.Type == TypeSymbol.Error);
+        return (left, BindExpression(syntax.Right, isRejected ? AfterPresent(syntax.Left, context) : After(syntax.Left, context)));
     }
 
     /// <summary>
@@ -1360,7 +1375,7 @@ internal sealed partial class Binder
                 .FirstOrDefault(static comparison => comparison is not null);
     }
 
-    private static bool IsEquality(BinaryOperatorKind kind)
+    internal static bool IsEquality(BinaryOperatorKind kind)
         => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals || OperatorTable.IsReferenceEquality(kind);
 
     /// <summary>
